@@ -7218,3 +7218,27 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 **验证**：本地真 PG 显式七条 parity 用例全部 `--- PASS`（MySQL / PG API flow、两边安装向导、PG DSN 分派、TEXT 原子递增，无 Skip），测试库无残留；`gofmt` / `go vet` / `go build` / `go test ./...` 全绿；文档守门 19/19、OpenAPI 140 paths / 139 路由、第三方许可清单一致。CI run `46143258383`：**16/16 job 全绿**。
 
 **口径**：初始化向导三种引擎都能选；MySQL 可勾自动建库，SQLite 自动建目录，**PG 要求先在实例上 `CREATE DATABASE`**——这是有意的差异，不是缺功能。
+
+---
+
+## 第一百一十八轮：安装向导暴露 PostgreSQL SSL 选项（2026-11-28）
+
+评估腾讯云 CloudBase 文档数据库后确认主库仍应走 PostgreSQL；CloudBase PG 等托管实例
+通常要求 TLS，而向导此前把 `sslmode` 写死为 `disable`，只能绕过向导改 `DB_DSN`。
+本轮把 SSL 选择做进向导，不增加部署路径的隐性前提。
+
+| 面 | 改动 |
+|---|---|
+| 后端 | `InstallReq` 加 `pgSslMode` / `pgSslRootCert`；`composeDSN` 白名单 `disable` / `require` / `verify-ca` / `verify-full`，留空仍按 `disable`；verify-* 必须给根证书路径，非 verify 给路径直接拒绝；`friendlyErr` 把「服务端未开 SSL」「证书校验失败」翻译成可操作提示 |
+| 页面 | PG 分支显示 SSL 下拉与条件显示的根证书输入框；连接串预览随模式变化；提交前校验 verify-* 缺证书；顺带修掉 `.grid label` / `.chk` 的 `display` 盖掉 `[hidden]` 导致非 PG 引擎也看到 SSL 控件的问题 |
+| 前端类型 | `InstallPayload` 补 `pgSslMode` / `pgSslRootCert` 字段，与后端一一对应 |
+
+**验证**：DSN 表驱动 9 例全覆盖（含非法值 / 缺证书 / 换行拒绝），`disable` / `require`
+另经 `pgx.ParseConfig` 真实解析确认 TLS 配置有无；页面 HTML 守门做了反向验证（删掉
+`value="require"` 锚点后确实红）；内联 JS `node --check`、`vue-tsc --noEmit` 通过；
+`gofmt` / `go vet` / `go build` / `go test ./...` 全绿，双库 parity 仍无 Skip；
+文档守门 19/19、OpenAPI 140 paths / 139 路由、许可清单一致。CI run `46147586611`：**16/16 job 全绿**。
+
+**口径**：默认 `disable` 不变，老部署零影响；`require` 只加密不校验证书，
+`verify-ca` / `verify-full` 才需要 CA 根证书；不用向导时 `DB_DSN` 里写标准 libpq
+参数同样生效。
