@@ -7269,6 +7269,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 `go test ./...` 全绿；前端 `vue-tsc --noEmit` 通过，全量 vitest 2062 例中
 2061 通过——唯一失败是工作区未提交的 `app.json` / `utils/brand.ts`
 触发既有 `brand.spec.ts` 守门，与本轮改动无关；OpenAPI 140 paths / 139 路由守门通过。
+CI run `46155025794`：**16/16 job 全绿**（含 MySQL / PG parity、前端全量 vitest 与 golangci-lint）。
 
 **口径**：独立访客 ≠ 访问次数；回访定义为跨天回来（不限区间外历史），
 这样「全部时间」也有确定口径。漏斗是会话级子集，不是三个独立计数。
