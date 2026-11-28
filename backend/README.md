@@ -913,7 +913,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 | POST | /api/apply/open/avatar | 否 | 申请开通时上传头像（公开端点，仅图片，供访客在账号创建前设置头像） |
 | GET  | /api/employee/me | employee | 本人名片信息；根级另带 `pendingModify`（有无待审修改）、`wechatBound`（是否已绑定微信，供「我的」页显示状态）、`companyName` / `companyShortName` |
 | PUT  | /api/employee/me | employee | 提交名片修改申请（待审，对外仍显旧信息；可含 landline）。姓名 / 职位经内容安全检测，命中违规返回 code=1 且不落库 |
-| GET  | /api/employee/me/stat | employee | 本人统计（?from=&to= 日期范围 YYYY-MM-DD，可缺省=全部）：八类事件计数 + 按天趋势 + 案例/服务 TOP3 + **来源分布**（只统计 visit，各行之和 = visit） |
+| GET  | /api/employee/me/stat | employee | 本人统计（?from=&to= 日期范围 YYYY-MM-DD，可缺省=全部）：八类事件计数 + 按天趋势 + 案例/服务 TOP3 + **来源分布**（只统计 visit，各行之和 = visit）+ **访客洞察**（本人 `data.insight`：独立访客 / 回访 / 会话漏斗） |
 | PUT  | /api/employee/password | employee | 修改本人密码 |
 | GET  | /api/admin/apply/open | admin | 开通申请列表（按租户隔离；平台超管可用 ?companyId= 收窄） |
 | POST | /api/admin/apply/open/:id/approve | admin | 通过 → 自动建员工账号并生成初始密码（员工落到申请所属租户） |
@@ -1399,7 +1399,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 - **趋势与按员工都给八项**：`statTrend` 与 `statRowsByStaff` 一次聚合八类事件（同一白名单），前端图例可点选——勾到哪个指标都要有线，否则「勾了却没线」就是静默缺数据。两条 SQL 的**别名必须 snake_case**（`project_view`），写驼峰会静默扫不进来、计数恒 0 不报错（`handler_test.go` 的「内容浏览埋点与 TOP 榜」parity 断言守着这条）。
 - **口径一致性**：TOP 榜用 `LEFT JOIN` + `deleted_at IS NULL` + `COALESCE(name,'已删除')`——对象被删除后行仍在、计数不减，避免「汇总 3 条、榜单加起来 2 条」这类最难排查的对账事故。明细的「对象」列与榜单同源（`statTargetName`）。
 - **限流分桶**：埋点限流器的桶键带 `track:` 前缀，与 `login:` / `refresh:` 分开计数——三者共用 `rate_limit_hits` 表，键不隔离时办公网 NAT 下的访客埋点会把管理员登录挤到 429（回归测试 `TestTrackDoesNotStarveLogin`）。
-- **访客洞察（0068）**：`StatEvent.VisitorBid` / `StatEvent.SessionID`（MySQL 迁移 `history/0068_stat_visitor_session.sql`，SQLite/PG 走 AutoMigrate）。端上生成本地随机 UUID，服务端 `pii.BlindIndex` 做 HMAC-SHA256 后只存 64 位盲索引；不取 openid，不需要授权，**永不参与权限 / 租户 / 计费判断**。非法 / 缺失标识照常记事件、只是不进洞察（老客户端兼容）。`GET /api/admin/stats` 的 `data.insight` 给出独立访客、回访访客（跨 ≥2 个自然日）与三级会话漏斗（visit → 内容浏览 → 联系/保存，逐级子集），全部只统计非空标识的新数据。SQL 见 `statInsightOf`，三方言 parity 由 `runAPIFlow` 守着。
+- **访客洞察（0068）**：`StatEvent.VisitorBid` / `StatEvent.SessionID`（MySQL 迁移 `history/0068_stat_visitor_session.sql`，SQLite/PG 走 AutoMigrate）。端上生成本地随机 UUID，服务端 `pii.BlindIndex` 做 HMAC-SHA256 后只存 64 位盲索引；不取 openid，不需要授权，**永不参与权限 / 租户 / 计费判断**。非法 / 缺失标识照常记事件、只是不进洞察（老客户端兼容）。`/api/admin/stats` 与 `/api/employee/me/stat` 的 `data.insight` 给出独立访客、回访访客（跨 ≥2 个自然日）与三级会话漏斗（visit → 内容浏览 → 联系/保存，逐级子集），全部只统计非空标识的新数据；员工端按 `staff_id` 收窄到本人，形状与后台一致（`statInsightJSON` 共用）。SQL 见 `statInsightIn` / `statInsightOf` / `statMeInsight`，三方言 parity 由 `runAPIFlow` 守着。
 
 ## 安全加固
 

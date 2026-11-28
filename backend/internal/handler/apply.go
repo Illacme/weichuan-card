@@ -269,9 +269,12 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	// 海报是唯一需要员工主动产出的物料（生成 → 传播），「海报带来了多少访问」
 	// 只有来源分布能回答——裂变那两个计数（share/poster_save）主体可能是
 	// 员工本人，证明不了海报有没有用。
+	// 另加 insight：人数口径（独立访客 / 回访）与会话漏斗，只统计本人名下
+	// 带匿名标识的新数据；老数据仍在上面五块里照常呈现。
 	//
 	// 兼容性：data 里原有的 visit/call/save 三个键保留不动（additive），
-	// 老版本小程序照旧能读；新增五个意向计数与 trend/topProjects/topServices/sourceDist。
+	// 老版本小程序照旧能读；新增五个意向计数与 trend/topProjects/topServices/
+	// sourceDist/insight。
 	// 形状对齐管理端 /api/admin/stats 的 data.summary / data.trend / data.topXxx / data.sourceDist。
 	r.GET("/api/employee/me/stat", middleware.AuthMiddleware(db, "employee"), func(c *gin.Context) {
 		staffID := c.GetInt64("staffId")
@@ -282,6 +285,11 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			return
 		}
 		snap, err := statMeSnapshot(db, staffID, from, to)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		insight, err := statMeInsight(db, staffID, from, to)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
@@ -299,6 +307,8 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				// 访客来源分布：只统计 visit（扫码/转发卡片/搜索/海报/未知/其他），
 				// 各行 count 之和恒等于上面的 visit——前端可据此对账
 				"sourceDist": statSourceJSON(snap.SourceDist),
+				// 与后台同形状：员工在小程序里也能看人数口径与漏斗。
+				"insight": statInsightJSON(insight),
 			},
 		})
 	})
@@ -1223,16 +1233,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				// 裂变榜：按 staff_id 聚合「source=share_card 的 visit」（谁的名片被转发带来的新访客多）
 				"fissionTop": topListFission(fissionTop),
 				// 访客洞察：人数口径与会话漏斗，与上面的次数口径分区呈现。
-				// 三级漏斗逐级收窄（visit → 内容浏览 → 联系/保存），前端按比例画。
-				"insight": gin.H{
-					"uniqueVisitors": insight.UniqueVisitors,
-					"returnVisitors": insight.ReturnVisitors,
-					"funnel": gin.H{
-						"visitSessions":   insight.VisitSessions,
-						"contentSessions": insight.ContentSession,
-						"actionSessions":  insight.ActionSession,
-					},
-				},
+				"insight": statInsightJSON(insight),
 			},
 		})
 	})

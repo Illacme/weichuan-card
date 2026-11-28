@@ -85,6 +85,12 @@ function fullData(over: Record<string, any> = {}) {
       { source: 'poster', count: 3 },
       { source: 'share_card', count: 2 },
     ],
+    // 0068 访客洞察：人数 + 三级会话漏斗（只回计数）
+    insight: {
+      uniqueVisitors: 8,
+      returnVisitors: 2,
+      funnel: { visitSessions: 10, contentSessions: 5, actionSessions: 3 },
+    },
     ...over,
   }
 }
@@ -496,6 +502,48 @@ describe('employee/stat 页', () => {
     expect(wxml).toContain('wx:elif="{{error}}"')
     expect(wxml).toContain('class="error-box"')
     expect(wxml).toContain('bindtap="load"')
+  })
+
+  it('访客洞察：人数 + 三级漏斗按访问会话归一，与次数报表分区呈现', async () => {
+    storage.set('empToken', 'tk-1')
+    mocks.request.mockResolvedValueOnce({ code: 0, data: fullData() })
+    const { p } = await page()
+    await p.onShow()
+    await flush()
+
+    expect(p.data.insightVisible).toBe(true)
+    expect(p.data.insight.uniqueVisitors).toBe(8)
+    expect(p.data.insight.returnVisitors).toBe(2)
+    expect(p.data.insight.funnel.map((s: any) => `${s.label}:${s.count}:${s.pct}%`)).toEqual([
+      '访问会话:10:100%', '浏览内容:5:50%', '联系保存:3:30%',
+    ])
+    const wxml = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../pages/employee/stat/stat.wxml'), 'utf8')
+    expect(wxml).toContain('<view class="st-panel-title">访客洞察</view>')
+    expect(wxml).toContain('独立访客')
+    expect(wxml).toContain('wx:for="{{insight.funnel}}"')
+  })
+
+  it('老后端没有 insight 字段：整页照常显示，洞察区隐藏而不是一排 0', async () => {
+    storage.set('empToken', 'tk-1')
+    const legacy = fullData()
+    delete (legacy as any).insight
+    mocks.request.mockResolvedValueOnce({ code: 0, data: legacy })
+    const { p } = await page()
+    await p.onShow()
+    await flush()
+
+    expect(p.data.error).toBe(false)
+    expect(p.data.stat.visit).toBe(12)
+    expect(p.data.insightVisible).toBe(false)
+    expect(p.data.insight.funnel).toHaveLength(3) // 形状仍在，页面不会取到 undefined
+  })
+
+  it('buildInsight：分母为 0 时百分比全给 0，不显示 100%', async () => {
+    // 页面模块顶层会调 Page()，必须走 page() 在捕获桩装好之后再导入
+    const { mod } = await page()
+    const empty = mod.buildInsight({ uniqueVisitors: 0, returnVisitors: 0, funnel: {} })
+    expect(empty.funnel.map((s: any) => s.pct)).toEqual([0, 0, 0])
+    expect(empty.funnel.map((s: any) => s.width)).toEqual([0, 0, 0])
   })
 })
 

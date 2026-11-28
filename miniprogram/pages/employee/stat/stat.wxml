@@ -162,12 +162,47 @@
         </view>
       </view>
 
+      <!-- 访客洞察（0068）：人数口径 + 会话漏斗，与上面的次数报表分区。
+           服务端只回计数；本地匿名标识只用来去重，不回传、也不展示。
+           全是新数据之前不显示这一块，避免一排 0 被当成统计坏了。 -->
+      <view class="st-panel" wx:if="{{insightVisible}}">
+        <view class="st-panel-head">
+          <view class="st-panel-title">访客洞察</view>
+          <view class="st-panel-extra">来了多少人 · 回头没有</view>
+        </view>
+        <view class="st-intent">
+          <view class="st-intent-cell">
+            <view class="st-intent-num">{{insight.uniqueVisitors}}</view>
+            <view class="st-intent-label">独立访客</view>
+          </view>
+          <view class="st-intent-cell">
+            <view class="st-intent-num">{{insight.returnVisitors}}</view>
+            <view class="st-intent-label">回访访客</view>
+          </view>
+        </view>
+        <view class="st-sub-title">会话漏斗</view>
+        <view class="st-src">
+          <view class="st-src-row" wx:for="{{insight.funnel}}" wx:key="key">
+            <view class="st-src-label">{{item.label}}</view>
+            <view class="st-src-bar-wrap">
+              <view class="st-src-bar" style="width:{{item.width}}%"></view>
+            </view>
+            <view class="st-src-cnt">{{item.count}}</view>
+            <view class="st-src-pct">{{item.pct}}%</view>
+          </view>
+        </view>
+        <view class="st-panel-note">
+          独立访客按本机匿名标识去重；回访指跨天再次访问。漏斗是同一会话逐级收窄：访问 → 看案例/服务/视频 → 拨号或保存，百分比以访问会话为分母。只统计带匿名标识的新访问，历史次数仍计入上方报表。
+        </view>
+      </view>
+
       <!-- 口径说明：这些数字怎么算的，必须写在用户看得到的地方 -->
       <view class="stat-tip">
-        均为「次数」而非人数：访问 = 名片被打开的次数，同一个客户看两次算两次。
+        上方八项均为「次数」而非人数：访问 = 名片被打开的次数，同一个客户看两次算两次。
         拨号率 / 保存率 = 点击次数 ÷ 访问次数，同一访客可重复点击，故可能超过 100%。
         内容浏览、裂变两块各自独立统计，不相加。
         「访客从哪来」按进入渠道拆分访问次数，各行相加等于名片访问数。
+        访客洞察是人数与会话口径，与上面的次数不可互相替代。
         日期按手机本地时区计算。
       </view>
     </block>

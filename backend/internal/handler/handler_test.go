@@ -569,6 +569,15 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.Equal(t, "朗汇机电", body["companyShortName"])
 		_, body = c.do("GET", "/api/employee/me/stat", nil, empToken)
 		require.EqualValues(t, 0, body["code"])
+		// 员工端也下发同形状 insight，但只算本人：上面那条带匿名标识的 visit
+		// 属于另一位员工（张三），李四这里必须全是 0，不能串到别人的访客数据。
+		empInsight := body["data"].(map[string]interface{})["insight"].(map[string]interface{})
+		require.EqualValues(t, 0, empInsight["uniqueVisitors"])
+		require.EqualValues(t, 0, empInsight["returnVisitors"])
+		empFunnel := empInsight["funnel"].(map[string]interface{})
+		require.EqualValues(t, 0, empFunnel["visitSessions"])
+		require.EqualValues(t, 0, empFunnel["contentSessions"])
+		require.EqualValues(t, 0, empFunnel["actionSessions"])
 
 		// 权限越界：员工 token 调超管接口 → code:403（读与写都拦）
 		_, body = c.do("GET", "/api/admin/employees", nil, empToken)

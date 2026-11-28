@@ -997,6 +997,39 @@ func TestAdminStatsVisitorInsight(t *testing.T) {
 	require.EqualValues(t, 1, funnel["actionSessions"])
 }
 
+// TestEmployeeStatVisitorInsight：员工端 insight 只统计本人名下带匿名标识的新数据。
+// 同事的访客一个都不能串进来——stat_events 没有 company_id，隔离全靠 staff_id。
+func TestEmployeeStatVisitorInsight(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "洞察本人", "工程师", "13800000093")
+	s2 := mkStatEmployee(t, db, 1, "洞察同事", "销售", "13800000094")
+	case1 := mkStatCase(t, db, 1, "本人案例")
+
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "bid-a", "sess-a1")
+	mkAnonStatEvent(t, db, s1, "project_view", "2026-11-18", "bid-a", "sess-a1", case1)
+	mkAnonStatEvent(t, db, s1, "save", "2026-11-18", "bid-a", "sess-a1")
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-19", "bid-a", "sess-a2")
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "bid-b", "sess-b1")
+	mkAnonStatEvent(t, db, s2, "visit", "2026-11-18", "bid-colleague", "sess-c1")
+
+	tok := loginStatEmployee(t, r, db, s1, "13800000093", "insight-pass")
+	c := newTestClient(r, t)
+	_, body := c.do("GET", "/api/employee/me/stat", nil, tok)
+	require.EqualValues(t, 0, body["code"])
+	insight := body["data"].(map[string]interface{})["insight"].(map[string]interface{})
+	require.EqualValues(t, 2, insight["uniqueVisitors"])
+	require.EqualValues(t, 1, insight["returnVisitors"])
+	funnel := insight["funnel"].(map[string]interface{})
+	require.EqualValues(t, 3, funnel["visitSessions"])
+	require.EqualValues(t, 1, funnel["contentSessions"])
+	require.EqualValues(t, 1, funnel["actionSessions"])
+
+	// 与后台同形状：管理端读整租户、员工端读自己，但响应键必须一致。
+	require.Contains(t, insight, "uniqueVisitors")
+	require.Contains(t, insight, "returnVisitors")
+	require.Contains(t, insight, "funnel")
+}
+
 // ===== 3. CSV 导出 =====
 
 // TestStatsExportCSV：BOM / 表头 / 公式注入 / 逗号引号转义 / 文件名 / 意向列。

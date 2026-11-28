@@ -1540,6 +1540,28 @@ paths:
                           前端据此对账，两者漂移说明查询口径被改坏了。
                         items:
                           $ref: "#/components/schemas/StatSourceItem"
+                      insight:
+                        type: object
+                        description: |
+                          访客洞察（0068）：形状与 `/api/admin/stats` 的 `data.insight` 完全一致，
+                          但只统计**本人**名下带匿名标识的新数据。只回计数，不回访客标识。
+                        properties:
+                          uniqueVisitors:
+                            type: integer
+                            description: 本人名片的匿名访客去重数。
+                          returnVisitors:
+                            type: integer
+                            description: 其中访问落在两个及以上自然日的人数。
+                          funnel:
+                            type: object
+                            description: 三级累计会话漏斗，后一级是前一级的子集。
+                            properties:
+                              visitSessions:
+                                type: integer
+                              contentSessions:
+                                type: integer
+                              actionSessions:
+                                type: integer
 
   /api/employee/password:
     put:

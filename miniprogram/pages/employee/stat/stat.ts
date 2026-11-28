@@ -6,8 +6,8 @@ import { latestGuard, isSuperseded } from '../../../utils/latest'
 // 裂变 + **访客从哪来**（来源分布）。
 //
 // 口径（页面底部有同样的说明，改这里也要改那里）：
-//  - 八类事件全是「次数」。visit 是名片被打开的次数（按页面实例去重），
-//    不是「多少个不同的客户」——系统没有访客标识，UV 现在算不出来。
+//  - 上方八类事件是「次数」。visit 是名片被打开的次数（按页面实例去重），
+//    不是人数；人数口径单独放在「访客洞察」区（0068 起有本地匿名标识）。
 //  - 「拨号率 / 保存率」= 次数 ÷ 访问次数。同一访客可重复点击，故可能 >100%；
 //    它回答的是「每次访问带来多少行动」，不是「多少比例的访客行动了」。
 //  - 时间范围统一由 from/to 交给后端，汇总 / 趋势 / TOP 榜共用同一个范围。
@@ -83,6 +83,49 @@ const FISSION_ITEMS: { key: string; label: string }[] = [
   { key: 'share', label: '转发' },
   { key: 'posterSave', label: '海报保存' },
 ]
+
+// 访客洞察（0068）：人数口径 + 会话漏斗，与上面的次数口径分区展示。
+// 服务端只回计数（匿名访客只有 HMAC 盲索引，不存在可回传的标识原文）。
+interface InsightFunnelStep {
+  key: string
+  label: string
+  count: number
+  pct: number
+  width: number
+}
+interface InsightView {
+  uniqueVisitors: number
+  returnVisitors: number
+  funnel: InsightFunnelStep[]
+}
+
+// buildInsight 把 insight 响应转成可渲染的三级漏斗。
+// 百分比统一以「访问会话」为分母，后两级是前一级的子集；
+// 分母为 0 时全给 0，不写 100%——没人来却显示「转化 100%」比缺数更误导。
+// 缺字段按 0 处理：滚动发版期间新小程序可能连到旧后端，此时整页次数报表
+// 照常可读，只是洞察区不显示（hasInsight 为 false），不能因此把整页打成错误态。
+export function buildInsight(raw: any): InsightView {
+  const r = raw || {}
+  const f = r.funnel || {}
+  const visit = Number(f.visitSessions) || 0
+  const pct = (n: number) => (visit > 0 ? Math.round((n / visit) * 100) : 0)
+  const step = (key: string, label: string, count: number): InsightFunnelStep => ({
+    key,
+    label,
+    count,
+    pct: pct(count),
+    width: count > 0 ? Math.max(4, pct(count)) : 0,
+  })
+  return {
+    uniqueVisitors: Number(r.uniqueVisitors) || 0,
+    returnVisitors: Number(r.returnVisitors) || 0,
+    funnel: [
+      step('visit', '访问会话', visit),
+      step('content', '浏览内容', Number(f.contentSessions) || 0),
+      step('action', '联系保存', Number(f.actionSessions) || 0),
+    ],
+  }
+}
 
 function pad2(n: number): string {
   return n < 10 ? '0' + n : '' + n
@@ -188,6 +231,10 @@ Page({
     // 访客从哪来：visit 按进入渠道拆分（各行之和 == 名片访问数）
     sourceDist: [] as SourceItem[],
     sourceTotal: 0,
+    // 访客洞察：人数 + 三级会话漏斗。没有新数据时整块隐藏——
+    // 老数据没有匿名标识，硬显示一排 0 会被当成「统计坏了」。
+    insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: [] } as InsightView,
+    insightVisible: false,
     // 八项全 0 → 空态
     empty: false,
   },
@@ -320,6 +367,12 @@ Page({
     const sourceDist = buildSourceDist(d.sourceDist)
     let sourceTotal = 0
     for (const s of sourceDist) sourceTotal += s.count
+    const insight = buildInsight(d.insight)
+    // 任一的人数 / 会话计数非零就展示：只浏览没访问的老数据不会凭空冒出一块全 0。
+    const insightVisible =
+      insight.uniqueVisitors > 0 ||
+      insight.returnVisitors > 0 ||
+      insight.funnel.some((s) => s.count > 0)
     // 原始趋势留在实例上，指标切换时不必再打一次接口
     this.rawTrend = Array.isArray(d.trend) ? d.trend : []
     const trend = buildTrend(this.rawTrend, days, this.data.metricKey)
@@ -344,6 +397,8 @@ Page({
       topServices: Array.isArray(d.topServices) ? d.topServices : [],
       sourceDist,
       sourceTotal,
+      insight,
+      insightVisible,
       // 八项全 0 才算空：只看访问的话，「昨天有 3 个人看了案例、
       // 今天只筛今天」会被误判成空页
       empty: stat.visit + stat.call + stat.save + browse.total + fission.total === 0,

@@ -562,11 +562,16 @@ type statInsight struct {
 //
 // 方言：子查询用 GORM 的 Table("(?) AS x", sub) 拼装，三方言同形态；别名一律
 // snake_case，不用 MySQL 保留字（call），也不裸写多词驼峰（静默扫不进恒 0）。
-func statInsightOf(c *gin.Context, db *gorm.DB, from, to string) (statInsight, error) {
+func statInsightIn(db *gorm.DB, from, to string, scope func(*gorm.DB) *gorm.DB) (statInsight, error) {
 	var out statInsight
+	// 每次调用都新建查询：管理端与员工端共用这段聚合，但作用域不同。
+	// 复用同一个 *gorm.DB 会把上一条查询的 WHERE 累积进下一条——不报错，
+	// 只是数字悄悄变成两个条件的交集。
 	scoped := func() *gorm.DB {
-		q := db.Model(&model.StatEvent{}).
-			Where("staff_id IN (?)", db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c)))
+		q := db.Model(&model.StatEvent{})
+		if scope != nil {
+			q = scope(q)
+		}
 		if from != "" {
 			q = q.Where("stat_date >= ?", from)
 		}
@@ -622,6 +627,36 @@ func statInsightOf(c *gin.Context, db *gorm.DB, from, to string) (statInsight, e
 	out.ContentSession = funnel.ContentSession
 	out.ActionSession = funnel.ActionSession
 	return out, nil
+}
+
+// statInsightOf 管理端：当前后台用户可见的全员范围（与汇总 / 趋势同作用域）。
+func statInsightOf(c *gin.Context, db *gorm.DB, from, to string) (statInsight, error) {
+	return statInsightIn(db, from, to, func(q *gorm.DB) *gorm.DB {
+		return q.Where("staff_id IN (?)",
+			db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c)))
+	})
+}
+
+// statMeInsight 员工端：只看自己的名片。与 statMeWhere 同一套本人 + 日期口径，
+// 让员工在小程序里也能回答「来了几个人、回头没有、看完有没有联系」；
+// 员工看不到别人的匿名访客指标（数据本身就按 staff_id 过滤）。
+func statMeInsight(db *gorm.DB, staffID int64, from, to string) (statInsight, error) {
+	return statInsightIn(db, from, to, func(q *gorm.DB) *gorm.DB {
+		return q.Where("stat_events.staff_id = ?", staffID)
+	})
+}
+
+// statInsightJSON 管理端 / 员工端共用同一个响应形状，避免两处各拼 gin.H 后漂移。
+func statInsightJSON(ins statInsight) gin.H {
+	return gin.H{
+		"uniqueVisitors": ins.UniqueVisitors,
+		"returnVisitors": ins.ReturnVisitors,
+		"funnel": gin.H{
+			"visitSessions":   ins.VisitSessions,
+			"contentSessions": ins.ContentSession,
+			"actionSessions":  ins.ActionSession,
+		},
+	}
 }
 
 // ===== 埋点明细列表 =====
