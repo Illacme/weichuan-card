@@ -182,6 +182,9 @@ DB_DSN='host=127.0.0.1 port=5432 user=postgres password=pass dbname=weichuan ssl
 ```
 
 - **建库**：PG 不提供向导里的「自动创建数据库」，请先用 `CREATE DATABASE weichuan;` 建好。
+- **SSL / 云端托管**：本机 / 内网实例保持 `sslmode=disable`；腾讯云 CloudBase 等托管实例
+  通常要求 TLS，把 DSN 改成 `sslmode=require` 即可，服务端账号需有建表权限（不要用 RLS
+  下的 `anon` / `authenticated` 角色跑后端）。安装向导 PG 分支提供同样的四档选择。
 - **建表**：启动服务时按模型 AutoMigrate（PG 不认 MySQL 方言的 `migrations/*.sql`），
   日志首行会打印 `database driver=postgres`；`server migrate` 对 PG 无需手工执行。
 - **备份**：`DB_DRIVER=postgres scripts/backup.sh`（容器内 `pg_dump -Fc` 在线一致性快照，
@@ -394,7 +397,10 @@ SQLite 形态不用给，MySQL 形态必须给），服务起来会进入「未�
    主机 `mysql` / 端口 `3306` / 用户 `root` / 库名 `weichuan`，  
    口令仍需自己填 `.env` 里的 `MYSQL_ROOT_PASSWORD`（响应与日志都不回显口令）；  
    SQLite 形态下直接选 SQLite，库文件落在 `/app/data`（`data_data` 卷持久化）；<br>
-   PG 形态需先在目标实例上 `CREATE DATABASE`，向导不提供「自动创建数据库」（与 MySQL 不同）；
+   PG 形态需先在目标实例上 `CREATE DATABASE`，向导不提供「自动创建数据库」（与 MySQL 不同）；<br>
+   PG 还可选择 **SSL 模式**：本地 / 内网用默认 `disable`；云端托管实例（如腾讯云 CloudBase PG）
+   选 `require`；`verify-ca` / `verify-full` 需另填服务进程可见的 CA 根证书路径（校验 CA /
+   校验 CA + 域名）。不用向导时可在 `DB_DSN` 里直接写 `sslmode=require`；
 2. **填管理员账号**：用户名 + 口令（≥8 位，两次一致）。JWT 密钥留空由服务端随机生成；  
    勾选「Cookie 强制 HTTPS」后才写 `COOKIE_SECURE=true`；
 3. **初始数据（默认不装任何数据）**：不勾选 = 装完是一个**干净的空系统**——没有企业、  

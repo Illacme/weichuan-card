@@ -51,6 +51,12 @@ type InstallReq struct {
 	CreateDatabase bool   `json:"createDatabase"` // 仅 MySQL：库不存在时自动创建
 	SQLitePath     string `json:"sqlitePath"`
 
+	// PGSSLMode / PGSSLRootCert 仅 PostgreSQL 有效。
+	// 留空按 disable，保持本地 / 内网部署原行为；云端托管实例通常要 require。
+	// verify-ca / verify-full 必须给根证书路径（服务进程可见的路径）。
+	PGSSLMode     string `json:"pgSslMode"`
+	PGSSLRootCert string `json:"pgSslRootCert"`
+
 	AdminUser  string `json:"adminUser"`
 	AdminPass  string `json:"adminPass"`
 	AdminPass2 string `json:"adminPass2"`
@@ -461,6 +467,29 @@ func composeDSN(req InstallReq) (dsn, driver string, err error) {
 		if strings.ContainsAny(host+user+req.DBPassword, "\n\r") {
 			return "", "", errors.New("连接信息不能包含换行")
 		}
+		// SSL 模式显式暴露给向导：本地 / 内网默认 disable，云端托管实例
+		// （如 CloudBase PG）通常要求 require 及以上。白名单拒绝未知值——
+		// 拼出驱动不认的 DSN 只会在连接阶段报晦涩错误，排查成本高得多。
+		sslMode := strings.ToLower(strings.TrimSpace(req.PGSSLMode))
+		if sslMode == "" {
+			sslMode = "disable"
+		}
+		verifyCert := sslMode == "verify-ca" || sslMode == "verify-full"
+		switch sslMode {
+		case "disable", "require", "verify-ca", "verify-full":
+		default:
+			return "", "", fmt.Errorf("PostgreSQL SSL 模式 %q 无效（可选 disable / require / verify-ca / verify-full）", req.PGSSLMode)
+		}
+		rootCert := strings.TrimSpace(req.PGSSLRootCert)
+		if verifyCert && rootCert == "" {
+			return "", "", errors.New("SSL 模式 verify-ca / verify-full 必须填写根证书路径（服务进程可见的路径）")
+		}
+		if verifyCert && strings.ContainsAny(rootCert, "\n\r") {
+			return "", "", errors.New("根证书路径不能包含换行")
+		}
+		if !verifyCert && rootCert != "" {
+			return "", "", errors.New("根证书路径仅适用于 verify-ca / verify-full；require 只加密不校验证书")
+		}
 		// 用 URL 形式（postgres://），确保 dbopen.IsPostgresDSN 一眼可判；
 		// 用户名/密码走 url.UserPassword 做百分号转义，避免密码里的 @ : / 破坏 URL。
 		u := &url.URL{
@@ -470,7 +499,10 @@ func composeDSN(req InstallReq) (dsn, driver string, err error) {
 			Path:   "/" + name,
 		}
 		q := u.Query()
-		q.Set("sslmode", "disable")
+		q.Set("sslmode", sslMode)
+		if verifyCert {
+			q.Set("sslrootcert", rootCert)
+		}
 		u.RawQuery = q.Encode()
 		return u.String(), dbopen.DriverPostgreSQL, nil
 	default:
@@ -556,6 +588,10 @@ func friendlyErr(driver, dsn string, err error) error {
 		return errors.New("MySQL 拒绝访问：请检查用户名与密码")
 	case driver == dbopen.DriverPostgreSQL && strings.Contains(msg, "password authentication failed"):
 		return errors.New("PostgreSQL 密码错误：请检查用户名与密码")
+	case driver == dbopen.DriverPostgreSQL && (strings.Contains(msg, "does not support SSL") || strings.Contains(msg, "SSL is not enabled")):
+		return errors.New("PostgreSQL 服务端未开启 SSL：请把 SSL 模式改为 disable，或在服务端启用 TLS")
+	case driver == dbopen.DriverPostgreSQL && (strings.Contains(msg, "certificate verify failed") || strings.Contains(msg, "unknown authority")):
+		return errors.New("PostgreSQL 证书校验失败：请确认根证书路径包含签发该服务器证书的 CA")
 	case strings.Contains(msg, "connection refused"):
 		return errors.New("连不上数据库服务器：请确认主机与端口正确、服务已启动")
 	case strings.Contains(msg, "client is required to use authentication"):

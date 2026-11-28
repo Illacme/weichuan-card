@@ -1070,3 +1070,85 @@ func TestComposeDSNPostgres(t *testing.T) {
 		t.Fatal("PG 缺用户名/库名应报错")
 	}
 }
+
+// TestComposeDSNPostgresSSLMode 钉住向导暴露的 SSL 选项：
+// 留空仍按 disable（老部署零变化）；四种模式白名单；verify-* 必须给根证书，
+// 且根证书只写进 verify-* 的 DSN——require 只加密不校验证书，别给用户假安全感。
+func TestComposeDSNPostgresSSLMode(t *testing.T) {
+	cases := []struct {
+		name, mode, cert, wantMode, wantCert string
+		wantErr                              bool
+	}{
+		{"留空默认不加密", "", "", "disable", "", false},
+		{"require 只加密", "require", "", "require", "", false},
+		{"大小写归一", " REQUIRE ", "", "require", "", false},
+		{"verify-ca 带根证书", "verify-ca", "/etc/ssl/ca.crt", "verify-ca", "/etc/ssl/ca.crt", false},
+		{"verify-full 带根证书", "verify-full", "/etc/ssl/ca.crt", "verify-full", "/etc/ssl/ca.crt", false},
+		{"未知模式拒绝", "insecure", "", "", "", true},
+		{"verify 缺根证书拒绝", "verify-ca", "", "", "", true},
+		{"非 verify 给根证书拒绝", "require", "/etc/ssl/ca.crt", "", "", true},
+		{"根证书含换行拒绝", "verify-full", "/etc/ssl/ca.crt\nother", "", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dsn, drv, err := composeDSN(InstallReq{
+				Engine: "postgres", DBHost: "db.internal", DBUser: "u",
+				DBPassword: "p@ss/w:rd", DBName: "weichuan",
+				PGSSLMode: c.mode, PGSSLRootCert: c.cert,
+			})
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("应拒绝非法输入，实际生成 DSN：%q", dsn)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if drv != dbopen.DriverPostgreSQL || !dbopen.IsPostgresDSN(dsn) {
+				t.Fatalf("driver=%q dsn=%q", drv, dsn)
+			}
+			u, perr := url.Parse(dsn)
+			if perr != nil {
+				t.Fatalf("生成的 DSN 不是合法 URL：%v", perr)
+			}
+			if got := u.Query().Get("sslmode"); got != c.wantMode {
+				t.Fatalf("sslmode=%q want %q（dsn=%q）", got, c.wantMode, dsn)
+			}
+			if got := u.Query().Get("sslrootcert"); got != c.wantCert {
+				t.Fatalf("sslrootcert=%q want %q（dsn=%q）", got, c.wantCert, dsn)
+			}
+			// disable / require 不依赖证书文件，交给 pgx 真实解析一次：
+			// disable 必须无 TLS 配置，require 必须有——防止只改字符串不改语义。
+			if c.wantMode == "disable" || c.wantMode == "require" {
+				cfg, perr := pgx.ParseConfig(dsn)
+				if perr != nil {
+					t.Fatalf("pgx 应能解析 DSN：%v", perr)
+				}
+				if c.wantMode == "disable" && cfg.TLSConfig != nil {
+					t.Fatal("disable 不应产生 TLS 配置")
+				}
+				if c.wantMode == "require" && cfg.TLSConfig == nil {
+					t.Fatal("require 应产生 TLS 配置（但不校验证书）")
+				}
+			}
+		})
+	}
+}
+
+// TLS 失败必须给出可操作的提示，而不是把驱动原文丢给用户——
+// 「服务端没开 SSL」和「CA 不对」是两种完全不同的修法。
+func TestFriendlyErrPostgresSSL(t *testing.T) {
+	cases := []struct{ raw, want string }{
+		{"server does not support SSL connections", "未开启 SSL"},
+		{"SSL is not enabled on the server", "未开启 SSL"},
+		{"certificate verify failed", "证书校验失败"},
+		{"x509: certificate signed by unknown authority", "证书校验失败"},
+	}
+	for _, c := range cases {
+		got := friendlyErr(dbopen.DriverPostgreSQL, "postgres://u:p@h/d", errors.New(c.raw)).Error()
+		if !strings.Contains(got, c.want) {
+			t.Fatalf("原始错误 %q 应翻译成含 %q 的提示，实际 %q", c.raw, c.want, got)
+		}
+	}
+}

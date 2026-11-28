@@ -76,6 +76,12 @@ backend/
 > 两者都在启动时按模型 `AutoMigrate` 建表。PG 库本身要预建（AutoMigrate 只建表不建库）。
 > SQLite 的适用边界（单机单进程、库文件必须在本地磁盘、备份用 `VACUUM INTO`）
 > 见仓库根 `docs/deploy-runbook.md`「路径 D」；PG 见「路径 E」。
+>
+> **PG SSL**：安装向导的 PG 分支可选 `sslmode`——本地 / 内网默认 `disable`；
+> 云端托管实例（如腾讯云 CloudBase PG）选 `require`（加密但不校验证书）；
+> `verify-ca` / `verify-full` 还必须填服务进程可读的 CA 根证书路径，分别校验 CA、
+> 校验 CA + 域名。不用向导时直接在 `DB_DSN` 里写标准 libpq 参数即可，
+> `sslmode=require` 同样生效。
 
 ### 数据库迁移（MySQL）
 

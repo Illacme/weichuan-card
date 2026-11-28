@@ -53,6 +53,10 @@ export interface InstallPayload {
   dbName?: string
   createDatabase?: boolean
   sqlitePath?: string
+  /** 仅 PostgreSQL：sslmode，留空服务端按 disable 处理（本地 / 内网）。云端托管实例通常要 require。 */
+  pgSslMode?: 'disable' | 'require' | 'verify-ca' | 'verify-full'
+  /** 仅 PostgreSQL 的 verify-ca / verify-full：CA 根证书路径，需对服务进程可见。 */
+  pgSslRootCert?: string
   adminUser: string
   adminPass: string
   adminPass2: string

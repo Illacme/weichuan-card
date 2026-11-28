@@ -442,8 +442,10 @@ const pageTpl = `<!doctype html>
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; }
   .grid label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:#606266; }
   .grid .wide { grid-column:1 / -1; }
-  .grid input[type=text], .grid input[type=password] { height:36px; border:1px solid #dcdfe6; border-radius:4px; padding:0 10px; font-size:14px; width:100%; }
-  .grid input:focus { outline:none; border-color:#409eff; }
+  .grid input[type=text], .grid input[type=password], .grid select { height:36px; border:1px solid #dcdfe6; border-radius:4px; padding:0 10px; font-size:14px; width:100%; }
+  .grid input:focus, .grid select:focus { outline:none; border-color:#409eff; }
+  /* .chk / .grid label 自带 display，会盖掉 UA 的 [hidden]——必须显式压回去 */
+  .grid [hidden] { display:none !important; }
   .chk { display:flex; align-items:center; gap:8px; font-size:13px; color:#606266; grid-column:1 / -1; }
   .tip { margin:10px 0 0; font-size:12px; color:#909399; line-height:1.7; }
   .dsn { margin:14px 0 0; font-size:12px; color:#606266; word-break:break-all; }
@@ -529,6 +531,18 @@ const pageTpl = `<!doctype html>
         <label>密码<input id="f-dbPassword" type="password" autocomplete="new-password"></label>
         <div></div>
         <div class="chk" id="create-db-chk"><input type="checkbox" id="f-createDatabase" checked><span>数据库不存在时自动创建</span></div>
+        <label class="pg-only" id="pg-ssl-mode-field" hidden>SSL 模式
+          <select id="f-pgSslMode">
+            <option value="disable">disable（不加密，本地 / 内网）</option>
+            <option value="require">require（加密，云端托管推荐）</option>
+            <option value="verify-ca">verify-ca（校验证书，需根证书）</option>
+            <option value="verify-full">verify-full（校验证书与域名，需根证书）</option>
+          </select>
+        </label>
+        <label class="pg-only" id="pg-cert-field" hidden>根证书路径
+          <input id="f-pgSslRootCert" type="text" autocomplete="off" placeholder="服务进程可读的 CA 证书文件">
+        </label>
+        <p class="tip pg-only" id="pg-ssl-tip" hidden>云端托管数据库（如腾讯云 CloudBase PG）通常要求 <b>require</b>；verify-* 需提供签发服务器证书的 CA 文件，路径对服务进程可见。</p>
         <p class="tip" id="compose-tip" hidden></p>
       </div>
 
@@ -640,6 +654,16 @@ const pageTpl = `<!doctype html>
     if (li) li.className = st;
   }
 
+  // SSL 字段只对 PG 可见；verify-* 才需要根证书（require 只加密不校验证书）
+  function pgSSLMode() { return val('f-pgSslMode') || 'disable'; }
+  function pgVerifyCert() { return pgSSLMode() === 'verify-ca' || pgSSLMode() === 'verify-full'; }
+  function syncPgSSL() {
+    var on = state.engine === 'postgres';
+    var nodes = document.querySelectorAll('.pg-only');
+    for (var n = 0; n < nodes.length; n++) nodes[n].hidden = !on;
+    $('pg-cert-field').hidden = !on || !pgVerifyCert();
+  }
+
   function payload() {
     var p = {
       engine: state.engine,
@@ -658,6 +682,11 @@ const pageTpl = `<!doctype html>
       p.dbName = val('f-dbName');
       // PG 需预建库，不提供自动建库选项
       p.createDatabase = state.engine === 'mysql' && chk('f-createDatabase');
+      if (state.engine === 'postgres') {
+        p.pgSslMode = pgSSLMode();
+        // 非 verify-* 不下发根证书：服务端会把这种不一致当非法输入拒绝
+        if (pgVerifyCert()) p.pgSslRootCert = val('f-pgSslRootCert');
+      }
     } else {
       p.sqlitePath = val('f-sqlitePath');
     }
@@ -671,8 +700,10 @@ const pageTpl = `<!doctype html>
         (val('f-dbPort') || '3306') + ')/' + val('f-dbName') + '?charset=utf8mb4&parseTime=true';
     }
     if (state.engine === 'postgres') {
+      var q = '?sslmode=' + encodeURIComponent(pgSSLMode());
+      if (pgVerifyCert()) q += '&sslrootcert=' + encodeURIComponent(val('f-pgSslRootCert'));
       return 'postgres://' + val('f-dbUser') + ':' + pw + '@' + val('f-dbHost') + ':' +
-        (val('f-dbPort') || '5432') + '/' + val('f-dbName') + '?sslmode=disable';
+        (val('f-dbPort') || '5432') + '/' + val('f-dbName') + q;
     }
     return 'sqlite://' + val('f-sqlitePath');
   }
@@ -702,6 +733,7 @@ const pageTpl = `<!doctype html>
       $('server-fields').hidden = !(e === 'mysql' || e === 'postgres');
       $('sqlite-fields').hidden = e !== 'sqlite';
       $('create-db-chk').hidden = e !== 'mysql';
+      syncPgSSL();
       if (e === 'postgres') $('f-dbPort').value = '5432';
       if (e === 'mysql') $('f-dbPort').value = '3306';
       hideBanner();
@@ -714,6 +746,7 @@ const pageTpl = `<!doctype html>
   for (var k = 0; k < inputs.length; k++) {
     inputs[k].addEventListener('input', preview);
   }
+  $('f-pgSslMode').addEventListener('change', function () { syncPgSSL(); preview(); });
 
   $('btn-test').addEventListener('click', function () {
     hideBanner();
@@ -736,6 +769,10 @@ const pageTpl = `<!doctype html>
       if (!val('f-dbHost') || !val('f-dbUser') || !val('f-dbName')) {
         showBanner('err', '请填写完整的 ' + (state.engine === 'mysql' ? 'MySQL' : 'PostgreSQL') +
           ' 连接信息（主机、用户名、库名）');
+        return;
+      }
+      if (state.engine === 'postgres' && pgVerifyCert() && !val('f-pgSslRootCert')) {
+        showBanner('err', 'SSL 模式 verify-ca / verify-full 必须填写根证书路径');
         return;
       }
     } else if (!val('f-sqlitePath')) {

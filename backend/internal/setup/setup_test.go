@@ -151,6 +151,24 @@ func TestStatusPayloadInstallerFields(t *testing.T) {
 	}
 }
 
+// 安装页必须把 PG SSL 选项真的渲染出来：只加后端字段、页面没控件的话，
+// 用户依旧选不到，而且预览会继续显示 sslmode=disable，误导排查。
+func TestInstallPagePGSSLControls(t *testing.T) {
+	html := Page()
+	for _, anchor := range []string{
+		`id="f-pgSslMode"`, `value="require"`, `value="verify-full"`,
+		`id="f-pgSslRootCert"`, `p.pgSslMode = pgSSLMode()`,
+		`'?sslmode=' + encodeURIComponent(pgSSLMode())`,
+	} {
+		if !strings.Contains(html, anchor) {
+			t.Fatalf("安装页缺少 SSL 控件锚点 %q（后端能收但页面选不到）", anchor)
+		}
+	}
+	if !strings.Contains(html, `.grid [hidden] { display:none !important; }`) {
+		t.Fatal("隐藏属性必须压过 .grid label / .chk 自带的 display，否则非 PG 引擎也会看到 SSL 控件")
+	}
+}
+
 // 生成的密钥必须够强且每次不同：绝不能回落到「已知默认值」——
 // 那等于把公开文档里的凭据写进客户配置。
 func TestGeneratedSecretsAreStrongAndUnique(t *testing.T) {
