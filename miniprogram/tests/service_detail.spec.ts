@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installPageCapture, capturedPage, makeInstance, installWx, flush } from './helpers/harness'
+import { trackPayload } from './helpers/trackPayload'
 
 // WXML 不在 Vitest 的编译范围里，只能做源码级守门：
 // 「不显示」时若 meta 行仍渲染，空 view 的 16rpx 下内边距会在标题与正文间留白。
@@ -151,7 +152,7 @@ describe('service/detail 页', () => {
 
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'service_view', targetId: 3 })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'service_view', targetId: 3 })
   })
 
   it('服务不存在：不上报 service_view', async () => {
@@ -170,6 +171,6 @@ describe('service/detail 页', () => {
 
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(2) // 加载时的 service_view + 分享时的 share
-    expect(tracks[1][2]).toEqual({ staffId: 42, eventType: 'share', targetId: 3 })
+    expect(trackPayload(tracks[1][2])).toEqual({ staffId: 42, eventType: 'share', targetId: 3 })
   })
 })

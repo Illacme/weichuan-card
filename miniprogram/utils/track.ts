@@ -24,6 +24,15 @@
 //    不传，后端归一为 unknown，绝不污染「来源分布」；
 // 5. source 由端上根据微信 scene / 海报标记推导，后端再次白名单归一——
 //    端上推导错了也最多归类偏差，不会进任何权限 / 租户判断。
+//
+// 匿名访客标识纪律（与后端 stat.go normalizeAnonID / pii.BlindIndex 对应）：
+// 6. visitor 是本地随机 UUID，首次生成后写 Storage 长期复用，用来回答
+//    「来了多少人 / 有多少人回头」。不取 openid、不需要授权；原文只在本机，
+//    后端存 HMAC 盲索引，任何接口都不回传。
+// 7. sessionId 每次冷启动生成一次、内存共享，用来串「访问→浏览→联系/保存」
+//    路径；它不是身份标识，退出重进就是新会话。
+// 8. 存储不可用 / 标识缺失时照常上报（少了这两个维度而已），绝不因统计
+//    打断用户操作；后端把非法值按老数据处理。
 import { request } from './request'
 
 export type TrackEvent =
@@ -126,17 +135,66 @@ export function deriveSource(scene: number, query?: any): string {
   return sceneToSource(scene)
 }
 
+// 匿名访客标识：形状必须与后端 anonIDRe 一致（8-4-4-4-12 小写十六进制 UUID），
+// 否则后端会把整条标识当空值，独立访客指标永远为 0——不报错、只静默失真。
+const VISITOR_KEY = 'wc_anon_visitor_id'
+const ANON_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// makeUUID 生成 v4 形状的随机 UUID。Math.random 不是密码学随机源，但这里只做
+// 匿名计数分组（不用于鉴权、不保护资产），足以避免不同设备撞号。
+function makeUUID(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
+// anonymousVisitorId 首次调用时从 Storage 读，读不到就生成并写回；之后走内存缓存。
+// 全程 try/catch：隐私模式 / 存储写失败都不该影响埋点（纪律 8）。
+let cachedVisitorId = ''
+export function anonymousVisitorId(): string {
+  if (cachedVisitorId) return cachedVisitorId
+  try {
+    if (typeof wx !== 'undefined') {
+      const saved = String(wx.getStorageSync(VISITOR_KEY) || '')
+      if (ANON_ID_RE.test(saved)) cachedVisitorId = saved
+    }
+  } catch {}
+  if (!cachedVisitorId) {
+    cachedVisitorId = makeUUID()
+    try {
+      if (typeof wx !== 'undefined') wx.setStorageSync(VISITOR_KEY, cachedVisitorId)
+    } catch {}
+  }
+  return cachedVisitorId
+}
+
+// 会话 ID 在模块加载时生成：小程序一次冷启动只有一个 JS 运行时，模块只求值一次，
+// 因此所有页面 / 组件拿到同一个 sessionId；下次冷启动重新求值即换号。
+const SESSION_ID = makeUUID()
+
 // track 上报一条埋点。staffId 为 0（未携带员工编号的路径）时直接丢弃——
 // 统计按员工聚合，没有归属的事件进了后台也只是对不上账的噪声。
 // 注意 project_view / service_view 必须带目标 id：后端对这两类强制校验
 // 「存在且与员工同租户」，漏带会回 code:1（页面无感，但统计里没这条）。
-// source 仅 visit 事件携带（见文件头纪律 4）。
+// source 仅 visit 事件携带（见文件头纪律 4）；visitor / sessionId 每条都带
+// （见纪律 6/7），服务端做盲索引后再落库。
 export function track(event: TrackEvent, staffId: number, targetId = 0, source = ''): void {
   if (!staffId || staffId <= 0) return
   if (TRACK_EVENTS.indexOf(event) < 0) return
-  const payload: { staffId: number; eventType: TrackEvent; targetId?: number; source?: string } = {
+  const payload: {
+    staffId: number
+    eventType: TrackEvent
+    targetId?: number
+    source?: string
+    visitor: string
+    sessionId: string
+  } = {
     staffId,
     eventType: event,
+    visitor: anonymousVisitorId(),
+    sessionId: SESSION_ID,
   }
   if (targetId > 0) payload.targetId = targetId
   // 只在确有来源时才带 source：visit 入口带（由 deriveSource 推出），

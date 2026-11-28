@@ -6,12 +6,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"weichuan/internal/auth"
 	"weichuan/internal/config"
 	"weichuan/internal/model"
+	"weichuan/internal/pii"
 	"weichuan/internal/storage"
 
 	"github.com/gin-gonic/gin"
@@ -103,6 +105,20 @@ func mkStatEventSrc(t *testing.T, db *gorm.DB, staffID int64, eventType, date, s
 	}
 	require.NoError(t, db.Create(&model.StatEvent{
 		StaffID: staffID, EventType: eventType, StatDate: date, TargetID: tid, Source: source,
+	}).Error)
+}
+
+// mkAnonStatEvent 直写一条带匿名标识的埋点（洞察指标测试用）。
+// 这里直接写盲索引形状的值即可——盲索引在进水口算，查询侧只做等值/去重。
+func mkAnonStatEvent(t *testing.T, db *gorm.DB, staffID int64, eventType, date, bid, session string, targetID ...int64) {
+	t.Helper()
+	var tid int64
+	if len(targetID) > 0 {
+		tid = targetID[0]
+	}
+	require.NoError(t, db.Create(&model.StatEvent{
+		StaffID: staffID, EventType: eventType, StatDate: date,
+		VisitorBid: bid, SessionID: session, TargetID: tid,
 	}).Error)
 }
 
@@ -208,6 +224,67 @@ func TestTrackRateLimitedByIP(t *testing.T) {
 	var n int64
 	require.NoError(t, db.Model(&model.StatEvent{}).Count(&n).Error)
 	require.EqualValues(t, 3, n, "被限流挡下的请求不应落库")
+}
+
+// TestNormalizeAnonID：匿名标识形状守门。端上换成非 UUID（比如把 openid、
+// 手机号塞进来）必须整条丢弃——否则盲索引列会被脏值污染，独立访客分母失真。
+func TestNormalizeAnonID(t *testing.T) {
+	const uuid = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+	for _, tc := range []struct{ in, want string }{
+		{uuid, uuid},
+		{"  " + strings.ToUpper(uuid) + "  ", uuid}, // 大小写与空白归一
+		{"", ""},
+		{"not-a-uuid", ""},
+		{"3f2504e04f8941d39a0c0305e82c3301", ""}, // 少横线
+		{uuid + "a", ""},                         // 多字符
+		{"3f2504e0-4f89-41d3-9a0c-0305e82c330g", ""}, // 非十六进制
+	} {
+		require.Equal(t, tc.want, normalizeAnonID(tc.in), "输入 %q", tc.in)
+	}
+}
+
+// TestTrackStoresVisitorBlindIndex：进水口只让盲索引落到数据库，原文不出本机；
+// 非法 / 缺失标识仍照常记事件（老客户端兼容）。
+func TestTrackStoresVisitorBlindIndex(t *testing.T) {
+	r, db := setupStatEngine(t)
+	staffID := mkStatEmployee(t, db, 1, "匿名", "测试", "13800000090")
+	c := newTestClient(r, t)
+
+	const visitor = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+	const session = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+		"staffId": staffID, "eventType": "visit",
+		"visitor": visitor, "sessionId": session,
+	}, "")
+	require.EqualValues(t, 0, body["code"])
+
+	var ev model.StatEvent
+	require.NoError(t, db.First(&ev).Error)
+	require.Equal(t, pii.BlindIndex(visitor), ev.VisitorBid)
+	require.NotContains(t, ev.VisitorBid, visitor[:8], "原文片段不得落库")
+	require.Equal(t, session, ev.SessionID)
+
+	// 老客户端不带字段：事件照常落库，两个维度为空串。
+	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		"staffId": staffID, "eventType": "call",
+	}, "")
+	require.EqualValues(t, 0, body["code"])
+	var legacy model.StatEvent
+	require.NoError(t, db.Order("id desc").First(&legacy).Error)
+	require.Equal(t, "call", legacy.EventType)
+	require.Empty(t, legacy.VisitorBid)
+	require.Empty(t, legacy.SessionID)
+
+	// 脏值：不拒绝事件，但两个维度按空值处理。
+	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		"staffId": staffID, "eventType": "save",
+		"visitor": "13800000090", "sessionId": "junk",
+	}, "")
+	require.EqualValues(t, 0, body["code"])
+	var dirty model.StatEvent
+	require.NoError(t, db.Order("id desc").First(&dirty).Error)
+	require.Empty(t, dirty.VisitorBid)
+	require.Empty(t, dirty.SessionID)
 }
 
 // TestTrackTargetValidation：内容事件的 targetId 校验。
@@ -869,6 +946,55 @@ func TestAdminStatsSourceAndFission(t *testing.T) {
 	data = body["data"].(map[string]interface{})
 	require.Empty(t, data["sourceDist"].([]interface{}))
 	require.Empty(t, data["fissionTop"].([]interface{}))
+}
+
+// ===== 2.7 访客洞察（匿名访客 / 回访 / 会话漏斗） =====
+
+// TestAdminStatsVisitorInsight：人数口径与次数口径必须分开，老数据与别家企业
+// 不得混进洞察；三级漏斗是逐级收窄的子集，不是三个互不相干的计数。
+func TestAdminStatsVisitorInsight(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "洞察", "测试", "13800000091")
+	s2 := mkStatEmployee(t, db, 2, "别家", "测试", "13800000092")
+	case1 := mkStatCase(t, db, 1, "洞察案例")
+
+	// 访客 A：跨两天回访；第一次会话走完「访问→浏览→联系」完整路径
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "bid-a", "sess-a1")
+	mkAnonStatEvent(t, db, s1, "project_view", "2026-11-18", "bid-a", "sess-a1", case1)
+	mkAnonStatEvent(t, db, s1, "call", "2026-11-18", "bid-a", "sess-a1")
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-19", "bid-a", "sess-a2")
+	// 访客 B：只访问，没往下走
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "bid-b", "sess-b1")
+	// 访客 C：只有内容浏览，没有 visit——不算访客，也不进漏斗分母
+	mkAnonStatEvent(t, db, s1, "project_view", "2026-11-18", "bid-c", "sess-c1", case1)
+	// 老数据：空标识不算「一个叫空串的访客」
+	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "", "old-session")
+	// 别家企业的访客：企业管理员视角必须完全隔离
+	mkAnonStatEvent(t, db, s2, "visit", "2026-11-18", "bid-d", "sess-d1")
+
+	c := newTestClient(r, t)
+	tok := loginTenantAdmin(t, c, db)
+
+	_, body := c.do("GET", "/api/admin/stats", nil, tok)
+	require.EqualValues(t, 0, body["code"])
+	insight := body["data"].(map[string]interface{})["insight"].(map[string]interface{})
+	require.EqualValues(t, 2, insight["uniqueVisitors"], "只有 A/B 两个访客，C 没 visit、D 是别家")
+	require.EqualValues(t, 1, insight["returnVisitors"], "只有 A 跨两天回访")
+	funnel := insight["funnel"].(map[string]interface{})
+	require.EqualValues(t, 3, funnel["visitSessions"], "a1/a2/b1；老数据无 session 不计")
+	require.EqualValues(t, 1, funnel["contentSessions"])
+	require.EqualValues(t, 1, funnel["actionSessions"])
+
+	// 收窄到一天：回访归零（只有一天哪来的跨天回头），漏斗少掉 a2
+	_, body = c.do("GET", "/api/admin/stats?from=2026-11-18&to=2026-11-18", nil, tok)
+	require.EqualValues(t, 0, body["code"])
+	insight = body["data"].(map[string]interface{})["insight"].(map[string]interface{})
+	require.EqualValues(t, 2, insight["uniqueVisitors"])
+	require.EqualValues(t, 0, insight["returnVisitors"])
+	funnel = insight["funnel"].(map[string]interface{})
+	require.EqualValues(t, 2, funnel["visitSessions"])
+	require.EqualValues(t, 1, funnel["contentSessions"])
+	require.EqualValues(t, 1, funnel["actionSessions"])
 }
 
 // ===== 3. CSV 导出 =====

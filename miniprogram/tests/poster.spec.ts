@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trackPayload } from './helpers/trackPayload'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(async (_method: string, _url: string) => ({})),
@@ -265,7 +266,7 @@ describe('poster 页', () => {
 
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'poster_save' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'poster_save' })
   })
 
   // 保存失败（权限拒绝 / 写入失败）不计：没做成不等于没意愿，
@@ -457,7 +458,7 @@ describe('poster 页', () => {
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
     // targetId=0：名片级转发，与首页转发同一把尺子（区别于案例/服务详情的转发）
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'share' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'share' })
   })
 
   it('海报未生成时点分享：不弹面板也不上报', async () => {
@@ -527,7 +528,7 @@ describe('poster 页', () => {
     expect(share.title).toBe('张伟的名片')
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'share' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'share' })
   })
 
   // ---- 海报背景（二十四节气 / 商务场景）----

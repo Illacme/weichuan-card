@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trackPayload } from './helpers/trackPayload'
 import {
   installPageCapture,
   capturedPage,
@@ -451,7 +452,7 @@ describe('index 首页', () => {
 
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'visit' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'visit' })
   })
 
   // onShow 每次显示都会触发；不去重的话「我的」↔名片来回切几下访问量就虚高
@@ -490,7 +491,7 @@ describe('index 首页', () => {
     p.setData({ staffId: 42 })
     p.trackVisit()
     expect(tracks().length).toBe(before + 1)
-    expect(tracks()[before][2]).toEqual({ staffId: 42, eventType: 'visit' })
+    expect(trackPayload(tracks()[before][2])).toEqual({ staffId: 42, eventType: 'visit' })
   })
 
   // ---- 顶栏「我的」入口 ----
@@ -610,7 +611,7 @@ describe('index 首页', () => {
 
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'share' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'share' })
   })
 
   // 每次转发都计一次（不去重）：转发意愿的频次本身就是信号，

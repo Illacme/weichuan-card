@@ -1161,6 +1161,13 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}
+		// 访客洞察与既有报表同源不同口径：只统计带匿名标识的新数据，
+		// 老数据仍在 summary / trend 里照常呈现（见 stat.go statInsightOf）。
+		insight, err := statInsightOf(c, db, from, to)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
 		list := make([]gin.H, 0, len(rows))
 		var sumVisit, sumCall, sumSave int64
 		var sumProjectView, sumServiceView, sumVideoPlay, sumShare, sumPosterSave int64
@@ -1215,6 +1222,17 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"sourceDist": statSourceJSON(sourceDist),
 				// 裂变榜：按 staff_id 聚合「source=share_card 的 visit」（谁的名片被转发带来的新访客多）
 				"fissionTop": topListFission(fissionTop),
+				// 访客洞察：人数口径与会话漏斗，与上面的次数口径分区呈现。
+				// 三级漏斗逐级收窄（visit → 内容浏览 → 联系/保存），前端按比例画。
+				"insight": gin.H{
+					"uniqueVisitors": insight.UniqueVisitors,
+					"returnVisitors": insight.ReturnVisitors,
+					"funnel": gin.H{
+						"visitSessions":   insight.VisitSessions,
+						"contentSessions": insight.ContentSession,
+						"actionSessions":  insight.ActionSession,
+					},
+				},
 			},
 		})
 	})

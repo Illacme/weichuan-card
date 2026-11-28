@@ -151,12 +151,16 @@ CREATE TABLE IF NOT EXISTS stat_events (
   event_type VARCHAR(16) NOT NULL DEFAULT '',
   target_id BIGINT NOT NULL DEFAULT 0,
   source VARCHAR(16) NOT NULL DEFAULT '',
+  visitor_bid VARCHAR(64) NOT NULL DEFAULT '',
+  session_id VARCHAR(64) NOT NULL DEFAULT '',
   stat_date  DATE NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_staff_date (staff_id, stat_date),
   KEY idx_event (event_type),
   INDEX idx_event_target (event_type, target_id),
-  INDEX idx_event_source (event_type, source)
+  INDEX idx_event_source (event_type, source),
+  INDEX idx_stat_visitor (visitor_bid, stat_date),
+  INDEX idx_stat_session (session_id, event_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS admins (

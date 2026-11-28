@@ -845,6 +845,22 @@ paths:
                     小程序端由进入场景 scene 推导（见 miniprogram/utils/track.ts）。
                   enum: [scan, share_card, search, poster, unknown, other]
                   example: share_card
+                visitor:
+                  type: string
+                  format: uuid
+                  description: |
+                    可选。端上本地随机生成的匿名访客 UUID（非 openid、不需要授权）。
+                    服务端校验形状后用 HMAC 盲索引落库，原文不入库、不出接口，
+                    只用于独立访客 / 回访计数，不参与权限 / 租户 / 计费判断。
+                    非法或缺失时该事件照常记录，只是不计入访客洞察。
+                  example: 3f2504e0-4f89-41d3-9a0c-0305e82c3301
+                sessionId:
+                  type: string
+                  format: uuid
+                  description: |
+                    可选。一次小程序冷启动的会话 UUID，用来串「访问 → 内容浏览 → 联系/保存」
+                    漏斗；不是身份标识，退出重进即换号。非法或缺失时该事件不计入漏斗。
+                  example: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
       responses:
         "200":
           description: code=0 成功；code=1 参数错误 / 对象不存在 / 上报失败；code=429 限流
@@ -2357,6 +2373,32 @@ paths:
                           员工已删除时 name 为「已删除」。
                         items:
                           $ref: "#/components/schemas/StatFissionItem"
+                      insight:
+                        type: object
+                        description: |
+                          访客洞察（0068）：人数口径 + 会话漏斗，与上面的次数口径同源但互不替代。
+                          只统计携带匿名标识的新数据；历史数据仍计入 summary / trend。
+                          接口只回计数，不回任何访客标识原文。
+                        properties:
+                          uniqueVisitors:
+                            type: integer
+                            description: 范围内有 visit 事件的匿名访客去重数。
+                          returnVisitors:
+                            type: integer
+                            description: 上述访客中，访问落在两个及以上自然日的人数。
+                          funnel:
+                            type: object
+                            description: 三级累计漏斗，后一级是前一级的子集，分母逐级收窄。
+                            properties:
+                              visitSessions:
+                                type: integer
+                                description: 有 visit 事件的会话数（第一级分母）。
+                              contentSessions:
+                                type: integer
+                                description: 其中还有案例/服务浏览或视频播放的会话数。
+                              actionSessions:
+                                type: integer
+                                description: 其中还有拨号点击或保存点击的会话数。
 
   /api/admin/stats/export:
     get:

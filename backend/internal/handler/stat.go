@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -112,6 +113,25 @@ func normalizeSource(s string) string {
 		return s
 	}
 	return "other"
+}
+
+// anonIDRe 匿名访客 UUID / 会话 ID 的形状。端上生成本地随机 UUID（不是
+// openid、不需要授权），服务端只认这个形状——任意字符串进来会污染盲索引
+// 列并让「独立访客」分母失真。
+var anonIDRe = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// normalizeAnonID 校验并归一端上上报的匿名标识；不合法返回空串。
+//
+// 为什么不因非法值整条拒绝：visitor / sessionId 是可选统计维度，老客户端
+// 根本不带这两个字段；把它们当「不入维度」处理，老埋点照常落库，历史报表
+// 一行不变。伪造的 ID 也只是多算几个匿名访客，不会进权限 / 租户 / 计费判断
+// （与 source 同口径），IP 限流仍是进水口的硬顶。
+func normalizeAnonID(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) != 36 || !anonIDRe.MatchString(s) {
+		return ""
+	}
+	return strings.ToLower(s)
 }
 
 // validateStatTarget 校验埋点的 targetId：project_view / service_view 必须
@@ -510,6 +530,98 @@ func statFissionTop(c *gin.Context, db *gorm.DB, from, to string, limit int) ([]
 		rows[i].Name = decPII("admin/stats.source-top", rows[i].Name)
 	}
 	return rows, nil
+}
+
+// ===== 访客洞察（匿名访客 / 会话漏斗） =====
+//
+// 现有报表回答「发生了多少次」，这里回答「多少人、回来没有、之后做了什么」。
+// 两者都是同一批 stat_events 的不同投影，互不覆盖：次数会随同一个人反复访问
+// 放大，人数不会；漏斗按 session 串起路径，回答次数和人数都答不出的转化问题。
+//
+// 只统计 0068 之后带匿名标识的新数据：老行 visitor_bid/session_id 是空串，
+// 一律排除——不能把「没有标识」误算成一个叫空串的访客，也不能让漏斗分母
+// 被历史数据稀释成不可能完成的百分比。
+type statInsight struct {
+	UniqueVisitors int64 `gorm:"column:unique_visitors"`
+	ReturnVisitors int64 `gorm:"column:return_visitors"`
+	VisitSessions  int64 `gorm:"column:visit_sessions"`
+	ContentSession int64 `gorm:"column:content_sessions"`
+	ActionSession  int64 `gorm:"column:action_sessions"`
+}
+
+// statInsightOf 计算匿名访客数 / 回访数 / 会话漏斗（同一租户范围 + 同一日期范围）。
+//
+// 口径（必须写进 UI，否则「回访」会被按不同理解解读）：
+//   - 独立访客：区间内有 visit 事件的不同匿名访客数（盲索引去重）。
+//   - 回访访客：这些人里 visit 落在**两个及以上不同自然日**的数量。
+//     用跨天而不是「上次来过」是为了在没有历史边界时也有确定口径——「全部时间」
+//     区间下「区间前来过」无从定义；跨天回访对运营看「回头客」同样直接。
+//   - 漏斗三级累计：有 visit 的会话 → 其中还有内容浏览（案例/服务/视频）的
+//     会话 → 其中还有联系动作（拨号/保存）的会话。逐级是子集，不是独立计数，
+//     因此分母逐层收窄，转化率才有意义。
+//
+// 方言：子查询用 GORM 的 Table("(?) AS x", sub) 拼装，三方言同形态；别名一律
+// snake_case，不用 MySQL 保留字（call），也不裸写多词驼峰（静默扫不进恒 0）。
+func statInsightOf(c *gin.Context, db *gorm.DB, from, to string) (statInsight, error) {
+	var out statInsight
+	scoped := func() *gorm.DB {
+		q := db.Model(&model.StatEvent{}).
+			Where("staff_id IN (?)", db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c)))
+		if from != "" {
+			q = q.Where("stat_date >= ?", from)
+		}
+		if to != "" {
+			q = q.Where("stat_date <= ?", to)
+		}
+		return q
+	}
+
+	// 一人一行，days = 有 visit 的不同自然日数；外层一次汇总人数与回访数。
+	perVisitor := scoped().
+		Where("event_type = ?", "visit").
+		Where("visitor_bid <> ?", "").
+		Select("visitor_bid, COUNT(DISTINCT stat_date) AS " + sqlQuote(db, "days")).
+		Group("visitor_bid")
+	var visitors struct {
+		UniqueVisitors int64 `gorm:"column:unique_visitors"`
+		ReturnVisitors int64 `gorm:"column:return_visitors"`
+	}
+	if err := db.Table("(?) AS v", perVisitor).
+		Select("COUNT(*) AS " + sqlQuote(db, "unique_visitors") + ", " +
+			"COALESCE(SUM(CASE WHEN days > 1 THEN 1 ELSE 0 END), 0) AS " + sqlQuote(db, "return_visitors")).
+		Scan(&visitors).Error; err != nil {
+		return out, err
+	}
+	out.UniqueVisitors = visitors.UniqueVisitors
+	out.ReturnVisitors = visitors.ReturnVisitors
+
+	// 一会话一行，三面旗标用 MAX(CASE WHEN) 聚合；外层累计三级漏斗。
+	// 同时要求 visitor_bid 非空：两列是同批上线的新数据，只带 session 的
+	// 脏行一样排除，避免「人数口径 2、漏斗分母 4」这种对不上的报表。
+	perSession := scoped().
+		Where("session_id <> ?", "").
+		Where("visitor_bid <> ?", "").
+		Select("session_id, " +
+			"MAX(CASE WHEN event_type = 'visit' THEN 1 ELSE 0 END) AS " + sqlQuote(db, "has_visit") + ", " +
+			"MAX(CASE WHEN event_type IN ('project_view','service_view','video_play') THEN 1 ELSE 0 END) AS " + sqlQuote(db, "has_content") + ", " +
+			"MAX(CASE WHEN event_type IN ('call','save') THEN 1 ELSE 0 END) AS " + sqlQuote(db, "has_action")).
+		Group("session_id")
+	var funnel struct {
+		VisitSessions  int64 `gorm:"column:visit_sessions"`
+		ContentSession int64 `gorm:"column:content_sessions"`
+		ActionSession  int64 `gorm:"column:action_sessions"`
+	}
+	if err := db.Table("(?) AS s", perSession).
+		Select("COALESCE(SUM(CASE WHEN has_visit = 1 THEN 1 ELSE 0 END), 0) AS " + sqlQuote(db, "visit_sessions") + ", " +
+			"COALESCE(SUM(CASE WHEN has_visit = 1 AND has_content = 1 THEN 1 ELSE 0 END), 0) AS " + sqlQuote(db, "content_sessions") + ", " +
+			"COALESCE(SUM(CASE WHEN has_visit = 1 AND has_content = 1 AND has_action = 1 THEN 1 ELSE 0 END), 0) AS " + sqlQuote(db, "action_sessions")).
+		Scan(&funnel).Error; err != nil {
+		return out, err
+	}
+	out.VisitSessions = funnel.VisitSessions
+	out.ContentSession = funnel.ContentSession
+	out.ActionSession = funnel.ActionSession
+	return out, nil
 }
 
 // ===== 埋点明细列表 =====

@@ -8,6 +8,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trackPayload } from './helpers/trackPayload'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(async (..._args: any[]): Promise<any> => ({})),
@@ -329,7 +330,7 @@ describe('company-video 组件', () => {
 
     const tracks = mocks.request.mock.calls.filter((x) => x[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 7, eventType: 'video_play' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 7, eventType: 'video_play' })
   })
 
   // 视频号主源失败 + 后台开了兜底 + 真填了 MP4：三条件缺一都不回落
@@ -600,7 +601,7 @@ describe('company-video 组件', () => {
 
     const tracks = mocks.request.mock.calls.filter((x) => x[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
-    expect(tracks[0][2]).toEqual({ staffId: 42, eventType: 'video_play' })
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'video_play' })
   })
 
   // bindplay 在「暂停后继续播放」时会再次触发：不去重的话一次观看被记成

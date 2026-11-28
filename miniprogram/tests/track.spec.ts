@@ -1,20 +1,43 @@
 // utils/track：埋点统一入口的载荷与边界纪律。
 // 这些是「静默约定」——写错不报错，只会在后台统计里表现为对不上账，
 // 所以用测试钉住。
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(async (..._args: any[]): Promise<any> => ({})),
+  store: {} as Record<string, unknown>,
 }))
 vi.mock('../utils/request', () => ({ request: mocks.request }))
 
 beforeEach(() => {
   vi.resetModules()
   mocks.request.mockClear()
+  for (const k of Object.keys(mocks.store)) delete mocks.store[k]
+  vi.stubGlobal('wx', {
+    getStorageSync: (k: string) => mocks.store[k],
+    setStorageSync: (k: string, v: unknown) => { mocks.store[k] = v },
+  })
 })
+afterEach(() => { vi.unstubAllGlobals() })
 
 async function loadTrack() {
   return await import('../utils/track')
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// 载荷形状守门：加了匿名标识后仍不许冒出别的多余字段（老抓包形状 + 两个新维度）。
+function lastPayload(extra: Record<string, unknown> = {}) {
+  const args = mocks.request.mock.calls[mocks.request.mock.calls.length - 1]
+  expect(args[0]).toBe('POST')
+  expect(args[1]).toBe('/api/stat/track')
+  const payload = args[2]
+  expect(payload.visitor).toMatch(UUID_RE)
+  expect(payload.sessionId).toMatch(UUID_RE)
+  expect(Object.keys(payload).sort()).toEqual(
+    Object.keys({ staffId: 1, eventType: 'visit', ...extra, visitor: 1, sessionId: 1 }).sort()
+  )
+  return payload
 }
 
 describe('utils/track', () => {
@@ -23,7 +46,7 @@ describe('utils/track', () => {
 
     track('project_view', 42, 7)
 
-    expect(mocks.request).toHaveBeenCalledWith('POST', '/api/stat/track', {
+    expect(lastPayload({ targetId: 7 })).toMatchObject({
       staffId: 42,
       eventType: 'project_view',
       targetId: 7,
@@ -37,10 +60,7 @@ describe('utils/track', () => {
 
     track('visit', 42)
 
-    expect(mocks.request).toHaveBeenCalledWith('POST', '/api/stat/track', {
-      staffId: 42,
-      eventType: 'visit',
-    })
+    expect(lastPayload()).toMatchObject({ staffId: 42, eventType: 'visit' })
   })
 
   // 统计按员工聚合：staffId=0 的事件没有归属，进了后台只是对不上账的噪声
@@ -112,16 +132,65 @@ describe('utils/track 来源推导', () => {
     const { track } = await loadTrack()
 
     track('visit', 42, 0, 'share_card')
-    expect(mocks.request).toHaveBeenLastCalledWith('POST', '/api/stat/track', {
+    expect(lastPayload({ source: 'share_card' })).toMatchObject({
       staffId: 42,
       eventType: 'visit',
       source: 'share_card',
     })
 
     track('visit', 42, 0, '')
-    expect(mocks.request).toHaveBeenLastCalledWith('POST', '/api/stat/track', {
-      staffId: 42,
-      eventType: 'visit',
+    expect(lastPayload()).toMatchObject({ staffId: 42, eventType: 'visit' })
+  })
+})
+
+// 匿名标识：访客 ID 跨冷启动复用（独立访客 / 回访的分母），会话 ID 每次冷启动换号。
+describe('utils/track 匿名访客与会话', () => {
+  it('visitor 首次生成后写 Storage，重载模块仍复用同一 ID', async () => {
+    const { track: first } = await loadTrack()
+    first('visit', 42)
+    const visitor = lastPayload().visitor
+    expect(mocks.store['wc_anon_visitor_id']).toBe(visitor)
+
+    vi.resetModules()
+    const { track: second } = await loadTrack()
+    second('visit', 42)
+    expect(lastPayload().visitor).toBe(visitor)
+    expect(mocks.store['wc_anon_visitor_id']).toBe(visitor)
+  })
+
+  it('Storage 里是非 UUID 的脏值时重新生成（后端会整条丢弃，不能一直带脏值）', async () => {
+    mocks.store['wc_anon_visitor_id'] = 'dirty-not-a-uuid'
+    const { track } = await loadTrack()
+    track('visit', 42)
+    const visitor = lastPayload().visitor
+    expect(visitor).toMatch(UUID_RE)
+    expect(visitor).not.toBe('dirty-not-a-uuid')
+    expect(mocks.store['wc_anon_visitor_id']).toBe(visitor)
+  })
+
+  it('sessionId 同一次冷启动内稳定，重新加载模块（模拟冷启动）后换号', async () => {
+    const { track: first } = await loadTrack()
+    first('visit', 42)
+    const session = lastPayload().sessionId
+
+    first('call', 42)
+    expect(lastPayload().sessionId).toBe(session)
+
+    vi.resetModules()
+    const { track: second } = await loadTrack()
+    second('visit', 42)
+    expect(lastPayload().sessionId).not.toBe(session)
+    // 访客 ID 不随冷启动变化——否则回头客会被算成新客
+    expect(lastPayload().visitor).toBe(mocks.store['wc_anon_visitor_id'])
+  })
+
+  it('Storage 读写抛错时静默降级，埋点照常发出', async () => {
+    vi.stubGlobal('wx', {
+      getStorageSync: () => { throw new Error('storage disabled') },
+      setStorageSync: () => { throw new Error('storage disabled') },
     })
+    const { track } = await loadTrack()
+    expect(() => track('visit', 42)).not.toThrow()
+    expect(lastPayload().visitor).toMatch(UUID_RE)
   })
 })

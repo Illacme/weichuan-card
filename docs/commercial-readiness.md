@@ -7242,3 +7242,34 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 **口径**：默认 `disable` 不变，老部署零影响；`require` 只加密不校验证书，
 `verify-ca` / `verify-full` 才需要 CA 根证书；不用向导时 `DB_DSN` 里写标准 libpq
 参数同样生效。
+
+---
+
+## 第一百一十九轮：访客洞察数据地基与会话级指标（2026-11-28）
+
+用户纠正了产品规划里低估现有统计的表述：当前 8 类埋点已经是完整的描述性报表
+（转化 / 内容浏览 / 裂变三组 + 汇总、趋势、TOP、来源、裂变榜、明细、导出），
+真正的增量不是「再做一遍统计」，而是把次数口径升级为**人数口径 + 会话路径**，
+让「看了什么」后面接上「有没有联系」。本轮落地这条增量的地基与读数。
+
+| 面 | 改动 |
+|---|---|
+| 数据 | `StatEvent` 新增 `visitor_bid` / `session_id`（迁移 `history/0068_stat_visitor_session.sql` + 纯净基线重生成 + 基线计数 67→68 + 两条复合索引）。两列 `NOT NULL DEFAULT ''`：老行自动落空串，历史报表一行不变 |
+| 隐私 | 端上首次生成本地随机 UUID 写 Storage，冷启动生成 session UUID；服务端校验形状后用 `pii.BlindIndex` 落 HMAC-SHA256 摘要，原文不入库、不出接口、不写日志；两类标识永不参与权限 / 租户 / 计费判断，非法值不拒绝事件（老客户端兼容） |
+| 指标 | `GET /api/admin/stats` 增 `data.insight`：独立访客、回访访客（跨 ≥2 个自然日）、三级会话漏斗（访问 → 内容浏览 → 联系/保存，逐级子集）。只统计非空标识的新数据，SQL 用 GORM 子查询拼装，三方言同形态 |
+| 展示 | 后台「名片统计」新增可折叠「访客洞察」区：两张人数卡 + 三条漏斗占比条 + 口径说明；与上方次数报表分区，不互相替代 |
+| 合规 | `pages/privacy/privacy.wxml` 披露匿名标识的本地生成、无账号关联、服务端只存摘要与清缓存删除路径；上线清单同步复核提醒 |
+
+**验证**：`TestTrackStoresVisitorBlindIndex` / `TestNormalizeAnonID` / 端上 `track.spec.ts`
+钉住盲索引与 UUID 形状；`TestAdminStatsVisitorInsight` 覆盖跨租户、老数据、只浏览无访问
+及日期收窄；三方 parity 的 `runAPIFlow` 在 SQLite / 真 MySQL / 真 PG 上跑同一套
+`insight` 断言，全部 `--- PASS`；历史迁移重放 vs 纯净基线逐列逐索引一致。
+源码守门做了反向验证：删掉端上 `visitor: anonymousVisitorId()` 锚点、
+改掉隐私文案关键词后对应 spec 确实变红。`gofmt` / `go vet` / `go build` /
+`go test ./...` 全绿；前端 `vue-tsc --noEmit` 通过，全量 vitest 2062 例中
+2061 通过——唯一失败是工作区未提交的 `app.json` / `utils/brand.ts`
+触发既有 `brand.spec.ts` 守门，与本轮改动无关；OpenAPI 140 paths / 139 路由守门通过。
+
+**口径**：独立访客 ≠ 访问次数；回访定义为跨天回来（不限区间外历史），
+这样「全部时间」也有确定口径。漏斗是会话级子集，不是三个独立计数。
+历史数据不带匿名标识，因此不进入洞察数字，但仍完整留在原有报表中。

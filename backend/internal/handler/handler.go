@@ -9,6 +9,7 @@ import (
 	"weichuan/internal/license"
 	"weichuan/internal/model"
 	"weichuan/internal/mptemplate"
+	"weichuan/internal/pii"
 	"weichuan/internal/repository"
 
 	"github.com/gin-gonic/gin"
@@ -481,6 +482,11 @@ func New(db *gorm.DB) *gin.Engine {
 			// Source 流量来源（可选）。来自客户端、不可信，落库前必须归一；
 			// 不参与任何权限 / 租户判断，只作统计维度（见 stat.go statSourceTypes）。
 			Source string `json:"source"`
+			// Visitor / SessionID 匿名访客标识（可选）。端上本地生成 UUID，
+			// 不是 openid、不需要授权；原始值只在内存里过一手，落库前做盲索引，
+			// 不写日志、不出接口、不参与权限 / 租户判断（见 stat.go normalizeAnonID）。
+			Visitor   string `json:"visitor"`
+			SessionID string `json:"sessionId"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil || req.StaffID <= 0 || !statEventTypes[req.EventType] {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -507,7 +513,13 @@ func New(db *gorm.DB) *gin.Engine {
 		}
 		// source 归一后再落库：空串→unknown，白名单外脏值→other，
 		// 保证「来源分布」永远干净（见 stat.go normalizeSource）。
-		if err := repository.TrackStat(db, req.StaffID, req.EventType, req.TargetID, normalizeSource(req.Source)); err != nil {
+		// 访客原文 → HMAC 盲索引后再落库；sessionId 只是会话分组键，
+		// 不是身份标识，保持原形状即可。任一字段非法/缺失都空串入库，
+		// 事件本身照常记录（老客户端兼容，见 stat.go normalizeAnonID）。
+		visitorBid := pii.BlindIndex(normalizeAnonID(req.Visitor))
+		sessionID := normalizeAnonID(req.SessionID)
+		if err := repository.TrackStat(db, req.StaffID, req.EventType, req.TargetID,
+			normalizeSource(req.Source), visitorBid, sessionID); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "上报失败"})
 			return
 		}

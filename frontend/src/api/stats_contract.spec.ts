@@ -62,4 +62,14 @@ describe('埋点事件 / 来源字典三端一致', () => {
     expect([...goSources].sort()).toEqual([...mpSources].sort())
     expect([...goSources].sort()).toEqual([...adminSources].sort())
   })
+
+  // 匿名访客标识是跨端契约：端上生成 UUID、后端按同一形状校验并盲索引。
+  // 任一侧放宽/收紧，独立访客就会静默归零——不报错，只少一半指标。
+  it('匿名标识：端上与后端都钉住 UUID 形状，且载荷确实带上两个字段', () => {
+    expect(GO).toMatch(/anonIDRe\s*=\s*regexp\.MustCompile\([^\n]*8\}-[^\n]*12/)
+    expect(TRACK_TS).toMatch(/ANON_ID_RE\s*=\s*\/\^\[0-9a-f\]\{8\}/)
+    expect(TRACK_TS).toMatch(/visitor:\s*anonymousVisitorId\(\)/)
+    expect(TRACK_TS).toMatch(/sessionId:\s*SESSION_ID/)
+    expect(STATS_TS).toMatch(/insight:\s*d\.insight/)
+  })
 })

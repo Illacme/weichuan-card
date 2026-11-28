@@ -891,7 +891,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 | GET  | /api/home-layout?companyId= | 小程序展示配置（**字段全在响应根级**）：板块顺序 `order` + 首页背景 `bgImage` / `bgMask`（空串=不设背景）+ 顶部主色浓度 `bgGradientStrength`（0~100，100=原色，无背景图时注入渐变顶部 alpha）+ 首页展示配置 `categoryLimit`（0~20，0=隐藏业绩分类网格）/ `featuredCount`（0~3 每页并排张数，0=不显示、N 张均分整行、不足按实际）/ `featuredEffect`（static/fade/scroll/flip，小程序端据此截取并播放循环效果）+ 名片卡 LOGO 两组三档 **`logoSize`**（small/medium/large，缺省 medium=改造前的 150×44rpx）/ **`logoAlign`**（left/center/right，缺省 center=aspectFit 原本的居中观感）+ 风格两轴 **`styleId` / `brandColorId`**（P1 起为真值，`brandColorId=null` 表示用该风格默认色；旧 `templateId` 兼容派生列已随迁移 0043 删除，不再下发）。访客从分享直达二级页时 `app.ts` 冷启动也调本接口预热主题 |
 | GET  | /api/company?companyId= | 企业公开信息（名称/简称/LOGO/状态）：小程序申请页展示申请目标、企业独立版自检配置用 |
 | GET  | /api/team?companyId=&page=&size=&keyword= | 名片墙：该企业**启用中**员工（staffId/name/title/avatar）+ 企业抬头 + `entry{mode,staffId}`（裸启动的**生效**入口，指定员工不可用时已回落 `wall`）。小程序裸启动（扫体验版二维码 / 直接打开）的落地页数据源。**只输出白名单字段**——`model.Employee` 上的 Phone/Email/Landline/OpenID 一律不出网。**不挂 CDN 缓存**（改完入口设置要能立刻扫码验证）。**分页与搜索**：`size` 缺省 300（与改造前一致，老端不带参数行为不变）、上限 300，新端固定传 60；`keyword` 同时匹配姓名与职位。回包 `{code, company, entry, data, total, page, size, hasMore, keyword}`，`total` 是**匹配总数**、`hasMore` 由服务端算（端上别用 `total - data.length` 推）。姓名是 PII 密文列、SQL 做不了 `LIKE '张%'`，带关键字时走「全员解密 → Go 侧过滤 → 切片」（`repository.MaxTeamSearchScan` 上限 5000 人），**不要优化回 SQL LIKE** |
-| POST | /api/stat/track | 埋点上报（staffId + eventType + targetId；公开接口但按 IP 限流 60 次/分并校验员工存在、事件类型白名单、targetId 存在且同租户） |
+| POST | /api/stat/track | 埋点上报（staffId + eventType + targetId + 可选 visitor/sessionId；公开接口但按 IP 限流 60 次/分并校验员工存在、事件类型白名单、targetId 存在且同租户） |
 | GET  | /api/subscribe/config | 否 | **订阅消息配置**：回 `{code:0, data:{auditTemplateId}}`。小程序在调 `wx.requestSubscribeMessage` 前取模板 ID；未配置回**空串**（不是报错），端上据此跳过授权、不弹空窗。公开接口——访客在提交申请**之前**没有任何身份，而模板 ID 不是密钥（用户在授权弹窗里本就能看到模板名） |
 
 ### 写 + 审核流（员工 / 管理员，账号密码，JWT）
@@ -924,7 +924,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 | GET  | /api/admin/employees | admin | 员工列表（按租户隔离；平台超管可用 ?companyId= 收窄）。**列表里 `openid` 只回掩码**（首字符 + `****` + 后四位）并附 `wechatBound` 布尔；关键字仍按库里明文 openid 做 LIKE，展示脱敏不影响检索 |
 | POST | /api/admin/employees | admin | 新增员工（生成账号+初始密码；企业管理员落本企业，平台超管可用 ?companyId= 指定） |
 | PUT  | /api/admin/employees/:id | admin | 编辑员工资料（即时生效，不经审核流；姓名/手机必填，不含状态与密码；按租户隔离） |
-| GET  | /api/admin/stats | 名片统计（汇总 + 按员工 + 按天趋势 + TOP 案例/服务榜，零数据员工补 0；趋势与按员工均含八项指标；?from=&to= 日期范围；按租户隔离） |
+| GET  | /api/admin/stats | 名片统计（汇总 + 按员工 + 按天趋势 + TOP 案例/服务榜 + `insight` 访客洞察，零数据员工补 0；趋势与按员工均含八项指标；?from=&to= 日期范围；按租户隔离） |
 | GET  | /api/admin/stats/export | 统计 CSV 导出（同 stats 口径与租户隔离；UTF-8 BOM + 公式注入防护；含内容浏览三类 + 裂变两类共五列，逐类一列不合并） |
 | GET  | /api/admin/stats/detail | 埋点明细列表（汇总的下钻：逐条事件，按 id 倒序分页 {code:0,data,total,page,size}；?staffId=&eventType=&targetId=&from=&to= 筛选，白名单外值 code:1；同租户隔离） |
 | POST | /api/admin/employees/:id/disable | admin | 停用账号（按租户隔离；目标不存在/越权返回 code=1「未找到」，不再假装成功；记审计 employee.status） |
@@ -1399,6 +1399,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 - **趋势与按员工都给八项**：`statTrend` 与 `statRowsByStaff` 一次聚合八类事件（同一白名单），前端图例可点选——勾到哪个指标都要有线，否则「勾了却没线」就是静默缺数据。两条 SQL 的**别名必须 snake_case**（`project_view`），写驼峰会静默扫不进来、计数恒 0 不报错（`handler_test.go` 的「内容浏览埋点与 TOP 榜」parity 断言守着这条）。
 - **口径一致性**：TOP 榜用 `LEFT JOIN` + `deleted_at IS NULL` + `COALESCE(name,'已删除')`——对象被删除后行仍在、计数不减，避免「汇总 3 条、榜单加起来 2 条」这类最难排查的对账事故。明细的「对象」列与榜单同源（`statTargetName`）。
 - **限流分桶**：埋点限流器的桶键带 `track:` 前缀，与 `login:` / `refresh:` 分开计数——三者共用 `rate_limit_hits` 表，键不隔离时办公网 NAT 下的访客埋点会把管理员登录挤到 429（回归测试 `TestTrackDoesNotStarveLogin`）。
+- **访客洞察（0068）**：`StatEvent.VisitorBid` / `StatEvent.SessionID`（MySQL 迁移 `history/0068_stat_visitor_session.sql`，SQLite/PG 走 AutoMigrate）。端上生成本地随机 UUID，服务端 `pii.BlindIndex` 做 HMAC-SHA256 后只存 64 位盲索引；不取 openid，不需要授权，**永不参与权限 / 租户 / 计费判断**。非法 / 缺失标识照常记事件、只是不进洞察（老客户端兼容）。`GET /api/admin/stats` 的 `data.insight` 给出独立访客、回访访客（跨 ≥2 个自然日）与三级会话漏斗（visit → 内容浏览 → 联系/保存，逐级子集），全部只统计非空标识的新数据。SQL 见 `statInsightOf`，三方言 parity 由 `runAPIFlow` 守着。
 
 ## 安全加固
 

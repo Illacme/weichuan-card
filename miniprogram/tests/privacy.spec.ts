@@ -7,6 +7,9 @@
 //   3. 基础库不支持（无 getPrivacySetting）时必须放行——旧基础库本就不拦截，
 //      拦用户一次功能比放行一次更糟。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { installWx, flush } from './helpers/harness'
 
 // 模块级状态（agreed / contractName / pendingResolve）跨用例留存，
@@ -246,5 +249,28 @@ describe('utils/privacy', () => {
     privacy.settle(false)
 
     expect(await p).toBe(false)
+  })
+})
+
+// 隐私政策正文守门：0068 起端上会生成本地匿名标识，
+// 必须在「收集的信息」里明说它是什么、怎么存、怎么清掉。
+// 只改埋点不改政策正文属于合规缺口，页面不会报错，只能靠源码守门发现。
+describe('隐私保护指引正文', () => {
+  const wxml = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../pages/privacy/privacy.wxml'),
+    'utf8'
+  )
+
+  it('披露匿名标识：本地随机生成、不关联账号、服务端只存摘要', () => {
+    expect(wxml).toContain('随机匿名标识')
+    expect(wxml).toContain('不关联你的微信账号')
+    expect(wxml).toContain('不可逆摘要')
+    expect(wxml).toContain('不保存标识原文')
+    expect(wxml).toContain('不含你的身份信息')
+  })
+
+  it('给出清除路径：清缓存即删本机标识，下次重新生成', () => {
+    expect(wxml).toContain('清除小程序数据')
+    expect(wxml).toContain('重新生成')
   })
 })

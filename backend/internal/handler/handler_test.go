@@ -381,9 +381,12 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.NotEmpty(t, body["staffId"])
 		newStaffID = int64(body["staffId"].(float64))
 
-		// 员工已存在，此时上报才应被接受（后面统计汇总断言依赖这条 visit）
+		// 员工已存在，此时上报才应被接受（后面统计汇总断言依赖这条 visit）。
+		// 带匿名标识：访客洞察的聚合子查询也必须三方同形（MySQL / PG / SQLite）。
 		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
 			"staffId": newStaffID, "eventType": "visit",
+			"visitor":   "11111111-2222-4333-8444-555555555555",
+			"sessionId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
 		}, "")
 		require.EqualValues(t, 0, body["code"])
 
@@ -499,6 +502,14 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 			sumVisit += int64(m["visit"].(float64))
 		}
 		require.EqualValues(t, summary["visit"], sumVisit)
+		// 访客洞察：与次数口径同源但独立聚合，三方言都走同一套子查询形态。
+		insight := stats["insight"].(map[string]interface{})
+		require.EqualValues(t, 1, insight["uniqueVisitors"])
+		require.EqualValues(t, 0, insight["returnVisitors"])
+		funnel := insight["funnel"].(map[string]interface{})
+		require.EqualValues(t, 1, funnel["visitSessions"])
+		require.EqualValues(t, 0, funnel["contentSessions"])
+		require.EqualValues(t, 0, funnel["actionSessions"])
 		// 趋势按天升序，且至少包含今天（上面那条 visit 落在今天）
 		trend := stats["trend"].([]interface{})
 		require.GreaterOrEqual(t, len(trend), 1)

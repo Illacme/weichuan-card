@@ -64,6 +64,12 @@ const mocks = vi.hoisted(() => ({
       { staffId: 1, name: '张三', count: 3 },
       { staffId: 2, name: '李四', count: 2 },
     ],
+    // 0068 访客洞察：人数口径与三级漏斗
+    insight: {
+      uniqueVisitors: 8,
+      returnVisitors: 2,
+      funnel: { visitSessions: 10, contentSessions: 5, actionSessions: 3 },
+    },
   })),
   adminStatsDetail: vi.fn(async () => ({ list: [], total: 0, page: 1, size: 20 })),
   exportStatsCsv: vi.fn(async () => {}),
@@ -576,6 +582,7 @@ describe('Stats', () => {
       topServices: [],
       sourceDist: [],
       fissionTop: [],
+      insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 } },
     })
     const w = mount(Stats, mountOpts)
     await flushLoad(w)
@@ -585,6 +592,26 @@ describe('Stats', () => {
     // 来源分布 / 裂变榜同样空态文案，不抛
     expect(w.text()).toContain('范围内暂无访问数据')
     expect(w.text()).toContain('范围内暂无转发带来的访问')
+  })
+
+  it('访客洞察折叠区：独立于次数报表，展开后显示人数与逐级收窄的漏斗', async () => {
+    const w = mount(Stats, mountOpts)
+    await flushLoad(w)
+    expect(w.find('.fold-insight .fold-title').text()).toContain('访客洞察')
+    expect((w.find('.fold-insight .fold-body').attributes('style') || '')).toContain('display: none')
+    await w.find('.fold-insight .fold-head').trigger('click')
+    await nextTick()
+    expect(w.find('.fold-insight').classes()).toContain('open')
+    const body = w.find('.fold-insight .fold-body')
+    expect(body.text()).toContain('8') // 独立访客
+    expect(body.text()).toContain('回访访客')
+    const rows = body.findAll('.funnel-row')
+    expect(rows).toHaveLength(3)
+    expect(rows.map((r) => r.find('.funnel-count').text())).toEqual([
+      '10 · 100%', '5 · 50%', '3 · 30%',
+    ])
+    // 隐私：页面只回计数，不出现任何访客标识原文
+    expect(body.text()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/)
   })
 
   it('内容浏览与裂变折叠区默认收起，点标题展开（方案A 同页分区）', async () => {
@@ -658,6 +685,7 @@ function statOf(visit: number) {
   return {
     summary: { visit, call: 0, save: 0, projectView: 0, serviceView: 0, videoPlay: 0, share: 0, posterSave: 0 },
     byStaff: [], trend: [], topProjects: [], topServices: [], sourceDist: [], fissionTop: [],
+    insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 } },
   }
 }
 

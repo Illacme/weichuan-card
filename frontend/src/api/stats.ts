@@ -58,6 +58,19 @@ export interface StatFissionItem {
   count: number
 }
 
+// 访客洞察（0068 新数据）：人数口径 + 会话漏斗，与上面的次数口径分开看。
+// 匿名访客只有 HMAC 盲索引入库，接口只回计数，不回任何访客标识。
+export interface StatInsightFunnel {
+  visitSessions: number
+  contentSessions: number
+  actionSessions: number
+}
+export interface StatInsight {
+  uniqueVisitors: number
+  returnVisitors: number
+  funnel: StatInsightFunnel
+}
+
 // source 中文标签映射（后端只回英文类别，前端做展示翻译）。
 export const SOURCE_LABELS: Record<string, string> = {
   scan: '扫码',
@@ -84,6 +97,7 @@ export function adminStats(range: StatRange = {}, config?: AxiosRequestConfig) {
       topServices: d.topServices as StatTopItem[],
       sourceDist: d.sourceDist as StatSourceItem[],
       fissionTop: d.fissionTop as StatFissionItem[],
+      insight: d.insight as StatInsight,
     }
   })
 }

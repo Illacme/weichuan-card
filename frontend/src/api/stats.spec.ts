@@ -39,7 +39,7 @@ describe('adminStats', () => {
   })
 
   it('把日期范围原样带给后端', async () => {
-    mocks.httpGet.mockResolvedValue({ data: { summary: {}, byStaff: [], trend: [] } })
+    mocks.httpGet.mockResolvedValue({ data: { summary: {}, byStaff: [], trend: [], insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 } } } })
     await adminStats({ from: '2026-10-01', to: '2026-10-07' })
     expect(mocks.httpGet).toHaveBeenCalledWith('/admin/stats', {
       params: { from: '2026-10-01', to: '2026-10-07' },
@@ -47,7 +47,7 @@ describe('adminStats', () => {
   })
 
   it('空范围不发 from/to（全部时间口径）', async () => {
-    mocks.httpGet.mockResolvedValue({ data: { summary: { visit: 0, call: 0, save: 0, projectView: 0, serviceView: 0, videoPlay: 0, share: 0, posterSave: 0 }, byStaff: [], trend: [], topProjects: [], topServices: [], sourceDist: [], fissionTop: [] } })
+    mocks.httpGet.mockResolvedValue({ data: { summary: { visit: 0, call: 0, save: 0, projectView: 0, serviceView: 0, videoPlay: 0, share: 0, posterSave: 0 }, byStaff: [], trend: [], topProjects: [], topServices: [], sourceDist: [], fissionTop: [], insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 } } } })
     await adminStats({})
     expect(mocks.httpGet).toHaveBeenCalledWith('/admin/stats', { params: {} })
   })
@@ -69,6 +69,12 @@ describe('adminStats', () => {
           { staffId: 1, name: '张三', count: 3 },
           { staffId: 2, name: '李四', count: 2 },
         ],
+        // 0068 访客洞察：只回计数，不回匿名标识
+        insight: {
+          uniqueVisitors: 8,
+          returnVisitors: 2,
+          funnel: { visitSessions: 11, contentSessions: 5, actionSessions: 3 },
+        },
       },
     })
     const r = await adminStats()
@@ -81,6 +87,11 @@ describe('adminStats', () => {
       { source: 'share_card', count: 5 },
     ])
     expect(r.fissionTop[0]).toEqual({ staffId: 1, name: '张三', count: 3 })
+    expect(r.insight).toEqual({
+      uniqueVisitors: 8,
+      returnVisitors: 2,
+      funnel: { visitSessions: 11, contentSessions: 5, actionSessions: 3 },
+    })
   })
 
 

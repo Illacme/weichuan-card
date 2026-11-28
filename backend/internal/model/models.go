@@ -561,7 +561,7 @@ type HomeLayout struct {
 type StatEvent struct {
 	ID        int64  `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
 	StaffID   int64  `gorm:"column:staff_id;index" json:"staffId"`
-	EventType string `gorm:"column:event_type;index" json:"eventType"`
+	EventType string `gorm:"column:event_type;index;index:idx_stat_session,priority:2" json:"eventType"`
 	// TargetID 关联业务对象的 id（案例 / 服务），无关联对象的事件记 0。
 	// 事件类型清单与各类型的 target 约定见 stat.go 的 statEventTypes 注释；
 	// 列由 migrations/0021 增加（MySQL），SQLite 走 AutoMigrate。
@@ -569,8 +569,19 @@ type StatEvent struct {
 	// Source 流量来源（扫码 / 转发 / 搜索 / 海报 / 兜底）。仅作统计维度，
 	// 永不参与权限 / 租户 / 计费判断。取值由后端 normalizeSource 白名单归一，
 	// 列由 migrations/0022 增加（MySQL），SQLite 走 AutoMigrate。
-	Source    string    `gorm:"column:source;default:''" json:"source"`
-	StatDate  string    `gorm:"column:stat_date;index" json:"statDate"` // YYYY-MM-DD
+	Source string `gorm:"column:source;default:''" json:"source"`
+	// VisitorBid 匿名访客盲索引：端上生成本地匿名 UUID，服务端用 pii.BlindIndex
+	// 计算 HMAC-SHA256 后落库（64 位小写十六进制），原文不入库、也不出接口。
+	// 不取 openid / 手机号，不需要授权；只用于「独立访客 / 回访」计数，
+	// 永不参与权限、租户、计费判断（与 Source 同口径）。空串 = 老数据或
+	// 端上未上报，新指标一律只统计非空行，口径见 handler/stat.go。
+	VisitorBid string `gorm:"column:visitor_bid;type:varchar(64);default:'';index:idx_stat_visitor,priority:1" json:"-"`
+	// SessionID 一次小程序冷启动到退出的会话标识（端上生成、无登录态）。
+	// visit 的页面实例去重回答「来了几次」，session 用来串起
+	// 「访问 → 内容浏览 → 联系/保存」的路径，回答「来了之后做了什么」。
+	// 老数据为空串，会话漏斗只统计非空行。
+	SessionID string    `gorm:"column:session_id;type:varchar(64);default:'';index:idx_stat_session,priority:1" json:"-"`
+	StatDate  string    `gorm:"column:stat_date;index;index:idx_stat_visitor,priority:2" json:"statDate"` // YYYY-MM-DD
 	CreatedAt time.Time `gorm:"column:created_at" json:"createdAt"`
 }
 

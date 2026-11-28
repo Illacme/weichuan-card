@@ -52,6 +52,42 @@
       <!-- 按天趋势：只含所选范围内有事件的日期；点某一天可下钻当天明细（常驻首屏，运营每天看健康度） -->
       <StatTrend :points="trend" @pick="onTrendPick" />
 
+      <!-- 访客洞察：人数口径 + 会话漏斗，与上面的「次数」口径分区呈现。
+           访客标识只有服务端 HMAC 盲索引，接口只回计数，页面不展示任何标识原文。 -->
+      <section class="fold fold-insight" :class="{ open: insightOpen }">
+        <div class="fold-head" @click="insightOpen = !insightOpen">
+          <span class="fold-title">访客洞察<span class="fold-sub">来了多少人 · 回头没有 · 看完有没有联系</span></span>
+          <el-icon class="fold-arrow"><ArrowDown /></el-icon>
+        </div>
+        <div v-show="insightOpen" class="fold-body">
+          <div class="stat-cards intent-cards">
+            <div class="stat-card">
+              <div class="stat-label">独立访客</div>
+              <div class="stat-value">{{ insight.uniqueVisitors }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">回访访客</div>
+              <div class="stat-value">{{ insight.returnVisitors }}</div>
+            </div>
+          </div>
+          <div class="funnel-block">
+            <div class="intent-title">会话漏斗<span class="intent-sub">同一会话逐级收窄：访问 → 内容浏览 → 联系/保存</span></div>
+            <div class="src-rows">
+              <div class="funnel-row" v-for="step in funnelSteps" :key="step.key">
+                <span class="funnel-label">{{ step.label }}</span>
+                <div class="funnel-bar-wrap">
+                  <div class="funnel-bar" :style="{ width: step.pct + '%' }"></div>
+                </div>
+                <span class="funnel-count">{{ step.count }} · {{ step.pct }}%</span>
+              </div>
+            </div>
+            <p class="tip">
+              口径：独立访客 = 范围内有访问行为的匿名访客去重数；回访 = 其中访问落在两个及以上自然日的人数（只是本地随机标识，不含身份信息）。漏斗三级是逐级收窄的子集：先访问、再浏览案例/服务/视频、最后拨号或保存；百分比以「访问会话」为分母。只统计升级后带匿名标识的新数据，历史访问仍计入上方次数报表。
+            </p>
+          </div>
+        </div>
+      </section>
+
       <!-- 折叠区1：内容浏览三卡 + 裂变动作两卡 + TOP 双榜，默认收起（方案A 同页分区） -->
       <section class="fold fold-intent" :class="{ open: intentOpen }">
         <div class="fold-head" @click="intentOpen = !intentOpen">
@@ -247,7 +283,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { latestOnly, isSuperseded } from '@/api/latest'
 import { Download, Refresh, Search, Tickets, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { adminStats, exportStatsCsv, type StatRange, type StatSummary, type StatTopItem, type StatSourceItem, type StatFissionItem, SOURCE_LABELS } from '@/api/stats'
+import { adminStats, exportStatsCsv, type StatRange, type StatSummary, type StatTopItem, type StatSourceItem, type StatFissionItem, type StatInsight, SOURCE_LABELS } from '@/api/stats'
 import StatTrend from '@/components/StatTrend.vue'
 import StatDetail from '@/components/StatDetail.vue'
 import { useTable } from '@/composables/useTable'
@@ -271,6 +307,7 @@ onUnmounted(() => guard.cancel())
 const intentOpen = ref(false)
 const staffOpen = ref(false)
 const sourceOpen = ref(false)
+const insightOpen = ref(false)
 // 八项汇总：visit/call/save 转化 + projectView/serviceView/videoPlay/share/posterSave 意向。
 // 响应式初始值给全八项，避免首屏卡片渲染出「undefined」。
 const summary = ref<StatSummary>({
@@ -289,6 +326,24 @@ const topServices = ref<StatTopItem[]>([])
 // 流量来源分布 / 裂变榜：首屏空数组先显示空态。
 const sourceDist = ref<StatSourceItem[]>([])
 const fissionTop = ref<StatFissionItem[]>([])
+// 访客洞察：人数口径与会话漏斗，初始值给全字段避免展开瞬间出现 undefined。
+const insight = ref<StatInsight>({
+  uniqueVisitors: 0,
+  returnVisitors: 0,
+  funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 },
+})
+// 漏斗三级逐级收窄，百分比统一以「访问会话」为分母；无会话时全给 0，
+// 不写 100%——分母为 0 时给 100% 会让人以为转化完美。
+const funnelSteps = computed(() => {
+  const f = insight.value.funnel
+  const base = f.visitSessions || 0
+  const pct = (n: number) => (base > 0 ? Math.round((n / base) * 100) : 0)
+  return [
+    { key: 'visit', label: '访问会话', count: f.visitSessions, pct: base > 0 ? 100 : 0 },
+    { key: 'content', label: '浏览内容', count: f.contentSessions, pct: pct(f.contentSessions) },
+    { key: 'action', label: '联系保存', count: f.actionSessions, pct: pct(f.actionSessions) },
+  ]
+})
 // 来源分布条形占比：以访问总量为分母（未知/其他也计入分母，避免比例和超过 100%）。
 const sourceTotal = computed(() =>
   sourceDist.value.reduce((sum, r) => sum + (r.count || 0), 0)
@@ -405,6 +460,7 @@ async function load() {
     topServices.value = r.topServices
     sourceDist.value = r.sourceDist
     fissionTop.value = r.fissionTop
+    insight.value = r.insight
   } catch (e) {
     if (isSuperseded(e)) return
     /* 拦截器已提示 */
@@ -560,6 +616,42 @@ onMounted(load)
 }
 .fission-block {
   margin-top: 4px;
+}
+/* 访客洞察：与来源分布同形态的条形行，但用独立类名——
+   来源分布的守门测试按 .src-row 全局计数，混用类名会把 3 条漏斗算成 7 条来源。 */
+.funnel-block {
+  margin-top: 4px;
+}
+.funnel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.funnel-label {
+  flex: 0 0 56px;
+  font-size: 13px;
+  color: #303133;
+}
+.funnel-bar-wrap {
+  flex: 1;
+  height: 12px;
+  background: #f0f2f5;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.funnel-bar {
+  height: 100%;
+  min-width: 2px;
+  background: linear-gradient(90deg, #409eff, #66b1ff);
+  border-radius: 6px;
+  transition: width 0.3s ease;
+}
+.funnel-count {
+  flex: 0 0 96px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
 }
 .stat-label {
   color: #909399;
