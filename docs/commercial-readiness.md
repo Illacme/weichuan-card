@@ -7285,8 +7285,32 @@ CI run `46155025794`：**16/16 job 全绿**（含 MySQL / PG parity、前端全�
 
 **按产品未发布的纯净度定稿**：随后按用户提示清掉本轮一度引入的历史兼容口径——
 `visitor_bid` / `session_id` 收为 `NOT NULL` 且无默认空串；进水口把两个 UUID 列为必填，
-非法或缺失直接 `code:1`；聚合 SQL 不再过滤空值；端上洞察区始终按契约展示，不再因
-全 0 或缺字段隐藏。反向验证：把必填校验摘掉后 `TestTrackStoresVisitorBlindIndex`
+非法或缺失直接 `code:1`；聚合 SQL 不再过滤空值；端上洞察区不再因全 0 或缺字段
+单独隐藏（整页八项全 0 时仍统一走空态，此时洞察也必然为 0）。反向验证：把必填校验摘掉后 `TestTrackStoresVisitorBlindIndex`
 即时变红；把洞察区重新加上隐藏开关后 `employee_stat.spec.ts` 即时变红。
 CI run `46205983820`：**16/16 job 全绿**（含 MySQL / PG parity、前端全量 vitest
 与 golangci-lint），提交 `cb7c7f6`。
+
+---
+
+## 第一百二十轮：三端问题审计后的收口修复（2026-11-29）
+
+用户问「当前三端还存在哪些问题需要修正或优化吗」并回复「同意」后，按已排优先级把
+审计出的真实问题逐项收口。产品方向不变，只补安全边界、迁移防呆、交互正确性与
+守门完整性；仍然坚持「产品未发布、不留历史兼容兜底」的纯净度口径。
+
+| 面 | 改动 |
+|---|---|
+| 后端安全 | `statTargetNames` 接收 `*gin.Context`，按 `tenantScope` 收窄案例 / 服务名补查：`share` 事件虽允许任意 `targetId` 进水，但企业管理员在明细里不能看到别家对象名，越权对象按「已删除」回落；平台超管仍全量可见。新增 `TestStatsDetailShareTargetTenantIsolation`，反向去掉 `company_id` 过滤即时变红 |
+| 迁移防呆 | `applyFile` 先跑 `migrationPreflight`；0068 加 `NOT NULL` 无默认值两列，非空 `stat_events` 直接 fail-fast，不赌 MySQL `sql_mode` 是否默填空串。新增拒绝 / 放行两条测试，反向禁用前置检查即时变红；迁移注释同步 |
+| 后台明细 | `StatDetail.vue` 接 `useBreakpoint`：手机端抽屉 `100%`、隐藏编号 / 姓名列；换事件类型时清掉下钻带进来的 `targetFilter`，避免 `visit + targetId` 恒空。新增桌面 / 手机宽度与切换用例，反向去掉清理即时变红 |
+| 小程序首页 | `loadAll` 用 `latestGuard`：首屏与 `onShow` 版本探针并发时旧响应不再覆盖新配置；四个请求都带 signal，`catch` 里 `isSuperseded` 静默退出，`onUnload` 取消。新增并发乱序用例，反向去掉 `isCurrent` 判定即时变红 |
+| 口径 / 守门 | 统计页日期文案改为「浏览器本地日期 / 服务端时区落库，跨时区可能差一天」；`stats_contract.spec.ts` 对 `statInsightJSON` 与前端 `StatInsight` 字段集合逐一对账；OpenAPI 的 `visitor` / `sessionId` 改为 8-4-4-4-12 pattern（不强制 RFC4122 variant/version）；上线清单与后端 README 写明 `PII_ENC_KEY` 换钥会重置人数口径；迁移计数注释 62→68；`latest.spec.ts` 把首页登记进竞态清单，`theme.spec.ts` / `index_home.spec.ts` 的 request 断言同步第四参 signal |
+
+**验证**：本地 `gofmt` / `go vet` / `go build` / `go test ./...` 全绿；重置测试库后按 CI
+顺序跑真 MySQL 四条与真 PG 四条 parity，全部 `--- PASS` 且无 Skip；前端 eslint、
+`vue-tsc --noEmit`、生产构建、全量 vitest **119 文件 / 2069 例全绿**；OpenAPI
+140 paths / 139 路由、审计中文名、小程序启动标题、主题预览、许可清单、备份链与
+发版脚本守门全部通过；端到端冒烟（安装 → 登录 → 建企 → 配内容 → 小程序读回）通过。
+
+**CI 跟踪结果待本节末追加。**

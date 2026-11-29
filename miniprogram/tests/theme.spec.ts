@@ -193,7 +193,7 @@ describe('小程序整体风格模板 utils/theme', () => {
     const src = readFileSync(resolve(MP, 'pages/index/index.ts'), 'utf-8')
     expect(src).toContain('resolveTheme(layout)')
     expect(src).toContain('applyTheme(sel.styleId, sel.brandColorId)')
-    expect(src).toContain("request<HomeLayoutResp>('GET', '/api/home-layout')")
+    expect(src).toContain("request<HomeLayoutResp>('GET', '/api/home-layout', undefined, sig)")
   })
 
   it('根节点挂两层 class：theme.ts 生成 wc-style-* 与 wc-brand-*', () => {

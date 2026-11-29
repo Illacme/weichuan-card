@@ -47,7 +47,7 @@
         </div>
       </div>
 
-      <p class="range-tip">统计范围：{{ rangeLabel }}（日期按浏览器本地时区与后端 TZ 一致计算）</p>
+      <p class="range-tip">统计范围：{{ rangeLabel }}（日期按浏览器本地日期计算；后端按服务端时区落库，跨时区可能相差一天）</p>
 
       <!-- 按天趋势：只含所选范围内有事件的日期；点某一天可下钻当天明细（常驻首屏，运营每天看健康度） -->
       <StatTrend :points="trend" @pick="onTrendPick" />
@@ -366,8 +366,8 @@ const rangeShortcuts = [
   { text: '近 30 天', value: () => [dayOffset(-29), dayOffset(0)] },
 ]
 
-// 本地时区取日期：与「后端按 TZ（默认 Asia/Shanghai）落库」配合，
-// 同处东八区时两边「今天」是同一天；跨时区使用以各自本地日期为准。
+// 本地时区取日期：同处东八区时与后端 TZ（默认 Asia/Shanghai）一致；
+// 跨时区可能差一天，页面文案已明确说明，不再宣称两边永远一致。
 function dayOffset(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() + days)

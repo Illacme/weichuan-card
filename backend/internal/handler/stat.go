@@ -138,6 +138,8 @@ func normalizeAnonID(s string) string {
 // （跨租户信息泄露的静默形态）。visit/video_play/poster_save 天然没有关联
 // 对象；share 的 targetId 语义是「转发的名片(0)/案例/服务」，但分享不按
 // target 聚合计入 TOP 榜、转发的对象也可能刚被删，故不强制存在性。
+// 注意：放行任意 share targetId 不等于放行别家对象名——明细补查名字时
+// 必须按当前租户范围收窄（见 statTargetNames）。
 //
 // 返回值即回包 msg（HTTP 恒 200、code:1）：
 //   - 「参数错误」targetId 为负，或强制类事件没带 target；
@@ -690,7 +692,12 @@ type statDetailItem struct {
 //
 // 补查失败（db 错误）返回 nil：名字列整体回落「已删除」，但事件数据不丢——
 // 明细列表本身的价值高于名字列，不应因附带的展示查询失败而整页报错。
-func statTargetNames(db *gorm.DB, events []statEventRaw) (caseNames, svcNames map[int64]string) {
+//
+// 必须按当前请求的租户范围收窄对象名查询：stat_events 没有 company_id，
+// 而 share 事件的 targetId 在进水口不强制存在（分享对象可能被删），公开接口
+// 就能塞一个别家案例/服务的 id。若这里按全局 id 查名字，企业管理员在明细里
+// 会看到别家对象名——静默跨租户泄露。越权对象与已删对象一样回落「已删除」。
+func statTargetNames(db *gorm.DB, c *gin.Context, events []statEventRaw) (caseNames, svcNames map[int64]string) {
 	caseIDs, svcIDs := map[int64]bool{}, map[int64]bool{}
 	for _, e := range events {
 		if e.TargetID <= 0 {
@@ -716,9 +723,17 @@ func statTargetNames(db *gorm.DB, events []statEventRaw) (caseNames, svcNames ma
 			list = append(list, id)
 		}
 		out := map[int64]string{}
+		// 与明细事件同一套租户边界：企业管理员/带 companyId 的超管只看本企业
+		// 对象名，平台超管全量可见。不能用员工表反查企业——平台视角不该因为
+		// 某公司还没建员工就看不到它的对象名。
+		companyID, all := tenantScope(c)
+		q := db.Where("id IN (?)", list)
+		if !all {
+			q = q.Where("company_id = ?", companyID)
+		}
 		// 软删除作用域由 GORM 自动加（两模型都带 DeletedAt）：已删对象查不到，
 		// 与 statTopTargets 的 LEFT JOIN + deleted_at IS NULL 同口径
-		if err := db.Where("id IN (?)", list).Find(dst).Error; err != nil {
+		if err := q.Find(dst).Error; err != nil {
 			return nil
 		}
 		switch v := dst.(type) {
@@ -741,8 +756,8 @@ func statTargetNames(db *gorm.DB, events []statEventRaw) (caseNames, svcNames ma
 // statTargetName 明细行的「对象」列取值：
 //   - targetId=0（visit/video_play/poster_save/转发名片）无关联对象 → 占位符；
 //   - project_view/service_view 取对应表的名字；对象已删 → 「已删除」；
-//   - share 的 targetId 可能是案例也可能是服务，案例优先（纯展示用途，
-//     分享不按 target 聚合计入 TOP 榜，撞 id 也不会污染任何统计口径）。
+//   - share 的 targetId 可能是案例也可能是服务，案例优先；只从当前租户范围
+//     的补查结果里取，别家 id 与已删对象一样回落「已删除」，不参与 TOP 榜。
 func statTargetName(eventType string, targetID int64, caseNames, svcNames map[int64]string) string {
 	if targetID <= 0 {
 		return "—"
@@ -849,7 +864,7 @@ func RegisterStatsDetail(r *gin.Engine, db *gorm.DB) {
 			events[i].Name = decPII("admin/stats.detail", events[i].Name)
 		}
 
-		caseNames, svcNames := statTargetNames(db, events)
+		caseNames, svcNames := statTargetNames(db, c, events)
 		list := make([]statDetailItem, 0, len(events))
 		for _, e := range events {
 			list = append(list, statDetailItem{

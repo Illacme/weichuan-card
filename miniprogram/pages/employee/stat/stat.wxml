@@ -24,7 +24,9 @@
       >{{item.label}}</view>
     </view>
 
-    <!-- 空状态（需求 B11）：八项全 0 才占位，避免一屏零 -->
+    <!-- 空状态（需求 B11）：八项全 0 时才用整页占位，避免一屏零。
+         这与「洞察区不再单独因全 0 / 缺字段隐藏」不冲突：整页无埋点时
+         洞察也必然为 0，统一走空态；有数据时洞察区与其余面板一起展示。 -->
     <view class="stat-empty" wx:if="{{empty}}">
       <view class="stat-empty-icon">📊</view>
       <view class="stat-empty-text">这段时间还没有人访问</view>

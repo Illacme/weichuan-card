@@ -35,12 +35,27 @@ function bareKeys(src: string): string[] {
   return [...src.matchAll(/^\s*([a-zA-Z_]\w*)\s*:/gm)].map((m) => m[1])
 }
 
+// Go 函数体：从函数头截到下一行顶格的 `}`（statInsightJSON 内层还有 gin.H，
+// 不能复用只取第一个右花括号的 block()）。
+function goFunc(src: string, start: RegExp): string {
+  const m = src.match(start)
+  if (!m) return ''
+  const from = (m.index ?? 0) + m[0].length
+  const end = src.indexOf('\n}\n', from)
+  return end < 0 ? src.slice(from) : src.slice(from, end)
+}
+
 const goEvents = quotedKeys(block(GO, /var statEventTypes = map\[string\]bool/, '{', '}'))
 const goSources = quotedKeys(block(GO, /var statSourceTypes = map\[string\]bool/, '{', '}'))
 const mpEvents = quotedKeys(block(TRACK_TS, /const TRACK_EVENTS[^=]*=/, '[', ']'))
 const mpSources = bareKeys(block(TRACK_TS, /export const SOURCE_LABELS[^=]*=/, '{', '}'))
 const adminEvents = [...block(DETAIL_VUE, /const eventTypes =/, '[', ']').matchAll(/value:\s*'([^']+)'/g)].map((m) => m[1])
 const adminSources = bareKeys(block(STATS_TS, /export const SOURCE_LABELS[^=]*=/, '{', '}'))
+const goInsightKeys = quotedKeys(goFunc(GO, /func statInsightJSON\(/))
+const tsInsightKeys = [
+  ...bareKeys(block(STATS_TS, /export interface StatInsightFunnel(?=\s*\{)/, '{', '}')),
+  ...bareKeys(block(STATS_TS, /export interface StatInsight(?=\s*\{)/, '{', '}')),
+]
 
 describe('埋点事件 / 来源字典三端一致', () => {
   it('量尺自检：六处字典都真的抓到了（防正则整体失配）', () => {
@@ -71,5 +86,12 @@ describe('埋点事件 / 来源字典三端一致', () => {
     expect(TRACK_TS).toMatch(/visitor:\s*anonymousVisitorId\(\)/)
     expect(TRACK_TS).toMatch(/sessionId:\s*SESSION_ID/)
     expect(STATS_TS).toMatch(/insight:\s*d\.insight/)
+  })
+
+  // 只钉「有 insight 这个键」不够：后端把 visitSessions 改名，前端漏斗会静默归零。
+  it('访客洞察：后端 statInsightJSON 与后台 StatInsight 类型的字段集合逐一对账', () => {
+    expect(goInsightKeys.length, '后端 insight 字段没抓到').toBeGreaterThanOrEqual(6)
+    expect(tsInsightKeys.length, '前端 insight 字段没抓到').toBeGreaterThanOrEqual(6)
+    expect([...goInsightKeys].sort()).toEqual([...tsInsightKeys].sort())
   })
 })

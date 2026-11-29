@@ -1129,6 +1129,37 @@ func TestStatsDetailTargetFilterAndNames(t *testing.T) {
 	}
 }
 
+// TestStatsDetailShareTargetTenantIsolation：share 的 targetId 在进水口不校验存在，
+// 公开接口可以塞别家案例 id；明细补对象名时必须按当前租户收窄，不能把别家
+// 案例名泄进本企业管理员的明细页。越权对象按「已删除」回落。
+func TestStatsDetailShareTargetTenantIsolation(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "本家", "工程师", "13800000111")
+	otherCase := mkStatCase(t, db, 2, "别家机密案例")
+
+	c := newTestClient(r, t)
+	_, body := trackDo(c, map[string]interface{}{
+		"staffId": s1, "eventType": "share", "targetId": otherCase,
+	}, "")
+	require.EqualValues(t, 0, body["code"], "share 进水口不强制 target 存在")
+
+	tok := loginTenantAdmin(t, c, db)
+	_, body = c.do("GET", "/api/admin/stats/detail?eventType=share", nil, tok)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 1, body["total"])
+	row := body["data"].([]interface{})[0].(map[string]interface{})
+	require.EqualValues(t, otherCase, row["targetId"])
+	require.NotEqual(t, "别家机密案例", row["targetName"])
+	require.Equal(t, "已删除", row["targetName"])
+
+	// 平台超管范围仍能看到真实名字，证明收窄没有把合法可见对象一起吞掉。
+	platClient := newTestClient(r, t)
+	plat := loginAdmin(t, platClient)
+	_, body = platClient.do("GET", "/api/admin/stats/detail?eventType=share", nil, plat)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, "别家机密案例", body["data"].([]interface{})[0].(map[string]interface{})["targetName"])
+}
+
 // TestStatsDetailPaginationAndFilters：倒序 + 分页信封 + 三类筛选各自生效且可组合；
 // stat_date 必须是 YYYY-MM-DD（CAST 归一，MySQL DATE 列直接扫会带 T00:00:00Z）；
 // createdAt 形如 "YYYY-MM-DD HH:mm:ss"（服务端格式化，前端不再换算时区）。

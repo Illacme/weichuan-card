@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(async (..._args: any[]): Promise<any> => ({})),
   companyId: 0,
   bindScene: vi.fn(),
+  configChanged: vi.fn(async (): Promise<boolean> => false),
 }))
 
 // 启动标题以 app.json 为唯一真值源；测试不硬编码「微传名片」，
@@ -41,6 +42,7 @@ vi.mock('../utils/tenant', () => ({
   getCompanyId: () => mocks.companyId,
   bindCompanyFromScene: (...args: any[]) => mocks.bindScene(...args),
 }))
+vi.mock('../utils/configVersion', () => ({ configVersionChanged: () => mocks.configChanged() }))
 
 let wxStub: any
 let storage: Map<string, any>
@@ -55,6 +57,8 @@ beforeEach(() => {
   app = installApp({ myStaffId: 0 })
   mocks.request.mockClear()
   mocks.bindScene.mockClear()
+  mocks.configChanged.mockClear()
+  mocks.configChanged.mockResolvedValue(false)
   mocks.companyId = 0
 })
 
@@ -169,7 +173,9 @@ describe('index 首页', () => {
     const p = await page({ scene: encodeURIComponent('staffId=12') })
 
     expect(p.data.staffId).toBe(12)
-    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/card?staffId=12')
+    // 四次内容请求都带竞态 signal（首页版本探针与首屏可并发），旧响应必须能被丢弃。
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/card?staffId=12', undefined,
+      expect.objectContaining({ aborted: expect.any(Boolean) }))
   })
 
   // 从「我的」页切回名片页：已登录员工用自己的编号，不必再输
@@ -442,6 +448,44 @@ describe('index 首页', () => {
     expect(p.data.loading).toBe(false)
     expect(p.data.booting).toBe(false)
     expect(p.data.bootFade).toBe(true)
+  })
+
+  // 0067 版本探针与首屏 loadAll 并发：旧响应后回来不能盖掉刚拉到的新配置。
+  it('版本自动刷新与首屏并发时，旧响应不覆盖新配置', async () => {
+    const oldCard = card({ employee: { staffId: 42, name: '旧张伟', avatar: '/uploads/a.png', title: '工程师' } })
+    const freshCard = card({ employee: { staffId: 42, name: '新张伟', avatar: '/uploads/a.png', title: '工程师' } })
+    let cardCall = 0
+    let releaseOld: (v: any) => void = () => {}
+    const slowCard = new Promise<any>((resolve) => { releaseOld = resolve })
+
+    mocks.request.mockImplementation(async (_m: string, path: string): Promise<any> => {
+      if (path.startsWith('/api/card')) {
+        cardCall++
+        return cardCall === 1 ? slowCard : freshCard
+      }
+      if (path === '/api/achievements') return ach()
+      if (path === '/api/services') return services
+      if (path === '/api/home-layout') return layout
+      if (path === '/api/stat/track') return { code: 0 }
+      if (path === '/api/employee/me') return { code: 0, data: { staffId: 42, avatar: '/uploads/a.png' } }
+      return {}
+    })
+    mocks.configChanged.mockResolvedValue(true)
+
+    await import('../pages/index/index')
+    const p = makeInstance(capturedPage())
+    p.onLoad({ staffId: '42' })
+    await flush()
+
+    // onShow 里的版本探针触发第二轮 loadAll（silent），拿到的是新配置
+    p.onShow()
+    await flush()
+    expect(p.data.employee.name).toBe('新张伟')
+
+    // 首屏那次旧响应此时才回来：必须被 latest-guard 丢弃
+    releaseOld(oldCard)
+    await flush()
+    expect(p.data.employee.name).toBe('新张伟')
   })
 
   // ---- 访问埋点 ----

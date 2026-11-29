@@ -344,6 +344,11 @@ func missingVersions(done map[string]bool, files []string) []string {
 // applyFile 执行单个迁移文件的全部语句；任一句失败（非可忽略错误）即中止，
 // 调用方据此不记录该版本——下次启动会重试，而不是把半个迁移记成已完成。
 func applyFile(db *gorm.DB, dir, name string) error {
+	// 少数迁移只能在空表上执行；先做前置检查，避免 MySQL 非严格模式把
+	// NOT NULL 新列默填空串，悄悄污染后续按盲索引/会话去重的统计口径。
+	if err := migrationPreflight(db, name); err != nil {
+		return err
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
 		return fmt.Errorf("读取 %s 失败：%v", name, err)
@@ -359,6 +364,32 @@ func applyFile(db *gorm.DB, dir, name string) error {
 			}
 			return fmt.Errorf("应用 %s 失败：%v", name, err)
 		}
+	}
+	return nil
+}
+
+// migrationPreflight 为「只能在空表上执行」的迁移加显式前置检查。
+//
+// 0068 给 stat_events 加两个 NOT NULL 且无默认值的匿名维度列。产品未发布，
+// 不做历史兼容：空库重放与全新安装都成立；若某个预发布库里已有埋点行，
+// MySQL 严格模式会报错、非严格模式则可能默默填 ”. 后者会让新聚合把空串
+// 当成一个匿名访客/会话。与其依赖服务端 sql_mode，这里统一 fail-fast。
+//
+// SQLite / PostgreSQL 正常走 AutoMigrate，不会执行 history 增量；这里仍不按
+// 方言跳过，是因为测试用 SQLite 守这条前置检查更便宜，且语义上同样成立。
+func migrationPreflight(db *gorm.DB, name string) error {
+	if name != "0068_stat_visitor_session.sql" {
+		return nil
+	}
+	var n int64
+	if err := db.Raw("SELECT COUNT(*) FROM stat_events").Scan(&n).Error; err != nil {
+		return fmt.Errorf("应用 %s 前置检查失败：读取 stat_events 行数失败：%v", name, err)
+	}
+	if n > 0 {
+		return fmt.Errorf(
+			"应用 %s 前置检查失败：stat_events 已有 %d 行；0068 只能在空埋点表上执行"+
+				"（产品未发布，不做空串回填）。请清空该表后重跑迁移，或在新库安装",
+			name, n)
 	}
 	return nil
 }

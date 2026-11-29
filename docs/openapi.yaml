@@ -847,19 +847,21 @@ paths:
                   example: share_card
                 visitor:
                   type: string
-                  format: uuid
+                  pattern: '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$'
                   description: |
-                    必填。端上本地随机生成的匿名访客 UUID（非 openid、不需要授权）。
+                    必填。端上本地随机生成的匿名访客 ID（非 openid、不需要授权）。
+                    形状为 8-4-4-4-12 十六进制 UUID，不强制 RFC4122 variant/version。
                     服务端校验形状后用 HMAC 盲索引落库，原文不入库、不出接口，
                     只用于独立访客 / 回访计数，不参与权限 / 租户 / 计费判断。
                     非法或缺失时整条埋点返回 code=1，不落库。
                   example: 3f2504e0-4f89-41d3-9a0c-0305e82c3301
                 sessionId:
                   type: string
-                  format: uuid
+                  pattern: '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$'
                   description: |
-                    必填。一次小程序冷启动的会话 UUID，用来串「访问 → 内容浏览 → 联系/保存」
-                    漏斗；不是身份标识，退出重进即换号。非法或缺失时整条埋点返回 code=1，不落库。
+                    必填。一次小程序冷启动的会话 ID，用来串「访问 → 内容浏览 → 联系/保存」漏斗。
+                    形状与 visitor 一致（8-4-4-4-12 十六进制，不强制 RFC4122 variant/version）。
+                    不是身份标识，退出重进即换号。非法或缺失时整条埋点返回 code=1，不落库。
                   example: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
       responses:
         "200":

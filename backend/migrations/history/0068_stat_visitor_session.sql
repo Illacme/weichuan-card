@@ -12,7 +12,9 @@
 --      回答来了几次，session 用来串「访问 → 内容浏览 → 联系/保存」路径。
 --
 -- 两列 NOT NULL 且无空串兜底：进水口校验 UUID 形状，非法请求直接拒绝，
--- 保证洞察表的每一行都能进入人数与漏斗统计。
+-- 保证洞察表的每一行都能进入人数与漏斗统计。本迁移只允许在空埋点表上执行；
+-- 非空表由 migrate.migrationPreflight 显式拒绝，不依赖 MySQL sql_mode 去决定
+-- 是报错还是默填空串。
 --
 -- 索引按查询形态选列序：
 --   idx_stat_visitor (visitor_bid, stat_date)

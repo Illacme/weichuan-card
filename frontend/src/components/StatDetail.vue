@@ -2,7 +2,7 @@
   <el-drawer
     :model-value="open"
     title="数据明细"
-    size="720px"
+    :size="isPhone ? '100%' : '720px'"
     @update:model-value="$emit('update:open', $event)"
   >
     <div class="detail-bar">
@@ -49,8 +49,8 @@
 
     <el-table :data="list" v-loading="loading" border stripe>
       <el-table-column prop="createdAt" label="时间" width="180" />
-      <el-table-column prop="staffId" label="编号" width="80" align="center" />
-      <el-table-column prop="name" label="姓名" width="120" />
+      <el-table-column prop="staffId" label="编号" width="80" align="center" class-name="detail-col-secondary" />
+      <el-table-column prop="name" label="姓名" width="120" class-name="detail-col-secondary" />
       <el-table-column label="事件" min-width="90">
         <template #default="{ row }">
           <el-tag :type="tagType(row.eventType)" size="small">{{ eventLabel(row.eventType) }}</el-tag>
@@ -85,6 +85,10 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { adminStatsDetail, type StatDetailItem, type StatRange } from '@/api/stats'
 import { latestOnly, isSuperseded } from '@/api/latest'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端抽屉铺满视口；720px 固定宽度在 375px 屏上会溢出，表格还得横向拖。
+const { isPhone } = useBreakpoint()
 
 const props = defineProps<{
   open: boolean
@@ -231,6 +235,10 @@ function onStaffChange(v: number) {
 
 function onTypeChange(v: string) {
   typeFilter.value = v || ''
+  // 对象筛选是下钻时带进来的「案例/服务 ID」，换了事件类型就不再成立：
+  // 切成 visit 后后端仍按 targetId 过滤，而 visit 的 targetId 恒为 0，
+  // 用户只会看到「暂无埋点记录」却不知道是旧对象标签在作祟。
+  targetFilter.value = 0
   page.value = 1
   void load()
 }
@@ -273,5 +281,16 @@ function clearTarget() {
   background: #fafcff;
   border: 1px dashed #ebeef5;
   border-radius: 6px;
+}
+/* 手机端只留「时间 / 事件 / 对象」：编号与姓名列在 375px 屏上会把表格
+   撑到横向滚动，而抽屉本身已经铺满视口，没有额外横向空间可让。 */
+@media (max-width: 767px) {
+  :deep(.detail-col-secondary) {
+    display: none;
+  }
+  .detail-range {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 </style>

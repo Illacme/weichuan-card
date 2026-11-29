@@ -26,6 +26,9 @@ const RACY_PAGES = [
   'miniprogram/pages/team/team.ts',
   'miniprogram/pages/employee/stat/stat.ts',
   'miniprogram/pages/admin/apply/apply.ts',
+  // 首页不是筛选/翻页连查，而是 onLoad 首屏与 onShow 版本探针可能并发：
+  // 同一组内容请求会连发两轮，旧响应盖回来就是「后台改完配置偶发滞后一拍」。
+  'miniprogram/pages/index/index.ts',
 ]
 const GUARD_TOOL_FILE = 'frontend/src/api/latest.ts' // 守门工具自身的定义，不算消费方
 // 只判「文件里出现过 isCurrent」不够：finally 里清 loading 也会调用它，

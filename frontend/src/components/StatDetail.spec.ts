@@ -18,6 +18,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/stats', () => mocks)
 const { adminStatsDetail } = mocks
 
+const phoneRef = vi.hoisted(() => ({ value: false }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  return { useBreakpoint: () => ({ isPhone: ref(phoneRef.value) }) }
+})
+
 const ElDrawer = defineComponent({
   name: 'ElDrawer',
   props: ['modelValue', 'title', 'size'],
@@ -121,6 +127,7 @@ async function flush(_w: ReturnType<typeof mount>) {
 
 describe('StatDetail', () => {
   beforeEach(() => {
+    phoneRef.value = false
     vi.mocked(adminStatsDetail).mockClear()
     vi.mocked(adminStatsDetail).mockResolvedValue({ list: [], total: 0, page: 1, size: 20 })
   })
@@ -176,6 +183,17 @@ describe('StatDetail', () => {
     expect(vi.mocked(adminStatsDetail)).toHaveBeenLastCalledWith(
       expect.objectContaining({ staffId: 2, page: 1 })
     , expect.objectContaining({ signal: expect.anything() }))
+  })
+
+  it('抽屉宽度：桌面固定 720px，手机端铺满视口', async () => {
+    const desktop = mountDetail()
+    await flush(desktop)
+    expect(desktop.findComponent(ElDrawer).props('size')).toBe('720px')
+
+    phoneRef.value = true
+    const phone = mountDetail()
+    await flush(phone)
+    expect(phone.findComponent(ElDrawer).props('size')).toBe('100%')
   })
 
   it('切换事件类型筛选：带 eventType 重查', async () => {
@@ -242,6 +260,19 @@ describe('StatDetail', () => {
     expect(chip!.text()).toContain('车间改造')
     // 事件类型选择器同步预置（用户能看到当前是「案例浏览」口径）
     expect(w.findAllComponents(ElSelect)[1].props('modelValue')).toBe('project_view')
+  })
+
+  it('下钻后切换事件类型：清掉旧对象筛选，避免 visit+targetId 恒空', async () => {
+    const w = mountDetail({ eventType: 'project_view', targetId: 12, targetName: '车间改造' })
+    await flush(w)
+
+    await w.findAllComponents(ElSelect)[1].vm.$emit('change', 'visit')
+    await flush(w)
+
+    expect(vi.mocked(adminStatsDetail)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ eventType: 'visit', targetId: undefined, page: 1 })
+    , expect.objectContaining({ signal: expect.anything() }))
+    expect(w.findAllComponents(ElTag).find((c) => c.props('closable'))).toBeFalsy()
   })
 
   it('没有对象名时标签退化成 #ID（不显示空白让用户猜）', async () => {

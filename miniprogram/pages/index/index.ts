@@ -6,6 +6,7 @@ import { track, deriveSource } from '../../utils/track'
 import { FALLBACK_BRAND, startupBrandName } from '../../utils/brand'
 // 0067：后台保存展示配置后，端上靠版本探针检测变化并自动刷新（见 utils/configVersion.ts）。
 import { configVersionChanged } from '../../utils/configVersion'
+import { latestGuard, isSuperseded } from '../../utils/latest'
 // 四个接口的响应信封类型（utils/types.ts）。传进来只是让 IDE / review 能看见字段，
 // 运行期不产生任何代码；不传泛型时 request 默认就是 ApiResult<any>，与旧行为等价。
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
@@ -116,6 +117,10 @@ Page({
     // 后端按它归「来源分布」与「裂变榜」。空串=端上未识别（后端归一为 unknown）。
     source: '',
   },
+  // onLoad / onShow 的版本探针刷新 / 下拉刷新可能交叉：四次请求各自返回，
+  // 没有 latest-guard 时旧响应会盖掉刚拉到的新配置（后台改完配置偶发滞后一拍）。
+  guard: null as any,
+
   onLoad(query: any) {
     bindTheme(this)
     // 名片墙凭「本地缓存的默认入口」直接跳过来时会带这个标记。
@@ -237,6 +242,9 @@ Page({
     wx.reLaunch({ url: '/pages/team/team?skipEntryCache=1' })
     return true
   },
+  onUnload() {
+    this.guard?.cancel()
+  },
   onShow() {
     // 埋点挂 onShow（首页文档 §4 明确要求）：名片每次显示记一次访问
     this.trackVisit()
@@ -297,17 +305,21 @@ Page({
   // （见 onLoad），名片墙为空也能告诉访客「这家公司还没人开通名片」。
   // 下拉刷新走 silent：不把整页切成「加载中」，否则内容会闪一下再回来。
   async loadAll(opts?: { silent?: boolean }) {
+    if (!this.guard) this.guard = latestGuard()
+    const guard = this.guard
+    const sig = guard.next()
     const sid = this.data.staffId
     const patch: Record<string, unknown> = { error: false }
     if (!opts || !opts.silent) patch.loading = true
     this.setData(patch)
     try {
       const [card, ach, svc, layout] = await Promise.all([
-        request<CardResp>('GET', '/api/card?staffId=' + sid),
-        request<AchievementsResp>('GET', '/api/achievements'),
-        request<ServicesResp>('GET', '/api/services'),
-        request<HomeLayoutResp>('GET', '/api/home-layout'),
+        request<CardResp>('GET', '/api/card?staffId=' + sid, undefined, sig),
+        request<AchievementsResp>('GET', '/api/achievements', undefined, sig),
+        request<ServicesResp>('GET', '/api/services', undefined, sig),
+        request<HomeLayoutResp>('GET', '/api/home-layout', undefined, sig),
       ])
+      if (!guard.isCurrent(sig)) return
       // 停用：后端返回 code=2（无 employee）
       if (card.code === 2) {
         this.setData({ booting: false, bootFade: true, disabled: true, loading: false })
@@ -426,7 +438,9 @@ Page({
         loading: false,
       })
       this.trackVisit()
-    } catch {
+    } catch (e) {
+      // 被后一轮请求取消：静默退出，不能把旧错误态写到新页面上。
+      if (isSuperseded(e)) return
       // 断网 / 接口异常：loading 必须落下来。此前 reject 直接冒泡出 async 函数，
       // 页面永远停在「加载中…」——这是真实缺陷，不是体验问题。
       this.setData({ booting: false, bootFade: true, loading: false, error: true })

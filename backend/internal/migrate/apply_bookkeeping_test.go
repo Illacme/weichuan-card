@@ -287,3 +287,54 @@ func assertProbeColumnGone(t *testing.T, db *gorm.DB, table string) {
 	).Scan(&cnt).Error)
 	require.Zero(t, cnt, "探针列应已被 DROP")
 }
+
+// TestMigration0068RejectsNonEmptyStatEvents：0068 加 NOT NULL 无默认值的两列，
+// 只能在空埋点表上执行。非空表必须 fail-fast，不能依赖 MySQL sql_mode 去猜
+// 是会报错还是默填空串——后者会让新聚合把空串当成一个访客/会话。
+func TestMigration0068RejectsNonEmptyStatEvents(t *testing.T) {
+	db := newTestDB(t)
+	require.NoError(t, db.Exec(`CREATE TABLE stat_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		staff_id INTEGER NOT NULL,
+		event_type VARCHAR(16) NOT NULL,
+		stat_date DATE NOT NULL
+	)`).Error)
+	require.NoError(t, db.Exec(
+		"INSERT INTO stat_events (staff_id, event_type, stat_date) VALUES (1, 'visit', '2026-11-29')",
+	).Error)
+
+	dir := t.TempDir()
+	name := "0068_stat_visitor_session.sql"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name),
+		[]byte("ALTER TABLE stat_events ADD COLUMN probe INTEGER;"), 0o600))
+
+	err := applyFile(db, dir, name)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "只能在空埋点表上执行")
+	require.NotContains(t, err.Error(), "probe", "前置检查应在执行 DDL 之前拦下")
+
+	var n int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM pragma_table_info('stat_events') WHERE name = 'probe'").Scan(&n).Error)
+	require.Zero(t, n, "被拒的迁移不应留下半截列")
+}
+
+// TestMigration0068AllowsEmptyStatEvents：空表必须放行，避免把正常全新安装挡住。
+func TestMigration0068AllowsEmptyStatEvents(t *testing.T) {
+	db := newTestDB(t)
+	require.NoError(t, db.Exec(`CREATE TABLE stat_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		staff_id INTEGER NOT NULL,
+		event_type VARCHAR(16) NOT NULL,
+		stat_date DATE NOT NULL
+	)`).Error)
+
+	dir := t.TempDir()
+	name := "0068_stat_visitor_session.sql"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name),
+		[]byte("ALTER TABLE stat_events ADD COLUMN probe INTEGER;"), 0o600))
+	require.NoError(t, applyFile(db, dir, name))
+
+	var n int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM pragma_table_info('stat_events') WHERE name = 'probe'").Scan(&n).Error)
+	require.EqualValues(t, 1, n)
+}
