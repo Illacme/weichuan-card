@@ -28,7 +28,7 @@
         </view>
       </view>
     </block>
-    <view class="aec-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}，点击重试</view>
+    <view class="aec-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}}，点击重试</view>
     <view class="aec-more" wx:elif="{{loadingMore}}">加载更多…</view>
     <view class="aec-more" wx:elif="{{!hasMore}}">没有更多了</view>
   </block>

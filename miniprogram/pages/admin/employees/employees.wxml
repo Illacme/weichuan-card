@@ -30,7 +30,7 @@
         </view>
       </view>
     </block>
-    <view class="aem-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}，点击重试</view>
+    <view class="aem-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}}，点击重试</view>
     <view class="aem-more" wx:elif="{{loadingMore}}">加载更多…</view>
     <view class="aem-more" wx:elif="{{!hasMore}}">没有更多了</view>
   </block>
