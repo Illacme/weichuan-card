@@ -1,8 +1,10 @@
 // 小程序端「企业管理 → 员工管理」。
 //
-// 只放手机上能两下点完的动作：启停、重置密码、四项功能授权。
-// 新建/编辑资料、批量导出、删除等高输入或破坏性操作留 PC——不是「还没做」，
+// 只放手机上能两下点完的动作：启停、重置密码、四项功能授权、少数字段快改。
+// 新建、批量导出、删除等高输入或破坏性操作留 PC——不是「还没做」，
 // 是刻意不把风险操作塞进 375px 屏。
+// 快改只露出姓名 / 手机 / 职位 / 座机四个字段：手机号同时是登录账号，必须校验非空；
+// phone2 / email / avatar 不露出但会原样回传，避免整对象保存时被后端清空。
 //
 // 所有请求走 adminRequest（adminToken），租户边界由 JWT 保证；
 // 列表 GET 接 latestGuard，写操作不接 signal（取消点击不等于撤销后端动作）。
@@ -18,6 +20,15 @@ function blankEntries(): any {
     showTeamEntry: false,
     showStatEntry: false,
     showAdminEntry: false,
+  }
+}
+
+// 后端 PUT /api/admin/employees/:id 是全字段覆盖：缺字段会写空串。
+// 所以端上只露出四个常用字段，其余三个仍必须跟着回传。
+function blankEdit(): any {
+  return {
+    name: '', phone: '', title: '', landline: '',
+    phone2: '', email: '', avatar: '',
   }
 }
 
@@ -45,6 +56,9 @@ Page({
     entriesVisible: false,
     entriesId: 0,
     entries: blankEntries(),
+    editVisible: false,
+    editId: 0,
+    editForm: blankEdit(),
   },
 
   onShow() {
@@ -177,6 +191,53 @@ Page({
       })
     } catch {
       wx.showToast({ title: '重置失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ acting: 0 })
+    }
+  },
+
+  onEditTap(e: any) {
+    const id = Number(e.currentTarget.dataset.id)
+    const row = this.data.list.filter((r: any) => r.staffId === id)[0]
+    if (!id || !row || this.data.acting) return
+    const form = blankEdit()
+    Object.keys(form).forEach((k) => {
+      form[k] = row[k] == null ? '' : row[k]
+    })
+    this.setData({ editVisible: true, editId: id, editForm: form })
+  },
+
+  onEditInput(e: any) {
+    const field = e.currentTarget.dataset.field
+    if (!(field in this.data.editForm)) return
+    this.setData({ editForm: { ...this.data.editForm, [field]: e.detail.value } })
+  },
+
+  onEditCancel() {
+    this.setData({ editVisible: false, editId: 0, editForm: blankEdit() })
+  },
+
+  async onEditSave() {
+    const id = this.data.editId
+    const form = this.data.editForm
+    if (!id || this.data.acting) return
+    if (!String(form.name || '').trim() || !String(form.phone || '').trim()) {
+      wx.showToast({ title: '姓名与手机不能为空', icon: 'none' })
+      return
+    }
+    this.setData({ acting: id })
+    try {
+      // 写操作不接 signal：取消点击不等于撤销后端动作。
+      const r = await adminRequest('PUT', `/api/admin/employees/${id}`, form)
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
+        return
+      }
+      this.setData({ editVisible: false, editId: 0 })
+      wx.showToast({ title: '已保存', icon: 'success' })
+      void this.load(1, true)
+    } catch {
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' })
     } finally {
       this.setData({ acting: 0 })
     }

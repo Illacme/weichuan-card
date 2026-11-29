@@ -46,6 +46,30 @@
     </view>
   </view>
 
+  <view class="adm-section-title">待办清单</view>
+  <view class="adm-todos" wx:if="{{todos.length}}">
+    <view class="adm-todo {{item.count ? '' : 'adm-todo-done'}}" wx:for="{{todos}}" wx:key="key"
+      data-url="{{item.url}}" bindtap="onCardTap">
+      <view class="adm-todo-main">
+        <view class="adm-todo-label">{{item.label}}</view>
+        <view class="adm-todo-desc">{{item.desc}}</view>
+      </view>
+      <view class="adm-todo-count">{{item.count}}</view>
+      <view class="adm-todo-arrow">›</view>
+    </view>
+  </view>
+  <view class="adm-empty" wx:else>暂无待处理事项</view>
+
+  <view class="adm-section-title">授权状态</view>
+  <view class="adm-license adm-license-{{license.level}}" wx:if="{{license}}" bindtap="onLicenseTap">
+    <view class="adm-license-hd">
+      <text class="adm-license-title">{{license.title}}</text>
+      <text class="adm-license-tag">{{license.badge}}</text>
+    </view>
+    <view class="adm-license-meta">{{license.edition || '授权版本'}} · 员工 {{license.seatsText}}</view>
+    <view class="adm-license-hint" wx:if="{{license.renewHint}}">查看续费说明 ›</view>
+  </view>
+
   <view class="adm-loading" wx:if="{{loading}}">正在更新计数…</view>
   <view class="adm-foot">
     <text class="adm-logout" bindtap="onLogout">退出管理员登录</text>

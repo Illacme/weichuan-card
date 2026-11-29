@@ -26,6 +26,7 @@
         <view class="aem-actions">
           <button class="aem-btn" data-id="{{item.staffId}}" disabled="{{acting === item.staffId}}" bindtap="onToggle">{{item.status === 'enabled' ? '停用' : '启用'}}</button>
           <button class="aem-btn" data-id="{{item.staffId}}" disabled="{{acting === item.staffId}}" bindtap="onReset">重置密码</button>
+          <button class="aem-btn aem-btn-primary" data-id="{{item.staffId}}" bindtap="onEditTap">改资料</button>
           <button class="aem-btn aem-btn-primary" data-id="{{item.staffId}}" bindtap="onEntriesTap">功能授权</button>
         </view>
       </view>
@@ -34,6 +35,33 @@
     <view class="aem-more" wx:elif="{{loadingMore}}">加载更多…</view>
     <view class="aem-more" wx:elif="{{!hasMore}}">没有更多了</view>
   </block>
+
+  <!-- 少数字段快改：手机号同时是登录账号，保存前必须校验非空。
+       phone2 / email / avatar 不露出但会随整对象回传，避免后端全字段覆盖时清空。 -->
+  <view class="aem-mask" wx:if="{{editVisible}}" bindtap="onEditCancel"></view>
+  <view class="aem-dialog" wx:if="{{editVisible}}">
+    <view class="aem-dialog-title">修改资料 · 员工 {{editId}}</view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">姓名</text>
+      <input value="{{editForm.name}}" data-field="name" bindinput="onEditInput" placeholder="必填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">手机</text>
+      <input value="{{editForm.phone}}" data-field="phone" bindinput="onEditInput" placeholder="登录账号，必填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">职位</text>
+      <input value="{{editForm.title}}" data-field="title" bindinput="onEditInput" placeholder="选填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">座机</text>
+      <input value="{{editForm.landline}}" data-field="landline" bindinput="onEditInput" placeholder="选填" />
+    </view>
+    <view class="aem-dialog-actions">
+      <button class="aem-btn" bindtap="onEditCancel">取消</button>
+      <button class="aem-btn aem-btn-primary" loading="{{acting === editId}}" bindtap="onEditSave">保存</button>
+    </view>
+  </view>
 
   <!-- 四项授权：用页内开关而不是 showModal editable（低版本基础库吞输入） -->
   <view class="aem-mask" wx:if="{{entriesVisible}}" bindtap="onEntriesCancel"></view>

@@ -75,24 +75,82 @@ describe('工作台首页', () => {
     expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/login/login' })
   })
 
-  it('并行拉五个计数，401 之外的单项失败不拖垮整页', async () => {
+  it('并行拉五个计数与授权状态，401 之外的单项失败不拖垮整页', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
       if (path === '/api/admin/apply/open') return { code: 0, total: 3 }
       if (path === '/api/admin/apply/modify') return { code: 0, total: 2 }
       if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 4 } }
       if (path === '/api/admin/employees') return { code: 0, total: 9 }
       if (path === '/api/admin/stats') return { code: 0, data: { summary: { visit: 17 } } }
+      if (path === '/api/admin/license') return {
+        code: 0,
+        data: { self: { level: 'warn', title: '授权 2026-12-20 到期，还剩 21 天', edition: '专业版', seatsUsed: 3, seats: 10, renewHint: '请联系服务商续费', consequence: '到期后后台只读' } },
+      }
       return { code: 1 }
     })
     const p = await load('../pages/admin/home/home')
     p.onShow()
     await flush()
     expect(p.data.counts).toEqual({ pending: 3, modify: 2, sec: 4, employees: 9, visit: 17 })
-    // 五个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
-    expect(mocks.adminRequest).toHaveBeenCalledTimes(5)
+    // 六个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(6)
     for (const c of mocks.adminRequest.mock.calls) {
       expect(c[3]).toEqual(SIGNAL)
     }
+  })
+
+  it('待办清单按三支队列直达对应页签，0 条也保留入口', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') return { code: 0, total: 5 }
+      if (path === '/api/admin/apply/modify') return { code: 0, total: 0 }
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 2 } }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.todos.map((t: any) => [t.key, t.count, t.url])).toEqual([
+      ['open', 5, '/pages/admin/apply/apply?tab=open'],
+      ['modify', 0, '/pages/admin/apply/apply?tab=modify'],
+      ['sec', 2, '/pages/admin/sec/sec'],
+    ])
+    p.onCardTap({ currentTarget: { dataset: { url: '/pages/admin/apply/apply?tab=modify' } } })
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply?tab=modify' })
+  })
+
+  it('授权卡只读：显示本企业档位，点开只说后果与续费路径', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/license') return {
+        code: 0,
+        data: { self: { level: 'expired', title: '授权已于 2026-11-01 到期', edition: '专业版', seatsUsed: 3, seats: 0, renewHint: '请联系服务商续费', consequence: '到期后后台只读' } },
+      }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.license).toEqual(expect.objectContaining({
+      level: 'expired', badge: '已到期', seatsText: '3/不限',
+    }))
+    p.onLicenseTap()
+    expect(wxStub.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      title: '授权已于 2026-11-01 到期',
+      content: expect.stringContaining('请联系服务商续费'),
+      showCancel: false,
+    }))
+  })
+
+  it('授权 level=none 时不显示空卡', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/license') return { code: 0, data: { self: { level: 'none', title: '授权不过期' } } }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.license).toBeNull()
+    p.onLicenseTap()
+    expect(wxStub.showModal).not.toHaveBeenCalled()
   })
 
   it('卡片按 data-url 跳转，退出走 endAdminSession', async () => {
@@ -149,6 +207,50 @@ describe('员工快捷管理', () => {
     await flush()
     expect(wxStub.showModal).toHaveBeenCalledWith(expect.objectContaining({ title: '停用员工' }))
     expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/employees/12/disable')
+  })
+
+  it('改资料打开时带出整行字段，保存时隐藏字段原样回传不被清空', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({
+      code: 0,
+      data: [{
+        staffId: 12, name: '张三', phone: '13900000001', title: '工程师',
+        landline: '021-8888', phone2: '13900000002', email: 'z@example.com',
+        avatar: '/uploads/t/1/a.png',
+      }],
+      total: 1,
+    })
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0 })
+    const p = await load('../pages/admin/employees/employees')
+    p.onShow()
+    await flush()
+    p.onEditTap({ currentTarget: { dataset: { id: 12 } } })
+    expect(p.data.editForm).toEqual({
+      name: '张三', phone: '13900000001', title: '工程师', landline: '021-8888',
+      phone2: '13900000002', email: 'z@example.com', avatar: '/uploads/t/1/a.png',
+    })
+    p.onEditInput({ currentTarget: { dataset: { field: 'title' } }, detail: { value: '主管' } })
+    await p.onEditSave()
+    expect(mocks.adminRequest).toHaveBeenCalledWith('PUT', '/api/admin/employees/12',
+      expect.objectContaining({
+        title: '主管', phone2: '13900000002', email: 'z@example.com', avatar: '/uploads/t/1/a.png',
+      }))
+    // 写操作不接 signal
+    const put = mocks.adminRequest.mock.calls.filter((c) => c[0] === 'PUT')[0]
+    expect(put[3]).toBeUndefined()
+  })
+
+  it('改资料缺姓名或手机时只提示、不发 PUT', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({
+      code: 0, data: [{ staffId: 12, name: '张三', phone: '13900000001' }], total: 1,
+    })
+    const p = await load('../pages/admin/employees/employees')
+    p.onShow()
+    await flush()
+    p.onEditTap({ currentTarget: { dataset: { id: 12 } } })
+    p.onEditInput({ currentTarget: { dataset: { field: 'phone' } }, detail: { value: '' } })
+    await p.onEditSave()
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '姓名与手机不能为空' }))
+    expect(mocks.adminRequest.mock.calls.some((c) => c[0] === 'PUT')).toBe(false)
   })
 
   it('功能授权保存四个布尔值，缺一不可', async () => {
@@ -214,6 +316,31 @@ describe('内容安全与绑定管理', () => {
 })
 
 describe('页面注册守门', () => {
+  it('员工快改只露出四个字段，隐藏字段仍随整对象回传', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/employees/employees.wxml'), 'utf8')
+    const ts = readFileSync(resolve(HERE, '../pages/admin/employees/employees.ts'), 'utf8')
+    expect(wxml).toContain('bindtap="onEditTap"')
+    for (const f of ['name', 'phone', 'title', 'landline']) {
+      expect(wxml).toContain(`data-field="${f}"`)
+    }
+    for (const f of ['phone2', 'email', 'avatar']) {
+      expect(wxml).not.toContain(`data-field="${f}"`)
+      expect(ts).toContain(f)
+    }
+    expect(ts).toContain("`/api/admin/employees/${id}`")
+  })
+
+  it('工作台有统一待办与授权只读入口，且授权卡没有改写接口', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf8')
+    const ts = readFileSync(resolve(HERE, '../pages/admin/home/home.ts'), 'utf8')
+    expect(wxml).toContain('待办清单')
+    expect(wxml).toContain('wx:for="{{todos}}"')
+    expect(wxml).toContain('授权状态')
+    expect(wxml).toContain('bindtap="onLicenseTap"')
+    expect(ts).toContain("one('/api/admin/license')")
+    expect(ts).not.toMatch(/POST.*license|PUT.*license/)
+  })
+
   it('审核管理与修改审核入口分别带 open / modify 参数，不能指向同一个首屏', () => {
     const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf8')
     expect(wxml).toContain('data-url="/pages/admin/apply/apply?tab=open"')

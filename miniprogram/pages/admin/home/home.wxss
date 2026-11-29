@@ -82,6 +82,125 @@
   color: #999;
 }
 
+/* 待办清单：三支队列按「有没有待处理」排序由数据层保证，这里只做视觉层级。
+   0 条的行降透明度但保留入口，管理员仍可从这里进历史列表。 */
+.adm-todos {
+  margin: 0 32rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 24rpx rgba(30, 90, 160, 0.08);
+  overflow: hidden;
+}
+
+.adm-todo {
+  display: flex;
+  align-items: center;
+  min-height: 112rpx;
+  padding: 0 28rpx;
+  border-bottom: 1rpx solid #eef1f5;
+}
+
+.adm-todo:last-child {
+  border-bottom: none;
+}
+
+.adm-todo-done {
+  opacity: 0.55;
+}
+
+.adm-todo-main {
+  flex: 1;
+}
+
+.adm-todo-label {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #18222f;
+}
+
+.adm-todo-desc {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #9aa7b4;
+}
+
+.adm-todo-count {
+  min-width: 64rpx;
+  text-align: right;
+  font-size: 36rpx;
+  font-weight: 700;
+  color: var(--wc-primary);
+}
+
+.adm-todo-arrow {
+  margin-left: 16rpx;
+  font-size: 36rpx;
+  color: #c4ccd6;
+}
+
+.adm-empty {
+  margin: 0 32rpx;
+  padding: 40rpx 0;
+  text-align: center;
+  background: #fff;
+  border-radius: 20rpx;
+  font-size: 26rpx;
+  color: #9aa7b4;
+}
+
+/* 授权只读卡：临期 / 已到期用主题色描边强调，点开只说后果与续费路径，
+   手机上不提供任何改授权的操作。 */
+.adm-license {
+  margin: 0 32rpx;
+  padding: 28rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  border: 2rpx solid transparent;
+  box-shadow: 0 8rpx 24rpx rgba(30, 90, 160, 0.08);
+}
+
+.adm-license-warn,
+.adm-license-urgent,
+.adm-license-expired {
+  border-color: var(--wc-primary);
+}
+
+.adm-license-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.adm-license-title {
+  flex: 1;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #18222f;
+  line-height: 1.5;
+}
+
+.adm-license-tag {
+  flex: none;
+  margin-left: 16rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  background: rgba(var(--wc-primary-rgb), 0.10);
+  color: var(--wc-primary);
+  font-size: 22rpx;
+}
+
+.adm-license-meta {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #8494a6;
+}
+
+.adm-license-hint {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: var(--wc-primary);
+}
+
 .adm-loading {
   padding: 24rpx;
   text-align: center;
