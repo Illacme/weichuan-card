@@ -122,6 +122,15 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "提交失败"})
 			return
 		}
+		// 管理员待办提醒：只发给显式开过提醒的管理员。摘要不写申请人姓名/手机号，
+		// 订阅卡片可能直接显示在锁屏上，待办只需要知道「有一件事要做」。
+		dispatchAdminTodo(db, cfg, adminTodoNotice{
+			CompanyID: req.CompanyID,
+			Subject:   "开通申请待审核",
+			Summary:   "1 条新申请待处理",
+			Remark:    "点开卡片直达开通队列",
+			Page:      "pages/admin/apply/apply?tab=open",
+		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已提交，等待审核"})
 	})
 
@@ -215,6 +224,14 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "提交失败"})
 			return
 		}
+		// 同开通申请：待办提醒只说「有事要做」，不把员工姓名写进锁屏可见的通知。
+		dispatchAdminTodo(db, cfg, adminTodoNotice{
+			CompanyID: me.CompanyID,
+			Subject:   "名片修改待审核",
+			Summary:   "1 条资料变更待处理",
+			Remark:    "点开卡片直达修改队列",
+			Page:      "pages/admin/apply/apply?tab=modify",
+		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已提交，等待审核"})
 	})
 

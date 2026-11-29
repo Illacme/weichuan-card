@@ -50,6 +50,8 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 				"subscribeTmplId":         "",
 				"subscribeTmplConfigured": false,
 				"subscribeTmplFields":     "",
+				"adminTodoTmplId":         "",
+				"adminTodoTmplFields":     "",
 			}})
 			return
 		}
@@ -64,6 +66,8 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			"subscribeTmplId":         row.SubscribeTmplID,
 			"subscribeTmplConfigured": strings.TrimSpace(row.SubscribeTmplID) != "",
 			"subscribeTmplFields":     row.SubscribeTmplFields,
+			"adminTodoTmplId":         row.AdminTodoTmplID,
+			"adminTodoTmplFields":     row.AdminTodoTmplFields,
 		}})
 	})
 
@@ -84,6 +88,8 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			// 平台模式（本企业无 own AppID）用全局 sys_setting.wx_tmpl_audit，这里留空即可。
 			SubscribeTmplID     string `json:"subscribeTmplId"`
 			SubscribeTmplFields string `json:"subscribeTmplFields"`
+			AdminTodoTmplID     string `json:"adminTodoTmplId"`
+			AdminTodoTmplFields string `json:"adminTodoTmplFields"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -147,6 +153,17 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 		} else {
 			row.SubscribeTmplFields = ""
 		}
+		// 管理员待办模板同审核模板的空串=清空语义（见上方说明）。
+		if t := strings.TrimSpace(req.AdminTodoTmplID); t != "" {
+			row.AdminTodoTmplID = t
+		} else {
+			row.AdminTodoTmplID = ""
+		}
+		if f := strings.TrimSpace(req.AdminTodoTmplFields); f != "" {
+			row.AdminTodoTmplFields = f
+		} else {
+			row.AdminTodoTmplFields = ""
+		}
 		if err := db.Save(&row).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
 			return
@@ -164,6 +181,8 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 				"uploadKeyConfigured":     row.UploadKey != "",
 				"subscribeTmplConfigured": row.SubscribeTmplID != "",
 				"subscribeTmplFields":     row.SubscribeTmplFields,
+				"adminTodoTmplConfigured": row.AdminTodoTmplID != "",
+				"adminTodoTmplFields":     row.AdminTodoTmplFields,
 			},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})

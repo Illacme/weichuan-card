@@ -436,6 +436,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
     })
   })
 
@@ -464,6 +466,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
     })
   })
 
@@ -490,6 +494,37 @@ describe('企业管理 · 租户小程序凭据', () => {
       releaseEnabled: true,
       subscribeTmplId: 'TPL-ENTERPRISE',
       subscribeTmplFields: 'thing6,thing5,thing4',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
+    })
+  })
+
+  // 管理员待办模板与审核模板必须分开提交：一次性订阅按模板计配额，
+  // 混用会让员工收到管理员待办（或管理员收到审批结果）。
+  it('管理员待办模板：填了就随保存一起提交', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+
+    const inputs = w.findAll('.el-dialog input.el-input')
+    // 顺序：0=AppID 1=AppSecret 2=上传密钥 3=订阅模板ID 4=订阅字段
+    //       5=管理员待办模板ID 6=管理员待办字段
+    await inputs[1].setValue('secret-abc')
+    await inputs[5].setValue('TPL-ADMIN-TODO')
+    await inputs[6].setValue('thing6,thing5,thing4')
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
+    await flush()
+
+    expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
+      appId: 'wxok12345678',
+      appSecret: 'secret-abc',
+      uploadKey: '',
+      releaseEnabled: true,
+      subscribeTmplId: '',
+      subscribeTmplFields: '',
+      adminTodoTmplId: 'TPL-ADMIN-TODO',
+      adminTodoTmplFields: 'thing6,thing5,thing4',
     })
   })
 
@@ -519,6 +554,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
     })
   })
 
@@ -576,6 +613,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
     })
   })
 
@@ -604,6 +643,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       releaseEnabled: false,
       subscribeTmplId: '',
       subscribeTmplFields: '',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
     })
   })
 

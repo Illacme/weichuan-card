@@ -1,11 +1,13 @@
 import { request } from './request'
 import { getCompanyId } from './tenant'
 
-// 审核结果订阅消息（微信「一次性订阅」）。
+// 订阅消息（微信「一次性订阅」）：审核结果 + 管理员待办提醒，两套模板。
 //
-// 约束：用户同意一次 → 只能下发一条。所以这里只服务「审核结果」这类低频、
-// 用户强预期的事件；**不做**「名片被访问」这种高频提醒——同意一次只收到第一条，
-// 之后再也不响，用户会以为功能坏了，那比没有更糟。
+// 约束：用户同意一次 → 只能下发一条。所以这里只服务「审核结果」「待办提醒」
+// 这类低频、用户强预期的事件；**不做**「名片被访问」这种高频提醒——同意一次
+// 只收到第一条，之后再也不响，用户会以为功能坏了，那比没有更糟。
+//
+// 两套模板不能互换：微信按模板计配额，审核结果发给员工，待办提醒发给管理员。
 //
 // 两个必须记住的接线要点：
 //  1. wx.requestSubscribeMessage **必须在用户点击事件的同步栈里调用**。
@@ -23,6 +25,9 @@ import { getCompanyId } from './tenant'
 // 模块级缓存：一次冷启动只查一次（模板 ID 在运行期不会变）。
 // null = 还没查过；'' = 查过但没有（未配置 / 请求失败）。
 let tmplId: string | null = null
+// 管理员待办提醒模板：与审核结果模板来自同一个公开接口，但绝不能混用——
+// 微信按模板计一次性订阅配额，收件人和跳转页也不同。
+let adminTodoTmplId: string | null = null
 
 // loadAuditTemplate 预取「审核结果通知」的模板 ID。页面 onLoad 调一次即可。
 //
@@ -42,11 +47,51 @@ export async function loadAuditTemplate(companyId: number = getCompanyId()): Pro
       // 只有拿到确定结果才缓存：网络异常时不缓存，下次进页面还能再试
       // （缓存空串会让整个会话都收不到通知，而用户完全无从察觉）
       tmplId = (r.data as any).auditTemplateId || ''
+      adminTodoTmplId = (r.data as any).adminTodoTemplateId || ''
     }
   } catch {
     // 静默：通知是可选增强，取不到不该在页面上报错
   }
   return tmplId || ''
+}
+
+// loadAdminTodoTemplate 预取「管理员待办提醒」模板 ID。
+// 与审核模板共用一次请求：两次请求只会多打一次公开接口，还可能拿到不一致的租户上下文。
+export async function loadAdminTodoTemplate(companyId: number = getCompanyId()): Promise<string> {
+  await loadAuditTemplate(companyId)
+  return adminTodoTmplId || ''
+}
+
+// hasAdminTodoTemplate 供工作台在渲染开关前判断后端是否已配置模板。
+// 没配还让用户点「开启提醒」，微信会直接失败，用户只看到「点了没反应」。
+export function hasAdminTodoTemplate(): boolean {
+  return !!adminTodoTmplId
+}
+
+// 订阅授权结果：accept / reject / ban 是微信回调原值；
+// unavailable 表示模板未配置或微信接口调用失败——都不该被当成「用户主动关闭」。
+export type AdminTodoSubscribeResult = 'accept' | 'reject' | 'ban' | 'unavailable'
+
+// requestAdminTodoSubscribe 请求管理员待办提醒授权。
+//
+// **必须在用户点击的同步栈里调用**：前面不能有 await（微信靠手势判定这是用户主动同意）。
+// 不返回 Promise：拿到结果后要不要上报后端由页面决定，这里只把结果回调出去。
+export function requestAdminTodoSubscribe(emit: (result: AdminTodoSubscribeResult) => void): void {
+  const id = adminTodoTmplId
+  if (!id) {
+    emit('unavailable')
+    return
+  }
+  wx.requestSubscribeMessage({
+    tmplIds: [id],
+    success(res: any) {
+      const v = res && res[id]
+      emit(v === 'accept' ? 'accept' : v === 'ban' ? 'ban' : 'reject')
+    },
+    fail() {
+      emit('unavailable')
+    },
+  })
 }
 
 // requestAuditSubscribe 请求订阅授权。

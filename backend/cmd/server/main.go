@@ -321,11 +321,11 @@ func main() {
 
 	// 授权到期扫描（P0-3）：启动先扫一次（把停机期间跨过的阈值补上），之后每天一次。
 	//
-	// 它只做两件事：往日志里写 `[LICENSE][EXPIRING]`（由 alert_check.sh R5 推送），
-	// 以及在档位变化时记一条 `license.expiring` 审计（warn → urgent → expired）。
-	// 「让客户自己看见」靠的是后台横幅（GET /api/admin/license），不靠这条任务。
+	// 启动那次只补日志 / 审计，不带订阅通知——进程重启不该让客户一开机就收到一条
+	// 「还剩 30 天」的旧提醒。之后的档位跳变才额外走 handler 的管理员待办订阅。
 	license.RunExpiryReminderOnce(db, time.Now())
-	stopLicenseRemind := license.StartExpiryReminder(db, cfg.LicenseRemindInterval)
+	stopLicenseRemind := license.StartExpiryReminder(db, cfg.LicenseRemindInterval,
+		handler.LicenseReminderNotifier(db, cfg))
 	defer stopLicenseRemind()
 
 	r := handler.New(db)

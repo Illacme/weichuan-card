@@ -9,6 +9,10 @@
 import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { LOGIN_PAGE, endAdminSession } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
+import {
+  loadAdminTodoTemplate, hasAdminTodoTemplate, requestAdminTodoSubscribe,
+} from '../../../utils/subscribe'
+import { wxLoginCode } from '../../../utils/wechat'
 
 function today(): string {
   const d = new Date()
@@ -34,6 +38,10 @@ Page({
     todos: [] as any[],
     // 授权只读卡：只展示企业自己的授权状态，不提供任何修改入口。
     license: null as any,
+    // 待办提醒开关：模板由后端下发，没配模板就整块隐藏，不弹一个必然失败的授权窗。
+    reminderReady: false,
+    reminderOn: false,
+    reminderBusy: false,
   },
 
   onShow() {
@@ -43,6 +51,10 @@ Page({
     }
     this.setData({ ready: true })
     void this.load()
+    // 模板 ID 不是密钥，公开接口可取；取到后才显示「开启提醒」入口。
+    void loadAdminTodoTemplate().then(() => {
+      this.setData({ reminderReady: hasAdminTodoTemplate() })
+    })
   },
 
   onUnload() {
@@ -57,17 +69,18 @@ Page({
     const sig = guard.next()
     this.setData({ loading: true, error: '' })
     // 每一项独立兜底：某个模块没配好不该让整张工作台变成一句「加载失败」。
-    // 只有五项全失败才提示重试——否则管理员会以为「没有待办」，把工作漏掉。
+    // 只有七项全失败才提示重试——否则管理员会以为「没有待办」，把工作漏掉。
     const one = (path: string, query?: any) =>
       adminRequest('GET', path, query, sig).catch(() => ({ code: -1 }))
     try {
-      const [open, modify, sec, staff, stats, lic] = await Promise.all([
+      const [open, modify, sec, staff, stats, lic, me] = await Promise.all([
         one('/api/admin/apply/open', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/apply/modify', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/media-checks/config'),
         one('/api/admin/employees', { page: 1, size: 1 }),
         one('/api/admin/stats', { from: today(), to: today() }),
         one('/api/admin/license'),
+        one('/api/admin/me'),
       ])
       if (!guard.isCurrent(sig)) return
       let ok = 0
@@ -77,6 +90,7 @@ Page({
       if (staff.code === 0) ok++
       if (stats.code === 0) ok++
       if (lic.code === 0) ok++
+      if (me.code === 0) ok++
       const counts = {
         pending: open.code === 0 ? num((open as any).total) : 0,
         modify: modify.code === 0 ? num((modify as any).total) : 0,
@@ -120,6 +134,9 @@ Page({
         counts,
         todos,
         license,
+        // /api/admin/me 是身份自身的状态，不需要等模板预取完就能显示。
+        // 模板没配时 reminderReady=false，WXML 整块不渲染。
+        reminderOn: me.code === 0 && !!(me as any).data && !!(me as any).data.todoSubscribed,
         error: ok === 0 ? '工作台数据加载失败，请下拉重试' : '',
       })
     } catch (e) {
@@ -144,6 +161,47 @@ Page({
       title: lic.title,
       content: [lic.consequence, lic.renewHint].filter(Boolean).join('\n\n'),
       showCancel: false,
+    })
+  },
+
+  // 待办提醒开关：wx.requestSubscribeMessage 必须在手势同步栈里调用，
+  // 所以先发授权请求，拿到 code / 上报后端都放在微信回调里做（那时已不在手势栈，
+  // 但那些只是普通网络请求，不受微信限制）。同意 / 拒绝都不阻断任何业务。
+  async onToggleReminder() {
+    if (this.data.reminderBusy) return
+    if (!hasAdminTodoTemplate()) {
+      wx.showToast({ title: '尚未配置提醒模板，请联系平台管理员', icon: 'none' })
+      return
+    }
+    this.setData({ reminderBusy: true })
+    requestAdminTodoSubscribe(async (result) => {
+      try {
+        if (result === 'unavailable') {
+          wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+          return
+        }
+        const accepted = result === 'accept'
+        let code = ''
+        if (accepted) {
+          // 每次开启都要新 code：code 一次性且 5 分钟过期，不能用缓存 openid 代替。
+          code = await wxLoginCode()
+          if (!code) {
+            wx.showToast({ title: '获取微信身份失败，请重试', icon: 'none' })
+            return
+          }
+        }
+        const r = await adminRequest('POST', '/api/admin/wechat/subscribe', { code, accepted })
+        if (r && r.code === 0) {
+          this.setData({ reminderOn: accepted })
+          wx.showToast({ title: accepted ? '提醒已开启' : '已关闭提醒', icon: 'none' })
+        } else {
+          wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
+        }
+      } catch {
+        wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+      } finally {
+        this.setData({ reminderBusy: false })
+      }
     })
   },
 

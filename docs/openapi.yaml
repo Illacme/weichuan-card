@@ -1197,6 +1197,39 @@ paths:
         "200":
           description: code=0 成功；code=1 缺少 code / 未配置凭据 / 该微信已绑其他管理员；code=401 未登录
 
+  /api/admin/wechat/subscribe:
+    post:
+      tags: [鉴权]
+      summary: 管理员开启 / 关闭待办提醒（小程序）
+      description: |
+        独立于 `wechat/bind` 的主动推送授权：绑定微信只为免密登录，订阅提醒才允许向该微信发送待办卡片。
+
+        `accepted=true` 时必须带微信 `code`：服务端换取 openid 并绑定到当前管理员，
+        同时置 `todo_subscribe=1`；同企业内一个 openid 只允许绑一个管理员。
+        `accepted=false` 不需要 code（用户拒绝授权时不该再多打一次微信接口），只关开关，不解除微信绑定。
+
+        一次性订阅按模板计配额，微信不提供剩余配额查询；发送时 43101 属正常现象，
+        不影响任何业务接口。开关动作记审计 `admin.todo_subscribe`。
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accepted]
+              properties:
+                code:
+                  type: string
+                  description: 微信 login code；仅 accepted=true 时必填
+                accepted:
+                  type: boolean
+      responses:
+        "200":
+          description: code=0 成功；code=1 参数错误 / 缺少 code / 未配置凭据 / 该微信已绑其他管理员；code=401 未登录
+
   /api/admin/me:
     get:
       tags: [鉴权]
@@ -1244,6 +1277,9 @@ paths:
                       wxOpenidMasked:
                         type: string
                         description: 脱敏后的 openid（首字符 + **** + 后四位）；未绑定为空串
+                      todoSubscribed:
+                        type: boolean
+                        description: 当前账号是否在小程序里开过「管理员待办提醒」（与微信绑定是两回事）
                       independentLock:
                         type: boolean
                         description: 独立版企业锁定：为真时后台企业管理页只读
@@ -4561,6 +4597,16 @@ paths:
                           是否配了**代码上传密钥**（private.key）。与 appSecret 是两把不同的钥匙：
                           AppSecret 换 access_token 调提审 / 发布接口，上传密钥才能把代码传到微信。
                           只回「配没配」，永不明文回传；该企业没配时上传回落平台全局那份。
+                      subscribeTmplId:
+                        type: string
+                        description: 审核结果通知模板（企业独立版自己的 AppID 下的模板）
+                      subscribeTmplFields:
+                        type: string
+                      adminTodoTmplId:
+                        type: string
+                        description: 管理员待办提醒模板，与审核模板分开（一次性订阅按模板计配额）
+                      adminTodoTmplFields:
+                        type: string
     put:
       summary: 保存该企业的小程序凭据（平台超管代填）
       description: |
@@ -4605,6 +4651,16 @@ paths:
                 releaseEnabled:
                   type: boolean
                   description: 省略该字段时保持原值；仅在同时提供 appSecret 时有意义（留空清空凭据时开关随之重置）
+                subscribeTmplId:
+                  type: string
+                  description: 审核结果通知模板 ID；空串 = 清空
+                subscribeTmplFields:
+                  type: string
+                adminTodoTmplId:
+                  type: string
+                  description: 管理员待办提醒模板 ID；空串 = 清空
+                adminTodoTmplFields:
+                  type: string
       responses:
         "200":
           description: code=0；code=1 参数错误 / AppID 格式不对 / 保存失败
@@ -6075,6 +6131,9 @@ paths:
                     type: object
                     properties:
                       auditTemplateId: { type: string }
+                      adminTodoTemplateId:
+                        type: string
+                        description: 管理员待办提醒模板；与审核结果模板分开，收件人和配额都不同
 
 components:
   # 分页约定（管理端列表统一）：请求 ?page=&size=，响应 data 为**当前页数组**，

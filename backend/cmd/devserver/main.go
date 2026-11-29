@@ -153,7 +153,8 @@ func main() {
 	// 到期扫描：devserver 是临时库，重启即重置，但「后台横幅 + 每日扫描」这条链
 	// 要能在本地被点开看一眼（联调时不跑起来，等于这条功能只能等上线才发现问题）。
 	license.RunExpiryReminderOnce(db, time.Now())
-	stopLicenseRemind := license.StartExpiryReminder(db, cfg.LicenseRemindInterval)
+	stopLicenseRemind := license.StartExpiryReminder(db, cfg.LicenseRemindInterval,
+		handler.LicenseReminderNotifier(db, cfg))
 	defer stopLicenseRemind()
 	cfg.UploadDir = mustDir(filepath.Join(os.TempDir(), "weichuan-dev-uploads"))
 	cfg.MirrorDir = mustDir(filepath.Join(os.TempDir(), "weichuan-dev-mirror"))

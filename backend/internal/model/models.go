@@ -598,8 +598,16 @@ type Admin struct {
 	// WXOpenID：小程序端管理员免密登录用的微信 openid。
 	// 与 Employee.OpenID 同构（明文列、覆盖写），但绝不出现在任何响应体里——
 	// 它是「持有这个微信号即可签发管理员令牌」的凭据，泄露等于口令泄露。
-	WXOpenID  string    `gorm:"column:wx_openid;index" json:"-"`
-	CreatedAt time.Time `gorm:"column:created_at" json:"createdAt"`
+	WXOpenID string `gorm:"column:wx_openid;index" json:"-"`
+	// TodoSubscribe 是否在小程序里同意过「管理员待办提醒」。
+	//
+	// 为什么不能只看 WXOpenID：绑定微信是为了免密登录，那是被动能力；
+	// 订阅消息是主动推送，必须用户明确同意，否则会给所有绑过微信的管理员
+	// 盲发通知——他们只想要免密登录，却天天收到待办卡片，只会把小程序关掉。
+	// 一次性订阅的配额微信不提供查询接口，这里记的是「用户开过提醒」这个
+	// 产品意愿，不是「还剩几条配额」；发不出去由微信 43101 兜底，不阻断业务。
+	TodoSubscribe bool      `gorm:"column:todo_subscribe;default:false" json:"-"`
+	CreatedAt     time.Time `gorm:"column:created_at" json:"createdAt"`
 }
 
 // RevokedSession 已吊销会话黑名单（单设备精确吊销）。
@@ -775,7 +783,16 @@ type CompanyWXApp struct {
 	// SubscribeTmplFields 模板字段名（对齐公众平台模板详情里显示的 {{thing6.DATA}}），
 	// 逗号分隔，顺序 = 事项 / 结果 / 备注。留空 = 用默认 thing1,phrase2,thing3。
 	// 字段名必须与本企业那个模板**实际显示的**一致，否则微信回「字段不存在」。
-	SubscribeTmplFields string    `gorm:"column:subscribe_tmpl_fields;size:128" json:"-"`
+	SubscribeTmplFields string `gorm:"column:subscribe_tmpl_fields;size:128" json:"-"`
+	// AdminTodoTmplID / AdminTodoTmplFields 是「管理员待办提醒」模板。
+	//
+	// 为什么不复用审核结果模板：收件人、跳转页、字段语义都不同（审核结果发给员工，
+	// 待办提醒发给管理员）。更关键的是微信一次性订阅按模板计配额——两个场景共用
+	// 一个模板会让「已同意审核结果」的员工顺带收到管理员待办，语义完全错乱。
+	// 与审核模板同构：企业独立版用自己的 AppID，就必须配自己账号下的模板；
+	// 本企业配了凭据却没配这个模板时视为「该企业不发待办提醒」，不回落平台模板。
+	AdminTodoTmplID     string    `gorm:"column:admin_todo_tmpl_id;size:128" json:"-"`
+	AdminTodoTmplFields string    `gorm:"column:admin_todo_tmpl_fields;size:128" json:"-"`
 	CreatedAt           time.Time `gorm:"column:created_at" json:"-"`
 	UpdatedAt           time.Time `gorm:"column:updated_at" json:"-"`
 }

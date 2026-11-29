@@ -82,13 +82,15 @@ const items: SettingItem[] = [
   { key: 'independent_lock', name: '独立版企业锁定', group: 'feature', type: 'bool', value: 'false', description: '独立版锁定', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'metrics_enabled', name: '开放监控指标', group: 'feature', type: 'bool', value: '', description: '指标开关', secret: false, restart: false, readOnly: false, envVar: 'METRICS_ENABLED', configured: false },
   { key: 'stat_retention_days', name: '统计数据保留天数', group: 'stats', type: 'int', value: '0', description: '埋点原始数据保留天数，超期自动清理。0=永不清理', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
-  // 以下 20 项补齐到与 registry 完全一致：契约测试从「夹具 ⊆ registry」收紧为相等，
+  // 以下 22 项补齐到与 registry 完全一致：契约测试从「夹具 ⊆ registry」收紧为相等，
   // 少一项就说明有配置项从未进过视图测试——registry 改了 group/type 也不会有人发现。
   { key: 'wx_upload_key', name: '小程序代码上传密钥', group: 'wechat', type: 'string', value: '******', description: '代码上传密钥', secret: true, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'wx_msg_token', name: '消息推送 Token', group: 'wechat', type: 'string', value: '', description: '回调验签 Token', secret: false, restart: false, readOnly: false, envVar: 'WX_MSG_TOKEN', configured: false },
   { key: 'wx_msg_aeskey', name: '消息推送 EncodingAESKey', group: 'wechat', type: 'string', value: '******', description: '安全模式解密密钥', secret: true, restart: false, readOnly: false, envVar: 'WX_MSG_AESKEY', configured: true },
   { key: 'wx_tmpl_audit', name: '审核结果通知模板 ID', group: 'wechat', type: 'string', value: '', description: '订阅消息模板', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'wx_tmpl_audit_fields', name: '审核结果通知模板字段', group: 'wechat', type: 'string', value: 'thing1,phrase2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'wx_tmpl_admin_todo', name: '管理员待办提醒模板 ID', group: 'wechat', type: 'string', value: '', description: '订阅消息模板', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
+  { key: 'wx_tmpl_admin_todo_fields', name: '管理员待办提醒模板字段', group: 'wechat', type: 'string', value: 'thing1,thing2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_token_ttl_days', name: '免登录保持时长', group: 'auth', type: 'int', value: '30', description: '刷新凭证有效期', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_rate_limit_per_min', name: '凭证刷新频率限制', group: 'auth', type: 'int', value: '60', description: '刷新限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'upload_rate_limit_per_min', name: '匿名上传频率限制', group: 'auth', type: 'int', value: '20', description: '匿名上传限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
@@ -624,7 +626,7 @@ describe('Settings 系统设置', () => {
         .findAll('.group-sub')
         .map((s: any) => s.text())
     // 微信组：凭据 / 小程序码 / 消息推送 / 订阅消息。后两区此前因夹具缺项从未被测到。
-    expect(subs('微信')).toEqual(['小程序凭据', '小程序码', '消息推送（图片内容安全）', '订阅消息（审核结果通知）'])
+    expect(subs('微信')).toEqual(['小程序凭据', '小程序码', '消息推送（图片内容安全）', '订阅消息（审核结果通知）', '订阅消息（管理员待办提醒）'])
     // 无分区元数据的组（通用 / 小程序 / 令牌 / 只读 / 开关）不画小标题
     expect(subs('通用')).toEqual([])
     expect(subs('小程序')).toEqual([])
@@ -903,6 +905,7 @@ describe('Settings 系统设置', () => {
       '小程序码',
       '消息推送（图片内容安全）',
       '订阅消息（审核结果通知）',
+      '订阅消息（管理员待办提醒）',
     ])
     expect(dialogRow(w, 'wxacode_ttl_hours').exists()).toBe(true)
     expect(dialogRow(w, 'wxacode_sign_ttl_minutes').exists()).toBe(true)

@@ -38,6 +38,10 @@ const (
 	// ActionAdminWXBind：管理员把当前微信绑定到后台账号，之后可免密进审核。
 	// 绑定等于给这个微信号开通管理员入口，是特权动作。
 	ActionAdminWXBind = "admin.wx_bind"
+	// ActionAdminTodoSubscribe：管理员在小程序里开启 / 关闭待办提醒。
+	// 开启意味着这个微信会收到主动推送（与免密登录是不同的授权），
+	// 事后要能回答「谁在什么时候打开了谁的待办通知」。
+	ActionAdminTodoSubscribe = "admin.todo_subscribe"
 	// ActionAdminWXUnbind / ActionEmployeeWXUnbind：后台代解绑微信。
 	// 解绑会同时自增安全戳令该账号已签发的令牌立即失效（手机丢失时的救济动作），
 	// 事后要能回答「谁在什么时候断掉了哪个账号的免密入口」。

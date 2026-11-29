@@ -126,26 +126,32 @@ func TestRunExpiryReminderOnceAuditsOnLevelChangeOnly(t *testing.T) {
 	SetCurrent(nil)
 	t.Cleanup(func() { SetCurrent(nil) })
 
+	// 订阅通知只在跳档时发：一次性订阅配额有限，同档位每天发同一句会迅速耗尽。
+	notified := []string{}
+	notify := func(r Reminder) { notified = append(notified, r.Status.Level) }
+
 	// 第一次：进入 warn → 记一条
-	RunExpiryReminderOnce(db, now)
+	RunExpiryReminderOnce(db, now, notify)
 	require.EqualValues(t, 1, auditCount(t, db, "license.expiring"))
 
 	// 同档位再扫两次（模拟连续两天）→ 不新增
-	RunExpiryReminderOnce(db, now)
-	RunExpiryReminderOnce(db, now)
+	RunExpiryReminderOnce(db, now, notify)
+	RunExpiryReminderOnce(db, now, notify)
 	require.EqualValues(t, 1, auditCount(t, db, "license.expiring"))
+	require.Equal(t, []string{ExpiryLevelWarn}, notified)
 
 	// 改成 3 天后（warn → urgent）→ 新增一条
 	require.NoError(t, db.Model(&model.TenantLicense{}).Where("company_id = ?", 1).
 		Update("expires_at", day(3)).Error)
-	RunExpiryReminderOnce(db, now)
+	RunExpiryReminderOnce(db, now, notify)
 	require.EqualValues(t, 2, auditCount(t, db, "license.expiring"))
 
 	// 再改成已过期（urgent → expired）→ 再新增一条
 	require.NoError(t, db.Model(&model.TenantLicense{}).Where("company_id = ?", 1).
 		Update("expires_at", day(-1)).Error)
-	RunExpiryReminderOnce(db, now)
+	RunExpiryReminderOnce(db, now, notify)
 	require.EqualValues(t, 3, auditCount(t, db, "license.expiring"))
+	require.Equal(t, []string{ExpiryLevelWarn, ExpiryLevelUrgent, ExpiryLevelExpired}, notified)
 
 	// 审计详情要能回答「提醒的是谁、还剩几天」，而不是只留一个 level
 	var last model.AuditLog

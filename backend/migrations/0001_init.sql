@@ -173,7 +173,9 @@ CREATE TABLE IF NOT EXISTS admins (
   wx_openid VARCHAR(64) NOT NULL DEFAULT '' COMMENT '微信 openid（小程序管理员免密登录，空=未绑定）',
   company_id BIGINT NOT NULL DEFAULT 0,
   INDEX idx_admin_company (company_id),
-  INDEX idx_admins_wx_openid (wx_openid)
+  INDEX idx_admins_wx_openid (wx_openid),
+  todo_subscribe TINYINT(1) NOT NULL DEFAULT 0
+  COMMENT '是否在小程序里同意过管理员待办提醒（0=不发，1=按一次性订阅发送）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (
@@ -310,7 +312,11 @@ CREATE TABLE IF NOT EXISTS company_wx_app (
         COMMENT '是否允许平台代发小程序版本（0=拒绝一切提审/发布/撤回）',
   upload_key VARCHAR(2048) NOT NULL DEFAULT '' COMMENT '小程序代码上传密钥（private.key 原文，只写不读）',
   subscribe_tmpl_id VARCHAR(128) NOT NULL DEFAULT '' COMMENT '审核结果通知订阅模板 ID（仅企业独立版小程序用，与 AppID 绑定）',
-  subscribe_tmpl_fields VARCHAR(128) NOT NULL DEFAULT '' COMMENT '订阅模板字段名，逗号分隔，顺序=事项/结果/备注'
+  subscribe_tmpl_fields VARCHAR(128) NOT NULL DEFAULT '' COMMENT '订阅模板字段名，逗号分隔，顺序=事项/结果/备注',
+  admin_todo_tmpl_id VARCHAR(128) NOT NULL DEFAULT ''
+  COMMENT '管理员待办提醒订阅模板 ID（仅企业独立版小程序用，与 AppID 绑定）',
+  admin_todo_tmpl_fields VARCHAR(128) NOT NULL DEFAULT ''
+  COMMENT '管理员待办提醒模板字段名，逗号分隔，顺序=事项/摘要/备注'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户小程序凭据（按企业隔离，一个企业一个小程序）';
 
 CREATE TABLE IF NOT EXISTS mp_release (

@@ -4,10 +4,14 @@ import (
 	"fmt"
 	"testing"
 
+	"weichuan/internal/config"
+	"weichuan/internal/license"
+	"weichuan/internal/model"
 	"weichuan/internal/setting"
 	"weichuan/internal/wechat"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // 审核结果订阅消息的测试。
@@ -379,4 +383,158 @@ func TestSubscribeConfigPerCompany(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	require.Equal(t, "TPL-GLOBAL", body["data"].(map[string]interface{})["auditTemplateId"],
 		"凭据不完整时回落全局模板")
+}
+
+// ---- 管理员待办提醒 ----
+
+// enableAdminTodoTemplate 把「管理员待办提醒」配成可用状态。
+func enableAdminTodoTemplate(t *testing.T, fields string) {
+	t.Helper()
+	useSetting(t, "wx_tmpl_admin_todo", "TPL-TODO")
+	if fields != "" {
+		useSetting(t, "wx_tmpl_admin_todo_fields", fields)
+	}
+}
+
+func seedTodoAdmin(t *testing.T, db *gorm.DB, companyID int64, openid string, subscribed bool) {
+	t.Helper()
+	require.NoError(t, db.Create(&model.Admin{
+		CompanyID: companyID, Username: "todo-" + openid, PasswordHash: "unused",
+		WXOpenID: openid, TodoSubscribe: subscribed,
+	}).Error)
+}
+
+// 只有显式开启过提醒的管理员才收得到：绑定微信只是为了免密登录，
+// 不能据此推断他愿意收推送。字段顺序也必须用配置值，不能写死。
+func TestNotifyAdminTodoOnlyToSubscribedAdmins(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableAdminTodoTemplate(t, "thing7,thing8,thing9")
+	seedTodoAdmin(t, db, 1, "o-admin-on", true)
+	seedTodoAdmin(t, db, 1, "o-admin-off", false)
+
+	notifyAdminTodo(db, config.Config{}, adminTodoNotice{
+		CompanyID: 1,
+		Subject:   "开通申请待审核",
+		Summary:   "1 条新申请待处理",
+		Remark:    "点开卡片直达开通队列",
+		Page:      "pages/admin/apply/apply?tab=open",
+	})()
+
+	require.Len(t, *sent, 1, "未开启提醒的管理员不能收到推送")
+	m := (*sent)[0].msg
+	require.Equal(t, "o-admin-on", m.ToUser)
+	require.Equal(t, "TPL-TODO", m.TemplateID)
+	require.Equal(t, "pages/admin/apply/apply?tab=open", m.Page)
+	require.Equal(t, "开通申请待审核", m.Data["thing7"])
+	require.Equal(t, "1 条新申请待处理", m.Data["thing8"])
+	require.Equal(t, "点开卡片直达开通队列", m.Data["thing9"])
+}
+
+func TestAdminTodoConfigEndpoint(t *testing.T) {
+	r := setupSQLiteEngine(t)
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+
+	_, body := c.do("GET", "/api/subscribe/config", nil, "")
+	require.Equal(t, "", body["data"].(map[string]interface{})["adminTodoTemplateId"])
+
+	enableAdminTodoTemplate(t, "")
+	_, body = c.do("GET", "/api/subscribe/config", nil, "")
+	require.Equal(t, "TPL-TODO", body["data"].(map[string]interface{})["adminTodoTemplateId"])
+
+	// 企业独立版必须用自己的模板，与审核模板分开配；配了凭据却没配待办模板时视为关闭。
+	_, body = c.do("PUT", "/api/admin/companies/2/wechat", map[string]interface{}{
+		"appId": "wxent222", "appSecret": "secret222",
+		"subscribeTmplId": "TPL-AUDIT-ENT", "adminTodoTmplId": "TPL-TODO-ENT",
+		"adminTodoTmplFields": "thing6,thing5,thing4",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/subscribe/config?companyId=2", nil, "")
+	data := body["data"].(map[string]interface{})
+	require.Equal(t, "TPL-AUDIT-ENT", data["auditTemplateId"])
+	require.Equal(t, "TPL-TODO-ENT", data["adminTodoTemplateId"], "待办模板不能借审核模板")
+
+	_, body = c.do("PUT", "/api/admin/companies/3/wechat", map[string]interface{}{
+		"appId": "wxent333", "appSecret": "secret333", "subscribeTmplId": "TPL-AUDIT-3",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/subscribe/config?companyId=3", nil, "")
+	require.Equal(t, "", body["data"].(map[string]interface{})["adminTodoTemplateId"],
+		"独立凭据却没配待办模板：不回落平台模板")
+}
+
+func TestOpenApplyTriggersAdminTodo(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	sent := stubSubscribe(t, nil)
+	enableAdminTodoTemplate(t, "")
+	seedTodoAdmin(t, db, 1, "o-boss", true)
+
+	_, body := c.do("POST", "/api/apply/open", map[string]interface{}{
+		"name": "待办通知甲", "phone": "13800003001", "title": "销售",
+	}, "")
+	require.EqualValues(t, 0, body["code"])
+	require.Len(t, *sent, 1, "提交开通申请必须触发一条管理员待办")
+	require.Equal(t, "o-boss", (*sent)[0].msg.ToUser)
+	require.Contains(t, (*sent)[0].msg.Page, "tab=open")
+	require.NotContains(t, (*sent)[0].msg.Data["thing1"], "待办通知甲",
+		"待办卡片可能显示在锁屏上，不写申请人姓名")
+}
+
+func TestModifyApplyTriggersAdminTodo(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	sent := stubSubscribe(t, nil)
+	enableAdminTodoTemplate(t, "")
+	seedTodoAdmin(t, db, 1, "o-boss", true)
+	// loginEmployee 要先有 admin Cookie 才能建员工，这里补上登录（见 settings_test.go）。
+	loginAdmin(t, c)
+	empToken := loginEmployee(t, c)
+
+	_, body := c.do("PUT", "/api/employee/me", map[string]interface{}{
+		"name": "资料改名", "phone": "13900000999", "title": "新职位",
+	}, empToken)
+	require.EqualValues(t, 0, body["code"])
+	require.Len(t, *sent, 1, "提交名片修改必须触发一条管理员待办")
+	require.Contains(t, (*sent)[0].msg.Page, "tab=modify")
+}
+
+func TestRiskyMediaTriggersAdminTodoOnce(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableAdminTodoTemplate(t, "")
+	seedTodoAdmin(t, db, 1, "o-boss", true)
+	row := seedCheckRow(t, db, model.MediaCheckPending, "todo/a.jpg")
+
+	ev := wechat.MediaCheckEvent{TraceID: row.TraceID, Suggest: "risky", Label: 20001}
+	require.NoError(t, applyMediaCheckEvent(db, config.Config{}, ev))
+	require.Len(t, *sent, 1)
+	require.Equal(t, "pages/admin/sec/sec", (*sent)[0].msg.Page)
+
+	// 微信会对同一结论重推；重推不该再消耗管理员的一次性订阅配额。
+	require.NoError(t, applyMediaCheckEvent(db, config.Config{}, ev))
+	require.Len(t, *sent, 1)
+}
+
+func TestLicenseReminderNotifierTargetsTenantAdminsOnly(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableAdminTodoTemplate(t, "")
+	seedTodoAdmin(t, db, 1, "o-boss", true)
+	notify := LicenseReminderNotifier(db, config.Config{})
+
+	notify(license.Reminder{
+		Scope: "tenant", CompanyID: 1,
+		Status: license.ExpiryStatus{Level: license.ExpiryLevelWarn, DaysLeft: 21},
+	})
+	require.Len(t, *sent, 1)
+	require.Equal(t, "pages/admin/home/home", (*sent)[0].msg.Page)
+	require.Contains(t, (*sent)[0].msg.Data["thing1"], "授权临期")
+	require.Contains(t, (*sent)[0].msg.Data["thing2"], "21 天")
+
+	// 平台全局授权由运维日志 / webhook 负责，没有「本企业管理员」这个收件人集合。
+	notify(license.Reminder{Scope: "platform", CompanyID: 0,
+		Status: license.ExpiryStatus{Level: license.ExpiryLevelExpired}})
+	require.Len(t, *sent, 1)
 }

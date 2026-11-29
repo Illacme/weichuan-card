@@ -266,7 +266,7 @@ func msgPushReceive(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.String(http.StatusOK, "success")
 			return
 		}
-		if err := applyMediaCheckEvent(db, ev); err != nil {
+		if err := applyMediaCheckEvent(db, cfg, ev); err != nil {
 			// 落库失败回 500 让微信重推：结论丢了就再也找不回来了
 			log.Printf("[MEDIA-CHECK] apply_failed trace=%s err=%v", ev.TraceID, err)
 			c.String(http.StatusInternalServerError, "retry")
@@ -322,7 +322,7 @@ func decryptPush(c *gin.Context, cfg config.Config, token, raw string) (string, 
 // 规则：**不允许从 risky 降级**。微信重推时带的是同一条结论（幂等），
 // 但若某次推送里少了 result 字段、归一成 failed，直接覆盖就会把一条已确认的
 // 违规结论冲掉——而那条结论正是下架的依据。宁可保留原判，记一行日志。
-func applyMediaCheckEvent(db *gorm.DB, ev wechat.MediaCheckEvent) error {
+func applyMediaCheckEvent(db *gorm.DB, cfg config.Config, ev wechat.MediaCheckEvent) error {
 	if db == nil {
 		return nil
 	}
@@ -355,7 +355,21 @@ func applyMediaCheckEvent(db *gorm.DB, ev wechat.MediaCheckEvent) error {
 		updates["note"] = redactWXSecretText(note)
 	}
 	log.Printf("[MEDIA-CHECK] settled trace=%s status=%s label=%d", ev.TraceID, status, ev.Label)
-	return db.Model(&model.MediaCheck{}).Where("id = ?", row.ID).Updates(updates).Error
+	if err := db.Model(&model.MediaCheck{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
+		return err
+	}
+	// 只在「本轮新判为违规」时提醒。微信会对同一结论重推，若每次都发，
+	// 管理员刚处理完又会收到一条「待处置」，几次之后就会把这个提醒当噪音。
+	if row.Status != model.MediaCheckRisky && status == model.MediaCheckRisky {
+		dispatchAdminTodo(db, cfg, adminTodoNotice{
+			CompanyID: row.CompanyID,
+			Subject:   "违规图片待处置",
+			Summary:   "有 1 张图片待下架",
+			Remark:    "内容安全检测已判违规",
+			Page:      "pages/admin/sec/sec",
+		})
+	}
+	return nil
 }
 
 // ---- ③ 后台：列表 / 配置状态 / 下架 ----

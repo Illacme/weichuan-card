@@ -1362,6 +1362,40 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 > （不回落，回落会发错模板），日志里会打出 `SubscribeErrHint` 的明确排查提示（不会静默）。
 > 配法：企业管理 →「凭据」→ 填「订阅模板 ID」与「订阅字段」（与 appSecret 同语义：留空=清空）。
 
+### 管理员待办提醒（订阅消息第二类）
+
+企业管理员过去必须打开小程序才知道有待办。这里在四类低频事件上给**显式开启过提醒**
+的管理员发一条订阅卡片，点开直达对应页面：
+
+| 触发点 | 事项 | 跳转 |
+|---|---|---|
+| 访客提交开通申请 | 开通申请待审核 | `pages/admin/apply/apply?tab=open` |
+| 员工提交名片修改 | 名片修改待审核 | `pages/admin/apply/apply?tab=modify` |
+| 内容安全新判违规 | 违规图片待处置 | `pages/admin/sec/sec` |
+| 企业授权档位跳变（warn / urgent / expired） | 授权临期 / 即将到期 / 已到期 | `pages/admin/home/home` |
+
+**模板必须独立配置**：
+
+| 键 | 说明 |
+|---|---|
+| `wx_tmpl_admin_todo` | 模板 ID；留空 = 不发送 |
+| `wx_tmpl_admin_todo_fields` | 三个字段名，顺序 = 事项 / 摘要 / 备注，默认 `thing1,thing2,thing3` |
+| `company_wx_app.admin_todo_tmpl_id` / `admin_todo_tmpl_fields` | 企业独立版用自己 AppID 下的模板，空串 = 清空；配了凭据却没配模板视为该企业不发，不回落平台模板 |
+
+不能复用审核结果模板：收件人、跳转页不同；更关键的是微信一次性订阅**按模板计配额**，
+混用会让同意过员工通知的人收到管理员待办。
+
+**授权口径**：
+
+- `admins.todo_subscribe` 默认 0。绑定微信只表示可以免密登录，不等于愿意收推送。
+- 小程序工作台点「开启待办提醒」→ 手势内同步调 `wx.requestSubscribeMessage` →
+  同意后才取新 `wx.login` code 调 `POST /api/admin/wechat/subscribe`：
+  服务端换 openid、绑定当前管理员并置开关；拒绝 / 关闭只关开关，不解绑微信。
+- 微信不提供剩余配额查询。同意一次只能发一条，发完 43101 是正常现象；
+  通知失败永远不回滚业务（申请照常提交，违规照常落库）。
+- 授权提醒只在**档位跳变**时发，不随每日日志重复发；平台那份授权没有「本企业管理员」
+  这个收件人集合，仍只走日志 / webhook。
+
 ## 埋点事件与三组统计口径
 
 事件白名单（权威定义见 `internal/handler/stat.go` 文件头）分**三组**，回答三个不同问题：

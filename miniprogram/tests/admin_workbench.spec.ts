@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   adminRequest: vi.fn(async (_m: string, _p: string, _d?: any, _s?: any): Promise<any> => ({})),
   hasAdminToken: vi.fn(() => true),
   endAdminSession: vi.fn(),
+  loadAdminTodoTemplate: vi.fn(async (): Promise<string> => 'TPL-TODO'),
+  hasAdminTodoTemplate: vi.fn(() => true),
+  requestAdminTodoSubscribe: vi.fn((_emit: any) => {}),
+  wxLoginCode: vi.fn(async (): Promise<string> => 'login-code-1'),
 }))
 
 vi.mock('../utils/adminRequest', () => ({
@@ -34,6 +38,12 @@ vi.mock('../utils/adminEntry', () => ({
 // 这里刻意不写恒等函数：恒等 mock 会让「页面忘了调 assetUrl」也全绿。
 // C1 真实实现由 public_origin_asset_url.spec.ts 用未 mock 的模块单独钉住，
 // 这里只负责确认页面确实把列表里的资源 URL 过了一遍这一层。
+vi.mock('../utils/subscribe', () => ({
+  loadAdminTodoTemplate: mocks.loadAdminTodoTemplate,
+  hasAdminTodoTemplate: mocks.hasAdminTodoTemplate,
+  requestAdminTodoSubscribe: mocks.requestAdminTodoSubscribe,
+}))
+vi.mock('../utils/wechat', () => ({ wxLoginCode: mocks.wxLoginCode }))
 vi.mock('../utils/request', () => ({
   assetUrl: (s: string) =>
     !s || /^https?:\/\//i.test(s)
@@ -57,6 +67,14 @@ beforeEach(() => {
   mocks.hasAdminToken.mockReset()
   mocks.hasAdminToken.mockReturnValue(true)
   mocks.endAdminSession.mockClear()
+  mocks.loadAdminTodoTemplate.mockReset()
+  mocks.loadAdminTodoTemplate.mockResolvedValue('TPL-TODO')
+  mocks.hasAdminTodoTemplate.mockReset()
+  mocks.hasAdminTodoTemplate.mockReturnValue(true)
+  mocks.requestAdminTodoSubscribe.mockReset()
+  mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('accept'))
+  mocks.wxLoginCode.mockReset()
+  mocks.wxLoginCode.mockResolvedValue('login-code-1')
 })
 
 async function load(path: string) {
@@ -75,7 +93,7 @@ describe('工作台首页', () => {
     expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/login/login' })
   })
 
-  it('并行拉五个计数与授权状态，401 之外的单项失败不拖垮整页', async () => {
+  it('并行拉六个计数与授权/身份状态，401 之外的单项失败不拖垮整页', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
       if (path === '/api/admin/apply/open') return { code: 0, total: 3 }
       if (path === '/api/admin/apply/modify') return { code: 0, total: 2 }
@@ -86,17 +104,105 @@ describe('工作台首页', () => {
         code: 0,
         data: { self: { level: 'warn', title: '授权 2026-12-20 到期，还剩 21 天', edition: '专业版', seatsUsed: 3, seats: 10, renewHint: '请联系服务商续费', consequence: '到期后后台只读' } },
       }
+      if (path === '/api/admin/me') return { code: 0, data: { todoSubscribed: true } }
       return { code: 1 }
     })
     const p = await load('../pages/admin/home/home')
     p.onShow()
     await flush()
     expect(p.data.counts).toEqual({ pending: 3, modify: 2, sec: 4, employees: 9, visit: 17 })
-    // 六个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
-    expect(mocks.adminRequest).toHaveBeenCalledTimes(6)
+    expect(p.data.reminderOn).toBe(true)
+    // 七个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(7)
     for (const c of mocks.adminRequest.mock.calls) {
       expect(c[3]).toEqual(SIGNAL)
     }
+  })
+
+  // 订阅授权必须在手势里同步发起；拿到 code 与上报后端都放在微信回调里，
+  // 否则微信会因「不在用户手势栈里」直接拒绝弹窗。
+  it('开启待办提醒：先发授权请求，同意后用新 code 绑定并上报', async () => {
+    const order: string[] = []
+    mocks.adminRequest.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (path === '/api/admin/me') return { code: 0, data: { todoSubscribed: false } }
+      if (path === '/api/admin/wechat/subscribe') {
+        order.push('report')
+        return { code: 0 }
+      }
+      return { code: 0, total: 0 }
+    })
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => {
+      order.push('subscribe')
+      emit('accept')
+    })
+    mocks.wxLoginCode.mockImplementation(async () => {
+      order.push('login')
+      return 'login-code-1'
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.reminderReady).toBe(true)
+    expect(p.data.reminderOn).toBe(false)
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(order).toEqual(['subscribe', 'login', 'report'])
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', {
+      code: 'login-code-1', accepted: true,
+    })
+    expect(p.data.reminderOn).toBe(true)
+  })
+
+  it('拒绝授权：关闭开关，但不再打 wx.login（用户已经拒绝，别再多问一次）', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('reject'))
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(mocks.wxLoginCode).not.toHaveBeenCalled()
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', {
+      code: '', accepted: false,
+    })
+    expect(p.data.reminderOn).toBe(false)
+  })
+
+  it('未配置模板：不弹授权窗、不写后端，只提示联系平台管理员', async () => {
+    mocks.hasAdminTodoTemplate.mockReturnValue(false)
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(p.data.reminderReady).toBe(false)
+    expect(mocks.requestAdminTodoSubscribe).not.toHaveBeenCalled()
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('尚未配置提醒模板') }))
+  })
+
+  it('授权未完成：不把开关误写为关闭', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('unavailable'))
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
+    expect(p.data.reminderOn).toBe(true)
   })
 
   it('待办清单按三支队列直达对应页签，0 条也保留入口', async () => {

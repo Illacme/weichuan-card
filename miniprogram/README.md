@@ -19,7 +19,7 @@ miniprogram/
 │   ├── contact.ts      # 保存名片到通讯录（员工名片区 / 底部栏共用）
 │   ├── team.ts         # 名片墙数据层：分页参数 / 结果整形 / 跨页去重合并（落地页与全部页共用）
 │   ├── thumb.ts        # 图片兜底：thumbnailURL 派生 _thumb；onThumbError 退回原图；onImgFail 记失败 URL 换占位
-│   ├── subscribe.ts    # 审核结果订阅消息：预取模板 ID（loadAuditTemplate）+ 同步请求授权（requestAuditSubscribe）
+│   ├── subscribe.ts    # 订阅消息：审核结果（员工）+ 管理员待办提醒，两套模板分别预取 / 授权
 │   ├── postersnap.ts   # 海报页图片地址快照：上次的背景/头像/二维码地址，下次进页面提前起跑（见「首屏耗时」一节）
 │   ├── mp4box.ts       # MP4 画幅纯函数：按源分辨率算播放器行内高度（首页 / 详情页共用）
 │   └── track.ts        # 埋点上报：8 类事件统一入口（白名单就近丢弃，失败静默）
@@ -227,7 +227,7 @@ miniprogram/
 
 用例见 `tests/login_wechat.spec.ts`（20 例），后端见 `login_wechat_test.go`（4 组）。
 
-## 订阅消息（审核结果通知，2026-10-31）
+## 订阅消息（审核结果 + 管理员待办，2026-11-29 扩充）
 
 审核在 PC 后台做，而员工/申请人提交完就关掉小程序了——没有这条通知，他永远不知道
 自己通过没通过，管理员还得另外用微信或电话告诉他初始密码。
@@ -257,8 +257,25 @@ miniprogram/
 
 接入位置：`pages/apply/open`（开通申请）、`pages/employee/edit`（名片修改）。
 
-用例见 `tests/subscribe.spec.ts`（9 例，含「先订阅后提交」的顺序断言），后端见
-`subscribe_test.go`（11 例）与 `internal/wechat/subscribe_test.go`（8 例）。
+用例见 `tests/subscribe.spec.ts`（14 例，含「先订阅后提交」的顺序断言），后端见
+`subscribe_test.go` 与 `internal/wechat/subscribe_test.go`。
+
+### 管理员待办提醒（第二批）
+
+管理员不看小程序就不知道有开通申请 / 修改申请 / 违规图 / 授权临期。工作台顶部提供
+「开启待办提醒」开关，只在后端配了 `wx_tmpl_admin_todo` 模板时才渲染：
+
+1. 点击开关 → 手势内同步 `requestAdminTodoSubscribe()`；
+2. 同意后取**新** `wx.login` code → `POST /api/admin/wechat/subscribe`：
+   服务端换 openid、绑定当前管理员并置 `admins.todo_subscribe=1`；
+3. 拒绝 / 关闭只把开关置回 false，不解绑微信。
+
+模板与审核结果**分开**：微信一次性订阅按模板计配额，且收件人 / 跳转页不同。
+后端只给「显式开启过提醒且绑了微信」的管理员发；授权提醒只在 warn/urgent/expired
+**跳档**时发，不随每日日志重复发。43101 是正常现象，绝不回滚任何业务。
+
+用例见 `tests/subscribe.spec.ts` 的管理员模板三例与 `tests/admin_workbench.spec.ts`
+的开关四例（同意走新 code、拒绝不打 wx.login、未配模板不弹窗、授权失败不误关）。
 
 ## 员工头像上传
 - 员工修改页 `pages/employee/edit` 的头像由「URL 文本输入」改为「选图上传」：用 `wx.chooseMedia` 选图，经 `wx.uploadFile` 调后端 `POST /api/employee/upload`（员工鉴权，复用同一 storage.Uploader），返回 URL 写回 `form.avatar`，再随 `PUT /api/employee/me` 提交审核。与 PC 端 `UploadField` 调用 `/api/admin/upload` 同一思路、同一存储层，仅鉴权角色不同。

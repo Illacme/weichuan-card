@@ -112,6 +112,54 @@ describe('utils/subscribe', () => {
     expect(() => requestAuditSubscribe()).not.toThrow()
     expect(wxStub.requestSubscribeMessage).toHaveBeenCalledTimes(1)
   })
+
+  // 管理员待办模板与审核模板同接口下发，但必须分开缓存、分开授权：
+  // 微信按模板计配额，混用会让员工收到管理员待办。
+  it('管理员待办模板：同一次请求取回两套模板，不额外打接口', async () => {
+    mocks.request.mockResolvedValueOnce({
+      code: 0,
+      data: { auditTemplateId: 'TPL-AUDIT', adminTodoTemplateId: 'TPL-TODO' },
+    })
+    const { loadAdminTodoTemplate, hasAdminTodoTemplate, requestAdminTodoSubscribe } = await import('../utils/subscribe')
+
+    expect(await loadAdminTodoTemplate(5)).toBe('TPL-TODO')
+    expect(hasAdminTodoTemplate()).toBe(true)
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/subscribe/config', { companyId: 5 })
+
+    const results: string[] = []
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-TODO': 'accept' }))
+    requestAdminTodoSubscribe((r) => results.push(r))
+    expect(wxStub.requestSubscribeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ tmplIds: ['TPL-TODO'] })
+    )
+    expect(results).toEqual(['accept'])
+  })
+
+  it('管理员待办模板未配置：不弹窗，回调 unavailable', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { auditTemplateId: 'TPL-AUDIT', adminTodoTemplateId: '' } })
+    const { loadAdminTodoTemplate, hasAdminTodoTemplate, requestAdminTodoSubscribe } = await import('../utils/subscribe')
+
+    expect(await loadAdminTodoTemplate()).toBe('')
+    expect(hasAdminTodoTemplate()).toBe(false)
+    const results: string[] = []
+    requestAdminTodoSubscribe((r) => results.push(r))
+    expect(wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
+    expect(results).toEqual(['unavailable'])
+  })
+
+  it('管理员拒绝 / 微信封禁：原样区分，调用方据此决定是否关闭开关', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { adminTodoTemplateId: 'TPL-TODO' } })
+    const { loadAdminTodoTemplate, requestAdminTodoSubscribe } = await import('../utils/subscribe')
+    await loadAdminTodoTemplate()
+
+    const results: string[] = []
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-TODO': 'reject' }))
+    requestAdminTodoSubscribe((r) => results.push(r))
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-TODO': 'ban' }))
+    requestAdminTodoSubscribe((r) => results.push(r))
+    expect(results).toEqual(['reject', 'ban'])
+  })
 })
 
 // ---- 页面接线：时机与顺序 ----

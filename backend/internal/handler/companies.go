@@ -175,6 +175,9 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			// 当前账号自己绑没绑微信：小程序端免密登录靠它，后台此前完全看不到这一维
 			"wechatBound":    a.WXOpenID != "",
 			"wxOpenidMasked": maskOpenIDForDisplay(a.WXOpenID),
+			// 当前账号是否在小程序里开过待办提醒：工作台据此显示开关状态。
+			// 它不是密钥，与 wechatBound 同属「用户自己的状态」，回布尔即可。
+			"todoSubscribed": a.TodoSubscribe,
 			// 独立版企业锁定：前端据此把「企业管理」页切为只读。
 			// 后端各写接口也有 writeLocked 拦截——双保险，避免只靠前端隐藏按钮被绕过。
 			"independentLock": independentLocked(),

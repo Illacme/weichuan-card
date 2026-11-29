@@ -330,6 +330,22 @@
             clearable
           />
         </el-form-item>
+        <!-- 管理员待办提醒模板：收件人是企业管理员、点开进工作台，与员工审核结果不是一回事。
+             微信一次性订阅按模板计配额，不能共用审核模板；独立版仍必须配本企业账号下的模板。 -->
+        <el-form-item label="管理员待办模板 ID">
+          <el-input
+            v-model="wxForm.adminTodoTmplId"
+            placeholder="企业独立版小程序自己的待办提醒模板 ID；平台模式留空"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="管理员待办字段">
+          <el-input
+            v-model="wxForm.adminTodoTmplFields"
+            placeholder="模板字段名，逗号分隔（顺序=事项/摘要/备注）；留空用默认"
+            clearable
+          />
+        </el-form-item>
         <el-form-item label="平台代发">
           <el-switch v-model="wxForm.releaseEnabled" />
           <span class="wx-switch-tip">
@@ -764,6 +780,9 @@ const wxForm = reactive({
   subscribeTmplId: '',
   subscribeTmplConfigured: false,
   subscribeTmplFields: '',
+  // 管理员待办订阅模板（与审核模板分开，避免一次性订阅配额和语义串台）
+  adminTodoTmplId: '',
+  adminTodoTmplFields: '',
 })
 
 const wxRules: FormRules = {
@@ -871,6 +890,8 @@ async function openWX(row: any) {
   wxForm.subscribeTmplId = ''
   wxForm.subscribeTmplConfigured = false
   wxForm.subscribeTmplFields = ''
+  wxForm.adminTodoTmplId = ''
+  wxForm.adminTodoTmplFields = ''
   wxVisible.value = true
   wxLoading.value = true
   try {
@@ -884,6 +905,8 @@ async function openWX(row: any) {
     wxForm.subscribeTmplId = resp.data?.subscribeTmplId || ''
     wxForm.subscribeTmplConfigured = !!resp.data?.subscribeTmplConfigured
     wxForm.subscribeTmplFields = resp.data?.subscribeTmplFields || ''
+    wxForm.adminTodoTmplId = resp.data?.adminTodoTmplId || ''
+    wxForm.adminTodoTmplFields = resp.data?.adminTodoTmplFields || ''
   } catch {
     // 拦截器已提示；保持空表单，用户仍可手工填写
   } finally {
@@ -902,6 +925,8 @@ function resetWX() {
   wxForm.subscribeTmplId = ''
   wxForm.subscribeTmplConfigured = false
   wxForm.subscribeTmplFields = ''
+  wxForm.adminTodoTmplId = ''
+  wxForm.adminTodoTmplFields = ''
   wxFormRef.value?.clearValidate()
 }
 
@@ -936,9 +961,11 @@ async function submitWX() {
       // 订阅模板同样是「空串即清空」：企业独立版留空视为不发；平台模式留空回落全局
       subscribeTmplId: wxForm.subscribeTmplId.trim(),
       subscribeTmplFields: wxForm.subscribeTmplFields.trim(),
+      adminTodoTmplId: wxForm.adminTodoTmplId.trim(),
+      adminTodoTmplFields: wxForm.adminTodoTmplFields.trim(),
     })
     ElMessage.success(
-      wxForm.appSecret || wxForm.uploadKey || wxForm.subscribeTmplId
+      wxForm.appSecret || wxForm.uploadKey || wxForm.subscribeTmplId || wxForm.adminTodoTmplId
         ? '凭据已保存'
         : '已清空，回落到平台全局小程序'
     )

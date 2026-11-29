@@ -51,6 +51,10 @@ export interface CompanyWXApp {
   subscribeTmplConfigured?: boolean
   /** 订阅模板字段名，逗号分隔、顺序=事项/结果/备注。留空即用默认 thing1,phrase2,thing3 */
   subscribeTmplFields?: string
+  /** 管理员待办提醒模板 ID。与审核结果模板分开：收件人 / 跳转页 / 配额都不同 */
+  adminTodoTmplId?: string
+  /** 管理员待办提醒模板字段名，顺序=事项/摘要/备注 */
+  adminTodoTmplFields?: string
 }
 
 export interface CompanyAdminItem {
@@ -145,6 +149,8 @@ export function getCompanyWXApp(id: number) {
 // subscribeTmplId / subscribeTmplFields 是审核结果订阅通知的模板（仅企业独立版需要，
 // 因为模板与 AppID 绑定）：空串 = 清空并落回系统设置里的全局模板（平台模式）；
 // 企业已是独立 AppID 却只清模板不留新值，后端视为「该企业不发订阅通知」。
+// adminTodoTmplId / adminTodoTmplFields 同语义，但服务的是管理员待办提醒，
+// 不能与审核模板混用（按模板计一次性订阅配额，且收件人/跳转页不同）。
 export function saveCompanyWXApp(
   id: number,
   payload: {
@@ -154,6 +160,8 @@ export function saveCompanyWXApp(
     uploadKey?: string
     subscribeTmplId?: string
     subscribeTmplFields?: string
+    adminTodoTmplId?: string
+    adminTodoTmplFields?: string
   }
 ) {
   return http.put(`/admin/companies/${id}/wechat`, payload)

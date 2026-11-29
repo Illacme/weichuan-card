@@ -287,3 +287,41 @@ func runAdminMobileFlow(t *testing.T, c *testClient, adminToken string) {
 	require.EqualValues(t, 0, body["code"])
 	require.NotEmpty(t, body["data"], "登录审计必须能在后台列表里查到")
 }
+
+// 订阅开关是独立于微信绑定的授权：绑定是为了免密登录，订阅是为了主动推送。
+// 开启时必须用 code 换 openid（不能信客户端传来的 openid），关闭时不需要 code。
+func TestAdminTodoSubscribeEndpoint(t *testing.T) {
+	r, db := adminMobileEngine(t, "openid-todo-1")
+	c := newTestClient(r, t)
+	body := mobileAdminLogin(t, c, "admin", "admin123456")
+	require.EqualValues(t, 0, body["code"])
+	tok, _ := body["token"].(string)
+
+	_, body = c.do("POST", "/api/admin/wechat/subscribe", map[string]interface{}{
+		"code": "any", "accepted": true,
+	}, tok)
+	require.EqualValues(t, 0, body["code"])
+
+	var a model.Admin
+	require.NoError(t, db.First(&a, "username = ?", "admin").Error)
+	require.Equal(t, "openid-todo-1", a.WXOpenID)
+	require.True(t, a.TodoSubscribe)
+
+	_, body = c.do("GET", "/api/admin/me", nil, tok)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, true, body["data"].(map[string]interface{})["todoSubscribed"])
+
+	// 用户拒绝授权 / 主动关闭：不需要 code，也不能把已绑微信解掉。
+	_, body = c.do("POST", "/api/admin/wechat/subscribe", map[string]interface{}{
+		"accepted": false,
+	}, tok)
+	require.EqualValues(t, 0, body["code"])
+	require.NoError(t, db.First(&a, "username = ?", "admin").Error)
+	require.False(t, a.TodoSubscribe)
+	require.Equal(t, "openid-todo-1", a.WXOpenID, "关提醒不等于解绑微信")
+
+	var n int64
+	require.NoError(t, db.Model(&model.AuditLog{}).
+		Where("action = ?", audit.ActionAdminTodoSubscribe).Count(&n).Error)
+	require.EqualValues(t, 2, n, "开与关都要留痕")
+}

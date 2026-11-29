@@ -122,10 +122,17 @@ var (
 	lastLevels = map[string]string{}
 )
 
+// ReminderNotifier 档位跳变时的附加通知通道（小程序订阅消息等）。
+// 放在 license 包里只定义函数类型、不让人进来写发送逻辑：授权扫描是低频后台任务，
+// 它不知道微信凭据/模板/管理员 openid，那些都属于 handler 层。
+type ReminderNotifier func(Reminder)
+
 // RunExpiryReminderOnce 执行一次扫描：打日志 + 档位变化时写审计。
 //
-// 返回本次需要提醒的条目（便于测试与将来的站内消息复用）。
-func RunExpiryReminderOnce(db *gorm.DB, now time.Time) []Reminder {
+// notifier 可选：只在 warn / urgent / expired **跳档**时调用，不随每日日志重复调用——
+// 订阅消息是一次性配额，每天推同一句「还剩 30 天」会迅速把管理员的配额耗光。
+// 返回本次需要提醒的条目（便于测试与站内消息复用）。
+func RunExpiryReminderOnce(db *gorm.DB, now time.Time, notifier ...ReminderNotifier) []Reminder {
 	items := CollectExpiring(db, now)
 
 	remindMu.Lock()
@@ -141,9 +148,14 @@ func RunExpiryReminderOnce(db *gorm.DB, now time.Time) []Reminder {
 			it.Status.ExpiresAtDate(), it.Status.DaysLeft, it.Status.Level)
 
 		if lastLevels[key] == it.Status.Level {
-			continue // 同一档位已记过，不重复写审计
+			continue // 同一档位已记过，不重复写审计，也不重复消耗订阅配额
 		}
 		lastLevels[key] = it.Status.Level
+		for _, fn := range notifier {
+			if fn != nil {
+				fn(it)
+			}
+		}
 		audit.Record(db, nil, audit.Entry{
 			Action:     audit.ActionLicenseExpiring,
 			ActorType:  audit.ActorSystem,
@@ -182,7 +194,7 @@ func targetIDOf(r Reminder) string {
 //
 // interval 来自 LICENSE_REMIND_MINUTES（默认 24h）。下限 1 分钟由 config 保证，
 // 这里再兜一次底：0 或负数会让 time.NewTicker panic。
-func StartExpiryReminder(db *gorm.DB, interval time.Duration) (stop func()) {
+func StartExpiryReminder(db *gorm.DB, interval time.Duration, notifier ...ReminderNotifier) (stop func()) {
 	if interval <= 0 {
 		interval = DefaultRemindInterval
 	}
@@ -201,7 +213,7 @@ func StartExpiryReminder(db *gorm.DB, interval time.Duration) (stop func()) {
 			}
 			select {
 			case <-ticker.C:
-				RunExpiryReminderOnce(db, time.Now())
+				RunExpiryReminderOnce(db, time.Now(), notifier...)
 			case <-done:
 				return
 			}

@@ -12,6 +12,8 @@ package handler
 //   - POST /api/admin/login/mobile   账号密码登录，成功顺带绑定微信（见页面逻辑）
 //   - POST /api/admin/wechat/bind    已登录时绑定 / 换绑当前微信
 //   - POST /api/admin/login/wechat   微信免密登录（code → openid → 找绑定的管理员）
+//   - POST /api/admin/wechat/subscribe 管理员在小程序里开启 / 关闭待办提醒
+//     （开启时顺带绑定当前微信；关闭不需要 code，避免用户拒绝授权还要多打一次微信接口）
 //
 // 安全性与 PC 登录同口径：统一失败文案 + 空账号烧等价 bcrypt 时间 + 登录限流器 +
 // 企业停用校验 + 审计留痕。openid 一律由服务端用 jscode2session 换取（不信任入参），
@@ -40,6 +42,8 @@ func registerAdminMobile(r *gin.Engine, db *gorm.DB, cfg config.Config, loginLim
 	r.POST("/api/admin/login/mobile", loginLimiter, adminMobileLoginHandler(db))
 	// 绑定必须先证明「我是这个管理员」：否则任何人都能把别人的微信号绑到自己账号上。
 	r.POST("/api/admin/wechat/bind", middleware.AuthMiddleware(db, "admin"), adminWXBindHandler(db, cfg))
+	// 订阅开关不是登录入口：用的是已签发的 admin 令牌，不烧 jscode2session 配额。
+	r.POST("/api/admin/wechat/subscribe", middleware.AuthMiddleware(db, "admin"), adminTodoSubscribeHandler(db, cfg))
 	// 免密登录同样是登录入口，走登录限流器（每次都要打一次有配额的 jscode2session）。
 	r.POST("/api/admin/login/wechat", loginLimiter, adminWechatLoginHandler(db, cfg))
 }
@@ -167,6 +171,77 @@ func adminWXBindHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			TargetID: strconv.FormatInt(a.ID, 10),
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已绑定，下次打开小程序可直接进入审核"})
+	}
+}
+
+// adminTodoSubscribeHandler 开启 / 关闭管理员待办提醒。
+//
+// 为什么单独一个接口而不是塞进 wechat/bind：那是「免密登录凭据」授权，
+// 这是「主动推送」授权，用户点头的是两件不同的事。若复用绑定接口，
+// 任何只想免密登录的管理员都会默认被当成愿意收通知，违背最小授权原则。
+//
+// 开启时必须有 code：微信订阅的 openid 必须和收件人绑定一致，不能信客户端传来的
+// openid（那等于任何人都能把通知发到别人微信上）。关闭时不需要 code：
+// 用户拒绝授权本来就不该再打一次微信接口，直接把开关关掉即可。
+func adminTodoSubscribeHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		adminID := c.GetInt64("staffId")
+		var req struct {
+			Code     string `json:"code"`
+			Accepted bool   `json:"accepted"`
+		}
+		if c.ShouldBindJSON(&req) != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		var a model.Admin
+		if err := db.First(&a, "id = ?", adminID).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到管理员"})
+			return
+		}
+		updates := map[string]any{"todo_subscribe": req.Accepted}
+		if req.Accepted {
+			code := strings.TrimSpace(req.Code)
+			if code == "" {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少 code"})
+				return
+			}
+			openid, fail := resolveOpenID(db, cfg, a.CompanyID, code)
+			if fail != nil {
+				c.JSON(http.StatusOK, fail)
+				return
+			}
+			// 与 wechat/bind 同口径：同企业内一个 openid 只能绑一个管理员，
+			// 否则两条账号都会收到同一条待办，且分不清是谁的待办。
+			var dup int64
+			if err := db.Model(&model.Admin{}).
+				Where("company_id = ? AND wx_openid = ? AND id <> ?", a.CompanyID, openid, a.ID).
+				Count(&dup).Error; err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "开启失败"})
+				return
+			}
+			if dup > 0 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该微信已绑定本企业的其他管理员账号，请联系平台管理员处理"})
+				return
+			}
+			updates["wx_openid"] = openid
+		}
+		// 重复点「开启」时值没变，RowsAffected 可能是 0——那不是失败。
+		if err := db.Model(&model.Admin{}).Where("id = ?", a.ID).Updates(updates).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存订阅状态失败"})
+			return
+		}
+		audit.Record(db, c, audit.Entry{
+			Action: audit.ActionAdminTodoSubscribe, TargetType: "admin",
+			TargetID: strconv.FormatInt(a.ID, 10),
+			// 只记开关结果，不写 openid（哪怕是掩码也不需要——审计表里已有绑定记录）。
+			Detail: map[string]any{"enabled": req.Accepted},
+		})
+		if req.Accepted {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "提醒已开启，有新的待办时会通知你"})
+		} else {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已关闭提醒"})
+		}
 	}
 }
 

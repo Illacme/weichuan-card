@@ -1,12 +1,14 @@
 package handler
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"weichuan/internal/config"
+	"weichuan/internal/license"
 	"weichuan/internal/model"
 	"weichuan/internal/safego"
 	"weichuan/internal/setting"
@@ -57,35 +59,50 @@ var dispatch = func(fn func()) { safego.Run("subscribe.notify", fn) }
 // sendSubscribe 是 wechat.SendSubscribe 的间接层，唯一目的是可测（同 code2Session）。
 var sendSubscribe = wechat.SendSubscribe
 
-// auditTemplate 解析「审核结果通知」的模板 ID 与字段名。
+// templateFor 按统一口径解析「某类订阅消息」的模板 ID 与字段名。
 //
 // 字段名可配而不是写死：模板是运营在公众平台**选**的，不同模板的字段名不同
 // （thing1 / phrase2 / character_string3 …）。写死会让「运营换个模板，代码就
-// 静默发不出去」——现象只是「审批成功了但员工没收到」，极难往配置上想。
+// 静默发不出去」——现象只是「事情办完了但用户没收到」，极难往配置上想。
 //
 // 取值链（两级），与 wxAppOf 的凭据解析保持一致：
 //  1. 企业独立版小程序：company_wx_app 里配了 own AppID **且** AppSecret（即
-//     真正走自己凭据的），用自家账号下的 SubscribeTmplID。模板与 access_token
-//     同属一个 AppID，必须一致，否则微信回「模板不存在」静默发不出去。
+//     真正走自己凭据的），用自家账号下的模板。模板与 access_token 同属一个
+//     AppID，必须一致，否则微信回「模板不存在」静默发不出去。
 //     若自家配了凭据却没配模板 → 视为「该企业不发」（不回落平台模板，那是另一个 AppID 的）。
-//  2. 平台模式（companyID=0，或本企业无 own 凭据）→ 用全局 sys_setting.wx_tmpl_audit。
-func auditTemplate(db *gorm.DB, companyID int64) (tplID string, fields []string) {
+//  2. 平台模式（companyID=0，或本企业无 own 凭据）→ 用对应的全局 sys_setting。
+func templateFor(db *gorm.DB, companyID int64, own func(model.CompanyWXApp) (string, string), globalKey, globalFieldsKey string) (tplID string, fields []string) {
 	if companyID != 0 && db != nil {
 		var row model.CompanyWXApp
 		// 与 wxAppOf 同口径：AppID 与 AppSecret 都非空才算「走自己凭据」。
 		if err := db.Where("company_id = ?", companyID).First(&row).Error; err == nil &&
 			strings.TrimSpace(row.AppID) != "" && strings.TrimSpace(row.AppSecret) != "" {
-			if tpl := strings.TrimSpace(row.SubscribeTmplID); tpl != "" {
-				return tpl, parseTemplateFields(row.SubscribeTmplFields)
+			ownID, ownFields := own(row)
+			if tpl := strings.TrimSpace(ownID); tpl != "" {
+				return tpl, parseTemplateFields(ownFields)
 			}
 			// 自有凭据却没配模板：不回落平台模板（AppID 不同必失败），直接视为关闭
 			return "", nil
 		}
 	}
 	// 平台模式 / 回落：全局模板
-	tplID = strings.TrimSpace(setting.GetString("wx_tmpl_audit", ""))
-	raw := setting.GetString("wx_tmpl_audit_fields", "thing1,phrase2,thing3")
+	tplID = strings.TrimSpace(setting.GetString(globalKey, ""))
+	raw := setting.GetString(globalFieldsKey, "thing1,phrase2,thing3")
 	return tplID, parseTemplateFields(raw)
+}
+
+func auditTemplate(db *gorm.DB, companyID int64) (string, []string) {
+	return templateFor(db, companyID, func(row model.CompanyWXApp) (string, string) {
+		return row.SubscribeTmplID, row.SubscribeTmplFields
+	}, "wx_tmpl_audit", "wx_tmpl_audit_fields")
+}
+
+// adminTodoTemplate 解析「管理员待办提醒」的模板。
+// 与审核模板走同一条解析链，避免「审核模板修了回落口径，待办模板还留着旧 bug」。
+func adminTodoTemplate(db *gorm.DB, companyID int64) (string, []string) {
+	return templateFor(db, companyID, func(row model.CompanyWXApp) (string, string) {
+		return row.AdminTodoTmplID, row.AdminTodoTmplFields
+	}, "wx_tmpl_admin_todo", "wx_tmpl_admin_todo_fields")
 }
 
 // parseTemplateFields 把「thing1,phrase2,thing3」拆成去空格的非空切片。
@@ -174,6 +191,113 @@ func rejectRemark(reason string) string {
 	return "未填写理由，请联系管理员"
 }
 
+// adminTodoNotice 一条管理员待办提醒的素材。
+//
+// 与 auditNotice 刻意分开：模板不同、收件人不同、跳转页不同。
+// 收件人不是调用方传的，而是下面按 company_id 查「显式开过提醒且绑了微信」的管理员——
+// 绑定微信只代表能免密登录，不能推断他愿意收推送。
+type adminTodoNotice struct {
+	CompanyID int64
+	// Subject 事项名称（模板第一项，thing ≤20 字符）
+	Subject string
+	// Summary 待办摘要（模板第二项，≤20 字符）
+	Summary string
+	// Remark 备注说明（模板第三项，≤20 字符）
+	Remark string
+	// Page 点开卡片后跳转的小程序页面（不带前导斜杠）
+	Page string
+}
+
+// notifyAdminTodo 给本企业所有「已开启待办提醒」的管理员下发一条通知。
+//
+// 发不出去不是故障：微信一次性订阅按模板计配额，且没有查配额接口——
+// 同意过一次只够发一条，之后 43101 是正常现象。这里只记一行说明性日志，
+// 绝不把通知失败反馈到业务接口上（申请照常提交，违规照常落库）。
+func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
+	return func() {
+		if db == nil || n.CompanyID <= 0 {
+			return
+		}
+		var admins []model.Admin
+		if err := db.Where("company_id = ? AND todo_subscribe = ? AND wx_openid <> ?",
+			n.CompanyID, true, "").Find(&admins).Error; err != nil {
+			log.Printf("[SUBSCRIBE] 查询待办提醒收件人失败 company=%d err=%v", n.CompanyID, err)
+			return
+		}
+		if len(admins) == 0 {
+			return
+		}
+		tplID, fields := adminTodoTemplate(db, n.CompanyID)
+		if tplID == "" {
+			return // 未配置模板 = 功能未启用
+		}
+		if len(fields) != 3 {
+			log.Printf("[SUBSCRIBE] 待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
+			return
+		}
+		data := map[string]string{
+			fields[0]: clipRunes(n.Subject, 20),
+			fields[1]: clipRunes(n.Summary, 20),
+			fields[2]: clipRunes(n.Remark, 20),
+		}
+		for _, a := range admins {
+			err := sendSubscribe(wxAppOf(db, n.CompanyID, cfg), wechat.SubscribeMsg{
+				ToUser:     a.WXOpenID,
+				TemplateID: tplID,
+				Page:       n.Page,
+				Data:       data,
+			})
+			switch {
+			case err == nil:
+				// 送达成功，无需日志
+			case wechat.IsSubscribeNotGranted(err):
+				log.Printf("[SUBSCRIBE] 待办提醒未送达（用户未订阅或配额已用尽）company=%d admin=%d", n.CompanyID, a.ID)
+			default:
+				log.Printf("[SUBSCRIBE] 待办提醒发送失败 company=%d admin=%d err=%v；%s",
+					n.CompanyID, a.ID, err, wechat.SubscribeErrHint(err))
+			}
+		}
+	}
+}
+
+// dispatchAdminTodo 异步投递一条待办提醒。所有触发点都走这里，
+// 这样「不阻断主流程」与「可同步测试」由同一处保证。
+func dispatchAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) {
+	dispatch(notifyAdminTodo(db, cfg, n))
+}
+
+// LicenseReminderNotifier 把授权临期扫描接到管理员待办提醒。
+//
+// 平台全局那份授权（companyID=0）没有「本企业管理员」这个收件人集合——
+// 那由运维日志 / webhook 负责（见 license/remind.go 的三层提醒）。
+// 这里只处理租户授权，避免给平台超管的小程序重复发「某客户快到期了」。
+func LicenseReminderNotifier(db *gorm.DB, cfg config.Config) license.ReminderNotifier {
+	return func(r license.Reminder) {
+		if r.Scope != "tenant" || r.CompanyID <= 0 {
+			return
+		}
+		levelLabel := "授权临期"
+		switch r.Status.Level {
+		case license.ExpiryLevelUrgent:
+			levelLabel = "授权即将到期"
+		case license.ExpiryLevelExpired:
+			levelLabel = "授权已到期"
+		}
+		// 模板第二项通常限 20 字符，完整的 Text() 会被截断，反而看不清关键信息。
+		summary := fmt.Sprintf("还剩 %d 天", r.Status.DaysLeft)
+		if r.Status.Level == license.ExpiryLevelExpired {
+			summary = fmt.Sprintf("已过期 %d 天", -r.Status.DaysLeft)
+		}
+		dispatchAdminTodo(db, cfg, adminTodoNotice{
+			CompanyID: r.CompanyID,
+			Subject:   levelLabel,
+			Summary:   summary,
+			Remark:    license.RenewHint(license.PrivateMode()),
+			Page:      "pages/admin/home/home",
+		})
+	}
+}
+
 // RegisterSubscribe 注册订阅消息相关接口。
 func RegisterSubscribe(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	// 小程序在调 wx.requestSubscribeMessage 之前要知道模板 ID。
@@ -193,9 +317,13 @@ func RegisterSubscribe(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			companyID = 0
 		}
 		tplID, _ := auditTemplate(db, companyID)
+		adminTodoTplID, _ := adminTodoTemplate(db, companyID)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
-			"data": gin.H{"auditTemplateId": tplID},
+			"data": gin.H{
+				"auditTemplateId":     tplID,
+				"adminTodoTemplateId": adminTodoTplID,
+			},
 		})
 	})
 }

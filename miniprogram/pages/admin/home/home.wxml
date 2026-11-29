@@ -1,8 +1,15 @@
 <!-- 身份未确认前不渲染计数与入口，避免未登录时先闪一下管理员数据。 -->
 <view class="adm" wx:if="{{ready}}">
   <view class="adm-head">
-    <view class="adm-title">企业管理</view>
-    <view class="adm-sub">待办与高频操作，手机上直接处理</view>
+    <view class="adm-head-main">
+      <view class="adm-title">企业管理</view>
+      <view class="adm-sub">待办与高频操作，手机上直接处理</view>
+    </view>
+    <!-- 模板没配就不显示：让用户点一个必然失败的授权窗比没有更糟 -->
+    <view wx:if="{{reminderReady}}" class="adm-reminder {{reminderOn ? 'adm-reminder-on' : ''}}"
+      bindtap="onToggleReminder">
+      {{reminderBusy ? '处理中' : (reminderOn ? '提醒已开启' : '开启待办提醒')}}
+    </view>
   </view>
 
   <view class="adm-tip adm-error" wx:if="{{error}}">
