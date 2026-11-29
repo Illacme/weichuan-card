@@ -156,6 +156,9 @@ func main() {
 	stopLicenseRemind := license.StartExpiryReminder(db, cfg.LicenseRemindInterval,
 		handler.LicenseReminderNotifier(db, cfg))
 	defer stopLicenseRemind()
+
+	// 线索 SLA 超时提醒（与生产同一套逻辑，本地也能跑）
+	handler.CheckLeadSLA(db, cfg, time.Now())
 	cfg.UploadDir = mustDir(filepath.Join(os.TempDir(), "weichuan-dev-uploads"))
 	cfg.MirrorDir = mustDir(filepath.Join(os.TempDir(), "weichuan-dev-mirror"))
 	cfg.UploadBaseURL = uploadBaseURL(port)

@@ -936,6 +936,7 @@ paths:
         new=待联系 / following=跟进中 / won=已成交 / lost=已放弃。
         keyword 只做姓名与手机号的**精确**匹配（盲索引等值），不做模糊搜索。
         平台超管不带 companyId 时可跨租户查看；企业管理员固定本企业。
+        每条线索含 slaNotified 布尔：SLA 超时通知已发过时为 true，前端据此显示「已提醒」标记。
       security:
         - cookieAuth: []
       parameters:

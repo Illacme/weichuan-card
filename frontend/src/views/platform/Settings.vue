@@ -387,6 +387,7 @@ const GROUP_LABELS: Record<string, string> = {
   miniprogram: '小程序',
   upload: '上传',
   wechat: '微信',
+  leads: '访客线索',
   mpupload: '后台上传小程序代码',
   auth: '登录与令牌',
   storage: '主存储（启动配置）',
@@ -395,7 +396,7 @@ const GROUP_LABELS: Record<string, string> = {
   stats: '数据统计',
   license: '授权与试用',
 }
-const GROUP_ORDER = ['general', 'storage', 'upload', 'miniprogram', 'wechat', 'mpupload', 'auth', 'security', 'feature', 'stats', 'license']
+const GROUP_ORDER = ['general', 'storage', 'upload', 'miniprogram', 'wechat', 'leads', 'mpupload', 'auth', 'security', 'feature', 'stats', 'license']
 
 // 分组导语：每组一句话「管什么、什么时候该动」，降低首配心智负担。
 const GROUP_BLURBS: Record<string, string> = {
@@ -407,6 +408,7 @@ const GROUP_BLURBS: Record<string, string> = {
   miniprogram: '小程序端如何找到后端、是否锁定为单一企业版，以及公开内容接口的缓存策略。首次部署必配「小程序接口基址」；改了内容想立刻生效用顶部「立即刷新缓存」。',
   wechat:
     '微信凭据（小程序码与微信登录用）、小程序码的缓存时长，以及消息推送（图片内容安全靠它把结论推回来，不配则图片不送检）。',
+  leads: '线索 SLA 超时天数：停在「待联系」超过这个天数后，系统给已开启待办提醒的管理员发一条订阅消息；0 = 关闭。',
   mpupload: '后台直接把小程序代码传到微信时需要的服务器环境：Node 可执行文件、miniprogram-ci 安装目录、小程序源码目录、上传超时。纯 CI 上传（代码由 CI 传、后台只登记版本号）用不到，可以不管；要走「后台上传代码」这条路才需要配。各项留空都会回落环境变量或默认值。',
   auth: '后台登录凭证能用多久、防爆破的尝试次数。',
   security: '数据库连接、签名密钥等关键项，界面不能改，只展示可辨认的预览（隐去口令与密钥中段），必须到部署环境改环境变量或配置文件（默认 data/runtime.env）后重启——改错会把自己锁在系统外。',

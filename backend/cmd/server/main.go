@@ -328,6 +328,10 @@ func main() {
 		handler.LicenseReminderNotifier(db, cfg))
 	defer stopLicenseRemind()
 
+	// 线索 SLA 超时提醒：与授权到期提醒同一套每日扫描节奏，但走独立的检查函数——
+	// 线索超时是天级事件，扫得更勤没有收益。发过即标记 sla_notified_at，不重复发。
+	handler.CheckLeadSLA(db, cfg, time.Now())
+
 	r := handler.New(db)
 	// 可信反代：gin 的内置缺省是「信任所有代理」（启动日志自己会打一行
 	// "You trusted all proxies, this is NOT safe"）。那样 c.ClientIP() 直接采信

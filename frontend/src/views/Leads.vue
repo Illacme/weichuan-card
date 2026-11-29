@@ -118,9 +118,10 @@
             {{ row.staffName ? `${row.staffName}（${row.staffId}）` : `#${row.staffId}` }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="100">
+        <el-table-column label="状态" width="120">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+            <el-tag v-if="row.slaNotified" type="danger" size="small" style="margin-left: 4px">已提醒</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="负责人" width="110">

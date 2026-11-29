@@ -91,6 +91,7 @@ const items: SettingItem[] = [
   { key: 'wx_tmpl_audit_fields', name: '审核结果通知模板字段', group: 'wechat', type: 'string', value: 'thing1,phrase2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'wx_tmpl_admin_todo', name: '管理员待办提醒模板 ID', group: 'wechat', type: 'string', value: '', description: '订阅消息模板', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'wx_tmpl_admin_todo_fields', name: '管理员待办提醒模板字段', group: 'wechat', type: 'string', value: 'thing1,thing2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'lead_sla_days', name: '线索 SLA 天数', group: 'leads', type: 'int', value: '3', description: '线索超时未联系天数', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_token_ttl_days', name: '免登录保持时长', group: 'auth', type: 'int', value: '30', description: '刷新凭证有效期', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_rate_limit_per_min', name: '凭证刷新频率限制', group: 'auth', type: 'int', value: '60', description: '刷新限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'upload_rate_limit_per_min', name: '匿名上传频率限制', group: 'auth', type: 'int', value: '20', description: '匿名上传限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
@@ -482,8 +483,9 @@ describe('Settings 系统设置', () => {
     expect(w.text()).toContain('产品的基础展示信息') // general
     expect(w.text()).toContain('存储相关配置都在「存储与分发」') // 指路已改到新模块
     expect(w.text()).toContain('首次部署必配') // miniprogram
-    // 9 个分组各一条导语（通用 / 小程序 / 微信 / 后台上传代码 / 令牌 / 只读 / 开关 / 数据统计 / 授权）
-    expect(w.findAll('.group-blurb')).toHaveLength(9)
+    // 10 个分组各一条导语（通用 / 小程序 / 微信 / 访客线索 / 后台上传代码 / 令牌 / 只读 / 开关 / 数据统计 / 授权）
+    expect(w.findAll('.group-blurb')).toHaveLength(10)
+    expect(w.text()).toContain('线索 SLA 超时天数') // leads
   })
 
   it('上线就绪清单默认收起为摘要条：点「查看详情」才展开，并记住选择', async () => {
@@ -608,6 +610,7 @@ describe('Settings 系统设置', () => {
       '通用',
       '小程序',
       '微信',
+      '访客线索',
       '后台上传小程序代码',
       '登录与令牌',
       '安全与基础设施（只读）',
@@ -998,7 +1001,7 @@ describe('Settings 系统设置', () => {
     // 清空搜索恢复全量
     await search.setValue('')
     await nextTick()
-    expect(w.findAll('.group-card')).toHaveLength(9)
+    expect(w.findAll('.group-card')).toHaveLength(10)
     expect(rowExists(w, 'brand_name')).toBe(true)
   })
 

@@ -3,6 +3,8 @@ package handler
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -11,8 +13,10 @@ import (
 	"unicode/utf8"
 
 	"weichuan/internal/audit"
+	"weichuan/internal/config"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
+	"weichuan/internal/setting"
 	"weichuan/internal/pii"
 
 	"github.com/gin-gonic/gin"
@@ -201,6 +205,8 @@ type leadDTO struct {
 	Note         string    `json:"note"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
+	// SlaNotified：SLA 超时通知已发过（sla_notified_at 非空）。前端据此显示「已提醒」标记。
+	SlaNotified bool `json:"slaNotified"`
 }
 
 // decorateLeads 批量补员工姓名与负责人账号名，避免逐行查库。
@@ -248,6 +254,7 @@ func decorateLeads(db *gorm.DB, rows []model.Lead) []leadDTO {
 			Name: r.Name, Phone: r.Phone, Need: r.Need,
 			Company: r.Company, Note: r.Note,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			SlaNotified: r.SlaNotifiedAt != nil,
 		})
 	}
 	return out
@@ -569,5 +576,47 @@ func leadFollowHandler(db *gorm.DB) gin.HandlerFunc {
 			Detail:     map[string]any{"status": status, "ownerAdminId": req.OwnerAdminID, "note": "已修改"},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已保存"})
+	}
+}
+
+// CheckLeadSLA 扫描超时未联系的线索，给已开启待办提醒的管理员发一条通知。
+//
+// 口径：线索 status=new 且 created_at 早于 now - lead_sla_days 天，且 sla_notified_at IS NULL。
+// 每个企业汇总成一条通知（不逐条线索发——否则 10 条超时线索刷 10 条通知，
+// 一次性订阅配额瞬间耗光）。发完把该企业所有超时线索的 sla_notified_at 统一标记。
+// SLA 天数为 0 时整个功能关闭。
+func CheckLeadSLA(db *gorm.DB, cfg config.Config, now time.Time) {
+	slaDays := setting.GetInt("lead_sla_days", 3)
+	if slaDays <= 0 {
+		return
+	}
+	threshold := now.AddDate(0, 0, -slaDays)
+	type staleCount struct {
+		CompanyID int64 `gorm:"column:company_id"`
+		Count     int64 `gorm:"column:count"`
+	}
+	var rows []staleCount
+	if err := db.Model(&model.Lead{}).
+		Where("status = ? AND sla_notified_at IS NULL AND created_at < ?",
+			model.LeadStatusNew, threshold).
+		Select("company_id, COUNT(*) as count").
+		Group("company_id").Find(&rows).Error; err != nil || len(rows) == 0 {
+		return
+	}
+	for _, r := range rows {
+		dispatchAdminTodo(db, cfg, adminTodoNotice{
+			CompanyID: r.CompanyID,
+			Subject:   "线索超时未联系",
+			Summary:   fmt.Sprintf("%d 条线索待联系已超过 %d 天", r.Count, slaDays),
+			Remark:    "点开工作台查看并处理",
+			Page:      "pages/admin/home/home",
+		})
+		// 标记该企业所有超时线索已通知，避免每日扫描重复发。
+		if err := db.Model(&model.Lead{}).
+			Where("company_id = ? AND status = ? AND sla_notified_at IS NULL AND created_at < ?",
+				r.CompanyID, model.LeadStatusNew, threshold).
+			Update("sla_notified_at", now).Error; err != nil {
+			log.Printf("[LEAD][SLA] 标记 sla_notified_at 失败（company=%d）：%v", r.CompanyID, err)
+		}
 	}
 }

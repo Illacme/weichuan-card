@@ -526,5 +526,7 @@ CREATE TABLE IF NOT EXISTS leads (
   KEY idx_leads_visitor (visitor_bid),
   KEY idx_leads_name_bidx (name_bidx),
   KEY idx_leads_phone_bidx (phone_bidx),
-  KEY idx_leads_created (created_at)
+  KEY idx_leads_created (created_at),
+  sla_notified_at DATETIME NULL
+  COMMENT 'SLA 超时通知已发送的时间；NULL = 尚未通知过'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访客留资线索：PII 加密落库，可凭 token 撤回删除';

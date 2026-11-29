@@ -37,6 +37,8 @@ export interface Lead {
   note: string
   createdAt: string
   updatedAt: string
+  /** SLA 超时通知已发过；前端据此显示「已提醒」标记。 */
+  slaNotified: boolean
 }
 
 export interface LeadSummary {

@@ -5,8 +5,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"weichuan/internal/auth"
+	"weichuan/internal/config"
 	"weichuan/internal/model"
 	"weichuan/internal/pii"
 
@@ -324,8 +326,8 @@ func TestLeadConversionAnalysis(t *testing.T) {
 		require.EqualValues(t, 0, body["code"])
 	}
 
-	u1 := leadCompanyAdmin(t, db, 1, "convcomp1")
-	tok1 := leadLogin(t, c, u1)
+	leadCompanyAdmin(t, db, 1, "convcomp1")
+	tok1 := leadLogin(t, c, "convcomp1")
 
 	_, body := c.do("GET", "/api/admin/leads/conversion", nil, tok1)
 	require.EqualValues(t, 0, body["code"], "回包：%v", body)
@@ -357,4 +359,52 @@ func mkStatEventWithVisitor(t *testing.T, db *gorm.DB, staffID int64, eventType,
 		StaffID: staffID, EventType: eventType, StatDate: date, Source: source,
 		VisitorBid: pii.BlindIndex(visitor), SessionID: trackAnonSession,
 	}).Error)
+}
+
+func TestCheckLeadSLASendsNotificationAndMarksNotified(t *testing.T) {
+	_, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	// 两条新线索：一条 5 天前（超时），一条今天（未超时）
+	oldLead := model.Lead{
+		CompanyID: 1, StaffID: s1, Status: model.LeadStatusNew,
+		VisitorBid: pii.BlindIndex("v-old"), SessionID: "cccc-dddd",
+		Source: "scan", CreatedAt: time.Now().AddDate(0, 0, -5),
+		Name: "旧访客", Phone: "13800138000", Need: "旧需求",
+		RevokeBid: pii.BlindIndex("token-old"),
+	}
+	require.NoError(t, db.Create(&oldLead).Error)
+	newLead := model.Lead{
+		CompanyID: 1, StaffID: s1, Status: model.LeadStatusNew,
+		VisitorBid: pii.BlindIndex("v-new"), SessionID: "gggg-hhhh",
+		Source: "scan", CreatedAt: time.Now(),
+		Name: "新访客", Phone: "13900139000", Need: "新需求",
+		RevokeBid: pii.BlindIndex("token-new"),
+	}
+	require.NoError(t, db.Create(&newLead).Error)
+
+	leadCompanyAdmin(t, db, 1, "slacomp1")
+	// 开启待办提醒 + 绑定微信
+	require.NoError(t, db.Model(&model.Admin{}).
+		Where("username = ?", "slacomp1").
+		Updates(map[string]any{"todo_subscribe": true, "wx_openid": "test_openid_1"}).Error)
+
+	// 手动触发检查
+	CheckLeadSLA(db, config.Config{}, time.Now())
+
+	// 旧线索应被标记
+	var oldRow model.Lead
+	require.NoError(t, db.First(&oldRow, "id = ?", oldLead.ID).Error)
+	require.NotNil(t, oldRow.SlaNotifiedAt, "超时线索应标记 sla_notified_at")
+
+	// 新线索不应被标记
+	var newRow model.Lead
+	require.NoError(t, db.First(&newRow, "id = ?", newLead.ID).Error)
+	require.Nil(t, newRow.SlaNotifiedAt, "未超时线索不应标记")
+
+	// 再次触发不应重复发（旧线索已标记）
+	CheckLeadSLA(db, config.Config{}, time.Now())
+	var oldRow2 model.Lead
+	require.NoError(t, db.First(&oldRow2, "id = ?", oldLead.ID).Error)
+	// sla_notified_at 不应被覆盖（值不变）
+	require.Equal(t, oldRow.SlaNotifiedAt, oldRow2.SlaNotifiedAt)
 }

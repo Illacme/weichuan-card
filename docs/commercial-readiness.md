@@ -7490,3 +7490,20 @@ golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端
 | 测试 | 后端 `TestLeadConversionAnalysis` 覆盖三访客两留资、转化率 2/3、按来源拆分、企业隔离；前端源码守门含转化标题、六行来源、API 路径 |
 
 **验证**：Go 全绿；前端 124 文件 / 2137 例全绿；OpenAPI 147 paths / 146 路由对齐。
+
+---
+
+## 第一百二十六轮：线索 SLA 超时提醒（2026-11-29）
+
+转化分析回答了「来了多少人、留了多少」，但线索石沉大海没人管。本轮加 SLA：
+线索停在「待联系」超过可配置天数后，系统给已开启待办提醒的管理员发一条订阅消息。
+
+| 面 | 改动 |
+|---|---|
+| 数据 | 迁移 `0071_lead_sla.sql`（leads.sla_notified_at，NULL=未通知）；`0001_init.sql` 重生成；history 71 个增量 |
+| 设置 | `lead_sla_days`（默认 3，0=关闭），后台「系统设置 → 访客线索」可调 |
+| 后端 | `CheckLeadSLA`：按企业汇总超时线索数，每企业一条通知（不逐条刷）；发完统一标记 sla_notified_at，后续扫描跳过。已接入 server 与 devserver 启动链 |
+| 前端 | Leads.vue 状态列加「已提醒」红标（slaNotified=true）；Settings.vue 新增「访客线索」分组 |
+| 契约 | OpenAPI 线索列表 description 补充 slaNotified 字段说明 |
+
+**验证**：Go 全绿（含 TestCheckLeadSLA 覆盖超时标记、未超时不标记、重复不覆盖）；前端 124 文件 / 2137 例全绿；OpenAPI 147 paths / 146 路由对齐。
