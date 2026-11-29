@@ -88,6 +88,35 @@ describe('身份兜底', () => {
     expect(p.data.list).toHaveLength(1)
   })
 
+  it('工作台「修改审核」入口带 tab=modify：首屏直接进名片修改队列', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    const p = await page()
+    p.onLoad({ tab: 'modify' })
+    p.onShow()
+    await flush()
+
+    expect(p.data.tab).toBe('modify')
+    expect(mocks.adminRequest).toHaveBeenCalledWith(
+      'GET', '/api/admin/apply/modify', { page: 1, size: 20, status: 'pending' }, SIGNAL
+    )
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith(
+      'GET', '/api/admin/apply/open', expect.anything(), expect.anything()
+    )
+  })
+
+  it('工作台「审核管理」入口带 tab=open：首屏仍是开通队列', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    const p = await page()
+    p.onLoad({ tab: 'open' })
+    p.onShow()
+    await flush()
+
+    expect(p.data.tab).toBe('open')
+    expect(mocks.adminRequest).toHaveBeenCalledWith(
+      'GET', '/api/admin/apply/open', { page: 1, size: 20, status: 'pending' }, SIGNAL
+    )
+  })
+
   it('无令牌：当帧就回登录页，零请求、ready 保持 false（不再先闪一下待处理列表）', async () => {
     const p = await page()
     p.onShow()

@@ -13,9 +13,9 @@
   <view class="adm-section-title">待办</view>
   <view class="adm-grid">
     <view class="adm-card" data-url="/pages/admin/apply/apply?tab=open" bindtap="onCardTap">
-      <view class="adm-card-num">{{counts.pending + counts.modify}}</view>
+      <view class="adm-card-num">{{counts.pending}}</view>
       <view class="adm-card-label">审核管理</view>
-      <view class="adm-card-desc">开通 / 修改申请</view>
+      <view class="adm-card-desc">开通申请待处理</view>
     </view>
     <view class="adm-card" data-url="/pages/admin/sec/sec" bindtap="onCardTap">
       <view class="adm-card-num">{{counts.sec}}</view>

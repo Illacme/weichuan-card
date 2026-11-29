@@ -214,6 +214,18 @@ describe('内容安全与绑定管理', () => {
 })
 
 describe('页面注册守门', () => {
+  it('审核管理与修改审核入口分别带 open / modify 参数，不能指向同一个首屏', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf8')
+    expect(wxml).toContain('data-url="/pages/admin/apply/apply?tab=open"')
+    expect(wxml).toContain('data-url="/pages/admin/apply/apply?tab=modify"')
+    // 第一张卡只进开通队列，计数与文案就不能写「开通 / 修改」合并口径
+    expect(wxml).toContain('<view class="adm-card-num">{{counts.pending}}</view>')
+    expect(wxml).not.toContain('{{counts.pending + counts.modify}}')
+    const applyTS = readFileSync(resolve(HERE, '../pages/admin/apply/apply.ts'), 'utf8')
+    expect(applyTS).toContain('onLoad(options: any)')
+    expect(applyTS).toContain("options.tab")
+  })
+
   it('app.json 注册了全部企业管理员页面，且四件套齐全', () => {
     const app = JSON.parse(readFileSync(resolve(HERE, '../app.json'), 'utf8'))
     const pages = [

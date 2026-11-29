@@ -122,6 +122,16 @@ Page({
     rejectId: 0,
   },
 
+  // 工作台有两张审核卡：审核管理（开通队列）与修改审核（名片修改队列）。
+  // 它们进的是同一个页面，靠 ?tab=open|modify 决定首屏页签。不读这个参数时
+  // 两张卡都会停在默认 open，表现为「点进去页面一模一样」。
+  onLoad(options: any) {
+    const tab = options && options.tab
+    if (tab === 'open' || tab === 'modify') {
+      this.setData({ tab })
+    }
+  },
+
   onShow() {
     this.ensureAuth()
   },
