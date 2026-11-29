@@ -402,6 +402,22 @@ jobs:
       - name: 运行 scripts/selftest_backup.sh
         run: bash scripts/selftest_backup.sh
 
+  # ───────── 告警脚本自检：六条规则接线与增量扫描（门禁） ─────────
+  # alert_check.sh 平时不报错，坏的是「少一条规则 / 函数写了没调用 / 偏移量
+  # 互相踩 / 冷却键撞车」这类静默失效，等真出事才发现已经晚了。自检用临时日志
+  # 与临时状态目录跑真实脚本，钉住 R6 迁移失败告警、偏移增量语义、与 R2/R5
+  # 的独立性，并静态断言底部调用序列，不连服务器也不发真实 webhook。
+  alert-selftest:
+    name: 告警脚本自检
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 运行 scripts/selftest_alert_check.sh
+        run: bash scripts/selftest_alert_check.sh
+
   # ───────── 发版脚本自检：口令注入 + 迁移清单完整性（门禁） ─────────
   # deploy_frontend.sh 只在发版那天跑一次，最坏的失败形态不是报错而是静默卡在交互提示，
   # 无人值守/CI 发版会永远挂着。自检用假 ssh / 假 sshpass 顶替 PATH，不连任何服务器，

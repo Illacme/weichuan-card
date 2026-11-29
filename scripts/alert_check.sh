@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────
-# 最小告警检查（零第三方依赖，五条规则，配 crontab 每分钟运行）：
+# 最小告警检查（零第三方依赖，六条规则，配 crontab 每分钟运行）：
 #   R1 healthz    ：本地探活 GET /healthz/ready，非 2xx / 超时即告警。
 #                   用 ready 而不是 live：R1 要抓的是「进程在但不可用」（DB 断开、
 #                   实例宕机），live 只确认进程活着，查不出这类故障。
@@ -23,6 +23,10 @@
 #                   后台**的通道，也是私有部署（没有平台后台，且到期即拒绝启动）
 #                   唯一的指望。已过期与临期用不同的告警键，避免前者被后者的
 #                   冷却窗口吞掉
+#   R6 迁移失败   ：日志新增 [MIGRATE][FATAL] 行即告警。后端刻意「迁移失败也继续
+#                   启动」（修完重启自愈），所以 listen :8080 不代表版本完整：
+#                   2026-11-30 的 0068 事故里文件齐、记账没跟上、leads 表不存在，
+#                   全靠人工翻启动日志才发现。发版门禁只比文件名，拦不住这一类。
 #
 # 定位：不替代 Prometheus/Alertmanager，而是「没有监控基建也能跑起来」
 # 的最小闭环；规则是纯增量，随时可平滑迁到标准监控栈。
@@ -297,9 +301,40 @@ check_license() {
   send_alert "$key" "授权到期：$(printf '%s' "$line" | sed 's/.*\[LICENSE\]\[EXPIRING\][[:space:]]*//' | cut -c1-200)" 21600
 }
 
+# ── R6: 迁移失败（[MIGRATE][FATAL]）──
+# 迁移按文件名顺序执行、失败即停且不记账，但后端不终止启动（backend/README.md
+# 「失败不记账」一节），于是服务照常监听、接口却可能查不到新表新列。
+# 发版门禁比的是 migrations 文件名清单，覆盖不到「文件齐、迁移没跑完」这一类，
+# 因此这条日志必须有人看见——本规则就是那个「有人」。
+check_migrate_fatal() {
+  if [ ! -f "$LOG_FILE" ]; then
+    return 0
+  fi
+  # 独立偏移文件：与 R2(log_offset) / R5(license_offset) 各扫各的增量。
+  # 共用偏移量会互相吃掉对方的进度，谁先跑谁说了算，另一条规则从此沉默。
+  local size last chunk count sample
+  size="$(wc -c < "$LOG_FILE" | tr -d ' ')"
+  last=0
+  [ -f "$STATE_DIR/migrate_offset" ] && last="$(cat "$STATE_DIR/migrate_offset" 2>/dev/null || echo 0)"
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  # 日志轮转（文件变小）时偏移归零重扫，由冷却时间兜底防轰炸
+  if [ "$size" -lt "$last" ]; then
+    last=0
+  fi
+  chunk="$(tail -c "+$((last + 1))" "$LOG_FILE" 2>/dev/null)"
+  echo "$size" > "$STATE_DIR/migrate_offset"
+  count="$(printf '%s\n' "$chunk" | grep -c '\[MIGRATE\]\[FATAL\]')"
+  if [ "${count:-0}" -gt 0 ]; then
+    # 与 R2 同款：报条数 + 最新一条原文（保留迁移文件名，排障时直接知道卡在哪）。
+    sample="$(printf '%s\n' "$chunk" | grep '\[MIGRATE\]\[FATAL\]' | tail -1 | cut -c1-240)"
+    send_alert migrate_fatal "启动日志新增 $count 条 [MIGRATE][FATAL]（迁移未完成，服务可能版本不完整）；最新一条：$sample"
+  fi
+}
+
 check_healthz
 check_5xx
 check_backup
 check_external
 check_license
+check_migrate_fatal
 exit 0

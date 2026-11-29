@@ -100,7 +100,8 @@ backend/
   等 MariaDB 方言，迁移一律写裸 DDL，靠记账 + 忽略错误保证幂等。
 - 失败不记账：某个迁移失败时**不会**把它记成已应用，下次启动会重试；启动日志打
   `[MIGRATE][FATAL]` 且不终止服务（保留「进后台查日志、修完重启自愈」的入口），
-  代价是这条日志必须被看见——请把它纳入日志告警匹配词。
+  代价是这条日志必须被看见——`scripts/alert_check.sh` 的 R6 已把它列为匹配词，
+  日志新增 `[MIGRATE][FATAL]` 即推送 webhook（详见文末「4. 最小告警」）。
 - SQLite / PostgreSQL 部署不适用：表由启动时按模型 `AutoMigrate` 维护（`./server migrate` 会直接说明）。
 - **部署包完整性守门（2026-11-03 事故）**：`internal/migrate/manifest_gen.go` 由
   `scripts/gen_migrations_manifest.py` 把本版本的迁移文件清单**编进二进制**。启动时比对
@@ -1493,7 +1494,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 
 ### 已知待加固项（需流程 / 基建配合，未在本仓库落地）
 - 小程序码 / access_token 等内存缓存多实例不共享，水平扩展需引入 Redis。
-- **最小告警已落地**：仓库根 `scripts/alert_check.sh` 消费 `[ACCESS-5XX]` 访问日志与 `/healthz`（healthz 本地探活 / 5xx / 备份新鲜度 / **外部拨测** / **授权到期**五条规则，零依赖，配 crontab 即可运行，配置见《运维与部署》「最小告警（零依赖）」）；待运维侧按需扩展完整监控栈（Prometheus + Alertmanager）、多地拨测（本脚本的外部拨测仍是单点视角）与 PITR（binlog 时间点恢复）；生产需 HTTPS 与反向代理。
+- **最小告警已落地**：仓库根 `scripts/alert_check.sh` 消费 `[ACCESS-5XX]` 访问日志与 `/healthz`（healthz 本地探活 / 5xx / 备份新鲜度 / **外部拨测** / **授权到期** / **迁移失败**六条规则，零依赖，配 crontab 即可运行，配置见《运维与部署》「最小告警（零依赖）」）；待运维侧按需扩展完整监控栈（Prometheus + Alertmanager）、多地拨测（本脚本的外部拨测仍是单点视角）与 PITR（binlog 时间点恢复）；生产需 HTTPS 与反向代理。
 
 ## 自动化接口测试
 接口层（`/api/*`）已配套 `httptest` 集成测试，覆盖读接口、登录鉴权、审核流、员工管理、分类/项目强校验、业务服务、企业内容、文件上传与存储增强、小程序码等全部主路径，并对「本地驱动不支持预签名→code:1」「CDN 未配置→code:1」「分类下有项目/锁定→删除拦截 code=1」等回退分支做了断言。
@@ -1699,7 +1700,8 @@ SQLite `VACUUM INTO`、PG 容器内 `pg_dump -Fc`，gzip 后按 `KEEP_DAYS` 轮�
 > 开发态 `cmd/devserver` 默认用 SQLite 临时库（每次启动全新、自动 seed），本就无需备份；生产走 `cmd/server`，用本脚本。恢复与演练分别走 `scripts/restore.sh` / `scripts/restore_drill.sh`（三形态都支持）。
 
 ### 4. 最小告警（零依赖）
-`scripts/alert_check.sh` 五条规则，配 crontab **每分钟**运行：
+`scripts/alert_check.sh` 六条规则，配 crontab **每分钟**运行（另有
+`scripts/selftest_alert_check.sh` 在 CI 里自检接线与增量语义）：
 - **R1 healthz**：`GET /healthz/ready` 非 2xx/超时即告警（依赖第 1 节的就绪探针，DB 宕机也能捕获）
 - **R2 5xx**：扫描日志文件新增 `[ACCESS-5XX]`（依赖第 2 节的日志落盘）
 - **R3 备份新鲜度**：`backups/` 最新备份（`*.sql.gz` / `*.db.gz` / `*.dump.gz` 三形态都认）
@@ -1709,6 +1711,9 @@ SQLite `VACUUM INTO`、PG 容器内 `pg_dump -Fc`，gzip 后按 `KEEP_DAYS` 轮�
   同时校验响应耗时（`EXTERNAL_MAX_MS`，默认 2000ms）与证书剩余有效期（`CERT_MIN_DAYS`，默认 14 天）
 - **R5 授权到期**：日志新增 `[LICENSE][EXPIRING]` 即告警，临期 / 过期用不同告警键（6 小时冷却）。
   到期会自动降只读、私有部署直接拒启，这是唯一不需要有人登录后台的提醒通道。
+- **R6 迁移失败**：日志新增 `[MIGRATE][FATAL]` 即告警。迁移失败不终止启动，所以
+  `listen :8080` 不代表版本完整；发版门禁只比文件名，覆盖不到「文件齐、迁移没跑完」。
+  偏移与冷却键都独立于 R2/R5，不会互相吞告警。
 ```bash
 # 每分钟检查（crontab）
 * * * * * cd /path/to/repo && EXTERNAL_URL=https://你的域名/healthz/ready scripts/alert_check.sh

@@ -1959,7 +1959,7 @@ TEST_POSTGRES_DSN='host=127.0.0.1 port=15432 user=postgres password=root dbname=
 # 每天凌晨 3 点全量备份（按 DB_DRIVER 选 mysqldump / server backup / pg_dump -Fc → gzip → 保留 7 天）
 0 3 * * * cd /path/to/repo && DB_DRIVER=postgres scripts/backup.sh >> /var/log/weichuan-backup.log 2>&1
 
-# 每分钟告警检查（healthz 本地探活 / 5xx / 备份新鲜度 / 外部拨测 / 授权到期，
+# 每分钟告警检查（healthz 本地探活 / 5xx / 备份新鲜度 / 外部拨测 / 授权到期 / 迁移失败，
 # webhook 换成实际机器人地址）
 * * * * * cd /path/to/repo && ALERT_WEBHOOK="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxx" \
   HEALTH_URL=http://127.0.0.1:8080/healthz/ready \
@@ -1980,11 +1980,19 @@ R3 的备份新鲜度按后缀扫 `*.sql.gz` / `*.db.gz` / `*.dump.gz`（对应�
 > 外部拨测只从「本机之外」发起，仍可能漏掉「机房出口正常、某运营商不通」这类区域性故障。
 > 真要盯全国可用性，还是需要多地拨测服务；本脚本的定位是「没有监控基建也能跑起来的最小闭环」。
 
-`LOG_FILE` 这一项还兼着 R5 授权到期（见 §8.6）：它扫的是日志增量，
+`LOG_FILE` 这一项还兼着 R5 授权到期（见 §8.6）与 R6 迁移失败：它扫的是日志增量，
 所以必须指向**真的能读到后端 stdout/stderr** 的文件
 （Docker 用 `docker inspect -f '{{.LogPath}}'`，systemd 用 `journalctl` 落盘后的文件，
 SQLite 单机形态就是 `nohup` 重定向的那个文件）。指错了不会报错，只会**永远不告警**——
-部署完请手动验一次：`grep '\[LICENSE\]\[EXPIRING\]' "$LOG_FILE"` 有输出才算接上了。
+部署完请手动验一次：`grep -E '\[LICENSE\]\[EXPIRING\]|\[MIGRATE\]\[FATAL\]' "$LOG_FILE"` 有输出才算接上了。
+
+**R6 为什么必须有**（2026-11-30 事故）：迁移按文件名顺序执行，失败即停且不记账，
+但后端**不终止启动**——`listen :8080` 并不代表版本完整。当天 0068 前置检查失败后，
+0069–0071 全部没跑，`leads` 表不存在，运行期报 `Error 1146`，而发版门禁只比文件名，
+文件齐就放行，完全拦不住。R6 扫启动日志里的 `[MIGRATE][FATAL]` 并推送，
+用独立的偏移量与冷却键，不会和 R2 / R5 互相吞告警。
+发版后请确认日志流接上：`grep '\[MIGRATE\]' "$LOG_FILE" | tail -3` 应能看到版本已最新的记录；
+告警规则本身的接线由 `scripts/selftest_alert_check.sh` 在 CI 里自检（16 例）。
 
 ## 8. 小程序侧切换（提审前）
 

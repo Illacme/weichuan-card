@@ -201,7 +201,7 @@
 避免后人把已经做过的事再提一遍：
 
 - 部署配置逐项核对 → `docs/launch-checklist.md` + `scripts/preflight.sh`
-- 上线后最小告警（healthz / 5xx / 备份新鲜度 / 外部拨测/证书 / 授权到期） → `scripts/alert_check.sh`
+- 上线后最小告警（healthz / 5xx / 备份新鲜度 / 外部拨测/证书 / 授权到期 / 迁移失败） → `scripts/alert_check.sh`
 - 备份 / 恢复 / 演练（SQLite 与 MySQL 两条路径，含图片与运行时密钥） → `scripts/backup.sh` · `backup_files.sh` · `restore.sh` · `restore_files.sh` · `restore_drill.sh`（`C2` 已闭环）
 - 操作审计、双令牌吊销、上传魔数嗅探、登录限流、可信反代 → 见 `SECURITY.md` 与 `README.md`「安全与已知限制」
 - 数据库迁移自动补齐与回滚 → `deploy-runbook.md` §4 / §9
@@ -932,6 +932,7 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 | `go test ./internal/license/` | 全绿（`expiry_test.go` 10 例边界：31 vs 30 天、8 vs 7 天、当天、过期 1 天；`remind_test.go` 5 例：过滤 / 平台全局 / 跳档才记审计 / 续费后忘记 / 坏库不 panic） |
 | `go test ./internal/handler/` | 全绿（`license_view_test.go` 3 例：租户只拿自己的 / 平台汇总含包含关系与排序 / 无授权行回落 `none`） |
 | `alert_check.sh` R5 | 临时目录实测：首次跑触发 `license_expiring` → 再跑静默（偏移已推进）→ 追加 `level=expired` 行触发**另一个键** `license_expired` |
+| `alert_check.sh` R6（2026-11-30 补） | `scripts/selftest_alert_check.sh` 16 例全绿：首次 FATAL 即报 → 无新增静默 → 再追加又报 → 普通 `[MIGRATE]` 不误报 → 与 R2/R5 偏移、冷却键互不踩；反向验证四种坏实现（删调用 / 错匹配词 / 共用偏移 / 撞冷却键）分别红 5–7 例 |
 | 前端 | `licenseBanner.spec.ts` 10 例 + `AdminLayout.spec.ts` 38 例（含 5 例横幅）全绿；`vue-tsc` / `eslint` 干净 |
 | 反向验证 | 去掉「续费后忘记」→ 对应用例红；告警键合并成一个 → 过期告警被冷却吞掉（R5 实测复现） |
 

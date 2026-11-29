@@ -14,7 +14,7 @@
 | `miniprogram/` | 原生微信小程序前端（员工 / 访客侧） |
 | `backend/migrations/` | MySQL 建表脚本：`0001_init.sql` 是纯净终态 schema（全新安装）；`history/` 是 66 个历史增量（升级安装） |
 | `docs/` | OpenAPI 3 接口规范（`openapi.yaml`）· 分支保护协作规范（`branch-protection.md`）· 生产上线 Runbook（`deploy-runbook.md`） |
-| `scripts/` | 运维脚本（`preflight.sh`：上线前配置自检；`backup.sh`：库 + 图片 + 加密密钥包三件套备份（MySQL 逻辑备份 / SQLite 在线快照 / PostgreSQL `pg_dump -Fc`）；`backup_files.sh`：图片与密钥包；`restore.sh` / `restore_files.sh`：恢复（三形态）；`restore_drill.sh`：恢复演练（三形态）；`selftest_backup.sh`：备份链自检（CI 里跑，不需 docker）；`alert_check.sh`：最小告警五规则，含外部拨测与授权到期；`license_setup.sh`：私有部署授权密钥初始化，**只在签发环境跑**） |
+| `scripts/` | 运维脚本（`preflight.sh`：上线前配置自检；`backup.sh`：库 + 图片 + 加密密钥包三件套备份（MySQL 逻辑备份 / SQLite 在线快照 / PostgreSQL `pg_dump -Fc`）；`backup_files.sh`：图片与密钥包；`restore.sh` / `restore_files.sh`：恢复（三形态）；`restore_drill.sh`：恢复演练（三形态）；`selftest_backup.sh`：备份链自检（CI 里跑，不需 docker）；`alert_check.sh`：最小告警六规则，含外部拨测、授权到期与迁移失败；`selftest_alert_check.sh`：告警脚本自检（CI 里跑，不连服务器）；`license_setup.sh`：私有部署授权密钥初始化，**只在签发环境跑**） |
 | `*.md`（根目录） | 需求 / 架构 / 接口字段映射等中文文档 |
 
 ## 技术栈
@@ -169,7 +169,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## 测试与 CI
 
-CI 见 `.github/workflows/ci.yml`，**16 个 job 全部阻塞合并**（2026-11-09 起不再有「可选 / 非阻塞」job）：
+CI 见 `.github/workflows/ci.yml`，**17 个 job 全部阻塞合并**（2026-11-09 起不再有「可选 / 非阻塞」job）：
 
 - **后端 (Go / SQLite)**：`go build` + `go vet` + `go test ./...`，**默认零外部依赖**，用 SQLite 跑完整接口流程、上传内容嗅探与 MinIO/OSS 驱动的 httptest 假服务测试。
 - **后端 (Go / MySQL parity)**：GitHub Actions 自带 `mysql:8.0` service 容器，连真 MySQL 跑「连接建表 + 同一套 API 断言 + 安装向导 MySQL 分支」；DSN 写在 job 内，**无需**仓库变量。每步额外断言用例确实 `--- PASS`，防止 `t.Skip` 让 job 绿着跳过。
@@ -282,7 +282,7 @@ git config core.hooksPath .githooks   # 每个克隆执行一次
 
 当前版本**已知边界**（需基建/流程配合，尚未在本仓库落地）：
 - 小程序码 / access_token 等内存缓存在多实例下不共享，水平扩展需引入 Redis。
-- **最小告警已落地**：`scripts/alert_check.sh`（healthz 就绪探活 `GET /healthz/ready` / 5xx / 备份新鲜度 / **外部拨测**（含证书临期），零依赖，crontab 每分钟运行，详见《部署与联调》「最小告警配置」）；健康检查已按**存活**（`/healthz/live`，只确认进程、不碰依赖）/ **就绪**（`/healthz/ready`，`SELECT 1` 探 DB）分离，避免 DB 抖动被误判为进程死亡而触发重启风暴，根路径 `/healthz` 只做索引页（恒 200、不判健康）；待运维侧按需扩展的是完整监控栈（Prometheus + Alertmanager）、多地拨测（本脚本的外部拨测仍是单点视角）；PITR 的归档脚本与回放链路均已落地并实跑验证（`docs/drill-records/2026-11-23-pitr.md`），生产仍需按小时跑归档并在真实归档上做一次演练；生产需 HTTPS 与反向代理。
+- **最小告警已落地**：`scripts/alert_check.sh`（healthz 就绪探活 `GET /healthz/ready` / 5xx / 备份新鲜度 / **外部拨测**（含证书临期）/ 授权到期 / **迁移失败**，零依赖，crontab 每分钟运行，详见《部署与联调》「最小告警配置」）；健康检查已按**存活**（`/healthz/live`，只确认进程、不碰依赖）/ **就绪**（`/healthz/ready`，`SELECT 1` 探 DB）分离，避免 DB 抖动被误判为进程死亡而触发重启风暴，根路径 `/healthz` 只做索引页（恒 200、不判健康）；待运维侧按需扩展的是完整监控栈（Prometheus + Alertmanager）、多地拨测（本脚本的外部拨测仍是单点视角）；PITR 的归档脚本与回放链路均已落地并实跑验证（`docs/drill-records/2026-11-23-pitr.md`），生产仍需按小时跑归档并在真实归档上做一次演练；生产需 HTTPS 与反向代理。
 - **产品初始版：全新安装 / 升级安装两条路径**：当前版本固化为产品初始版。全新安装走 `backend/migrations/0001_init.sql`——**纯净终态 schema**（28 张表 DDL，无历史 ALTER / 数据搬迁 UPDATE / DROP），只建表；数据由**安装向导**交互写入（初始超管口令 bcrypt、JWT / PII 密钥签发、sys_setting 缺省值），三条内置文件存储由应用 `ensure` 创建——**不提供静态数据初始化 SQL**（密钥与口令不能写死在脚本里）。升级安装走 `migrations/history/` 的 66 个增量，按 `schema_migrations` 记账；两者结构等价由 CI 的真实 MySQL 对账守门（建两个库分别跑、逐表逐列逐索引比对）。已按 0001..0062 记过账的旧库启动时自动识别并切换到 `migrations/history/` 继续升级（日志打 `[MIGRATE] … 自动切换到历史增量目录`），无需手动设 `WEICHUAN_MIGRATIONS_DIR`；详见 `docs/deploy-runbook.md` §4。
 - **数据库迁移自动补齐**：MySQL 部署在启动时按 `schema_migrations` 记账表应用未执行的迁移（幂等、只做增量、多副本用 `GET_LOCK` 串行化）；也可 `AUTO_MIGRATE=0` + `server migrate` 拆成流水线里的一步，详见 `docs/deploy-runbook.md` §4。
 - 分类 / 业绩项目 / 业务服务列表未分页（数量有界且需整表拖拽排序）；其余管理端列表已服务端分页（见上）。
