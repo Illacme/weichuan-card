@@ -311,6 +311,7 @@ function onStatusCard(s: LeadStatus) {
 function onSearch() {
   page.value = 1
   void load()
+  void loadConversion()
 }
 function onReset() {
   filters.status = ''
@@ -411,6 +412,7 @@ async function loadOwners() {
 
 onMounted(() => {
   void load()
+  void loadConversion()
   void loadOwners()
 })
 </script>
