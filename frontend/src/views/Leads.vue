@@ -26,6 +26,34 @@
         </div>
       </div>
 
+      <!-- 访客 → 留资转化分析：把匿名访客洞察与显式留资串成业务故事 -->
+      <div v-if="conversion" class="conv-card">
+        <div class="conv-head">
+          <span class="conv-title">访客 → 留资转化</span>
+          <span class="conv-rate">{{ (conversion.conversionRate * 100).toFixed(1) }}%</span>
+        </div>
+        <div class="conv-stats">
+          <div class="conv-stat">
+            <span class="conv-num">{{ conversion.totalVisitors }}</span>
+            <span class="conv-label">独立访客</span>
+          </div>
+          <div class="conv-stat">
+            <span class="conv-num">{{ conversion.convertedVisitors }}</span>
+            <span class="conv-label">留资访客</span>
+          </div>
+          <div class="conv-stat">
+            <span class="conv-num">{{ conversion.totalLeads }}</span>
+            <span class="conv-label">线索总数</span>
+          </div>
+        </div>
+        <div class="conv-by-source">
+          <div v-for="row in conversion.bySource" :key="row.source" class="conv-src-row">
+            <span class="conv-src-label">{{ sourceLabel(row.source) }}</span>
+            <span class="conv-src-nums">{{ row.visitors }} → {{ row.leads }}</span>
+          </div>
+        </div>
+      </div>
+
       <div class="filter-bar">
         <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 140px">
           <el-option
@@ -180,6 +208,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
   adminLead,
+  adminLeadConversion,
   adminLeadFollow,
   adminLeadOwners,
   adminLeads,
@@ -190,6 +219,7 @@ import {
   type LeadListQuery,
   type LeadOwner,
   type LeadStatus,
+  type LeadConversion,
   type LeadSummary,
 } from '@/api/leads'
 import { SOURCE_LABELS } from '@/api/stats'
@@ -204,6 +234,7 @@ const page = ref(1)
 const size = ref(20)
 const summary = ref<LeadSummary>({ new: 0, following: 0, won: 0, lost: 0 })
 const owners = ref<LeadOwner[]>([])
+const conversion = ref<LeadConversion | null>(null)
 const range = ref<[string, string] | null>(null)
 const filters = reactive<{
   status: LeadStatus | ''
@@ -257,6 +288,17 @@ async function load() {
     /* 拦截器已提示 */
   } finally {
     if (guard.isCurrent(signal)) loading.value = false
+  }
+}
+
+async function loadConversion() {
+  try {
+    conversion.value = await adminLeadConversion({
+      from: range.value ? range.value[0] : undefined,
+      to: range.value ? range.value[1] : undefined,
+    })
+  } catch {
+    /* 转化分析失败不阻断主流程 */
   }
 }
 
@@ -419,6 +461,28 @@ onMounted(() => {
   font-size: 24px;
   font-weight: 600;
 }
+.conv-card {
+  background: #f5f7fa;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.conv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.conv-title { font-size: 14px; font-weight: 600; color: #303133; }
+.conv-rate { font-size: 20px; font-weight: 700; color: var(--el-color-primary); }
+.conv-stats { display: flex; gap: 24px; margin-bottom: 12px; }
+.conv-stat { text-align: center; }
+.conv-num { display: block; font-size: 22px; font-weight: 700; color: #303133; }
+.conv-label { font-size: 12px; color: #909399; }
+.conv-by-source { border-top: 1px solid #ebeef5; padding-top: 8px; }
+.conv-src-row { display: flex; justify-content: space-between; padding: 2px 0; font-size: 13px; }
+.conv-src-label { color: #606266; }
+.conv-src-nums { color: #909399; }
 .filter-bar {
   display: flex;
   align-items: center;

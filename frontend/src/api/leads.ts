@@ -131,3 +131,41 @@ export function adminLeadFollow(
 export function adminLeadOwners(config?: AxiosRequestConfig): Promise<LeadOwner[]> {
   return http.get('/admin/lead-owners', config).then((r: ApiResp) => (r?.data ?? []) as LeadOwner[])
 }
+
+export interface LeadConversionBySource {
+  source: string
+  visitors: number
+  leads: number
+  /** leads / visitors，visitors=0 时为 0。 */
+  rate: number
+}
+
+export interface LeadConversion {
+  /** 区间内有过 visit 事件的不同匿名访客数。 */
+  totalVisitors: number
+  /** 区间内提交的线索数。 */
+  totalLeads: number
+  /** 留资访客中也在 visit 访客集合中的人数（去重）。 */
+  convertedVisitors: number
+  /** convertedVisitors / totalVisitors。 */
+  conversionRate: number
+  bySource: LeadConversionBySource[]
+}
+
+export interface LeadConversionQuery {
+  from?: string
+  to?: string
+}
+
+/** 访客 → 留资转化分析：把匿名访客洞察与显式留资按 visitor_bid 串起来。 */
+export function adminLeadConversion(
+  params: LeadConversionQuery = {},
+  config?: AxiosRequestConfig
+): Promise<LeadConversion> {
+  const q: Record<string, string> = {}
+  if (params.from) q.from = params.from
+  if (params.to) q.to = params.to
+  return http.get('/admin/leads/conversion', { ...config, params: q }).then(
+    (r: ApiResp) => (r?.data ?? {}) as LeadConversion
+  )
+}

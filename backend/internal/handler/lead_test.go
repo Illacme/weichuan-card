@@ -304,3 +304,57 @@ func TestLeadHTTPStatusAlways200(t *testing.T) {
 	code, _ := c.do(http.MethodPost, "/api/lead", map[string]interface{}{}, "")
 	require.Equal(t, http.StatusOK, code)
 }
+
+func TestLeadConversionAnalysis(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	c := newTestClient(r, t)
+
+	// 三个访客看张三的名片（visit），两个留资
+	v1, v2, v3 := "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "11111111-2222-4ccc-8ddd-eeeeeeeeeeee", "33333333-4444-4ccc-8ddd-eeeeeeeeeeee"
+	for _, v := range []string{v1, v2, v3} {
+		mkStatEventWithVisitor(t, db, s1, "visit", dayOffset(0), v, "scan")
+	}
+	for _, v := range []string{v1, v2} {
+		_, body := c.do("POST", "/api/lead", map[string]interface{}{
+			"staffId": s1, "name": "访客" + v[:4], "phone": "13800138000",
+			"need": "咨询", "visitor": v, "sessionId": trackAnonSession, "consent": true,
+			"source": "scan",
+		}, "")
+		require.EqualValues(t, 0, body["code"])
+	}
+
+	u1 := leadCompanyAdmin(t, db, 1, "convcomp1")
+	tok1 := leadLogin(t, c, u1)
+
+	_, body := c.do("GET", "/api/admin/leads/conversion", nil, tok1)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	data := body["data"].(map[string]interface{})
+	require.EqualValues(t, 3, data["totalVisitors"], "三个独立访客")
+	require.EqualValues(t, 2, data["totalLeads"], "两条线索")
+	require.EqualValues(t, 2, data["convertedVisitors"], "两个访客留了资")
+	require.InDelta(t, 0.6667, data["conversionRate"], 0.01, "转化率 2/3")
+
+	bySource := data["bySource"].([]interface{})
+	require.Len(t, bySource, 6, "六个来源各一行")
+	scan := bySource[0].(map[string]interface{})
+	require.Equal(t, "scan", scan["source"])
+	require.EqualValues(t, 3, scan["visitors"])
+	require.EqualValues(t, 2, scan["leads"])
+
+	// 企业 2 看不到企业 1 的转化
+	u2 := leadCompanyAdmin(t, db, 2, "convcomp2")
+	tok2 := leadLogin(t, c, u2)
+	_, body = c.do("GET", "/api/admin/leads/conversion", nil, tok2)
+	require.EqualValues(t, 0, body["code"])
+	data2 := body["data"].(map[string]interface{})
+	require.EqualValues(t, 0, data2["totalVisitors"], "企业 2 没有访客")
+}
+
+func mkStatEventWithVisitor(t *testing.T, db *gorm.DB, staffID int64, eventType, date, visitor, source string) {
+	t.Helper()
+	require.NoError(t, db.Create(&model.StatEvent{
+		StaffID: staffID, EventType: eventType, StatDate: date, Source: source,
+		VisitorBid: pii.BlindIndex(visitor), SessionID: trackAnonSession,
+	}).Error)
+}

@@ -65,6 +65,7 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB) {
 	r.DELETE("/api/lead", leadWithdrawHandler(db))
 	r.GET("/api/admin/leads", middleware.AuthMiddleware(db, "admin"), leadListHandler(db))
 	r.GET("/api/admin/lead-owners", middleware.AuthMiddleware(db, "admin"), leadOwnersHandler(db))
+	r.GET("/api/admin/leads/conversion", middleware.AuthMiddleware(db, "admin"), leadConversionHandler(db))
 	r.GET("/api/admin/leads/:id", middleware.AuthMiddleware(db, "admin"), leadDetailHandler(db))
 	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))
 }
@@ -356,6 +357,144 @@ func leadOwnersHandler(db *gorm.DB) gin.HandlerFunc {
 			out = append(out, gin.H{"id": a.ID, "username": a.Username})
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
+	}
+}
+
+// leadConversionHandler 访客 → 留资转化分析。
+//
+// 把 stat_events（匿名行为观察）与 leads（显式留资）按 visitor_bid 串起来：
+//   - totalVisitors：区间内有过 visit 事件的不同匿名访客数；
+//   - totalLeads：区间内提交的线索数；
+//   - convertedVisitors：这些访客里留了资的人数（去重）；
+//   - conversionRate：convertedVisitors / totalVisitors；
+//   - bySource：按来源拆分，每行 visitors / leads / rate。
+//
+// 两个表各自按租户范围收窄后再 JOIN——不先收窄的话，跨租户的 visitor_bid
+// 会把别家访客算进本家的转化分母。日期范围用 leads.created_at（线索提交时间），
+// 访客侧用 stat_date（事件发生日），两者独立过滤后在 visitor_bid 上求交集。
+func leadConversionHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		from, to, ok := statDateRange(c)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "日期参数错误"})
+			return
+		}
+
+		// 租户收窄：先查员工 staff_id 列表，再用 IN ? 传值——
+		// GORM 的 Where("staff_id IN (?)", subquery) 在 SQLite 下可能不绑定
+		// 子查询参数，预取后传值更可靠。
+		var staffIDs []int64
+		db.Model(&model.Employee{}).Scopes(scopeCond(c)).Pluck("staff_id", &staffIDs)
+
+		// 1. 区间内有过 visit 事件的不同访客：用 Pluck 取 distinct visitor_bid，
+		//    再用 len() 计数——避免 GORM Table("(?) AS x").Count() 在 SQLite 下
+		//    生成 SELECT COUNT(*) FROM (SELECT DISTINCT ...) AS x 时不兼容的问题。
+		var visitorBids []string
+		vq := db.Model(&model.StatEvent{}).
+			Where("event_type = ?", "visit").
+			Where("staff_id IN ?", staffIDs)
+		if from != "" {
+			vq = vq.Where("stat_date >= ?", from)
+		}
+		if to != "" {
+			vq = vq.Where("stat_date <= ?", to)
+		}
+		vq.Distinct("visitor_bid").Pluck("visitor_bid", &visitorBids)
+		totalVisitors := int64(len(visitorBids))
+
+		// 2. 区间内提交的线索（按租户收窄）。
+		var totalLeads int64
+		lq := db.Model(&model.Lead{}).Scopes(scopeCond(c))
+		if from != "" {
+			lq = lq.Where("created_at >= ?", from+" 00:00:00")
+		}
+		if to != "" {
+			end, err := time.ParseInLocation("2006-01-02", to, time.Local)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "日期参数错误"})
+				return
+			}
+			lq = lq.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
+		}
+		lq.Count(&totalLeads)
+
+		// 3. 转化访客：留资的 visitor_bid 在访客集合中的数量。
+		var convertedVisitors int64
+		if len(visitorBids) > 0 {
+			cq := db.Model(&model.Lead{}).Scopes(scopeCond(c)).
+				Where("visitor_bid IN ?", visitorBids).
+				Distinct("visitor_bid")
+			cq.Pluck("visitor_bid", &visitorBids) // reuse slice
+			convertedVisitors = int64(len(visitorBids))
+		}
+
+		// 4. 按来源拆分：两路分别查，应用层合并。
+		visitMap := map[string]int64{}
+		var visitRows []struct {
+			Source   string `gorm:"column:source"`
+			Visitors int64  `gorm:"column:visitors"`
+		}
+		vs := db.Model(&model.StatEvent{}).
+			Where("event_type = ?", "visit").
+			Where("staff_id IN ?", staffIDs)
+		if from != "" {
+			vs = vs.Where("stat_date >= ?", from)
+		}
+		if to != "" {
+			vs = vs.Where("stat_date <= ?", to)
+		}
+		if err := vs.Select("source, COUNT(DISTINCT visitor_bid) AS " + sqlQuote(db, "visitors")).
+			Group("source").Scan(&visitRows).Error; err == nil {
+			for _, r := range visitRows {
+				visitMap[r.Source] = r.Visitors
+			}
+		}
+
+		leadMap := map[string]int64{}
+		var leadRows []struct {
+			Source string `gorm:"column:source"`
+			Leads  int64  `gorm:"column:leads"`
+		}
+		ls := db.Model(&model.Lead{}).Scopes(scopeCond(c))
+		if from != "" {
+			ls = ls.Where("created_at >= ?", from+" 00:00:00")
+		}
+		if to != "" {
+			end, _ := time.ParseInLocation("2006-01-02", to, time.Local)
+			ls = ls.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
+		}
+		if err := ls.Select("source, COUNT(DISTINCT visitor_bid) AS " + sqlQuote(db, "leads")).
+			Group("source").Scan(&leadRows).Error; err == nil {
+			for _, r := range leadRows {
+				leadMap[r.Source] = r.Leads
+			}
+		}
+
+		sources := []string{"scan", "share_card", "search", "poster", "unknown", "other"}
+		out := make([]gin.H, 0, len(sources))
+		for _, s := range sources {
+			v, l := visitMap[s], leadMap[s]
+			rate := 0.0
+			if v > 0 {
+				rate = float64(l) / float64(v)
+			}
+			out = append(out, gin.H{"source": s, "visitors": v, "leads": l, "rate": rate})
+		}
+
+		rate := 0.0
+		if totalVisitors > 0 {
+			rate = float64(convertedVisitors) / float64(totalVisitors)
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"code": 0,
+			"data": gin.H{
+				"totalVisitors":     totalVisitors,
+				"totalLeads":        totalLeads,
+				"convertedVisitors": convertedVisitors,
+				"conversionRate":    rate,
+				"bySource":          out,
+			},
+		})
 	}
 }
 

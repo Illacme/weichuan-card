@@ -965,6 +965,28 @@ paths:
         "200":
           description: code=0 成功，data 为 `{id, username}` 数组
 
+  /api/admin/leads/conversion:
+    get:
+      tags: [超管-数据统计]
+      summary: 访客 → 留资转化分析
+      description: |
+        把 stat_events（匿名行为观察）与 leads（显式留资）按 visitor_bid 串起来：
+        totalVisitors = 区间内有过 visit 事件的不同匿名访客数；
+        totalLeads = 区间内提交的线索数；
+        convertedVisitors = 留资访客中也在 visit 访客集合中的人数（去重）；
+        conversionRate = convertedVisitors / totalVisitors；
+        bySource = 按来源拆分，每行 visitors / leads / rate。
+        两侧各自按租户收窄后在 visitor_bid 上求交集，跨租户数据不会混入。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+      responses:
+        "200":
+          description: code=0 成功（data 含 totalVisitors / totalLeads / convertedVisitors / conversionRate / bySource）；code=1 日期参数错误
+
   /api/admin/leads/{id}:
     get:
       tags: [超管-数据统计]

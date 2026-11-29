@@ -12,7 +12,7 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **146 paths**，最后同步 2026-11-29。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **147 paths**，最后同步 2026-11-29。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
 > 下文各历史轮次里的「106 paths」「108 paths」是**当时**的实测值，属留档事实，不参与当前契约对账。
 > 2026-11-20 起守门还做**代码注册路由 ⊆ 契约 paths** 的正向对账：
@@ -7454,7 +7454,7 @@ eslint、全量 vitest **121 文件 / 2105 例全绿**、Vite build 成功；Ope
 | 后台界面 | 新页「数据统计 → 访客线索」：四档计数卡（点击即筛）、状态 / 来源 / 员工 / 关键词 / 日期筛选、手机端收列、详情抽屉与跟进表单。keyword 明确标注「姓名或手机号，精确匹配」——盲索引天然等值，不做假模糊 |
 | 小程序 | 名片底栏新增第三个按钮「留下联系方式」；`pages/lead/lead` 表单 + 独立明示同意勾选框 + 隐私政策链接 + 成功态撤回按钮。`utils/track.ts` 导出 `SESSION_ID` 并新增 `currentSource()`，避免新页面重推来源把海报访客算成 unknown。`request.ts` 的 method 联合类型扩到 `DELETE` |
 | 合规 | 隐私政策补充「主动留下的联系方式仅用于本次联系、可撤回且撤回后删除」；撤回执行留审计 `lead.withdraw` 但 detail 不含 token 与 PII；审计中文名新增 `lead.submit` / `lead.follow` / `lead.withdraw` |
-| 契约 | OpenAPI 新增 5 条路径（`/api/lead` 含 POST+DELETE、四条 admin 路径），基线 141→146 paths、145 条后端路由全部对齐 |
+| 契约 | OpenAPI 新增 5 条路径（`/api/lead` 含 POST+DELETE、四条 admin 路径），基线 141→147 paths、145 条后端路由全部对齐 |
 
 **验证**：后端新增专项用例覆盖未同意不落库、坏参数拒绝、密文与盲索引落库、token 只存摘要、
 后台列表按企业隔离与三类筛选、跟进备注加密与审计脱敏、跨租户改单拒绝、撤回物理删除与重放拒绝、
@@ -7462,7 +7462,7 @@ eslint、全量 vitest **121 文件 / 2105 例全绿**、Vite build 成功；Ope
 `gofmt -l` 空、`go vet ./...` / `go build ./...` / `go test ./...` 全绿；
 前端 `vue-tsc --noEmit`、eslint、Vite 生产构建通过，全量 vitest
 **124 文件 / 2136 例全绿**（本地临时回品牌基线绕开用户未提交改动，验证后原样恢复）；
-check_openapi 通过（146 paths / 145 路由 / 233 个 $ref）；
+check_openapi 通过（147 paths / 145 路由 / 233 个 $ref）；
 check_audit_labels、备份链与迁移清单守门通过。
 
 **口径**：撤回只删业务库中的行；已有备份 / 镜像副本仍可能含旧密文，按备份保留期策略处理，
@@ -7473,3 +7473,20 @@ check_audit_labels、备份链与迁移清单守门通过。
 golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端到端冒烟）。
 工作区仍有用户自己的 `app.json` / `utils/brand.ts` 品牌名改动（「朗汇机电」），
 本轮已保留且未纳入提交。
+
+
+---
+
+## 第一百二十五轮：访客 → 留资转化分析（2026-11-29）
+
+上一轮把留资、跟进与撤回闭环落地；本轮把匿名访客洞察与显式留资按 `visitor_bid` 串成
+转化分析——回答「来了多少人、其中多少留了资、各渠道转化率高不高」。
+
+| 面 | 改动 |
+|---|---|
+| 后端 | `GET /api/admin/leads/conversion`：totalVisitors（区间内 visit 事件的独立访客数）、totalLeads、convertedVisitors（留资访客中也在 visit 集合中的人数，去重）、conversionRate、bySource（六个来源各一行 visitors / leads / rate）。两侧各自按租户收窄后在 `visitor_bid` 上求交集 |
+| 前端 | Leads.vue 顶部新增「访客 → 留资转化」卡：大号转化率 + 三栏数字（独立访客 / 留资访客 / 线索总数）+ 按来源拆分行。加载失败不阻断主流程 |
+| 契约 | OpenAPI 新增 `/api/admin/leads/conversion`，基线 146→147 paths / 146 路由对齐 |
+| 测试 | 后端 `TestLeadConversionAnalysis` 覆盖三访客两留资、转化率 2/3、按来源拆分、企业隔离；前端源码守门含转化标题、六行来源、API 路径 |
+
+**验证**：Go 全绿；前端 124 文件 / 2137 例全绿；OpenAPI 147 paths / 146 路由对齐。

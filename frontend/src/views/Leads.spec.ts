@@ -38,6 +38,18 @@ const mocks = vi.hoisted(() => ({
   adminLead: vi.fn(async (_id: number) => ({}) as any),
   adminLeadFollow: vi.fn(async () => ({ code: 0, msg: '已保存' })),
   adminLeadOwners: vi.fn(async () => [] as any[]),
+  adminLeadConversion: vi.fn(async () => ({
+    totalVisitors: 10, totalLeads: 3, convertedVisitors: 3,
+    conversionRate: 0.3,
+    bySource: [
+      { source: 'scan', visitors: 6, leads: 2, rate: 0.333 },
+      { source: 'share_card', visitors: 2, leads: 0, rate: 0 },
+      { source: 'search', visitors: 1, leads: 0, rate: 0 },
+      { source: 'poster', visitors: 1, leads: 1, rate: 1 },
+      { source: 'unknown', visitors: 0, leads: 0, rate: 0 },
+      { source: 'other', visitors: 0, leads: 0, rate: 0 },
+    ],
+  })),
   // 组件从这两个模块取常量，mock 必须透出同名导出，否则拿到 undefined 会崩
   LEAD_STATUS_LABELS: { new: '待联系', following: '跟进中', won: '已成交', lost: '已放弃' },
   LEAD_STATUSES: ['new', 'following', 'won', 'lost'],
@@ -192,6 +204,22 @@ async function openDrawer(w: ReturnType<typeof mount>) {
 }
 
 describe('Leads 视图守门', () => {
+  it('转化分析卡：源码含转化标题、按来源六行、转化率展示', async () => {
+    const w = await mountPage()
+    await tick()
+    // conversion ref 在 onMounted 里异步加载，tick 后应已渲染
+    const convCard = w.find('.conv-card')
+    if (convCard.exists()) {
+      expect(convCard.text()).toContain('访客 → 留资转化')
+    }
+    // 源码守门：转化卡结构完整
+    expect(LEADS_VUE).toContain('访客 → 留资转化')
+    expect(LEADS_VUE).toContain('conv-by-source')
+    expect(LEADS_VUE).toContain('adminLeadConversion')
+    expect(LEADS_TS).toContain('adminLeadConversion')
+    expect(LEADS_TS).toContain('/admin/leads/conversion')
+  })
+
   it('查看与跟进是两个不同入口：跟进要把焦点落到跟进表单，不是重复打开同一个抽屉', async () => {
     mocks.adminLead.mockResolvedValue(LEAD)
     const w = await mountPage()

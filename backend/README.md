@@ -931,6 +931,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 | DELETE | /api/lead | 否 | **撤回留资**：凭 `revokeToken` 等值命中盲索引后物理删除整行；重复 / 伪造 token 回同一句提示。记审计 `lead.withdraw`，detail 不含 token 与 PII |
 | GET  | /api/admin/leads | admin | **线索列表**（按租户隔离；`status`/`source`/`staffId`/`keyword`/`from`/`to` 筛选，keyword 为姓名/手机号**精确**匹配；分页 + 不受筛选影响的 `summary` 四档计数） |
 | GET  | /api/admin/lead-owners | admin | 线索负责人候选项（当前可见范围内管理员的 id / username；企业管理员也可用） |
+| GET  | /api/admin/leads/conversion | admin | **访客 → 留资转化分析**：totalVisitors / totalLeads / convertedVisitors / conversionRate + 按来源拆分（bySource）；两侧各自按租户收窄后在 visitor_bid 上求交集 |
 | GET  | /api/admin/leads/:id | admin | 线索详情（PII 解密后出参；越权 code=1） |
 | PUT  | /api/admin/leads/:id/follow | admin | 跟进：body `{status, ownerAdminId, note}`；负责人须同企业；备注加密落库，审计只记「已修改」 |
 | POST | /api/admin/employees/:id/disable | admin | 停用账号（按租户隔离；目标不存在/越权返回 code=1「未找到」，不再假装成功；记审计 employee.status） |
