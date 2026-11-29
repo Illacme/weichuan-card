@@ -832,6 +832,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .ab-btn { flex: 1; margin: 0 12rpx; border-radius: var(--wc-r-control); font-size: 30rpx; }
 .ab-btn.call { background: var(--wc-primary); color: #fff; }
 .ab-btn.save { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); }
+.ab-btn.lead { background:#fff; color:#666; border:1rpx solid #ddd; }
 
 /* 项目案例列表：业绩分类横向切换条（吸顶，点选即重载列表） */
 .pcat-bar {

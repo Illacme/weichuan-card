@@ -1,4 +1,5 @@
 <view class="action-bar">
   <button class="ab-btn call" bindtap="onCall">一键拨号</button>
   <button class="ab-btn save" bindtap="onSave">存入通讯录</button>
+  <button class="ab-btn lead" bindtap="onLead">留下联系方式</button>
 </view>

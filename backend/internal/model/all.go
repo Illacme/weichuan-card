@@ -30,5 +30,6 @@ func All() []interface{} {
 		&StorageBinding{},        // 文件存储绑定：全局默认 + 企业覆盖（0054）
 		&StorageMigrationJob{},   // 一键迁移任务（0054）
 		&StorageMigrationError{}, // 迁移失败对象清单（0054）
+		&Lead{},                  // 访客明示留资线索（0070；PII 加密 + 撤回删除）
 	}
 }

@@ -50,8 +50,8 @@ backend/
 │       ├── auth.go              # JWT 鉴权 + 角色守卫 + 平台超管守卫 + 会话黑名单校验
 │       ├── ratelimit.go         # 登录 IP 限流（固定窗口 + 过期桶惰性清理 + 跨副本计数接口）
 │       └── observability.go     # 可观测三件套：RequestID / AccessLog / Metrics（/metrics）
-├── migrations/0001_init.sql      # 单一基线：66 个历史增量按序拼接，建出最终 schema
-├── migrations/history/           # 66 个历史增量归档；执行器/清单只扫顶层，归档不进部署包
+├── migrations/0001_init.sql      # 单一纯净基线：终态 schema，由 history/ 推演生成
+├── migrations/history/           # 70 个历史增量归档；执行器/清单只扫顶层，归档不进部署包
 ├── Dockerfile                   # 多阶段构建，单二进制镜像
 └── go.mod
 ```
@@ -662,12 +662,12 @@ node miniprogram/scripts/enable-tencent-video.mjs on
 
 ### ⚠️ 升级必做：migrations/ 目录要跟着二进制一起换
 
-> **当前口径（2026-11-25）**：当前版本已固化为产品初始版，两条安装路径——
-> ① **全新安装**：顶层只有 1 个 `0001_init.sql`，是**纯净终态 schema**（28 张表 DDL，
+> **当前口径（2026-11-25 固化，2026-11-29 更新表数 / 增量数）**：当前版本已固化为产品初始版，两条安装路径——
+> ① **全新安装**：顶层只有 1 个 `0001_init.sql`，是**纯净终态 schema**（29 张表 DDL，
 > 无历史 ALTER / 数据 UPDATE / DROP），只建表不写数据；建表后数据由安装向导写入
 > （sys_setting / 初始超管 / JWT·PII 密钥签发），内置文件存储由 `storageprofile/builtin.go`
 > ensure。**不提供静态数据初始化 SQL**——口令与密钥必须交互生成。
-> ② **升级安装**：62 个历史增量在 `migrations/history/`，按 `schema_migrations` 记账应用；
+> ② **升级安装**：70 个历史增量在 `migrations/history/`，按 `schema_migrations` 记账应用；
 > 归档不进全新部署包，发版同步命令用 `--exclude=history/`。两者结构等价由 CI 真实 MySQL 对账。
 > 本节的 `0038` / `38` 是 2026-11-03 事故当时的排查记录，留档可追溯，不再参与当前口径。
 > 若遇已按 0001..0062 记过账的库，启动时**自动识别并切换到 `migrations/history/`**
@@ -927,6 +927,12 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 | GET  | /api/admin/stats | 名片统计（汇总 + 按员工 + 按天趋势 + TOP 案例/服务榜 + `insight` 访客洞察，零数据员工补 0；趋势与按员工均含八项指标；?from=&to= 日期范围；按租户隔离） |
 | GET  | /api/admin/stats/export | 统计 CSV 导出（同 stats 口径与租户隔离；UTF-8 BOM + 公式注入防护；含内容浏览三类 + 裂变两类共五列，逐类一列不合并） |
 | GET  | /api/admin/stats/detail | 埋点明细列表（汇总的下钻：逐条事件，按 id 倒序分页 {code:0,data,total,page,size}；?staffId=&eventType=&targetId=&from=&to= 筛选，白名单外值 code:1；同租户隔离） |
+| POST | /api/lead | 否 | **访客留资**（公开，限流 10/10 分钟）：body 必须带 `consent:true`、`visitor`/`sessionId` 合法 UUID、姓名与 11 位手机号；PII 加密落库，成功回 `leadId` 与一次性 `revokeToken`（服务端只存盲索引）。未同意直接 code=1 且不落库，不影响浏览 |
+| DELETE | /api/lead | 否 | **撤回留资**：凭 `revokeToken` 等值命中盲索引后物理删除整行；重复 / 伪造 token 回同一句提示。记审计 `lead.withdraw`，detail 不含 token 与 PII |
+| GET  | /api/admin/leads | admin | **线索列表**（按租户隔离；`status`/`source`/`staffId`/`keyword`/`from`/`to` 筛选，keyword 为姓名/手机号**精确**匹配；分页 + 不受筛选影响的 `summary` 四档计数） |
+| GET  | /api/admin/lead-owners | admin | 线索负责人候选项（当前可见范围内管理员的 id / username；企业管理员也可用） |
+| GET  | /api/admin/leads/:id | admin | 线索详情（PII 解密后出参；越权 code=1） |
+| PUT  | /api/admin/leads/:id/follow | admin | 跟进：body `{status, ownerAdminId, note}`；负责人须同企业；备注加密落库，审计只记「已修改」 |
 | POST | /api/admin/employees/:id/disable | admin | 停用账号（按租户隔离；目标不存在/越权返回 code=1「未找到」，不再假装成功；记审计 employee.status） |
 | POST | /api/admin/employees/:id/enable | admin | 启用账号（同上，含审计） |
 | POST | /api/admin/employees/:id/reset-password | admin | 重置密码（返回新初始密码；按租户隔离；目标不存在返回 code=1；记审计 employee.reset_password） |
@@ -1395,6 +1401,28 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
   通知失败永远不回滚业务（申请照常提交，违规照常落库）。
 - 授权提醒只在**档位跳变**时发，不随每日日志重复发；平台那份授权没有「本企业管理员」
   这个收件人集合，仍只走日志 / webhook。
+
+### 访客线索闭环（0070）
+
+从「访客洞察」再往前一步：让访客在名片页主动留下联系方式，企业按线索跟进。
+两张表职责严格分开：
+
+| 表 | 数据 | 同意 | 用途 |
+|---|---|---|---|
+| `stat_events` | 匿名 `visitor_bid` / `session_id`，无 PII | 不需要 | 独立访客 / 回访 / 漏斗 |
+| `leads` | 姓名 / 手机号 / 需求 / 单位，密文 + 盲索引 | 必须显式勾选 | 业务跟进 |
+
+* 提交 `POST /api/lead` 限流 10/10 分钟；`consent=false` 直接拒绝且不落库。
+  `visitor` / `sessionId` 与埋点同源，原文不入库（只存盲索引）。
+* 撤回 `DELETE /api/lead` 凭一次性 `revokeToken` 等值命中盲索引，**物理删除整行**，
+  不留密文墓碑；服务端只存 token 的 HMAC 摘要，泄露数据库也反推不出撤回链接。
+* 后台四档状态 `new/following/won/lost`；负责人只能是同企业管理员，
+  否则会「分配成功但那个人看不到」；备注同样加密落库，审计只记「已修改」。
+* `keyword` 只做姓名 / 手机号**精确**匹配（盲索引等值），不做模糊搜索——
+  模糊要么全表解密、要么泄露密文前缀，两者都不能要。
+* 迁移 `0070_leads.sql`（MySQL 升级），SQLite / PostgreSQL 走 AutoMigrate；
+  `0001_init.sql` 已重生成。新增的 `lead.submit` / `lead.follow` / `lead.withdraw`
+  三类审计动作都不写 PII。
 
 ## 埋点事件与三组统计口径
 

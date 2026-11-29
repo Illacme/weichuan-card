@@ -1,0 +1,306 @@
+package handler
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"weichuan/internal/auth"
+	"weichuan/internal/model"
+	"weichuan/internal/pii"
+
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+// 访客线索闭环专项守门。
+//
+// 重点不是「接口通了」，而是四条隐私 / 隔离边界：
+//   1. 没明示同意绝不落库（同意是硬门槛，不是默认勾选项）；
+//   2. 库里只有密文与盲索引，姓名 / 手机号 / 需求 / 备注都看不到明文；
+//   3. 后台列表 / 详情 / 跟进按企业隔离，不能靠改 id 操作别家线索；
+//   4. 撤回是物理删除，重复撤回不能靠 token 反推出任何残留信息。
+
+func leadCompanyAdmin(t *testing.T, r *gorm.DB, companyID int64, username string) string {
+	t.Helper()
+	hash, err := auth.HashPassword("leadpass123")
+	require.NoError(t, err)
+	require.NoError(t, r.Create(&model.Admin{
+		CompanyID: companyID, Username: username, PasswordHash: hash,
+	}).Error)
+	return username
+}
+
+func leadLogin(t *testing.T, c *testClient, username string) string {
+	t.Helper()
+	_, body := c.do("POST", "/api/admin/login", map[string]interface{}{
+		"username": username, "password": "leadpass123",
+	}, "")
+	require.EqualValues(t, 0, body["code"], "登录失败：%v", body)
+	token := c.cookies["access_token"]
+	require.NotEmpty(t, token)
+	return token
+}
+
+func leadSubmitBody(staffID int64, consent bool) map[string]interface{} {
+	return map[string]interface{}{
+		"staffId": staffID, "name": "张伟", "phone": "13800138000",
+		"need": "想了解维保报价", "company": "某某公司",
+		"source": "poster", "visitor": trackAnonVisitor,
+		"sessionId": trackAnonSession, "consent": consent,
+	}
+}
+
+func TestLeadCreateConsentAndValidation(t *testing.T) {
+	r, db := setupStatEngine(t)
+	staff := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	c := newTestClient(r, t)
+
+	// 未同意：不落库，也不留下任何关于填写内容的痕迹。
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(staff, false), "")
+	require.EqualValues(t, 1, body["code"])
+	var count int64
+	db.Model(&model.Lead{}).Count(&count)
+	require.EqualValues(t, 0, count)
+
+	for _, bad := range []map[string]interface{}{
+		assign(leadSubmitBody(staff, true), "phone", "12345"),
+		assign(leadSubmitBody(staff, true), "visitor", "not-a-uuid"),
+		assign(leadSubmitBody(staff, true), "staffId", int64(99999)),
+		assign(leadSubmitBody(staff, true), "need", strings.Repeat("多", 501)),
+	} {
+		_, body = c.do("POST", "/api/lead", bad, "")
+		require.EqualValues(t, 1, body["code"])
+	}
+	db.Model(&model.Lead{}).Count(&count)
+	require.EqualValues(t, 0, count)
+}
+
+// assign 返回浅拷贝 + 覆盖，避免每个坏样例手写整份 payload。
+func assign(src map[string]interface{}, key string, v interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(src))
+	for k, x := range src {
+		out[k] = x
+	}
+	out[key] = v
+	return out
+}
+
+func TestLeadCreateEncryptsPIIAndAuditsWithoutPII(t *testing.T) {
+	r, db := setupStatEngine(t)
+	staff := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	c := newTestClient(r, t)
+
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(staff, true), "")
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	data := body["data"].(map[string]interface{})
+	token, ok := data["revokeToken"].(string)
+	require.True(t, ok)
+	require.Len(t, token, 48, "撤回凭据必须是 24 字节随机串的 hex，不能是可猜的短数字")
+	leadID := int64(data["leadId"].(float64))
+	require.Greater(t, leadID, int64(0))
+
+	// 明文只在模型内存里：裸查库必须看不到姓名 / 手机号 / 需求 / 单位。
+	var raw struct {
+		Name, Phone, Need, Company, Note string
+		NameBidx, PhoneBidx              string
+		RevokeBid                        string `gorm:"column:revoke_bidx"`
+	}
+	require.NoError(t, db.Table("leads").
+		Select("name, phone, need, company, note, name_bidx, phone_bidx, revoke_bidx").
+		Where("id = ?", leadID).Scan(&raw).Error)
+	for _, v := range []string{raw.Name, raw.Phone, raw.Need, raw.Company} {
+		require.True(t, strings.HasPrefix(v, "v1:"), "PII 必须以密文落库，got %q", v)
+	}
+	require.NotContains(t, raw.Name, "张伟")
+	require.NotContains(t, raw.Phone, "13800138000")
+	require.Equal(t, pii.BlindIndex("张伟"), raw.NameBidx)
+	require.Equal(t, pii.BlindIndex("13800138000"), raw.PhoneBidx)
+	require.Equal(t, pii.BlindIndex(token), raw.RevokeBid, "库里只能有撤回凭据的盲索引")
+	require.Equal(t, "poster", rawCompanySource(t, db, leadID))
+
+	// 审计有提交记录，且 detail 里绝不出现 PII。
+	var logs []model.AuditLog
+	require.NoError(t, db.Where("action = ?", "lead.submit").Find(&logs).Error)
+	require.Len(t, logs, 1)
+	for _, s := range []string{"张伟", "13800138000", "想了解维保报价", token} {
+		require.NotContains(t, logs[0].Detail, s)
+	}
+}
+
+func rawCompanySource(t *testing.T, db *gorm.DB, id int64) string {
+	t.Helper()
+	var s string
+	require.NoError(t, db.Table("leads").Select("source").Where("id = ?", id).Scan(&s).Error)
+	return s
+}
+
+func TestLeadAdminListScopedFiltersAndSummary(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	s2 := mkStatEmployee(t, db, 2, "李四", "销售", "13800000091")
+	c := newTestClient(r, t)
+
+	for _, staff := range []int64{s1, s2} {
+		_, body := c.do("POST", "/api/lead", leadSubmitBody(staff, true), "")
+		require.EqualValues(t, 0, body["code"])
+	}
+	// 再把本企业第二条推到 following，验证状态筛选与汇总。
+	p := leadSubmitBody(s1, true)
+	p["name"], p["phone"] = "王芳", "13900139000"
+	_, body := c.do("POST", "/api/lead", p, "")
+	require.EqualValues(t, 0, body["code"])
+	leadID := int64(body["data"].(map[string]interface{})["leadId"].(float64))
+	require.NoError(t, db.Model(&model.Lead{}).Where("id = ?", leadID).
+		Update("status", model.LeadStatusFollowing).Error)
+
+	u1 := leadCompanyAdmin(t, db, 1, "leadcomp1")
+	u2 := leadCompanyAdmin(t, db, 2, "leadcomp2")
+	tok1, tok2 := leadLogin(t, c, u1), leadLogin(t, c, u2)
+
+	_, body = c.do("GET", "/api/admin/leads", nil, tok1)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 2, body["total"], "企业管理员只看本企业线索")
+	summary := body["summary"].(map[string]interface{})
+	require.EqualValues(t, 1, summary["new"])
+	require.EqualValues(t, 1, summary["following"])
+	list := body["data"].([]interface{})
+	names := map[string]string{}
+	for _, item := range list {
+		row := item.(map[string]interface{})
+		names[row["name"].(string)] = row["phone"].(string)
+		require.Equal(t, "张三", row["staffName"], "同一员工的两条线索都应带出姓名")
+	}
+	require.Equal(t, "13800138000", names["张伟"], "后台要能读到解密后的明文")
+	require.Equal(t, "13900139000", names["王芳"])
+
+	_, body = c.do("GET", "/api/admin/leads", nil, tok2)
+	require.EqualValues(t, 1, body["total"])
+
+	// 状态 / 来源 / 精确keyword 三个筛选。
+	_, body = c.do("GET", "/api/admin/leads?status=following", nil, tok1)
+	require.EqualValues(t, 1, body["total"])
+	_, body = c.do("GET", "/api/admin/leads?source=poster", nil, tok1)
+	require.EqualValues(t, 2, body["total"])
+	_, body = c.do("GET", "/api/admin/leads?keyword=13900139000", nil, tok1)
+	require.EqualValues(t, 1, body["total"])
+	_, body = c.do("GET", "/api/admin/leads?keyword=王芳", nil, tok1)
+	require.EqualValues(t, 1, body["total"])
+
+	// 坏参数必须显式拒绝，不能静默忽略成「筛了没生效」。
+	for _, q := range []string{"?status=hack", "?source=hack", "?from=2026-02-31"} {
+		_, body = c.do("GET", "/api/admin/leads"+q, nil, tok1)
+		require.EqualValues(t, 1, body["code"], q)
+	}
+}
+
+func TestLeadFollowAndCrossTenantGuard(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	s2 := mkStatEmployee(t, db, 2, "李四", "销售", "13800000091")
+	c := newTestClient(r, t)
+
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(s1, true), "")
+	require.EqualValues(t, 0, body["code"])
+	id := int64(body["data"].(map[string]interface{})["leadId"].(float64))
+	_, body = c.do("POST", "/api/lead", leadSubmitBody(s2, true), "")
+	require.EqualValues(t, 0, body["code"])
+	otherID := int64(body["data"].(map[string]interface{})["leadId"].(float64))
+
+	u1 := leadCompanyAdmin(t, db, 1, "followcomp1")
+	u2 := leadCompanyAdmin(t, db, 2, "followcomp2")
+	tok1, tok2 := leadLogin(t, c, u1), leadLogin(t, c, u2)
+	// 负责人必须是同企业账号。
+	var owner model.Admin
+	require.NoError(t, db.First(&owner, "username = ?", u1).Error)
+
+	payload := map[string]interface{}{
+		"status": model.LeadStatusWon, "ownerAdminId": owner.ID, "note": "已电话确认，下周到访",
+	}
+	_, body = c.do("PUT", "/api/admin/leads/"+strconv.FormatInt(id, 10)+"/follow", payload, tok1)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+
+	var row model.Lead
+	require.NoError(t, db.First(&row, "id = ?", id).Error)
+	require.Equal(t, model.LeadStatusWon, row.Status)
+	require.Equal(t, owner.ID, row.OwnerAdminID)
+	require.Equal(t, "已电话确认，下周到访", row.Note, "AfterFind 应解密备注")
+
+	var rawNote string
+	require.NoError(t, db.Table("leads").Select("note").Where("id = ?", id).Scan(&rawNote).Error)
+	require.True(t, strings.HasPrefix(rawNote, "v1:"), "跟进备注也必须加密落库")
+	require.NotContains(t, rawNote, "下周到访")
+
+	var logs []model.AuditLog
+	require.NoError(t, db.Where("action = ?", "lead.follow").Find(&logs).Error)
+	require.Len(t, logs, 1)
+	require.NotContains(t, logs[0].Detail, "下周到访")
+
+	// 别家管理员既看不到详情，也改不了状态。
+	_, body = c.do("GET", "/api/admin/leads/"+strconv.FormatInt(id, 10), nil, tok2)
+	require.EqualValues(t, 1, body["code"])
+	_, body = c.do("PUT", "/api/admin/leads/"+strconv.FormatInt(id, 10)+"/follow", payload, tok2)
+	require.EqualValues(t, 1, body["code"])
+	// 把负责人设成别家企业账号也要拒绝。
+	var otherAdmin model.Admin
+	require.NoError(t, db.First(&otherAdmin, "username = ?", u2).Error)
+	_, body = c.do("PUT", "/api/admin/leads/"+strconv.FormatInt(otherID, 10)+"/follow",
+		assign(payload, "ownerAdminId", owner.ID), tok2)
+	require.EqualValues(t, 1, body["code"])
+}
+
+func TestLeadWithdrawDeletesRowAndRejectsReplay(t *testing.T) {
+	r, db := setupStatEngine(t)
+	staff := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	c := newTestClient(r, t)
+
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(staff, true), "")
+	require.EqualValues(t, 0, body["code"])
+	d := body["data"].(map[string]interface{})
+	token := d["revokeToken"].(string)
+
+	_, body = c.do("DELETE", "/api/lead", map[string]interface{}{"token": token}, "")
+	require.EqualValues(t, 0, body["code"])
+	var count int64
+	db.Model(&model.Lead{}).Count(&count)
+	require.EqualValues(t, 0, count, "撤回必须物理删除，不留密文墓碑")
+
+	_, body = c.do("DELETE", "/api/lead", map[string]interface{}{"token": token}, "")
+	require.EqualValues(t, 1, body["code"])
+	_, body = c.do("DELETE", "/api/lead", map[string]interface{}{"token": "bad-token"}, "")
+	require.EqualValues(t, 1, body["code"])
+
+	var logs []model.AuditLog
+	require.NoError(t, db.Where("action = ?", "lead.withdraw").Find(&logs).Error)
+	require.Len(t, logs, 1, "撤回执行过必须留痕，否则投诉时无从对账")
+	require.NotContains(t, logs[0].Detail, token)
+}
+
+func TestLeadPublicRoutesHaveLimiter(t *testing.T) {
+	src := stripGoComments(readHandlerSource(t, "lead.go"))
+	calls := scanRouteCalls(src)
+	var create []routeCall
+	for _, call := range calls {
+		if strings.Contains(call.text, `"/api/lead"`) {
+			create = append(create, call)
+		}
+	}
+	require.Len(t, create, 2, "应恰好有 POST / DELETE 两条公开留资路由")
+	for _, call := range create {
+		if strings.Contains(call.text, `r.POST`) {
+			require.Contains(t, call.text, "leadLimiter(db).Handler()",
+				"公开留资是写库端点，限流中间件必须在 handler 之前")
+		}
+	}
+	require.Contains(t, src, `"lead:" + c.ClientIP()`, "限流桶键必须带前缀，不能与埋点桶串用")
+}
+
+// 让 HTTP 状态码也过一遍：公开接口错误语义必须是 200 + code:1，
+// 而不是 4xx（端上 request.ts 只按 code 判业务失败）。
+func TestLeadHTTPStatusAlways200(t *testing.T) {
+	r, _ := setupStatEngine(t)
+	c := newTestClient(r, t)
+	code, _ := c.do(http.MethodPost, "/api/lead", map[string]interface{}{}, "")
+	require.Equal(t, http.StatusOK, code)
+}

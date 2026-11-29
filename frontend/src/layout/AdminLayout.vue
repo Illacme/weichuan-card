@@ -348,7 +348,7 @@ onMounted(async () => {
  * 它们是跨企业的，选不选都能用。
  * `/` 是开通审核（ApplyOpen）的落地路径，同样属于企业数据，别忘了它。
  */
-const COMPANY_SCOPED = [/^\/$/, /^\/content\//, /^\/apply\//, /^\/stats$/, /^\/employees$/]
+const COMPANY_SCOPED = [/^\/$/, /^\/content\//, /^\/apply\//, /^\/stats$/, /^\/leads$/, /^\/employees$/]
 
 const needPickCompany = computed(
   () => tenant.needPick && COMPANY_SCOPED.some((re) => re.test(route.path))
@@ -415,7 +415,10 @@ const allMenuGroups = [
   {
     group: '数据统计',
     icon: DataLine,
-    items: [{ path: '/stats', title: '名片统计' }],
+    items: [
+      { path: '/stats', title: '名片统计' },
+      { path: '/leads', title: '访客线索' },
+    ],
   },
   {
     group: '企业内容',

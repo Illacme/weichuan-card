@@ -132,6 +132,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'content.service': '编辑业务服务',
   'content.layout': '修改首页布局',
   'content.sort': '调整内容排序',
+  // 访客线索闭环：留资（明示同意）、后台跟进、访客撤回（物理删除）各自留痕
+  'lead.submit': '访客提交留资',
+  'lead.follow': '跟进访客线索',
+  'lead.withdraw': '访客撤回留资',
 }
 
 // 审计日志只查不写：记录一旦可改就等于没有审计，因此不提供任何写接口。

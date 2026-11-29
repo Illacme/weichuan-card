@@ -499,3 +499,32 @@ CREATE TABLE IF NOT EXISTS storage_migration_errors (
   PRIMARY KEY (id),
   KEY idx_storage_migration_errors_job (job_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='迁移失败对象清单，可导出逐个重试';
+
+CREATE TABLE IF NOT EXISTS leads (
+  id              BIGINT       NOT NULL AUTO_INCREMENT,
+  company_id      BIGINT       NOT NULL COMMENT '线索归属租户，取自员工所属企业',
+  staff_id        BIGINT       NOT NULL COMMENT '访客当时查看的员工编号',
+  visitor_bid     VARCHAR(64)  NOT NULL COMMENT '匿名访客盲索引，与 stat_events 同口径',
+  session_id      VARCHAR(64)  NOT NULL COMMENT '一次冷启动的会话标识',
+  source          VARCHAR(16)  NOT NULL DEFAULT 'unknown' COMMENT '流量来源，仅统计维度',
+  status          VARCHAR(16)  NOT NULL DEFAULT 'new' COMMENT 'new/following/won/lost',
+  owner_admin_id  BIGINT       NOT NULL DEFAULT 0 COMMENT '跟进负责人；0=未分配',
+  revoke_bidx     VARCHAR(64)  NOT NULL COMMENT '撤回凭据盲索引，原文只下发一次',
+  name            VARCHAR(512) NOT NULL COMMENT '姓名密文',
+  phone           VARCHAR(512) NOT NULL COMMENT '手机号密文',
+  need            TEXT         NOT NULL COMMENT '需求描述密文',
+  company         VARCHAR(512) NOT NULL COMMENT '来访单位密文，可为空串',
+  note            TEXT         NOT NULL COMMENT '跟进备注密文，可为空串',
+  name_bidx       VARCHAR(64)  NOT NULL COMMENT '姓名盲索引，精确检索',
+  phone_bidx      VARCHAR(64)  NOT NULL COMMENT '手机号盲索引，精确检索',
+  created_at      DATETIME     NULL,
+  updated_at      DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_leads_revoke (revoke_bidx),
+  KEY idx_leads_company_status (company_id, status),
+  KEY idx_leads_staff (staff_id),
+  KEY idx_leads_visitor (visitor_bid),
+  KEY idx_leads_name_bidx (name_bidx),
+  KEY idx_leads_phone_bidx (phone_bidx),
+  KEY idx_leads_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访客留资线索：PII 加密落库，可凭 token 撤回删除';

@@ -1,0 +1,133 @@
+import type { AxiosRequestConfig } from 'axios'
+import http, { toPaged, type Paged, type ApiResp } from './request'
+
+// 访客线索（后台工作台）。后端契约见 backend/internal/handler/lead.go：
+//   GET    /api/admin/leads          列表（服务端分页 + 不受筛选影响的 summary）
+//   GET    /api/admin/leads/:id      详情
+//   PUT    /api/admin/leads/:id/follow  跟进（状态 / 负责人 / 备注）
+//   GET    /api/admin/lead-owners    负责人下拉（企业管理员也能调）
+// 公开留资与撤回走 /api/lead（POST/DELETE），与本模块的后台接口互不复用 DTO。
+
+export type LeadStatus = 'new' | 'following' | 'won' | 'lost'
+
+/** 状态中文名：后端只回英文键，界面统一在这里翻译。 */
+export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
+  new: '待联系',
+  following: '跟进中',
+  won: '已成交',
+  lost: '已放弃',
+}
+
+/** 卡片与下拉都按这个顺序排：待办在前、终态在后。 */
+export const LEAD_STATUSES: LeadStatus[] = ['new', 'following', 'won', 'lost']
+
+export interface Lead {
+  id: number
+  companyId: number
+  staffId: number
+  staffName: string
+  source: string
+  status: LeadStatus
+  ownerAdminId: number
+  ownerName: string
+  name: string
+  phone: string
+  need: string
+  company: string
+  note: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LeadSummary {
+  new: number
+  following: number
+  won: number
+  lost: number
+}
+
+export interface LeadListResult extends Paged<Lead> {
+  /** 全企业四档计数，不受本次筛选条件影响（后端单独聚合）。 */
+  summary: LeadSummary
+}
+
+export interface LeadListQuery {
+  page?: number
+  size?: number
+  status?: LeadStatus | ''
+  source?: string
+  staffId?: number | ''
+  /** 姓名 / 手机号精确匹配，不做模糊搜索。 */
+  keyword?: string
+  /** YYYY-MM-DD 闭区间，按 created_at。 */
+  from?: string
+  to?: string
+}
+
+export interface LeadFollowPayload {
+  status: LeadStatus
+  /** 0 = 未分配。 */
+  ownerAdminId: number
+  /** 最多 500 字；审计里只记「已修改」，不记备注原文。 */
+  note: string
+}
+
+export interface LeadOwner {
+  id: number
+  username: string
+}
+
+// 空值不进 params：筛选框清空时不该把 from=&keyword= 发给后端（URL 不干净，
+// 也让日志里多一层「这到底是筛选还是没筛」的歧义）。
+function cleanQuery(q: LeadListQuery): Record<string, string | number> {
+  const out: Record<string, string | number> = {}
+  if (q.page != null) out.page = q.page
+  if (q.size != null) out.size = q.size
+  if (q.status) out.status = q.status
+  if (q.source) out.source = q.source
+  if (q.staffId !== '' && q.staffId != null && q.staffId > 0) out.staffId = q.staffId
+  if (q.keyword) out.keyword = q.keyword
+  if (q.from) out.from = q.from
+  if (q.to) out.to = q.to
+  return out
+}
+
+/** 线索列表（服务端分页；summary 单独取，筛选不改变四档计数）。 */
+export function adminLeads(
+  params: LeadListQuery = {},
+  config?: AxiosRequestConfig
+): Promise<LeadListResult> {
+  // config 只透传 signal（页面用 latestOnly 取消在途请求）；params 由本函数决定，
+  // 放展开之后，避免调用方误传 params 覆盖筛选口径。
+  return http.get('/admin/leads', { ...config, params: cleanQuery(params) }).then((r: ApiResp) => {
+    const s = (r?.summary ?? {}) as Partial<LeadSummary>
+    return {
+      ...toPaged<Lead>(r),
+      summary: {
+        new: Number(s.new ?? 0),
+        following: Number(s.following ?? 0),
+        won: Number(s.won ?? 0),
+        lost: Number(s.lost ?? 0),
+      },
+    }
+  })
+}
+
+/** 线索详情：抽屉打开时取全量字段（列表页不传备注原文，避免无谓暴露）。 */
+export function adminLead(id: number, config?: AxiosRequestConfig): Promise<Lead> {
+  return http.get(`/admin/leads/${id}`, config).then((r: ApiResp) => r.data as Lead)
+}
+
+/** 保存跟进：整表提交（状态必填、负责人 0=未分配、备注可清空）。 */
+export function adminLeadFollow(
+  id: number,
+  payload: LeadFollowPayload,
+  config?: AxiosRequestConfig
+): Promise<ApiResp> {
+  return http.put(`/admin/leads/${id}/follow`, payload, config)
+}
+
+/** 负责人下拉：用 /admin/lead-owners，企业管理员也能调。 */
+export function adminLeadOwners(config?: AxiosRequestConfig): Promise<LeadOwner[]> {
+  return http.get('/admin/lead-owners', config).then((r: ApiResp) => (r?.data ?? []) as LeadOwner[])
+}

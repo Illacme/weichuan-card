@@ -867,6 +867,146 @@ paths:
         "200":
           description: code=0 成功；code=1 参数错误 / 对象不存在 / 上报失败；code=429 限流
 
+  # ───────────────────────── 访客线索闭环 ─────────────────────────
+  /api/lead:
+    post:
+      tags: [公开内容]
+      summary: 访客主动留资（须明示同意，提交后可撤回）
+      description: |
+        访客在名片页点「留下联系方式」后提交。与匿名埋点分开存储：本接口写入的是
+        显式同意后的联系方式，姓名 / 手机号 / 需求 / 单位在库里只有密文与盲索引。
+        `consent=false` 直接拒绝且不落库；拒绝不影响访客继续浏览名片。
+        公开接口按 IP 限流 10 次/10 分钟（桶键 `lead:`）。成功响应里的 `revokeToken`
+        只出现一次，服务端只存其盲索引；端上必须保存到本机，供 DELETE 撤回使用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffId, name, phone, consent, visitor, sessionId]
+              properties:
+                staffId: { type: integer, format: int64, description: 当时查看的员工编号，须存在且未停用 }
+                name: { type: string, maxLength: 40 }
+                phone: { type: string, pattern: '^1[3-9][0-9]{9}$' }
+                need: { type: string, maxLength: 500, description: 需求描述 }
+                company: { type: string, maxLength: 80, description: 来访单位，选填 }
+                source:
+                  type: string
+                  enum: [scan, share_card, search, poster, unknown, other]
+                  description: 沿用访问时的来源，仅作统计维度，不参与权限判断
+                visitor:
+                  type: string
+                  pattern: '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$'
+                  description: 与埋点同源的匿名访客 UUID，原文不落库，只存盲索引
+                sessionId:
+                  type: string
+                  pattern: '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$'
+                  description: 与埋点同源的冷启动会话 UUID
+                consent: { type: boolean, description: 必须为 true，表示同意将信息用于联系 }
+      responses:
+        "200":
+          description: code=0 成功（data.leadId / data.revokeToken）；code=1 参数错误 / 未同意 / 名片不存在；code=429 限流
+    delete:
+      tags: [公开内容]
+      summary: 撤回留资并物理删除（PIPL 删除权）
+      description: |
+        凭提交时下发的 `revokeToken` 等值命中盲索引后删除整行，不留密文墓碑。
+        重复撤回与伪造 token 回同一句提示，不暴露「曾经存在」。撤回动作单独留审计，
+        detail 里只有链路标识，不含 token 或任何 PII。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, description: 提交时下发的 revokeToken，48 位 hex }
+      responses:
+        "200":
+          description: code=0 已删除（本机须同步清除 token）；code=1 链接无效或已使用
+
+  /api/admin/leads:
+    get:
+      tags: [超管-数据统计]
+      summary: 访客线索列表（按企业隔离，含状态汇总）
+      description: |
+        summary 不受筛选条件影响，始终反映当前可见范围内的四档真实数量：
+        new=待联系 / following=跟进中 / won=已成交 / lost=已放弃。
+        keyword 只做姓名与手机号的**精确**匹配（盲索引等值），不做模糊搜索。
+        平台超管不带 companyId 时可跨租户查看；企业管理员固定本企业。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: status, in: query, schema: { type: string, enum: [new, following, won, lost] } }
+        - { name: source, in: query, schema: { type: string, enum: [scan, share_card, search, poster, unknown, other] } }
+        - { name: staffId, in: query, schema: { type: integer, format: int64 } }
+        - { name: keyword, in: query, description: 姓名或手机号精确匹配, schema: { type: string } }
+        - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+      responses:
+        "200":
+          description: code=0 成功（data / total / page / size / summary）；code=1 参数错误 / 查询失败
+
+  /api/admin/lead-owners:
+    get:
+      tags: [超管-数据统计]
+      summary: 线索负责人候选项
+      description: 当前可见范围内的管理员 id / username，供「分配负责人」下拉使用；企业管理员也能调用。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功，data 为 `{id, username}` 数组
+
+  /api/admin/leads/{id}:
+    get:
+      tags: [超管-数据统计]
+      summary: 线索详情
+      description: PII 由模型 AfterFind 解密后出参；越权访问别家线索返回 code=1。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: code=0 成功（data 为线索完整字段）；code=1 参数错误 / 线索不存在
+
+  /api/admin/leads/{id}/follow:
+    put:
+      tags: [超管-数据统计]
+      summary: 更新线索跟进状态 / 负责人 / 备注
+      description: |
+        status 必填且限四档；ownerAdminId=0 表示未分配，非 0 必须是同企业管理员，
+        否则拒绝（防止分配给别家账号后静默丢单）。note 上限 500 字，加密落库；
+        审计 detail 只记「已修改」，不记备注内容。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, ownerAdminId, note]
+              properties:
+                status: { type: string, enum: [new, following, won, lost] }
+                ownerAdminId: { type: integer, format: int64, description: 0=未分配 }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: code=0 已保存；code=1 参数错误 / 线索不存在 / 负责人不属于本企业
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:

@@ -1,0 +1,244 @@
+// 访客留资闭环（pages/lead/lead + action-bar 入口）。
+// 守的是「错了不报错、只丢线索 / 只泄露给用户看」的那类静默故障：
+//   - 同意没勾就提交 = 未经明示同意写 PII；
+//   - 撤回凭据没落本地 = 用户再也删不掉自己留下的信息；
+//   - 来源没沿用 visit = 后台线索来源全归 unknown，裂变/扫码贡献看不出来。
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { installPageCapture, capturedPage, makeInstance, installWx, flush } from './helpers/harness'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+
+const mocks = vi.hoisted(() => ({
+  request: vi.fn(async (..._args: any[]): Promise<any> => ({})),
+  visitor: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  sessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  source: 'scan',
+  saveCard: vi.fn(async (..._args: any[]) => {}),
+}))
+
+vi.mock('../utils/request', () => ({ request: mocks.request }))
+vi.mock('../utils/track', () => ({
+  anonymousVisitorId: () => mocks.visitor,
+  SESSION_ID: mocks.sessionId,
+  currentSource: () => mocks.source,
+}))
+vi.mock('../utils/contact', () => ({ saveCard: mocks.saveCard }))
+
+let wxStub: any
+let storage: Map<string, any>
+
+beforeEach(() => {
+  vi.resetModules()
+  installPageCapture()
+  const installed = installWx()
+  wxStub = installed.wx
+  storage = installed.storage
+  mocks.request.mockReset()
+  mocks.request.mockResolvedValue({})
+  mocks.saveCard.mockReset()
+  mocks.visitor = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  mocks.sessionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  mocks.source = 'scan'
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+async function loadPage(staffId: any = 42) {
+  await import('../pages/lead/lead')
+  const p = makeInstance(capturedPage())
+  p.onLoad({ staffId })
+  return p
+}
+
+function fill(p: any) {
+  p.onInput({ currentTarget: { dataset: { field: 'name' } }, detail: { value: '张伟' } })
+  p.onInput({ currentTarget: { dataset: { field: 'phone' } }, detail: { value: '13800138000' } })
+  p.onInput({ currentTarget: { dataset: { field: 'need' } }, detail: { value: '想了解报价' } })
+}
+
+function lastToast(): string {
+  const calls = wxStub.showToast.mock.calls
+  return calls.length ? calls[calls.length - 1][0].title : ''
+}
+
+async function submitOk() {
+  const p = await loadPage()
+  fill(p)
+  p.toggleAgree()
+  mocks.request.mockResolvedValueOnce({ code: 0, data: { leadId: 9, revokeToken: 'tok-123' } })
+  await p.onSubmit()
+  await flush()
+  return p
+}
+
+describe('lead 页提交校验', () => {
+  it('未勾选同意：提示且不发起请求（consent 必须来自单独明示勾选）', async () => {
+    const p = await loadPage()
+    fill(p)
+    mocks.request.mockClear()
+
+    await p.onSubmit()
+
+    expect(lastToast()).toBe('请先同意将信息用于联系')
+    expect(mocks.request).not.toHaveBeenCalled()
+  })
+
+  it('手机号格式错误：提示且不发起请求（后端只收 1[3-9] 开头 11 位）', async () => {
+    const p = await loadPage()
+    p.onInput({ currentTarget: { dataset: { field: 'name' } }, detail: { value: '张伟' } })
+    p.onInput({ currentTarget: { dataset: { field: 'phone' } }, detail: { value: '12345678901' } })
+    p.onInput({ currentTarget: { dataset: { field: 'need' } }, detail: { value: '想了解报价' } })
+    p.toggleAgree()
+    mocks.request.mockClear()
+
+    await p.onSubmit()
+
+    expect(lastToast()).toBe('手机号格式不正确')
+    expect(mocks.request).not.toHaveBeenCalled()
+  })
+
+  it('提交携带 visitor / sessionId / staffId / consent 与白名单来源', async () => {
+    const p = await loadPage(42)
+    fill(p)
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadId: 1, revokeToken: 'tok-1' } })
+
+    await p.onSubmit()
+    await flush()
+
+    const [method, path, body] = mocks.request.mock.calls[0]
+    expect(method).toBe('POST')
+    expect(path).toBe('/api/lead')
+    expect(body).toMatchObject({
+      staffId: 42,
+      name: '张伟',
+      phone: '13800138000',
+      need: '想了解报价',
+      company: '',
+      source: 'scan',
+      visitor: mocks.visitor,
+      sessionId: mocks.sessionId,
+      consent: true,
+    })
+    expect(['scan', 'share_card', 'search', 'poster', 'unknown', 'other']).toContain(body.source)
+  })
+
+  it('来源不在白名单时归 unknown，不让后端归一逻辑悄悄改写', async () => {
+    mocks.source = 'not-a-source'
+    const p = await loadPage()
+    fill(p)
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadId: 1, revokeToken: 'tok-1' } })
+
+    await p.onSubmit()
+    await flush()
+
+    expect(mocks.request.mock.calls[0][2].source).toBe('unknown')
+  })
+
+  it('staffId 非法：提示并返回，不发请求', async () => {
+    const p = await loadPage('abc')
+    fill(p)
+    p.toggleAgree()
+
+    await p.onSubmit()
+
+    expect(lastToast()).toContain('名片信息有误')
+    expect(mocks.request).not.toHaveBeenCalled()
+  })
+})
+
+describe('lead 页撤回凭据与撤回', () => {
+  it('提交成功保存 token 到本机并进入成功态，重新进页面仍可读', async () => {
+    const p = await submitOk()
+
+    expect(storage.get('wc_lead_revoke_token')).toBe('tok-123')
+    expect(p.data.done).toBe(true)
+    expect(p.data.token).toBe('tok-123')
+    // 成功态给撤回入口（源码守门：纯逻辑桩渲染不到 WXML）
+    const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
+    expect(wxml).toContain('撤回留资并删除信息')
+
+    vi.resetModules()
+    installPageCapture()
+    await import('../pages/lead/lead')
+    const again = makeInstance(capturedPage())
+    again.onLoad({ staffId: 42 })
+    expect(again.data.token).toBe('tok-123')
+  })
+
+  it('撤回二次确认取消：不发 DELETE，token 保留', async () => {
+    const p = await submitOk()
+    mocks.request.mockClear()
+    wxStub.showModal.mockImplementationOnce((opt: any) => opt.success({ confirm: false }))
+
+    await p.onRevoke()
+    await flush()
+
+    expect(mocks.request).not.toHaveBeenCalled()
+    expect(storage.get('wc_lead_revoke_token')).toBe('tok-123')
+    expect(p.data.done).toBe(true)
+  })
+
+  it('撤回二次确认同意：DELETE 带 token，成功清 Storage 并切回未提交态', async () => {
+    const p = await submitOk()
+    mocks.request.mockClear()
+    mocks.request.mockResolvedValueOnce({ code: 0 })
+    wxStub.showModal.mockImplementationOnce((opt: any) => opt.success({ confirm: true }))
+
+    await p.onRevoke()
+    await flush()
+
+    expect(mocks.request).toHaveBeenCalledWith('DELETE', '/api/lead', { token: 'tok-123' })
+    expect(storage.has('wc_lead_revoke_token')).toBe(false)
+    expect(p.data.done).toBe(false)
+    expect(p.data.token).toBe('')
+  })
+
+  it('撤回失败：提示且不删本机 token，可重试', async () => {
+    const p = await submitOk()
+    mocks.request.mockClear()
+    mocks.request.mockResolvedValueOnce({ code: 1, msg: '撤回链接无效或已使用' })
+    wxStub.showModal.mockImplementationOnce((opt: any) => opt.success({ confirm: true }))
+
+    await p.onRevoke()
+    await flush()
+
+    expect(lastToast()).toBe('撤回链接无效或已使用')
+    expect(storage.get('wc_lead_revoke_token')).toBe('tok-123')
+    expect(p.data.revoking).toBe(false)
+  })
+})
+
+describe('入口与合规文案', () => {
+  it('action-bar 有三个按钮，第三个指向 /pages/lead/lead?staffId=', async () => {
+    const wxml = readFileSync(join(HERE, '../components/action-bar/index.wxml'), 'utf8')
+    expect((wxml.match(/class="ab-btn/g) || []).length).toBe(3)
+    expect(wxml).toContain('bindtap="onLead"')
+
+    let opts: any
+    vi.stubGlobal('Component', (o: any) => { opts = o })
+    await import('../components/action-bar/index')
+    const bar: any = { data: { staffId: 7, employee: {}, company: {} } }
+    for (const k of Object.keys(opts.methods)) bar[k] = opts.methods[k].bind(bar)
+
+    bar.onLead()
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/lead/lead?staffId=7' })
+  })
+
+  it('隐私政策新增撤回后删除的说明', () => {
+    const wxml = readFileSync(join(HERE, '../pages/privacy/privacy.wxml'), 'utf8')
+    expect(wxml).toContain('主动留下的联系方式')
+    expect(wxml).toContain('用于企业跟进你留下的咨询')
+    expect(wxml).toContain('留资后可在本机保留的撤回入口立即删除留资信息')
+    expect(wxml).toContain('撤回后删除')
+  })
+
+  it('app.json 在名片首页之后注册了 lead 页', () => {
+    const app = JSON.parse(readFileSync(join(HERE, '../app.json'), 'utf8'))
+    expect(app.pages).toContain('pages/lead/lead')
+    expect(app.pages.indexOf('pages/lead/lead')).toBe(app.pages.indexOf('pages/index/index') + 1)
+  })
+})

@@ -1,0 +1,434 @@
+package handler
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"weichuan/internal/audit"
+	"weichuan/internal/middleware"
+	"weichuan/internal/model"
+	"weichuan/internal/pii"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// 访客线索闭环的四条接口：
+//
+//   POST   /api/lead                 公开留资（必须带明示同意）
+//   DELETE /api/lead                 凭撤回 token 物理删除（PIPL 删除权）
+//   GET    /api/admin/leads          后台线索列表（按企业隔离）
+//   GET    /api/admin/leads/:id      线索详情
+//   PUT    /api/admin/leads/:id/follow  跟进状态 / 负责人 / 备注
+//
+// 隐私边界：公开接口只接受「同意 + 匿名 visitor/session + 联系方式」，
+// 不返回任何已有线索；后台接口有 admin 令牌且走 scopeCond 按企业收窄。
+// 两条路互不复用 DTO，避免把后台字段（负责人 / 备注）泄露给访客。
+
+var leadPhoneRe = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
+
+const (
+	leadMaxName    = 40
+	leadMaxPhone   = 20
+	leadMaxNeed    = 500
+	leadMaxCompany = 80
+	leadMaxNote    = 500
+)
+
+// leadLimiter 限制公开留资写库频率。比埋点（60/分）严格得多：
+// 每次提交都写 PII 并生成撤回凭据，被刷会直接污染后台线索池。
+func leadLimiter(db *gorm.DB) *middleware.RateLimiter {
+	return middleware.NewRateLimiter(func() int { return 10 }, 10, 10*time.Minute).
+		WithKey(func(c *gin.Context) string { return "lead:" + c.ClientIP() }).
+		WithMessage("提交过于频繁，请稍后再试").
+		WithCounter(dbRateCounter{db: db})
+}
+
+// newRevokeToken 生成 24 字节随机 token（48 位 hex）。
+// 不是 UUID：撤回凭据必须足够长，不能靠猜遍历命中盲索引。
+func newRevokeToken() (string, error) {
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+func RegisterLeads(r *gin.Engine, db *gorm.DB) {
+	r.POST("/api/lead", leadLimiter(db).Handler(), leadCreateHandler(db))
+	r.DELETE("/api/lead", leadWithdrawHandler(db))
+	r.GET("/api/admin/leads", middleware.AuthMiddleware(db, "admin"), leadListHandler(db))
+	r.GET("/api/admin/lead-owners", middleware.AuthMiddleware(db, "admin"), leadOwnersHandler(db))
+	r.GET("/api/admin/leads/:id", middleware.AuthMiddleware(db, "admin"), leadDetailHandler(db))
+	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))
+}
+
+func leadCreateHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req struct {
+			StaffID   int64  `json:"staffId"`
+			Name      string `json:"name"`
+			Phone     string `json:"phone"`
+			Need      string `json:"need"`
+			Company   string `json:"company"`
+			Source    string `json:"source"`
+			Visitor   string `json:"visitor"`
+			SessionID string `json:"sessionId"`
+			Consent   bool   `json:"consent"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		name := strings.TrimSpace(req.Name)
+		phone := strings.TrimSpace(req.Phone)
+		need := strings.TrimSpace(req.Need)
+		company := strings.TrimSpace(req.Company)
+		visitor := normalizeAnonID(req.Visitor)
+		sessionID := normalizeAnonID(req.SessionID)
+		// 明示同意是硬门槛：没勾就不能写 PII，失败只回一句提示，
+		// 绝不因为「没同意」去建一条空线索或写日志里带联系方式。
+		if !req.Consent || req.StaffID <= 0 || visitor == "" || sessionID == "" ||
+			name == "" || utf8.RuneCountInString(name) > leadMaxName ||
+			!leadPhoneRe.MatchString(phone) ||
+			utf8.RuneCountInString(need) > leadMaxNeed ||
+			utf8.RuneCountInString(company) > leadMaxCompany {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请填写姓名和手机号，并同意用于联系"})
+			return
+		}
+		var emp model.Employee
+		if err := db.First(&emp, "staff_id = ?", req.StaffID).Error; err != nil || emp.Status == "disabled" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "名片不存在"})
+			return
+		}
+		token, err := newRevokeToken()
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "提交失败，请稍后再试"})
+			return
+		}
+		row := model.Lead{
+			CompanyID:  emp.CompanyID,
+			StaffID:    req.StaffID,
+			VisitorBid: pii.BlindIndex(visitor),
+			SessionID:  sessionID,
+			Source:     normalizeSource(req.Source),
+			Status:     model.LeadStatusNew,
+			RevokeBid:  pii.BlindIndex(token),
+			Name:       name,
+			Phone:      phone,
+			Need:       need,
+			Company:    company,
+		}
+		if err := db.Create(&row).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "提交失败，请稍后再试"})
+			return
+		}
+		// 审计只记非敏感元数据：staffId / 来源 / 线索 id，不记姓名手机号需求。
+		audit.Record(db, c, audit.Entry{
+			Action:     audit.ActionLeadSubmit,
+			TargetType: "lead",
+			TargetID:   strconv.FormatInt(row.ID, 10),
+			ActorType:  audit.ActorAnonymous,
+			Detail:     map[string]any{"staffId": req.StaffID, "source": row.Source},
+		})
+		// token 只在这一次响应里出现，服务端只留盲索引。端上要把它写进本地
+		// Storage，供「撤回留资」使用；清缓存后无法找回，需重新提交。
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+			"leadId": row.ID, "revokeToken": token,
+		}})
+	}
+}
+
+func leadWithdrawHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req struct {
+			Token string `json:"token"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		bid := pii.BlindIndex(strings.TrimSpace(req.Token))
+		if bid == "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "撤回链接无效"})
+			return
+		}
+		var row model.Lead
+		if err := db.First(&row, "revoke_bidx = ?", bid).Error; err != nil {
+			// 重复撤回与伪造 token 走同一句提示：不向调用方暴露「曾经存在」。
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "撤回链接无效或已使用"})
+			return
+		}
+		id := row.ID
+		// 物理删除：不留密文墓碑行。撤回权要的是数据没了，不是打了个标记。
+		if err := db.Where("id = ?", id).Delete(&model.Lead{}).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "撤回失败，请稍后再试"})
+			return
+		}
+		audit.Record(db, c, audit.Entry{
+			Action:     audit.ActionLeadWithdraw,
+			TargetType: "lead",
+			TargetID:   strconv.FormatInt(id, 10),
+			ActorType:  audit.ActorAnonymous,
+			Detail:     map[string]any{"via": "revoke_token"},
+		})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已删除你的留资信息"})
+	}
+}
+
+// leadDTO 是后台专用出参：明文 PII 由模型 AfterFind 解密后填进来，
+// 负责人 / 跟进状态 / 备注也只在这个 DTO 里出现。
+type leadDTO struct {
+	ID           int64     `json:"id"`
+	CompanyID    int64     `json:"companyId"`
+	StaffID      int64     `json:"staffId"`
+	StaffName    string    `json:"staffName"`
+	Source       string    `json:"source"`
+	Status       string    `json:"status"`
+	OwnerAdminID int64     `json:"ownerAdminId"`
+	OwnerName    string    `json:"ownerName"`
+	Name         string    `json:"name"`
+	Phone        string    `json:"phone"`
+	Need         string    `json:"need"`
+	Company      string    `json:"company"`
+	Note         string    `json:"note"`
+	CreatedAt    time.Time `json:"createdAt"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// decorateLeads 批量补员工姓名与负责人账号名，避免逐行查库。
+func decorateLeads(db *gorm.DB, rows []model.Lead) []leadDTO {
+	out := make([]leadDTO, 0, len(rows))
+	staffIDs, adminIDs := map[int64]bool{}, map[int64]bool{}
+	for _, r := range rows {
+		staffIDs[r.StaffID] = true
+		if r.OwnerAdminID > 0 {
+			adminIDs[r.OwnerAdminID] = true
+		}
+	}
+	staffNames := map[int64]string{}
+	if len(staffIDs) > 0 {
+		ids := make([]int64, 0, len(staffIDs))
+		for id := range staffIDs {
+			ids = append(ids, id)
+		}
+		var emps []model.Employee
+		db.Select("staff_id, name").Where("staff_id IN ?", ids).Find(&emps)
+		for _, e := range emps {
+			staffNames[e.StaffID] = e.Name
+		}
+	}
+	if len(adminIDs) > 0 {
+		ids := make([]int64, 0, len(adminIDs))
+		for id := range adminIDs {
+			ids = append(ids, id)
+		}
+		var admins []model.Admin
+		db.Select("id, company_id, username").Where("id IN ?", ids).Find(&admins)
+		for _, a := range admins {
+			staffNames[-a.ID] = a.Username // 复用一张 map，负键避免与员工编号冲突
+		}
+	}
+	for _, r := range rows {
+		owner := ""
+		if r.OwnerAdminID > 0 {
+			owner = staffNames[-r.OwnerAdminID]
+		}
+		out = append(out, leadDTO{
+			ID: r.ID, CompanyID: r.CompanyID, StaffID: r.StaffID,
+			StaffName: staffNames[r.StaffID], Source: r.Source, Status: r.Status,
+			OwnerAdminID: r.OwnerAdminID, OwnerName: owner,
+			Name: r.Name, Phone: r.Phone, Need: r.Need,
+			Company: r.Company, Note: r.Note,
+			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
+	}
+	return out
+}
+
+func leadListHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		q := db.Scopes(scopeCond(c)).Model(&model.Lead{})
+		status := strings.TrimSpace(c.Query("status"))
+		if status != "" && model.NormalizeLeadStatus(status) == "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "状态参数错误"})
+			return
+		}
+		if status != "" {
+			q = q.Where("status = ?", status)
+		}
+		source := strings.TrimSpace(c.Query("source"))
+		if source != "" {
+			if !statSourceTypes[source] {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "来源参数错误"})
+				return
+			}
+			q = q.Where("source = ?", source)
+		}
+		if sid := atoiDefault(c.Query("staffId"), 0); sid > 0 {
+			q = q.Where("staff_id = ?", sid)
+		}
+		// keyword 只做姓名 / 手机号**精确**匹配（盲索引是确定性 HMAC，天然等值）。
+		// 不做模糊：模糊要么退化为全表解密（大数据量不可用），要么把密文前缀
+		// 暴露给调用方。界面 placeholder 会写明「精确」。
+		if kw := strings.TrimSpace(c.Query("keyword")); kw != "" {
+			bid := pii.BlindIndex(kw)
+			if bid == "" {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+				return
+			}
+			q = q.Where("name_bidx = ? OR phone_bidx = ?", bid, bid)
+		}
+		from, to, ok := statDateRange(c)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "日期参数错误"})
+			return
+		}
+		if from != "" {
+			q = q.Where("created_at >= ?", from+" 00:00:00")
+		}
+		if to != "" {
+			end, err := time.ParseInLocation("2006-01-02", to, time.Local)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "日期参数错误"})
+				return
+			}
+			q = q.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
+		}
+
+		page := atoiDefault(c.Query("page"), 1)
+		if page < 1 {
+			page = 1
+		}
+		size := atoiDefault(c.Query("size"), 20)
+		if size < 1 || size > 100 {
+			size = 20
+		}
+		var total int64
+		if err := q.Count(&total).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		var rows []model.Lead
+		if err := q.Order("created_at DESC").Order("id DESC").
+			Offset((page - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		// 汇总不受筛选条件影响：让管理员一眼看到「待联系多少」，
+		// 切了筛选也不会把待办数清零误以为处理完了。
+		summary := map[string]int64{"new": 0, "following": 0, "won": 0, "lost": 0}
+		var agg []struct {
+			Status string
+			Count  int64
+		}
+		db.Scopes(scopeCond(c)).Model(&model.Lead{}).
+			Select("status, count(*) as count").Group("status").Scan(&agg)
+		for _, a := range agg {
+			summary[a.Status] = a.Count
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"code": 0, "data": decorateLeads(db, rows), "total": total,
+			"page": page, "size": size, "summary": summary,
+		})
+	}
+}
+
+// leadOwnersHandler 给「分配负责人」下拉提供当前可见范围的管理员账号。
+// 不复用 /api/admin/companies/:id/admins：那条是平台超管专属，
+// 企业管理员打开线索页会拿到 403，负责人下拉永远是空的。
+func leadOwnersHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var rows []model.Admin
+		if err := db.Scopes(scopeCond(c)).Select("id, username").
+			Order("id ASC").Find(&rows).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		out := make([]gin.H, 0, len(rows))
+		for _, a := range rows {
+			out = append(out, gin.H{"id": a.ID, "username": a.Username})
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
+	}
+}
+
+func leadDetailHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || id <= 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		var row model.Lead
+		if err := db.Scopes(scopeCond(c)).First(&row, "id = ?", id).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "线索不存在"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": decorateLeads(db, []model.Lead{row})[0]})
+	}
+}
+
+func leadFollowHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || id <= 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		var req struct {
+			Status       string `json:"status"`
+			OwnerAdminID int64  `json:"ownerAdminId"`
+			Note         string `json:"note"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		status := model.NormalizeLeadStatus(strings.TrimSpace(req.Status))
+		if status == "" || utf8.RuneCountInString(req.Note) > leadMaxNote || req.OwnerAdminID < 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		var row model.Lead
+		if err := db.Scopes(scopeCond(c)).First(&row, "id = ?", id).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "线索不存在"})
+			return
+		}
+		// 负责人必须是同企业管理员，否则后台能把线索「分配」给别家账号，
+		// 那个账号下次登录却看不到它——静默丢单。
+		if req.OwnerAdminID > 0 {
+			var owner model.Admin
+			if err := db.First(&owner, "id = ? AND company_id = ?", req.OwnerAdminID, row.CompanyID).Error; err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "负责人不属于本企业"})
+				return
+			}
+		}
+		noteEnc, err := pii.Encrypt(strings.TrimSpace(req.Note))
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
+			return
+		}
+		updates := map[string]any{
+			"status": status, "owner_admin_id": req.OwnerAdminID,
+			"note": noteEnc, "updated_at": time.Now(),
+		}
+		if err := db.Model(&model.Lead{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
+			return
+		}
+		audit.Record(db, c, audit.Entry{
+			Action:     audit.ActionLeadFollow,
+			TargetType: "lead",
+			TargetID:   strconv.FormatInt(row.ID, 10),
+			Detail:     map[string]any{"status": status, "ownerAdminId": req.OwnerAdminID, "note": "已修改"},
+		})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已保存"})
+	}
+}

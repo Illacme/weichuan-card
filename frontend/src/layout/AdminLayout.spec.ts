@@ -265,14 +265,14 @@ describe('layout/AdminLayout', () => {
     expect(settings).not.toContain('文件存储与分发')
   })
 
-  it('18 个侧栏入口全量都有悬停说明，不许只做一半', async () => {
+  it('侧栏入口全量都有悬停说明，不许只做一半', async () => {
     const { MENU_GUIDES } = await import('@/utils/storageGuides')
     const src = readFileSync('src/layout/AdminLayout.vue', 'utf8')
     const block = src.slice(src.indexOf('const allMenuGroups'), src.indexOf('// 侧栏只放得下短名'))
     const paths = Array.from(block.matchAll(/path: '(\/[^']+)'/g), (m) => m[1])
 
-    // 量尺有读数：确实抓到 18 项，否则下面的断言会空转
-    expect(paths.length, '菜单项没抓到，守门空转').toBe(18)
+    // 量尺有读数：确实抓到 19 项（含访客线索），否则下面的断言会空转
+    expect(paths.length, '菜单项没抓到，守门空转').toBe(19)
     for (const p of paths) {
       const g = (MENU_GUIDES as Record<string, { desc: string; detail: string }>)[p]
       expect(g, `${p} 缺悬停说明`).toBeTruthy()

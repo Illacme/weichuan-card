@@ -22,6 +22,10 @@
       <text class="pv-item-t">· 访问与操作记录：</text>
       <text>名片被访问、点击拨号、存入通讯录、浏览案例或服务、播放视频、转发、生成并保存海报等行为，用于向名片所属员工展示访客数据、供企业了解内容偏好。为区分独立访客与回访，小程序会在你的设备本地生成一个随机匿名标识，不关联你的微信账号、手机号或设备信息；上报时服务端只保存该标识的不可逆摘要，不保存标识原文。统计结果仅以计数形式呈现，不含你的身份信息。</text>
     </view>
+    <view class="pv-item">
+      <text class="pv-item-t">· 主动留下的联系方式：</text>
+      <text>姓名、手机号、来访单位与需求描述，仅在点击同意后用于企业跟你联系；可随时撤回，撤回后我们删除这些信息</text>
+    </view>
   </view>
 
   <view class="pv-sec">
@@ -29,6 +33,7 @@
     <view class="pv-item"><text>· 在名片与海报中展示你同意公开的联系方式与职务信息；</text></view>
     <view class="pv-item"><text>· 处理你提交的开通申请，由企业管理员审核后为你开通账号；</text></view>
     <view class="pv-item"><text>· 向你展示你自己的访客数据统计；</text></view>
+    <view class="pv-item"><text>· 用于企业跟进你留下的咨询；</text></view>
     <view class="pv-item"><text>· 对你上传的图片与填写的文字进行内容安全检测，防止违法违规内容对外传播；</text></view>
     <view class="pv-item"><text>· 依法配合有权机关的合法要求。</text></view>
   </view>
@@ -48,6 +53,7 @@
     <view class="pv-item"><text>· 更正：进入「我的 → 编辑名片」修改你的资料，提交后由企业管理员审核生效；</text></view>
     <view class="pv-item"><text>· 删除与注销：联系企业管理员或运营方，注销后你的账号与相关资料将被删除或匿名化；</text></view>
     <view class="pv-item"><text>· 撤回同意：在微信「设置 → 小程序已获取的信息」中撤回授权，或停止使用相关功能；清除小程序数据（微信「设置 → 通用 → 存储空间」）会一并删除本机匿名标识，下次访问重新生成，不影响其他功能。</text></view>
+    <view class="pv-item"><text>· 留资撤回：留资后可在本机保留的撤回入口立即删除留资信息，撤回后删除即刻生效；</text></view>
     <view class="pv-item"><text>撤回同意后，与撤回相关的功能将无法继续使用。</text></view>
   </view>
 

@@ -1,0 +1,145 @@
+// leads.ts 复用 ./request（带 401 跳转 / element-plus 依赖链），本机内存跑 vitest
+// 直接 import 会被 OOM kill——同 stats.spec.ts / audit.spec.ts 的取舍：桩掉请求层，
+// 只验路径与参数透传、响应解包。
+
+const mocks = vi.hoisted(() => ({
+  httpGet: vi.fn(),
+  httpPut: vi.fn(),
+}))
+vi.mock('./request', () => ({
+  default: { get: mocks.httpGet, put: mocks.httpPut },
+  toPaged: (r: any) => ({
+    list: Array.isArray(r?.data) ? r.data : [],
+    total: Number(r?.total ?? 0),
+    page: Number(r?.page ?? 1),
+    size: Number(r?.size ?? 20),
+  }),
+}))
+
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  adminLead,
+  adminLeadFollow,
+  adminLeadOwners,
+  adminLeads,
+  LEAD_STATUS_LABELS,
+} from './leads'
+
+const LEADS_TS = readFileSync(resolve(process.cwd(), 'src/api/leads.ts'), 'utf8')
+const AUDIT_TS = readFileSync(resolve(process.cwd(), 'src/api/audit.ts'), 'utf8')
+const LEAD_GO = readFileSync(resolve(process.cwd(), '../backend/internal/handler/lead.go'), 'utf8')
+
+describe('leads API', () => {
+  beforeEach(() => {
+    mocks.httpGet.mockReset()
+    mocks.httpPut.mockReset()
+  })
+
+  it('列表：路径与全部筛选参数原样透传（keyword 是精确匹配，不做前端模糊）', async () => {
+    mocks.httpGet.mockResolvedValue({ data: [], total: 0, page: 2, size: 10, summary: {} })
+    await adminLeads({
+      page: 2,
+      size: 10,
+      status: 'following',
+      source: 'poster',
+      staffId: 7,
+      keyword: '王芳',
+      from: '2026-01-01',
+      to: '2026-01-31',
+    })
+    expect(mocks.httpGet).toHaveBeenCalledWith('/admin/leads', {
+      params: {
+        page: 2,
+        size: 10,
+        status: 'following',
+        source: 'poster',
+        staffId: 7,
+        keyword: '王芳',
+        from: '2026-01-01',
+        to: '2026-01-31',
+      },
+    })
+  })
+
+  it('列表：清空筛选不传空串 / 0（后端缺省即「全部」），signal 仍透传', async () => {
+    mocks.httpGet.mockResolvedValue({ data: [], total: 0, summary: {} })
+    const signal = new AbortController().signal
+    await adminLeads(
+      { status: '', source: '', staffId: '', keyword: '', from: '', to: '' },
+      { signal }
+    )
+    expect(mocks.httpGet).toHaveBeenCalledWith('/admin/leads', { params: {}, signal })
+  })
+
+  it('列表：解包分页元信息与不受筛选影响的四档 summary', async () => {
+    mocks.httpGet.mockResolvedValue({
+      data: [{ id: 9, name: '王芳' }],
+      total: 1,
+      page: 1,
+      size: 20,
+      summary: { new: 3, following: 2, won: 1, lost: 4 },
+    })
+    const r = await adminLeads({ status: 'new' })
+    expect(r.list).toEqual([{ id: 9, name: '王芳' }])
+    expect(r).toMatchObject({ total: 1, page: 1, size: 20 })
+    expect(r.summary).toEqual({ new: 3, following: 2, won: 1, lost: 4 })
+  })
+
+  it('详情：按 id 取单条并返回 data', async () => {
+    mocks.httpGet.mockResolvedValue({ data: { id: 42, note: '已电话确认' } })
+    const d = await adminLead(42)
+    expect(mocks.httpGet).toHaveBeenCalledWith('/admin/leads/42', undefined)
+    expect(d).toEqual({ id: 42, note: '已电话确认' })
+  })
+
+  it('跟进：PUT 路径与 payload 整表透传（含 ownerAdminId=0 未分配）', async () => {
+    mocks.httpPut.mockResolvedValue({ code: 0, msg: '已保存' })
+    const payload = { status: 'won' as const, ownerAdminId: 0, note: '已成交' }
+    await adminLeadFollow(42, payload)
+    expect(mocks.httpPut).toHaveBeenCalledWith('/admin/leads/42/follow', payload, undefined)
+  })
+
+  it('负责人下拉只调 /admin/lead-owners，不用平台超管专属的 companies/:id/admins', async () => {
+    mocks.httpGet.mockResolvedValue({ data: [{ id: 3, username: 'admin' }] })
+    expect(await adminLeadOwners()).toEqual([{ id: 3, username: 'admin' }])
+    expect(mocks.httpGet).toHaveBeenCalledWith('/admin/lead-owners', undefined)
+    expect(LEADS_TS).toContain('/admin/lead-owners')
+    expect(LEADS_TS).not.toContain('companies/${id}/admins')
+  })
+})
+
+describe('线索契约守门', () => {
+  it('四个后台路径与公开留资路径在前后端都能对上（五个路径都出现）', () => {
+    // 后端 RegisterLeads 注册的五条路径：公开提交 / 撤回 + 后台列表 / 负责人 / 详情 / 跟进。
+    const backendRoutes = [
+      '/api/lead',
+      '/api/admin/leads',
+      '/api/admin/lead-owners',
+      '/api/admin/leads/:id',
+      '/api/admin/leads/:id/follow',
+    ]
+    for (const route of backendRoutes) {
+      expect(LEAD_GO, `后端缺路径 ${route}`).toContain(`"${route}"`)
+    }
+    // 前端四个调用点，路径与 HTTP 方法一一对应。
+    expect(LEADS_TS).toContain("http.get('/admin/leads'")
+    expect(LEADS_TS).toContain('`/admin/leads/${id}`')
+    expect(LEADS_TS).toContain('`/admin/leads/${id}/follow`')
+    expect(LEADS_TS).toContain("http.get('/admin/lead-owners'")
+    expect(LEADS_TS).toContain('http.put')
+  })
+
+  it('状态中文名四档齐全，审计三条动作中文名已补', () => {
+    expect(LEAD_STATUS_LABELS).toEqual({
+      new: '待联系',
+      following: '跟进中',
+      won: '已成交',
+      lost: '已放弃',
+    })
+    for (const label of ['访客提交留资', '跟进访客线索', '访客撤回留资']) {
+      expect(AUDIT_TS).toContain(label)
+    }
+  })
+})

@@ -1,0 +1,53 @@
+<!-- 访客留资：白底卡片表单，成功态与表单态互斥，避免提交成功后还看得见输入框。 -->
+<view class="lead-page">
+
+  <!-- 表单态 -->
+  <view class="lead-card" wx:if="{{!done}}">
+    <view class="lead-title">留下联系方式</view>
+    <view class="lead-subtitle">留下需求，企业会尽快联系你。信息仅用于本次联系，可随时撤回。</view>
+
+    <view class="lead-field">
+      <text class="lead-label">姓名</text>
+      <input class="lead-input" placeholder="请填写你的称呼" value="{{name}}"
+        data-field="name" bindinput="onInput" />
+    </view>
+    <view class="lead-field">
+      <text class="lead-label">手机号</text>
+      <input class="lead-input" type="number" maxlength="11" placeholder="用于企业联系你"
+        value="{{phone}}" data-field="phone" bindinput="onInput" />
+    </view>
+    <view class="lead-field">
+      <text class="lead-label">来访单位</text>
+      <input class="lead-input" placeholder="选填" value="{{company}}"
+        data-field="company" bindinput="onInput" />
+    </view>
+    <view class="lead-field lead-field-block">
+      <text class="lead-label">想了解什么</text>
+      <textarea class="lead-textarea" placeholder="简单说说你的需求，方便企业准备"
+        value="{{need}}" data-field="need" bindinput="onInput" />
+    </view>
+
+    <!-- 单独明示同意：未勾 / 已勾两态由 agreed 驱动，不依赖隐私政策的概括同意 -->
+    <view class="lead-agree" bindtap="toggleAgree" hover-class="lead-agree-hover">
+      <view class="lead-checkbox {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <view class="lead-agree-text">我同意将上述信息用于该企业与我联系，可随时撤回</view>
+    </view>
+    <view class="lead-privacy-line">
+      <text class="lead-privacy-hint">查看</text>
+      <text class="lead-link" catchtap="goPrivacy">《隐私政策》</text>
+    </view>
+    <view class="lead-error" wx:if="{{error}}">{{error}}</view>
+
+    <button class="lead-submit" bindtap="onSubmit" disabled="{{submitting}}">提交联系方式</button>
+  </view>
+
+  <!-- 成功态 -->
+  <view class="lead-card lead-done" wx:else>
+    <view class="lead-done-mark">✓</view>
+    <view class="lead-done-title">已提交，企业会尽快联系你</view>
+    <view class="lead-done-tip">信息仅用于本次联系。改变主意时，可立即撤回并删除。</view>
+    <button class="lead-revoke" bindtap="onRevoke" disabled="{{revoking}}">撤回留资并删除信息</button>
+    <button class="lead-back" bindtap="backCard">返回名片</button>
+  </view>
+
+</view>

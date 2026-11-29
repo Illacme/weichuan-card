@@ -63,6 +63,12 @@ export const routes = [
         meta: { title: '名片统计', group: '数据统计' },
       },
       {
+        path: 'leads',
+        name: 'leads',
+        component: () => import('@/views/Leads.vue'),
+        meta: { title: '访客线索', group: '数据统计' },
+      },
+      {
         path: 'content/company-info',
         name: 'company-info',
         component: () => import('@/views/content/CompanyInfo.vue'),

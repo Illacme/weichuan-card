@@ -179,6 +179,13 @@ const (
 	// 使后台审计页能看到「什么时候、按多少天、清了多少条」。
 	ActionStatPurge = "stat.purge"
 
+	// 访客线索闭环：提交（匿名，只记 staffId/source，不记任何 PII）、
+	// 后台跟进（改状态 / 负责人 / 备注）与访客撤回（物理删除）。
+	// 撤回必须留痕：PIPL 删除权被执行过这件事本身，是事后回应投诉的唯一证据。
+	ActionLeadSubmit   = "lead.submit"
+	ActionLeadFollow   = "lead.follow"
+	ActionLeadWithdraw = "lead.withdraw"
+
 	// ActionCDNRefresh CDN 缓存刷新失败（覆盖写后让边缘旧缓存失效，见 handler.refreshCDN）。
 	// 这是异步 best-effort 动作，失败不阻断主流程——但「文件改了、CDN 却没刷」会表现为
 	// 线上仍是旧图，且只在下次换图那一刻才暴露。失败的告警单独留痕，事后才能回答

@@ -277,6 +277,22 @@ miniprogram/
 用例见 `tests/subscribe.spec.ts` 的管理员模板三例与 `tests/admin_workbench.spec.ts`
 的开关四例（同意走新 code、拒绝不打 wx.login、未配模板不弹窗、授权失败不误关）。
 
+### 访客留资与撤回（访客线索闭环）
+
+名片页底部操作栏第三个按钮「留下联系方式」进入 `pages/lead/lead`：
+
+1. 表单收姓名 / 手机号 / 来访单位（选填）/ 需求；**独立的**「同意将上述信息用于该企业与我联系，可随时撤回」勾选框，
+   未勾选连请求都不发。它不同于微信隐私政策的概括同意，是这次留资的单独明示同意。
+2. 提交带 `anonymousVisitorId()` 与新导出的 `SESSION_ID`（与埋点同源），
+   `source` 复用最近一次 visit 的来源 `currentSource()`，避免新页面重新推导全变成 unknown。
+3. 成功页下发的一次性 `revokeToken` 只写本机 Storage（`wc_lead_revoke_token`），不回显、不进埋点。
+   「撤回留资并删除信息」二次确认后 `DELETE /api/lead`，成功即清本机 token 与表单；失败保留 token 可重试。
+4. 拒绝提交、撤回失败都不影响继续浏览名片；撤回是物理删除，不留可读痕迹。
+
+隐私政策页已同步披露：主动留下的联系方式仅用于本次联系、可随时撤回且撤回后删除。
+用例见 `tests/lead.spec.ts`（未同意不发请求、手机号校验、UUID 与来源透传、
+token 保存与撤回、二次确认取消、操作栏三按钮、app.json 注册）。
+
 ## 员工头像上传
 - 员工修改页 `pages/employee/edit` 的头像由「URL 文本输入」改为「选图上传」：用 `wx.chooseMedia` 选图，经 `wx.uploadFile` 调后端 `POST /api/employee/upload`（员工鉴权，复用同一 storage.Uploader），返回 URL 写回 `form.avatar`，再随 `PUT /api/employee/me` 提交审核。与 PC 端 `UploadField` 调用 `/api/admin/upload` 同一思路、同一存储层，仅鉴权角色不同。
 

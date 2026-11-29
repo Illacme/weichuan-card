@@ -1,0 +1,61 @@
+/* 访客留资页：白底卡片 + 中性色，不读主题 token——这是表单页，不是名片模板。 */
+.lead-page {
+  min-height: 100vh;
+  padding: 32rpx 24rpx 48rpx;
+  box-sizing: border-box;
+  background: #f5f5f5;
+}
+.lead-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 36rpx 32rpx 40rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+.lead-title { font-size: 38rpx; font-weight: 600; color: #222; }
+.lead-subtitle { margin-top: 12rpx; font-size: 25rpx; line-height: 1.6; color: #888; }
+.lead-field {
+  display: flex; align-items: center;
+  min-height: 96rpx; margin-top: 16rpx;
+  border-bottom: 1rpx solid #eee;
+}
+.lead-field-block { display: block; padding-top: 22rpx; }
+.lead-label { width: 150rpx; flex-shrink: 0; font-size: 28rpx; color: #555; }
+.lead-input { flex: 1; min-width: 0; font-size: 28rpx; color: #222; }
+.lead-textarea {
+  width: 100%; min-height: 160rpx; margin-top: 16rpx;
+  font-size: 28rpx; color: #222; line-height: 1.6;
+}
+.lead-agree {
+  display: flex; align-items: flex-start;
+  margin-top: 36rpx; padding: 20rpx;
+  background: #f8f9fa; border-radius: 12rpx;
+}
+.lead-agree-hover { background: #f0f2f5; }
+.lead-checkbox {
+  flex-shrink: 0; width: 36rpx; height: 36rpx; margin-right: 16rpx;
+  border: 2rpx solid #ccc; border-radius: 8rpx; background: #fff;
+  color: #fff; font-size: 26rpx; line-height: 32rpx; text-align: center;
+}
+.lead-checkbox.on { background: #222; border-color: #222; }
+.lead-agree-text { flex: 1; font-size: 25rpx; line-height: 1.6; color: #444; }
+.lead-privacy-line { display: flex; align-items: center; margin-top: 16rpx; padding-left: 20rpx; }
+.lead-privacy-hint { font-size: 24rpx; color: #999; }
+.lead-link { font-size: 24rpx; color: #576b95; }
+.lead-error { margin-top: 20rpx; font-size: 24rpx; color: #e64340; }
+.lead-submit {
+  margin-top: 40rpx; height: 88rpx; line-height: 88rpx;
+  background: #222; color: #fff; border-radius: 44rpx; font-size: 30rpx;
+}
+.lead-done { padding-top: 64rpx; text-align: center; }
+.lead-done-mark {
+  width: 96rpx; height: 96rpx; margin: 0 auto; border-radius: 50%;
+  background: #f0f2f5; color: #222; font-size: 48rpx; line-height: 96rpx;
+}
+.lead-done-title { margin-top: 28rpx; font-size: 34rpx; font-weight: 600; color: #222; }
+.lead-done-tip { margin-top: 16rpx; font-size: 25rpx; line-height: 1.6; color: #888; }
+.lead-revoke, .lead-back {
+  margin-top: 32rpx; height: 84rpx; line-height: 84rpx;
+  border-radius: 42rpx; font-size: 28rpx;
+}
+.lead-revoke { background: #fff; color: #666; border: 1rpx solid #ddd; }
+.lead-back { margin-top: 20rpx; background: #222; color: #fff; }

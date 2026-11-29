@@ -171,7 +171,14 @@ export function anonymousVisitorId(): string {
 
 // 会话 ID 在模块加载时生成：小程序一次冷启动只有一个 JS 运行时，模块只求值一次，
 // 因此所有页面 / 组件拿到同一个 sessionId；下次冷启动重新求值即换号。
-const SESSION_ID = makeUUID()
+export const SESSION_ID = makeUUID()
+
+// 最近一次 visit 携带的 source。留资提交要沿用访问时的来源，不能在新页面重新
+// 推导（新页面拿不到启动场景值，重推只会把来源统一算成 unknown）。
+let lastVisitSource = ''
+export function currentSource(): string {
+  return lastVisitSource
+}
 
 // track 上报一条埋点。staffId 为 0（未携带员工编号的路径）时直接丢弃——
 // 统计按员工聚合，没有归属的事件进了后台也只是对不上账的噪声。
@@ -182,6 +189,8 @@ const SESSION_ID = makeUUID()
 export function track(event: TrackEvent, staffId: number, targetId = 0, source = ''): void {
   if (!staffId || staffId <= 0) return
   if (TRACK_EVENTS.indexOf(event) < 0) return
+  // 只有 visit 才有来源语义（见文件头纪律 4）：记下最近一次访问来源供留资复用。
+  if (event === 'visit') lastVisitSource = source
   const payload: {
     staffId: number
     eventType: TrackEvent

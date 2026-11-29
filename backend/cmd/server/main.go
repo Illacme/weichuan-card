@@ -360,6 +360,7 @@ func main() {
 	handler.RegisterSubscribe(r, db, cfg) // 订阅消息：GET /api/subscribe/config（审核结果通知的模板 ID）
 	handler.RegisterStatsExport(r, db)    // 统计 CSV 导出（与 /api/admin/stats 同口径，按租户隔离）
 	handler.RegisterStatsDetail(r, db)    // 埋点明细列表（聚合的下钻：逐条事件 + 筛选 + 分页）
+	handler.RegisterLeads(r, db)          // 访客线索闭环（公开留资 / 撤回 + 后台跟进）
 	handler.RegisterContent(r, db, cfg)   // 企业内容管理（公司信息/简介/分类/项目/服务/布局，按租户隔离）
 	handler.RegisterMPEntry(r, db)        // 小程序「默认进入」：名片墙 / 指定员工名片（企业管理员可改）
 	handler.RegisterCompanies(r, db)

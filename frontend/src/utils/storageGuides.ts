@@ -164,6 +164,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '看名片被浏览、被联系的统计',
     detail: '按时间看访问趋势与来源分布，数据来自埋点，可导出 CSV。',
   },
+  '/leads': {
+    desc: '跟进访客主动留下的联系线索',
+    detail: '按状态、来源和时间筛选留资线索，指定负责人并记录跟进；线索需访客明示同意，访客撤回后会被删除。',
+  },
   // 企业内容
   '/content/company-info': {
     desc: '填公司全称、简称、地址等基础资料',

@@ -129,7 +129,7 @@ function cacheVersion(): number {
 // 按租户语义为请求补 companyId（>0 才补；0 = 不传，走后端缺省）。
 // 独立版恒为锁定值；平台模式为粘滞值；申请提交按 body 归属租户。
 // 同时给被 HTTP 缓存的五条公开 GET 补 cv=缓存版本号（见 cachedGetPath）。
-function withTenantAndCache(method: 'GET' | 'POST' | 'PUT', path: string, data: any): any {
+function withTenantAndCache(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data: any): any {
   let out = data
   // 缓存版本号：只对那五条被缓存的 GET 注入；探针 / 详情 / 后台接口一律不碰。
   if (method === 'GET' && cachedGetPath(path)) {
@@ -144,7 +144,7 @@ function withTenantAndCache(method: 'GET' | 'POST' | 'PUT', path: string, data: 
   return { ...(out || {}), companyId: cid }
 }
 
-// method 支持 GET/POST/PUT；GET 的 data 会拼成 query string。
+// method 支持 GET/POST/PUT/DELETE（DELETE 用于凭 token 撤回留资）；GET 的 data 会拼成 query string。
 //
 // 第四个参数 signal 是**可选**的取消信号（见 utils/latest.ts）：不传时行为与从前完全一致，
 // 全站几十个调用点一个都不用改；只有会连续重查的页面才传，用来取消在途的旧查询。
@@ -155,7 +155,7 @@ function withTenantAndCache(method: 'GET' | 'POST' | 'PUT', path: string, data: 
 //     用 utils/types.ts 里的 CardResp / AchievementsResp / HomeLayoutResp。
 // 上一版泛型是 `T = data 类型`，全站零使用、通道空转；改成信封后才撑得住根级字段。
 export function request<R = ApiResult<any>>(
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   data?: any,
   signal?: RequestSignal
@@ -164,7 +164,7 @@ export function request<R = ApiResult<any>>(
 }
 
 function doRequest<R = ApiResult<any>>(
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   data: any,
   token: string,

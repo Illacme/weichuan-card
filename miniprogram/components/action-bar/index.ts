@@ -26,5 +26,9 @@ Component({
       })
       track('save', this.data.staffId)
     },
+    // 留下联系方式：访客留资入口，staffId 决定线索归属哪家企业的哪位员工。
+    onLead() {
+      wx.navigateTo({ url: '/pages/lead/lead?staffId=' + this.data.staffId })
+    },
   },
 })
