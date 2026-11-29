@@ -7468,3 +7468,8 @@ check_audit_labels、备份链与迁移清单守门通过。
 **口径**：撤回只删业务库中的行；已有备份 / 镜像副本仍可能含旧密文，按备份保留期策略处理，
 不对外承诺「全链路立即消失」。真机仍需验证表单输入、Storage 凭据保留与二次确认
 （见 `docs/real-device-acceptance.md` §9，T51–T55）。
+
+提交 `6beb482` 已推送；CI run `46240702781`：**16/16 job 全绿**（含 MySQL / PG parity、
+golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端到端冒烟）。
+工作区仍有用户自己的 `app.json` / `utils/brand.ts` 品牌名改动（「朗汇机电」），
+本轮已保留且未纳入提交。
