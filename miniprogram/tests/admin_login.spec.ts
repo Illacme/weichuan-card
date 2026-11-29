@@ -257,11 +257,27 @@ describe('静态守门', () => {
   const loginWXML = readFileSync(resolve(HERE, '../pages/admin/login/login.wxml'), 'utf8')
   const loginWXSS = readFileSync(resolve(HERE, '../pages/admin/login/login.wxss'), 'utf8')
 
-  it('按钮显式给定宽度、居中和单行，不再吃 button 默认的收缩宽度', () => {
-    expect(loginWXSS).toContain('width: 686rpx')
+  it('视觉与员工登录页同款：渐变天光 + 品牌磁贴 + 白底卡片 + 微信绿次按钮', () => {
+    expect(loginWXSS).toContain('background: #f3f6fa')
+    expect(loginWXSS).toContain('linear-gradient(180deg, #dbe9ff 0%, #edf4ff 42%')
+    expect(loginWXSS).toContain('border-radius: 36rpx')
+    expect(loginWXSS).toContain('border-radius: 24rpx')
+    expect(loginWXSS).toContain('border: 2rpx solid #c9ecd8')
+    expect(loginWXSS).toContain('color: #07c160')
+    expect(loginWXML).toContain('admlogin-glyph')
+    expect(loginWXML).toContain('admlogin-wx-icon')
+    expect(loginWXML).toContain('admlogin-or-text')
+  })
+
+  it('按钮显式满宽、flex 居中和单行，不再吃 button 默认的收缩宽度', () => {
+    expect(loginWXSS).toContain('display: flex')
+    expect(loginWXSS).toContain('align-items: center')
+    expect(loginWXSS).toContain('justify-content: center')
+    expect(loginWXSS).toContain('width: 100%')
     expect(loginWXSS).toContain('text-align: center')
     expect(loginWXSS).toContain('white-space: nowrap')
-    expect(loginWXSS).toContain('line-height: 88rpx')
+    expect(loginWXSS).toContain('::after')
+    expect(loginWXSS).toContain('border: none')
   })
 
   it('两个按钮在 checking 期间一起禁用，并给出可见的校验中提示', () => {

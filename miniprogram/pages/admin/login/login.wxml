@@ -1,22 +1,39 @@
 <view class="admlogin">
-  <view class="admlogin-hd">
-    <view class="admlogin-title">企业管理员登录</view>
-    <view class="admlogin-sub">用 PC 后台的账号密码登录，随时处理待审申请</view>
-  </view>
-
-  <view class="section cells">
-    <view class="form-item">
-      <text class="label">账号</text>
-      <input value="{{username}}" data-field="username" bindinput="onInput" placeholder="后台登录用户名" />
+  <view class="admlogin-inner">
+    <!-- 品牌区与员工登录页同一套视觉语言：浅蓝渐变天光 + 渐变磁贴 + 居中主标题。
+         管理员不是企业员工，图标用盾牌勾选，不复用企业 LOGO（未登录时拿不到企业信息）。 -->
+    <view class="admlogin-brand">
+      <view class="admlogin-tile">
+        <view class="admlogin-glyph"></view>
+      </view>
+      <view class="admlogin-title">企业管理员登录</view>
+      <view class="admlogin-sub">用 PC 后台账号登录，随时处理待审申请</view>
     </view>
-    <view class="form-item">
-      <text class="label">密码</text>
-      <input value="{{password}}" data-field="password" bindinput="onInput" password placeholder="后台登录密码" />
+
+    <!-- 默认登录：白底圆角卡片，账号 / 密码两行 + 主按钮 -->
+    <view class="admlogin-card">
+      <view class="admlogin-field">
+        <text class="admlogin-label">账号</text>
+        <input value="{{username}}" data-field="username" bindinput="onInput" placeholder="后台登录用户名" />
+      </view>
+      <view class="admlogin-field">
+        <text class="admlogin-label">密码</text>
+        <input value="{{password}}" data-field="password" bindinput="onInput" password placeholder="后台登录密码" />
+      </view>
+      <button class="admlogin-submit" loading="{{submitting}}" disabled="{{checking || submitting}}" bindtap="onSubmit">登录</button>
     </view>
+
+    <view class="admlogin-or">
+      <view class="admlogin-or-rule"></view>
+      <text class="admlogin-or-text">或</text>
+      <view class="admlogin-or-rule"></view>
+    </view>
+
+    <!-- 微信免密是次入口：白底绿描边 + 微信图标，弱于蓝色主按钮但一眼可辨 -->
+    <button class="admlogin-wx" loading="{{wxSubmitting}}" disabled="{{checking || wxSubmitting}}" bindtap="onWechatLogin">
+      <view class="admlogin-wx-icon"></view>
+      <text class="admlogin-wx-label">用当前微信免密进入</text>
+    </button>
+    <view class="admlogin-tip">{{checking ? '正在验证管理员身份…' : tip}}</view>
   </view>
-
-  <button class="primary-btn" loading="{{submitting}}" disabled="{{checking || submitting}}" bindtap="onSubmit">登录</button>
-  <button class="plain-btn" loading="{{wxSubmitting}}" disabled="{{checking || wxSubmitting}}" bindtap="onWechatLogin">用当前微信免密进入</button>
-
-  <view class="admlogin-tip">{{checking ? '正在验证管理员身份…' : tip}}</view>
 </view>
