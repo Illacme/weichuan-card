@@ -205,8 +205,8 @@ type leadDTO struct {
 	Note         string    `json:"note"`
 	CreatedAt    time.Time `json:"createdAt"`
 	UpdatedAt    time.Time `json:"updatedAt"`
-	// SlaNotified：SLA 超时通知已发过（sla_notified_at 非空）。前端据此显示「已提醒」标记。
-	SlaNotified bool `json:"slaNotified"`
+	// SLANotified：SLA 超时通知已发过（sla_notified_at 非空）。前端据此显示「已提醒」标记。
+	SLANotified bool `json:"slaNotified"`
 }
 
 // decorateLeads 批量补员工姓名与负责人账号名，避免逐行查库。
@@ -254,7 +254,7 @@ func decorateLeads(db *gorm.DB, rows []model.Lead) []leadDTO {
 			Name: r.Name, Phone: r.Phone, Need: r.Need,
 			Company: r.Company, Note: r.Note,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			SlaNotified: r.SlaNotifiedAt != nil,
+			SLANotified: r.SLANotifiedAt != nil,
 		})
 	}
 	return out

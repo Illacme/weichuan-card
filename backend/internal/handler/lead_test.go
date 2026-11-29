@@ -394,17 +394,17 @@ func TestCheckLeadSLASendsNotificationAndMarksNotified(t *testing.T) {
 	// 旧线索应被标记
 	var oldRow model.Lead
 	require.NoError(t, db.First(&oldRow, "id = ?", oldLead.ID).Error)
-	require.NotNil(t, oldRow.SlaNotifiedAt, "超时线索应标记 sla_notified_at")
+	require.NotNil(t, oldRow.SLANotifiedAt, "超时线索应标记 sla_notified_at")
 
 	// 新线索不应被标记
 	var newRow model.Lead
 	require.NoError(t, db.First(&newRow, "id = ?", newLead.ID).Error)
-	require.Nil(t, newRow.SlaNotifiedAt, "未超时线索不应标记")
+	require.Nil(t, newRow.SLANotifiedAt, "未超时线索不应标记")
 
 	// 再次触发不应重复发（旧线索已标记）
 	CheckLeadSLA(db, config.Config{}, time.Now())
 	var oldRow2 model.Lead
 	require.NoError(t, db.First(&oldRow2, "id = ?", oldLead.ID).Error)
 	// sla_notified_at 不应被覆盖（值不变）
-	require.Equal(t, oldRow.SlaNotifiedAt, oldRow2.SlaNotifiedAt)
+	require.Equal(t, oldRow.SLANotifiedAt, oldRow2.SLANotifiedAt)
 }
