@@ -7288,3 +7288,5 @@ CI run `46155025794`：**16/16 job 全绿**（含 MySQL / PG parity、前端全�
 非法或缺失直接 `code:1`；聚合 SQL 不再过滤空值；端上洞察区始终按契约展示，不再因
 全 0 或缺字段隐藏。反向验证：把必填校验摘掉后 `TestTrackStoresVisitorBlindIndex`
 即时变红；把洞察区重新加上隐藏开关后 `employee_stat.spec.ts` 即时变红。
+CI run `46205983820`：**16/16 job 全绿**（含 MySQL / PG parity、前端全量 vitest
+与 golangci-lint），提交 `cb7c7f6`。
