@@ -14,7 +14,7 @@ import {
 } from '../../../utils/adminRequest'
 import { wxLoginCode } from '../../../utils/wechat'
 import { getCompanyId } from '../../../utils/tenant'
-import { REVIEW_PAGE, canTrySilentLogin, trySilentAdminLogin } from '../../../utils/adminEntry'
+import { HOME_PAGE, canTrySilentLogin, trySilentAdminLogin } from '../../../utils/adminEntry'
 
 // 把后端信封翻成人话。限流是「共享出口 IP 的登录桶被占满了」，不是「这个微信没绑管理员」，
 // 更不是「账号密码错了」。旧版把所有失败都塞进标题「免密登录不可用」，
@@ -49,7 +49,7 @@ Page({
   onLoad() {
     // 已有管理员令牌就直接进审核页：从「我的」点进来的人不该再输一次密码
     if (hasAdminToken()) {
-      wx.redirectTo({ url: REVIEW_PAGE })
+      wx.redirectTo({ url: HOME_PAGE })
       return
     }
     void this.trySilentLogin()
@@ -63,7 +63,7 @@ Page({
     this.setData({ checking: true })
     try {
       if (await trySilentAdminLogin()) {
-        wx.redirectTo({ url: REVIEW_PAGE })
+        wx.redirectTo({ url: HOME_PAGE })
       }
     } finally {
       this.setData({ checking: false })
@@ -99,7 +99,7 @@ Page({
       }
       saveAdminAuth({ token: r.token, refreshToken: r.refreshToken } as any)
       await this.bindWechat()
-      wx.redirectTo({ url: REVIEW_PAGE })
+      wx.redirectTo({ url: HOME_PAGE })
     } catch (err) {
       wx.showToast({ title: '网络异常，请重试', icon: 'none' })
     } finally {
@@ -119,7 +119,7 @@ Page({
       if (r.code === 0 && saveAdminAuth({ token: r.token, refreshToken: r.refreshToken } as any)) {
         // 免密成功 = 这台设备的微信确实绑着管理员，之后可走静默免密
         markAdminWxBound()
-        wx.redirectTo({ url: REVIEW_PAGE })
+        wx.redirectTo({ url: HOME_PAGE })
         return
       }
       const f = loginFailure(r.code, r.msg)

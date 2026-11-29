@@ -1,0 +1,139 @@
+.ast {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+  background: #f5f6f8;
+}
+
+.ast-ranges {
+  display: flex;
+  padding: 20rpx 24rpx 4rpx;
+}
+
+.ast-range {
+  padding: 12rpx 32rpx;
+  margin-right: 16rpx;
+  border-radius: 28rpx;
+  background: #fff;
+  color: #666;
+  font-size: 26rpx;
+}
+
+.ast-range.on {
+  background: var(--wc-primary);
+  color: #fff;
+}
+
+.ast-range-tip {
+  padding: 12rpx 32rpx 8rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.ast-state {
+  padding: 80rpx 32rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #999;
+}
+
+.ast-error {
+  color: #c0392b;
+}
+
+.ast-retry {
+  margin-left: 20rpx;
+  color: var(--wc-primary);
+  text-decoration: underline;
+}
+
+.ast-section-title {
+  padding: 20rpx 32rpx 8rpx;
+  font-size: 26rpx;
+  color: #999;
+}
+
+.ast-grid {
+  display: flex;
+  padding: 0 16rpx;
+}
+
+.ast-cell {
+  flex: 1;
+  margin: 8rpx;
+  padding: 24rpx 16rpx;
+  border-radius: 14rpx;
+  background: #fff;
+  text-align: center;
+}
+
+.ast-num {
+  font-size: 44rpx;
+  font-weight: 700;
+  color: var(--wc-primary);
+}
+
+.ast-label {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #888;
+}
+
+.ast-funnel {
+  margin: 16rpx 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 14rpx;
+  background: #fff;
+}
+
+.ast-funnel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12rpx 0;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.ast-funnel-value {
+  font-weight: 600;
+  color: var(--wc-primary);
+}
+
+.ast-note {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #aaa;
+  line-height: 1.5;
+}
+
+.ast-panel {
+  margin: 0 24rpx;
+  padding: 8rpx 24rpx;
+  border-radius: 14rpx;
+  background: #fff;
+}
+
+.ast-empty {
+  padding: 32rpx 0;
+  text-align: center;
+  font-size: 26rpx;
+  color: #aaa;
+}
+
+.ast-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #f0f0f0;
+}
+
+.ast-row-name {
+  font-size: 28rpx;
+  color: #333;
+}
+
+.ast-row-count {
+  font-size: 24rpx;
+  color: #999;
+}

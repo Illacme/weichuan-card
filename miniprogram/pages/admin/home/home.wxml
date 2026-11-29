@@ -1,0 +1,55 @@
+<!-- 身份未确认前不渲染计数与入口，避免未登录时先闪一下管理员数据。 -->
+<view class="adm" wx:if="{{ready}}">
+  <view class="adm-head">
+    <view class="adm-title">企业管理</view>
+    <view class="adm-sub">待办与高频操作，手机上直接处理</view>
+  </view>
+
+  <view class="adm-tip adm-error" wx:if="{{error}}">
+    <text>{{error}}</text>
+    <text class="adm-retry" bindtap="onPullDownRefresh">重试</text>
+  </view>
+
+  <view class="adm-section-title">待办</view>
+  <view class="adm-grid">
+    <view class="adm-card" data-url="/pages/admin/apply/apply?tab=open" bindtap="onCardTap">
+      <view class="adm-card-num">{{counts.pending + counts.modify}}</view>
+      <view class="adm-card-label">审核管理</view>
+      <view class="adm-card-desc">开通 / 修改申请</view>
+    </view>
+    <view class="adm-card" data-url="/pages/admin/sec/sec" bindtap="onCardTap">
+      <view class="adm-card-num">{{counts.sec}}</view>
+      <view class="adm-card-label">内容安全</view>
+      <view class="adm-card-desc">待处置违规图片</view>
+    </view>
+  </view>
+
+  <view class="adm-section-title">常用</view>
+  <view class="adm-grid">
+    <view class="adm-card" data-url="/pages/admin/stat/stat" bindtap="onCardTap">
+      <view class="adm-card-num">{{counts.visit}}</view>
+      <view class="adm-card-label">名片统计</view>
+      <view class="adm-card-desc">今日访问</view>
+    </view>
+    <view class="adm-card" data-url="/pages/admin/employees/employees" bindtap="onCardTap">
+      <view class="adm-card-num">{{counts.employees}}</view>
+      <view class="adm-card-label">员工管理</view>
+      <view class="adm-card-desc">启停 / 重置 / 授权</view>
+    </view>
+    <view class="adm-card" data-url="/pages/admin/bindings/bindings" bindtap="onCardTap">
+      <view class="adm-card-label">绑定管理</view>
+      <view class="adm-card-desc">查看与解绑微信</view>
+    </view>
+    <view class="adm-card" data-url="/pages/admin/apply/apply?tab=modify" bindtap="onCardTap">
+      <view class="adm-card-label">修改审核</view>
+      <view class="adm-card-desc">{{counts.modify}} 条待处理</view>
+    </view>
+  </view>
+
+  <view class="adm-loading" wx:if="{{loading}}">正在更新计数…</view>
+  <view class="adm-foot">
+    <text class="adm-logout" bindtap="onLogout">退出管理员登录</text>
+    <text class="adm-note">更多配置请到电脑端管理后台</text>
+  </view>
+</view>
+<view class="adm-pending" wx:else>正在校验管理员身份…</view>

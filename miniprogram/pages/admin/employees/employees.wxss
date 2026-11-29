@@ -1,0 +1,155 @@
+.aem {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+  background: #f5f6f8;
+}
+
+.aem-tabs {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 24rpx 8rpx;
+}
+
+.aem-tab {
+  padding: 10rpx 28rpx;
+  margin-right: 16rpx;
+  border-radius: 28rpx;
+  background: #fff;
+  color: #666;
+  font-size: 26rpx;
+}
+
+.aem-tab.on {
+  background: var(--wc-primary);
+  color: #fff;
+}
+
+.aem-count {
+  margin-left: auto;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.aem-state {
+  padding: 80rpx 32rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #999;
+}
+
+.aem-error {
+  color: #c0392b;
+}
+
+.aem-retry {
+  margin-left: 20rpx;
+  color: var(--wc-primary);
+  text-decoration: underline;
+}
+
+.aem-card {
+  margin: 16rpx 24rpx;
+  padding: 24rpx;
+  border-radius: 16rpx;
+  background: #fff;
+}
+
+.aem-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.aem-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+.aem-status {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.aem-status.enabled {
+  color: #07c160;
+}
+
+.aem-status.disabled {
+  color: #e64340;
+}
+
+.aem-meta {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.aem-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18rpx;
+}
+
+.aem-btn {
+  min-width: 150rpx;
+  margin: 0 0 0 12rpx;
+  padding: 0 16rpx;
+  font-size: 24rpx;
+  line-height: 2.2;
+}
+
+.aem-btn-primary {
+  color: var(--wc-primary);
+  border: 1rpx solid var(--wc-primary);
+}
+
+.aem-more {
+  padding: 28rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.aem-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.aem-dialog {
+  position: fixed;
+  left: 40rpx;
+  right: 40rpx;
+  top: 24%;
+  z-index: 11;
+  padding: 32rpx;
+  border-radius: 20rpx;
+  background: #fff;
+}
+
+.aem-dialog-title {
+  margin-bottom: 16rpx;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.aem-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14rpx 0;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.aem-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20rpx;
+}

@@ -40,6 +40,7 @@ vi.mock('../utils/adminRequest', () => ({
 vi.mock('../utils/wechat', () => ({ wxLoginCode: mocks.wxLoginCode }))
 vi.mock('../utils/tenant', () => ({ getCompanyId: () => mocks.companyId }))
 vi.mock('../utils/adminEntry', () => ({
+  HOME_PAGE: '/pages/admin/home/home',
   REVIEW_PAGE: '/pages/admin/apply/apply',
   canTrySilentLogin: mocks.canTrySilentLogin,
   trySilentAdminLogin: mocks.trySilentAdminLogin,
@@ -114,7 +115,7 @@ describe('账号密码登录', () => {
     expect(mocks.saveAdminAuth).toHaveBeenCalledWith({ token: 'tk-1', refreshToken: 'rt-1' })
     expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/wechat/bind', { code: 'code-1' })
     expect(mocks.markAdminWxBound).toHaveBeenCalled()
-    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply' })
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/home/home' })
   })
 
   it('绑定微信失败不阻断登录：照常进审核页，也绝不把本机标成「已绑定」', async () => {
@@ -128,7 +129,7 @@ describe('账号密码登录', () => {
     await p.onSubmit()
     await flush()
 
-    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply' })
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/home/home' })
     expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '未配置小程序 AppID' }))
     expect(mocks.markAdminWxBound).not.toHaveBeenCalled()
   })
@@ -157,7 +158,7 @@ describe('微信免密登录', () => {
     expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/login/wechat', { code: 'code-1', companyId: 7 })
     expect(mocks.saveAdminAuth).toHaveBeenCalledWith({ token: 'tk-wx', refreshToken: 'rt-wx' })
     expect(mocks.markAdminWxBound).toHaveBeenCalled()
-    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply' })
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/home/home' })
   })
 
   it('未绑定（code:3）：modal 说清先用账号密码登录，不跳转', async () => {
@@ -207,7 +208,7 @@ describe('登录页的一次性静默免密', () => {
     await flush()
 
     expect(mocks.trySilentAdminLogin).toHaveBeenCalledTimes(1)
-    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply' })
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/home/home' })
     expect(p.data.checking).toBe(false)
   })
 
@@ -247,7 +248,7 @@ describe('已登录', () => {
     mocks.hasAdminToken.mockReturnValue(true)
     const p = await page()
     p.onLoad()
-    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply' })
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/home/home' })
     expect(mocks.canTrySilentLogin).not.toHaveBeenCalled()
   })
 })

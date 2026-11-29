@@ -1,0 +1,115 @@
+.adm {
+  min-height: 100vh;
+  padding-bottom: 48rpx;
+  background: #f5f6f8;
+}
+
+.adm-head {
+  padding: 36rpx 32rpx 24rpx;
+}
+
+.adm-title {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.adm-sub {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: #888;
+}
+
+.adm-tip {
+  margin: 0 24rpx 20rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+  background: #fff1f0;
+  color: #c0392b;
+}
+
+.adm-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.adm-retry {
+  color: var(--wc-primary);
+  font-weight: 600;
+}
+
+.adm-section-title {
+  padding: 12rpx 32rpx 8rpx;
+  font-size: 26rpx;
+  color: #999;
+}
+
+.adm-grid {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 16rpx;
+}
+
+.adm-card {
+  width: calc(50% - 16rpx);
+  margin: 8rpx;
+  padding: 28rpx 24rpx;
+  box-sizing: border-box;
+  border-radius: 16rpx;
+  background: #fff;
+}
+
+.adm-card-num {
+  font-size: 52rpx;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--wc-primary);
+}
+
+.adm-card-label {
+  margin-top: 12rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+.adm-card-desc {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.adm-loading {
+  padding: 24rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #aaa;
+}
+
+.adm-foot {
+  margin: 24rpx 32rpx 0;
+  text-align: center;
+}
+
+.adm-logout {
+  font-size: 26rpx;
+  color: #666;
+  text-decoration: underline;
+}
+
+.adm-note {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #bbb;
+}
+
+.adm-pending {
+  padding: 120rpx 32rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #999;
+}

@@ -26,6 +26,13 @@ const RACY_PAGES = [
   'miniprogram/pages/team/team.ts',
   'miniprogram/pages/employee/stat/stat.ts',
   'miniprogram/pages/admin/apply/apply.ts',
+  // 企业管理页都用 latestGuard：onShow / 下拉 / 切筛选会并发拉同一组接口，
+  // 旧响应盖回来会让管理员看到过期计数或过期列表。
+  'miniprogram/pages/admin/home/home.ts',
+  'miniprogram/pages/admin/stat/stat.ts',
+  'miniprogram/pages/admin/employees/employees.ts',
+  'miniprogram/pages/admin/sec/sec.ts',
+  'miniprogram/pages/admin/bindings/bindings.ts',
   // 首页不是筛选/翻页连查，而是 onLoad 首屏与 onShow 版本探针可能并发：
   // 同一组内容请求会连发两轮，旧响应盖回来就是「后台改完配置偶发滞后一拍」。
   'miniprogram/pages/index/index.ts',

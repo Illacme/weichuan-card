@@ -7315,3 +7315,39 @@ CI run `46205983820`：**16/16 job 全绿**（含 MySQL / PG parity、前端全�
 
 CI run `46212139464`：**16/16 job 全绿**（含 MySQL / PG parity、golangci-lint、
 前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端到端冒烟），提交 `fd6f299`。
+
+---
+
+## 第一百二十一轮：企业管理员主要功能的移动端集成（2026-11-29）
+
+用户问「管理后台的企业管理员的主要功能可以集成到小程序端吗」。核对现有
+`/api/admin/*` 与小程序管理员登录链路后的结论是**技术上可行，但不做 1:1 平移**：
+PC 端的批量导入、表格排序、平台级配置不适合手机；按 P1 先落地高频、低风险、
+与老板随身处理场景匹配的五块。用户回复「同意」后实施。
+
+| 面 | 改动 |
+|---|---|
+| 入口 | 管理员微信免密 / 账号登录 / 已有令牌统一落到新工作台 `/pages/admin/home/home`，不再直奔审核页；审核仍在工作台卡片里。新增 `HOME_PAGE` 常量并同步 `adminEntry.ts` / `login.ts` 与两条既有测试 |
+| 工作台 | 并行拉五个轻量计数（开通待审、修改待审、内容安全待处置、员工数、今日访问）；单项失败归零不拖垮整页，全部失败才显示错误态；五个 GET 全带 `latestGuard` signal；退出走 `endAdminSession` |
+| 统计 | `/pages/admin/stat/stat` 复用 `/api/admin/stats`，支持近 7 / 30 / 90 天与全部时间切换，展示 summary、`insight` 三级漏斗、案例 / 服务 TOP；所有查询带 signal |
+| 员工 | `/pages/admin/employees/employees` 支持状态筛选、分页、启停二次确认、重置密码与四项功能授权；写操作刻意不传 signal；授权开关整对象写回，避开小程序 `setData` 点路径差异 |
+| 内容安全 / 绑定 | `/pages/admin/sec/sec` 拉待处置违规图（按 `status=risky&onlyTakedownable=1`）并二次确认下架；`/pages/admin/bindings/bindings` 只做列表与解绑，不暴露平台超管专属的 openid 反查。列表 URL 经 `assetUrl`，客户绝对域名原样返回 |
+| 通道隔离 | 全部新页只走 `adminRequest`（独立 `adminToken` / 单飞 401 刷新），与员工 `request` 严格分开；管理员 JWT 自带 `companyId`，端上不伪造租户参数 |
+
+**验证**：新增 `admin_workbench.spec.ts` 9 例覆盖未登录零请求、五个计数并行且带
+signal、卡片跳转 / 退出、统计范围与洞察、员工启停 / 授权、内容安全下架、解绑、
+`app.json` 注册与四件套齐全；`latest.spec.ts` 的 `RACY_PAGES` 双向登记五个新页，
+避免「接了竞态守卫但没登记」漏守。内容安全页新增资源 URL 消费点触发了
+`TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList` 变红，核对 C1 契约后把
+`pages/admin/sec/sec.ts` 登记进白名单，并把边界文档的数量口径 13→15（此前已漂移）；
+spec 里 `assetUrl` mock 从恒等改为「绝对原样 / 相对拼 baseUrl」，反向摘掉页面调用后
+Go 白名单守门与端上 spec 同时变红，恢复后绿。
+
+`gofmt` / `go vet` / `go build` / `go test ./...` 全绿；真 MySQL / 真 PG parity 与
+端到端冒烟（安装 → 登录 → 建企 → 配内容 → 小程序读回）通过；前端 `vue-tsc --noEmit`、
+eslint、生产构建、全量 vitest **120 文件 / 2083 例全绿**；OpenAPI 140 paths / 139
+路由、审计中文名、小程序启动标题、主题预览、许可清单、备份链与发版脚本守门通过。
+
+**口径**：这是「企业管理员主要功能的移动端集成」，不是后台全量功能搬家；
+平台超管专属能力（openid 反查、平台级配置、批量导入）继续留在 PC 端。
+P2 的内容快改仍未做，等这轮真机使用反馈再定。

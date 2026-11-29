@@ -1,0 +1,64 @@
+<view class="aem" wx:if="{{ready}}">
+  <view class="aem-tabs">
+    <view wx:for="{{statuses}}" wx:key="key" class="aem-tab {{status === item.key ? 'on' : ''}}"
+      data-status="{{item.key}}" bindtap="onStatusChange">{{item.label}}</view>
+    <text class="aem-count">共 {{total}} 人</text>
+  </view>
+
+  <view class="aem-state" wx:if="{{loading && !list.length}}">加载中…</view>
+  <view class="aem-state aem-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="aem-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="aem-state" wx:elif="{{!list.length}}">没有符合条件的员工</view>
+
+  <block wx:else>
+    <block wx:for="{{list}}" wx:key="staffId">
+      <view class="aem-card">
+        <view class="aem-row">
+          <text class="aem-name">{{item.name || '未命名员工'}}</text>
+          <text class="aem-status {{item.status}}">{{item.status === 'enabled' ? '启用' : '停用'}}</text>
+        </view>
+        <view class="aem-meta">
+          <text>编号 {{item.staffId}}</text>
+          <text wx:if="{{item.title}}"> · {{item.title}}</text>
+        </view>
+        <view class="aem-actions">
+          <button class="aem-btn" data-id="{{item.staffId}}" disabled="{{acting === item.staffId}}" bindtap="onToggle">{{item.status === 'enabled' ? '停用' : '启用'}}</button>
+          <button class="aem-btn" data-id="{{item.staffId}}" disabled="{{acting === item.staffId}}" bindtap="onReset">重置密码</button>
+          <button class="aem-btn aem-btn-primary" data-id="{{item.staffId}}" bindtap="onEntriesTap">功能授权</button>
+        </view>
+      </view>
+    </block>
+    <view class="aem-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}，点击重试</view>
+    <view class="aem-more" wx:elif="{{loadingMore}}">加载更多…</view>
+    <view class="aem-more" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
+
+  <!-- 四项授权：用页内开关而不是 showModal editable（低版本基础库吞输入） -->
+  <view class="aem-mask" wx:if="{{entriesVisible}}" bindtap="onEntriesCancel"></view>
+  <view class="aem-dialog" wx:if="{{entriesVisible}}">
+    <view class="aem-dialog-title">功能授权 · 员工 {{entriesId}}</view>
+    <view class="aem-switch-row">
+      <text>生成海报</text>
+      <switch checked="{{entries.showPosterEntry}}" data-key="showPosterEntry" bindchange="onEntrySwitch" />
+    </view>
+    <view class="aem-switch-row">
+      <text>团队成员</text>
+      <switch checked="{{entries.showTeamEntry}}" data-key="showTeamEntry" bindchange="onEntrySwitch" />
+    </view>
+    <view class="aem-switch-row">
+      <text>数据统计</text>
+      <switch checked="{{entries.showStatEntry}}" data-key="showStatEntry" bindchange="onEntrySwitch" />
+    </view>
+    <view class="aem-switch-row">
+      <text>管理员登录</text>
+      <switch checked="{{entries.showAdminEntry}}" data-key="showAdminEntry" bindchange="onEntrySwitch" />
+    </view>
+    <view class="aem-dialog-actions">
+      <button class="aem-btn" bindtap="onEntriesCancel">取消</button>
+      <button class="aem-btn aem-btn-primary" loading="{{acting === entriesId}}" bindtap="onEntriesSave">保存</button>
+    </view>
+  </view>
+</view>
+<view class="aem-state" wx:else>正在校验管理员身份…</view>

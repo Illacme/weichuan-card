@@ -34,6 +34,7 @@ vi.mock('../utils/wechat', () => ({ wxLoginCode: mocks.wxLoginCode }))
 vi.mock('../utils/tenant', () => ({ getCompanyId: () => mocks.companyId }))
 
 import {
+  HOME_PAGE,
   REVIEW_PAGE,
   LOGIN_PAGE,
   SILENT_COOLDOWN_MS,
@@ -106,7 +107,7 @@ describe('静默免密的准入门槛', () => {
   it('已有 adminToken：直达审核页，不校验、不发请求', async () => {
     mocks.hasAdminToken.mockReturnValue(true)
     await goAdminArea()
-    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: REVIEW_PAGE })
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: HOME_PAGE })
     expect(mocks.adminRequest).not.toHaveBeenCalled()
   })
 })
@@ -186,7 +187,7 @@ describe('goAdminArea：目标页在导航前定好', () => {
     await goAdminArea()
     expect(wxStub.showLoading).toHaveBeenCalledWith(expect.objectContaining({ mask: true }))
     expect(wxStub.hideLoading).toHaveBeenCalled()
-    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: REVIEW_PAGE })
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: HOME_PAGE })
     expect(wxStub.navigateTo).toHaveBeenCalledTimes(1)
   })
 

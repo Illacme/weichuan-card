@@ -1,0 +1,59 @@
+<view class="ast" wx:if="{{ready}}">
+  <view class="ast-ranges">
+    <view wx:for="{{ranges}}" wx:key="key" class="ast-range {{range === item.key ? 'on' : ''}}"
+      data-key="{{item.key}}" bindtap="onRangeChange">{{item.label}}</view>
+  </view>
+  <view class="ast-range-tip">统计范围：{{rangeLabel}}（日期按服务端时区归集）</view>
+
+  <view class="ast-state" wx:if="{{loading && !summary.visit}}">加载中…</view>
+  <view class="ast-state ast-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="ast-retry" bindtap="onPullDownRefresh">重试</text>
+  </view>
+
+  <block wx:else>
+    <view class="ast-section-title">转化次数</view>
+    <view class="ast-grid">
+      <view class="ast-cell"><view class="ast-num">{{summary.visit}}</view><view class="ast-label">访问</view></view>
+      <view class="ast-cell"><view class="ast-num">{{summary.call}}</view><view class="ast-label">电话</view></view>
+      <view class="ast-cell"><view class="ast-num">{{summary.save}}</view><view class="ast-label">存联系人</view></view>
+    </view>
+
+    <view class="ast-section-title">访客洞察</view>
+    <view class="ast-grid">
+      <view class="ast-cell"><view class="ast-num">{{insight.uniqueVisitors}}</view><view class="ast-label">独立访客</view></view>
+      <view class="ast-cell"><view class="ast-num">{{insight.returnVisitors}}</view><view class="ast-label">回访访客</view></view>
+    </view>
+    <view class="ast-funnel">
+      <view class="ast-funnel-row">
+        <text class="ast-funnel-label">访问</text>
+        <text class="ast-funnel-value">{{insight.funnel.visitSessions}}</text>
+      </view>
+      <view class="ast-funnel-row">
+        <text class="ast-funnel-label">看了内容</text>
+        <text class="ast-funnel-value">{{insight.funnel.contentSessions}}</text>
+      </view>
+      <view class="ast-funnel-row">
+        <text class="ast-funnel-label">联系 / 保存</text>
+        <text class="ast-funnel-value">{{insight.funnel.actionSessions}}</text>
+      </view>
+      <view class="ast-note">按会话逐级子集统计；人数按匿名盲索引去重，次数按事件量。</view>
+    </view>
+
+    <view class="ast-section-title">热门内容</view>
+    <view class="ast-panel">
+      <view class="ast-empty" wx:if="{{!topProjects.length && !topServices.length}}">这段时间还没有内容浏览</view>
+      <block wx:else>
+        <view class="ast-row" wx:for="{{topProjects}}" wx:key="targetId">
+          <text class="ast-row-name">{{item.name || '未命名案例'}}</text>
+          <text class="ast-row-count">{{item.count}} 次</text>
+        </view>
+        <view class="ast-row" wx:for="{{topServices}}" wx:key="targetId">
+          <text class="ast-row-name">{{item.name || '未命名服务'}}</text>
+          <text class="ast-row-count">{{item.count}} 次</text>
+        </view>
+      </block>
+    </view>
+  </block>
+</view>
+<view class="ast-state" wx:else>正在校验管理员身份…</view>

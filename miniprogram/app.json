@@ -15,7 +15,12 @@
     "pages/privacy/privacy",
     "pages/mydata/mydata",
     "pages/admin/login/login",
-    "pages/admin/apply/apply"
+    "pages/admin/home/home",
+    "pages/admin/apply/apply",
+    "pages/admin/stat/stat",
+    "pages/admin/employees/employees",
+    "pages/admin/sec/sec",
+    "pages/admin/bindings/bindings"
   ],
   "entryPagePath": "pages/team/team",
   "window": {

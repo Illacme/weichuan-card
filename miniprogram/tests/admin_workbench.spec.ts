@@ -1,0 +1,230 @@
+// 小程序「企业管理」工作台与 P1 四个模块页。
+//
+// 这些页面共用 adminToken 通道，测试钉的是三类会让管理员误判的分支：
+// ① 未登录时先闪一下数据；② 旧响应盖掉新筛选；③ 写操作没真正发出去。
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  installPageCapture,
+  capturedPage,
+  makeInstance,
+  installWx,
+  installApp,
+  flush,
+} from './helpers/harness'
+
+const mocks = vi.hoisted(() => ({
+  adminRequest: vi.fn(async (_m: string, _p: string, _d?: any, _s?: any): Promise<any> => ({})),
+  hasAdminToken: vi.fn(() => true),
+  endAdminSession: vi.fn(),
+}))
+
+vi.mock('../utils/adminRequest', () => ({
+  adminRequest: mocks.adminRequest,
+  hasAdminToken: mocks.hasAdminToken,
+}))
+vi.mock('../utils/adminEntry', () => ({
+  HOME_PAGE: '/pages/admin/home/home',
+  LOGIN_PAGE: '/pages/admin/login/login',
+  REVIEW_PAGE: '/pages/admin/apply/apply',
+  endAdminSession: mocks.endAdminSession,
+}))
+// 这里刻意不写恒等函数：恒等 mock 会让「页面忘了调 assetUrl」也全绿。
+// C1 真实实现由 public_origin_asset_url.spec.ts 用未 mock 的模块单独钉住，
+// 这里只负责确认页面确实把列表里的资源 URL 过了一遍这一层。
+vi.mock('../utils/request', () => ({
+  assetUrl: (s: string) =>
+    !s || /^https?:\/\//i.test(s)
+      ? s
+      : 'https://api.test' + (s.charAt(0) === '/' ? '' : '/') + s,
+}))
+
+const SIGNAL = expect.objectContaining({ aborted: expect.any(Boolean) })
+const HERE = dirname(fileURLToPath(import.meta.url))
+let wxStub: any
+
+beforeEach(() => {
+  vi.resetModules()
+  installPageCapture()
+  const installed = installWx()
+  wxStub = installed.wx
+  installApp({ myStaffId: 0 })
+  wxStub.showModal = vi.fn((o: any) => o && o.success && o.success({ confirm: true }))
+  mocks.adminRequest.mockReset()
+  mocks.adminRequest.mockResolvedValue({ code: 0, data: [], total: 0 })
+  mocks.hasAdminToken.mockReset()
+  mocks.hasAdminToken.mockReturnValue(true)
+  mocks.endAdminSession.mockClear()
+})
+
+async function load(path: string) {
+  await import(path)
+  return makeInstance(capturedPage())
+}
+
+describe('工作台首页', () => {
+  it('未登录当帧跳登录页，零请求', async () => {
+    mocks.hasAdminToken.mockReturnValue(false)
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.ready).toBe(false)
+    expect(mocks.adminRequest).not.toHaveBeenCalled()
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/login/login' })
+  })
+
+  it('并行拉五个计数，401 之外的单项失败不拖垮整页', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') return { code: 0, total: 3 }
+      if (path === '/api/admin/apply/modify') return { code: 0, total: 2 }
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 4 } }
+      if (path === '/api/admin/employees') return { code: 0, total: 9 }
+      if (path === '/api/admin/stats') return { code: 0, data: { summary: { visit: 17 } } }
+      return { code: 1 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.counts).toEqual({ pending: 3, modify: 2, sec: 4, employees: 9, visit: 17 })
+    // 五个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(5)
+    for (const c of mocks.adminRequest.mock.calls) {
+      expect(c[3]).toEqual(SIGNAL)
+    }
+  })
+
+  it('卡片按 data-url 跳转，退出走 endAdminSession', async () => {
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    p.onCardTap({ currentTarget: { dataset: { url: '/pages/admin/stat/stat' } } })
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/admin/stat/stat' })
+    await p.onLogout()
+    expect(mocks.endAdminSession).toHaveBeenCalled()
+  })
+})
+
+describe('管理员统计页', () => {
+  it('切范围重查并把 insight 三个漏斗字段落到 view', async () => {
+    mocks.adminRequest.mockResolvedValue({
+      code: 0,
+      data: {
+        summary: { visit: 8, call: 2, save: 1 },
+        insight: {
+          uniqueVisitors: 5, returnVisitors: 1,
+          funnel: { visitSessions: 6, contentSessions: 4, actionSessions: 2 },
+        },
+        topProjects: [{ targetId: 3, name: '案例 A', count: 3 }],
+        topServices: [],
+      },
+    })
+    const p = await load('../pages/admin/stat/stat')
+    p.onShow()
+    await flush()
+    expect(p.data.summary.visit).toBe(8)
+    expect(p.data.insight.funnel.contentSessions).toBe(4)
+    expect(p.data.topProjects).toHaveLength(1)
+
+    p.onRangeChange({ currentTarget: { dataset: { key: 'month' } } })
+    await flush()
+    const last = mocks.adminRequest.mock.calls[mocks.adminRequest.mock.calls.length - 1]
+    expect(last[0]).toBe('GET')
+    expect(last[1]).toBe('/api/admin/stats')
+    expect(last[2].from).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(last[2].to).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(last[2].to >= last[2].from).toBe(true)
+  })
+})
+
+describe('员工快捷管理', () => {
+  it('停用走二次确认 + POST，不接 signal', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0, data: [{ staffId: 12, name: '张三', status: 'enabled' }], total: 1 })
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0 })
+    const p = await load('../pages/admin/employees/employees')
+    p.onShow()
+    await flush()
+    p.onToggle({ currentTarget: { dataset: { id: 12 } } })
+    await flush()
+    expect(wxStub.showModal).toHaveBeenCalledWith(expect.objectContaining({ title: '停用员工' }))
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/employees/12/disable')
+  })
+
+  it('功能授权保存四个布尔值，缺一不可', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({
+      code: 0,
+      data: [{ staffId: 12, name: '张三', status: 'enabled', showPosterEntry: true }],
+      total: 1,
+    })
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0 })
+    const p = await load('../pages/admin/employees/employees')
+    p.onShow()
+    await flush()
+    p.onEntriesTap({ currentTarget: { dataset: { id: 12 } } })
+    expect(p.data.entries).toEqual({
+      showPosterEntry: true, showTeamEntry: false, showStatEntry: false, showAdminEntry: false,
+    })
+    p.onEntrySwitch({ currentTarget: { dataset: { key: 'showAdminEntry' } }, detail: { value: true } })
+    await p.onEntriesSave()
+    expect(mocks.adminRequest).toHaveBeenCalledWith('PUT', '/api/admin/employees/12/entries',
+      expect.objectContaining({ showPosterEntry: true, showAdminEntry: true }))
+  })
+})
+
+describe('内容安全与绑定管理', () => {
+  it('待处置页只拉未下架的违规图片，下架要二次确认', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({
+      code: 0,
+      data: [
+        { id: 7, url: 'https://img.cust.com/uploads/t/7/a.png', status: 'risky' },
+        { id: 8, url: 'uploads/t/8/b.png', status: 'risky' },
+      ],
+      total: 2,
+    })
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0 })
+    const p = await load('../pages/admin/sec/sec')
+    p.onShow()
+    await flush()
+    expect(mocks.adminRequest.mock.calls[0][2]).toEqual(
+      expect.objectContaining({ status: 'risky', onlyTakedownable: 1 })
+    )
+    // 客户绝对域名不被二次拼接；裸相对对象键才拼平台入口。
+    expect(p.data.list.map((row: any) => row.url)).toEqual([
+      'https://img.cust.com/uploads/t/7/a.png',
+      'https://api.test/uploads/t/8/b.png',
+    ])
+    p.onTakedown({ currentTarget: { dataset: { id: 7 } } })
+    await flush()
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/media-checks/7/takedown')
+  })
+
+  it('解绑按 kind + id 提交，不做 openid 反查', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({
+      code: 0, data: [{ kind: 'employee', id: 5, name: '李四', companyName: 'A', wxOpenidMasked: 'o***' }], total: 1,
+    })
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0 })
+    const p = await load('../pages/admin/bindings/bindings')
+    p.onShow()
+    await flush()
+    p.onUnbind({ currentTarget: { dataset: { kind: 'employee', id: 5, name: '李四' } } })
+    await flush()
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/wechat/unbind', { kind: 'employee', id: 5 })
+  })
+})
+
+describe('页面注册守门', () => {
+  it('app.json 注册了全部企业管理员页面，且四件套齐全', () => {
+    const app = JSON.parse(readFileSync(resolve(HERE, '../app.json'), 'utf8'))
+    const pages = [
+      'pages/admin/home/home', 'pages/admin/stat/stat', 'pages/admin/employees/employees',
+      'pages/admin/sec/sec', 'pages/admin/bindings/bindings',
+    ]
+    for (const p of pages) {
+      expect(app.pages, p).toContain(p)
+      for (const ext of ['ts', 'wxml', 'wxss', 'json']) {
+        expect(readFileSync(resolve(HERE, '..', p + '.' + ext), 'utf8').length, p + '.' + ext).toBeGreaterThan(20)
+      }
+    }
+  })
+})

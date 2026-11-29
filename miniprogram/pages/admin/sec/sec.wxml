@@ -1,0 +1,36 @@
+<view class="aec" wx:if="{{ready}}">
+  <view class="aec-tabs">
+    <view class="aec-tab {{tab === 'risky' ? 'on' : ''}}" data-tab="risky" bindtap="onTabChange">待处置</view>
+    <view class="aec-tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabChange">全部</view>
+    <text class="aec-count">共 {{total}} 条</text>
+  </view>
+
+  <view class="aec-state" wx:if="{{loading && !list.length}}">加载中…</view>
+  <view class="aec-state aec-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="aec-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="aec-state" wx:elif="{{!list.length}}">{{tab === 'risky' ? '没有待处置的违规图片' : '还没有检测记录'}}</view>
+
+  <block wx:else>
+    <block wx:for="{{list}}" wx:key="id">
+      <view class="aec-card">
+        <image class="aec-thumb" src="{{item.url}}" mode="aspectFill" binderror="onImgError" data-arr="{{item.url}}" data-fail="{{item.url}}" />
+        <view class="aec-body">
+          <view class="aec-row">
+            <text class="aec-status">{{item.statusText}}</text>
+            <text class="aec-time">{{item.time}}</text>
+          </view>
+          <view class="aec-meta">来源 {{item.source || 'unknown'}}{{item.suggest ? ' · 建议 ' + item.suggest : ''}}</view>
+          <view class="aec-actions" wx:if="{{tab === 'risky'}}">
+            <button class="aec-btn" data-id="{{item.id}}" loading="{{acting === item.id}}" bindtap="onTakedown">下架</button>
+          </view>
+        </view>
+      </view>
+    </block>
+    <view class="aec-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}，点击重试</view>
+    <view class="aec-more" wx:elif="{{loadingMore}}">加载更多…</view>
+    <view class="aec-more" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
+</view>
+<view class="aec-state" wx:else>正在校验管理员身份…</view>

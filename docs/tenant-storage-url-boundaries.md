@@ -235,7 +235,10 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | C2 | `frontend/src/utils/thumb.ts` | `thumbnailURL`：URL 末位扩展名前插 `_thumb` |
 | C3 | `frontend/src/components/ImageThumb.vue` | 管理端缩略图组件 |
 
-小程序里调用 `assetUrl(` 的文件共 **13 个**（含定义处与一个测试），
+小程序里调用 `assetUrl(` 的文件共 **15 个**（含定义处与两个测试）；
+第一百二十一轮新增的 `pages/admin/sec/sec.ts` 用它预览送检图，
+`MediaCheck.URL` 是送检时的绝对地址、按 C1 原样返回，裸相对键才拼 `baseUrl()`，
+与后台 `ContentSec.vue` 的缩略图口径一致。
 守门精确对账这个集合：新增页面用到资源 URL 就要重新确认契约。
 `ref_test.go` 的 `TestResolveRefPreservesThumbnailContract` 已验证
 `ResolveRef` 输出仍是普通 URL 形态、`_thumb` 派生后仍落在同一租户前缀下。
@@ -252,7 +255,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `TestP0bUploaderWriteSitesMatchBoundaryList` | `handler/*.go` 中含 `up.Save(` / `up.SaveBytes(` 的**文件集合**必须等于 W1–W4；新增写入点必红 |
 | `TestP0bPublicGetRoutesMatchBoundaryList` | `handler.go` 的公开 GET 路由集合必须等于 §3.1 的 9 条；`cdnCache(c)` 必须恰好 5 处（TTL 已后台可配，不许写死 60）；新增公开接口必红 |
 | `TestP0bResourceJSONFieldsMatchBoundaryList` | model 包里所有「名字含 url/image/logo/cover/avatar/icon/bg/file/album」的 json 字段集合必须等于 §2 的 8 个 + 4 个白名单；新增资源字段必红。另单独钉住 `album` / `object_key` 两个隐藏边界 |
-| `TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList` | 小程序里含 `assetUrl(` 的 `.ts` 文件集合必须等于 13 个；端上新增消费点必红 |
+| `TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList` | 小程序里含 `assetUrl(` 的 `.ts` 文件集合必须等于 15 个；端上新增消费点必红 |
 
 这些断言**不依赖运行时行为**，纯源码对账，因此和 P0a 的
 `TestRefWiringGate`（在 `ref_p0a_guard_test.go`，原 `TestP0aRefIsNotWiredIntoProduction`）一样，在真正接线时会变红——

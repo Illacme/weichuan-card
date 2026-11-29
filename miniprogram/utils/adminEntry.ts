@@ -23,6 +23,7 @@ import {
 import { wxLoginCode } from './wechat'
 import { getCompanyId } from './tenant'
 
+export const HOME_PAGE = '/pages/admin/home/home'
 export const REVIEW_PAGE = '/pages/admin/apply/apply'
 export const LOGIN_PAGE = '/pages/admin/login/login'
 
@@ -86,7 +87,7 @@ export function endAdminSession(): void {
 // goAdminArea 是「我的」页唯一入口：目标页在导航前就确定，绝不先打开审核页再异步踢人。
 export async function goAdminArea(): Promise<void> {
   if (hasAdminToken()) {
-    wx.navigateTo({ url: REVIEW_PAGE })
+    wx.navigateTo({ url: HOME_PAGE })
     return
   }
   if (!canTrySilentLogin()) {
@@ -100,5 +101,5 @@ export async function goAdminArea(): Promise<void> {
   } finally {
     wx.hideLoading()
   }
-  wx.navigateTo({ url: ok ? REVIEW_PAGE : LOGIN_PAGE })
+  wx.navigateTo({ url: ok ? HOME_PAGE : LOGIN_PAGE })
 }

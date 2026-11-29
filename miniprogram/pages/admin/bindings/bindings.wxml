@@ -1,0 +1,31 @@
+<view class="abd" wx:if="{{ready}}">
+  <view class="abd-tabs">
+    <view wx:for="{{kinds}}" wx:key="key" class="abd-tab {{kind === item.key ? 'on' : ''}}"
+      data-kind="{{item.key}}" bindtap="onKindChange">{{item.label}}</view>
+    <text class="abd-count">共 {{total}} 条</text>
+  </view>
+
+  <view class="abd-state" wx:if="{{loading && !list.length}}">加载中…</view>
+  <view class="abd-state abd-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="abd-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="abd-state" wx:elif="{{!list.length}}">没有已绑定的微信</view>
+
+  <block wx:else>
+    <block wx:for="{{list}}" wx:key="id">
+      <view class="abd-card">
+        <view class="abd-row">
+          <text class="abd-name">{{item.name || '未命名'}}</text>
+          <text class="abd-kind">{{item.kind === 'admin' ? '管理员' : '员工'}}</text>
+        </view>
+        <view class="abd-meta">{{item.companyName}} · {{item.wxOpenidMasked}}</view>
+        <view class="abd-actions">
+          <button class="abd-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" data-name="{{item.name}}"
+            loading="{{acting === item.id}}" bindtap="onUnbind">解绑</button>
+        </view>
+      </view>
+    </block>
+  </block>
+</view>
+<view class="abd-state" wx:else>正在校验管理员身份…</view>
