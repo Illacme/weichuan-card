@@ -86,7 +86,7 @@ var statEventTypes = map[string]bool{
 //	share_card  转发卡片（聊天/群聊/App/小程序互跳，scene 1007/1008/1036/...）
 //	search      微信搜索 / 发现 / 我的小程序等入口
 //	poster      扫海报上的小程序码（poster 页生成码时带 &from=poster 标记）
-//	unknown     缺省（老客户端 / 历史数据未带 source，落库即空串）
+//	unknown     缺省（无法识别来源）
 //	other       带了的、但不在白名单里的脏值
 var statSourceTypes = map[string]bool{
 	"scan":       true,
@@ -98,7 +98,7 @@ var statSourceTypes = map[string]bool{
 }
 
 // normalizeSource 把客户端上报的 source 钳进白名单。
-//   - 空串 → "unknown"（老客户端 / 历史数据兜底，落库即空串也归到这里统计）
+//   - 空串 → "unknown"（无法归类来源的统计口径）
 //   - 白名单值原样返回
 //   - 其余（任何脏值）→ "other"
 //
@@ -121,13 +121,9 @@ func normalizeSource(s string) string {
 var anonIDRe = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // normalizeAnonID 校验并归一端上上报的匿名标识；不合法返回空串。
-//
-// 为什么不因非法值整条拒绝：visitor / sessionId 是可选统计维度，老客户端
-// 根本不带这两个字段；把它们当「不入维度」处理，老埋点照常落库，历史报表
-// 一行不变。伪造的 ID 也只是多算几个匿名访客，不会进权限 / 租户 / 计费判断
-// （与 source 同口径），IP 限流仍是进水口的硬顶。
+// visitor / sessionId 是每条埋点的必填维度：进水口拿到空串即拒绝整条请求，
+// 保证 stat_events 每一行都能进入人数与漏斗统计。
 func normalizeAnonID(s string) string {
-	s = strings.TrimSpace(s)
 	if len(s) != 36 || !anonIDRe.MatchString(s) {
 		return ""
 	}
@@ -456,10 +452,9 @@ type statSourceRow struct {
 // 携带有意义的来源；call/save/project_view 等是进入之后的行为，其 source
 // 只是复用了进入时的上下文，聚合它们会重复计数把分布放大。
 //
-// 空串兜底：历史库（迁移 0022 之前）的 source 为空，按空串分组会多出一个
-// 空桶——用 CASE WHEN 归一成 'unknown'，与 normalizeSource 的缺省值对齐，
-// 历史数据自然落到 unknown 桶，分布图不出现裸空串。CASE WHEN 在 MySQL /
-// SQLite 同形态，不引方言分支。
+// 空串归一：无法识别来源的事件在进水口归一成 'unknown'；查询侧再用 CASE WHEN
+// 把空串收进同一桶，分布图不出现裸空串。CASE WHEN 在 MySQL / SQLite 同形态，
+// 不引方言分支。
 //
 // 租户隔离：事件先经 staff_id IN (当前可见员工) 圈进本租户，与汇总/趋势一致。
 func statSourceDist(c *gin.Context, db *gorm.DB, from, to string) ([]statSourceRow, error) {
@@ -538,9 +533,8 @@ func statFissionTop(c *gin.Context, db *gorm.DB, from, to string, limit int) ([]
 // 两者都是同一批 stat_events 的不同投影，互不覆盖：次数会随同一个人反复访问
 // 放大，人数不会；漏斗按 session 串起路径，回答次数和人数都答不出的转化问题。
 //
-// 只统计 0068 之后带匿名标识的新数据：老行 visitor_bid/session_id 是空串，
-// 一律排除——不能把「没有标识」误算成一个叫空串的访客，也不能让漏斗分母
-// 被历史数据稀释成不可能完成的百分比。
+// visitor_bid / session_id 是每条埋点的必填维度，进水口已校验UUID形状，
+// 这里直接按盲索引去重、按会话分组，不需要额外过滤空值。
 type statInsight struct {
 	UniqueVisitors int64 `gorm:"column:unique_visitors"`
 	ReturnVisitors int64 `gorm:"column:return_visitors"`
@@ -584,7 +578,6 @@ func statInsightIn(db *gorm.DB, from, to string, scope func(*gorm.DB) *gorm.DB) 
 	// 一人一行，days = 有 visit 的不同自然日数；外层一次汇总人数与回访数。
 	perVisitor := scoped().
 		Where("event_type = ?", "visit").
-		Where("visitor_bid <> ?", "").
 		Select("visitor_bid, COUNT(DISTINCT stat_date) AS " + sqlQuote(db, "days")).
 		Group("visitor_bid")
 	var visitors struct {
@@ -601,11 +594,8 @@ func statInsightIn(db *gorm.DB, from, to string, scope func(*gorm.DB) *gorm.DB) 
 	out.ReturnVisitors = visitors.ReturnVisitors
 
 	// 一会话一行，三面旗标用 MAX(CASE WHEN) 聚合；外层累计三级漏斗。
-	// 同时要求 visitor_bid 非空：两列是同批上线的新数据，只带 session 的
-	// 脏行一样排除，避免「人数口径 2、漏斗分母 4」这种对不上的报表。
+	// 两列在进水口一起校验、一起落库，人数口径与漏斗分母天然同源。
 	perSession := scoped().
-		Where("session_id <> ?", "").
-		Where("visitor_bid <> ?", "").
 		Select("session_id, " +
 			"MAX(CASE WHEN event_type = 'visit' THEN 1 ELSE 0 END) AS " + sqlQuote(db, "has_visit") + ", " +
 			"MAX(CASE WHEN event_type IN ('project_view','service_view','video_play') THEN 1 ELSE 0 END) AS " + sqlQuote(db, "has_content") + ", " +

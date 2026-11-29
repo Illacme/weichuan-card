@@ -7254,14 +7254,14 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 
 | 面 | 改动 |
 |---|---|
-| 数据 | `StatEvent` 新增 `visitor_bid` / `session_id`（迁移 `history/0068_stat_visitor_session.sql` + 纯净基线重生成 + 基线计数 67→68 + 两条复合索引）。两列 `NOT NULL DEFAULT ''`：老行自动落空串，历史报表一行不变 |
-| 隐私 | 端上首次生成本地随机 UUID 写 Storage，冷启动生成 session UUID；服务端校验形状后用 `pii.BlindIndex` 落 HMAC-SHA256 摘要，原文不入库、不出接口、不写日志；两类标识永不参与权限 / 租户 / 计费判断，非法值不拒绝事件（老客户端兼容） |
-| 指标 | `GET /api/admin/stats` 增 `data.insight`：独立访客、回访访客（跨 ≥2 个自然日）、三级会话漏斗（访问 → 内容浏览 → 联系/保存，逐级子集）。只统计非空标识的新数据，SQL 用 GORM 子查询拼装，三方言同形态 |
+| 数据 | `StatEvent` 新增 `visitor_bid` / `session_id`（迁移 `history/0068_stat_visitor_session.sql` + 纯净基线重生成 + 基线计数 67→68 + 两条复合索引）。两列 `NOT NULL` 且无空串兜底，每条埋点都带合法值 |
+| 隐私 | 端上首次生成本地随机 UUID 写 Storage，冷启动生成 session UUID；服务端校验形状后用 `pii.BlindIndex` 落 HMAC-SHA256 摘要，原文不入库、不出接口、不写日志；两类标识永不参与权限 / 租户 / 计费判断，非法或缺失直接拒绝整条埋点 |
+| 指标 | `GET /api/admin/stats` 增 `data.insight`：独立访客、回访访客（跨 ≥2 个自然日）、三级会话漏斗（访问 → 内容浏览 → 联系/保存，逐级子集）。所有埋点都进入人数与漏斗口径，SQL 用 GORM 子查询拼装，三方言同形态 |
 | 展示 | 后台「名片统计」新增可折叠「访客洞察」区：两张人数卡 + 三条漏斗占比条 + 口径说明；与上方次数报表分区，不互相替代 |
 | 合规 | `pages/privacy/privacy.wxml` 披露匿名标识的本地生成、无账号关联、服务端只存摘要与清缓存删除路径；上线清单同步复核提醒 |
 
 **验证**：`TestTrackStoresVisitorBlindIndex` / `TestNormalizeAnonID` / 端上 `track.spec.ts`
-钉住盲索引与 UUID 形状；`TestAdminStatsVisitorInsight` 覆盖跨租户、老数据、只浏览无访问
+钉住盲索引与 UUID 形状；`TestAdminStatsVisitorInsight` 覆盖跨租户、只浏览无访问
 及日期收窄；三方 parity 的 `runAPIFlow` 在 SQLite / 真 MySQL / 真 PG 上跑同一套
 `insight` 断言，全部 `--- PASS`；历史迁移重放 vs 纯净基线逐列逐索引一致。
 源码守门做了反向验证：删掉端上 `visitor: anonymousVisitorId()` 锚点、
@@ -7273,13 +7273,18 @@ CI run `46155025794`：**16/16 job 全绿**（含 MySQL / PG parity、前端全�
 
 **口径**：独立访客 ≠ 访问次数；回访定义为跨天回来（不限区间外历史），
 这样「全部时间」也有确定口径。漏斗是会话级子集，不是三个独立计数。
-历史数据不带匿名标识，因此不进入洞察数字，但仍完整留在原有报表中。
+两列是埋点必填维度，不存在「有次数但没人头」的事件，次数与人数两套报表同源。
 
 **追加：员工端补齐（同轮收口）**。用户追问「小程序端和管理后台都完善支持了吗」时核对发现：
 后台展示完整，但小程序端只有采集与隐私披露，员工自己的统计页看不到洞察——不是完整支持。
 本轮一并补齐：`/api/employee/me/stat` 下发同形状 `data.insight`（按 `staff_id` 收窄到本人，
 与后台共用 `statInsightIn` / `statInsightJSON`），小程序 `pages/employee/stat` 新增
-「访客洞察」分区（两张人数卡 + 三级漏斗条 + 口径说明），并明确区分上方次数报表；
-全 0 时整块隐藏，老后端缺字段时整页照常可读。新增
+「访客洞察」分区（两张人数卡 + 三级漏斗条 + 口径说明），并明确区分上方次数报表。新增
 `TestEmployeeStatVisitorInsight`（本人数据可见、同事数据不串）、`runAPIFlow` 员工端零值断言
 与 3 个页面用例；OpenAPI / 后端 README 同步。
+
+**按产品未发布的纯净度定稿**：随后按用户提示清掉本轮一度引入的历史兼容口径——
+`visitor_bid` / `session_id` 收为 `NOT NULL` 且无默认空串；进水口把两个 UUID 列为必填，
+非法或缺失直接 `code:1`；聚合 SQL 不再过滤空值；端上洞察区始终按契约展示，不再因
+全 0 或缺字段隐藏。反向验证：把必填校验摘掉后 `TestTrackStoresVisitorBlindIndex`
+即时变红；把洞察区重新加上隐藏开关后 `employee_stat.spec.ts` 即时变红。

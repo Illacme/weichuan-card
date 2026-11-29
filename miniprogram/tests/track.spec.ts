@@ -26,7 +26,7 @@ async function loadTrack() {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// 载荷形状守门：加了匿名标识后仍不许冒出别的多余字段（老抓包形状 + 两个新维度）。
+// 载荷形状守门：必填的匿名维度之外不许冒出多余字段。
 function lastPayload(extra: Record<string, unknown> = {}) {
   const args = mocks.request.mock.calls[mocks.request.mock.calls.length - 1]
   expect(args[0]).toBe('POST')
@@ -53,8 +53,7 @@ describe('utils/track', () => {
     })
   })
 
-  // 老载荷形状不变：早期抓包与既有 visit 断言的字段集一致，
-  // 后端对缺省 targetId 按 0 处理
+  // targetId=0 表示事件没有关联对象，按协议省略，后端缺省按 0 处理
   it('targetId 为 0 时省略该字段', async () => {
     const { track } = await loadTrack()
 
@@ -110,7 +109,7 @@ describe('utils/track 来源推导', () => {
   })
 
   // 识别不了必须回落空串（而不是 'unknown'）：空串让 track() 省略该字段，
-  // 保持老载荷形状；后端对空串同样归一为 unknown，统计口径一致。
+  // 后端对空串归一为 unknown，统计口径一致。
   it('识别不了的场景 → 空串（不携带 source，后端归一为 unknown）', async () => {
     const { sceneToSource } = await loadTrack()
     expect(sceneToSource(0)).toBe('')
@@ -128,7 +127,7 @@ describe('utils/track 来源推导', () => {
     expect(deriveSource(1011)).toBe('scan')
   })
 
-  it('确实有来源时才带 source 字段；空串省略（老载荷形状不变）', async () => {
+  it('确实有来源时才带 source 字段；空串省略', async () => {
     const { track } = await loadTrack()
 
     track('visit', 42, 0, 'share_card')
@@ -158,7 +157,7 @@ describe('utils/track 匿名访客与会话', () => {
     expect(mocks.store['wc_anon_visitor_id']).toBe(visitor)
   })
 
-  it('Storage 里是非 UUID 的脏值时重新生成（后端会整条丢弃，不能一直带脏值）', async () => {
+  it('Storage 里是非 UUID 的脏值时重新生成（后端会拒绝整条埋点，不能带脏值）', async () => {
     mocks.store['wc_anon_visitor_id'] = 'dirty-not-a-uuid'
     const { track } = await loadTrack()
     track('visit', 42)

@@ -813,15 +813,15 @@ paths:
         是「裂变」（把名片传出去的动作，主体可能是员工本人）。三组在统计侧互不相加。
 
         公开接口但按 IP 限流 60 次/分（桶键带 `track:` 前缀，与登录限流分桶），
-        并校验员工存在、事件类型在白名单内、强制类事件的 targetId 存在且同租户；
-        不合法一律 code=1（同一句回包，不泄露别家对象是否存在）。
+        并校验员工存在、事件类型在白名单内、强制类事件的 targetId 存在且同租户、
+        visitor/sessionId 为合法 UUID；不合法一律 code=1（同一句回包，不泄露别家对象是否存在）。
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [staffId, eventType]
+              required: [staffId, eventType, visitor, sessionId]
               properties:
                 staffId:
                   type: integer
@@ -849,17 +849,17 @@ paths:
                   type: string
                   format: uuid
                   description: |
-                    可选。端上本地随机生成的匿名访客 UUID（非 openid、不需要授权）。
+                    必填。端上本地随机生成的匿名访客 UUID（非 openid、不需要授权）。
                     服务端校验形状后用 HMAC 盲索引落库，原文不入库、不出接口，
                     只用于独立访客 / 回访计数，不参与权限 / 租户 / 计费判断。
-                    非法或缺失时该事件照常记录，只是不计入访客洞察。
+                    非法或缺失时整条埋点返回 code=1，不落库。
                   example: 3f2504e0-4f89-41d3-9a0c-0305e82c3301
                 sessionId:
                   type: string
                   format: uuid
                   description: |
-                    可选。一次小程序冷启动的会话 UUID，用来串「访问 → 内容浏览 → 联系/保存」
-                    漏斗；不是身份标识，退出重进即换号。非法或缺失时该事件不计入漏斗。
+                    必填。一次小程序冷启动的会话 UUID，用来串「访问 → 内容浏览 → 联系/保存」
+                    漏斗；不是身份标识，退出重进即换号。非法或缺失时整条埋点返回 code=1，不落库。
                   example: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
       responses:
         "200":
@@ -1544,7 +1544,7 @@ paths:
                         type: object
                         description: |
                           访客洞察（0068）：形状与 `/api/admin/stats` 的 `data.insight` 完全一致，
-                          但只统计**本人**名下带匿名标识的新数据。只回计数，不回访客标识。
+                          但只统计**本人**名下埋点。只回计数，不回访客标识。
                         properties:
                           uniqueVisitors:
                             type: integer
@@ -2399,7 +2399,7 @@ paths:
                         type: object
                         description: |
                           访客洞察（0068）：人数口径 + 会话漏斗，与上面的次数口径同源但互不替代。
-                          只统计携带匿名标识的新数据；历史数据仍计入 summary / trend。
+                          每条埋点都带匿名盲索引与会话标识，因此全部事件都计入洞察口径；
                           接口只回计数，不回任何访客标识原文。
                         properties:
                           uniqueVisitors:

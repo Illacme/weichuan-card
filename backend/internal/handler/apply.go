@@ -269,13 +269,10 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	// 海报是唯一需要员工主动产出的物料（生成 → 传播），「海报带来了多少访问」
 	// 只有来源分布能回答——裂变那两个计数（share/poster_save）主体可能是
 	// 员工本人，证明不了海报有没有用。
-	// 另加 insight：人数口径（独立访客 / 回访）与会话漏斗，只统计本人名下
-	// 带匿名标识的新数据；老数据仍在上面五块里照常呈现。
+	// 另加 insight：人数口径（独立访客 / 回访）与会话漏斗，按本人名下埋点统计。
 	//
-	// 兼容性：data 里原有的 visit/call/save 三个键保留不动（additive），
-	// 老版本小程序照旧能读；新增五个意向计数与 trend/topProjects/topServices/
-	// sourceDist/insight。
-	// 形状对齐管理端 /api/admin/stats 的 data.summary / data.trend / data.topXxx / data.sourceDist。
+	// data 里次数口径（visit/call/save 等）与人数口径（insight）分区返回，
+	// trend/topProjects/topServices/sourceDist/insight 与管理端同形状。
 	r.GET("/api/employee/me/stat", middleware.AuthMiddleware(db, "employee"), func(c *gin.Context) {
 		staffID := c.GetInt64("staffId")
 		from, to, ok := statDateRange(c)
@@ -1171,8 +1168,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}
-		// 访客洞察与既有报表同源不同口径：只统计带匿名标识的新数据，
-		// 老数据仍在 summary / trend 里照常呈现（见 stat.go statInsightOf）。
+		// 访客洞察与既有报表同源不同口径：次数看事件量，人数看盲索引去重（见 stat.go statInsightOf）。
 		insight, err := statInsightOf(c, db, from, to)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})

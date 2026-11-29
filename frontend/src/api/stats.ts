@@ -58,7 +58,7 @@ export interface StatFissionItem {
   count: number
 }
 
-// 访客洞察（0068 新数据）：人数口径 + 会话漏斗，与上面的次数口径分开看。
+// 访客洞察（0068）：人数口径 + 会话漏斗，与上面的次数口径分开看。
 // 匿名访客只有 HMAC 盲索引入库，接口只回计数，不回任何访客标识。
 export interface StatInsightFunnel {
   visitSessions: number

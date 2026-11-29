@@ -445,7 +445,7 @@ describe('employee/stat 页', () => {
     expect(mod.buildSourceDist([])).toEqual([])
     expect(mod.buildSourceDist(undefined)).toEqual([])
 
-    // 老数据 source 为空串：显示成「未知」而不是留一个空白标签
+    // source 为空串：显示成「未知」而不是留一个空白标签
     const one = mod.buildSourceDist([{ source: '', count: 5 }])
     expect(one[0].source).toBe('unknown')
     expect(one[0].label).toBe('未知')
@@ -511,7 +511,6 @@ describe('employee/stat 页', () => {
     await p.onShow()
     await flush()
 
-    expect(p.data.insightVisible).toBe(true)
     expect(p.data.insight.uniqueVisitors).toBe(8)
     expect(p.data.insight.returnVisitors).toBe(2)
     expect(p.data.insight.funnel.map((s: any) => `${s.label}:${s.count}:${s.pct}%`)).toEqual([
@@ -521,27 +520,17 @@ describe('employee/stat 页', () => {
     expect(wxml).toContain('<view class="st-panel-title">访客洞察</view>')
     expect(wxml).toContain('独立访客')
     expect(wxml).toContain('wx:for="{{insight.funnel}}"')
-  })
-
-  it('老后端没有 insight 字段：整页照常显示，洞察区隐藏而不是一排 0', async () => {
-    storage.set('empToken', 'tk-1')
-    const legacy = fullData()
-    delete (legacy as any).insight
-    mocks.request.mockResolvedValueOnce({ code: 0, data: legacy })
-    const { p } = await page()
-    await p.onShow()
-    await flush()
-
-    expect(p.data.error).toBe(false)
-    expect(p.data.stat.visit).toBe(12)
-    expect(p.data.insightVisible).toBe(false)
-    expect(p.data.insight.funnel).toHaveLength(3) // 形状仍在，页面不会取到 undefined
+    expect(wxml).not.toContain('wx:if="{{insightVisible}}"')
   })
 
   it('buildInsight：分母为 0 时百分比全给 0，不显示 100%', async () => {
     // 页面模块顶层会调 Page()，必须走 page() 在捕获桩装好之后再导入
     const { mod } = await page()
-    const empty = mod.buildInsight({ uniqueVisitors: 0, returnVisitors: 0, funnel: {} })
+    const empty = mod.buildInsight({
+      uniqueVisitors: 0,
+      returnVisitors: 0,
+      funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 },
+    })
     expect(empty.funnel.map((s: any) => s.pct)).toEqual([0, 0, 0])
     expect(empty.funnel.map((s: any) => s.width)).toEqual([0, 0, 0])
   })

@@ -35,6 +35,9 @@ import (
 // setupSQLiteEngine 只回引擎，而统计测试需要直写**任意日期**的埋点行
 // （track 接口只能写今天），故这里自建一套并回传 db。
 
+// 直写埋点用的合法盲索引：进水口校验 UUID 后算出的 64 位十六进制摘要形状。
+var testStatVisitorBid = strings.Repeat("ab", 32)
+
 // setupStatEngine 建测试引擎并回传 DB 句柄（含 1 号朗汇 + 2 号乙公司两个租户）。
 func setupStatEngine(t *testing.T) (*gin.Engine, *gorm.DB) {
 	t.Helper()
@@ -91,6 +94,7 @@ func mkStatEvent(t *testing.T, db *gorm.DB, staffID int64, eventType, date strin
 	}
 	require.NoError(t, db.Create(&model.StatEvent{
 		StaffID: staffID, EventType: eventType, StatDate: date, TargetID: tid,
+		VisitorBid: testStatVisitorBid, SessionID: trackAnonSession,
 	}).Error)
 }
 
@@ -105,6 +109,7 @@ func mkStatEventSrc(t *testing.T, db *gorm.DB, staffID int64, eventType, date, s
 	}
 	require.NoError(t, db.Create(&model.StatEvent{
 		StaffID: staffID, EventType: eventType, StatDate: date, TargetID: tid, Source: source,
+		VisitorBid: testStatVisitorBid, SessionID: trackAnonSession,
 	}).Error)
 }
 
@@ -112,6 +117,8 @@ func mkStatEventSrc(t *testing.T, db *gorm.DB, staffID int64, eventType, date, s
 // 这里直接写盲索引形状的值即可——盲索引在进水口算，查询侧只做等值/去重。
 func mkAnonStatEvent(t *testing.T, db *gorm.DB, staffID int64, eventType, date, bid, session string, targetID ...int64) {
 	t.Helper()
+	require.NotEmpty(t, bid, "埋点的匿名盲索引必填")
+	require.NotEmpty(t, session, "埋点的会话标识必填")
 	var tid int64
 	if len(targetID) > 0 {
 		tid = targetID[0]
@@ -168,7 +175,7 @@ func TestTrackRejectsUnknownStaff(t *testing.T) {
 	r, db := setupStatEngine(t)
 	c := newTestClient(r, t)
 
-	_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body := trackDo(c, map[string]interface{}{
 		"staffId": 99999, "eventType": "visit",
 	}, "")
 	require.EqualValues(t, 1, body["code"])
@@ -186,7 +193,7 @@ func TestTrackRejectsUnknownEventType(t *testing.T) {
 	staffID := mkStatEmployee(t, db, 1, "白名单", "测试", "13800000001")
 	c := newTestClient(r, t)
 
-	_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body := trackDo(c, map[string]interface{}{
 		"staffId": staffID, "eventType": "hack",
 	}, "")
 	require.EqualValues(t, 1, body["code"])
@@ -210,12 +217,12 @@ func TestTrackRateLimitedByIP(t *testing.T) {
 
 	c := newTestClient(r, t)
 	for i := 0; i < 3; i++ {
-		_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body := trackDo(c, map[string]interface{}{
 			"staffId": staffID, "eventType": "visit",
 		}, "")
 		require.EqualValues(t, 0, body["code"])
 	}
-	code, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+	code, body := trackDo(c, map[string]interface{}{
 		"staffId": staffID, "eventType": "visit",
 	}, "")
 	require.Equal(t, 200, code, "限流约定是 HTTP 200 + 信封码，不是 429 状态码")
@@ -227,13 +234,14 @@ func TestTrackRateLimitedByIP(t *testing.T) {
 }
 
 // TestNormalizeAnonID：匿名标识形状守门。端上换成非 UUID（比如把 openid、
-// 手机号塞进来）必须整条丢弃——否则盲索引列会被脏值污染，独立访客分母失真。
+// 手机号塞进来）必须返回空串，进水口据此拒绝整条请求。
 func TestNormalizeAnonID(t *testing.T) {
 	const uuid = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 	for _, tc := range []struct{ in, want string }{
 		{uuid, uuid},
-		{"  " + strings.ToUpper(uuid) + "  ", uuid}, // 大小写与空白归一
+		{strings.ToUpper(uuid), uuid}, // 大小写归一
 		{"", ""},
+		{" " + uuid, ""},
 		{"not-a-uuid", ""},
 		{"3f2504e04f8941d39a0c0305e82c3301", ""}, // 少横线
 		{uuid + "a", ""},                         // 多字符
@@ -244,7 +252,7 @@ func TestNormalizeAnonID(t *testing.T) {
 }
 
 // TestTrackStoresVisitorBlindIndex：进水口只让盲索引落到数据库，原文不出本机；
-// 非法 / 缺失标识仍照常记事件（老客户端兼容）。
+// visitor / sessionId 都是必填，缺失或形状非法直接拒绝，不留空维度行。
 func TestTrackStoresVisitorBlindIndex(t *testing.T) {
 	r, db := setupStatEngine(t)
 	staffID := mkStatEmployee(t, db, 1, "匿名", "测试", "13800000090")
@@ -252,7 +260,7 @@ func TestTrackStoresVisitorBlindIndex(t *testing.T) {
 
 	const visitor = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 	const session = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-	_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body := trackDo(c, map[string]interface{}{
 		"staffId": staffID, "eventType": "visit",
 		"visitor": visitor, "sessionId": session,
 	}, "")
@@ -264,27 +272,29 @@ func TestTrackStoresVisitorBlindIndex(t *testing.T) {
 	require.NotContains(t, ev.VisitorBid, visitor[:8], "原文片段不得落库")
 	require.Equal(t, session, ev.SessionID)
 
-	// 老客户端不带字段：事件照常落库，两个维度为空串。
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
-		"staffId": staffID, "eventType": "call",
-	}, "")
-	require.EqualValues(t, 0, body["code"])
-	var legacy model.StatEvent
-	require.NoError(t, db.Order("id desc").First(&legacy).Error)
-	require.Equal(t, "call", legacy.EventType)
-	require.Empty(t, legacy.VisitorBid)
-	require.Empty(t, legacy.SessionID)
+	for _, tc := range []struct {
+		name    string
+		visitor interface{}
+		session interface{}
+	}{
+		{"缺 visitor", "", session},
+		{"缺 sessionId", visitor, ""},
+		{"脏 visitor", "13800000090", session},
+		{"脏 sessionId", visitor, "junk"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+				"staffId": staffID, "eventType": "call",
+				"visitor": tc.visitor, "sessionId": tc.session,
+			}, "")
+			require.EqualValues(t, 1, body["code"])
+			require.Equal(t, "参数错误", body["msg"])
+		})
+	}
 
-	// 脏值：不拒绝事件，但两个维度按空值处理。
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
-		"staffId": staffID, "eventType": "save",
-		"visitor": "13800000090", "sessionId": "junk",
-	}, "")
-	require.EqualValues(t, 0, body["code"])
-	var dirty model.StatEvent
-	require.NoError(t, db.Order("id desc").First(&dirty).Error)
-	require.Empty(t, dirty.VisitorBid)
-	require.Empty(t, dirty.SessionID)
+	var n int64
+	require.NoError(t, db.Model(&model.StatEvent{}).Count(&n).Error)
+	require.EqualValues(t, 1, n, "被拒的上报不应留下任何行")
 }
 
 // TestTrackTargetValidation：内容事件的 targetId 校验。
@@ -301,44 +311,44 @@ func TestTrackTargetValidation(t *testing.T) {
 	c := newTestClient(r, t)
 
 	// project_view 不带 targetId → 参数错误
-	_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body := trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "project_view",
 	}, "")
 	require.EqualValues(t, 1, body["code"])
 
 	// 不存在的 target → 对象不存在
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "project_view", "targetId": 99999,
 	}, "")
 	require.EqualValues(t, 1, body["code"])
 	require.Equal(t, "对象不存在", body["msg"])
 
 	// 别家案例 → 同样「对象不存在」（同一句回，不泄露别家存在性）
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "project_view", "targetId": case2,
 	}, "")
 	require.EqualValues(t, 1, body["code"])
 	require.Equal(t, "对象不存在", body["msg"])
 
 	// service_view 不带 target / 别家服务 → 同样拒收
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "service_view",
 	}, "")
 	require.EqualValues(t, 1, body["code"])
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "service_view", "targetId": 88888,
 	}, "")
 	require.EqualValues(t, 1, body["code"])
 
 	// 已软删的案例 → 对象不存在（详情页根本走不到，进水口也不放行）
 	require.NoError(t, db.Delete(&model.ProjectCase{}, case1).Error)
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "project_view", "targetId": case1,
 	}, "")
 	require.EqualValues(t, 1, body["code"])
 
 	// 负 targetId 一律参数错误（share 也不收）
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": s1, "eventType": "share", "targetId": -5,
 	}, "")
 	require.EqualValues(t, 1, body["code"])
@@ -356,7 +366,7 @@ func TestTrackTargetValidation(t *testing.T) {
 		if tc.target > 0 {
 			payload["targetId"] = tc.target
 		}
-		_, body = c.do("POST", "/api/stat/track", payload, "")
+		_, body = trackDo(c, payload, "")
 		require.EqualValues(t, 0, body["code"], "%s/%d 应放行", tc.event, tc.target)
 	}
 
@@ -382,7 +392,7 @@ func TestTrackDoesNotStarveLogin(t *testing.T) {
 
 	// 打超过登录阈值（10）的埋点：埋点自身上限是 60/分，应全部放行
 	for i := 0; i < 12; i++ {
-		_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body := trackDo(c, map[string]interface{}{
 			"staffId": s1, "eventType": "visit",
 		}, "")
 		require.EqualValues(t, 0, body["code"], "第 %d 条埋点应放行（埋点上限 60/分）", i+1)
@@ -857,12 +867,12 @@ func TestTrackSourceNormalized(t *testing.T) {
 	c := newTestClient(r, t)
 
 	// 脏值 → 落库为 other
-	_, body := c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body := trackDo(c, map[string]interface{}{
 		"staffId": staffID, "eventType": "visit", "source": "hacked",
 	}, "")
 	require.EqualValues(t, 0, body["code"])
 	// 空串 → 落库为 unknown
-	_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+	_, body = trackDo(c, map[string]interface{}{
 		"staffId": staffID, "eventType": "visit",
 	}, "")
 	require.EqualValues(t, 0, body["code"])
@@ -950,8 +960,8 @@ func TestAdminStatsSourceAndFission(t *testing.T) {
 
 // ===== 2.7 访客洞察（匿名访客 / 回访 / 会话漏斗） =====
 
-// TestAdminStatsVisitorInsight：人数口径与次数口径必须分开，老数据与别家企业
-// 不得混进洞察；三级漏斗是逐级收窄的子集，不是三个互不相干的计数。
+// TestAdminStatsVisitorInsight：人数口径与次数口径必须分开，别家企业不得混进
+// 洞察；三级漏斗是逐级收窄的子集，不是三个互不相干的计数。
 func TestAdminStatsVisitorInsight(t *testing.T) {
 	r, db := setupStatEngine(t)
 	s1 := mkStatEmployee(t, db, 1, "洞察", "测试", "13800000091")
@@ -967,8 +977,6 @@ func TestAdminStatsVisitorInsight(t *testing.T) {
 	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "bid-b", "sess-b1")
 	// 访客 C：只有内容浏览，没有 visit——不算访客，也不进漏斗分母
 	mkAnonStatEvent(t, db, s1, "project_view", "2026-11-18", "bid-c", "sess-c1", case1)
-	// 老数据：空标识不算「一个叫空串的访客」
-	mkAnonStatEvent(t, db, s1, "visit", "2026-11-18", "", "old-session")
 	// 别家企业的访客：企业管理员视角必须完全隔离
 	mkAnonStatEvent(t, db, s2, "visit", "2026-11-18", "bid-d", "sess-d1")
 
@@ -981,7 +989,7 @@ func TestAdminStatsVisitorInsight(t *testing.T) {
 	require.EqualValues(t, 2, insight["uniqueVisitors"], "只有 A/B 两个访客，C 没 visit、D 是别家")
 	require.EqualValues(t, 1, insight["returnVisitors"], "只有 A 跨两天回访")
 	funnel := insight["funnel"].(map[string]interface{})
-	require.EqualValues(t, 3, funnel["visitSessions"], "a1/a2/b1；老数据无 session 不计")
+	require.EqualValues(t, 3, funnel["visitSessions"], "a1/a2/b1")
 	require.EqualValues(t, 1, funnel["contentSessions"])
 	require.EqualValues(t, 1, funnel["actionSessions"])
 
@@ -997,7 +1005,7 @@ func TestAdminStatsVisitorInsight(t *testing.T) {
 	require.EqualValues(t, 1, funnel["actionSessions"])
 }
 
-// TestEmployeeStatVisitorInsight：员工端 insight 只统计本人名下带匿名标识的新数据。
+// TestEmployeeStatVisitorInsight：员工端 insight 只统计本人名下的埋点。
 // 同事的访客一个都不能串进来——stat_events 没有 company_id，隔离全靠 staff_id。
 func TestEmployeeStatVisitorInsight(t *testing.T) {
 	r, db := setupStatEngine(t)

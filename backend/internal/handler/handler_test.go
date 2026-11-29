@@ -70,6 +70,24 @@ func newTestClient(r *gin.Engine, t *testing.T) *testClient {
 	return &testClient{r: r, t: t, cookies: map[string]string{}}
 }
 
+// trackAnonVisitor / trackAnonSession 是埋点必填维度的合法测试值。
+// 只测其它校验分支的用例经 trackDo 自动补齐，避免把「缺字段被拒」误当成别的错误。
+const (
+	trackAnonVisitor = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+	trackAnonSession = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+)
+
+func trackDo(c *testClient, fields map[string]interface{}, token string) (int, map[string]interface{}) {
+	payload := map[string]interface{}{
+		"visitor":   trackAnonVisitor,
+		"sessionId": trackAnonSession,
+	}
+	for k, v := range fields {
+		payload[k] = v
+	}
+	return c.do("POST", "/api/stat/track", payload, token)
+}
+
 // wxacodeDrop 清掉某个 staffId 的**全部**小程序码缓存条目（普通码 + 海报码）。
 //
 // 缓存是进程级全局 map，用例前后必须各自清干净；而缓存键是 staffId + 后缀，
@@ -318,14 +336,14 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.EqualValues(t, 0, body["code"])
 
 		// 埋点：参数缺失 → code:1；员工不存在 → code:1（进水口校验，见 stat.go）
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{"staffId": 1}, "")
+		_, body = trackDo(c, map[string]interface{}{"staffId": 1}, "")
 		require.EqualValues(t, 1, body["code"])
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": 99999, "eventType": "visit",
 		}, "")
 		require.EqualValues(t, 1, body["code"], "不存在的员工不应计入统计")
 		// 非法事件类型 → code:1（白名单外的值不进库）
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": 99999, "eventType": "hack",
 		}, "")
 		require.EqualValues(t, 1, body["code"])
@@ -382,8 +400,8 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		newStaffID = int64(body["staffId"].(float64))
 
 		// 员工已存在，此时上报才应被接受（后面统计汇总断言依赖这条 visit）。
-		// 带匿名标识：访客洞察的聚合子查询也必须三方同形（MySQL / PG / SQLite）。
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		// 访客洞察的聚合子查询必须三方同形（MySQL / PG / SQLite）。
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": newStaffID, "eventType": "visit",
 			"visitor":   "11111111-2222-4333-8444-555555555555",
 			"sessionId": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
@@ -569,7 +587,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.Equal(t, "朗汇机电", body["companyShortName"])
 		_, body = c.do("GET", "/api/employee/me/stat", nil, empToken)
 		require.EqualValues(t, 0, body["code"])
-		// 员工端也下发同形状 insight，但只算本人：上面那条带匿名标识的 visit
+		// 员工端也下发同形状 insight，但只算本人：上面那条 visit
 		// 属于另一位员工（张三），李四这里必须全是 0，不能串到别人的访客数据。
 		empInsight := body["data"].(map[string]interface{})["insight"].(map[string]interface{})
 		require.EqualValues(t, 0, empInsight["uniqueVisitors"])
@@ -730,11 +748,11 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		svcID := int64(body["data"].(map[string]interface{})["id"].(float64))
 
 		// 进水口：project_view 必须带合法 targetId（该值直接进 TOP 榜的 JOIN）
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": newStaffID, "eventType": "project_view",
 		}, "")
 		require.EqualValues(t, 1, body["code"])
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": newStaffID, "eventType": "project_view", "targetId": 999999,
 		}, "")
 		require.EqualValues(t, 1, body["code"])
@@ -748,7 +766,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 			{"staffId": newStaffID, "eventType": "share", "targetId": projID},
 			{"staffId": newStaffID, "eventType": "poster_save"},
 		} {
-			_, body = c.do("POST", "/api/stat/track", ev, "")
+			_, body = trackDo(c, ev, "")
 			require.EqualValues(t, 0, body["code"])
 		}
 
@@ -800,7 +818,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		// 新建一名员工专供来源/裂变断言，避免与上面 newStaffID 既有的
 		// 1 条 unknown 来源 visit 计数耦合。这两处 SQL 形状——
 		//   * sourceDist：visit 按 source 分组，CASE WHEN source='' THEN 'unknown'
-		//     归一（历史空串数据也要落进 unknown，不能静默丢）；
+		//     归一（无法识别来源也要落进 unknown，不能静默丢）；
 		//   * fissionTop：visit + source='share_card' 按 staff_id LEFT JOIN
 		//     employees 取名字（员工硬删除、employees 表无 deleted_at，JOIN 不能带
 		//     deleted_at IS NULL，否则 MySQL 直接报「无此列」）；
@@ -821,15 +839,15 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 			{"staffId": srcStaffID, "eventType": "visit", "source": "share_card"},
 			{"staffId": srcStaffID, "eventType": "visit", "source": "poster"},
 		} {
-			_, body = c.do("POST", "/api/stat/track", ev, "")
+			_, body = trackDo(c, ev, "")
 			require.EqualValues(t, 0, body["code"])
 		}
 		// 脏值 → other；空串 → unknown（normalizeSource 在进水口生效，source 只作统计维度）
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": srcStaffID, "eventType": "visit", "source": "DROP TABLE",
 		}, "")
 		require.EqualValues(t, 0, body["code"])
-		_, body = c.do("POST", "/api/stat/track", map[string]interface{}{
+		_, body = trackDo(c, map[string]interface{}{
 			"staffId": srcStaffID, "eventType": "visit",
 		}, "")
 		require.EqualValues(t, 0, body["code"])

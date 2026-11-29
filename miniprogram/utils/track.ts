@@ -16,8 +16,7 @@
 // 1. 失败静默：埋点是旁路观察，不 toast、不 throw、不 await 阻塞渲染——
 //    断网或撞限流（429）时丢就丢了，绝不能影响用户当前操作；
 // 2. 白名单外类型就近丢弃：少一次注定被后端拒的无用请求；
-// 3. targetId 为 0 时省略该字段：保持 visit/call/save 的老载荷形状不变
-//    （后端缺省即 0），项目早期抓包的旧数据字段也保持一致。
+// 3. targetId 为 0 时省略该字段：表示事件没有关联对象（后端缺省即 0）。
 //
 // 流量来源（source）纪律（与后端 stat.go 的 statSourceTypes 一一对应）：
 // 4. source 只在 visit 事件上携带（入口事件才有「从哪来」的语义）；其余事件
@@ -31,8 +30,8 @@
 //    后端存 HMAC 盲索引，任何接口都不回传。
 // 7. sessionId 每次冷启动生成一次、内存共享，用来串「访问→浏览→联系/保存」
 //    路径；它不是身份标识，退出重进就是新会话。
-// 8. 存储不可用 / 标识缺失时照常上报（少了这两个维度而已），绝不因统计
-//    打断用户操作；后端把非法值按老数据处理。
+// 8. 两个维度始终有合法 UUID：Storage 不可读/不可写时只在内存保留本次访客 ID，
+//    仍随载荷上报；埋点失败静默，绝不打断用户操作。
 import { request } from './request'
 
 export type TrackEvent =
@@ -79,8 +78,8 @@ export function sourceLabel(s: string): string {
 // （宁可少分一类，也绝不把扫描误判成转发、把搜索误判成扫码）。
 //
 // 返回空串而不是 'unknown' 是有意的：无法识别 = 本次「没有来源」，按 track() 的
-// 纪律（只在确有来源时才带 source）就不该往载荷里塞字段，老载荷形状保持不变；
-// 后端对空串同样归一为 unknown（stat.go 的 normalizeSource），统计口径完全一致。
+// 纪律（只在确有来源时才带 source）就不该往载荷里塞字段；后端对空串归一为 unknown
+// （stat.go 的 normalizeSource），统计口径完全一致。
 // 来源类别与后端 stat.go 的 statSourceTypes 必须一致，否则分布图对不上。
 //
 //	scan        扫码（二维码 / 小程序码，含海报上的码）
@@ -136,7 +135,7 @@ export function deriveSource(scene: number, query?: any): string {
 }
 
 // 匿名访客标识：形状必须与后端 anonIDRe 一致（8-4-4-4-12 小写十六进制 UUID），
-// 否则后端会把整条标识当空值，独立访客指标永远为 0——不报错、只静默失真。
+// 否则后端直接拒绝整条埋点，人数口径永远为 0。
 const VISITOR_KEY = 'wc_anon_visitor_id'
 const ANON_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -151,7 +150,7 @@ function makeUUID(): string {
 }
 
 // anonymousVisitorId 首次调用时从 Storage 读，读不到就生成并写回；之后走内存缓存。
-// 全程 try/catch：隐私模式 / 存储写失败都不该影响埋点（纪律 8）。
+// 全程 try/catch：隐私模式 / 存储写失败时仍在内存保留合法 ID 供本次上报（纪律 8）。
 let cachedVisitorId = ''
 export function anonymousVisitorId(): string {
   if (cachedVisitorId) return cachedVisitorId

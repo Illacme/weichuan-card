@@ -35,7 +35,10 @@ func TestEmployeeCancelDeletesSelf(t *testing.T) {
 	require.NotEqual(t, emp1ID, emp2ID)
 
 	// 给 emp1 塞一条访客统计，验证注销会把它一起清掉
-	db.Create(&model.StatEvent{StaffID: emp1ID, EventType: "visit", StatDate: "2026-10-26"})
+	db.Create(&model.StatEvent{
+		StaffID: emp1ID, EventType: "visit", StatDate: "2026-10-26",
+		VisitorBid: testStatVisitorBid, SessionID: trackAnonSession,
+	})
 
 	// 注销 emp1
 	code, body := c.do("POST", "/api/employee/me/cancel", nil, emp1Token)

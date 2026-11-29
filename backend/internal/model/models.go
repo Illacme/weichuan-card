@@ -573,14 +573,14 @@ type StatEvent struct {
 	// VisitorBid 匿名访客盲索引：端上生成本地匿名 UUID，服务端用 pii.BlindIndex
 	// 计算 HMAC-SHA256 后落库（64 位小写十六进制），原文不入库、也不出接口。
 	// 不取 openid / 手机号，不需要授权；只用于「独立访客 / 回访」计数，
-	// 永不参与权限、租户、计费判断（与 Source 同口径）。空串 = 老数据或
-	// 端上未上报，新指标一律只统计非空行，口径见 handler/stat.go。
-	VisitorBid string `gorm:"column:visitor_bid;type:varchar(64);default:'';index:idx_stat_visitor,priority:1" json:"-"`
+	// 永不参与权限、租户、计费判断（与 Source 同口径）。每条埋点必填，
+	// 进水口校验 UUID 形状后直接落库，口径见 handler/stat.go。
+	VisitorBid string `gorm:"column:visitor_bid;type:varchar(64);not null;index:idx_stat_visitor,priority:1" json:"-"`
 	// SessionID 一次小程序冷启动到退出的会话标识（端上生成、无登录态）。
 	// visit 的页面实例去重回答「来了几次」，session 用来串起
 	// 「访问 → 内容浏览 → 联系/保存」的路径，回答「来了之后做了什么」。
-	// 老数据为空串，会话漏斗只统计非空行。
-	SessionID string    `gorm:"column:session_id;type:varchar(64);default:'';index:idx_stat_session,priority:1" json:"-"`
+	// 与 VisitorBid 同为必填维度，每条埋点都参与会话漏斗。
+	SessionID string    `gorm:"column:session_id;type:varchar(64);not null;index:idx_stat_session,priority:1" json:"-"`
 	StatDate  string    `gorm:"column:stat_date;index;index:idx_stat_visitor,priority:2" json:"statDate"` // YYYY-MM-DD
 	CreatedAt time.Time `gorm:"column:created_at" json:"createdAt"`
 }

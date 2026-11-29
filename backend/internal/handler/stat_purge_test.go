@@ -32,10 +32,12 @@ func statPurgeDB(t *testing.T) *gorm.DB {
 func addStat(t *testing.T, db *gorm.DB, daysAgo int) {
 	ts := time.Now().AddDate(0, 0, -daysAgo)
 	ev := model.StatEvent{
-		StaffID:   1,
-		EventType: "visit",
-		StatDate:  ts.Format("2006-01-02"),
-		CreatedAt: ts,
+		StaffID:    1,
+		EventType:  "visit",
+		StatDate:   ts.Format("2006-01-02"),
+		CreatedAt:  ts,
+		VisitorBid: testStatVisitorBid,
+		SessionID:  trackAnonSession,
 	}
 	require.NoError(t, db.Create(&ev).Error)
 }

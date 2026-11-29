@@ -93,6 +93,15 @@ interface InsightFunnelStep {
   pct: number
   width: number
 }
+interface InsightPayload {
+  uniqueVisitors: number
+  returnVisitors: number
+  funnel: {
+    visitSessions: number
+    contentSessions: number
+    actionSessions: number
+  }
+}
 interface InsightView {
   uniqueVisitors: number
   returnVisitors: number
@@ -102,12 +111,9 @@ interface InsightView {
 // buildInsight 把 insight 响应转成可渲染的三级漏斗。
 // 百分比统一以「访问会话」为分母，后两级是前一级的子集；
 // 分母为 0 时全给 0，不写 100%——没人来却显示「转化 100%」比缺数更误导。
-// 缺字段按 0 处理：滚动发版期间新小程序可能连到旧后端，此时整页次数报表
-// 照常可读，只是洞察区不显示（hasInsight 为 false），不能因此把整页打成错误态。
-export function buildInsight(raw: any): InsightView {
-  const r = raw || {}
-  const f = r.funnel || {}
-  const visit = Number(f.visitSessions) || 0
+// insight 是接口的必填字段，这里不再做缺字段兜底。
+export function buildInsight(raw: InsightPayload): InsightView {
+  const visit = raw.funnel.visitSessions
   const pct = (n: number) => (visit > 0 ? Math.round((n / visit) * 100) : 0)
   const step = (key: string, label: string, count: number): InsightFunnelStep => ({
     key,
@@ -117,12 +123,12 @@ export function buildInsight(raw: any): InsightView {
     width: count > 0 ? Math.max(4, pct(count)) : 0,
   })
   return {
-    uniqueVisitors: Number(r.uniqueVisitors) || 0,
-    returnVisitors: Number(r.returnVisitors) || 0,
+    uniqueVisitors: raw.uniqueVisitors,
+    returnVisitors: raw.returnVisitors,
     funnel: [
       step('visit', '访问会话', visit),
-      step('content', '浏览内容', Number(f.contentSessions) || 0),
-      step('action', '联系保存', Number(f.actionSessions) || 0),
+      step('content', '浏览内容', raw.funnel.contentSessions),
+      step('action', '联系保存', raw.funnel.actionSessions),
     ],
   }
 }
@@ -231,10 +237,8 @@ Page({
     // 访客从哪来：visit 按进入渠道拆分（各行之和 == 名片访问数）
     sourceDist: [] as SourceItem[],
     sourceTotal: 0,
-    // 访客洞察：人数 + 三级会话漏斗。没有新数据时整块隐藏——
-    // 老数据没有匿名标识，硬显示一排 0 会被当成「统计坏了」。
+    // 访客洞察：人数 + 三级会话漏斗（与次数口径同页展示）。
     insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: [] } as InsightView,
-    insightVisible: false,
     // 八项全 0 → 空态
     empty: false,
   },
@@ -367,12 +371,7 @@ Page({
     const sourceDist = buildSourceDist(d.sourceDist)
     let sourceTotal = 0
     for (const s of sourceDist) sourceTotal += s.count
-    const insight = buildInsight(d.insight)
-    // 任一的人数 / 会话计数非零就展示：只浏览没访问的老数据不会凭空冒出一块全 0。
-    const insightVisible =
-      insight.uniqueVisitors > 0 ||
-      insight.returnVisitors > 0 ||
-      insight.funnel.some((s) => s.count > 0)
+    const insight = buildInsight(d.insight as InsightPayload)
     // 原始趋势留在实例上，指标切换时不必再打一次接口
     this.rawTrend = Array.isArray(d.trend) ? d.trend : []
     const trend = buildTrend(this.rawTrend, days, this.data.metricKey)
@@ -398,7 +397,6 @@ Page({
       sourceDist,
       sourceTotal,
       insight,
-      insightVisible,
       // 八项全 0 才算空：只看访问的话，「昨天有 3 个人看了案例、
       // 今天只筛今天」会被误判成空页
       empty: stat.visit + stat.call + stat.save + browse.total + fission.total === 0,
