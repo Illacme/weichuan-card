@@ -178,3 +178,26 @@
 /* 板块标题下：一小段，左对齐卡片内容左缘；上间距 6rpx 紧贴标题（文字行高 leading
    之外仅 3px），下间距 20rpx 与内容区分隔 */
 .sec-title-line { width: 220rpx; margin: 6rpx 0 20rpx; }
+
+/* 访客留资入口（内容流末尾的一块，不是底栏）：左文案右药丸按钮。
+   与 .section 同款白底通栏，所以视觉上属于正文而非操作层——
+   底栏两键（拨号 / 存通讯录）是即时动作，这里是「留个电话等回电」，
+   两件事分开，底栏就不会被第三个元素挤成三份。 */
+.mp-lead-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mp-lead-entry-hover { opacity: 0.9; }
+.lead-entry-txt { flex: 1; min-width: 0; }
+.lead-entry-title { font-size: 30rpx; font-weight: 600; color: #1a1a1a; }
+.lead-entry-sub { margin-top: 8rpx; font-size: 24rpx; color: #8a8f99; line-height: 1.5; }
+.lead-entry-chip {
+  flex: none;
+  margin-left: 20rpx;
+  padding: 12rpx 26rpx;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  color: #fff;
+  background: var(--wc-primary);
+}

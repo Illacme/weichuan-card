@@ -213,19 +213,33 @@ describe('lead 页撤回凭据与撤回', () => {
 })
 
 describe('入口与合规文案', () => {
-  it('action-bar 有三个按钮，第三个指向 /pages/lead/lead?staffId=', async () => {
+  // 底栏是固定两键（拨号 / 存通讯录）：高度、按钮 flex:1 均分与页面底部避让
+  // 都按两键设计，塞第三个按钮会把两键挤成三份、也破坏设计稿的节奏。
+  // 这条守的是「以后又有人往底栏加东西」。
+  it('底栏只有「拨号 / 存通讯录」两键，没有第三个元素', async () => {
     const wxml = readFileSync(join(HERE, '../components/action-bar/index.wxml'), 'utf8')
-    expect((wxml.match(/class="ab-btn/g) || []).length).toBe(3)
-    expect(wxml).toContain('bindtap="onLead"')
+    expect((wxml.match(/class="ab-btn/g) || []).length).toBe(2)
+    expect(wxml).not.toContain('onLead')
 
     let opts: any
     vi.stubGlobal('Component', (o: any) => { opts = o })
     await import('../components/action-bar/index')
-    const bar: any = { data: { staffId: 7, employee: {}, company: {} } }
-    for (const k of Object.keys(opts.methods)) bar[k] = opts.methods[k].bind(bar)
+    expect(Object.keys(opts.methods)).not.toContain('onLead')
+  })
 
-    bar.onLead()
-    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/lead/lead?staffId=7' })
+  it('留资入口在名片页内容流末尾（不是固定底栏），点击进 lead 页并带 staffId', () => {
+    const wxml = readFileSync(join(HERE, '../pages/index/index.wxml'), 'utf8')
+    expect(wxml).toContain('class="section mp-lead-entry"')
+    expect(wxml).toContain('bindtap="goLead"')
+    // 位置：在首页板块循环（含业务服务）之后、action-bar 之前
+    expect(wxml.indexOf('mp-lead-entry')).toBeGreaterThan(wxml.indexOf("item === 'service'"))
+    expect(wxml.indexOf('mp-lead-entry')).toBeLessThan(wxml.indexOf('<action-bar'))
+
+    // 行为：goLead 跳到留资页并带 staffId（决定线索归属哪家企业的哪位员工）
+    const ts = readFileSync(join(HERE, '../pages/index/index.ts'), 'utf8')
+    const m = /goLead\(\)\s*\{([\s\S]*?)\n  \}/.exec(ts)
+    expect(m, 'index.ts 里找不到 goLead 方法').toBeTruthy()
+    expect(m![1]).toContain('/pages/lead/lead?staffId=')
   })
 
   it('隐私政策新增撤回后删除的说明', () => {

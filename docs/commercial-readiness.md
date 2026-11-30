@@ -7508,3 +7508,21 @@ golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端
 | 契约 | OpenAPI 线索列表 description 补充 slaNotified 字段说明 |
 
 **验证**：Go 全绿（含 TestCheckLeadSLA 覆盖超时标记、未超时不标记、重复不覆盖）；前端 124 文件 / 2137 例全绿；OpenAPI 147 paths / 146 路由对齐。
+
+---
+
+## 第一百二十七轮：留资入口从底栏移到内容流（2026-12-01）
+
+第一百二十四轮把留资入口做成了底栏第三个按钮，这是错的：底栏是固定两键设计
+（高度、`flex:1` 均分、页面 `padding-bottom` 避让都按两键算），塞第三个元素
+既挤掉设计稿的节奏，也让「即时动作（拨号 / 存通讯录）」和「留资等回电」混在同一层。
+
+| 面 | 改动 |
+|---|---|
+| 底栏 | `components/action-bar` 恢复两键，删掉 `onLead` 与 `app.wxss` 的 `.ab-btn.lead`；z-index=8 与两键结构由守门测试钉住 |
+| 入口 | 名片页内容流末尾新增 `.mp-lead-entry` 区块（左文案 + 右药丸「去填写」），`bindtap="goLead"` → `/pages/lead/lead?staffId=`；不占固定层、不抢主操作 |
+| 守门 | `tests/lead.spec.ts` 改为双向钉：底栏必须**恰好两键**且不含 `onLead`；留资入口必须在 `section` 内容流里、位置在业务服务之后与 `<action-bar>` 之前、`goLead` 指向留资页 |
+| 文档 | `miniprogram/README`、`launch-checklist`、`real-device-acceptance` §9 T51 同步改口径（不再是「底栏第三个按钮」） |
+
+**验证**：反向验证过「把第三个按钮加回底栏」时守门用例变红，恢复后转绿；
+前端全量 **125 文件 / 2148 例全绿**（本地临时回品牌基线跑，验证后原样恢复）。

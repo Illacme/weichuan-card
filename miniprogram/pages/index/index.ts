@@ -472,6 +472,11 @@ Page({
       (this.data.staffId ? '&staffId=' + this.data.staffId : '')
     wx.navigateTo({ url })
   },
+  // 留资入口：内容流末尾的区块（底栏只保留拨号 / 存通讯录两键）。
+  // staffId 决定线索归属哪家企业的哪位员工，缺省时按 0 传、由留资页拦下提示。
+  goLead() {
+    wx.navigateTo({ url: '/pages/lead/lead?staffId=' + (this.data.staffId || 0) })
+  },
   onEnterCase() {
     const cats = this.data.categories || []
     if (!cats.length) {

@@ -1,5 +1,6 @@
+<!-- 底栏固定两键（拨号 / 存通讯录）：高度、均分宽度与页面底部避让都按两键设计，
+     不再往这里加第三个元素。留资入口在名片页内容流末尾（pages/index/index.wxml）。 -->
 <view class="action-bar">
   <button class="ab-btn call" bindtap="onCall">一键拨号</button>
   <button class="ab-btn save" bindtap="onSave">存入通讯录</button>
-  <button class="ab-btn lead" bindtap="onLead">留下联系方式</button>
 </view>
