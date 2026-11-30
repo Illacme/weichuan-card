@@ -52,7 +52,10 @@
           短邮箱 → 左右各 50%；长邮箱 → 左列让到 40%，右列收缩到内容宽（上限 60%）
           并贴右，于是两行左缘对齐（座机与邮箱左对齐）且邮箱地址右缘贴内容右缘
        ③ 手机/座机/邮箱均可点击复制（onCopy → wx.setClipboardData），
-          名片是转发给客户看的，客户最高频动作就是存号/发邮件 -->
+          名片是转发给客户看的，客户最高频动作就是存号/发邮件
+       ④ 副号/座机/邮箱空值整行不渲染（2026-11-30）：座机先取员工座机、缺省回落
+          公司电话，两者都空才隐藏；与海报 8 套模板「开关开且值非空才绘制」同口径。
+          只隐藏空行、不隐藏整列（app.wxss 钉死 .ec-contact 只改栏数、不能删列） -->
   <view class="ec-rows">
     <view class="ec-rows-line" />
     <view class="ec-contact {{emailLong ? 'ec-contact-long' : 'ec-contact-short'}}">
@@ -67,11 +70,11 @@
         </view>
       </view>
       <view class="ec-col ec-col-r">
-        <view class="ec-line">
+        <view class="ec-line" wx:if="{{employee.landline || company.tel}}">
           <text class="ec-label">座机</text>
           <view class="ec-val ec-tap" hover-class="ec-tap-hover" bindtap="onCopy" data-type="座机号" data-copy="{{employee.landline || company.tel}}">{{employee.landline || company.tel}}</view>
         </view>
-        <view class="ec-line ec-line-email">
+        <view class="ec-line ec-line-email" wx:if="{{employee.email}}">
           <text class="ec-label">邮箱</text>
           <view class="ec-val ec-val-email ec-tap" hover-class="ec-tap-hover" bindtap="onCopy" data-type="邮箱" data-copy="{{employee.email}}">{{employee.email}}</view>
         </view>
