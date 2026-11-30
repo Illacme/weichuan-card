@@ -17,7 +17,10 @@
 #                    密钥停跑，恢复时同样缺件）
 #   R4 外部拨测   ：从本机之外访问对外地址（EXTERNAL_URL）：非 2xx / 耗时超阈值 /
 #                   证书临近过期即告警。R1 是本机视角，看不出反代、证书、防火墙
-#                   这类「本机全绿、用户全挂」的故障，R4 补的就是这一半
+#                   这类「本机全绿、用户全挂」的故障，R4 补的就是这一半。
+#                   慢告警附 DNS/TCP/TLS/回源/传输五段耗时与主导阶段归因，并同时
+#                   探一次本机 HEALTH_URL 作对照——否则「链路慢」只会让人误去查
+#                   后端（2026-11-30 实测：本机 1ms、公网 1200ms，慢在 CDN 回源）。
 #   R5 授权到期   ：日志新增 [LICENSE][EXPIRING] 行即告警。后端每天扫一次授权，
 #                   把「还剩几天 / 已过期」写进日志；本规则是**唯一不需要有人登录
 #                   后台**的通道，也是私有部署（没有平台后台，且到期即拒绝启动）
@@ -192,26 +195,77 @@ check_backup() {
 # 从本机 curl 127.0.0.1 永远 200，而用户侧可能是「域名没解析 / 443 没放行 /
 # 证书过期 / 反代 upstream 挂了」——这些只有从对外地址访问才暴露。
 # 未配 EXTERNAL_URL 时跳过（很多部署用 UptimeRobot 之类的外部服务代劳，不重复造）。
+#
+# curl -w 原始计时 → 五段增量（毫秒）+ 主导阶段标识，输出格式："串|dominant"。
+# 输入字段顺序必须与下面 -w 的 TIMING_FORMAT 一致：
+#   http_code namelookup connect appconnect pretransfer starttransfer total
+# curl 的 time_* 都是「从请求开始累计」的绝对秒数，必须相减才是本阶段耗时；
+# 直接报 time_appconnect 会把 TCP 算进 TLS，报 time_starttransfer 会把
+# DNS/TCP/TLS 全算进「后端」——那样分段等于没分。
+# local_ms 是同机回环探活耗时：它若也慢，归因必须优先指向后端自身，
+# 不能拿「公网慢」当结论（反之公网慢而本机快，就该查回源，别查后端）。
+external_timing_summary() {
+  awk -v local_ms="${2:-0}" '
+    BEGIN { split("dns tcp tls origin body", names, " ") }
+    {
+      v[1] = $2 * 1000
+      v[2] = ($3 - $2) * 1000
+      v[3] = ($4 - $3) * 1000
+      v[4] = ($6 - $5) * 1000
+      v[5] = ($7 - $6) * 1000
+      for (i = 1; i <= 5; i++) if (v[i] < 0) v[i] = 0
+      printf "DNS %dms/TCP %dms/TLS %dms/回源+后端 %dms/传输 %dms", v[1], v[2], v[3], v[4], v[5]
+      if (local_ms >= 200) { print "|backend"; next }
+      max = 1
+      for (i = 2; i <= 5; i++) if (v[i] > v[max]) max = i
+      print "|" names[max]
+    }
+  ' <<< "$1"
+}
+
 check_external() {
   if [ -z "$EXTERNAL_URL" ]; then
     echo "[alert_check] 未设置 EXTERNAL_URL，跳过 R4（建议填对外 https 地址 + /healthz/ready）" >&2
     return 0
   fi
-  local out code ms
-  out="$(curl -sS -o /dev/null -m 10 -w '%{http_code} %{time_total}' "$EXTERNAL_URL" 2>/dev/null)" || out=""
+  local out code ms local_out local_ms summary breakdown dominant cause
+  # 五段计时必须来自同一次请求：分两次测会把链路抖动算成某一阶段慢，归因不可信。
+  local TIMING_FORMAT='%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_pretransfer} %{time_starttransfer} %{time_total}'
+  out="$(curl -sS -o /dev/null -m 10 -w "$TIMING_FORMAT" "$EXTERNAL_URL" 2>/dev/null)" || out=""
   if [ -z "$out" ]; then
     # 无响应时直接返回：此时证书必然也取不到，再报一条 cert 只是重复噪音
     send_alert external "外部拨测 $EXTERNAL_URL 无响应（域名不可达 / 防火墙未放行 / 反代故障）"
     return 0
   fi
   code="${out%% *}"
-  ms="$(printf '%s' "${out#* }" | awk '{printf "%d", $1 * 1000}')"
+  ms="$(printf '%s\n' "$out" | awk '{printf "%d", $7 * 1000}')"
   case "$code" in
     2??) ;;
     *) send_alert external "外部拨测 $EXTERNAL_URL 返回 HTTP ${code}（期望 2xx）：反代或后端异常" ;;
   esac
   if [ -n "${ms:-}" ] && [ "$ms" -gt "$EXTERNAL_MAX_MS" ] 2>/dev/null; then
-    send_alert external_slow "外部拨测 $EXTERNAL_URL 耗时 ${ms}ms > ${EXTERNAL_MAX_MS}ms：链路变慢，先查后端与带宽"
+    # 同机回环对照：本机也慢就优先归因后端，别把「公网慢」当结论。
+    # 复用 HEALTH_URL（默认 127.0.0.1:8080），不另开配置项，免得两套探活地址漂移。
+    local_ms=0
+    local_out="$(curl -sS -m 3 -o /dev/null -w '%{time_total}' "$HEALTH_URL" 2>/dev/null)" || local_out=""
+    if [ -n "$local_out" ]; then
+      local_ms="$(printf '%s\n' "$local_out" | awk '{printf "%d", $1 * 1000}')"
+    fi
+    summary="$(external_timing_summary "$out" "$local_ms")"
+    breakdown="${summary%%|*}"
+    dominant="${summary##*|}"
+    case "$dominant" in
+      backend) cause="本机后端 ${local_ms}ms 也慢，先查后端自身（DB/慢查询）" ;;
+      origin)  cause="本机后端 ${local_ms}ms 正常，瓶颈在 CDN 回源/反代，先查回源配置与 nginx，别查后端" ;;
+      tls)     cause="瓶颈在 TLS 握手，先查证书与 CDN 边缘节点" ;;
+      tcp)     cause="瓶颈在 TCP 接入，先查防火墙与链路" ;;
+      dns)     cause="瓶颈在 DNS 解析，先查 DNS 服务" ;;
+      body)    cause="瓶颈在响应传输，先查带宽与响应体大小" ;;
+      *)       cause="阶段不明，按 DNS→TCP→TLS→回源→传输逐段排查" ;;
+    esac
+    # 变量名后紧跟全角标点时必须用花括号：zh_CN.UTF-8 下 bash 会把「；」当
+    # 变量名的一部分，写成 $breakdown；会报 unbound variable（2026-11-30 踩到）。
+    send_alert external_slow "外部拨测 $EXTERNAL_URL 耗时 ${ms}ms > ${EXTERNAL_MAX_MS}ms；${breakdown}；${cause}"
   fi
 
   # 证书：只有 https 才查；openssl 缺失则跳过（不因缺工具让整条规则失效）

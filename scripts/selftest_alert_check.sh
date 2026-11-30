@@ -10,7 +10,9 @@
 #   3. 偏移只扫增量：无新增静默、再追加又报（用 ALERT_COOLDOWN=0 排除冷却假绿）；
 #   4. 普通 [MIGRATE] 行不误报，日志缺失不崩；
 #   5. R2/R5/R6 各自独立偏移：只追加 FATAL 时不会重报 5xx / 授权到期；
-#   6. 独立冷却键：授权刚报过仍能在同一分钟报迁移失败。
+#   6. 独立冷却键：授权刚报过仍能在同一分钟报迁移失败；
+#   7. R4 慢告警：五段计时来自同一次 curl、带同机回环对照与主导阶段归因，
+#      本机慢时优先归因后端，消息真的把分解送出去（桩 curl 端到端）。
 #
 # 用法：bash scripts/selftest_alert_check.sh   （CI 里跑这个，退出码非 0 即失败）
 # ─────────────────────────────────────────────────────────────
@@ -201,6 +203,79 @@ if has "$OUT" '[weichuan-alert] migrate_fatal:'; then
   ok "授权刚报过仍能报迁移失败（冷却键独立，未被吞）"
 else
   bad "迁移失败被授权的冷却窗口吞掉了"
+fi
+
+# ─────────────────────────────────────────────────────────────
+head_ "5. R4 慢告警的阶段分解与归因（别再让人猜是不是后端）"
+
+LIB="$ROOT/alert_lib.sh"
+# 截断底部调用后 source：测的是真实函数，不是自检里另抄一份的代理。
+sed '/^check_healthz$/,$d' "$ALERT" > "$LIB"
+
+if [ "$(grep -c '^external_timing_summary() {' "$ALERT")" -eq 1 ] \
+   && has "$ALERT" 'summary="$(external_timing_summary'; then
+  ok "R4 阶段解析函数定义唯一且被真实调用"
+else
+  bad "R4 阶段解析函数缺失或没被调用"
+fi
+
+if has "$ALERT" '%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_pretransfer} %{time_starttransfer} %{time_total}' \
+   && has "$ALERT" "-w '%{time_total}' \"\$HEALTH_URL\""; then
+  ok "R4 一次采齐七字段（五段计时）并用同机回环做对照"
+else
+  bad "R4 阶段字段或回环对照缺失"
+fi
+
+if has "$ALERT" '${breakdown}' && has "$ALERT" '${cause}' \
+   && ! has "$ALERT" '先查后端与带宽'; then
+  ok "慢告警带阶段分解与归因，误导文案「先查后端与带宽」已移除"
+else
+  bad "慢告警没带分解/归因，或还留着旧文案"
+fi
+
+# 量尺自检：样本必须解析出非零分段，否则后面的归因断言在空串上空转
+STATE_DIR="$ROOT/state" bash -c "source '$LIB'; external_timing_summary '200 0.003 0.190 0.440 0.441 1.130 1.131' 1" > "$ROOT/summary"
+if has "$ROOT/summary" 'DNS 3ms/TCP 187ms/TLS 250ms/回源+后端 688ms/传输 1ms' \
+   && has "$ROOT/summary" '|origin'; then
+  ok "线上实测样本：五段增量算对，主导阶段=回源"
+else
+  bad "阶段增量或归因不对：$(cat "$ROOT/summary")"
+fi
+
+STATE_DIR="$ROOT/state" bash -c "source '$LIB'; external_timing_summary '200 0.003 0.190 0.440 0.441 3.080 3.081' 900" > "$ROOT/summary2"
+if has "$ROOT/summary2" '|backend'; then
+  ok "本机回环也慢时归因优先指向后端（不被公网慢带偏）"
+else
+  bad "本机慢却仍归因公网：$(cat "$ROOT/summary2")"
+fi
+
+STATE_DIR="$ROOT/state" bash -c "source '$LIB'; external_timing_summary '200 0.001 0.010 0.000 0.010 1.500 1.501' 1" > "$ROOT/summary3"
+if has "$ROOT/summary3" 'TLS 0ms' && has "$ROOT/summary3" '|origin'; then
+  ok "http 无 TLS 时该段归零而非负数"
+else
+  bad "http 样本的 TLS 段处理不对：$(cat "$ROOT/summary3")"
+fi
+
+# 桩 curl：按 -w 内容返回预设计时，全程不连服务器、不发 webhook
+STUB="$ROOT/stub"; mkdir -p "$STUB"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do\n  case "$a" in\n    *time_namelookup*) printf "200 0.003 0.190 0.440 0.441 3.080 3.081"; exit 0 ;;\n    "%%{time_total}") printf "0.001"; exit 0 ;;\n  esac\ndone\nexec /usr/bin/curl "$@"\n' > "$STUB/curl"
+chmod +x "$STUB/curl"
+if [ "$("$STUB/curl" -sS -o /dev/null -w '%{http_code} %{time_namelookup}' https://x)" = '200 0.003 0.190 0.440 0.441 3.080 3.081' ]; then
+  ok "桩 curl 按 -w 返回预设计时（端到端用例不是假绿）"
+else
+  bad "桩 curl 没接上，下面的断言会假绿"
+fi
+
+OLD_PATH="$PATH"
+PATH="$STUB:$PATH"
+run_alert 0 EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000
+PATH="$OLD_PATH"
+if has "$OUT" '[weichuan-alert] external_slow:' \
+   && has "$OUT" 'DNS 3ms/TCP 187ms/TLS 250ms/回源+后端 2639ms/传输 0ms' \
+   && has "$OUT" '别查后端'; then
+  ok "慢告警端到端：消息自带五段分解与「别查后端」归因"
+else
+  bad "慢告警消息没带分解/归因：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
 fi
 
 # ─────────────────────────────────────────────────────────────

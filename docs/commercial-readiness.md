@@ -932,7 +932,7 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 | `go test ./internal/license/` | 全绿（`expiry_test.go` 10 例边界：31 vs 30 天、8 vs 7 天、当天、过期 1 天；`remind_test.go` 5 例：过滤 / 平台全局 / 跳档才记审计 / 续费后忘记 / 坏库不 panic） |
 | `go test ./internal/handler/` | 全绿（`license_view_test.go` 3 例：租户只拿自己的 / 平台汇总含包含关系与排序 / 无授权行回落 `none`） |
 | `alert_check.sh` R5 | 临时目录实测：首次跑触发 `license_expiring` → 再跑静默（偏移已推进）→ 追加 `level=expired` 行触发**另一个键** `license_expired` |
-| `alert_check.sh` R6（2026-11-30 补） | `scripts/selftest_alert_check.sh` 16 例全绿：首次 FATAL 即报 → 无新增静默 → 再追加又报 → 普通 `[MIGRATE]` 不误报 → 与 R2/R5 偏移、冷却键互不踩；反向验证四种坏实现（删调用 / 错匹配词 / 共用偏移 / 撞冷却键）分别红 5–7 例 |
+| `alert_check.sh` R6（2026-11-30 补） | `scripts/selftest_alert_check.sh` 当时 16 例全绿（现 24 例，R4 阶段分解用例已加入）：首次 FATAL 即报 → 无新增静默 → 再追加又报 → 普通 `[MIGRATE]` 不误报 → 与 R2/R5 偏移、冷却键互不踩；反向验证四种坏实现（删调用 / 错匹配词 / 共用偏移 / 撞冷却键）分别红 5–7 例 |
 | 前端 | `licenseBanner.spec.ts` 10 例 + `AdminLayout.spec.ts` 38 例（含 5 例横幅）全绿；`vue-tsc` / `eslint` 干净 |
 | 反向验证 | 去掉「续费后忘记」→ 对应用例红；告警键合并成一个 → 过期告警被冷却吞掉（R5 实测复现） |
 
