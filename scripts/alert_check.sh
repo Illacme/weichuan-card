@@ -228,7 +228,7 @@ check_external() {
     echo "[alert_check] 未设置 EXTERNAL_URL，跳过 R4（建议填对外 https 地址 + /healthz/ready）" >&2
     return 0
   fi
-  local out code ms local_out local_ms summary breakdown dominant cause
+  local out code ms local_out local_ms summary breakdown dominant cause local_state
   # 五段计时必须来自同一次请求：分两次测会把链路抖动算成某一阶段慢，归因不可信。
   local TIMING_FORMAT='%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_pretransfer} %{time_starttransfer} %{time_total}'
   out="$(curl -sS -o /dev/null -m 10 -w "$TIMING_FORMAT" "$EXTERNAL_URL" 2>/dev/null)" || out=""
@@ -254,14 +254,23 @@ check_external() {
     summary="$(external_timing_summary "$out" "$local_ms")"
     breakdown="${summary%%|*}"
     dominant="${summary##*|}"
+    # 统一带本机后端对照：不管主导阶段是哪个，都要说明后端自身是否健康。
+    # 2026-11-30 的 8169ms 告警里 TCP 主导分支没带这句，收到的人仍会去查后端。
+    if [ "$local_ms" -ge 200 ]; then
+      local_state="本机后端 ${local_ms}ms 也慢；"
+    else
+      local_state="本机后端 ${local_ms}ms 正常；"
+    fi
     case "$dominant" in
-      backend) cause="本机后端 ${local_ms}ms 也慢，先查后端自身（DB/慢查询）" ;;
-      origin)  cause="本机后端 ${local_ms}ms 正常，瓶颈在 CDN 回源/反代，先查回源配置与 nginx，别查后端" ;;
-      tls)     cause="瓶颈在 TLS 握手，先查证书与 CDN 边缘节点" ;;
-      tcp)     cause="瓶颈在 TCP 接入，先查防火墙与链路" ;;
-      dns)     cause="瓶颈在 DNS 解析，先查 DNS 服务" ;;
-      body)    cause="瓶颈在响应传输，先查带宽与响应体大小" ;;
-      *)       cause="阶段不明，按 DNS→TCP→TLS→回源→传输逐段排查" ;;
+      backend) cause="${local_state}瓶颈在后端自身（DB/慢查询）" ;;
+      origin)  cause="${local_state}瓶颈在 CDN 回源/反代，先查回源配置与 nginx，别查后端" ;;
+      tls)     cause="${local_state}瓶颈在 TLS 握手，先查证书与 CDN 边缘节点" ;;
+      # TCP 慢几乎都是瞬时丢包重传或 CDN 任播路由抖动，不是防火墙持续拦截
+      # （后者会一直失败，不会随后 15 次采样全正常）。给可执行的下一步。
+      tcp)     cause="${local_state}瓶颈在服务器→CDN边缘链路，多为瞬时丢包/任播抖动；先 ping 边缘IP 看丢包，别查后端" ;;
+      dns)     cause="${local_state}瓶颈在 DNS 解析，先查 DNS 服务" ;;
+      body)    cause="${local_state}瓶颈在响应传输，先查带宽与响应体大小" ;;
+      *)       cause="${local_state}阶段不明，按 DNS→TCP→TLS→回源→传输逐段排查" ;;
     esac
     # 变量名后紧跟全角标点时必须用花括号：zh_CN.UTF-8 下 bash 会把「；」当
     # 变量名的一部分，写成 $breakdown；会报 unbound variable（2026-11-30 踩到）。

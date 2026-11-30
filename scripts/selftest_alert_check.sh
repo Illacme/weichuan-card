@@ -278,6 +278,30 @@ else
   bad "慢告警消息没带分解/归因：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
 fi
 
+# 2026-11-30 8169ms 告警：TCP 主导分支漏了本机对照，收到的人仍会去查后端。
+# 七种归因必须全部带 local_state 前缀，并在 TCP 主导时给出可执行的排障方向。
+if [ "$(grep -c 'cause="${local_state}' "$ALERT")" -ge 7 ]; then
+  ok "七种归因分支全部带本机后端对照前缀"
+else
+  bad "有归因分支漏了本机后端对照（TCP 主导那次就漏了）"
+fi
+
+STUB_TCP="$ROOT/stub-tcp"; mkdir -p "$STUB_TCP"
+printf '#!/usr/bin/env bash\nfor a in "$@"; do\n  case "$a" in\n    *time_namelookup*) printf "200 0.001 4.204 4.765 4.766 8.168 8.169"; exit 0 ;;\n    "%%{time_total}") printf "0.001"; exit 0 ;;\n  esac\ndone\nexec /usr/bin/curl "$@"\n' > "$STUB_TCP/curl"
+chmod +x "$STUB_TCP/curl"
+PATH="$STUB_TCP:$PATH"
+run_alert 0 EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000
+PATH="$OLD_PATH"
+if has "$OUT" '[weichuan-alert] external_slow:' \
+   && has "$OUT" 'TCP 4202ms' \
+   && has "$OUT" '本机后端 1ms 正常' \
+   && has "$OUT" '瞬时丢包/任播抖动' \
+   && has "$OUT" '别查后端'; then
+  ok "TCP 主导告警：五段分解 + 本机对照 + 瞬时链路归因齐全"
+else
+  bad "TCP 主导告警缺关键提示：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
+fi
+
 # ─────────────────────────────────────────────────────────────
 echo
 echo "结果：PASS=$PASS FAIL=$FAIL"

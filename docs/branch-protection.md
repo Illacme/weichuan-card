@@ -28,7 +28,7 @@
 | `前端类型检查 (vue-tsc)` | `vue-tsc --noEmit` 全量类型检查 | ✅ 必跑（历史 4 个 wangEditor 类型错已修复） |
 | `第三方许可清单（过期检查）` | `python3 scripts/gen_third_party_notices.py --check`：核对 `docs/third-party-licenses.md` 与当前依赖 | ✅ 必跑（清单是交付物） |
 | `备份链自检` | `scripts/selftest_backup.sh`：备份→恢复→逐字节一致，以及失败路径 | ✅ 必跑 |
-| `告警脚本自检` | `scripts/selftest_alert_check.sh`（24 例）：六条规则接线、增量扫描、与 R2/R5 偏移及冷却键互不踩；R4 慢告警五段计时增量与同机回环归因（含桩 curl 端到端） | ✅ 必跑 |
+| `告警脚本自检` | `scripts/selftest_alert_check.sh`（26 例）：六条规则接线、增量扫描、与 R2/R5 偏移及冷却键互不踩；R4 慢告警五段计时增量、七分支统一本机对照与 TCP 瞬时链路归因（含桩 curl 端到端） | ✅ 必跑 |
 | `发版脚本自检` | `scripts/selftest_deploy_frontend.sh`：非交互口令 + 迁移清单完整性（51 条断言） | ✅ 必跑 |
 | `密钥扫描 (gitleaks)` | 固定版本 8.30.1 CLI，只扫本次变更提交范围，命中即红 | ✅ 必跑 |
 | `依赖漏洞扫描` | `govulncheck ./...` + `npm audit --omit=dev`（只看运行时依赖） | ✅ 必跑（2026-11-03 起） |
