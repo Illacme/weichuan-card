@@ -475,7 +475,14 @@ Page({
   // 留资入口：内容流末尾的区块（底栏只保留拨号 / 存通讯录两键）。
   // staffId 决定线索归属哪家企业的哪位员工，缺省时按 0 传、由留资页拦下提示。
   goLead() {
-    wx.navigateTo({ url: '/pages/lead/lead?staffId=' + (this.data.staffId || 0) })
+    // 姓名 / 职位走 URL 带过去：留资页只有 staffId 时，「我会尽快联系您」的「我」
+    // 在页面上是悬空的——访客刚看完名片，但点进来只看到一张空表单。
+    // 只带展示字段，提交仍以 staffId 为准；参数被改也只影响访客自己看到的文案。
+    const emp: any = this.data.employee || {}
+    const q = ['staffId=' + (this.data.staffId || 0)]
+    if (emp.name) q.push('owner=' + encodeURIComponent(emp.name))
+    if (emp.title) q.push('title=' + encodeURIComponent(emp.title))
+    wx.navigateTo({ url: '/pages/lead/lead?' + q.join('&') })
   },
   onEnterCase() {
     const cats = this.data.categories || []

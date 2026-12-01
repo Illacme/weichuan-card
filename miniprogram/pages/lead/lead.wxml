@@ -4,6 +4,13 @@
   <!-- 表单态 -->
   <view class="lead-card" wx:if="{{!done}}">
     <view class="lead-title">留下联系方式</view>
+    <!-- 名片主人：访客刚看完某人的名片，这里点明信息发给谁。
+         参数缺失时整行不渲染（旧链接 / 直接进入），不猜也不额外请求。 -->
+    <view class="lead-owner" wx:if="{{ownerName}}">
+      <text class="lead-owner-tip">联系方式将发送给</text>
+      <text class="lead-owner-name">{{ownerName}}</text>
+      <text class="lead-owner-title" wx:if="{{ownerTitle}}">{{ownerTitle}}</text>
+    </view>
     <view class="lead-subtitle">留下需求，我会尽快联系您。信息仅用于本次联系，可随时撤回。</view>
 
     <view class="lead-field">

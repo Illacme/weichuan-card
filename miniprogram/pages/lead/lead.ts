@@ -41,9 +41,26 @@ function clearRevoke() {
   } catch {}
 }
 
+// 微信对 navigateTo 的 query 是否已解码，各端版本行为不完全一致；
+// 这里统一再解一次，解不开就原样用——姓名里出现 % 是极端情况，
+// 不该让整页因为一个展示字段崩掉。
+function safeDecode(v: any): string {
+  if (!v) return ''
+  const s = String(v)
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
 Page({
   data: {
     staffId: 0,
+    // 名片主人姓名 / 职位：只用于「联系方式将发送给谁」这行提示。
+    // 缺失时整行不渲染——不为一行展示文案多打一次接口。
+    ownerName: '',
+    ownerTitle: '',
     name: '',
     phone: '',
     need: '',
@@ -69,11 +86,15 @@ Page({
     // 撤回按钮不存在——隐私政策却写着「本机保留的撤回入口」，等于承诺没兑现。
     // 只在同一位名片主人时这么做：换人留资要能正常填表。
     const saved = readRevoke()
+    const owner = {
+      ownerName: safeDecode(options && options.owner),
+      ownerTitle: safeDecode(options && options.title),
+    }
     if (saved.token && (!saved.staffId || saved.staffId === staffId)) {
-      this.setData({ staffId, token: saved.token, done: true, restored: true })
+      this.setData({ staffId, ...owner, token: saved.token, done: true, restored: true })
       return
     }
-    this.setData({ staffId })
+    this.setData({ staffId, ...owner })
   },
 
   onInput(e: any) {

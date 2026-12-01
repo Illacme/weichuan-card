@@ -256,7 +256,12 @@ describe('入口与合规文案', () => {
     const ts = readFileSync(join(HERE, '../pages/index/index.ts'), 'utf8')
     const m = /goLead\(\)\s*\{([\s\S]*?)\n  \}/.exec(ts)
     expect(m, 'index.ts 里找不到 goLead 方法').toBeTruthy()
-    expect(m![1]).toContain('/pages/lead/lead?staffId=')
+    expect(m![1]).toContain('/pages/lead/lead?')
+    expect(m![1]).toContain("'staffId='")
+    // 姓名 / 职位一起带过去：留资页要说明「联系方式将发送给谁」，
+    // 否则「我会尽快联系您」的「我」在页面上没有指代。
+    expect(m![1]).toContain('owner=')
+    expect(m![1]).toContain('title=')
   })
 
   it('隐私政策新增撤回后删除的说明', () => {
@@ -271,5 +276,36 @@ describe('入口与合规文案', () => {
     const app = JSON.parse(readFileSync(join(HERE, '../app.json'), 'utf8'))
     expect(app.pages).toContain('pages/lead/lead')
     expect(app.pages.indexOf('pages/lead/lead')).toBe(app.pages.indexOf('pages/index/index') + 1)
+  })
+})
+
+describe('留资页名片主人提示', () => {
+  it('带 owner / title 时解码后落到 data，缺省时留空', async () => {
+    await import('../pages/lead/lead')
+    const p = makeInstance(capturedPage())
+    p.onLoad({
+      staffId: 42,
+      owner: encodeURIComponent('张三'),
+      title: encodeURIComponent('工程师'),
+    })
+    expect(p.data.ownerName).toBe('张三')
+    expect(p.data.ownerTitle).toBe('工程师')
+
+    // 旧链接 / 直接进入：不猜、不额外请求，整行不渲染
+    vi.resetModules()
+    installPageCapture()
+    await import('../pages/lead/lead')
+    const p2 = makeInstance(capturedPage())
+    p2.onLoad({ staffId: 42 })
+    expect(p2.data.ownerName).toBe('')
+    expect(p2.data.ownerTitle).toBe('')
+  })
+
+  // 空值时如果照渲染，页面会出现一句孤零零的「联系方式将发送给」——
+  // 比不显示更让人困惑。
+  it('WXML 整行挂在 ownerName 上，且文案说明信息发给谁', () => {
+    const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
+    expect(wxml).toMatch(/class="lead-owner" wx:if="\{\{ownerName\}\}"/)
+    expect(wxml).toContain('联系方式将发送给')
   })
 })
