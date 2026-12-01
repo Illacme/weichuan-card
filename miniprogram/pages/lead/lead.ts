@@ -9,10 +9,37 @@ import { request } from '../../utils/request'
 import { anonymousVisitorId, SESSION_ID, currentSource } from '../../utils/track'
 
 const REVOKE_KEY = 'wc_lead_revoke_token'
+// 撤回凭据必须同时记住「是谁的名片」：访客可能给另一位员工留资，
+// 那时把旧的成功态摆出来会让他以为留错了人。
+const REVOKE_STAFF_KEY = 'wc_lead_revoke_staff'
 const PHONE_RE = /^1[3-9]\d{9}$/
 // 与后端 statSourceTypes 一致：端上推导可能返回空串，留资必须带合法来源，
 // 识别不了就归 unknown，避免整条线索被后端归一逻辑悄悄改写。
 const SOURCE_WHITELIST = ['scan', 'share_card', 'search', 'poster', 'unknown', 'other']
+
+function readRevoke(): { token: string; staffId: number } {
+  let token = ''
+  let staffId = 0
+  try {
+    token = String(wx.getStorageSync(REVOKE_KEY) || '')
+    staffId = Number(wx.getStorageSync(REVOKE_STAFF_KEY)) || 0
+  } catch {}
+  return { token, staffId }
+}
+
+function saveRevoke(token: string, staffId: number) {
+  try {
+    wx.setStorageSync(REVOKE_KEY, token)
+    wx.setStorageSync(REVOKE_STAFF_KEY, staffId)
+  } catch {}
+}
+
+function clearRevoke() {
+  try {
+    wx.removeStorageSync(REVOKE_KEY)
+    wx.removeStorageSync(REVOKE_STAFF_KEY)
+  } catch {}
+}
 
 Page({
   data: {
@@ -25,6 +52,8 @@ Page({
     submitting: false,
     done: false,
     token: '',
+    // restored：成功态是从本机凭据恢复的（而非刚提交），标题据此换口径。
+    restored: false,
     error: '',
     revoking: false,
   },
@@ -35,12 +64,16 @@ Page({
       wx.showToast({ title: '名片信息有误，请从名片进入', icon: 'none' })
       return
     }
-    // 本机已有撤回凭据时直接可读：提交成功页与重新进入本页都能撤回。
-    let token = ''
-    try {
-      token = String(wx.getStorageSync(REVOKE_KEY) || '')
-    } catch {}
-    this.setData({ staffId, token })
+    // 本机还有未撤回的凭据时直接进成功态：撤回入口必须始终可达。
+    // 之前只把 token 读进内存、不切状态，访客关掉小程序再进来看到的是空表单，
+    // 撤回按钮不存在——隐私政策却写着「本机保留的撤回入口」，等于承诺没兑现。
+    // 只在同一位名片主人时这么做：换人留资要能正常填表。
+    const saved = readRevoke()
+    if (saved.token && (!saved.staffId || saved.staffId === staffId)) {
+      this.setData({ staffId, token: saved.token, done: true, restored: true })
+      return
+    }
+    this.setData({ staffId })
   },
 
   onInput(e: any) {
@@ -99,10 +132,8 @@ Page({
       })
       if (r && r.code === 0 && r.data && r.data.revokeToken) {
         const token = String(r.data.revokeToken)
-        try {
-          wx.setStorageSync(REVOKE_KEY, token)
-        } catch {}
-        this.setData({ submitting: false, done: true, token })
+        saveRevoke(token, this.data.staffId)
+        this.setData({ submitting: false, done: true, restored: false, token })
       } else {
         const msg = (r && r.msg) || '提交失败，请稍后再试'
         this.setData({ submitting: false, error: msg })
@@ -132,12 +163,11 @@ Page({
         try {
           const r: any = await request('DELETE', '/api/lead', { token })
           if (r && r.code === 0) {
-            try {
-              wx.removeStorageSync(REVOKE_KEY)
-            } catch {}
+            clearRevoke()
             this.setData({
               revoking: false,
               done: false,
+              restored: false,
               token: '',
               name: '',
               phone: '',

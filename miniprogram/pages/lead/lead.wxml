@@ -44,8 +44,8 @@
   <!-- 成功态 -->
   <view class="lead-card lead-done" wx:else>
     <view class="lead-done-mark">✓</view>
-    <view class="lead-done-title">已提交，我会尽快联系您</view>
-    <view class="lead-done-tip">信息仅用于本次联系。改变主意时，可立即撤回并删除。</view>
+    <view class="lead-done-title">{{restored ? '你已留过联系方式' : '已提交，我会尽快联系您'}}</view>
+    <view class="lead-done-tip">{{restored ? '信息已提交给这位名片主人。想改内容或不再联系，可先撤回再重新填写。' : '信息仅用于本次联系。改变主意时，可立即撤回并删除。'}}</view>
     <button class="lead-revoke" bindtap="onRevoke" disabled="{{revoking}}">撤回留资并删除信息</button>
     <button class="lead-back" bindtap="backCard">返回名片</button>
   </view>

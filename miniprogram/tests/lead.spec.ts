@@ -151,12 +151,14 @@ describe('lead 页提交校验', () => {
 })
 
 describe('lead 页撤回凭据与撤回', () => {
-  it('提交成功保存 token 到本机并进入成功态，重新进页面仍可读', async () => {
+  it('提交成功保存 token 到本机并进入成功态，重新进页面仍可撤回', async () => {
     const p = await submitOk()
 
     expect(storage.get('wc_lead_revoke_token')).toBe('tok-123')
+    expect(storage.get('wc_lead_revoke_staff')).toBe(42)
     expect(p.data.done).toBe(true)
     expect(p.data.token).toBe('tok-123')
+    expect(p.data.restored).toBe(false)
     // 成功态给撤回入口（源码守门：纯逻辑桩渲染不到 WXML）
     const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
     expect(wxml).toContain('撤回留资并删除信息')
@@ -166,7 +168,21 @@ describe('lead 页撤回凭据与撤回', () => {
     await import('../pages/lead/lead')
     const again = makeInstance(capturedPage())
     again.onLoad({ staffId: 42 })
+    // 只把 token 读回内存不算数：不切成功态，撤回按钮就不在页面上，
+    // 隐私政策承诺的「本机保留的撤回入口」等于没兑现。
+    expect(again.data.done).toBe(true)
+    expect(again.data.restored).toBe(true)
     expect(again.data.token).toBe('tok-123')
+  })
+
+  it('换一位名片主人：旧凭据不把表单顶成成功态', async () => {
+    storage.set('wc_lead_revoke_token', 'tok-123')
+    storage.set('wc_lead_revoke_staff', 42)
+    const p = await loadPage(99)
+    // 访客要给另一位员工留资，看到「你已留过联系方式」会以为留错了人。
+    expect(p.data.done).toBe(false)
+    expect(p.data.token).toBe('')
+    expect(p.data.restored).toBe(false)
   })
 
   it('撤回二次确认取消：不发 DELETE，token 保留', async () => {
@@ -193,6 +209,7 @@ describe('lead 页撤回凭据与撤回', () => {
 
     expect(mocks.request).toHaveBeenCalledWith('DELETE', '/api/lead', { token: 'tok-123' })
     expect(storage.has('wc_lead_revoke_token')).toBe(false)
+    expect(storage.has('wc_lead_revoke_staff')).toBe(false)
     expect(p.data.done).toBe(false)
     expect(p.data.token).toBe('')
   })
