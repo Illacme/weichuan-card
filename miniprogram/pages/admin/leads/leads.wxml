@@ -1,0 +1,49 @@
+<view class="ale" wx:if="{{ready}}">
+  <!-- 状态筛选：计数来自服务端 summary，切筛选不变，避免「待联系 0」的假象 -->
+  <scroll-view class="ale-tabs" scroll-x enable-flex>
+    <view wx:for="{{statuses}}" wx:key="key" class="ale-tab {{status === item.key ? 'on' : ''}}"
+      data-status="{{item.key}}" bindtap="onStatusChange">
+      {{item.label}}<text class="ale-tab-num" wx:if="{{item.count}}">{{item.count}}</text>
+    </view>
+  </scroll-view>
+
+  <view class="ale-state" wx:if="{{loading && !list.length}}">加载中…</view>
+  <view class="ale-state ale-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="ale-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="ale-state" wx:elif="{{!list.length}}">还没有访客留资</view>
+
+  <block wx:else>
+    <block wx:for="{{list}}" wx:key="id">
+      <view class="ale-card">
+        <view class="ale-row">
+          <text class="ale-name">{{item.name}}</text>
+          <text class="ale-status ale-status-{{item.status}}">{{item.statusLabel}}</text>
+        </view>
+        <view class="ale-phone">{{item.phone}}</view>
+        <view class="ale-need" wx:if="{{item.need}}">{{item.need}}</view>
+        <view class="ale-meta">
+          <text>{{item.sourceLabel}}</text>
+          <text> · {{item.timeText}}</text>
+          <text wx:if="{{item.staffName}}"> · 来自 {{item.staffName}}</text>
+        </view>
+        <view class="ale-actions">
+          <button class="ale-btn" data-phone="{{item.phone}}" bindtap="onCall">拨号</button>
+          <button class="ale-btn ale-btn-primary" data-id="{{item.id}}"
+            disabled="{{acting === item.id}}" bindtap="onFollow">
+            {{acting === item.id ? '处理中' : '改状态'}}
+          </button>
+        </view>
+      </view>
+    </block>
+    <view class="ale-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}}，点击重试</view>
+    <view class="ale-more" wx:elif="{{loading}}">加载中…</view>
+    <view class="ale-more" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
+
+  <!-- 备注与负责人指派留在 PC：长文本和两个下拉在手机屏上点错的代价是丢单 -->
+  <view class="ale-foot" wx:if="{{list.length}}">
+    备注与负责人指派请在电脑后台「访客线索」中处理
+  </view>
+</view>

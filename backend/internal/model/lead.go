@@ -29,18 +29,18 @@ import (
 // 服务端没有可逆的 token，库泄露也无法反推撤回链接。撤回执行物理删除，
 // 不留 PII 墓碑行——PIPL 删除权要的是「删掉」，不是「标记已删但字段还在」。
 type Lead struct {
-	ID           int64     `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
-	CompanyID    int64     `gorm:"column:company_id;index:idx_leads_company_status,priority:1" json:"companyId"`
-	StaffID      int64     `gorm:"column:staff_id;index" json:"staffId"`
-	VisitorBid   string    `gorm:"column:visitor_bid;type:varchar(64);not null;index" json:"-"`
-	SessionID    string    `gorm:"column:session_id;type:varchar(64);not null" json:"-"`
-	Source       string    `gorm:"column:source;type:varchar(16);not null;default:'unknown'" json:"source"`
-	Status       string    `gorm:"column:status;type:varchar(16);not null;default:'new';index:idx_leads_company_status,priority:2" json:"status"`
-	OwnerAdminID int64     `gorm:"column:owner_admin_id;not null;default:0;index" json:"ownerAdminId"`
-	RevokeBid    string     `gorm:"column:revoke_bidx;type:varchar(64);not null;uniqueIndex" json:"-"`
+	ID            int64      `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID     int64      `gorm:"column:company_id;index:idx_leads_company_status,priority:1" json:"companyId"`
+	StaffID       int64      `gorm:"column:staff_id;index" json:"staffId"`
+	VisitorBid    string     `gorm:"column:visitor_bid;type:varchar(64);not null;index" json:"-"`
+	SessionID     string     `gorm:"column:session_id;type:varchar(64);not null" json:"-"`
+	Source        string     `gorm:"column:source;type:varchar(16);not null;default:'unknown'" json:"source"`
+	Status        string     `gorm:"column:status;type:varchar(16);not null;default:'new';index:idx_leads_company_status,priority:2" json:"status"`
+	OwnerAdminID  int64      `gorm:"column:owner_admin_id;not null;default:0;index" json:"ownerAdminId"`
+	RevokeBid     string     `gorm:"column:revoke_bidx;type:varchar(64);not null;uniqueIndex" json:"-"`
 	SLANotifiedAt *time.Time `gorm:"column:sla_notified_at" json:"-"`
-	CreatedAt    time.Time  `gorm:"column:created_at;index" json:"createdAt"`
-	UpdatedAt    time.Time  `gorm:"column:updated_at" json:"updatedAt"`
+	CreatedAt     time.Time  `gorm:"column:created_at;index" json:"createdAt"`
+	UpdatedAt     time.Time  `gorm:"column:updated_at" json:"updatedAt"`
 
 	// 明文只在内存里流转，绝不落库、绝不出现在日志。
 	Name    string `gorm:"-" json:"name"`

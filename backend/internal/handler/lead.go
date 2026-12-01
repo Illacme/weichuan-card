@@ -16,8 +16,8 @@ import (
 	"weichuan/internal/config"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
-	"weichuan/internal/setting"
 	"weichuan/internal/pii"
+	"weichuan/internal/setting"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -64,8 +64,8 @@ func newRevokeToken() (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-func RegisterLeads(r *gin.Engine, db *gorm.DB) {
-	r.POST("/api/lead", leadLimiter(db).Handler(), leadCreateHandler(db))
+func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
+	r.POST("/api/lead", leadLimiter(db).Handler(), leadCreateHandler(db, cfg))
 	r.DELETE("/api/lead", leadWithdrawHandler(db))
 	r.GET("/api/admin/leads", middleware.AuthMiddleware(db, "admin"), leadListHandler(db))
 	r.GET("/api/admin/lead-owners", middleware.AuthMiddleware(db, "admin"), leadOwnersHandler(db))
@@ -74,7 +74,7 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB) {
 	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))
 }
 
-func leadCreateHandler(db *gorm.DB) gin.HandlerFunc {
+func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req struct {
 			StaffID   int64  `json:"staffId"`
@@ -141,6 +141,19 @@ func leadCreateHandler(db *gorm.DB) gin.HandlerFunc {
 			TargetID:   strconv.FormatInt(row.ID, 10),
 			ActorType:  audit.ActorAnonymous,
 			Detail:     map[string]any{"staffId": req.StaffID, "source": row.Source},
+		})
+		// 管理员待办提醒：留资是商机，不能等 SLA 超时（默认 3 天）才通知。
+		// 摘要不带姓名/手机号/需求——订阅卡片可能直接显示在锁屏上，
+		// 待办只需要让管理员知道「有人留了联系方式」。跳转指向手机端线索页。
+		//
+		// 与开通申请同口径：微信一次性订阅按模板计配额，同意一次只够发一条，
+		// 之后 43101 由 notifyAdminTodo 记日志消化，绝不回退成业务失败。
+		dispatchAdminTodo(db, cfg, adminTodoNotice{
+			CompanyID: emp.CompanyID,
+			Subject:   "收到新访客线索",
+			Summary:   "1 条线索待联系",
+			Remark:    "点开查看并跟进",
+			Page:      "pages/admin/leads/leads",
 		})
 		// token 只在这一次响应里出现，服务端只留盲索引。端上要把它写进本地
 		// Storage，供「撤回留资」使用；清缓存后无法找回，需重新提交。

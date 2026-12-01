@@ -131,6 +131,32 @@ func TestLeadCreateEncryptsPIIAndAuditsWithoutPII(t *testing.T) {
 	}
 }
 
+// 留资是商机，提交那一刻就要提醒管理员，不能等 SLA 超时（默认 3 天）才发现。
+// 摘要必须不含 PII：订阅卡片可能直接显示在锁屏上。
+func TestLeadCreateNotifiesAdminTodo(t *testing.T) {
+	r, db := setupStatEngine(t)
+	staff := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	sent := stubSubscribe(t, nil)
+	enableAdminTodoTemplate(t, "thing7,thing8,thing9")
+	seedTodoAdmin(t, db, 1, "o-lead-admin", true)
+	c := newTestClient(r, t)
+
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(staff, true), "")
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+
+	require.Len(t, *sent, 1, "留资成功后必须给开启提醒的管理员发一条待办")
+	m := (*sent)[0].msg
+	require.Equal(t, "o-lead-admin", m.ToUser)
+	require.Equal(t, "pages/admin/leads/leads", m.Page, "点开卡片必须能直达线索页")
+	require.Equal(t, "收到新访客线索", m.Data["thing7"])
+	// 锁屏可见：姓名 / 手机号 / 需求一个都不能进通知内容。
+	for k, v := range m.Data {
+		for _, secret := range []string{"张伟", "13800138000", "想了解维保报价"} {
+			require.NotContains(t, v, secret, "通知字段 %s 泄漏了 PII", k)
+		}
+	}
+}
+
 func rawCompanySource(t *testing.T, db *gorm.DB, id int64) string {
 	t.Helper()
 	var s string

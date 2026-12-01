@@ -19,6 +19,12 @@
 
   <view class="adm-section-title">待办</view>
   <view class="adm-grid">
+    <!-- 线索排第一张：留资是商机，越晚联系越可能被别家接走 -->
+    <view class="adm-card" data-url="/pages/admin/leads/leads" bindtap="onCardTap">
+      <view class="adm-card-num">{{counts.leads}}</view>
+      <view class="adm-card-label">访客线索</view>
+      <view class="adm-card-desc">待联系</view>
+    </view>
     <view class="adm-card" data-url="/pages/admin/apply/apply?tab=open" bindtap="onCardTap">
       <view class="adm-card-num">{{counts.pending}}</view>
       <view class="adm-card-label">审核管理</view>

@@ -1,0 +1,208 @@
+// 小程序端「企业管理 → 访客线索」。
+//
+// 手机端只做决策型动作：看谁留了电话、一键拨号、改状态。
+// 负责人指派与备注编辑留 PC——两个下拉 + 长文本在 375px 屏上点错的代价是丢单，
+// 不是「还没做」。
+//
+// 改状态必须「先取详情再整表提交」：PUT /api/admin/leads/:id/follow 是全字段覆盖，
+// 而列表 DTO 不带备注原文（避免列表批量解密），直接拿列表行提交会把备注写成空串。
+import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
+import { LOGIN_PAGE } from '../../../utils/adminEntry'
+import { latestGuard, isSuperseded } from '../../../utils/latest'
+import { sourceLabel } from '../../../utils/track'
+
+// 与前端 api/leads.ts 的 LEAD_STATUS_LABELS 同口径：后端只回英文键。
+const STATUS_LABELS: { [k: string]: string } = {
+  new: '待联系',
+  following: '跟进中',
+  won: '已成交',
+  lost: '已放弃',
+}
+
+// 只列「往前推」的三档：已成交 / 已放弃 仍可改回，但要走完整 actionSheet，
+// 不让误触把一条已成交线索一键打回待联系。
+const FOLLOW_ACTIONS = ['following', 'won', 'lost']
+
+function pad(n: number): string {
+  return n < 10 ? '0' + n : '' + n
+}
+
+// 列表时间只到分钟：手机屏上秒没有信息量，反而把一行挤成两行。
+function timeText(iso: string): string {
+  const d = new Date(iso)
+  if (!iso || isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const guard = latestGuard()
+
+Page({
+  data: {
+    ready: false,
+    loading: true,
+    error: '',
+    moreError: '',
+    status: 'all',
+    // 计数由后端 summary 填：切筛选时数字不变，否则「待联系 0」会让人误以为处理完了。
+    statuses: [
+      { key: 'all', label: '全部', count: 0 },
+      { key: 'new', label: '待联系', count: 0 },
+      { key: 'following', label: '跟进中', count: 0 },
+      { key: 'won', label: '已成交', count: 0 },
+      { key: 'lost', label: '已放弃', count: 0 },
+    ],
+    list: [] as any[],
+    page: 1,
+    size: 20,
+    total: 0,
+    hasMore: false,
+    acting: 0,
+  },
+
+  onShow() {
+    if (!hasAdminToken()) {
+      wx.redirectTo({ url: LOGIN_PAGE })
+      return
+    }
+    this.setData({ ready: true })
+    void this.load(1, true)
+  },
+
+  onUnload() {
+    guard.cancel()
+  },
+
+  onPullDownRefresh() {
+    void this.load(1, true).finally(() => wx.stopPullDownRefresh())
+  },
+
+  onReachBottom() {
+    if (!this.data.hasMore || this.data.loading || this.data.moreError) return
+    void this.load(this.data.page + 1, false)
+  },
+
+  onStatusChange(e: any) {
+    const status = e.currentTarget.dataset.status
+    if (!status || status === this.data.status) return
+    this.setData({ status, list: [], total: 0, moreError: '' })
+    void this.load(1, true)
+  },
+
+  onRetry() {
+    void this.load(1, true)
+  },
+
+  onRetryMore() {
+    void this.load(this.data.page + 1, false)
+  },
+
+  // 拨号：号码来自列表行，不再让管理员手抄一遍。
+  onCall(e: any) {
+    const phone = String(e.currentTarget.dataset.phone || '')
+    if (!phone) return
+    wx.makePhoneCall({ phoneNumber: phone, fail: () => {} })
+  },
+
+  // 改状态：actionSheet 选档 → 取详情补齐 note / ownerAdminId → 整表提交。
+  onFollow(e: any) {
+    const id = Number(e.currentTarget.dataset.id)
+    if (!id || this.data.acting) return
+    const row = this.data.list.filter((r: any) => r.id === id)[0]
+    if (!row) return
+    wx.showActionSheet({
+      itemList: FOLLOW_ACTIONS.map((s) => STATUS_LABELS[s]),
+      success: (res: any) => {
+        const status = FOLLOW_ACTIONS[res.tapIndex]
+        if (!status || status === row.status) return
+        void this.submitFollow(id, status)
+      },
+      fail: () => {},
+    })
+  },
+
+  async submitFollow(id: number, status: string) {
+    this.setData({ acting: id })
+    try {
+      // 详情里才有备注原文与负责人；列表行提交会清空备注。
+      const d = await adminRequest('GET', `/api/admin/leads/${id}`)
+      if (d.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (d.code !== 0 || !(d as any).data) {
+        wx.showToast({ title: (d as any).msg || '读取线索失败', icon: 'none' })
+        return
+      }
+      const detail = (d as any).data
+      const r = await adminRequest('PUT', `/api/admin/leads/${id}/follow`, {
+        status,
+        ownerAdminId: Number(detail.ownerAdminId) || 0,
+        note: String(detail.note || ''),
+      })
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '操作失败', icon: 'none' })
+        return
+      }
+      wx.showToast({ title: `已标记${STATUS_LABELS[status]}`, icon: 'success' })
+      // 本地先改状态再回源刷新：列表滚动位置不跳，计数仍以服务端为准。
+      const list = this.data.list.map((it: any) =>
+        it.id === id ? { ...it, status, statusLabel: STATUS_LABELS[status] } : it
+      )
+      this.setData({ list })
+      void this.load(1, true)
+    } catch {
+      wx.showToast({ title: '操作失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ acting: 0 })
+    }
+  },
+
+  async load(page: number, reset: boolean) {
+    const sig = guard.next()
+    this.setData(reset ? { loading: true, error: '', moreError: '' } : { moreError: '' })
+    const query: any = { page, size: this.data.size }
+    if (this.data.status !== 'all') query.status = this.data.status
+    try {
+      const r = await adminRequest('GET', '/api/admin/leads', query, sig)
+      if (!guard.isCurrent(sig)) return
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        const msg = r.msg || '加载失败'
+        this.setData(reset ? { error: msg, list: [], total: 0 } : { moreError: msg })
+        return
+      }
+      const rows = (Array.isArray((r as any).data) ? (r as any).data : []).map((it: any) => ({
+        ...it,
+        statusLabel: STATUS_LABELS[it.status] || it.status,
+        sourceLabel: sourceLabel(it.source),
+        timeText: timeText(it.createdAt),
+      }))
+      const merged = reset ? rows : this.data.list.concat(rows)
+      const total = Number((r as any).total) || 0
+      const s = (r as any).summary || {}
+      const n = (v: any) => Number(v) || 0
+      this.setData({
+        list: merged,
+        total,
+        page,
+        hasMore: merged.length < total,
+        statuses: [
+          { key: 'all', label: '全部', count: n(s.new) + n(s.following) + n(s.won) + n(s.lost) },
+          { key: 'new', label: '待联系', count: n(s.new) },
+          { key: 'following', label: '跟进中', count: n(s.following) },
+          { key: 'won', label: '已成交', count: n(s.won) },
+          { key: 'lost', label: '已放弃', count: n(s.lost) },
+        ],
+      })
+    } catch (e) {
+      if (isSuperseded(e) || !guard.isCurrent(sig)) return
+      this.setData(reset ? { error: '网络异常，请下拉刷新重试' } : { moreError: '加载更多失败，点击重试' })
+    } finally {
+      if (!guard.isCurrent(sig)) return
+      this.setData({ loading: false })
+    }
+  },
+})

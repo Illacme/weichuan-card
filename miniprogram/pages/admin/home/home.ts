@@ -32,7 +32,7 @@ Page({
     ready: false,
     loading: true,
     error: '',
-    counts: { pending: 0, modify: 0, sec: 0, employees: 0, visit: 0 },
+    counts: { pending: 0, modify: 0, sec: 0, employees: 0, visit: 0, leads: 0 },
     // 统一待办：把三支待处理队列聚成一张可点清单，点一条直达对应页签。
     // 不在这里聚合跨租户数据：只来自当前管理员自己企业的五项计数。
     todos: [] as any[],
@@ -69,11 +69,11 @@ Page({
     const sig = guard.next()
     this.setData({ loading: true, error: '' })
     // 每一项独立兜底：某个模块没配好不该让整张工作台变成一句「加载失败」。
-    // 只有七项全失败才提示重试——否则管理员会以为「没有待办」，把工作漏掉。
+    // 只有八项全失败才提示重试——否则管理员会以为「没有待办」，把工作漏掉。
     const one = (path: string, query?: any) =>
       adminRequest('GET', path, query, sig).catch(() => ({ code: -1 }))
     try {
-      const [open, modify, sec, staff, stats, lic, me] = await Promise.all([
+      const [open, modify, sec, staff, stats, lic, me, leads] = await Promise.all([
         one('/api/admin/apply/open', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/apply/modify', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/media-checks/config'),
@@ -81,6 +81,8 @@ Page({
         one('/api/admin/stats', { from: today(), to: today() }),
         one('/api/admin/license'),
         one('/api/admin/me'),
+        // size=1 只为拿根级 summary：待联系数在 summary.new，不受分页影响。
+        one('/api/admin/leads', { page: 1, size: 1 }),
       ])
       if (!guard.isCurrent(sig)) return
       let ok = 0
@@ -91,16 +93,24 @@ Page({
       if (stats.code === 0) ok++
       if (lic.code === 0) ok++
       if (me.code === 0) ok++
+      if (leads.code === 0) ok++
       const counts = {
         pending: open.code === 0 ? num((open as any).total) : 0,
         modify: modify.code === 0 ? num((modify as any).total) : 0,
         sec: sec.code === 0 && (sec as any).data ? num((sec as any).data.risky) : 0,
         employees: staff.code === 0 ? num((staff as any).total) : 0,
+        leads: leads.code === 0 && (leads as any).summary
+          ? num((leads as any).summary.new) : 0,
         visit: stats.code === 0 && (stats as any).data && (stats as any).data.summary
           ? num((stats as any).data.summary.visit)
           : 0,
       }
       const todos = [
+        {
+          // 线索排第一：留资是商机，越晚联系越可能被别家接走。
+          key: 'lead', label: '访客线索', count: counts.leads,
+          desc: '待联系', url: '/pages/admin/leads/leads',
+        },
         {
           key: 'open', label: '开通申请', count: counts.pending,
           desc: '新开通待审', url: '/pages/admin/apply/apply?tab=open',

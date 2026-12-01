@@ -93,13 +93,14 @@ describe('工作台首页', () => {
     expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/login/login' })
   })
 
-  it('并行拉六个计数与授权/身份状态，401 之外的单项失败不拖垮整页', async () => {
+  it('并行拉七个计数与授权/身份状态，401 之外的单项失败不拖垮整页', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
       if (path === '/api/admin/apply/open') return { code: 0, total: 3 }
       if (path === '/api/admin/apply/modify') return { code: 0, total: 2 }
       if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 4 } }
       if (path === '/api/admin/employees') return { code: 0, total: 9 }
       if (path === '/api/admin/stats') return { code: 0, data: { summary: { visit: 17 } } }
+      if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 6, following: 1, won: 0, lost: 0 } }
       if (path === '/api/admin/license') return {
         code: 0,
         data: { self: { level: 'warn', title: '授权 2026-12-20 到期，还剩 21 天', edition: '专业版', seatsUsed: 3, seats: 10, renewHint: '请联系服务商续费', consequence: '到期后后台只读' } },
@@ -110,10 +111,11 @@ describe('工作台首页', () => {
     const p = await load('../pages/admin/home/home')
     p.onShow()
     await flush()
-    expect(p.data.counts).toEqual({ pending: 3, modify: 2, sec: 4, employees: 9, visit: 17 })
+    // 待联系数只取 summary.new：跟进中 / 已成交不该被算成待办。
+    expect(p.data.counts).toEqual({ pending: 3, modify: 2, sec: 4, employees: 9, leads: 6, visit: 17 })
     expect(p.data.reminderOn).toBe(true)
-    // 七个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
-    expect(mocks.adminRequest).toHaveBeenCalledTimes(7)
+    // 八个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(8)
     for (const c of mocks.adminRequest.mock.calls) {
       expect(c[3]).toEqual(SIGNAL)
     }
@@ -205,17 +207,19 @@ describe('工作台首页', () => {
     expect(p.data.reminderOn).toBe(true)
   })
 
-  it('待办清单按三支队列直达对应页签，0 条也保留入口', async () => {
+  it('待办清单按四支队列直达对应页签，0 条也保留入口', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
       if (path === '/api/admin/apply/open') return { code: 0, total: 5 }
       if (path === '/api/admin/apply/modify') return { code: 0, total: 0 }
       if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 2 } }
+      if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 1 } }
       return { code: 0 }
     })
     const p = await load('../pages/admin/home/home')
     p.onShow()
     await flush()
     expect(p.data.todos.map((t: any) => [t.key, t.count, t.url])).toEqual([
+      ['lead', 1, '/pages/admin/leads/leads'],
       ['open', 5, '/pages/admin/apply/apply?tab=open'],
       ['modify', 0, '/pages/admin/apply/apply?tab=modify'],
       ['sec', 2, '/pages/admin/sec/sec'],

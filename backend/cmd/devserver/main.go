@@ -205,7 +205,7 @@ func main() {
 	// 漏注册不报编译错、只在点开功能时 404，正是下面 main_test.go 守门测试要钉住的漂移。
 	handler.RegisterStatsExport(r, db)
 	handler.RegisterStatsDetail(r, db)
-	handler.RegisterLeads(r, db) // 访客线索闭环（公开留资 / 撤回 + 后台跟进）
+	handler.RegisterLeads(r, db, cfg) // 访客线索闭环（公开留资 / 撤回 + 后台跟进）
 	handler.RegisterContent(r, db, cfg)
 	handler.RegisterMPEntry(r, db) // 小程序默认入口：GET/PUT /api/admin/mp-entry（裸启动落到名片墙还是某位员工）
 	handler.RegisterCompanies(r, db)
