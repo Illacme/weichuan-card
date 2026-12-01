@@ -32,6 +32,9 @@ const RACY_PAGES = [
   'miniprogram/pages/admin/home/home.ts',
   'miniprogram/pages/admin/stat/stat.ts',
   'miniprogram/pages/admin/employees/employees.ts',
+  // 线索页同属连查：切状态筛选 / 下拉 / 翻页会并发拉同一接口，
+  // 旧响应盖回来就是「切到已成交却显示待联系的人」。
+  'miniprogram/pages/admin/leads/leads.ts',
   'miniprogram/pages/admin/sec/sec.ts',
   'miniprogram/pages/admin/bindings/bindings.ts',
   // 首页不是筛选/翻页连查，而是 onLoad 首屏与 onShow 版本探针可能并发：
