@@ -32,11 +32,13 @@ vi.mock('../utils/adminEntry', () => ({
 const SIGNAL = expect.objectContaining({ aborted: expect.any(Boolean) })
 let wxStub: any
 
+// 时间刻意不带时区偏移：断言的是「按本机时区格式化」这一层，
+// 写死 +08:00 会让 CI（UTC runner）与本地（东八区）得出不同小时数。
 const ROW = {
   id: 7, companyId: 1, staffId: 3, staffName: '张三', source: 'poster',
   status: 'new', ownerAdminId: 2, ownerName: '王管理',
   name: '李四', phone: '13800138000', need: '想了解维保报价',
-  createdAt: '2026-11-30T09:05:00+08:00',
+  createdAt: '2026-11-30T09:05:00',
 }
 
 beforeEach(() => {
