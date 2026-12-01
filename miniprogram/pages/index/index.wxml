@@ -132,7 +132,7 @@
       <view class="section mp-lead-entry" bindtap="goLead" hover-class="mp-lead-entry-hover">
         <view class="lead-entry-txt">
           <view class="lead-entry-title">留下联系方式</view>
-          <view class="lead-entry-sub">想进一步了解？留个电话，企业会尽快联系你</view>
+          <view class="lead-entry-sub">想进一步了解？留个电话，我会尽快联系您</view>
         </view>
         <view class="lead-entry-chip">去填写</view>
       </view>

@@ -4,16 +4,16 @@
   <!-- 表单态 -->
   <view class="lead-card" wx:if="{{!done}}">
     <view class="lead-title">留下联系方式</view>
-    <view class="lead-subtitle">留下需求，企业会尽快联系你。信息仅用于本次联系，可随时撤回。</view>
+    <view class="lead-subtitle">留下需求，我会尽快联系您。信息仅用于本次联系，可随时撤回。</view>
 
     <view class="lead-field">
       <text class="lead-label">姓名</text>
-      <input class="lead-input" placeholder="请填写你的称呼" value="{{name}}"
+      <input class="lead-input" placeholder="请填写您的称呼" value="{{name}}"
         data-field="name" bindinput="onInput" />
     </view>
     <view class="lead-field">
       <text class="lead-label">手机号</text>
-      <input class="lead-input" type="number" maxlength="11" placeholder="用于企业联系你"
+      <input class="lead-input" type="number" maxlength="11" placeholder="用于联系您"
         value="{{phone}}" data-field="phone" bindinput="onInput" />
     </view>
     <view class="lead-field">
@@ -23,7 +23,7 @@
     </view>
     <view class="lead-field lead-field-block">
       <text class="lead-label">想了解什么</text>
-      <textarea class="lead-textarea" placeholder="简单说说你的需求，方便企业准备"
+      <textarea class="lead-textarea" placeholder="简单说说您的需求，方便我提前准备"
         value="{{need}}" data-field="need" bindinput="onInput" />
     </view>
 
@@ -44,7 +44,7 @@
   <!-- 成功态 -->
   <view class="lead-card lead-done" wx:else>
     <view class="lead-done-mark">✓</view>
-    <view class="lead-done-title">已提交，企业会尽快联系你</view>
+    <view class="lead-done-title">已提交，我会尽快联系您</view>
     <view class="lead-done-tip">信息仅用于本次联系。改变主意时，可立即撤回并删除。</view>
     <button class="lead-revoke" bindtap="onRevoke" disabled="{{revoking}}">撤回留资并删除信息</button>
     <button class="lead-back" bindtap="backCard">返回名片</button>
