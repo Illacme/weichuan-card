@@ -55,8 +55,15 @@
 
     <!-- 数据：对外访客/转化分析（与下方「个人信息」是两个东西，靠分组与命名区分） -->
     <view class="group-label">数据</view>
-    <view class="section cells" wx:if="{{showStatEntry}}">
-      <view class="cell" bindtap="goStat" hover-class="cell-hover">
+    <view class="section cells">
+      <!-- 访客线索排在统计之前：线索是要动手联系的待办，统计是事后回看。
+           不受 showStatEntry 控制——名片主人看谁找过自己是本职功能，不是额外授权。 -->
+      <view class="cell" bindtap="goLeads" hover-class="cell-hover">
+        <text class="cell-label">访客线索</text>
+        <text class="cell-value" wx:if="{{leadNew}}">{{leadNew}} 条待联系</text>
+        <text class="cell-arrow">›</text>
+      </view>
+      <view class="cell" bindtap="goStat" hover-class="cell-hover" wx:if="{{showStatEntry}}">
         <text class="cell-label">数据统计</text>
         <text class="cell-arrow">›</text>
       </view>

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -433,4 +434,74 @@ func TestCheckLeadSLASendsNotificationAndMarksNotified(t *testing.T) {
 	require.NoError(t, db.First(&oldRow2, "id = ?", oldLead.ID).Error)
 	// sla_notified_at 不应被覆盖（值不变）
 	require.Equal(t, oldRow.SLANotifiedAt, oldRow2.SLANotifiedAt)
+}
+
+// 员工端线索：只看自己名下的，改状态只动 status。
+//
+// 钉两条边界：
+//  1. staff_id 是最严的隔离——别人的线索连 count 都不该出现；
+//  2. 员工改状态不能碰 note：管理端 /follow 是全字段覆盖，员工端若复用它，
+//     点一下「已联系」就把管理员写的跟进备注清成空串。
+func TestEmployeeLeadScopedToSelfAndStatusOnly(t *testing.T) {
+	r, db := setupStatEngine(t)
+	hash, err := auth.HashPassword("pass123456")
+	require.NoError(t, err)
+	mk := func(name, phone string) model.Employee {
+		e := model.Employee{
+			CompanyID: 1, Name: name, Title: "工程师", Phone: phone,
+			Status: "enabled", PasswordHash: hash,
+		}
+		require.NoError(t, db.Create(&e).Error)
+		return e
+	}
+	e1, e2 := mk("张三", "13800000101"), mk("李四", "13800000102")
+	c := newTestClient(r, t)
+
+	// 两位员工各收到一条留资
+	leadIDs := make([]int64, 0, 2)
+	for _, sid := range []int64{e1.StaffID, e2.StaffID} {
+		_, body := c.do("POST", "/api/lead", leadSubmitBody(sid, true), "")
+		require.EqualValues(t, 0, body["code"], "回包：%v", body)
+		leadIDs = append(leadIDs, int64(body["data"].(map[string]interface{})["leadId"].(float64)))
+	}
+
+	// 员工 A 登录
+	_, body := c.do("POST", "/api/employee/login", map[string]interface{}{
+		"phone": e1.Phone, "password": "pass123456",
+	}, "")
+	require.EqualValues(t, 0, body["code"], "登录回包：%v", body)
+	empToken := body["token"].(string)
+
+	_, body = c.do("GET", "/api/employee/leads", nil, empToken)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 1, body["total"], "员工只能看到自己名片带来的线索")
+	rows := body["data"].([]interface{})
+	require.Len(t, rows, 1)
+	got := rows[0].(map[string]interface{})
+	require.EqualValues(t, leadIDs[0], got["id"])
+	require.Equal(t, "张伟", got["name"], "员工要看得到访客明文，否则没法联系")
+	// 管理字段不进员工端：负责人与备注是管理动作，员工看到也无从操作。
+	require.NotContains(t, got, "ownerAdminId")
+	require.NotContains(t, got, "note")
+
+	// 改不到别人的线索
+	_, body = c.do("PUT", fmt.Sprintf("/api/employee/leads/%d/status", leadIDs[1]),
+		map[string]interface{}{"status": "won"}, empToken)
+	require.EqualValues(t, 1, body["code"], "跨员工改线索必须拒绝")
+
+	// 管理员先写备注，员工改状态后不能被清掉
+	adminToken := loginAdmin(t, c)
+	_, body = c.do("PUT", fmt.Sprintf("/api/admin/leads/%d/follow", leadIDs[0]),
+		map[string]interface{}{"status": "following", "ownerAdminId": 0, "note": "已加微信"},
+		adminToken)
+	require.EqualValues(t, 0, body["code"], "管理端跟进回包：%v", body)
+
+	_, body = c.do("PUT", fmt.Sprintf("/api/employee/leads/%d/status", leadIDs[0]),
+		map[string]interface{}{"status": "won"}, empToken)
+	require.EqualValues(t, 0, body["code"], "员工改状态回包：%v", body)
+
+	var row model.Lead
+	require.NoError(t, db.First(&row, "id = ?", leadIDs[0]).Error)
+	require.Equal(t, model.LeadStatusWon, row.Status)
+	require.Equal(t, "已加微信", row.Note, "员工改状态不能覆盖管理员写的备注")
 }

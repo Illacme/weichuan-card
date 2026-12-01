@@ -26,6 +26,9 @@ const RACY_PAGES = [
   'miniprogram/pages/team/all.ts',
   'miniprogram/pages/team/team.ts',
   'miniprogram/pages/employee/stat/stat.ts',
+  // 员工端线索页：切状态筛选 / 下拉 / 翻页连查同一接口，旧响应盖回来就是
+  // 「切到已成交却显示待联系的人」。
+  'miniprogram/pages/employee/leads/leads.ts',
   'miniprogram/pages/admin/apply/apply.ts',
   // 企业管理页都用 latestGuard：onShow / 下拉 / 切筛选会并发拉同一组接口，
   // 旧响应盖回来会让管理员看到过期计数或过期列表。

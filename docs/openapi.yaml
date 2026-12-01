@@ -1030,6 +1030,51 @@ paths:
         "200":
           description: code=0 已保存；code=1 参数错误 / 线索不存在 / 负责人不属于本企业
 
+  /api/employee/leads:
+    get:
+      tags: [员工端]
+      summary: 我名下收到的访客线索
+      description: |
+        只返回 staff_id 等于当前登录员工的线索——员工不是管理员，没有「全企业」视角；
+        staff_id 同时是最严的隔离边界，别人的线索连 total 都不计入。
+        summary 不受 status 筛选影响，始终反映本人四档真实数量。
+        出参刻意不含 ownerAdminId / ownerName / note：负责人与备注是管理动作，
+        员工看到也无从操作，只是多一层困惑。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: status, in: query, schema: { type: string, enum: [new, following, won, lost] } }
+      responses:
+        "200":
+          description: code=0 成功（data / total / page / size / summary）；code=1 参数错误 / 查询失败
+
+  /api/employee/leads/{id}/status:
+    put:
+      tags: [员工端]
+      summary: 推进本人线索的状态
+      description: |
+        只写 status，不碰 note / owner_admin_id：管理端 /follow 是全字段覆盖，
+        员工端若复用它，点一下「已联系」就会把管理员写的跟进备注清成空串。
+        staff_id 条件同时承担越权检查，改不到别人的线索。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [new, following, won, lost] }
+      responses:
+        "200":
+          description: code=0 已更新；code=1 参数错误 / 线索不存在
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:

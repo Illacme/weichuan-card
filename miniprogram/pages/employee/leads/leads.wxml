@@ -1,0 +1,48 @@
+<view class="ele">
+  <!-- 状态筛选：计数来自服务端 summary，切筛选不变，避免「待联系 0」的假象 -->
+  <scroll-view class="ele-tabs" scroll-x enable-flex>
+    <view wx:for="{{statuses}}" wx:key="key" class="ele-tab {{status === item.key ? 'on' : ''}}"
+      data-status="{{item.key}}" bindtap="onStatusChange">
+      {{item.label}}<text class="ele-tab-num" wx:if="{{item.count}}">{{item.count}}</text>
+    </view>
+  </scroll-view>
+
+  <view class="ele-state" wx:if="{{loading && !list.length}}">加载中…</view>
+  <view class="ele-state ele-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="ele-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="ele-state" wx:elif="{{!list.length}}">还没有访客留联系方式</view>
+
+  <block wx:else>
+    <block wx:for="{{list}}" wx:key="id">
+      <view class="ele-card">
+        <view class="ele-row">
+          <text class="ele-name">{{item.name}}</text>
+          <text class="ele-status ele-status-{{item.status}}">{{item.statusLabel}}</text>
+        </view>
+        <view class="ele-phone">{{item.phone}}</view>
+        <view class="ele-need" wx:if="{{item.need}}">{{item.need}}</view>
+        <view class="ele-meta">
+          <text>{{item.sourceLabel}}</text>
+          <text> · {{item.timeText}}</text>
+        </view>
+        <view class="ele-actions">
+          <button class="ele-btn" data-phone="{{item.phone}}" bindtap="onCall">拨号</button>
+          <button class="ele-btn ele-btn-primary" data-id="{{item.id}}"
+            disabled="{{acting === item.id}}" bindtap="onFollow">
+            {{acting === item.id ? '处理中' : '改状态'}}
+          </button>
+        </view>
+      </view>
+    </block>
+    <view class="ele-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}}，点击重试</view>
+    <view class="ele-more" wx:elif="{{loading}}">加载中…</view>
+    <view class="ele-more" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
+
+  <!-- 负责人与备注是管理动作：员工端只推进状态，不提供会覆盖备注的编辑入口 -->
+  <view class="ele-foot" wx:if="{{list.length}}">
+    指派负责人、写跟进备注请在电脑后台「访客线索」中处理
+  </view>
+</view>

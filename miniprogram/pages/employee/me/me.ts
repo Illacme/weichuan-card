@@ -32,6 +32,9 @@ Page({
     // 企业管理员入口的文案按这个状态切换。只认 adminToken，绝不拿 me（员工登录态）
     // 或 empToken 推——两套身份通道严格分离，「我在『我的』里登过员工」不能证明是管理员。
     adminLoggedIn: false,
+    // 待联系线索数：只用于「数据」分组里那行角标。拉不到就显示 0——
+    // 「我的」页的主职责是名片与账号，一个计数失败不该让整页报错。
+    leadNew: 0,
   },
   onShow() {
     // 每次显示都重读：管理员登录 / 退出 / 401 清令牌都发生在别的页面，返回本页时
@@ -43,7 +46,7 @@ Page({
     const token = wx.getStorageSync('empToken')
     if (!token) {
       this.setData({
-        me: null, pendingModify: false, wechatBound: false,
+        me: null, pendingModify: false, wechatBound: false, leadNew: 0,
         showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false,
       })
       return
@@ -67,13 +70,25 @@ Page({
         showStatEntry: r.showStatEntry === undefined ? true : r.showStatEntry === true,
         showAdminEntry: r.showAdminEntry === true,
       })
+      // 线索计数与名片信息互不阻塞：分开拉，失败也只是角标不显示。
+      void this.loadLeadCount()
     } else {
       // token 失效（拦截器已清 storage）：回到未登录态
       this.setData({
-        me: null, pendingModify: false, wechatBound: false,
+        me: null, pendingModify: false, wechatBound: false, leadNew: 0,
         showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false,
       })
     }
+  },
+
+  // 待联系线索数：只取根级 summary.new，size=1 不为拿列表。
+  async loadLeadCount() {
+    try {
+      const r = await request<any>('GET', '/api/employee/leads', { page: 1, size: 1 })
+      if (r && r.code === 0 && r.summary) {
+        this.setData({ leadNew: Number(r.summary.new) || 0 })
+      }
+    } catch {}
   },
   // 绑定微信：绑定后下次可直接「微信一键登录」，不用再记密码。
   //
@@ -182,6 +197,11 @@ Page({
   },
   goStat() {
     wx.navigateTo({ url: '/pages/employee/stat/stat' })
+  },
+  // 访客线索：名片主人看谁找过自己。放「数据」分组、排在统计之前——
+  // 线索是要动手联系的待办，统计是事后回看，待办该先看到。
+  goLeads() {
+    wx.navigateTo({ url: '/pages/employee/leads/leads' })
   },
   // 个人信息（原「我的数据」）：查阅/复制本人个人信息（PIPL 查阅复制权）。
   // 改名的原因：原「我的数据」与「数据统计」名字几乎一样，用户分不清；此页实为合规查阅页，非分析报表。

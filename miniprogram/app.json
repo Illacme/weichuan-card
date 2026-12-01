@@ -5,6 +5,7 @@
     "pages/index/index",
     "pages/lead/lead",
     "pages/employee/me/me",
+    "pages/employee/leads/leads",
     "pages/employee/stat/stat",
     "pages/apply/open/open",
     "pages/project/list/list",

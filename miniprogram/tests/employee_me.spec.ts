@@ -265,8 +265,12 @@ describe('employee/me 页', () => {
     )
     expect(wxml).toMatch(/bindtap="goPoster"[^>]*wx:if="\{\{showPosterEntry\}\}"/)
     expect(wxml).toMatch(/bindtap="goTeam"[^>]*wx:if="\{\{showTeamEntry\}\}"/)
-    // 数据统计：wx:if 挂在 section 上（整组隐藏，不留空的 group-label）
-    expect(wxml).toMatch(/class="section cells" wx:if="\{\{showStatEntry\}\}"/)
+    // 数据统计：wx:if 挂在 cell 上。这一组还常驻「访客线索」，不能整组隐藏——
+    // 整组隐藏会把线索入口一起藏掉，而看谁找过自己是本职功能，不该被统计开关牵连。
+    expect(wxml).toMatch(/bindtap="goStat"[^>]*wx:if="\{\{showStatEntry\}\}"/)
+    expect(wxml).not.toMatch(/class="section cells" wx:if="\{\{showStatEntry\}\}"/)
+    // 访客线索常驻：名片主人得先知道有人找过他，才谈得上联系。
+    expect(wxml).toContain('bindtap="goLeads"')
     // 管理员登录：!me（未登录访客）或 showAdminEntry（已授权员工）
     expect(wxml).toMatch(/wx:if="\{\{!me \|\| showAdminEntry\}\}"/)
     // 编辑资料弹窗不该再出现功能开关（授权独立）

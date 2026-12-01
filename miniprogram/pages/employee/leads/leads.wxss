@@ -1,0 +1,163 @@
+.ele {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+  background: #f5f6f8;
+}
+
+.ele-tabs {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 20rpx 24rpx 8rpx;
+}
+
+.ele-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 10rpx 26rpx;
+  margin-right: 16rpx;
+  border-radius: 28rpx;
+  background: #fff;
+  color: #666;
+  font-size: 26rpx;
+}
+
+.ele-tab.on {
+  background: var(--wc-primary);
+  color: #fff;
+}
+
+.ele-tab-num {
+  margin-left: 8rpx;
+  font-size: 22rpx;
+  opacity: 0.75;
+}
+
+.ele-state {
+  padding: 80rpx 32rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #999;
+}
+
+.ele-error {
+  color: #c0392b;
+}
+
+.ele-retry {
+  margin-left: 20rpx;
+  color: var(--wc-primary);
+  text-decoration: underline;
+}
+
+.ele-card {
+  margin: 16rpx 24rpx;
+  padding: 24rpx;
+  border-radius: 16rpx;
+  background: #fff;
+}
+
+.ele-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ele-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+/* 四档状态用色区分，但文字始终是中文：颜色只加速扫视，不承载唯一信息 */
+.ele-status {
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+}
+
+.ele-status-new {
+  background: #fdece8;
+  color: #d9480f;
+}
+
+.ele-status-following {
+  background: #e8f1fd;
+  color: #1c5fd0;
+}
+
+.ele-status-won {
+  background: #e8f6ed;
+  color: #1a7f45;
+}
+
+.ele-status-lost {
+  background: #f0f0f0;
+  color: #888;
+}
+
+.ele-phone {
+  margin-top: 12rpx;
+  font-size: 30rpx;
+  color: #333;
+  letter-spacing: 1rpx;
+}
+
+.ele-need {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: #555;
+  line-height: 1.5;
+}
+
+.ele-meta {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.ele-actions {
+  display: flex;
+  margin-top: 20rpx;
+}
+
+.ele-btn {
+  flex: 1;
+  margin: 0 8rpx 0 0;
+  padding: 0;
+  height: 64rpx;
+  line-height: 64rpx;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+  color: #444;
+  background: #f2f3f5;
+}
+
+.ele-btn::after {
+  border: none;
+}
+
+.ele-btn-primary {
+  margin-right: 0;
+  color: #fff;
+  background: var(--wc-primary);
+}
+
+.ele-btn[disabled] {
+  opacity: 0.6;
+}
+
+.ele-more {
+  padding: 24rpx 0 8rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.ele-foot {
+  padding: 8rpx 40rpx 40rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #b0b0b0;
+  line-height: 1.6;
+}

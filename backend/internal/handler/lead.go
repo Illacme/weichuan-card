@@ -72,6 +72,11 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	r.GET("/api/admin/leads/conversion", middleware.AuthMiddleware(db, "admin"), leadConversionHandler(db))
 	r.GET("/api/admin/leads/:id", middleware.AuthMiddleware(db, "admin"), leadDetailHandler(db))
 	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))
+	// 员工端只看自己名片带来的线索：访客是冲着某个人来的，那个人得先知道有人找过他。
+	// 与管理端刻意分开：员工不是 admin，看不到全企业线索，也不能改负责人或备注
+	// （改派与备注是管理动作，员工只能推进自己这条的状态）。
+	r.GET("/api/employee/leads", middleware.AuthMiddleware(db, "employee"), employeeLeadListHandler(db))
+	r.PUT("/api/employee/leads/:id/status", middleware.AuthMiddleware(db, "employee"), employeeLeadStatusHandler(db))
 }
 
 func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
@@ -589,6 +594,128 @@ func leadFollowHandler(db *gorm.DB) gin.HandlerFunc {
 			Detail:     map[string]any{"status": status, "ownerAdminId": req.OwnerAdminID, "note": "已修改"},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已保存"})
+	}
+}
+
+// employeeLeadDTO 员工端出参：只给「联系访客」必需的字段。
+// 不含 ownerAdminId / ownerName / note——负责人与备注是管理动作，
+// 员工看到「这条被指派给谁」没有可操作项，只是多一层困惑。
+type employeeLeadDTO struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Phone     string    `json:"phone"`
+	Need      string    `json:"need"`
+	Company   string    `json:"company"`
+	Source    string    `json:"source"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// employeeLeadListHandler 员工看自己名片带来的线索。
+//
+// 只按 staff_id 过滤，不接 scopeCond：员工不是管理员，没有「全企业」这个视角；
+// 反过来 staff_id 本身就是最严的边界——别人的线索连 count 都进不来。
+func employeeLeadListHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		staffID := c.GetInt64("staffId")
+		q := db.Model(&model.Lead{}).Where("staff_id = ?", staffID)
+		status := strings.TrimSpace(c.Query("status"))
+		if status != "" {
+			if model.NormalizeLeadStatus(status) == "" {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "状态参数错误"})
+				return
+			}
+			q = q.Where("status = ?", status)
+		}
+		var total int64
+		if err := q.Count(&total).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		page := atoiDefault(c.Query("page"), 1)
+		if page < 1 {
+			page = 1
+		}
+		size := atoiDefault(c.Query("size"), 20)
+		if size < 1 || size > 100 {
+			size = 20
+		}
+		var rows []model.Lead
+		if err := q.Order("created_at DESC").Order("id DESC").
+			Offset((page - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		// summary 同样不受筛选影响：切到「已成交」时也要看得见还有几条待联系。
+		summary := map[string]int64{"new": 0, "following": 0, "won": 0, "lost": 0}
+		var agg []struct {
+			Status string
+			Count  int64
+		}
+		db.Model(&model.Lead{}).Where("staff_id = ?", staffID).
+			Select("status, count(*) as count").Group("status").Scan(&agg)
+		for _, a := range agg {
+			summary[a.Status] = a.Count
+		}
+		out := make([]employeeLeadDTO, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, employeeLeadDTO{
+				ID: r.ID, Name: r.Name, Phone: r.Phone, Need: r.Need,
+				Company: r.Company, Source: r.Source, Status: r.Status,
+				CreatedAt: r.CreatedAt,
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"code": 0, "data": out, "total": total,
+			"page": page, "size": size, "summary": summary,
+		})
+	}
+}
+
+// employeeLeadStatusHandler 员工推进自己这条线索的状态。
+//
+// 只写 status：note / owner_admin_id 一个字都不碰。管理端 /follow 是全字段覆盖，
+// 员工端若复用它，员工点一下「已联系」就会把管理员写的跟进备注清成空串。
+func employeeLeadStatusHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		staffID := c.GetInt64("staffId")
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || id <= 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		var req struct {
+			Status string `json:"status"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		status := model.NormalizeLeadStatus(strings.TrimSpace(req.Status))
+		if status == "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		// staff_id 同时是越权检查：改不到别人的线索，改不到不存在的线索。
+		res := db.Model(&model.Lead{}).
+			Where("id = ? AND staff_id = ?", id, staffID).
+			Updates(map[string]any{"status": status, "updated_at": time.Now()})
+		if res.Error != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
+			return
+		}
+		if res.RowsAffected == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "线索不存在"})
+			return
+		}
+		audit.Record(db, c, audit.Entry{
+			Action:     audit.ActionLeadFollow,
+			TargetType: "lead",
+			TargetID:   strconv.FormatInt(id, 10),
+			ActorType:  audit.ActorEmployee,
+			Detail:     map[string]any{"status": status, "via": "employee"},
+		})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已更新"})
 	}
 }
 
