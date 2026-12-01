@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/csv"
 	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -70,6 +73,7 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	r.GET("/api/admin/leads", middleware.AuthMiddleware(db, "admin"), leadListHandler(db))
 	r.GET("/api/admin/lead-owners", middleware.AuthMiddleware(db, "admin"), leadOwnersHandler(db))
 	r.GET("/api/admin/leads/conversion", middleware.AuthMiddleware(db, "admin"), leadConversionHandler(db))
+	r.GET("/api/admin/leads/export", middleware.AuthMiddleware(db, "admin"), leadExportHandler(db))
 	r.GET("/api/admin/leads/:id", middleware.AuthMiddleware(db, "admin"), leadDetailHandler(db))
 	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))
 	// 员工端只看自己名片带来的线索：访客是冲着某个人来的，那个人得先知道有人找过他。
@@ -278,54 +282,63 @@ func decorateLeads(db *gorm.DB, rows []model.Lead) []leadDTO {
 	return out
 }
 
+// leadFilteredQuery 按请求参数构造线索查询，列表与导出共用。
+//
+// 抽出来不是为了少写几行：口径分两处写，早晚漂移成「列表能筛出来、导出筛不出来」——
+// 而导出方通常已经拿着这份文件去对账了，没人会再回头核列表。
+// 返回非空 msg 表示参数非法，调用方原样回错。
+func leadFilteredQuery(c *gin.Context, db *gorm.DB) (*gorm.DB, string) {
+	q := db.Scopes(scopeCond(c)).Model(&model.Lead{})
+	status := strings.TrimSpace(c.Query("status"))
+	if status != "" && model.NormalizeLeadStatus(status) == "" {
+		return nil, "状态参数错误"
+	}
+	if status != "" {
+		q = q.Where("status = ?", status)
+	}
+	source := strings.TrimSpace(c.Query("source"))
+	if source != "" {
+		if !statSourceTypes[source] {
+			return nil, "来源参数错误"
+		}
+		q = q.Where("source = ?", source)
+	}
+	if sid := atoiDefault(c.Query("staffId"), 0); sid > 0 {
+		q = q.Where("staff_id = ?", sid)
+	}
+	// keyword 只做姓名 / 手机号**精确**匹配（盲索引是确定性 HMAC，天然等值）。
+	// 不做模糊：模糊要么退化为全表解密（大数据量不可用），要么把密文前缀
+	// 暴露给调用方。界面 placeholder 会写明「精确」。
+	if kw := strings.TrimSpace(c.Query("keyword")); kw != "" {
+		bid := pii.BlindIndex(kw)
+		if bid == "" {
+			return nil, "参数错误"
+		}
+		q = q.Where("name_bidx = ? OR phone_bidx = ?", bid, bid)
+	}
+	from, to, ok := statDateRange(c)
+	if !ok {
+		return nil, "日期参数错误"
+	}
+	if from != "" {
+		q = q.Where("created_at >= ?", from+" 00:00:00")
+	}
+	if to != "" {
+		end, err := time.ParseInLocation("2006-01-02", to, time.Local)
+		if err != nil {
+			return nil, "日期参数错误"
+		}
+		q = q.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
+	}
+	return q, ""
+}
+
 func leadListHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		q := db.Scopes(scopeCond(c)).Model(&model.Lead{})
-		status := strings.TrimSpace(c.Query("status"))
-		if status != "" && model.NormalizeLeadStatus(status) == "" {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "状态参数错误"})
+		q, msg := leadFilteredQuery(c, db)
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
 			return
-		}
-		if status != "" {
-			q = q.Where("status = ?", status)
-		}
-		source := strings.TrimSpace(c.Query("source"))
-		if source != "" {
-			if !statSourceTypes[source] {
-				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "来源参数错误"})
-				return
-			}
-			q = q.Where("source = ?", source)
-		}
-		if sid := atoiDefault(c.Query("staffId"), 0); sid > 0 {
-			q = q.Where("staff_id = ?", sid)
-		}
-		// keyword 只做姓名 / 手机号**精确**匹配（盲索引是确定性 HMAC，天然等值）。
-		// 不做模糊：模糊要么退化为全表解密（大数据量不可用），要么把密文前缀
-		// 暴露给调用方。界面 placeholder 会写明「精确」。
-		if kw := strings.TrimSpace(c.Query("keyword")); kw != "" {
-			bid := pii.BlindIndex(kw)
-			if bid == "" {
-				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
-				return
-			}
-			q = q.Where("name_bidx = ? OR phone_bidx = ?", bid, bid)
-		}
-		from, to, ok := statDateRange(c)
-		if !ok {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "日期参数错误"})
-			return
-		}
-		if from != "" {
-			q = q.Where("created_at >= ?", from+" 00:00:00")
-		}
-		if to != "" {
-			end, err := time.ParseInLocation("2006-01-02", to, time.Local)
-			if err != nil {
-				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "日期参数错误"})
-				return
-			}
-			q = q.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
 		}
 
 		page := atoiDefault(c.Query("page"), 1)
@@ -364,6 +377,150 @@ func leadListHandler(db *gorm.DB) gin.HandlerFunc {
 			"page": page, "size": size, "summary": summary,
 		})
 	}
+}
+
+// 导出用中文标签。前端各有一份（api/leads.ts 的状态、utils/track.ts 的来源），
+// 后端只在 CSV 这一处再出一份：导出的文件是给人用 Excel 打开的，
+// 留英文键等于把 new / scan 丢给客户自己猜。
+// 新增状态或来源时，这三处要一起改。
+var leadStatusLabels = map[string]string{
+	model.LeadStatusNew:       "待联系",
+	model.LeadStatusFollowing: "跟进中",
+	model.LeadStatusWon:       "已成交",
+	model.LeadStatusLost:      "已放弃",
+}
+
+var leadSourceLabels = map[string]string{
+	"scan":       "扫码",
+	"share_card": "转发",
+	"search":     "搜索",
+	"poster":     "海报",
+	"unknown":    "未知",
+	"other":      "其他",
+}
+
+// leadExportMax 单次导出行数上限。
+//
+// 不是为了省服务器：导出是「把明文 PII 复制到管理员自己的电脑」这个动作，
+// 一次带走几万条与被拖库没有区别。上限逼着按日期分批，也让审计里的
+// count 始终是一个人能看懂的量级。
+const leadExportMax = 5000
+
+// leadExportHandler 把当前筛选条件下的线索导成 CSV。
+//
+// 与列表共用 leadFilteredQuery：口径分两处写，早晚漂移成
+// 「列表能筛出来、导出筛不出来」——而拿这份文件去对账的人不会回头核列表。
+func leadExportHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		q, msg := leadFilteredQuery(c, db)
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		var total int64
+		if err := q.Count(&total).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		if total == 0 {
+			// 空文件比报错更难查：用户会以为「导出成功了只是没数据」，
+			// 其实是筛选条件选错了。直接说清楚。
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "当前筛选条件下没有线索"})
+			return
+		}
+		if total > leadExportMax {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
+				"共 %d 条，超过单次导出上限 %d 条，请缩小日期范围后再导出", total, leadExportMax)})
+			return
+		}
+		var rows []model.Lead
+		if err := q.Order("created_at DESC").Order("id DESC").Find(&rows).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		body, err := leadsCSV(db, rows)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "导出失败"})
+			return
+		}
+		// 批量带走明文 PII 必须留痕：谁、什么时候、按什么条件、带走了多少条。
+		// detail 只记条数与筛选参数，绝不写任何一条的姓名或手机号——
+		// 审计日志本身是明文可查的，往里塞 PII 等于换个地方再泄一次。
+		audit.Record(db, c, audit.Entry{
+			Action:     audit.ActionLeadExport,
+			TargetType: "lead",
+			TargetID:   "export",
+			Detail: map[string]any{
+				"count":  len(rows),
+				"status": c.Query("status"),
+				"source": c.Query("source"),
+				"from":   c.Query("from"),
+				"to":     c.Query("to"),
+			},
+		})
+		c.Header("Content-Type", "text/csv; charset=utf-8")
+		c.Header("Content-Disposition", leadDisposition(c))
+		c.Data(http.StatusOK, "text/csv; charset=utf-8", body)
+	}
+}
+
+// leadsCSV 生成 CSV。姓名 / 手机号 / 备注是模型 AfterFind 解密后的明文，
+// 每格都过 csvCell 防公式注入（备注是自由文本，`=cmd|...` 能在对方电脑上执行）。
+func leadsCSV(db *gorm.DB, rows []model.Lead) ([]byte, error) {
+	items := decorateLeads(db, rows)
+	var buf bytes.Buffer
+	// BOM 不可省：没有它 Excel 双击打开按本地代码页解析，中文全乱码——
+	// 而「导出来就是要用 Excel 打开」正是这个接口的存在理由。
+	buf.WriteString("\xEF\xBB\xBF")
+	w := csv.NewWriter(&buf)
+	if err := w.Write([]string{"提交时间", "姓名", "手机号", "来访单位", "需求",
+		"来源", "所属员工", "状态", "负责人", "备注"}); err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		rec := []string{
+			it.CreatedAt.Format("2006-01-02 15:04:05"),
+			csvCell(it.Name),
+			csvCell(it.Phone),
+			csvCell(it.Company),
+			csvCell(it.Need),
+			csvCell(leadSourceLabels[it.Source]),
+			csvCell(it.StaffName),
+			csvCell(leadStatusLabels[it.Status]),
+			csvCell(it.OwnerName),
+			csvCell(it.Note),
+		}
+		if err := w.Write(rec); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	// Flush 之后 Write 的错才在 Error() 上现形：不查就等于把「只剩半行」
+	// 当成功交付，而下载方无从知道文件被截断。
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// leadDisposition 文件名带筛选范围：管理员一天导三次不同月份，
+// 全叫「访客线索.csv」的话，下载目录里分不清哪个是哪个。
+func leadDisposition(c *gin.Context) string {
+	from := strings.TrimSpace(c.Query("from"))
+	to := strings.TrimSpace(c.Query("to"))
+	name := "访客线索"
+	switch {
+	case from != "" && to != "":
+		name += "_" + from + "_" + to
+	case from != "":
+		name += "_" + from + "_起"
+	case to != "":
+		name += "_至_" + to
+	default:
+		name += "_全部"
+	}
+	name += ".csv"
+	return "attachment; filename=\"leads.csv\"; filename*=UTF-8''" + url.QueryEscape(name)
 }
 
 // leadOwnersHandler 给「分配负责人」下拉提供当前可见范围的管理员账号。

@@ -136,6 +136,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'lead.submit': '访客提交留资',
   'lead.follow': '跟进访客线索',
   'lead.withdraw': '访客撤回留资',
+  'lead.export': '导出访客线索',
 }
 
 // 审计日志只查不写：记录一旦可改就等于没有审计，因此不提供任何写接口。

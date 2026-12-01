@@ -5,7 +5,10 @@
 const mocks = vi.hoisted(() => ({
   httpGet: vi.fn(),
   httpPut: vi.fn(),
+  rawGet: vi.fn(),
 }))
+// 导出走独立 axios 实例（./csv）：create/get 一并桩掉，否则 jsdom 下会真的发请求。
+vi.mock('axios', () => ({ default: { create: () => ({ get: mocks.rawGet }) } }))
 vi.mock('./request', () => ({
   default: { get: mocks.httpGet, put: mocks.httpPut },
   toPaged: (r: any) => ({
@@ -22,10 +25,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   adminLead,
   adminLeadFollow,
+  adminLeadExport,
   adminLeadOwners,
   adminLeads,
   LEAD_STATUS_LABELS,
 } from './leads'
+import { setCompanyScope } from '@/store/companyScope'
 
 const LEADS_TS = readFileSync(resolve(process.cwd(), 'src/api/leads.ts'), 'utf8')
 const AUDIT_TS = readFileSync(resolve(process.cwd(), 'src/api/audit.ts'), 'utf8')
@@ -141,5 +146,39 @@ describe('线索契约守门', () => {
     for (const label of ['访客提交留资', '跟进访客线索', '访客撤回留资']) {
       expect(AUDIT_TS).toContain(label)
     }
+  })
+})
+
+
+describe('adminLeadExport', () => {
+  beforeEach(() => {
+    mocks.rawGet.mockReset()
+    // 作用域是模块级全局变量：不重置会让上一个用例的企业串进来
+    setCompanyScope(0, false)
+    // jsdom 不实现 URL.createObjectURL，桩掉才能走下载分支
+    ;(globalThis as any).URL.createObjectURL = vi.fn(() => 'blob:fake')
+    ;(globalThis as any).URL.revokeObjectURL = vi.fn()
+  })
+
+  it('走 /admin/leads/export，筛选参数原样带上', async () => {
+    mocks.rawGet.mockResolvedValue({
+      headers: { 'content-type': 'text/csv; charset=utf-8' },
+      data: new Blob(['x']),
+    })
+    await adminLeadExport({ status: 'new', keyword: '张伟', from: '2026-11-01' })
+    expect(mocks.rawGet).toHaveBeenCalledWith('/admin/leads/export', {
+      params: { status: 'new', keyword: '张伟', from: '2026-11-01' },
+      responseType: 'blob',
+    })
+  })
+
+  // 后端在无数据 / 超 5000 条时回 code=1 而不是空文件，必须把 msg 抛出来，
+  // 否则用户拿到一个打不开的 .csv，还以为「导出成功了只是没数据」。
+  it('业务失败信封抛出口袋里的 msg，不当 CSV 下载', async () => {
+    mocks.rawGet.mockResolvedValue({
+      headers: { 'content-type': 'application/json' },
+      data: { text: async () => JSON.stringify({ code: 1, msg: '当前筛选条件下没有线索' }) },
+    })
+    await expect(adminLeadExport({ status: 'won' })).rejects.toThrow('当前筛选条件下没有线索')
   })
 })

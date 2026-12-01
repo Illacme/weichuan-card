@@ -4,6 +4,8 @@
       <div class="page-bar">
         <h3>访客线索</h3>
         <div class="bar-right">
+          <!-- 导出跟着当前筛选走：管理员先筛出「本月未联系」，再导出交给同事跟进 -->
+          <el-button :icon="Download" :loading="exporting" @click="onExport">导出 CSV</el-button>
           <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
         </div>
       </div>
@@ -205,11 +207,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
+import { Refresh, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
   adminLead,
   adminLeadConversion,
+  adminLeadExport,
   adminLeadFollow,
   adminLeadOwners,
   adminLeads,
@@ -237,6 +240,8 @@ const summary = ref<LeadSummary>({ new: 0, following: 0, won: 0, lost: 0 })
 const owners = ref<LeadOwner[]>([])
 const conversion = ref<LeadConversion | null>(null)
 const range = ref<[string, string] | null>(null)
+// 导出在途：CSV 可能几百 KB，连点会并发下多个文件
+const exporting = ref(false)
 const filters = reactive<{
   status: LeadStatus | ''
   source: string
@@ -289,6 +294,25 @@ async function load() {
     /* 拦截器已提示 */
   } finally {
     if (guard.isCurrent(signal)) loading.value = false
+  }
+}
+
+// 导出：参数与列表同口径，但去掉分页——导出的语义是「当前筛选的全部」。
+// 后端无数据 / 超 5000 条时回 code=1，downloadCsv 会把 msg 抛上来，
+// 不会出现「下载成功但打开是空表」。
+async function onExport() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const q = queryParams()
+    delete q.page
+    delete q.size
+    await adminLeadExport(q)
+    ElMessage.success('已开始下载')
+  } catch (e) {
+    ElMessage.error((e as Error)?.message || '导出失败')
+  } finally {
+    exporting.value = false
   }
 }
 

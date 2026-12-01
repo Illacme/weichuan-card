@@ -185,6 +185,10 @@ const (
 	ActionLeadSubmit   = "lead.submit"
 	ActionLeadFollow   = "lead.follow"
 	ActionLeadWithdraw = "lead.withdraw"
+	// ActionLeadExport 批量导出线索 CSV。单列一个动作而不是复用查看类动作：
+	// 导出是「把明文 PII 复制到本机」，与在页面上看一条是两种风险等级，
+	// 审计里必须能单独筛出来。
+	ActionLeadExport = "lead.export"
 
 	// ActionCDNRefresh CDN 缓存刷新失败（覆盖写后让边缘旧缓存失效，见 handler.refreshCDN）。
 	// 这是异步 best-effort 动作，失败不阻断主流程——但「文件改了、CDN 却没刷」会表现为

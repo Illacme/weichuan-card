@@ -1,8 +1,12 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -504,4 +508,84 @@ func TestEmployeeLeadScopedToSelfAndStatusOnly(t *testing.T) {
 	require.NoError(t, db.First(&row, "id = ?", leadIDs[0]).Error)
 	require.Equal(t, model.LeadStatusWon, row.Status)
 	require.Equal(t, "已加微信", row.Note, "员工改状态不能覆盖管理员写的备注")
+}
+
+// exportLeadsCSV 直发请求拿原始响应体：CSV 不是 JSON，走 c.do 会在解析那一步失败。
+// cookie 从 jar 里带（PC 后台是 httpOnly Cookie 鉴权）。
+func exportLeadsCSV(t *testing.T, c *testClient, query string) (http.Header, []byte) {
+	t.Helper()
+	pairs := make([]string, 0, len(c.cookies))
+	for k, v := range c.cookies {
+		pairs = append(pairs, k+"="+v)
+	}
+	req := httptest.NewRequest("GET", "/api/admin/leads/export"+query, nil)
+	req.Header.Set("Cookie", strings.Join(pairs, "; "))
+	w := httptest.NewRecorder()
+	c.r.ServeHTTP(w, req)
+	return w.Header(), w.Body.Bytes()
+}
+
+func readCSV(t *testing.T, raw []byte) [][]string {
+	t.Helper()
+	rd := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF"))))
+	rows, err := rd.ReadAll()
+	require.NoError(t, err)
+	return rows
+}
+
+// 线索导出：明文出表、中文标签、筛选生效、空结果报错、审计留痕。
+//
+// 跨租户隔离没在这里重复测：本用例登录的是平台超管（本就跨租户），
+// 企业管理员那层由 leadFilteredQuery 的 scopeCond 保证，
+// 列表用例 TestLeadAdminListScopedFiltersAndSummary 覆盖的是同一个函数。
+func TestLeadExportCSVContentFilterAndAudit(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "张三", "工程师", "13800000090")
+	c := newTestClient(r, t)
+	loginAdmin(t, c)
+
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(s1, true), "")
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	leadID := int64(body["data"].(map[string]interface{})["leadId"].(float64))
+	_, body = c.doWithCookie("PUT", fmt.Sprintf("/api/admin/leads/%d/follow", leadID),
+		map[string]interface{}{"status": "won", "ownerAdminId": 0, "note": "已成交，走合同"})
+	require.EqualValues(t, 0, body["code"], "跟进回包：%v", body)
+
+	hdr, raw := exportLeadsCSV(t, c, "")
+	require.Contains(t, hdr.Get("Content-Type"), "text/csv")
+	require.Contains(t, hdr.Get("Content-Disposition"), "leads.csv")
+	// 没有 BOM 时 Excel 按本地代码页解析，中文全乱码——而「用 Excel 打开」
+	// 正是这个接口存在的理由。
+	require.True(t, bytes.HasPrefix(raw, []byte("\xEF\xBB\xBF")), "CSV 必须带 UTF-8 BOM")
+
+	rows := readCSV(t, raw)
+	require.Equal(t, []string{"提交时间", "姓名", "手机号", "来访单位", "需求",
+		"来源", "所属员工", "状态", "负责人", "备注"}, rows[0])
+	require.Len(t, rows, 2, "表头 + 一条线索")
+	row := rows[1]
+	require.Equal(t, "张伟", row[1], "导出的必须是解密后的明文")
+	require.Equal(t, "13800138000", row[2])
+	require.Equal(t, "某某公司", row[3])
+	require.Equal(t, "海报", row[5], "来源要出中文，不能把 poster 丢给客户猜")
+	require.Equal(t, "张三", row[6])
+	require.Equal(t, "已成交", row[7])
+	require.Equal(t, "已成交，走合同", row[9])
+
+	// 筛选后无数据：报错，不给只有表头的空文件——空文件会让人以为
+	// 「导出成功了只是没数据」，实际是筛选条件选错了。
+	hdr2, raw2 := exportLeadsCSV(t, c, "?status=new")
+	require.Contains(t, hdr2.Get("Content-Type"), "json")
+	var fail map[string]interface{}
+	require.NoError(t, json.Unmarshal(raw2, &fail))
+	require.EqualValues(t, 1, fail["code"])
+	require.Contains(t, fail["msg"], "没有线索")
+
+	// 审计：导出这件事必须能追溯到人，但 detail 里不能出现任何 PII。
+	var logs []model.AuditLog
+	require.NoError(t, db.Where("action = ?", "lead.export").Find(&logs).Error)
+	require.Len(t, logs, 1, "失败的导出不记审计，成功的记一条")
+	require.Contains(t, logs[0].Detail, `"count":1`)
+	for _, secret := range []string{"张伟", "13800138000", "已成交，走合同"} {
+		require.NotContains(t, logs[0].Detail, secret, "审计日志本身是明文可查的，不能塞 PII")
+	}
 }

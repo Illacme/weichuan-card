@@ -1,4 +1,5 @@
 import type { AxiosRequestConfig } from 'axios'
+import { downloadCsv } from './csv'
 import http, { toPaged, type Paged, type ApiResp } from './request'
 
 // 访客线索（后台工作台）。后端契约见 backend/internal/handler/lead.go：
@@ -170,4 +171,18 @@ export function adminLeadConversion(
   return http.get('/admin/leads/conversion', { ...config, params: q }).then(
     (r: ApiResp) => (r?.data ?? {}) as LeadConversion
   )
+}
+
+/**
+ * 导出线索 CSV（与当前筛选同口径，单次上限 5000 条）。
+ *
+ * 后端在无数据 / 超上限时回 code=1 而不是空文件，downloadCsv 会把 msg 抛出来——
+ * 调用方据此提示，不会出现「导出成功了但打开是空表」。
+ */
+export async function adminLeadExport(params: LeadListQuery = {}): Promise<void> {
+  // downloadCsv 只收字符串参数：URL 查询串最终都要变成字符串，
+  // 在这里统一转，免得 number 被不同实现格式化成别的样子。
+  const q: Record<string, string> = {}
+  for (const [k, v] of Object.entries(cleanQuery(params))) q[k] = String(v)
+  await downloadCsv('/admin/leads/export', q, '访客线索.csv')
 }

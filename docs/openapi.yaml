@@ -988,6 +988,30 @@ paths:
         "200":
           description: code=0 成功（data 含 totalVisitors / totalLeads / convertedVisitors / conversionRate / bySource）；code=1 日期参数错误
 
+  /api/admin/leads/export:
+    get:
+      tags: [超管-数据统计]
+      summary: 导出访客线索 CSV
+      description: |
+        与 GET /api/admin/leads 共用同一套筛选参数（status / source / staffId / keyword / from / to），
+        差别只有两条：不分页（导出即全量）、单次上限 5000 条。
+        姓名 / 手机号 / 来访单位 / 需求 / 备注为解密后的明文；文件带 UTF-8 BOM，Excel 双击可直接打开。
+        每次导出写一条 lead.export 审计，只记条数与筛选条件，不记任何 PII。
+        无数据或超上限时回 code=1 而不是空文件——空文件会让人以为「导出成功了只是没数据」。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: status, in: query, schema: { type: string, enum: [new, following, won, lost] } }
+        - { name: source, in: query, schema: { type: string, enum: [scan, share_card, search, poster, unknown, other] } }
+        - { name: staffId, in: query, schema: { type: integer, format: int64 } }
+        - { name: keyword, in: query, description: 姓名或手机号精确匹配, schema: { type: string } }
+        - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功返回 text/csv 文件流；失败返回 JSON（code=1 参数错误 / 无数据 / 超过 5000 条上限）
+
   /api/admin/leads/{id}:
     get:
       tags: [超管-数据统计]
