@@ -216,6 +216,32 @@ describe('ContentSec 内容安全', () => {
     expect(text).toContain('联系平台管理员')
     expect(text).toContain('请反馈给平台管理员')
   })
+
+  it('配置状态读取失败时积压数标「读取失败」，不显示假的 0', async () => {
+    // 后端 code:1 会经拦截器 reject；组件必须把它当成「数没读到」，
+    // 而不是继续显示 cfg 初始的 0——那会让管理员以为没有待下架的违规图。
+    vi.mocked(getMediaCheckConfig).mockRejectedValueOnce(new Error('读取待审核数量失败'))
+    const w = await setup()
+    await vi.waitFor(() => expect(w.text()).toContain('待结论 读取失败'))
+    expect(w.text()).toContain('违规未处置 读取失败')
+    expect(w.text()).not.toContain('待结论 0')
+    expect(w.text()).not.toContain('违规未处置 0')
+  })
+
+  it('刷新后配置读取恢复，积压数回到真实值', async () => {
+    vi.mocked(getMediaCheckConfig).mockRejectedValueOnce(new Error('读取待审核数量失败'))
+    const w = await setup()
+    await vi.waitFor(() => expect(w.text()).toContain('待结论 读取失败'))
+
+    mockConfig({ pending: 3, risky: 2 })
+    const refresh = w.findAll('button.el-button').find((b) => b.text().includes('刷新'))
+    expect(refresh, '量尺自检：必须找到刷新按钮').toBeDefined()
+    await refresh!.trigger('click')
+
+    await vi.waitFor(() => expect(w.text()).toContain('待结论 3'))
+    expect(w.text()).toContain('违规未处置 2')
+    expect(w.text()).not.toContain('读取失败')
+  })
 })
 
 describe('内容安全的判定规则（与后端同口径）', () => {

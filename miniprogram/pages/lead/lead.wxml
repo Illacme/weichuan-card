@@ -11,7 +11,7 @@
       <text class="lead-owner-name">{{ownerName}}</text>
       <text class="lead-owner-title" wx:if="{{ownerTitle}}">{{ownerTitle}}</text>
     </view>
-    <view class="lead-subtitle">留下需求，我会尽快联系您。信息仅用于本次联系，可随时撤回。</view>
+    <view class="lead-subtitle">留下需求，{{promiseText}}。信息仅用于本次联系，可随时撤回。</view>
 
     <view class="lead-field">
       <text class="lead-label">姓名</text>
@@ -51,7 +51,8 @@
   <!-- 成功态 -->
   <view class="lead-card lead-done" wx:else>
     <view class="lead-done-mark">✓</view>
-    <view class="lead-done-title">{{restored ? '你已留过联系方式' : '已提交，我会尽快联系您'}}</view>
+    <!-- 恢复态说「你已留过」而不重复承诺：那是上一次提交的回执，不是这次的新承诺。 -->
+    <view class="lead-done-title">{{restored ? '你已留过联系方式' : '已提交，' + promiseText}}</view>
     <view class="lead-done-tip">{{restored ? '信息已提交给这位名片主人。想改内容或不再联系，可先撤回再重新填写。' : '信息仅用于本次联系。改变主意时，可立即撤回并删除。'}}</view>
     <button class="lead-revoke" bindtap="onRevoke" disabled="{{revoking}}">撤回留资并删除信息</button>
     <button class="lead-back" bindtap="backCard">返回名片</button>

@@ -249,6 +249,57 @@
         <div class="bg-hint">打开后，每张业务服务卡片下方显示该服务标题；没有封面图时始终显示标题。</div>
       </el-form-item>
 
+      <!-- 位置 / 字体对上面三处名称统一生效：它们是同一套封面视觉语言，
+           分开配三份会让客户在「分类调左、服务调右」里迷路。 -->
+      <el-form-item label="名称位置">
+        <el-radio-group v-model="coverNameAlign">
+          <el-radio value="default">跟随风格（默认）</el-radio>
+          <el-radio value="left">靠左</el-radio>
+          <el-radio value="center">居中</el-radio>
+          <el-radio value="right">靠右</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">默认跟随整体风格（有的风格左对齐、有的居中），升级前后观感不变。选左/中/右后，三处名称统一按此对齐。</div>
+      </el-form-item>
+
+      <el-form-item label="名称字体">
+        <el-radio-group v-model="coverNameFont">
+          <el-radio value="default">系统字体（默认）</el-radio>
+          <el-radio value="serif">宋体</el-radio>
+          <el-radio value="sans">黑体</el-radio>
+          <el-radio value="yahei">微软雅黑</el-radio>
+          <el-radio value="kai">楷体</el-radio>
+          <el-radio value="fangsong">仿宋</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">小程序不能动态加载字体，这五款是随包内置的字体栈；在没装该字体的手机上会自动回退到系统相近字体。</div>
+      </el-form-item>
+
+      <el-form-item label="名称字号">
+        <el-radio-group v-model="coverNameSize">
+          <el-radio value="large">大</el-radio>
+          <el-radio value="medium">中（默认）</el-radio>
+          <el-radio value="small">小</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">名称字号只有 24–26rpx，太小时「加粗」看不出效果；想让名称更醒目，建议先调成「大」。</div>
+      </el-form-item>
+
+      <el-form-item label="名称字重">
+        <el-radio-group v-model="coverNameWeight">
+          <el-radio value="default">跟随风格（默认）</el-radio>
+          <el-radio value="bold">加粗</el-radio>
+          <el-radio value="normal">常规</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">默认跟随整体风格；「常规」用于抹掉某些风格自带的加粗效果。</div>
+      </el-form-item>
+
+      <el-form-item label="名称倾斜">
+        <el-radio-group v-model="coverNameStyle">
+          <el-radio value="default">跟随风格（默认）</el-radio>
+          <el-radio value="italic">斜体</el-radio>
+          <el-radio value="normal">常规</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">默认跟随整体风格；「常规」用于抹掉某些风格自带的倾斜效果。</div>
+      </el-form-item>
+
       <el-divider content-position="left">详情页时间显示</el-divider>
 
       <p class="desc desc-tight">
@@ -277,6 +328,37 @@
         <div class="bg-hint">小程序效果：{{ modePreview(serviceTimeMode) }}</div>
       </el-form-item>
 
+      <el-divider content-position="left">访客留资</el-divider>
+
+      <p class="desc desc-tight">
+        名片页内容流最下方有一个<strong>「留下联系方式」</strong>入口，访客看完名片可以直接把手机号留下，
+        你在后台「访客线索」里能看到并跟进。不想在名片上收线索时，把下面的开关关掉即可。
+      </p>
+
+      <el-form-item label="留资入口">
+        <el-switch v-model="showLeadEntry" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          关掉后访客在名片页看不到这个入口，<strong>已经收到的线索不受影响</strong>，
+          名片页的拨号 / 存通讯录两个按钮也不受影响。
+        </div>
+      </el-form-item>
+
+      <!-- 承诺天数与内部的 SLA 提醒天数是两件事，这里刻意分开写：
+           内部那个答「几天没联系要提醒管理员」，这个答「对访客承诺几天内联系」。
+           合成一处，调内部提醒阈值就会悄悄改掉对外话术。 -->
+      <el-form-item label="联系承诺">
+        <el-input-number v-model="leadPromiseDays" :min="0" :max="30" :step="1" controls-position="right" />
+        <!-- 单位跟着值走：0 时写「天内联系」会读成「0 天内联系」，比不写还费解 -->
+        <span class="lead-unit">{{ leadPromiseDays > 0 ? '天内联系' : '（不承诺）' }}</span>
+        <div class="bg-hint">
+          0 = <strong>不承诺</strong>，只说「我会尽快联系您」（默认）。填 N 则访客提交后看到「我会在 N 天内联系您」，最多 30 天。
+          <br />
+          访客实际看到的：<b class="lead-sample">{{ promisePreview }}</b>
+          <br />
+          这只是<strong>对访客的承诺话术</strong>，与后台「线索超时提醒」的天数是两个独立设置，互不影响。
+        </div>
+      </el-form-item>
+
       <el-form-item>
         <!-- 内嵌时保存由父组件切换栏右侧按钮统一提供；独立访问才在本页渲染。
              「清除背景」是跟背景字段绑定的便捷操作，留在表单内不动。 -->
@@ -300,6 +382,11 @@ import {
   type FeaturedRatio,
   type LogoAlign,
   type LogoSize,
+  type CoverNameAlign,
+  type CoverNameFont,
+  type CoverNameWeight,
+  type CoverNameStyle,
+  type CoverNameSize,
 } from '@/api/content'
 import UploadField from '@/components/UploadField.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
@@ -340,6 +427,24 @@ const introFontScale = ref<string>('large')
 // 加配置前写死的 150×44 + aspectFit 居中；历史行该列可能为空，load 时兜底。
 const logoSize = ref<LogoSize>('medium')
 const logoAlign = ref<LogoAlign>('center')
+// 访客留资入口开关与对外承诺天数（0072）。缺省「显示 + 不承诺」=
+// 加这两个设置之前的行为：既有企业的获客入口不会因为多了个开关就消失，
+// 也不会被替企业许下它没答应的时限。
+const showLeadEntry = ref(true)
+const leadPromiseDays = ref(0)
+// 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：缺省 default = 跟随风格 /
+// 系统字体 / 原字重，不能写成 left 或 serif——那会让存量租户升级当天集体变版式。
+const coverNameAlign = ref<CoverNameAlign>('default')
+const coverNameFont = ref<CoverNameFont>('default')
+const coverNameWeight = ref<CoverNameWeight>('default')
+const coverNameStyle = ref<CoverNameStyle>('default')
+const coverNameSize = ref<CoverNameSize>('medium')
+// 把承诺天数翻成访客真正看到的那句话，比让客户对着数字想象直观。
+const promisePreview = computed(() =>
+  leadPromiseDays.value > 0
+    ? `已提交，我会在 ${leadPromiseDays.value} 天内联系您`
+    : '已提交，我会尽快联系您',
+)
 // 当前风格（本页不提交，只用来给 LOGO 预览摆对姿态）。风格在「风格模板」页签改，
 // 保存成功后由 MpSettings 调 refreshStyle() 只重读这一个值——直接调 load() 会把
 // 客户在本页还没保存的编辑冲掉。
@@ -407,6 +512,17 @@ async function load() {
     // 历史行这两列可能为空（0053 之前建的），兜底成缺省档，否则 radio 会一个都不选中。
     logoSize.value = (d?.logoSize || 'medium') as LogoSize
     logoAlign.value = (d?.logoAlign || 'center') as LogoAlign
+    // 这里用 !== false 而不是 === true：本项缺省是「显示」，只有后端明确说 false
+    // 才算关掉。=== true 会在后端是旧二进制（响应里还没有这个字段）时把开关显示成
+    // 「不显示」——客户会以为留资功能坏了，接着保存还可能把入口真的关掉。
+    // 天数用 ?? 而不是 ||：0 是合法值（= 不承诺），|| 会把它和「没配置」混为一谈。
+    showLeadEntry.value = d?.showLeadEntry !== false
+    leadPromiseDays.value = d?.leadPromiseDays ?? 0
+    coverNameAlign.value = (d?.coverNameAlign || 'default') as CoverNameAlign
+    coverNameFont.value = (d?.coverNameFont || 'default') as CoverNameFont
+    coverNameWeight.value = (d?.coverNameWeight || 'default') as CoverNameWeight
+    coverNameStyle.value = (d?.coverNameStyle || 'default') as CoverNameStyle
+    coverNameSize.value = (d?.coverNameSize || 'medium') as CoverNameSize
     styleId.value = d?.styleId || 'default'
   } catch {
     /* 拦截器已提示 */
@@ -439,6 +555,13 @@ async function save() {
       introFontScale: introFontScale.value,
       logoSize: logoSize.value,
       logoAlign: logoAlign.value,
+      showLeadEntry: showLeadEntry.value,
+      leadPromiseDays: leadPromiseDays.value,
+      coverNameAlign: coverNameAlign.value,
+      coverNameFont: coverNameFont.value,
+      coverNameWeight: coverNameWeight.value,
+      coverNameStyle: coverNameStyle.value,
+      coverNameSize: coverNameSize.value,
     })
     ElMessage.success('已保存小程序展示设置')
   } catch {
@@ -503,6 +626,17 @@ defineExpose({ load, save, loading, saving, refreshStyle })
   color: #909399;
   font-size: 12px;
   line-height: 1.6;
+}
+/* 数字框后面的单位：与 el-input-number 同一行，别让「天内联系」掉到下一行去 */
+.lead-unit {
+  margin-left: 8px;
+  color: #606266;
+  font-size: 13px;
+}
+/* 「访客实际看到的」那句预览：给它一点存在感，客户一眼能认出这是端上文案 */
+.lead-sample {
+  color: #303133;
+  font-weight: 500;
 }
 .mask-row {
   display: flex;

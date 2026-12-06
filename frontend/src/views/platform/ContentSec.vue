@@ -69,8 +69,12 @@
       <div class="cfg-row">
         <span class="cfg-label">当前积压</span>
         <span class="tag-row">
-          <el-tag size="small" type="warning" effect="plain">待结论 {{ cfg.pending }}</el-tag>
-          <el-tag size="small" type="danger" effect="plain">违规未处置 {{ cfg.risky }}</el-tag>
+          <el-tag size="small" type="warning" effect="plain">
+            待结论 {{ configCountsFailed ? '读取失败' : cfg.pending }}
+          </el-tag>
+          <el-tag size="small" type="danger" effect="plain">
+            违规未处置 {{ configCountsFailed ? '读取失败' : cfg.risky }}
+          </el-tag>
         </span>
       </div>
     </div>
@@ -231,11 +235,16 @@ async function load() {
   }
 }
 
+// 计数拿不到时不能继续显示 cfg 的初始 0：管理员会以为没有待下架的违规图片。
+const configCountsFailed = ref(false)
+
 async function loadConfig() {
   try {
     cfg.value = await getMediaCheckConfig()
+    configCountsFailed.value = false
   } catch {
-    // 配置状态拿不到不影响列表使用
+    // 配置状态拿不到不影响列表使用，但积压数必须标成「读取失败」而不是假的 0
+    configCountsFailed.value = true
   }
 }
 

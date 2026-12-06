@@ -681,6 +681,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 名片卡右上角 LOGO 的尺寸 / 位置档位（0053）。缺省 medium / center =
 		// 加配置前写死的 150×44 + aspectFit 居中，存量租户回显也不会突变。
 		logoSize, logoAlign := model.DefaultLogoSize, model.DefaultLogoAlign
+		// 访客留资入口开关与对外承诺天数（0072）。缺省「显示 + 不承诺」=
+		// 加开关之前的行为：既有企业的获客入口不会因为多了个开关就消失，
+		// 也不会被替企业许下它没答应的时限。
+		showLeadEntry, leadPromiseDays := true, 0
+		// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），缺省 default = 跟随风格 / 系统字体 / 原字重。
+		coverNameAlign := model.CoverNameAlignDefault
+		coverNameFont := model.CoverNameFontDefault
+		coverNameWeight := model.CoverNameWeightDefault
+		coverNameStyle := model.CoverNameStyleDefault
+		coverNameSize := model.CoverNameSizeMedium
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
@@ -702,6 +712,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0053 两列同理：空串（历史行）一律归一成缺省档，否则前端 radio 会一个都不选中。
 			logoSize = model.NormalizeLogoSize(hl.LogoSize)
 			logoAlign = model.NormalizeLogoAlign(hl.LogoAlign)
+			// 0072 两列：存量行由迁移默认值补上（1 / 0），仍是加开关前的行为。
+			// 承诺天数过一遍钳制，脏值（负 / 过大）不能让后台数字框显示成
+			// 一个谁也调不回去的数。
+			showLeadEntry = hl.ShowLeadEntry
+			leadPromiseDays = model.ClampLeadPromiseDays(hl.LeadPromiseDays)
+			coverNameAlign = model.NormalizeCoverNameAlign(hl.CoverNameAlign)
+			coverNameFont = model.NormalizeCoverNameFont(hl.CoverNameFont)
+			coverNameWeight = model.NormalizeCoverNameWeight(hl.CoverNameWeight)
+			coverNameStyle = model.NormalizeCoverNameStyle(hl.CoverNameStyle)
+			coverNameSize = model.NormalizeCoverNameSize(hl.CoverNameSize)
 			// 两轴：优先读 style_id / brand_color_id；0042 已回填存量行，
 			// style_id 在 MySQL 端与 SQLite AutoMigrate 均有 DEFAULT 'default'，
 			// 空串兜底见 effectiveStyleBrand。
@@ -728,7 +748,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showFeaturedName": showFeaturedName,
 			"projectTimeMode":  projectMode, "serviceTimeMode": serviceMode,
 			"logoSize": logoSize, "logoAlign": logoAlign,
-			"styleId": styleID, "brandColorId": brandColorID,
+			"showLeadEntry": showLeadEntry, "leadPromiseDays": leadPromiseDays,
+			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
+			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
+			"coverNameSize": coverNameSize,
+			"styleId":       styleID, "brandColorId": brandColorID,
 			"companyNameScale": nameScale, "introFontScale": introScale,
 			"templates":        mptemplate.All(),
 			"templateEntitled": entitled,
@@ -773,6 +797,19 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 风格页只提交两轴时，不能把客户调好的 LOGO 档位冲回缺省。
 			LogoSize  *string `json:"logoSize"`
 			LogoAlign *string `json:"logoAlign"`
+			// 访客留资入口开关与对外承诺天数（0072），同属本页签。
+			// 指针语义同上：风格页签只提交两轴时，不能把客户配好的留资设置冲回缺省。
+			// 尤其 ShowLeadEntry 缺省是 true——若这里用 bool 而不是 *bool，
+			// 「只改 LOGO 档位」的保存会把它写成 false，企业会以为线索功能坏了。
+			ShowLeadEntry   *bool `json:"showLeadEntry"`
+			LeadPromiseDays *int  `json:"leadPromiseDays"`
+			// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），同属「名片页面样式」页签。
+			// 指针语义同上：风格页只提交两轴时不能把客户配好的档位冲回缺省。
+			CoverNameAlign  *string `json:"coverNameAlign"`
+			CoverNameFont   *string `json:"coverNameFont"`
+			CoverNameWeight *string `json:"coverNameWeight"`
+			CoverNameStyle  *string `json:"coverNameStyle"`
+			CoverNameSize   *string `json:"coverNameSize"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -850,6 +887,35 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		if req.LogoAlign != nil {
 			logoAlign = model.NormalizeLogoAlign(*req.LogoAlign)
+		}
+		// 封面图名称四档：纯展示偏好，非法归一成 default（= 不加规则）而非拒掉保存。
+		// 只有提交的字段才归一并写回指针：nil 表示本次不提交，不能把它当缺省写库。
+		if req.CoverNameAlign != nil {
+			v := model.NormalizeCoverNameAlign(*req.CoverNameAlign)
+			req.CoverNameAlign = &v
+		}
+		if req.CoverNameFont != nil {
+			v := model.NormalizeCoverNameFont(*req.CoverNameFont)
+			req.CoverNameFont = &v
+		}
+		if req.CoverNameWeight != nil {
+			v := model.NormalizeCoverNameWeight(*req.CoverNameWeight)
+			req.CoverNameWeight = &v
+		}
+		if req.CoverNameStyle != nil {
+			v := model.NormalizeCoverNameStyle(*req.CoverNameStyle)
+			req.CoverNameStyle = &v
+		}
+		if req.CoverNameSize != nil {
+			v := model.NormalizeCoverNameSize(*req.CoverNameSize)
+			req.CoverNameSize = &v
+		}
+		// 承诺天数原地写回指针（与 CategoryLimit 同一手法）：0 是合法值
+		// （= 不承诺、只说「尽快」），不能用局部变量零值当「未提交」标记，
+		// 否则「把承诺关掉」这次保存会被当成没提交，客户怎么点都关不掉。
+		if req.LeadPromiseDays != nil {
+			v := model.ClampLeadPromiseDays(*req.LeadPromiseDays)
+			req.LeadPromiseDays = &v
 		}
 
 		// ===== 风格 / 色系（两轴，P5 起全叉乘）=====
@@ -937,6 +1003,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				// 零值字段上生效，但这里显式写出来更抗「有人改了 tag」。
 				LogoSize:  model.DefaultLogoSize,
 				LogoAlign: model.DefaultLogoAlign,
+				// 0072：新行同样显式带缺省。ShowLeadEntry 缺省 true 是硬要求——
+				// GORM 的 default tag 对 bool 零值会生效，但显式写出来更抗「有人改了 tag」。
+				ShowLeadEntry:   true,
+				LeadPromiseDays: 0,
+				// 0073：新行显式带缺省档，避免 tag 被改后静默变成空串。
+				CoverNameAlign:  model.CoverNameAlignDefault,
+				CoverNameFont:   model.CoverNameFontDefault,
+				CoverNameWeight: model.CoverNameWeightDefault,
+				CoverNameStyle:  model.CoverNameStyleDefault,
+				CoverNameSize:   model.CoverNameSizeMedium,
 			}
 			if req.BgImage != nil {
 				created.BgImage = *req.BgImage
@@ -980,6 +1056,27 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if logoAlign != "" {
 				created.LogoAlign = logoAlign
+			}
+			if req.ShowLeadEntry != nil {
+				created.ShowLeadEntry = *req.ShowLeadEntry
+			}
+			if req.LeadPromiseDays != nil {
+				created.LeadPromiseDays = *req.LeadPromiseDays
+			}
+			if req.CoverNameAlign != nil {
+				created.CoverNameAlign = *req.CoverNameAlign
+			}
+			if req.CoverNameFont != nil {
+				created.CoverNameFont = *req.CoverNameFont
+			}
+			if req.CoverNameWeight != nil {
+				created.CoverNameWeight = *req.CoverNameWeight
+			}
+			if req.CoverNameStyle != nil {
+				created.CoverNameStyle = *req.CoverNameStyle
+			}
+			if req.CoverNameSize != nil {
+				created.CoverNameSize = *req.CoverNameSize
 			}
 			if err := db.Create(&created).Error; err != nil {
 				dbWriteFailed(c, "新建首页布局", "保存失败，请稍后重试", err)
@@ -1036,6 +1133,30 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if logoAlign != "" {
 				upd["logo_align"] = logoAlign
 			}
+			// 留资入口两项只在本次显式提交时写：背景页签的保存不能把客户
+			// 关掉的入口重新打开、也不能把承诺天数清零（与上面两个开关同一类静默丢失）。
+			if req.ShowLeadEntry != nil {
+				upd["show_lead_entry"] = *req.ShowLeadEntry
+			}
+			if req.LeadPromiseDays != nil {
+				upd["lead_promise_days"] = *req.LeadPromiseDays
+			}
+			// 封面图名称四档只在本次显式提交时写：风格页只提交两轴时不能冲回缺省。
+			if req.CoverNameAlign != nil {
+				upd["cover_name_align"] = *req.CoverNameAlign
+			}
+			if req.CoverNameFont != nil {
+				upd["cover_name_font"] = *req.CoverNameFont
+			}
+			if req.CoverNameWeight != nil {
+				upd["cover_name_weight"] = *req.CoverNameWeight
+			}
+			if req.CoverNameStyle != nil {
+				upd["cover_name_style"] = *req.CoverNameStyle
+			}
+			if req.CoverNameSize != nil {
+				upd["cover_name_size"] = *req.CoverNameSize
+			}
 			// 只在本次显式提交了风格字段时才写风格两列：否则只提交 order / 背景 /
 			// 时间档位的页签会把客户选好的模板静默冲回 default（见 themeTouched 注释）。
 			// style_id / brand_color_id 是存储真值；brand_color_id 是 *string，
@@ -1084,6 +1205,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"categoryTouched": req.CategoryLimit != nil,
 				"featuredTouched": req.FeaturedCount != nil || req.FeaturedEffect != nil,
 				"logoTouched":     logoSize != "" || logoAlign != "",
+				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil,
 			},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})

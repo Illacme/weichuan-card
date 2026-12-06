@@ -36,6 +36,8 @@ export interface BackupStatus {
   lastRun: BackupRunResult | null
   notes: string[] // 缺件 / 不可下载等需要当面说清的话
   automaticTip: string
+  /** 前端专用：状态没读到。后端不下发这个键；非空时下方清单不可信，必须显式告诉用户。 */
+  loadError?: string
 }
 
 // 面板固定按这几行渲染。不能只渲染 items：缺失的那一件恰好最该被看见，
@@ -69,12 +71,21 @@ const EMPTY_STATUS: BackupStatus = {
 }
 
 export function getBackupStatus(): Promise<BackupStatus> {
-  // 后端异常时退化成空状态而不是抛错：面板本身挂了也要能显示「什么都没有」，
-  // 这比整页白屏、让人以为备份正常要诚实。
+  // 接口失败不能退化成 EMPTY_STATUS：那会把「读不到状态」伪装成「确实没备份」——
+  // 面板四行全红「缺失」、立即备份按钮禁用，管理员在最需要备份时反而得到误导性事实。
+  // 带 loadError 返回，让上层显式显示「读取失败，可重试」并隐藏不可信清单。
   return http
     .get('/admin/backup/status')
-    .then((r) => ({ ...EMPTY_STATUS, ...((r?.data ?? {}) as Partial<BackupStatus>) }))
-    .catch(() => ({ ...EMPTY_STATUS }))
+    .then((r) => ({
+      ...EMPTY_STATUS,
+      ...((r?.data ?? {}) as Partial<BackupStatus>),
+      // 成功响应必须清掉，防止后端意外下发同名键把正常状态标成失败
+      loadError: '',
+    }))
+    .catch(() => ({
+      ...EMPTY_STATUS,
+      loadError: '备份状态读取失败（服务不可达或当前账号无权查看），下方清单不可信',
+    }))
 }
 
 export function runBackup(): Promise<{ started: boolean }> {

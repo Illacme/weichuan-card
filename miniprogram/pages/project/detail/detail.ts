@@ -49,7 +49,8 @@ Page({
       }
       this.setData({
         project: r.data,
-        segments: parseRich(r.data.detail || ''),
+        // 富文本里的 <img src> 是相对路径/裸文件名，端上必须过 assetUrl 才加载得出图
+        segments: parseRich(r.data.detail || '', assetUrl),
         // 「更新于」的档位由后台按租户下发（timeMode），端上只负责按档位渲染：
         // hidden 返回空串 → wxml 整行不显示；date / minute 分别只到日、到分。
         // 不再硬编码 formatDateTime：秒级精度对访客是噪音，且后台需要能关掉它。
@@ -74,6 +75,32 @@ Page({
     } finally {
       wx.stopPullDownRefresh()
     }
+  },
+  // 面包屑最左侧首页图标：回名片首页，不是回列表页。
+  // 用 reLaunch 清栈——访客常从分享链接直接进详情页，栈里没有名片页，navigateBack 会失败；
+  // 与「我的 / 团队」页回首页的既有口径一致。回带 staffId/companyId 保持同一条分享链。
+  goHome() {
+    const qs: string[] = []
+    if (this.data.staffId) qs.push('staffId=' + this.data.staffId)
+    const cid = getCompanyId()
+    if (cid > 0) qs.push('companyId=' + cid)
+    wx.reLaunch({
+      url: '/pages/index/index' + (qs.length ? '?' + qs.join('&') : ''),
+    })
+  },
+  // 面包屑两级回列表页。与首页 / 分类网格的跳转同口径（categoryId + staffId），
+  // staffId 必须透传：访客是从某位员工的名片点进来的，回列表后仍应落在同一条分享链上。
+  goAllCases() {
+    wx.navigateTo({
+      url: '/pages/project/list/list?categoryId=0' + (this.data.staffId ? '&staffId=' + this.data.staffId : ''),
+    })
+  },
+  goCategory() {
+    const p = this.data.project as any
+    const cid = p && p.categoryId ? parseInt(String(p.categoryId), 10) || 0 : 0
+    wx.navigateTo({
+      url: '/pages/project/list/list?categoryId=' + cid + (this.data.staffId ? '&staffId=' + this.data.staffId : ''),
+    })
   },
   // 分享带回 staffId 与 companyId：从分享入口进来的访客仍落在对应员工名片链、
   // 对应企业的内容上（不依赖本机粘滞）。

@@ -9,7 +9,8 @@
           type="primary"
           :icon="FolderAdd"
           :loading="running"
-          :disabled="!status.canRun || running"
+          :disabled="!status.canRun || running || !!status.loadError"
+          :title="status.loadError ? '状态未读到，暂不能确认可否在后台备份' : undefined"
           @click="onRun"
         >
           {{ running ? '备份中…' : '立即备份' }}
@@ -26,6 +27,18 @@
       style="margin-bottom: 14px"
     />
 
+    <!-- 状态没读到时必须明说：旧实现把接口失败伪装成 EMPTY_STATUS，
+         四行全红「缺失」且按钮禁用，管理员会误以为备份真的都没了。 -->
+    <el-alert
+      v-if="status.loadError"
+      type="error"
+      :closable="false"
+      show-icon
+      title="备份状态读取失败"
+      :description="status.loadError + '。请点右上角「刷新」重试；在状态可读之前，不要依据下方清单判断备份是否存在。'"
+      class="note-alert"
+    />
+
     <!-- 缺件、不可下载等「必须当面说清」的话。放在表格上方而不是折叠区：
          它们正是这个面板存在的理由，藏起来就等于没做。 -->
     <el-alert
@@ -38,7 +51,12 @@
       class="note-alert"
     />
 
-    <el-table :data="rows" v-loading="loading" border stripe>
+    <!-- 读不到状态时隐藏整张清单：空 items 渲染出的四行「缺失」是假的，
+         比不显示更危险。上方红条已经说明原因并给出重试入口。 -->
+    <div v-if="status.loadError" class="load-failed">
+      状态未读到，不展示可能误导的「缺失」清单。请点右上角「刷新」重试。
+    </div>
+    <el-table v-else :data="rows" v-loading="loading" border stripe>
       <el-table-column label="类别" width="140">
         <template #default="{ row }">
           <div class="kind-cell">
@@ -189,6 +207,11 @@ async function poll() {
   const s = await getBackupStatus()
   status.value = s
   running.value = s.running
+  if (s.loadError) {
+    // 读不到状态时 s.running 恒 false：若继续走下面的完成分支，会误报「备份完成」
+    stopPoll()
+    return
+  }
   if (!s.running) {
     stopPoll()
     if (s.lastRun) {
@@ -300,6 +323,14 @@ onBeforeUnmount(stopPoll)
 }
 .note-alert {
   margin-bottom: 10px;
+}
+.load-failed {
+  padding: 28px 12px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  text-align: center;
 }
 .last-run {
   margin-top: 14px;

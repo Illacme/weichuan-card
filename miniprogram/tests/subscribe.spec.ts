@@ -123,15 +123,47 @@ describe('utils/subscribe', () => {
     const { loadAdminTodoTemplate, hasAdminTodoTemplate, requestAdminTodoSubscribe } = await import('../utils/subscribe')
 
     expect(await loadAdminTodoTemplate(5)).toBe('TPL-TODO')
-    expect(hasAdminTodoTemplate()).toBe(true)
+    expect(hasAdminTodoTemplate(5)).toBe(true)
     expect(mocks.request).toHaveBeenCalledTimes(1)
     expect(mocks.request).toHaveBeenCalledWith('GET', '/api/subscribe/config', { companyId: 5 })
 
     const results: string[] = []
     wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-TODO': 'accept' }))
-    requestAdminTodoSubscribe((r) => results.push(r))
+    requestAdminTodoSubscribe((r) => results.push(r), 5)
     expect(wxStub.requestSubscribeMessage).toHaveBeenCalledWith(
       expect.objectContaining({ tmplIds: ['TPL-TODO'] })
+    )
+    expect(results).toEqual(['accept'])
+  })
+
+  it('模板缓存按租户隔离：切企业不复用上一家的模板，切回来也不重复请求', async () => {
+    mocks.request
+      .mockResolvedValueOnce({ code: 0, data: { auditTemplateId: 'TPL-A', adminTodoTemplateId: 'TODO-A' } })
+      .mockResolvedValueOnce({ code: 0, data: { auditTemplateId: 'TPL-B', adminTodoTemplateId: 'TODO-B' } })
+    const {
+      loadAuditTemplate, loadAdminTodoTemplate, requestAuditSubscribe, requestAdminTodoSubscribe,
+    } = await import('../utils/subscribe')
+
+    expect(await loadAuditTemplate(5)).toBe('TPL-A')
+    expect(await loadAuditTemplate(9)).toBe('TPL-B')
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+
+    // 切回 5：命中本租户缓存，不再打接口
+    expect(await loadAuditTemplate(5)).toBe('TPL-A')
+    expect(await loadAdminTodoTemplate(5)).toBe('TODO-A')
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+
+    // 授权弹窗按传入的租户取模板：9 用 B，5 用 A，不串台
+    requestAuditSubscribe(9)
+    expect(wxStub.requestSubscribeMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tmplIds: ['TPL-B'] })
+    )
+    wxStub.requestSubscribeMessage.mockClear()
+    const results: string[] = []
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TODO-A': 'accept' }))
+    requestAdminTodoSubscribe((r) => results.push(r), 5)
+    expect(wxStub.requestSubscribeMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ tmplIds: ['TODO-A'] })
     )
     expect(results).toEqual(['accept'])
   })

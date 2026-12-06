@@ -22,12 +22,18 @@ import { getCompanyId } from './tenant'
 // 这种问题只在某个客户的真机上暴露。所以预取时要把当前租户 companyId 带给后端，
 // 后端据此返回该企业自己的模板（平台模式传 0 回落全局）。
 
-// 模块级缓存：一次冷启动只查一次（模板 ID 在运行期不会变）。
-// null = 还没查过；'' = 查过但没有（未配置 / 请求失败）。
-let tmplId: string | null = null
-// 管理员待办提醒模板：与审核结果模板来自同一个公开接口，但绝不能混用——
-// 微信按模板计一次性订阅配额，收件人和跳转页也不同。
-let adminTodoTmplId: string | null = null
+// 模板缓存按租户分维度：模板与 AppID 绑定，企业独立版各家不同；平台模式
+// 扫码切到另一家企业后，模板也不同。单值缓存会让第二次预取直接命中上一家的
+// 模板 ID，弹窗用了错的模板——用户点了同意却收不到通知，且没有任何报错。
+//
+// 两套模板来自同一个公开接口，但绝不能混用：微信按模板计一次性订阅配额，
+// 收件人和跳转页也不同。Map 的 value 为 undefined 表示没查过；空串表示查过但没有。
+type TemplatePair = { audit: string; adminTodo: string }
+const templateCache = new Map<number, TemplatePair>()
+
+function cachedPair(companyId: number): TemplatePair | undefined {
+  return templateCache.get(companyId)
+}
 
 // loadAuditTemplate 预取「审核结果通知」的模板 ID。页面 onLoad 调一次即可。
 //
@@ -37,7 +43,8 @@ let adminTodoTmplId: string | null = null
 // 未配置时得到空串，后续 requestAuditSubscribe 直接跳过——不能拿空 tmplIds
 // 去调微信（会直接 fail），用户看到的是「点了没反应」。
 export async function loadAuditTemplate(companyId: number = getCompanyId()): Promise<string> {
-  if (tmplId !== null) return tmplId
+  const hit = cachedPair(companyId)
+  if (hit !== undefined) return hit.audit
   try {
     // companyId>0 才带上（平台模式无粘滞租户时传 0，避免 ?companyId=0 这种无意义参数）
     const r = companyId > 0
@@ -46,26 +53,28 @@ export async function loadAuditTemplate(companyId: number = getCompanyId()): Pro
     if (r && r.code === 0 && r.data) {
       // 只有拿到确定结果才缓存：网络异常时不缓存，下次进页面还能再试
       // （缓存空串会让整个会话都收不到通知，而用户完全无从察觉）
-      tmplId = (r.data as any).auditTemplateId || ''
-      adminTodoTmplId = (r.data as any).adminTodoTemplateId || ''
+      templateCache.set(companyId, {
+        audit: (r.data as any).auditTemplateId || '',
+        adminTodo: (r.data as any).adminTodoTemplateId || '',
+      })
     }
   } catch {
     // 静默：通知是可选增强，取不到不该在页面上报错
   }
-  return tmplId || ''
+  return cachedPair(companyId)?.audit || ''
 }
 
 // loadAdminTodoTemplate 预取「管理员待办提醒」模板 ID。
 // 与审核模板共用一次请求：两次请求只会多打一次公开接口，还可能拿到不一致的租户上下文。
 export async function loadAdminTodoTemplate(companyId: number = getCompanyId()): Promise<string> {
   await loadAuditTemplate(companyId)
-  return adminTodoTmplId || ''
+  return cachedPair(companyId)?.adminTodo || ''
 }
 
 // hasAdminTodoTemplate 供工作台在渲染开关前判断后端是否已配置模板。
 // 没配还让用户点「开启提醒」，微信会直接失败，用户只看到「点了没反应」。
-export function hasAdminTodoTemplate(): boolean {
-  return !!adminTodoTmplId
+export function hasAdminTodoTemplate(companyId: number = getCompanyId()): boolean {
+  return !!cachedPair(companyId)?.adminTodo
 }
 
 // 订阅授权结果：accept / reject / ban 是微信回调原值；
@@ -76,8 +85,11 @@ export type AdminTodoSubscribeResult = 'accept' | 'reject' | 'ban' | 'unavailabl
 //
 // **必须在用户点击的同步栈里调用**：前面不能有 await（微信靠手势判定这是用户主动同意）。
 // 不返回 Promise：拿到结果后要不要上报后端由页面决定，这里只把结果回调出去。
-export function requestAdminTodoSubscribe(emit: (result: AdminTodoSubscribeResult) => void): void {
-  const id = adminTodoTmplId
+export function requestAdminTodoSubscribe(
+  emit: (result: AdminTodoSubscribeResult) => void,
+  companyId: number = getCompanyId()
+): void {
+  const id = cachedPair(companyId)?.adminTodo
   if (!id) {
     emit('unavailable')
     return
@@ -99,8 +111,8 @@ export function requestAdminTodoSubscribe(emit: (result: AdminTodoSubscribeResul
 // **必须同步调用**（点击事件里直接调，前面不能有 await）。
 // 不返回 Promise：微信的回调有 accept / reject / ban 三种，三种都不影响业务，
 // 调用方不需要等它，也不该等——等它等于把提交流程卡在一个可选动作上。
-export function requestAuditSubscribe(): void {
-  const id = tmplId
+export function requestAuditSubscribe(companyId: number = getCompanyId()): void {
+  const id = cachedPair(companyId)?.audit
   if (!id) return // 未配置 / 预取失败：静默跳过，不弹空窗
   wx.requestSubscribeMessage({
     tmplIds: [id],

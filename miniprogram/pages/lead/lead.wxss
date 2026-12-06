@@ -51,8 +51,12 @@
 .lead-privacy-hint { font-size: 24rpx; color: #999; }
 .lead-link { font-size: 24rpx; color: #576b95; }
 .lead-error { margin-top: 20rpx; font-size: 24rpx; color: #e64340; }
+/* 文字垂直居中：小程序 button 自带默认 padding + line-height 会把字顶偏下
+   （真机截图「提交联系方式」明显下沉），改用 flex 双向居中不依赖行高。 */
 .lead-submit {
-  margin-top: 40rpx; height: 88rpx; line-height: 88rpx;
+  margin-top: 40rpx; height: 88rpx;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; line-height: 1;
   background: #222; color: #fff; border-radius: 44rpx; font-size: 30rpx;
 }
 .lead-done { padding-top: 64rpx; text-align: center; }

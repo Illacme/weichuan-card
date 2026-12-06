@@ -16,6 +16,7 @@ import {
   currentThemeClass,
   applyTheme,
   bindTheme,
+  themeStorageKey,
 } from '../utils/theme'
 
 // 小程序主题（两轴：风格 × 色系）的跨端契约守门。
@@ -192,7 +193,7 @@ describe('小程序整体风格模板 utils/theme', () => {
   it('首页从 /api/home-layout 根级拿两轴主题后应用并广播', () => {
     const src = readFileSync(resolve(MP, 'pages/index/index.ts'), 'utf-8')
     expect(src).toContain('resolveTheme(layout)')
-    expect(src).toContain('applyTheme(sel.styleId, sel.brandColorId)')
+    expect(src).toContain('applyTheme(sel.styleId, sel.brandColorId, getCompanyId())')
     expect(src).toContain("request<HomeLayoutResp>('GET', '/api/home-layout', undefined, sig)")
   })
 
@@ -211,7 +212,7 @@ describe('小程序整体风格模板 utils/theme', () => {
     expect(src).toContain('encodeCachedTheme')
     expect(src).toContain('decodeCachedTheme')
     expect(src, '不能再留「两轴 → 扁平 id」的写缓存入口').not.toContain('deriveThemeId')
-    expect(src).toMatch(/setStorageSync\(STORAGE_KEY,\s*encodeCachedTheme\(/)
+    expect(src).toMatch(/setStorageSync\(themeStorageKey\(/, '缓存 key 必须按租户分维度')
     expect(src).toMatch(/decodeCachedTheme\(raw\)/)
   })
 
@@ -402,21 +403,46 @@ describe('小程序整体风格模板 utils/theme', () => {
     vi.stubGlobal('getCurrentPages', () => [pageA, pageB])
 
     applyTheme('ink', null)
-    expect(setStorageSync).toHaveBeenCalledWith('wc_theme_id', 'wc2:ink|-')
+    expect(setStorageSync).toHaveBeenCalledWith('wc_theme_id:0', 'wc2:ink|-')
     expect(pageA.setData).toHaveBeenCalledWith({ themeClass: 'wc-style-ink' })
     expect(pageB.setData).toHaveBeenCalledWith({ themeClass: 'wc-style-ink' })
 
     applyTheme('ink', 'brand-ocean')
-    expect(setStorageSync).toHaveBeenCalledWith('wc_theme_id', 'wc2:ink|brand-ocean')
+    expect(setStorageSync).toHaveBeenCalledWith('wc_theme_id:0', 'wc2:ink|brand-ocean')
     expect(pageA.setData).toHaveBeenCalledWith({ themeClass: 'wc-style-ink wc-brand-ocean' })
 
     applyTheme('default', 'brand-crimson')
-    expect(setStorageSync).toHaveBeenCalledWith('wc_theme_id', 'wc2:default|brand-crimson')
+    expect(setStorageSync).toHaveBeenCalledWith('wc_theme_id:0', 'wc2:default|brand-crimson')
     expect(pageA.setData).toHaveBeenCalledWith({ themeClass: 'wc-style-default wc-brand-crimson' })
 
     const page = { setData: vi.fn() }
     bindTheme(page)
     expect(page.setData).toHaveBeenCalledWith({ themeClass: 'wc-style-warm wc-brand-amber' })
+  })
+
+  it('主题缓存按租户隔离：A 家的主题不会让 B 家冷启动串品牌', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('getCurrentPages', () => [])
+    vi.stubGlobal('wx', {
+      getStorageSync: (k: string) => storage.get(k) || '',
+      setStorageSync: (k: string, v: string) => void storage.set(k, v),
+    })
+
+    applyTheme('ink', 'brand-ocean', 7)
+    applyTheme('teal', 'brand-crimson', 9)
+
+    expect(themeStorageKey(7)).toBe('wc_theme_id:7')
+    expect(themeStorageKey(0), '缺省租户也必须有独立 key').toBe('wc_theme_id:0')
+    expect(storage.get('wc_theme_id:7')).toBe('wc2:ink|brand-ocean')
+    expect(storage.get('wc_theme_id:9')).toBe('wc2:teal|brand-crimson')
+    expect(currentThemeClass(7)).toBe('wc-style-ink wc-brand-ocean')
+    expect(currentThemeClass(9)).toBe('wc-style-teal wc-brand-crimson')
+    // 未绑定的缺省租户读不到任何具体企业的主题，不会串品牌
+    expect(currentThemeClass(0)).toBe('wc-style-default')
+
+    const page = { setData: vi.fn() }
+    bindTheme(page, 9)
+    expect(page.setData).toHaveBeenCalledWith({ themeClass: 'wc-style-teal wc-brand-crimson' })
   })
 })
 
@@ -470,7 +496,7 @@ describe('P5 两轴全叉乘与两轴缓存', () => {
   it('theme.ts 不再把两轴压扁：缓存格式由常量定义，applyTheme 只有一个写入口', () => {
     const src = readFileSync(resolve(MP, 'utils/theme.ts'), 'utf-8')
     expect(src).toContain("const CACHE_PREFIX = 'wc2:'")
-    expect(src, '缓存 key 换了会让存量用户主题失效').toContain("const STORAGE_KEY = 'wc_theme_id'")
+    expect(src, '缓存 key 必须按租户分维度').toContain("return 'wc_theme_id:' + companyId")
     expect(src.split('setStorageSync(').length - 1, '写入口必须只有一个').toBe(1)
     expect(src, '不能把兼容列 templateId 当缓存真值').not.toContain('deriveThemeId')
   })
@@ -695,6 +721,24 @@ const DEFAULT_LAYOUT_BASELINE: Record<string, string> = {
 }
 
 describe('小程序整体风格模板 版式差异', () => {
+  // 2026-12-04 客户反馈：default 款座机/邮箱列再往左一点。必须只动 default，
+  // 且用 relative 位移而非 margin——long 档的贴右逻辑不能被改掉。
+  it('default 风格座机/邮箱列左移只作用于 default，且不碰 margin', () => {
+    const wxss = readFileSync(APP_WXSS, 'utf-8')
+    expect(wxss).toContain(
+      '.wc-style-default .emp-card .ec-contact .ec-col-r { position: relative; left: -32rpx; }'
+    )
+    // 只禁「同款 relative 左移」被复制到别的风格；
+    // 不能用 `left:` 宽泛匹配——ink 自己那条 .ec-col-r 有 margin-left:0，会误伤
+    for (const id of ['ink', 'warm', 'teal']) {
+      const re = new RegExp(`\\.wc-style-${id} \\.emp-card \\.ec-contact \\.ec-col-r\\s*\\{[^}]*\\}`, 'g')
+      const blocks = wxss.match(re) || []
+      for (const block of blocks) {
+        expect(block, `${id} 的 .ec-col-r 不应有 relative 位移`).not.toMatch(/position\s*:\s*relative/)
+      }
+    }
+  })
+
   it('默认款版式 token 逐字等于上线前原值（升级零突变）', () => {
     const vars = readThemeVars()[THEME_DEFAULT]
     for (const key of LAYOUT_TOKENS) {

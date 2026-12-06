@@ -193,6 +193,19 @@ export type HomeLayoutResp = Envelope & {
    * 横版长条 LOGO 会撑满区块，三档看不出差别。
    */
   logoAlign?: string
+  /**
+   * 封面图名称（业绩分类 / 精选案例 / 业务服务）的对齐档（0073）：
+   * default=跟随当前风格，left/center/right 显式指定。
+   */
+  coverNameAlign?: string
+  /** 封面图名称字体档（0073）：default=系统字体，serif/sans/yahei/kai/fangsong 五款随包字体栈 */
+  coverNameFont?: string
+  /** 封面图名称字重档（0073）：default=跟随风格，bold=加粗，normal=常规 */
+  coverNameWeight?: string
+  /** 封面图名称倾斜档（0073）：default=跟随风格，italic=斜体，normal=常规 */
+  coverNameStyle?: string
+  /** 封面图名称字号档（0073）：large=大，medium=中（保持原字号），small=小 */
+  coverNameSize?: string
   /** 整体风格（布局族）id；P1 起由后端根级下发，缺省按 default 渲染 */
   styleId?: string
   /** 品牌色系（纯颜色层）id；null / 缺省 = 用风格默认色 */

@@ -142,7 +142,21 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   featured_ratio VARCHAR(16) NOT NULL DEFAULT 'none'
   COMMENT '精选案例封面裁切比例：none/16:9/4:3/2:1/1:1，默认 none 不裁切',
   config_version BIGINT NOT NULL DEFAULT 1
-  COMMENT '小程序展示配置版本号；保存时递增，端上检测变化后自动刷新'
+  COMMENT '小程序展示配置版本号；保存时递增，端上检测变化后自动刷新',
+  show_lead_entry TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片页是否展示访客留资入口，默认1=显示',
+  lead_promise_days INT NOT NULL DEFAULT 0
+  COMMENT '留资成功页对外联系承诺天数，0=不承诺只说尽快',
+  cover_name_align VARCHAR(16) NOT NULL DEFAULT 'default'
+  COMMENT '封面图名称对齐档：default=跟随风格,left/center/right',
+  cover_name_font VARCHAR(16) NOT NULL DEFAULT 'default'
+  COMMENT '封面图名称字体档：default=系统字体,serif=宋体,sans=黑体,yahei=微软雅黑,kai=楷体,fangsong=仿宋',
+  cover_name_weight VARCHAR(16) NOT NULL DEFAULT 'default'
+  COMMENT '封面图名称字重档：default=跟随风格,bold=加粗,normal=常规',
+  cover_name_style VARCHAR(16) NOT NULL DEFAULT 'default'
+  COMMENT '封面图名称倾斜档：default=跟随风格,italic=斜体,normal=常规',
+  cover_name_size VARCHAR(16) NOT NULL DEFAULT 'medium'
+  COMMENT '封面图名称字号档：large=大,medium=中（保持原字号）,small=小'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

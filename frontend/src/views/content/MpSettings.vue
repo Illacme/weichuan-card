@@ -30,6 +30,16 @@
           @click="onSaveActive"
         >{{ saveLabel }}</el-button>
         <el-button :icon="Refresh" :loading="activeLoading" @click="onReloadActive">重新加载</el-button>
+        <!-- 刷新缓存与「保存 / 重新加载」是三个独立动作：保存写内容、重新加载重读本页
+             表单，而刷新缓存只把公开接口版本号 +1，让端上换 ?cv=N 缓存键绕过旧副本。
+             放在最右侧是因为它是全局操作、不作用于某个页签；与系统设置页的
+             「立即刷新缓存」调用同一接口，管理员不必切到那一页去点。 -->
+        <el-button
+          :loading="refreshingCache"
+          :disabled="refreshingCache"
+          title="让访客下次进入小程序立刻看到刚保存的配置（不改动当前页表单）"
+          @click="onRefreshCache"
+        >刷新缓存</el-button>
       </div>
     </div>
 
@@ -55,6 +65,8 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { refreshPublicCache } from '@/api/settings'
 import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
 import MpTheme from './MpTheme.vue'
@@ -132,6 +144,28 @@ async function onSaveActive() {
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，
   // 不重载那一页的表单，客户在那边未保存的编辑不会被冲掉。
   if (tab.value === 'theme') await (appearanceRef.value as any)?.refreshStyle?.()
+}
+
+// 刷新公开接口缓存（与系统设置页「立即刷新缓存」同一接口）：
+// 后端把 public_cache_version 原子 +1，端上换 ?cv=N 缓存键绕过 CDN / 反代旧副本。
+// 独立 ref 防连点（连点会把版本号刷飞）；不碰任何页签表单，也不进 save()，
+// 所以当前页有未保存的编辑时，点它不会顺手把草稿提交上去。
+const refreshingCache = ref(false)
+async function onRefreshCache() {
+  if (refreshingCache.value) return
+  refreshingCache.value = true
+  try {
+    const r = await refreshPublicCache()
+    if (r && r.code === 0) {
+      ElMessage.success('已刷新缓存，访客下次进入小程序即可看到最新内容')
+    } else {
+      ElMessage.error((r && r.msg) || '刷新失败，请重试')
+    }
+  } catch {
+    // 拦截器已弹错误提示
+  } finally {
+    refreshingCache.value = false
+  }
 }
 </script>
 

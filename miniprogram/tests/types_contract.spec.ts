@@ -134,6 +134,7 @@ describe('小程序类型契约与 Go 模型对账', () => {
     expect(tsFields('AchievementsResp')).toEqual(['categories', 'featured'])
     expect(tsFields('HomeLayoutResp')).toEqual([
       'bgGradientStrength', 'bgImage', 'bgMask', 'brandColorId', 'categoryLimit',
+      'coverNameAlign', 'coverNameFont', 'coverNameSize', 'coverNameStyle', 'coverNameWeight',
       'featuredCount', 'featuredEffect', 'featuredRatio', 'logoAlign', 'logoSize', 'order',
       'showCategoryName', 'showFeaturedName', 'showServiceName', 'styleId',
     ])
@@ -152,6 +153,9 @@ describe('小程序类型契约与 Go 模型对账', () => {
       // 0053 两个 LOGO 档位：后端模型必须真的有这两列，否则后台保存成功而端上
       // 永远读到 undefined → 位置档三档看起来完全一样，且没有任何报错。
       'logoSize', 'logoAlign',
+      // 0073 封面图名称五档：后端模型没有这几列时，后台保存成功而端上永远读到
+      // undefined → 位置/字体/字重/倾斜/字号各档看起来完全一样，且没有任何报错。
+      'coverNameAlign', 'coverNameFont', 'coverNameWeight', 'coverNameStyle', 'coverNameSize',
     ]) {
       expect(goJSONFields('HomeLayout'), key).toContain(key)
     }

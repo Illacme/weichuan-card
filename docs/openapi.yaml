@@ -556,6 +556,11 @@ paths:
         升版零视觉突变；选比例后端上用固定比例容器 + aspectFill 居中裁切。
         0053 起下发 `logoSize` / `logoAlign`：名片卡右上角企业 LOGO 的尺寸与位置档位，
         缺省 `medium` / `center` = 加配置前写死的 150×44rpx + aspectFit 居中，零视觉突变。
+        0072 起下发 `showLeadEntry` / `leadPromiseDays`：名片页内容流末尾的访客留资入口
+        是否展示（缺省 true = 加开关前的行为），以及留资成功后对访客承诺的「N 天内联系」
+        天数（缺省 0 = 不承诺，只说「我会尽快联系您」）。两项都由后台
+        「小程序设置 → 名片页面样式」配置，与内部线索超时提醒天数（`lead_sla_days`）
+        **刻意分开**——合成一处，调内部提醒阈值就会悄悄改掉对外话术。
 
         P5 起主题是两轴全叉乘：`style`「整体风格」按布局特色命名，决定四个模块的列数 /
         间距 / 圆角 / 封面高度；`brand`「品牌配色预设色板」是纯颜色层，10 款色系在 4 个
@@ -664,6 +669,62 @@ paths:
                       横版长条 LOGO 会撑满整个区块，三档看不出差别。
                       注意本档位只管**区块内部**：区块在卡片里的落点由 `styleId` 决定——标准 / 浅墨
                       贴卡片右边缘、暖色换行到姓名下方居中、青色因头像在右而落在头像左侧。
+                  coverNameAlign:
+                    type: string
+                    enum: [default, left, center, right]
+                    default: default
+                    description: >-
+                      封面图名称（业绩分类 / 精选案例 / 业务服务三处）的水平对齐（0073）。
+                      default = 跟随当前整体风格（不加规则，存量租户零突变）；left/center/right
+                      显式指定。三处共用一套视觉语言。
+                  coverNameFont:
+                    type: string
+                    enum: [default, serif, sans, yahei, kai, fangsong]
+                    default: default
+                    description: >-
+                      封面图名称的字体档（0073）。default = 不写 font-family，跟随系统；
+                      serif=宋体 / sans=黑体 / yahei=微软雅黑 / kai=楷体 / fangsong=仿宋。
+                      小程序不能动态加载 WXSS，字体族随包发布，端上按档映射完整字体栈（含移动端回退）。
+                  coverNameWeight:
+                    type: string
+                    enum: [default, bold, normal]
+                    default: default
+                    description: >-
+                      封面图名称字重档（0073）。default = 不写 font-weight，跟随风格；
+                      bold=加粗 / normal=显式常规。三处名称共用一套视觉语言。
+                  coverNameStyle:
+                    type: string
+                    enum: [default, italic, normal]
+                    default: default
+                    description: >-
+                      封面图名称倾斜档（0073）。default = 不写 font-style，跟随风格；
+                      italic=斜体 / normal=显式常规。
+                  coverNameSize:
+                    type: string
+                    enum: [large, medium, small]
+                    default: medium
+                    description: >-
+                      封面图名称字号档（0073）。medium = 不写 font-size，保持三处名称
+                      现有字号（24/26rpx）零突变；large / small 显式放大缩小。
+                  showLeadEntry:
+                    type: boolean
+                    default: true
+                    description: >-
+                      名片页内容流末尾是否展示「留下联系方式」入口（0072）。缺省 true =
+                      加这个开关之前的行为：既有企业的获客入口不会因为多了个字段就消失。
+                      关掉只影响访客侧的入口渲染，**已收到的线索不受影响**，底栏的
+                      拨号 / 存通讯录两键也不受影响。
+                  leadPromiseDays:
+                    type: integer
+                    minimum: 0
+                    maximum: 30
+                    default: 0
+                    description: >-
+                      留资成功后对访客承诺的「N 天内联系」天数（0072）。0 = 不承诺，
+                      只说「我会尽快联系您」。这是**对外话术**，与内部线索超时提醒天数
+                      （`lead_sla_days`）是两件独立的事：那个答「几天没联系要提醒管理员」，
+                      这个答「对访客承诺几天内联系」。越界值由后端钳到 0~30——
+                      写进访客脸上的是企业承诺，不能让 999 天原样上屏。
                   styleId:
                     type: string
                     enum: [default, ink, warm, teal]
@@ -3401,6 +3462,56 @@ paths:
                           名片卡右上角 LOGO 在「区块内」的水平对齐（0053）。center = aspectFit
                           原本的居中观感，缺省。只影响内容宽度小于区块宽度的图（方块 / 竖版）；
                           横版长条 LOGO 会撑满区块，三档看不出差别。
+                      coverNameAlign:
+                        type: string
+                        enum: [default, left, center, right]
+                        default: default
+                        description: >-
+                          封面图名称对齐档（0073）。default = 跟随整体风格，不加规则；
+                          三处名称（业绩分类 / 精选案例 / 业务服务）共用一套。
+                      coverNameFont:
+                        type: string
+                        enum: [default, serif, sans, yahei, kai, fangsong]
+                        default: default
+                        description: >-
+                          封面图名称字体档（0073）。default = 系统字体；serif=宋体 /
+                          sans=黑体 / yahei=微软雅黑 / kai=楷体 / fangsong=仿宋。
+                      coverNameWeight:
+                        type: string
+                        enum: [default, bold, normal]
+                        default: default
+                        description: >-
+                          封面图名称字重档（0073）。default = 跟随风格；
+                          bold=加粗 / normal=显式常规。
+                      coverNameStyle:
+                        type: string
+                        enum: [default, italic, normal]
+                        default: default
+                        description: >-
+                          封面图名称倾斜档（0073）。default = 跟随风格；
+                          italic=斜体 / normal=显式常规。
+                      coverNameSize:
+                        type: string
+                        enum: [large, medium, small]
+                        default: medium
+                        description: >-
+                          封面图名称字号档（0073）。medium = 保持现有字号零突变；
+                          large / small 显式放大缩小。
+                      showLeadEntry:
+                        type: boolean
+                        default: true
+                        description: >-
+                          名片页是否展示访客留资入口（0072）。缺省 true = 加开关前的行为；
+                          存量行由迁移默认值补上，升级前后访客看到的一样。
+                      leadPromiseDays:
+                        type: integer
+                        minimum: 0
+                        maximum: 30
+                        default: 0
+                        description: >-
+                          留资成功页对访客承诺的「N 天内联系」天数（0072）。0 = 不承诺，
+                          只说「我会尽快联系您」（缺省）。与内部线索超时提醒天数
+                          `lead_sla_days` 刻意分开：那个是提醒管理员的阈值，这个是给访客看的话术。
                       styleId:
                         type: string
                         enum: [default, ink, warm, teal]
@@ -3459,6 +3570,11 @@ paths:
         （纯展示偏好，不因此拒掉整次保存）。
         `logoSize` / `logoAlign`（0053，名片卡右上角企业 LOGO 的三档尺寸 / 三档位置）
         同属本页签，也是纯展示偏好：枚举外的值归一成 `medium` / `center`，不拒整次保存。
+        `showLeadEntry` / `leadPromiseDays`（0072，访客留资入口开关 + 对外承诺天数）
+        同属本页签，同样是**指针语义**：只改 LOGO 档位的那次保存绝不能把它们冲回缺省——
+        入口会被静默关掉（名片页从此不收线索）、承诺天数会被清零，两者都不报错。
+        承诺天数的 0 是合法值（= 不承诺），写入侧不能用「零值即未提交」判断；
+        越界钳到 0~30，因为写进访客脸上的是企业承诺，999 天比不承诺更劝退。
         `categoryLimit`（0~20，0=隐藏分类网格）、`featuredCount`（0~3，0=不显示精选、不足按实际）、
         `featuredEffect`（static/fade/scroll/flip）同属本页签；        数量越界钳制到边界，
         效果枚举外的值与时间档位一样直接拒绝（code=1）。缺省取上限与 static：
@@ -3558,6 +3674,52 @@ paths:
                   description: >-
                     名片卡右上角 LOGO 在其区块内的水平对齐（0053）；指针语义，不传保持原值。
                     center = 改造前 aspectFit 的居中观感。非法值归一 center。
+                coverNameAlign:
+                  type: string
+                  enum: [default, left, center, right]
+                  description: >-
+                    封面图名称对齐档（0073）；指针语义，不传保持原值。default = 跟随风格。
+                    非法值归一 default，不拒整次保存。
+                coverNameFont:
+                  type: string
+                  enum: [default, serif, sans, yahei, kai, fangsong]
+                  description: >-
+                    封面图名称字体档（0073）；指针语义，不传保持原值。
+                    serif=宋体 / sans=黑体 / yahei=微软雅黑 / kai=楷体 / fangsong=仿宋，非法归一 default。
+                coverNameWeight:
+                  type: string
+                  enum: [default, bold, normal]
+                  description: >-
+                    封面图名称字重档（0073）；指针语义，不传保持原值。
+                    default=跟随风格 / bold=加粗 / normal=常规，非法归一 default。
+                coverNameStyle:
+                  type: string
+                  enum: [default, italic, normal]
+                  description: >-
+                    封面图名称倾斜档（0073）；指针语义，不传保持原值。
+                    default=跟随风格 / italic=斜体 / normal=常规，非法归一 default。
+                coverNameSize:
+                  type: string
+                  enum: [large, medium, small]
+                  description: >-
+                    封面图名称字号档（0073）；指针语义，不传保持原值。
+                    medium=保持现有字号 / large=大 / small=小，非法归一 medium。
+                showLeadEntry:
+                  type: boolean
+                  description: >-
+                    名片页是否展示访客留资入口（0072）；指针语义，不传保持原值。
+                    缺省 true——这是既有的获客入口，不能因为多了个开关就默认关掉。
+                    只提交本页签其它字段时**必须不传**，否则会把客户开着的入口写成 false
+                    （没有报错，只是名片页从此不再收线索）。
+                leadPromiseDays:
+                  type: integer
+                  minimum: 0
+                  maximum: 30
+                  description: >-
+                    留资成功页对访客承诺的「N 天内联系」天数（0072）；指针语义，不传保持原值。
+                    0 = 不承诺（缺省，只说「我会尽快联系您」）。**0 是合法值**，服务端不能用
+                    「零值即未提交」判断，否则客户怎么调都关不掉承诺。越界钳到 0~30。
+                    与内部线索超时提醒天数 `lead_sla_days` 是两件独立的事，别合并。
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

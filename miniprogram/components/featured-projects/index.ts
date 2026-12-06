@@ -66,6 +66,13 @@ Component({
     // 封面图下方是否显示案例名称（0065，缺省 false）：设计稿把名称烧在图内，
     // 客户换成素图后在后台「名片页面样式 → 精选案例名称」打开即补回。
     showName: { type: Boolean, value: false },
+    // 封面图名称的对齐 / 字体档（0073），三处名称共用一套。缺省 default =
+    // 不加任何规则、跟随当前整体风格，存量租户升级后逐像素不变。
+    coverNameAlign: { type: String, value: 'default' },
+    coverNameFont: { type: String, value: 'default' },
+    coverNameWeight: { type: String, value: 'default' },
+    coverNameStyle: { type: String, value: 'default' },
+    coverNameSize: { type: String, value: 'medium' },
     staffId: Number, // 从首页透传，子页分享/返回名片用（跳转页文档 §5）
   },
   data: {

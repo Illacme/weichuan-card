@@ -14,11 +14,13 @@
 // 后定义者覆盖前者，所以「墨款布局 + 海蓝色」本来就能渲染；P4 的
 // normalizeSelection 把它打回 default 是唯一的阻碍，P5 已放开。
 //
-// 缓存（wc_theme_id）写带前缀的两轴串 `wc2:<styleId>|<brandColorId 或 ->`。
+// 缓存（themeStorageKey(companyId)）写带前缀的两轴串 `wc2:<styleId>|<brandColorId 或 ->`。
 // 扁平 templateId 与后端 template_id 兼容列均已删除（线上无存量，不做旧值零迁移）。
 //
 // id 集合的唯一真值在 backend/internal/mptemplate/mptemplate.go；
 // miniprogram/tests/theme.spec.ts 会读 Go 源码逐项对账，任一端加款忘了同步就变红。
+import { getCompanyId } from './tenant'
+
 export const THEME_DEFAULT = 'default'
 export const BRAND_PREFIX = 'brand-'
 
@@ -34,7 +36,15 @@ export const THEME_IDS = [...STYLE_IDS, ...BRAND_IDS] as const
 export type StyleId = (typeof STYLE_IDS)[number]
 export type BrandColorId = (typeof BRAND_IDS)[number]
 
-const STORAGE_KEY = 'wc_theme_id'
+/**
+ * 主题缓存按租户分维度：同一台设备上看 A、B 两家的名片时，
+ * 各自的风格/配色不能互相覆盖——否则冷启动首屏会先套上一家的品牌色，
+ * 等接口回来才跳成本家，是可见的串品牌。companyId=0 表示后端缺省租户，
+ * 同样有独立的 key，不与任何具体企业混用。
+ */
+export function themeStorageKey(companyId: number): string {
+  return 'wc_theme_id:' + companyId
+}
 /** 两轴缓存前缀。线上无存量，不保留旧扁平 id 的零迁移读取。 */
 const CACHE_PREFIX = 'wc2:'
 const CACHE_NONE = '-'
@@ -112,11 +122,14 @@ export function themeClass(styleId?: string | null, brandColorId?: string | null
   return classes.join(' ')
 }
 
-/** 页面 onLoad 时从缓存恢复上次主题（首次冷启动 / 旧后端都是 default）。 */
-export function currentThemeClass(): string {
+/** 页面 onLoad 时从本租户缓存恢复上次主题（首次冷启动 / 旧后端都是 default）。 */
+export function currentThemeClass(companyId?: number): string {
   let raw = ''
   try {
-    raw = String(wx.getStorageSync(STORAGE_KEY) || '')
+    // 租户值也从 Storage 读，隐私模式下会抛错——必须在 try 内取，
+    // 放到默认参数里求值会让异常逃出整个函数，页面直接打不开。
+    const cid = companyId === undefined ? getCompanyId() : companyId
+    raw = String(wx.getStorageSync(themeStorageKey(cid)) || '')
   } catch {
     // 存储不可用（隐私模式 / 测试环境）时按缺省款渲染，不该让整页打不开
   }
@@ -130,11 +143,18 @@ export function currentThemeClass(): string {
  * 只靠 onLoad 读缓存不够——访客常从名片墙点进名片，名片墙那一页早已渲染完，
  * 若不广播就会停在默认蓝色，直到下次冷启动才统一。
  * 参数是两轴；调用方先用 resolveTheme(信封) 归一化，旧后端兼容在那里做。
+ * companyId 必须显式传：写入的 key 按租户分维度，不能靠调用时的粘滞值猜——
+ * 冷启动预热与首页 loadAll 都拿得到 companyId，两处要传同一个值。
  */
-export function applyTheme(styleId?: string | null, brandColorId?: string | null): void {
+export function applyTheme(
+  styleId?: string | null,
+  brandColorId?: string | null,
+  companyId?: number
+): void {
   const sel = normalizeSelection(styleId, brandColorId)
   try {
-    wx.setStorageSync(STORAGE_KEY, encodeCachedTheme(sel.styleId, sel.brandColorId))
+    const cid = companyId === undefined ? getCompanyId() : companyId
+    wx.setStorageSync(themeStorageKey(cid), encodeCachedTheme(sel.styleId, sel.brandColorId))
   } catch {
     // 缓存写失败不影响本次渲染：下面仍会广播到当前页面栈
   }
@@ -147,7 +167,10 @@ export function applyTheme(styleId?: string | null, brandColorId?: string | null
   }
 }
 
-/** 每个访客页 onLoad 第一行调用：把缓存里的主题 class 同步到本页面 data。 */
-export function bindTheme(page: { setData: (d: Record<string, unknown>) => void }): void {
-  page.setData({ themeClass: currentThemeClass() })
+/** 每个访客页 onLoad 第一行调用：把本租户缓存里的主题 class 同步到本页面 data。 */
+export function bindTheme(
+  page: { setData: (d: Record<string, unknown>) => void },
+  companyId?: number
+): void {
+  page.setData({ themeClass: currentThemeClass(companyId) })
 }

@@ -60,12 +60,12 @@
 > **2026-11-25 固化为产品初始版：全新安装 / 升级安装两条路径（当前事实）**：用户明确线上无存量，
 > 把当前版本作为产品初始版，数据库脚本按商业软件惯例分两条路径：
 > ① **全新初始化安装**：`backend/migrations/0001_init.sql` 是**纯净终态 schema**——
-> 只有 28 张表的 `CREATE TABLE IF NOT EXISTS`，不含任何历史 `ALTER` / 数据搬迁 `UPDATE` / `DROP`；
-> 由 `scripts/gen_migrations_clean_schema.py` 从 history 推演生成（真值源是 history 全部增量，截至 0066 为 66 个），
+> 只有 29 张表的 `CREATE TABLE IF NOT EXISTS`，不含任何历史 `ALTER` / 数据搬迁 `UPDATE` / `DROP`；
+> 由 `scripts/gen_migrations_clean_schema.py` 从 history 推演生成（真值源是 history 全部增量，截至 0072 为 72 个），
 > `baseline_fidelity_test.go` 静态守门纯净性。建表后由**安装向导**写 sys_setting / 初始超管 /
 > 签发 JWT·PII 密钥，内置文件存储由 `storageprofile/builtin.go` ensure——
 > **数据初始化不提供静态 SQL**：bcrypt 口令、密钥签发、凭据交互生成，静态 SQL 既不安全也不自洽。
-> ② **升级安装**：66 个历史增量保留在 `migrations/history/`，按 `schema_migrations` 记账逐次应用；
+> ② **升级安装**：72 个历史增量保留在 `migrations/history/`，按 `schema_migrations` 记账逐次应用；
 > 执行器与编译期清单只扫顶层，归档不进全新部署包，`deploy_frontend.sh` 修复命令显式排除它。
 > 两条路径的结构等价由 `clean_schema_parity_test.go` 在 CI 的真实 MySQL 里对账（建两个库分别跑，
 > 逐表逐列逐索引比对），生成器推演错了立刻红，不靠人肉维护。
@@ -7591,3 +7591,22 @@ golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端
 | 守门 | 双向钉：`goLead` 必须带 owner/title；WXML 整行必须挂在 `wx:if="{{ownerName}}"` 上（否则空值会渲染出孤零零一句「联系方式将发送给」） |
 
 **验证**：两处反向验证（去掉 wx:if / 去掉 owner 传参）均变红；前端 127 文件 / 2164 例全绿。
+
+---
+
+## 第一百三十二轮：留资入口开关 + 对外承诺天数（2026-12-01）
+
+留资入口到这一轮都是「所有企业一律有、且只承诺尽快」。两种真实诉求都接不住：
+做纯展示名片（作品集 / 个人主页）的客户不想在页面上挂个「留个电话」；
+而做企业采购的客户想明确写「3 个工作日内联系」，因为「尽快」在客户眼里等于没承诺。
+
+| 面 | 改动 |
+|---|---|
+| 数据 | 迁移 `0072_lead_entry_config.sql`：`home_layouts` 加 `show_lead_entry`（DEFAULT 1）与 `lead_promise_days`（DEFAULT 0）；`0001_init.sql` 重生成（29 张表）；history 72 个增量 |
+| 后台 | 「小程序设置 → 名片页面样式」新增「访客留资」分组：入口开关（默认显示）+ 承诺天数数字框（0~30，默认 0），右侧实时预览访客会看到的那句话 |
+| 语义边界 | 承诺天数与内部 `lead_sla_days` **刻意分两处**：那个答「几天没联系要提醒管理员」，这个答「对访客承诺几天内联系」。合成一处，改内部提醒阈值就会悄悄改掉对外话术 |
+| 契约 | 公开 `/api/home-layout` 与后台 GET/PUT 三处都下发 / 接受这两项；PUT 用 `*bool` / `*int` 指针语义（部分更新） |
+| 小程序 | 名片页 `.mp-lead-entry` 挂 `wx:if="{{showLeadEntry}}"`；入口副标题与留资页副标题 / 成功态标题共用同一句 `promiseText`（`promise` 由名片页透传，留资页拿不到 home-layout） |
+| 守门 | ① 只改 LOGO 档位的保存不能把入口冲成 false（反向验证：去掉 nil 判断即红）；② 承诺天数 0 必须能存进去（反向验证：改成 `> 0` 才写即红）；③ 缺省 true 必须用 `!== false` 判断，`=== true` 会让旧后端把获客入口整个藏掉（反向验证：改成 `=== true` 即红）；④ 越界钳 0~30 |
+
+**验证**：Go 全绿（`TestLeadEntryConfig` 六组子用例）；小程序 `lead.spec.ts` 26 例、前端 `MpSettings.spec.ts` 22 例全绿；三处反向验证均按预期变红；OpenAPI 150 paths / 149 条路由对齐。

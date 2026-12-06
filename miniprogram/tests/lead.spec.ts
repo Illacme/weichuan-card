@@ -227,6 +227,75 @@ describe('lead 页撤回凭据与撤回', () => {
     expect(storage.get('wc_lead_revoke_token')).toBe('tok-123')
     expect(p.data.revoking).toBe(false)
   })
+
+  it('撤回凭据写盘失败：留资仍算成功，但必须明说「本机没存下撤回入口」', async () => {
+    // 存储写失败（隐私模式 / 容量满）时最容易犯的错是把成功提交说成失败，
+    // 诱使访客重复提交；第二个错是装作凭据已保存，隐私承诺悄悄落空。
+    wxStub.setStorageSync = vi.fn(() => { throw new Error('setStorageSync:fail') })
+    const p = await loadPage()
+    fill(p)
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { revokeToken: 'tok-123' } })
+
+    await p.onSubmit()
+    await flush()
+
+    expect(p.data.done).toBe(true)
+    expect(p.data.token).toBe('tok-123')
+    expect(p.data.submitting).toBe(false)
+    // 不能把已提交的成功说成失败：那会诱使访客再提交一次
+    expect(wxStub.showToast).not.toHaveBeenCalled()
+    expect(wxStub.showModal).toHaveBeenCalled()
+    const opt = wxStub.showModal.mock.calls[0][0]
+    expect(opt.title).toBe('留资已提交')
+    expect(opt.content).toContain('本机未能保存撤回入口')
+    expect(opt.content).toContain('关闭小程序后该入口可能消失')
+
+    // 本次会话内 token 还在内存：撤回按钮必须真的能用，不能只是嘴上说
+    mocks.request.mockClear()
+    mocks.request.mockResolvedValueOnce({ code: 0 })
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success({ confirm: true }))
+    await p.onRevoke()
+    await flush()
+    expect(mocks.request).toHaveBeenCalledWith('DELETE', '/api/lead', { token: 'tok-123' })
+  })
+
+  it('两把写入只成功一把：清掉半写入，不让下一位名片主人误进成功态', async () => {
+    // readRevoke 把 staffId=0 当「任意名片主人」。只写进 token 不写 staffId，
+    // 下一位访客扫另一位员工的码，会被顶成「你已留过联系方式」。
+    wxStub.setStorageSync = vi.fn((k: string) => {
+      if (k === 'wc_lead_revoke_staff') throw new Error('setStorageSync:fail')
+      storage.set(k, 'tok-123')
+    })
+    const p = await loadPage()
+    fill(p)
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { revokeToken: 'tok-123' } })
+
+    await p.onSubmit()
+    await flush()
+
+    expect(storage.has('wc_lead_revoke_token')).toBe(false)
+    expect(storage.has('wc_lead_revoke_staff')).toBe(false)
+    expect(p.data.done).toBe(true)
+    expect(wxStub.showModal).toHaveBeenCalled()
+  })
+
+  it('源码守门：saveRevoke 写盘失败必须上报，禁止空 catch', () => {
+    const ts = readFileSync(join(HERE, '../pages/lead/lead.ts'), 'utf8')
+    const m = /(function saveRevoke\([\s\S]*?\n\})/.exec(ts)
+    expect(m, 'lead.ts 里找不到 saveRevoke').toBeTruthy()
+    // 写盘结果必须回给调用方
+    expect(m![1]).toContain(': boolean')
+    expect(m![1]).toContain('return false')
+    // setStorageSync 不许空 catch 吞掉
+    expect(m![1]).not.toMatch(/catch\s*\{\s*\}/)
+    expect(m![1]).toContain('clearRevoke()', '半写入必须清掉')
+    expect(ts).toContain('const saved = saveRevoke(')
+    expect(ts).toContain('if (!saved)')
+    expect(ts).toContain('wx.showModal({')
+    expect(ts).toContain('本机未能保存撤回入口')
+  })
 })
 
 describe('入口与合规文案', () => {
@@ -307,5 +376,86 @@ describe('留资页名片主人提示', () => {
     const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
     expect(wxml).toMatch(/class="lead-owner" wx:if="\{\{ownerName\}\}"/)
     expect(wxml).toContain('联系方式将发送给')
+  })
+})
+
+// 0072：后台「小程序设置 → 名片页面样式」新增的两项——留资入口是否显示、
+// 对访客的时限承诺天数。守的是「配置存了但端上没生效」与「文案比不承诺更劝退」：
+//   - 入口开关缺省是「显示」，用 === true 判断会在旧后端下把获客通道整个藏掉；
+//   - 承诺天数是 0~30 的对外话术，越界 / 脏值不能原样写到访客脸上。
+describe('留资入口开关与时限承诺（0072）', () => {
+  it('名片页留资入口挂在 showLeadEntry 上，且缺省为显示', () => {
+    const wxml = readFileSync(join(HERE, '../pages/index/index.wxml'), 'utf8')
+    expect(wxml).toMatch(/wx:if="\{\{showLeadEntry\}\}"[^>]*class="section mp-lead-entry"/)
+
+    const ts = readFileSync(join(HERE, '../pages/index/index.ts'), 'utf8')
+    // 缺省 true 的开关必须用 !== false 判断：=== true 会让「旧后端没这个字段」
+    // 和「后台关掉了」变成同一件事。
+    expect(ts).toContain('showLeadEntry: true')
+    expect(ts).toContain('layout.showLeadEntry !== false')
+    expect(ts).not.toMatch(/showLeadEntry\s*=\s*layout\.showLeadEntry\s*===\s*true/)
+  })
+
+  it('承诺天数 0 = 只说尽快；N = 说 N 天内', async () => {
+    await import('../pages/lead/lead')
+    const p = makeInstance(capturedPage())
+    p.onLoad({ staffId: 42 })
+    expect(p.data.promiseText).toBe('我会尽快联系您')
+
+    vi.resetModules()
+    installPageCapture()
+    await import('../pages/lead/lead')
+    const p2 = makeInstance(capturedPage())
+    p2.onLoad({ staffId: 42, promise: '5' })
+    expect(p2.data.promiseText).toBe('我会在 5 天内联系您')
+  })
+
+  // 这个数字直接变成「我会在 999 天内联系您」，比不承诺更劝退，而且看起来是官方口径。
+  it('越界 / 脏的承诺天数一律钳到 0~30，不原样上屏', async () => {
+    const cases: Array<[any, string]> = [
+      ['999', '我会在 30 天内联系您'],
+      ['-3', '我会尽快联系您'],
+      ['abc', '我会尽快联系您'],
+      ['', '我会尽快联系您'],
+      [undefined, '我会尽快联系您'],
+      ['3.7', '我会在 3 天内联系您'],
+    ]
+    for (const [promise, expected] of cases) {
+      vi.resetModules()
+      installPageCapture()
+      await import('../pages/lead/lead')
+      const p = makeInstance(capturedPage())
+      p.onLoad({ staffId: 42, promise })
+      expect(p.data.promiseText, `promise=${String(promise)}`).toBe(expected)
+    }
+  })
+
+  it('留资页表单副标题与成功态标题共用 promiseText，不再写死「尽快」', () => {
+    const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
+    expect(wxml).toContain('留下需求，{{promiseText}}。')
+    expect(wxml).toContain("'已提交，' + promiseText")
+    // 恢复态不重复承诺：那是上一次提交的回执，不是这次的新承诺
+    expect(wxml).toContain('{{restored ? \'你已留过联系方式\'')
+  })
+
+  // 真机截图「提交联系方式」文字下沉：button 默认 padding + line-height 会把字顶偏，
+  // 靠 line-height 撑高不可靠，必须 flex 双向居中。
+  it('提交按钮文字用 flex 垂直居中，不靠 line-height 撑高', () => {
+    const wxss = readFileSync(join(HERE, '../pages/lead/lead.wxss'), 'utf8')
+    const block = /\.lead-submit\s*\{([^}]*)\}/.exec(wxss)
+    expect(block, 'lead.wxss 里找不到 .lead-submit').toBeTruthy()
+    expect(block![1]).toContain('display: flex')
+    expect(block![1]).toContain('align-items: center')
+    expect(block![1]).toContain('justify-content: center')
+    expect(block![1]).not.toMatch(/line-height:\s*88rpx/)
+  })
+
+  it('名片页把承诺天数透传给留资页（留资页拿不到 home-layout）', () => {
+    const ts = readFileSync(join(HERE, '../pages/index/index.ts'), 'utf8')
+    const m = /goLead\(\)\s*\{([\s\S]*?)\n  \}/.exec(ts)
+    expect(m, 'index.ts 里找不到 goLead 方法').toBeTruthy()
+    expect(m![1]).toContain("'promise='")
+    // 0 不传：留资页缺省就是「尽快」，不必多一个冗余参数
+    expect(m![1]).toMatch(/if \(days > 0\)/)
   })
 })

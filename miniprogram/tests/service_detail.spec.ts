@@ -80,6 +80,18 @@ describe('service/detail 页', () => {
     expect(p.data.segments).toEqual([])
   })
 
+  // 真机「图片显示成文件名」：富文本 img src 是相对路径，端上必须过 assetUrl
+  it('正文图片的 src 拼成绝对 URL（mock 里裸名/相对路径都带 cdn 前缀）', async () => {
+    mocks.request.mockResolvedValueOnce({
+      code: 0,
+      data: service({ content: '<p><img src="/uploads/t/5/a.jpg"></p>' }),
+    })
+    const p = await page({ id: '3' })
+
+    expect(p.data.segments[0].content).toContain('src="https://cdn.test/uploads/t/5/a.jpg"')
+    expect(p.data.segments[0].content).not.toContain('src="/uploads/')
+  })
+
   // 默认档位 date：服务时间与案例分开配置，但缺省值相同
   it('更新时间按默认档位格式化为日期（不含 T 与秒）', async () => {
     mocks.request.mockResolvedValueOnce({ code: 0, data: service() })

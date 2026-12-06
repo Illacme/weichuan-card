@@ -40,6 +40,15 @@ function normalizeLogo(v: unknown, allowed: string[], fallback: string): string 
   return typeof v === 'string' && allowed.indexOf(v) >= 0 ? v : fallback
 }
 
+// 封面图名称的对齐 / 字体档（0073），与后端 model.CoverNameAlign* / CoverNameFont* 一一对应。
+// default 必须留在白名单里且是缺省：它表示「不加任何规则、跟随当前风格」，
+// 存量租户升级后逐像素不变；未知值归一到 default 而不是某个具体档，避免静默改版。
+const COVER_NAME_ALIGNS = ['default', 'left', 'center', 'right']
+const COVER_NAME_FONTS = ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong']
+const COVER_NAME_WEIGHTS = ['default', 'bold', 'normal']
+const COVER_NAME_STYLES = ['default', 'italic', 'normal']
+const COVER_NAME_SIZES = ['large', 'medium', 'small']
+
 Page({
   data: {
     themeClass: '',
@@ -82,6 +91,20 @@ Page({
     showCategoryName: false,
     showFeaturedName: false,
     showServiceName: false,
+    // 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：缺省 default = 跟随风格 / 系统字体 / 原字重
+    coverNameAlign: 'default',
+    coverNameFont: 'default',
+    coverNameWeight: 'default',
+    coverNameStyle: 'default',
+    coverNameSize: 'medium',
+    // 0072 访客留资入口：缺省显示 —— 这是既有的商机入口，加开关只为给不想在
+    // 名片上收线索的企业一个选择，不能因为多了一个字段就默认把入口藏起来。
+    showLeadEntry: true,
+    // 留资入口副标题：把「多久联系」写进访客做决定的那一刻（后台可配，0 = 只说尽快）。
+    // 放 data 里而不是在 wxml 拼字符串：留资页也要用同一句话，两处各拼一遍必然漂移。
+    leadEntrySub: '想进一步了解？留个电话，我会尽快联系您',
+    // 承诺天数透传给留资页（它拿不到 home-layout，只有 staffId）。
+    leadPromiseDays: 0,
     // 加载失败的图片地址（背景图 / 顶栏头像）：WXML 用 `src && xxxFail !== src` 判断，
     // 记 URL 而不是布尔标记——换图或下拉刷新换了地址会自动重试（见 utils/thumb.ts）
     bgFail: '',
@@ -373,6 +396,17 @@ Page({
       const showCategoryName = layout.showCategoryName === true
       const showFeaturedName = layout.showFeaturedName === true
       const showServiceName = layout.showServiceName === true
+      // 0072：留资入口是否展示。这里刻意用 !== false 而不是 === true —— 缺省是
+      // 「显示」，只有后端明确说 false 才算关掉。写成 === true 会让旧后端
+      // （响应里还没有这个字段）把入口整体藏起来，等于悄悄砍掉客户的获客通道。
+      const showLeadEntry = layout.showLeadEntry !== false
+      // 0072：对外承诺天数。0 = 不承诺（只说「尽快」）。端上钳 0~30，与后端
+      // ClampLeadPromiseDays 同口径——防旧后端 / 脏数据把「999 天」写进访客脸上。
+      const leadPromiseDays = Math.max(0, Math.min(30, Math.floor(Number(layout.leadPromiseDays) || 0)))
+      const leadEntrySub =
+        leadPromiseDays > 0
+          ? `想进一步了解？留个电话，我会在 ${leadPromiseDays} 天内联系您`
+          : '想进一步了解？留个电话，我会尽快联系您'
       // 列表/宫格用缩略图降低带宽与首屏耗时；缩略图缺失时由 image binderror 回退原图。
       const categories = (ach.categories || []).slice(0, categoryLimit).map((c: any) => {
         const icon = assetUrl(c.icon)
@@ -390,7 +424,7 @@ Page({
       // 旧后端只下发 templateId 时拆成 (style, brand)；缓存到 Storage 并广播给
       // 已渲染的页面栈，否则从名片墙点进名片时那一页还停在默认蓝（下次冷启动才统一）。
       const sel = resolveTheme(layout)
-      applyTheme(sel.styleId, sel.brandColorId)
+      applyTheme(sel.styleId, sel.brandColorId, getCompanyId())
       const order = layout.order && layout.order.length ? layout.order : ['achievement', 'service']
       // 顶部主色浓度：缺省 100（原色，存量零突变）；0 是合法值，故用 ?? 不用 ||。
       // 端上再钳一次 0~100，防旧后端/脏数据下发越界值让 alpha > 1 或 < 0（CSS 会忽略）。
@@ -400,6 +434,13 @@ Page({
       // （medium / center = 改造前的 150×44 + aspectFit 居中），零视觉突变。
       const logoSize = normalizeLogo(layout.logoSize, LOGO_SIZES, 'medium')
       const logoAlign = normalizeLogo(layout.logoAlign, LOGO_ALIGNS, 'center')
+      // 0073：封面图名称四档，端上再归一一次。旧后端不下发 → default（零突变）；
+      // 脏值下发未知档 → default 而不是具体档，否则 class 落空、观感随风格漂移。
+      const coverNameAlign = normalizeLogo(layout.coverNameAlign, COVER_NAME_ALIGNS, 'default')
+      const coverNameFont = normalizeLogo(layout.coverNameFont, COVER_NAME_FONTS, 'default')
+      const coverNameWeight = normalizeLogo(layout.coverNameWeight, COVER_NAME_WEIGHTS, 'default')
+      const coverNameStyle = normalizeLogo(layout.coverNameStyle, COVER_NAME_STYLES, 'default')
+      const coverNameSize = normalizeLogo(layout.coverNameSize, COVER_NAME_SIZES, 'medium')
       this.setData({
         employee: cardData.employee,
         company: cardData.company,
@@ -430,6 +471,14 @@ Page({
         showCategoryName,
         showFeaturedName,
         showServiceName,
+        coverNameAlign,
+        coverNameFont,
+        coverNameWeight,
+        coverNameStyle,
+        coverNameSize,
+        showLeadEntry,
+        leadEntrySub,
+        leadPromiseDays,
         disabled: false,
         notFound: false,
         // 数据同一帧齐了才开始淡出：内容已在遮罩下面，不会出现「先空一帧」。
@@ -482,6 +531,10 @@ Page({
     const q = ['staffId=' + (this.data.staffId || 0)]
     if (emp.name) q.push('owner=' + encodeURIComponent(emp.name))
     if (emp.title) q.push('title=' + encodeURIComponent(emp.title))
+    // 承诺天数也带上：留资页只有 staffId，自己拿不到 home-layout 配置；
+    // 为一句文案多发一次请求不值当。0 不传，留资页按「尽快」渲染。
+    const days = Number(this.data.leadPromiseDays) || 0
+    if (days > 0) q.push('promise=' + days)
     wx.navigateTo({ url: '/pages/lead/lead?' + q.join('&') })
   },
   onEnterCase() {

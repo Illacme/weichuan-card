@@ -128,6 +128,11 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `files` | 存储用量累计文件数（`model/storage_usage.go:26`），`int64` |
 | `logoSize` | 名片 LOGO 尺寸档（`models.go:495`，0053），值是 `small` / `medium` / `large`；带 `logo` 前缀但是档位不是地址 |
 | `logoAlign` | 名片 LOGO 位置档（`models.go:496`，0053），值是 `left` / `center` / `right`；真正的地址是不带后缀的 `logo` |
+| `coverNameAlign` | 封面图名称对齐档（`models.go`，0073），值是 `default` / `left` / `center` / `right`；带 `cover` 前缀但是档位枚举，不是封面地址 |
+| `coverNameFont` | 封面图名称字体档（0073），值是 `default` / `serif` / `sans` / `yahei` / `kai` / `fangsong`（仿宋）；同理是档位不是地址 |
+| `coverNameWeight` | 封面图名称字重档（0073），值是 `default` / `bold` / `normal`；档位枚举不是地址 |
+| `coverNameStyle` | 封面图名称倾斜档（0073），值是 `default` / `italic` / `normal`；档位枚举不是地址 |
+| `coverNameSize` | 封面图名称字号档（0073），值是 `large` / `medium` / `small`；档位枚举不是地址 |
 | `publicBaseUrl` | **确实是 URL，但角色相反**：租户自有访问域名（`model/tenant_storage.go`，列 `public_base_url`）。它是 `ResolveRef(raw, origin)` 里那个 **origin 的候选值**——解析器的**输入**，不是输出。对它调 `ResolveRef` 只会得到荒谬结果（`https://img.c7.com` 会被当成「存量绝对 URL」原样返回，或更糟：被当相对路径拼上 `/uploads/`）。它的出参处理是**原样回显**给平台超管的配置界面。第六十八轮订正：此前「第一阶段恒为空、连回显都还没有」已不成立——现在它会回显 `publicBaseUrl`，并附 `publicBaseUrlActive=false` / `publicBaseUrlNote` 如实说明实况。**第六十九轮再订正**：出参侧按租户选 origin 已接入，`public_base_url` 经 `publicOriginState` 判定后成为 `model.Origin.Base`，确实作为 origin 进了 `storage.ResolveRefForTenant`；但它在配置接口里**仍是原样回显的输入**，不是资源字段的输出，白名单理由与「不许对它调 `ResolveRef`」的边界都不变 |
 | `publicBaseUrl` | **确实是 URL，但角色相反**：租户自有访问域名（`model/tenant_storage.go`，列 `public_base_url`）。它是 `ResolveRef(raw, origin)` 里那个 **origin 的候选值**——解析器的**输入**，不是输出。对它调 `ResolveRef` 只会得到荒谬结果（`https://img.c7.com` 会被当成「存量绝对 URL」原样返回，或更糟：被当相对路径拼上 `/uploads/`）。它的出参处理是**原样回显**给平台超管的配置界面。第六十八轮订正：此前「第一阶段恒为空、连回显都还没有」已不成立——现在它会回显 `publicBaseUrl`，并附 `publicBaseUrlActive=false` / `publicBaseUrlNote` 如实说明实况。**第六十九轮再订正**：出参侧按租户选 origin 已接入，`public_base_url` 经 `publicOriginState` 判定后成为 `model.Origin.Base`，确实作为 origin 进了 `storage.ResolveRefForTenant`；但它在配置接口里**仍是原样回显的输入**，不是资源字段的输出，白名单理由与「不许对它调 `ResolveRef`」的边界都不变 |
 

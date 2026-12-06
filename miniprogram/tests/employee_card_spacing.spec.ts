@@ -1,11 +1,13 @@
 // 名片卡的两处间距微调（2026-11-19 用户反馈）：
 //   ① 姓名上方留白要更大；
 //   ② 手机号列离卡片左缘要远一点；
-//   ③ 右边那列（座机 / 邮箱）位置不动。
+//   ③ 右边那列（座机 / 邮箱）不许被通用缩进带着一起右移。
 //
 // 第 ③ 条是这组守门的重点：缩进若直接加在通用 .ec-col 上而不加 box-sizing，
 // 50% / 40% 的 flex-basis 是内容盒宽度，缩进会把列撑宽、右列整体右移——
 // 用户看到的正是「让你只动左边，结果右边也动了」。
+// 2026-12-04 追加：客户要求 default 款右列再往左一点，实现改用 relative 位移，
+// 不碰 padding/margin，所以「不许通用缩进」与「允许专门左移」两条约束并存。
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -112,17 +114,30 @@ describe('名片卡：姓名上方留白与手机号列缩进', () => {
 })
 
 describe('按风格分流：只加标准均衡与紧凑信息，其余风格逐像素不变', () => {
-  it('标准均衡：姓名上方 24rpx、手机号列 24rpx，座机 / 邮箱没有专属缩进', () => {
+  it('标准均衡：姓名上方 24rpx、手机号列 24rpx，右列不许 padding 缩进但仍可 relative 左移', () => {
     // 全局基线仍是 16rpx；default 用更高优先级的风格规则覆盖，其他风格吃不到
     expect(decl(ruleBody(WXSS, '.emp-card .ec-head'), 'margin-top')).toBe('16rpx')
     expect(decl(ruleBody(WXSS, '.wc-style-default .emp-card .ec-head'), 'margin-top')).toBe('24rpx')
     expect(
       decl(ruleBody(WXSS, '.wc-style-default .emp-card .ec-contact .ec-col:not(.ec-col-r)'), 'padding-left')
     ).toBe('24rpx')
-    expect(
-      ruleBody(WXSS, '.wc-style-default .emp-card .ec-contact .ec-col-r'),
-      '座机 / 邮箱不能跟着右移——default 不该给右列写缩进'
-    ).toBeUndefined()
+    // 2026-12-04 客户反馈：座机/邮箱要往左挪。允许的只是 relative 视觉位移——
+    // 绝不能用 padding-left / margin 把它跟着左列一起右移（原守门要挡的就是这个）。
+    const right = ruleBody(WXSS, '.wc-style-default .emp-card .ec-contact .ec-col-r')
+    expect(right, 'default 右列的左移规则不见了').toBeTruthy()
+    expect(decl(right, 'padding-left')).toBe('')
+    expect(decl(right, 'margin-left')).toBe('')
+    expect(decl(right, 'position')).toBe('relative')
+    // 起步是按「左右呼吸相等」算出 -24rpx（卡片左右 padding 各 20，左列再缩 24，
+    // 手机距左缘 = 右列距右缘 = 44rpx）；客户看真机后还要再挪，追加 8rpx。
+    // 钉关系式：left 的绝对值 = 左列 padding + 客户追加量。左列 padding 改了会提醒跟上。
+    const leftPad = decl(
+      ruleBody(WXSS, '.wc-style-default .emp-card .ec-contact .ec-col:not(.ec-col-r)'),
+      'padding-left'
+    )
+    expect(leftPad, '左列 padding 读不到，断言会空转').toBe('24rpx')
+    const px = (v: string) => parseInt(v, 10)
+    expect(px(decl(right, 'left'))).toBe(-(px(leftPad) + 8))
   })
 
   it('紧凑信息：座机 / 邮箱与手机号同为 16rpx，单列四行左缘对齐', () => {

@@ -485,6 +485,119 @@ func NormalizeLogoAlign(v string) string {
 	}
 }
 
+// 封面图名称（业绩分类 / 精选案例 / 业务服务三处）的对齐与字体档位（0073）。
+//
+// 为什么有 default 档：这三处名称在不同整体风格下对齐方式本就不同（default/ink/teal
+// 左对齐、warm 继承居中），字体则全部跟随系统。缺省必须「不加任何规则」，
+// 存量租户升级后逐像素不变——把缺省设成 left/center 或某款字体都会造成静默改版。
+const (
+	CoverNameAlignDefault = "default"
+	CoverNameAlignLeft    = "left"
+	CoverNameAlignCenter  = "center"
+	CoverNameAlignRight   = "right"
+)
+
+// 字体档位只存档名，不存自由 CSS。小程序不能动态加载 WXSS，字体族随包发布；
+// 存档名才能端上映射成完整字体栈（含 iOS/Android 回退），自由值会注入失败。
+const (
+	CoverNameFontDefault  = "default"  // 不写 font-family，跟随系统
+	CoverNameFontSerif    = "serif"    // 宋体
+	CoverNameFontSans     = "sans"     // 黑体
+	CoverNameFontYaHei    = "yahei"    // 微软雅黑
+	CoverNameFontKai      = "kai"      // 楷体
+	CoverNameFontFangSong = "fangsong" // 仿宋
+)
+
+// 粗体 / 斜体与对齐、字体同一套 default 语义（0073）：
+// default = 不写规则、跟随当前风格（存量租户零突变）；
+// bold/italic 显式开；normal 显式关（用于某风格自带加粗/倾斜时要抹掉）。
+const (
+	CoverNameWeightDefault = "default"
+	CoverNameWeightBold    = "bold"
+	CoverNameWeightNormal  = "normal"
+
+	CoverNameStyleDefault = "default"
+	CoverNameStyleItalic  = "italic"
+	CoverNameStyleNormal  = "normal"
+)
+
+// 字号档（0073 增量）：large / medium / small，缺省 medium = 不写 font-size
+// 规则、保持三处名称现有字号（24/26rpx），存量租户零突变。
+// 之所以用 medium 而不是 default 作缺省档名：后台 radio 上「中」就是默认，
+// 无需一个额外的「跟随」档；端上遇到 medium 直接不写 font-size。
+const (
+	CoverNameSizeLarge  = "large"
+	CoverNameSizeMedium = "medium"
+	CoverNameSizeSmall  = "small"
+)
+
+func NormalizeCoverNameAlign(v string) string {
+	switch v {
+	case CoverNameAlignDefault, CoverNameAlignLeft, CoverNameAlignCenter, CoverNameAlignRight:
+		return v
+	default:
+		return CoverNameAlignDefault
+	}
+}
+
+func NormalizeCoverNameFont(v string) string {
+	switch v {
+	case CoverNameFontDefault, CoverNameFontSerif, CoverNameFontSans, CoverNameFontYaHei, CoverNameFontKai, CoverNameFontFangSong:
+		return v
+	default:
+		return CoverNameFontDefault
+	}
+}
+
+func NormalizeCoverNameWeight(v string) string {
+	switch v {
+	case CoverNameWeightDefault, CoverNameWeightBold, CoverNameWeightNormal:
+		return v
+	default:
+		return CoverNameWeightDefault
+	}
+}
+
+func NormalizeCoverNameStyle(v string) string {
+	switch v {
+	case CoverNameStyleDefault, CoverNameStyleItalic, CoverNameStyleNormal:
+		return v
+	default:
+		return CoverNameStyleDefault
+	}
+}
+
+func NormalizeCoverNameSize(v string) string {
+	switch v {
+	case CoverNameSizeLarge, CoverNameSizeMedium, CoverNameSizeSmall:
+		return v
+	default:
+		return CoverNameSizeMedium
+	}
+}
+
+// MaxLeadPromiseDays 对外承诺天数的上限（0072）。
+//
+// 为什么要有上限：这个数字会直接写进留资成功页的「我会在 N 天内联系您」，
+// 是给访客看的对外承诺。后台数字框没有上限时，手滑多打一个 0 就变成
+// 「我会在 30 天内联系您」——一句比不承诺更劝退的话，而且看起来是官方口径。
+// 30 天既覆盖了长周期项目（装修 / 企业采购）的合理回访节奏，又不至于许出空头支票。
+const MaxLeadPromiseDays = 30
+
+// ClampLeadPromiseDays 钳制承诺天数到 [0, MaxLeadPromiseDays]；0 = 不承诺。
+//
+// 不返回错误而是静默钳制：这是纯展示偏好，与数量档位同一处理原则——
+// 拒绝整次保存会让客户改了半天的版式一起丢掉，代价远大于把 999 变成 30。
+func ClampLeadPromiseDays(v int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > MaxLeadPromiseDays {
+		return MaxLeadPromiseDays
+	}
+	return v
+}
+
 // HomeLayout 小程序展示配置（按租户隔离，company_id 唯一）。
 //
 // 名字里的 Home 是历史包袱：它最早只装首页板块顺序与首页背景，现在还承载详情页
@@ -555,6 +668,25 @@ type HomeLayout struct {
 	// 历史行空串由 Normalize 归一成 medium / center，升级前后观感一致。
 	LogoSize  string `gorm:"column:logo_size;size:16;default:medium" json:"logoSize"`
 	LogoAlign string `gorm:"column:logo_align;size:16;default:center" json:"logoAlign"`
+	// ShowLeadEntry 名片页是否展示访客留资入口（0072）。
+	//
+	// 缺省 true：这是既有的商机入口，加开关只为给「不想在名片上收线索」的企业
+	// 一个选择，不能因为多了一个开关就默认关掉所有企业的获客入口。
+	ShowLeadEntry bool `gorm:"column:show_lead_entry;default:true" json:"showLeadEntry"`
+	// LeadPromiseDays 留资成功页的对外联系承诺天数（0072），0 = 不承诺、只说「尽快」。
+	//
+	// 与 sys_setting 的 lead_sla_days 刻意分开：那一个是「几天没联系要提醒管理员」，
+	// 这一个是「对访客承诺几天内联系」。合成一处，改内部提醒阈值就会悄悄改掉对外话术。
+	// 缺省 0：不替企业许下它没答应的时限。
+	LeadPromiseDays int `gorm:"column:lead_promise_days;default:0" json:"leadPromiseDays"`
+	// CoverNameAlign / CoverNameFont / CoverNameWeight / CoverNameStyle 封面图名称的
+	// 对齐、字体、粗细、倾斜（0073），对「封面图名称」模块下三个名称开关同时生效。
+	// 缺省 default = 跟随风格 / 系统字体 / 原字重，零视觉突变。
+	CoverNameAlign  string `gorm:"column:cover_name_align;size:16;default:default" json:"coverNameAlign"`
+	CoverNameFont   string `gorm:"column:cover_name_font;size:16;default:default" json:"coverNameFont"`
+	CoverNameWeight string `gorm:"column:cover_name_weight;size:16;default:default" json:"coverNameWeight"`
+	CoverNameStyle  string `gorm:"column:cover_name_style;size:16;default:default" json:"coverNameStyle"`
+	CoverNameSize   string `gorm:"column:cover_name_size;size:16;default:medium" json:"coverNameSize"`
 }
 
 // StatEvent 埋点原始事件

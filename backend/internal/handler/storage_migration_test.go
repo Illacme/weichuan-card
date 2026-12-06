@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"testing"
 
@@ -52,6 +53,53 @@ func TestRunStorageMigrationLocal(t *testing.T) {
 	// 源对象必须还在（只复制不删除）。
 	_, err = src.ReadObject("t/5/a.png")
 	require.NoError(t, err)
+}
+
+// 进度写失败必须终止任务并写 failed 终态。旧实现 `_ = ...Updates(...).Error`
+// 静默吞错：迁移继续跑完显示 done，运营以为成功，下次续跑却按旧 last_key 重来。
+func TestRunStorageMigrationFailsWhenProgressWriteFails(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.StorageProfile{}, &model.DeliveryProfile{}, &model.StorageBinding{},
+		&model.StorageMigrationJob{}, &model.StorageMigrationError{}))
+
+	srcDir := t.TempDir()
+	dstDir := t.TempDir()
+	src := &storage.LocalUploader{Dir: srcDir, AllowExt: storage.DefaultAllowExt}
+	// 30 个对象：让中途那次 processed%20==0 的进度写入真的发生。
+	for i := 0; i < 30; i++ {
+		require.NoError(t, src.PutObject(fmt.Sprintf("t/5/%02d.png", i), []byte("x"), "image/png"))
+	}
+	srcProfile := model.StorageProfile{Name: "src", Driver: "local", Version: 1, LocalDir: srcDir}
+	dstProfile := model.StorageProfile{Name: "dst", Driver: "local", Version: 1, LocalDir: dstDir}
+	require.NoError(t, db.Create(&srcProfile).Error)
+	require.NoError(t, db.Create(&dstProfile).Error)
+	job := model.StorageMigrationJob{TenantID: 5, SourceProfileID: srcProfile.ID, TargetProfileID: dstProfile.ID, Status: "running"}
+	require.NoError(t, db.Create(&job).Error)
+
+	// 只拦带 last_key 的进度更新；total 与 finish 的终态写入放行——
+	// 否则测的是「终态也写不进去」，看不出进度失败有没有终止迁移。
+	const cbName = "test:inject_migration_progress_error"
+	require.NoError(t, db.Callback().Update().Before("gorm:update").Register(cbName, func(tx *gorm.DB) {
+		if m, ok := tx.Statement.Dest.(map[string]any); ok {
+			if _, isProgress := m["last_key"]; isProgress {
+				tx.AddError(errors.New("injected progress write failure"))
+			}
+		}
+	}))
+	t.Cleanup(func() { _ = db.Callback().Update().Remove(cbName) })
+
+	runStorageMigration(db, storageprofile.NewWithLocal(db, srcDir), job.ID)
+
+	var got model.StorageMigrationJob
+	require.NoError(t, db.First(&got, job.ID).Error)
+	require.Equal(t, "failed", got.Status)
+	require.Contains(t, got.Error, "写入迁移进度失败")
+
+	dst := &storage.LocalUploader{Dir: dstDir, AllowExt: storage.DefaultAllowExt}
+	var copied int
+	require.NoError(t, dst.ListObjects("t/5/", func(_ string, _ int64) error { copied++; return nil }))
+	require.Less(t, copied, 30, "进度写失败后必须停止迁移，不能悄悄搬完剩下的对象")
 }
 
 // 断点续跑必须重试失败对象：旧实现里失败对象也推进 last_key，

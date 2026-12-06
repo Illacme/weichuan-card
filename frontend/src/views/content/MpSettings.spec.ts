@@ -26,9 +26,13 @@ const contentMocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(),
   saveHomeLayout: vi.fn(async (_p: any) => ({ code: 0 })),
 }))
+const settingsMocks = vi.hoisted(() => ({
+  refreshPublicCache: vi.fn(async () => ({ code: 0, data: { cacheVersion: 2 } })),
+}))
 
 vi.mock('@/api/mpEntry', () => mpMocks)
 vi.mock('@/api/content', () => contentMocks)
+vi.mock('@/api/settings', () => settingsMocks)
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -253,6 +257,15 @@ describe('content/MpSettings', () => {
       // 回显丢了、或页面忘了提交，断言都会红。
       logoSize: 'large',
       logoAlign: 'right',
+      // 0072 留资入口两项同样刻意给非缺省值（true / 0 是缺省）：
+      // 回显丢了、或页面忘了提交，下面「保存」那条断言都会红。
+      showLeadEntry: false,
+      leadPromiseDays: 5,
+      coverNameAlign: 'default',
+      coverNameFont: 'default',
+      coverNameWeight: 'default',
+      coverNameStyle: 'default',
+      coverNameSize: 'medium',
       styleId: 'default',
       brandColorId: null,
       templateEntitled: true,
@@ -261,6 +274,8 @@ describe('content/MpSettings', () => {
       ],
     })
     contentMocks.saveHomeLayout.mockClear()
+    settingsMocks.refreshPublicCache.mockClear()
+    settingsMocks.refreshPublicCache.mockResolvedValue({ code: 0, data: { cacheVersion: 2 } })
   })
 
   it('默认进「访客先看到谁」：只拉入口配置，不碰首页布局', async () => {
@@ -391,6 +406,23 @@ describe('content/MpSettings', () => {
     expect(actions.exists()).toBe(true)
     expect(actions.text()).toContain('保存风格')
     expect(actions.text()).toContain('重新加载')
+    // 刷新缓存是全局操作，不属于任何页签，三个页签下都该显示
+    expect(actions.text()).toContain('刷新缓存')
+  })
+
+  it('点「刷新缓存」调公开接口缓存刷新，且不顺手提交当前页表单', async () => {
+    const { w } = await mountPage('?tab=appearance')
+    const refresh = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('刷新缓存'))
+    expect(refresh).toBeDefined()
+    await refresh!.trigger('click')
+    await flush()
+
+    expect(settingsMocks.refreshPublicCache).toHaveBeenCalledTimes(1)
+    // 刷新缓存与保存是两个独立动作：不能把当前页的草稿顺手提交上去
+    expect(contentMocks.saveHomeLayout).not.toHaveBeenCalled()
   })
 
   it('点切换栏上的「重新加载」会重新拉取模板清单（风格页，重试预览图）', async () => {
@@ -507,7 +539,42 @@ describe('content/MpSettings', () => {
       // 0053 LOGO 尺寸 / 位置同理：不提交就等于「后台调了、小程序没动」
       logoSize: 'large',
       logoAlign: 'right',
+      // 0072 留资入口开关与对外承诺天数：漏提交就是「后台关掉了、名片页还在收线索」，
+      // 或「后台填了 5 天、访客仍然只看到尽快」。
+      showLeadEntry: false,
+      leadPromiseDays: 5,
+      coverNameAlign: 'default',
+      coverNameFont: 'default',
+      coverNameWeight: 'default',
+      coverNameStyle: 'default',
+      coverNameSize: 'medium',
     })
+  })
+
+  // 后端还没升级（响应里没有这两个字段）时，开关必须显示成「显示」、天数为 0。
+  // 用 === true 判断就会在旧后端下把开关显示成「不显示」——客户会以为留资功能
+  // 坏了，接着一保存就可能把入口真的关掉（获客通道静默消失）。
+  it('旧后端未下发留资两项时按缺省回显（显示 + 不承诺），不误判成关闭', async () => {
+    contentMocks.getHomeLayout.mockResolvedValue({
+      order: ['achievement', 'service'],
+      bgImage: '',
+      bgMask: 0,
+      styleId: 'default',
+      brandColorId: null,
+      templateEntitled: true,
+      templates: [],
+      // 刻意不带 showLeadEntry / leadPromiseDays
+    })
+    const { w } = await mountPage('?tab=appearance')
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+    await save!.trigger('click')
+    await flush()
+    const payload = contentMocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload.showLeadEntry).toBe(true)
+    expect(payload.leadPromiseDays).toBe(0)
   })
 
   // 源码级守门：防止「切换栏不再固定顶部」或「按钮又退回卡片里」这类只改样式/位置的回归。

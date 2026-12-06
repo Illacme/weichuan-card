@@ -301,6 +301,11 @@ page {
    两条都只覆盖 default；座机 / 邮箱列没写 padding，位置与上一版逐像素一致。 */
 .wc-style-default .emp-card .ec-head { margin-top: 24rpx; }
 .wc-style-default .emp-card .ec-contact .ec-col:not(.ec-col-r) { padding-left: 24rpx; }
+/* 2026-12-04 客户反馈：座机 / 邮箱还要再往左。先用 left:-24rpx 做到「距右缘 =
+   手机距左缘 = 44rpx」，客户看真机后仍要求再挪一点，故追加 8rpx 到 -32rpx。
+   用 relative 纯视觉位移，不改 flex 列宽、也不碰 long 档 .ec-col-r 的
+   margin-left:auto 贴右逻辑——改 margin 会把长邮箱那档的贴右挤掉。 */
+.wc-style-default .emp-card .ec-contact .ec-col-r { position: relative; left: -32rpx; }
 /* 客户反馈：默认款联系方式字体偏小，三处各 +2rpx（24→26rpx）。
    三条分开写而不是选择器组，方便逐条核对有没有漏掉邮箱那一档。 */
 .wc-style-default .emp-card .ec-label { font-size: 26rpx; }
@@ -823,6 +828,70 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .svc-icon-ph { width: 100%; aspect-ratio: 11 / 20; border-radius: 16rpx; background: linear-gradient(180deg, var(--wc-primary), var(--wc-primary-grad)); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 46rpx; }
 .svc-title { text-align: center; font-size: 26rpx; color: #333; margin-top: 12rpx; }
 
+/* 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：对上面三处名称统一生效。
+   · 缺省 default 刻意**不写任何规则**——四风格对齐方式本就不同（default/ink/teal
+     靠基线 text-align、warm 继承父级居中），字体 / 字重 / 倾斜也全部跟随系统，
+     写死具体档会让存量租户升级当天集体变版式。
+   · class 由三个组件各自挂在名称节点上（name-align- / name-font- / name-weight- /
+     name-style- 各档），所以这里写「同节点双类」选择器；组件都开了 addGlobalClass，
+     全局规则命中。
+   · 选择器不以 .wc-style-<id> 开头：预览图脚本按行首抓风格布局快照，
+     这些是配置驱动、示意图只有默认档，不该进那 44 张图的快照。 */
+.cat-name.name-align-left,
+.feat-name.name-align-left,
+.svc-title.name-align-left { text-align: left; }
+.cat-name.name-align-center,
+.feat-name.name-align-center,
+.svc-title.name-align-center { text-align: center; }
+.cat-name.name-align-right,
+.feat-name.name-align-right,
+.svc-title.name-align-right { text-align: right; }
+
+/* 字体栈按档写死在包内：小程序不能动态加载 WXSS / 字体文件，档位存的是名字
+   而不是自由 CSS 值。每档都带移动端回退，没装该字体的系统退回相近字体。 */
+.cat-name.name-font-serif,
+.feat-name.name-font-serif,
+.svc-title.name-font-serif { font-family: SimSun, "Songti SC", "Noto Serif CJK SC", serif; }
+.cat-name.name-font-sans,
+.feat-name.name-font-sans,
+.svc-title.name-font-sans { font-family: SimHei, "Heiti SC", "Noto Sans CJK SC", sans-serif; }
+.cat-name.name-font-yahei,
+.feat-name.name-font-yahei,
+.svc-title.name-font-yahei { font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif; }
+.cat-name.name-font-kai,
+.feat-name.name-font-kai,
+.svc-title.name-font-kai { font-family: KaiTi, "Kaiti SC", "STKaiti", serif; }
+.cat-name.name-font-fangsong,
+.feat-name.name-font-fangsong,
+.svc-title.name-font-fangsong { font-family: FangSong, STFangsong, "FangSong_GB2312", serif; }
+
+/* 字重 / 倾斜（0073）：default 不写规则（跟随风格）；bold/italic 显式开，
+   normal 显式关——某风格自带加粗 / 倾斜时，客户可以选 normal 抹掉。 */
+.cat-name.name-weight-bold,
+.feat-name.name-weight-bold,
+.svc-title.name-weight-bold { font-weight: bold; }
+.cat-name.name-weight-normal,
+.feat-name.name-weight-normal,
+.svc-title.name-weight-normal { font-weight: normal; }
+.cat-name.name-style-italic,
+.feat-name.name-style-italic,
+.svc-title.name-style-italic { font-style: italic; }
+.cat-name.name-style-normal,
+.feat-name.name-style-normal,
+.svc-title.name-style-normal { font-style: normal; }
+
+/* 字号档（0073 增量）：medium 刻意不写规则——三处名称现有字号 24/26rpx 是设计稿
+   定的，且四风格各有权重更高的字号覆盖（如 .wc-style-ink .mp-services .svc-title），
+   写死 medium 会既改版式又压掉风格差异。large/small 用「页面容器类 + 名称类 + 档位类」
+   三段选择器：① 与风格层同 3 类权重，写在它之后即可覆盖；② 不以 .wc-style- 开头，
+   不进主题预览快照（配置驱动、示意图只有中档）。 */
+.mp-achievements .cat-name.name-size-large { font-size: 32rpx; }
+.mp-achievements .cat-name.name-size-small { font-size: 20rpx; }
+.featured .feat-name.name-size-large { font-size: 34rpx; }
+.featured .feat-name.name-size-small { font-size: 22rpx; }
+.mp-services .svc-title.name-size-large { font-size: 32rpx; }
+.mp-services .svc-title.name-size-small { font-size: 20rpx; }
+
 /* 底部操作栏 */
 /* 底部操作栏必须压在正文之上：精选案例的切页动画带 transform，会创建层叠
    上下文，iOS 上滚动时它的合成层可能盖住没有 z-index 的 fixed 按钮。
@@ -861,7 +930,57 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .item .name { font-weight: 600; }
 .item .summary { color: #888; margin-top: 8rpx; font-size: 24rpx; }
 .empty { text-align: center; color: #999; padding: 80rpx; }
-.detail .banner { width: 100%; height: 360rpx; background: #eee; }
+/* 详情页面包屑（设计文档 §2.2 categoryName → 面包屑）：位置感靠「经典业绩 › 分类」。
+   高度约 72rpx，与封面 360→300rpx 的 60rpx 收缩基本抵消，首屏不增高。
+   全部走主题 token，跟随 12 套配色；窄屏不换行。 */
+/* 面包屑（0073 美化）：卡片式路径条。左侧竖色条做视觉锚点，「经典业绩」作为
+   首级加大加粗、次级收敛为常规字重——层级一眼可辨，比纯色文字条更有设计感。
+   全部走主题 token：12 套配色下竖条与文字自动跟随，不用逐风格写死。
+   两级都可点（goAllCases / goCategory），hover-class 给原生按压反馈。 */
+/* 面包屑与下方满屏封面图共用整条宽度：封面图 width:100% 左右不留白，
+   内缩圆角卡片会在边界处露出断层。这里去掉左右 margin / 圆角 / 竖色条，
+   用主题浅色带 + 1rpx 下分隔线收边；左右内边距收到 16rpx，
+   让内容更贴近满屏封面图边缘（真机反馈 24rpx 视觉偏右）。 */
+.detail .crumb {
+  display: flex; align-items: center; min-height: 64rpx;
+  margin: 0; padding: 12rpx 16rpx;
+  background: var(--wc-primary-soft);
+  border-bottom: 1rpx solid var(--wc-primary-border);
+  white-space: nowrap; overflow: hidden;
+}
+/* 首页图标：主题色实心圆角方块 + 白色线稿房子，与浅色路径带形成层次。
+   屋顶是旋转 45° 的方块取两条边，屋身是去掉上边的方框——不引图片资源、
+   不吃字体兼容，12 套主题自动跟随。 */
+.detail .crumb-home-icon {
+  flex: none;
+  display: flex; align-items: center; justify-content: center;
+  width: 40rpx; height: 40rpx; margin-right: 18rpx;
+  border-radius: 12rpx;
+  background: var(--wc-primary);
+}
+.detail .crumb-house {
+  position: relative;
+  width: 18rpx; height: 15rpx; margin-top: 5rpx;
+  border: 2rpx solid #fff; border-top: 0;
+}
+.detail .crumb-house::before {
+  content: '';
+  position: absolute; left: 1rpx; top: -9rpx;
+  width: 12rpx; height: 12rpx;
+  border-left: 2rpx solid #fff; border-top: 2rpx solid #fff;
+  transform: rotate(45deg);
+}
+.detail .crumb-home {
+  flex: none; color: var(--wc-primary-deep);
+  font-size: 30rpx; font-weight: 700; letter-spacing: 1rpx;
+}
+.detail .crumb-sep { flex: none; margin: 0 16rpx; color: var(--wc-primary); font-size: 26rpx; }
+.detail .crumb-cur {
+  color: var(--wc-primary); font-size: 26rpx; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.detail .crumb-hover { opacity: .6; }
+.detail .banner { width: 100%; height: 300rpx; background: #eee; }
 .detail .title { font-size: 36rpx; font-weight: 600; padding: 24rpx; }
 .detail .summary { color: #888; padding: 0 24rpx 24rpx; }
 .rich { padding: 0 24rpx; line-height: 1.7; }

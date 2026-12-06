@@ -201,6 +201,21 @@ export type LogoSize = 'small' | 'medium' | 'large'
  */
 export type LogoAlign = 'left' | 'center' | 'right'
 
+/** 封面图名称的对齐档。与后端 model.CoverNameAlign* 一一对应；default = 跟随风格。 */
+export type CoverNameAlign = 'default' | 'left' | 'center' | 'right'
+
+/** 封面图名称的字体档。与后端 model.CoverNameFont* 一一对应；default = 系统字体。 */
+export type CoverNameFont = 'default' | 'serif' | 'sans' | 'yahei' | 'kai' | 'fangsong'
+
+/** 封面图名称字重档。与后端 model.CoverNameWeight* 对应；default = 跟随风格。 */
+export type CoverNameWeight = 'default' | 'bold' | 'normal'
+
+/** 封面图名称倾斜档。与后端 model.CoverNameStyle* 对应；default = 跟随风格。 */
+export type CoverNameStyle = 'default' | 'italic' | 'normal'
+
+/** 封面图名称字号档。与后端 model.CoverNameSize* 对应；medium = 保持现有字号。 */
+export type CoverNameSize = 'large' | 'medium' | 'small'
+
 /** 模板系列：style=整体风格（配色+版式），brand=品牌配色（只换配色）。由服务端下发。 */
 export type ThemeSeries = 'style' | 'brand'
 
@@ -258,6 +273,26 @@ export interface HomeLayoutData {
   logoSize: LogoSize
   /** LOGO 在右上角区块内的水平对齐，默认 center（= aspectFit 原本的居中） */
   logoAlign: LogoAlign
+  /**
+   * 名片页是否展示「留下联系方式」入口，默认 true。
+   * 关掉后访客在名片页看不到留资入口，已收到的线索不受影响。
+   */
+  showLeadEntry: boolean
+  /**
+   * 留资成功页对访客承诺的「N 天内联系」天数，默认 0。
+   * 0 = 不承诺，只说「我会尽快联系您」。与内部 SLA 提醒天数（lead_sla_days）不是一回事。
+   */
+  leadPromiseDays: number
+  /** 封面图名称对齐，默认 default（跟随风格，零视觉突变） */
+  coverNameAlign: CoverNameAlign
+  /** 封面图名称字体，默认 default（系统字体） */
+  coverNameFont: CoverNameFont
+  /** 封面图名称字重，默认 default（跟随风格） */
+  coverNameWeight: CoverNameWeight
+  /** 封面图名称倾斜，默认 default（跟随风格） */
+  coverNameStyle: CoverNameStyle
+  /** 封面图名称字号，默认 medium（保持现有字号） */
+  coverNameSize: CoverNameSize
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
   templateEntitled: boolean
@@ -284,6 +319,13 @@ export function getHomeLayout() {
           introFontScale: 'large',
           logoSize: 'medium',
           logoAlign: 'center',
+          showLeadEntry: true,
+          leadPromiseDays: 0,
+          coverNameAlign: 'default' as CoverNameAlign,
+          coverNameFont: 'default' as CoverNameFont,
+          coverNameWeight: 'default' as CoverNameWeight,
+          coverNameStyle: 'default' as CoverNameStyle,
+          coverNameSize: 'medium' as CoverNameSize,
           templates: [],
           templateEntitled: true,
         }) as HomeLayoutData

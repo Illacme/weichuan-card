@@ -116,23 +116,23 @@
           </view>
           <!-- 板块标题装饰线：一小段左蓝右灰（用户 2026-10-20 要求，与企业名下同款语言） -->
           <view class="line-split sec-title-line"></view>
-          <achievement-grid categories="{{categories}}" staffId="{{staffId}}" showName="{{showCategoryName}}" />
-          <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" />
+          <achievement-grid categories="{{categories}}" staffId="{{staffId}}" showName="{{showCategoryName}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" />
+          <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" />
         </view>
         <view wx:if="{{item === 'service'}}" class="section mp-services">
           <view class="sec-title">业务服务</view>
           <view class="line-split sec-title-line"></view>
-          <service-grid services="{{services}}" staffId="{{staffId}}" showName="{{showServiceName}}" wx:if="{{services.length}}" />
+          <service-grid services="{{services}}" staffId="{{staffId}}" showName="{{showServiceName}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" wx:if="{{services.length}}" />
           <view class="empty" wx:else>暂无服务内容</view>
         </view>
       </block>
       <!-- 访客留资入口：底栏是固定两键（拨号 / 存通讯录），不能再往固定层塞第三个元素——
            底栏高度、按钮均分与页面底部避让都是按两键定的。留资改为内容流末尾的独立区块：
            不占固定层、不抢主操作，看完内容滚到底自然看到，点击进 pages/lead/lead。 -->
-      <view class="section mp-lead-entry" bindtap="goLead" hover-class="mp-lead-entry-hover">
+      <view wx:if="{{showLeadEntry}}" class="section mp-lead-entry" bindtap="goLead" hover-class="mp-lead-entry-hover">
         <view class="lead-entry-txt">
           <view class="lead-entry-title">留下联系方式</view>
-          <view class="lead-entry-sub">想进一步了解？留个电话，我会尽快联系您</view>
+          <view class="lead-entry-sub">{{leadEntrySub}}</view>
         </view>
         <view class="lead-entry-chip">去填写</view>
       </view>

@@ -69,13 +69,52 @@ const IMG_HAS_MAX_WIDTH_RE = /max-width\s*:/i
 const IMG_STYLE_ATTR_RE = /\sstyle\s*=\s*("([^"]*)"|'([^']*)')/i
 const IMG_STYLE = 'max-width:100%;height:auto'
 
-export function constrainImages(html: string): string {
+// 图片地址解析器由调用页传入 assetUrl。richtext.ts 刻意不 import request.ts：
+// 后者在模块加载期取 getApp()（见 request.ts:13），纯函数模块被它拖进去后，
+// 单测与冷启动都会踩到未初始化的 app。
+export type ImageResolver = (src: string) => string
+
+/**
+ * 把 <img src> 由「后端相对路径 / 裸对象键」翻成端上可访问的绝对 URL。
+ *
+ * 背景：富文本 HTML 从编辑器写入到公开接口下发，四个环节都不碰 img src——
+ * 本地存储写进去的是 `/uploads/t/<cid>/xxx.jpg`，历史数据甚至只有裸文件名。
+ * 小程序 <rich-text> 按节点树自绘，不认相对路径，加载失败后把 alt（文件名）
+ * 当文字渲染出来，就是真机上「一排名.jpg」而不是图的那个现象。
+ *
+ * 规则与 assetUrl 同源：http(s) 原样、其余交给 resolver。data:/blob:/空串
+ * 不交给 resolver——它们不是存储对象，拼接只会造出一个必 404 的地址。
+ */
+export function resolveRichImageSrc(src: string, resolve: ImageResolver): string {
+  const s = src.trim()
+  if (!s || /^(data:|blob:|javascript:)/i.test(s)) return src
+  // 绝对 URL 在这里就地放行，不指望调用方的 resolver 幂等——
+  // assetUrl 当然会原样返回，但 resolver 是外部传入的契约，不能默认它一定这么做。
+  if (/^https?:\/\//i.test(s)) return s
+  return resolve(s)
+}
+
+const IMG_SRC_ATTR_RE = /\ssrc\s*=\s*("([^"]*)"|'([^']*)')/i
+
+// 把标签里的 src 属性值换掉，保留原有引号与其余属性顺序
+function rewriteImgSrc(tag: string, resolve: ImageResolver): string {
+  const m = IMG_SRC_ATTR_RE.exec(tag)
+  if (!m) return tag
+  const raw = m[2] !== undefined ? m[2] : m[3]
+  const next = resolveRichImageSrc(raw, resolve)
+  if (next === raw) return tag
+  return tag.slice(0, m.index) + ` src=${m[1][0]}${next}${m[1][0]}` + tag.slice(m.index + m[0].length)
+}
+
+export function constrainImages(html: string, resolve?: ImageResolver): string {
   // 没有 <img> 就直接返回原串：绝大多数段落走这条路径，连正则都不跑
   if (!html || html.indexOf('<img') === -1) return html
   return html.replace(IMG_TAG_RE, (tag) => {
+    // src 绝对化必须先做：否则「已有 max-width」早退会让带样式的图漏掉解析
+    const out = resolve ? rewriteImgSrc(tag, resolve) : tag
     // 幂等：已有 max-width（客户自己写了宽度，或第二次经过这里）原样放过
-    if (IMG_HAS_MAX_WIDTH_RE.test(tag)) return tag
-    const m = IMG_STYLE_ATTR_RE.exec(tag)
+    if (IMG_HAS_MAX_WIDTH_RE.test(out)) return out
+    const m = IMG_STYLE_ATTR_RE.exec(out)
     if (m) {
       const quoted = m[1] // 含引号的原始值，如 "color:red"
       const quote = quoted[0]
@@ -83,14 +122,14 @@ export function constrainImages(html: string): string {
       const merged = cur ? (cur.endsWith(';') ? cur : cur + ';') + IMG_STYLE : IMG_STYLE
       // 用切片拼接而不是 String.replace：样式串里可能有 `$`（如 `$1`），
       // 会被当成替换模式而吞掉内容。
-      return tag.slice(0, m.index) + ` style=${quote}${merged}${quote}` + tag.slice(m.index + m[0].length)
+      return out.slice(0, m.index) + ` style=${quote}${merged}${quote}` + out.slice(m.index + m[0].length)
     }
     // 无 style：插在结束符之前（自闭合 `<img …/>` 与普通 `<img …>` 都可能出现）
-    return tag.replace(/\s*\/?>$/, (end) => ` style="${IMG_STYLE}"${end}`)
+    return out.replace(/\s*\/?>$/, (end) => ` style="${IMG_STYLE}"${end}`)
   })
 }
 
-export function parseRich(html: string): RichSegment[] {
+export function parseRich(html: string, resolve?: ImageResolver): RichSegment[] {
   const segs: RichSegment[] = []
   if (!html) return segs
   let last = 0
@@ -118,7 +157,7 @@ export function parseRich(html: string): RichSegment[] {
       videoType === 'tencent' ? !!vid : videoType === 'mp4' ? !!src : !!(feedId || feedToken || channelId)
     if (!playable) continue
     if (m.index > last) {
-      segs.push({ type: 'html', content: constrainImages(html.slice(last, m.index)) })
+      segs.push({ type: 'html', content: constrainImages(html.slice(last, m.index), resolve) })
     }
     segs.push({
       type: 'video',
@@ -135,7 +174,7 @@ export function parseRich(html: string): RichSegment[] {
     last = VIDEO_RE.lastIndex
   }
   if (last < html.length) {
-    segs.push({ type: 'html', content: constrainImages(html.slice(last)) })
+    segs.push({ type: 'html', content: constrainImages(html.slice(last), resolve) })
   }
   return segs
 }

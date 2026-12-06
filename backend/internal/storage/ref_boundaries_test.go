@@ -220,6 +220,15 @@ func TestP0bResourceJSONFieldsMatchBoundaryList(t *testing.T) {
 		// 第七十轮新增时被这条守门抓到，登记在案。
 		"logoSize":  true,
 		"logoAlign": true,
+		// 0073 同理：coverName* 五个字段带 cover 前缀（正则命中），但都是档位枚举
+		// （对齐 default|left|center|right、字体 default|serif|sans|yahei|kai|fangsong、
+		// 字重 default|bold|normal、倾斜 default|italic|normal、字号 large|medium|small），
+		// 不是封面地址；真正地址是不带后缀的 cover。已登记到边界清单 §2。
+		"coverNameAlign":  true,
+		"coverNameFont":   true,
+		"coverNameWeight": true,
+		"coverNameStyle":  true,
+		"coverNameSize":   true,
 		// 0054 存储档案化新增：四个 *ProfileId 是外键整数（正则命中了 profile 里的 file），
 		// baseUrl 是上传返回基址——解析器的**输入**，不是资源字段。
 		"storageProfileId": true, "deliveryProfileId": true,

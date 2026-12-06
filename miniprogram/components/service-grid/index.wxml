@@ -9,6 +9,6 @@
     <!-- 标题：无图时必显示（占位块只有一个首字，不显示标题就认不出是什么服务）；
          有图时默认**不显示**——标题已绘制在图内（设计稿的竖版卡），再渲染一行就是重复。
          客户换成不带字的素图后，后台「名片页面样式 → 业务服务名称」打开即补回此行。 -->
-    <view class="svc-title" wx:if="{{!item.icon || (showName && item.title)}}">{{item.title}}</view>
+    <view class="svc-title name-align-{{coverNameAlign}} name-font-{{coverNameFont}} name-weight-{{coverNameWeight}} name-style-{{coverNameStyle}} name-size-{{coverNameSize}}" wx:if="{{!item.icon || (showName && item.title)}}">{{item.title}}</view>
   </view>
 </view>

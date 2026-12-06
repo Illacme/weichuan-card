@@ -6,12 +6,14 @@ import { fileURLToPath } from 'node:url'
 import { installPageCapture, capturedPage, makeInstance, installWx, flush } from './helpers/harness'
 import { trackPayload } from './helpers/trackPayload'
 
-// WXML 不在 Vitest 的编译范围里，只能做源码级守门：
+// WXML / WXSS 不在 Vitest 的编译范围里，只能做源码级守门：
 // 分类名与时间都为空时若 meta 行仍渲染，16rpx 下内边距会留下空白。
 const WXML = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../pages/project/detail/detail.wxml'
 )
+const WXSS = resolve(dirname(fileURLToPath(import.meta.url)), '../app.wxss')
+const TS = resolve(dirname(fileURLToPath(import.meta.url)), '../pages/project/detail/detail.ts')
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(async (..._args: any[]): Promise<any> => ({})),
@@ -132,6 +134,167 @@ describe('project/detail 页', () => {
     expect(wxml).toContain(
       '<view class="meta" wx:if="{{project.categoryName || updatedAtText}}">'
     )
+  })
+
+  // ---- 面包屑（设计文档 §2.2：categoryName → 面包屑/返回） ----
+
+  it('面包屑在封面图之前，两级分别是「经典业绩」与分类名（源码级守门）', () => {
+    const wxml = readFileSync(WXML, 'utf-8')
+    const crumb = wxml.indexOf('<view class="crumb"')
+    const banner = wxml.indexOf('<image class="banner"')
+    expect(crumb).toBeGreaterThan(-1)
+    expect(banner).toBeGreaterThan(-1)
+    expect(crumb).toBeLessThan(banner)
+    const crumbBlock = wxml.slice(crumb, banner)
+    expect(crumbBlock).toContain('>经典业绩</view>')
+    expect(crumbBlock).toContain('>{{project.categoryName}}</view>')
+  })
+
+  it('面包屑两级都可点回列表页，且各有按压反馈（源码级守门）', () => {
+    const wxml = readFileSync(WXML, 'utf-8')
+    const crumbBlock = wxml.slice(wxml.indexOf('<view class="crumb"'), wxml.indexOf('<image class="banner"'))
+    const home = crumbBlock.slice(crumbBlock.indexOf('class="crumb-home"'), crumbBlock.indexOf('class="crumb-sep"'))
+    const cur = crumbBlock.slice(crumbBlock.indexOf('class="crumb-cur"'))
+    expect(home, '经典业绩必须可点').toContain('bindtap="goAllCases"')
+    expect(home).toContain('hover-class="crumb-hover"')
+    expect(cur, '分类名必须可点').toContain('bindtap="goCategory"')
+    expect(cur).toContain('hover-class="crumb-hover"')
+  })
+
+  it('面包屑最左侧是首页图标，可点回名片首页（源码级守门）', () => {
+    const wxml = readFileSync(WXML, 'utf-8')
+    const crumbBlock = wxml.slice(wxml.indexOf('<view class="crumb"'), wxml.indexOf('<image class="banner"'))
+    const homeLabel = crumbBlock.indexOf('class="crumb-home"')
+    const icon = crumbBlock.slice(crumbBlock.indexOf('class="crumb-home-icon"'), homeLabel)
+    expect(icon, '首页图标必须可点').toContain('bindtap="goHome"')
+    expect(icon).toContain('hover-class="crumb-hover"')
+    expect(icon).toContain('aria-label="返回名片首页"')
+    expect(icon, '图标里必须有纯 CSS 房子').toContain('class="crumb-house"')
+    expect(crumbBlock.indexOf('crumb-home-icon'), '图标必须在「经典业绩」之前').toBeLessThan(homeLabel)
+  })
+
+  it('面包屑两级跳转都带 categoryId 与 staffId，口径与首页一致', () => {
+    const ts = readFileSync(TS, 'utf-8')
+    // 经典业绩 → 全部（categoryId=0）；分类 → 本分类（project.categoryId）
+    expect(ts).toMatch(/goAllCases\(\)\s*\{[\s\S]*?\/pages\/project\/list\/list\?categoryId=0/)
+    expect(ts).toMatch(/goCategory\(\)\s*\{[\s\S]*?categoryId=' \+ cid/)
+    // 两处都要透传 staffId，否则回列表后丢失分享链
+    const both = ts.match(/go(?:AllCases|Category)\(\)\s*\{[\s\S]*?\n  \}/g) || []
+    expect(both.length, '两个跳转方法都要读得到').toBeGreaterThanOrEqual(2)
+    for (const fn of both) expect(fn, '跳转必须透传 staffId').toContain('staffId')
+  })
+
+  it('首页图标走 reLaunch 回名片首页并回带 staffId / companyId（源码级守门）', () => {
+    const ts = readFileSync(TS, 'utf-8')
+    const fn = ts.slice(ts.indexOf('goHome() {'), ts.indexOf('goAllCases() {'))
+    expect(fn).toContain('wx.reLaunch')
+    expect(fn).toContain("'/pages/index/index'")
+    expect(fn).toContain('staffId')
+    expect(fn).toContain('getCompanyId()')
+    expect(fn).toContain('companyId')
+  })
+
+  it('点「经典业绩」进全部案例列表，透传 staffId', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: detail({ categoryId: 12, categoryName: '居民住宅' }) })
+    const p = await page({ id: '7', staffId: '42' })
+
+    p.goAllCases()
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({
+      url: '/pages/project/list/list?categoryId=0&staffId=42',
+    })
+  })
+
+  it('点分类名进本分类列表（带 categoryId），透传 staffId', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: detail({ categoryId: 12, categoryName: '居民住宅' }) })
+    const p = await page({ id: '7', staffId: '42' })
+
+    p.goCategory()
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({
+      url: '/pages/project/list/list?categoryId=12&staffId=42',
+    })
+  })
+
+  it('没有 staffId 时跳转不改出 staffId=0（与首页口径一致）', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: detail({ categoryId: 12, categoryName: '居民住宅' }) })
+    const p = await page({ id: '7' })
+
+    p.goAllCases()
+    p.goCategory()
+    expect(wxStub.navigateTo).toHaveBeenNthCalledWith(1, {
+      url: '/pages/project/list/list?categoryId=0',
+    })
+    expect(wxStub.navigateTo).toHaveBeenNthCalledWith(2, {
+      url: '/pages/project/list/list?categoryId=12',
+    })
+  })
+
+  it('点首页图标 reLaunch 回名片首页，回带 staffId 与 companyId', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: detail({ categoryId: 12, categoryName: '居民住宅' }) })
+    mocks.companyId = 9
+    const p = await page({ id: '7', staffId: '42' })
+
+    p.goHome()
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({
+      url: '/pages/index/index?staffId=42&companyId=9',
+    })
+    expect(wxStub.navigateTo, '回首页不是回列表').not.toHaveBeenCalled()
+  })
+
+  it('没有 staffId / companyId 时首页图标不写出 0 参数', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: detail({ categoryId: 12, categoryName: '居民住宅' }) })
+    const p = await page({ id: '7' })
+
+    p.goHome()
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/index/index' })
+  })
+
+  it('没有分类名时面包屑整行不渲染，不留「经典业绩 ›」半截路径', () => {
+    const wxml = readFileSync(WXML, 'utf-8')
+    expect(wxml).toContain('<view class="crumb" wx:if="{{project.categoryName}}">')
+  })
+
+  it('面包屑是满宽路径条，与满屏封面图边界对齐（源码级守门）', () => {
+    const wxss = readFileSync(WXSS, 'utf-8')
+    expect(wxss).toMatch(/\.detail \.banner \{[^}]*width:\s*100%[^}]*height:\s*300rpx/)
+    expect(wxss).not.toMatch(/\.detail \.banner \{[^}]*height:\s*360rpx/)
+    const block = wxss.slice(wxss.indexOf('.detail .crumb {'), wxss.indexOf('.detail .banner {'))
+    expect(block).toContain('var(--wc-primary-soft)')
+    expect(block).toContain('var(--wc-primary-border)')
+    expect(block).toContain('.detail .crumb-cur')
+    expect(block).toContain('var(--wc-primary)')
+    // 满宽贴合：无左右 margin / 圆角 / 竖色条，主题浅色带 + 下分隔线收边
+    const crumbRule = block.slice(block.indexOf('.detail .crumb {'), block.indexOf('}'))
+    expect(crumbRule).toMatch(/margin:\s*0\s*;/)
+    expect(crumbRule).not.toMatch(/margin:\s*16rpx/)
+    expect(crumbRule).not.toMatch(/border-radius/)
+    expect(crumbRule).not.toMatch(/border-left/)
+    expect(crumbRule).toMatch(/border-bottom:\s*1rpx solid var\(--wc-primary-border\)/)
+    expect(crumbRule).toMatch(/padding:\s*12rpx 16rpx/)
+    expect(crumbRule).not.toMatch(/padding:\s*12rpx 24rpx/)
+    // 首级仍突出，两级都有按压反馈
+    expect(block).toMatch(/\.detail \.crumb-home \{[^}]*font-size:\s*30rpx[^}]*font-weight:\s*700/)
+    expect(block).toContain('.detail .crumb-hover')
+  })
+
+  it('首页图标是主题色方块 + 白色线稿房子（源码级守门）', () => {
+    const wxss = readFileSync(WXSS, 'utf-8')
+    const icon = wxss.slice(wxss.indexOf('.detail .crumb-home-icon {'), wxss.indexOf('.detail .crumb-home {'))
+    expect(icon).toMatch(/\.detail \.crumb-home-icon \{[^}]*background:\s*var\(--wc-primary\)/)
+    expect(icon).toMatch(/\.detail \.crumb-home-icon \{[^}]*border-radius/)
+    expect(icon).toMatch(/\.detail \.crumb-house \{[^}]*border:\s*2rpx solid #fff/)
+    expect(icon).toMatch(/\.detail \.crumb-house::before \{[^}]*transform:\s*rotate\(45deg\)/)
+  })
+
+  // 真机「图片显示成文件名」：富文本 img src 是相对路径/裸文件名，端上必须过 assetUrl
+  it('正文图片的 src 拼成绝对 URL', async () => {
+    mocks.request.mockResolvedValueOnce({
+      code: 0,
+      data: detail({ detail: '<p><img src="d9733cf6d444ab90fe59053f22154919.jpg"></p>' }),
+    })
+    const p = await page({ id: '7' })
+
+    expect(p.data.segments[0].content).toContain('src="https://cdn.test/d9733cf6d444ab90fe59053f22154919.jpg"')
+    expect(p.data.segments[0].content).not.toContain('src="d9733cf')
   })
 
   it('没有 updatedAt 时留空，不显示「—」占位', async () => {

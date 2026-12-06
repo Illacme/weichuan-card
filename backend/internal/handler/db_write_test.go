@@ -323,6 +323,14 @@ func resultChecked(call *ast.CallExpr, parents map[ast.Node]ast.Node) (direct, c
 	switch v := parents[call].(type) {
 	case *ast.SelectorExpr:
 		if v.Sel.Name == "Error" {
+			// `_ = db.Create(...).Error` 取了 .Error 却显式丢弃，和裸写一样是
+			// 静默失败。曾经这里只要看到 .Error 就判合规，迁移任务的失败清单、
+			// 进度、断点五处写库全靠它蒙混过关——必须再往上确认不是丢弃赋值。
+			if as, ok := parents[v].(*ast.AssignStmt); ok && len(as.Lhs) > 0 {
+				if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name == "_" {
+					return true, false
+				}
+			}
 			return true, true
 		}
 		if v.Sel.Name == "RowsAffected" {
@@ -477,13 +485,14 @@ func f(db *gorm.DB, tx *gorm.DB) {
 	res2 := db.Model(&f).Updates(v)
 	if res2.Error != nil { return }
 	if res2.RowsAffected == 0 { return }
+	_ = db.Create(&g).Error
 }
 `
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "fixture.go", fixture, 0)
 	require.NoError(t, err)
 	writes := writesInFile(fset, f, "fixture.go", []byte(fixture))
-	require.Len(t, writes, 6, "夹具里应有 6 处写调用，少一条说明扫描器漏抓")
+	require.Len(t, writes, 7, "夹具里应有 7 处写调用，少一条说明扫描器漏抓")
 	require.True(t, writes[0].checked, "if err := db.Create(&x).Error 是项目主流合规写法，必须放行")
 	require.True(t, writes[0].direct)
 	for i := 1; i <= 4; i++ {
@@ -493,4 +502,6 @@ func f(db *gorm.DB, tx *gorm.DB) {
 	require.True(t, writes[5].checked,
 		"先判 .Error 再看 RowsAffected 是完整写法，不能误报")
 	require.False(t, writes[5].direct, "赋给变量的写法应走赋值分支")
+	require.False(t, writes[6].checked,
+		"_ = db.Create(...).Error 是显式丢弃，看到 .Error 就放行等于守门失效")
 }

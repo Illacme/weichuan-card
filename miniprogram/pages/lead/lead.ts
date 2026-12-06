@@ -23,22 +23,39 @@ function readRevoke(): { token: string; staffId: number } {
   try {
     token = String(wx.getStorageSync(REVOKE_KEY) || '')
     staffId = Number(wx.getStorageSync(REVOKE_STAFF_KEY)) || 0
-  } catch {}
+  } catch {
+    // 存储读不了（隐私模式 / 客户端异常）时按「本机没有留资」处理：
+    // 这里连 token 都拿不到，本来就给不出撤回入口；不能让留资页因此白屏。
+  }
   return { token, staffId }
 }
 
-function saveRevoke(token: string, staffId: number) {
+// 撤回凭据**必须落盘**：隐私政策承诺「本机保留撤回入口」，只放内存里，
+// 访客关掉小程序就再也删不掉自己留下的手机号。
+// 写失败时留资本身已经提交成功，不能回头说「提交失败」诱使访客重复提交；
+// 但也不能装作已保存——必须让访客当场知道这个入口会丢。
+function saveRevoke(token: string, staffId: number): boolean {
   try {
     wx.setStorageSync(REVOKE_KEY, token)
     wx.setStorageSync(REVOKE_STAFF_KEY, staffId)
-  } catch {}
+    return true
+  } catch {
+    // 两把写入不是原子的：第一把成功、第二把失败会留下「有 token 无 staffId」
+    // 的半写入，而 readRevoke 把 staffId=0 当「任意名片主人」，下一位访客
+    // 会被误顶成「你已留过联系方式」。清掉再报失败。
+    clearRevoke()
+    return false
+  }
 }
 
 function clearRevoke() {
   try {
     wx.removeStorageSync(REVOKE_KEY)
     wx.removeStorageSync(REVOKE_STAFF_KEY)
-  } catch {}
+  } catch {
+    // 后端已经删掉了 PII，本地清不掉不能回滚成「撤回失败」让访客重复删。
+    // 残留 token 下次进页面仍会恢复成功态，但那一轮撤回会拿到「链接无效」提示。
+  }
 }
 
 // 微信对 navigateTo 的 query 是否已解码，各端版本行为不完全一致；
@@ -71,6 +88,9 @@ Page({
     token: '',
     // restored：成功态是从本机凭据恢复的（而非刚提交），标题据此换口径。
     restored: false,
+    // 0072：对外承诺天数翻成的那句话（「我会尽快联系您」/「我会在 N 天内联系您」）。
+    // 表单副标题与成功态标题共用它，避免同一件事在两处写成两种口径。
+    promiseText: '我会尽快联系您',
     error: '',
     revoking: false,
   },
@@ -81,6 +101,12 @@ Page({
       wx.showToast({ title: '名片信息有误，请从名片进入', icon: 'none' })
       return
     }
+    // 承诺天数由名片页透传（留资页只有 staffId，拿不到 home-layout）。
+    // 缺失 / 非法 / 越界一律当 0 = 不承诺：宁可只说「尽快」，也不能因为一个
+    // 展示参数异常就替企业在访客面前许下一个它没答应的时限。
+    const days = Math.floor(Number(options && options.promise) || 0)
+    const promiseDays = days > 0 ? Math.min(30, days) : 0
+    const promiseText = promiseDays > 0 ? `我会在 ${promiseDays} 天内联系您` : '我会尽快联系您'
     // 本机还有未撤回的凭据时直接进成功态：撤回入口必须始终可达。
     // 之前只把 token 读进内存、不切状态，访客关掉小程序再进来看到的是空表单，
     // 撤回按钮不存在——隐私政策却写着「本机保留的撤回入口」，等于承诺没兑现。
@@ -91,10 +117,10 @@ Page({
       ownerTitle: safeDecode(options && options.title),
     }
     if (saved.token && (!saved.staffId || saved.staffId === staffId)) {
-      this.setData({ staffId, ...owner, token: saved.token, done: true, restored: true })
+      this.setData({ staffId, ...owner, promiseText, token: saved.token, done: true, restored: true })
       return
     }
-    this.setData({ staffId, ...owner })
+    this.setData({ staffId, ...owner, promiseText })
   },
 
   onInput(e: any) {
@@ -153,8 +179,18 @@ Page({
       })
       if (r && r.code === 0 && r.data && r.data.revokeToken) {
         const token = String(r.data.revokeToken)
-        saveRevoke(token, this.data.staffId)
+        const saved = saveRevoke(token, this.data.staffId)
+        // 留资已成功：成功态照常给，本次会话 token 还在内存，撤回按钮可用。
+        // 写盘失败只影响「关掉小程序后还能不能自助删除」，必须当场明说。
         this.setData({ submitting: false, done: true, restored: false, token })
+        if (!saved) {
+          wx.showModal({
+            title: '留资已提交',
+            content: '本机未能保存撤回入口。现在仍可点「撤回留资并删除信息」删除；关闭小程序后该入口可能消失，如需删除请联系企业。',
+            confirmText: '我知道了',
+            showCancel: false,
+          })
+        }
       } else {
         const msg = (r && r.msg) || '提交失败，请稍后再试'
         this.setData({ submitting: false, error: msg })

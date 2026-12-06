@@ -83,9 +83,9 @@ const ElTooltip = defineComponent({
 const ElIcon = defineComponent({ name: 'ElIcon', template: `<i class="el-icon"><slot /></i>` })
 const ElButton = defineComponent({
   name: 'ElButton',
-  props: ['type', 'loading', 'disabled', 'link', 'icon'],
+  props: ['type', 'loading', 'disabled', 'link', 'icon', 'title'],
   emits: ['click'],
-  template: `<button class="el-button" :disabled="disabled" @click="$emit('click')"><slot /></button>`,
+  template: `<button class="el-button" :disabled="disabled" :title="title" @click="$emit('click')"><slot /></button>`,
 })
 
 const mountOpts = {
@@ -298,6 +298,63 @@ describe('Backup 备份与恢复面板', () => {
     await flushPromises()
     expect(vi.mocked(ElMessage.success)).toHaveBeenCalledWith('备份完成')
     expect(w.text()).toContain('已生成 2 个文件')
+    w.unmount()
+  })
+
+  // 接口失败曾被 catch 成 EMPTY_STATUS：四行全红「缺失」+ 按钮禁用，
+  // 管理员在最需要备份时反而被误导成「备份都没了」。必须显式报读取失败。
+  it('状态读取失败：红条说明原因，不展示假的「缺失」清单', async () => {
+    const w = await setup(status({ loadError: '备份状态读取失败（服务不可达）', canRun: true }))
+    expect(w.text()).toContain('备份状态读取失败')
+    expect(w.text()).toContain('不要依据下方清单判断备份是否存在')
+    expect(w.text()).toContain('状态未读到，不展示可能误导的')
+    // 空 items 渲染出的四行「缺失」是假的
+    expect(w.findAll('.el-table .row')).toHaveLength(0)
+    const b = btn(w, '立即备份')
+    expect(b.attributes('title')).toContain('状态未读到')
+  })
+
+  it('状态读取失败后点「刷新」可重试，恢复后红条与占位消失', async () => {
+    vi.mocked(getBackupStatus)
+      .mockResolvedValueOnce(status({ loadError: '备份状态读取失败（服务不可达）' }))
+      .mockResolvedValueOnce(status({ items: [dbItem(), uploadsItem(), secretsItem()] }))
+    const w = mount(Backup, mountOpts)
+    await flushPromises()
+    expect(w.text()).toContain('备份状态读取失败')
+
+    await btn(w, '刷新').trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(w.text()).not.toContain('备份状态读取失败')
+    expect(w.findAll('.el-table .row')).toHaveLength(3)
+    w.unmount()
+  })
+
+  it('轮询途中读不到状态：停止轮询，不误报「备份完成」', async () => {
+    vi.useFakeTimers()
+    vi.mocked(getBackupStatus)
+      .mockResolvedValueOnce(status({ items: [dbItem()] }))
+      .mockResolvedValueOnce(status({ running: true }))
+      .mockResolvedValueOnce(status({ loadError: '备份状态读取失败（服务不可达）' }))
+
+    const w = mount(Backup, mountOpts)
+    await flushPromises()
+    await btn(w, '立即备份').trigger('click')
+    await flushPromises()
+    // 第一次轮询：仍在跑。此时不能提前报完成
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(vi.mocked(ElMessage.success)).not.toHaveBeenCalledWith('备份完成')
+    // 第二次轮询：状态读取失败
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(w.text()).toContain('备份状态读取失败')
+
+    // 再等一个周期不应继续打接口：读不到状态时轮询必须停，不能空转
+    const calls = vi.mocked(getBackupStatus).mock.calls.length
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(vi.mocked(getBackupStatus)).toHaveBeenCalledTimes(calls)
     w.unmount()
   })
 

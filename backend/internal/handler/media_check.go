@@ -411,16 +411,28 @@ func mediaCheckConfig(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cid := middleware.CurrentCompanyID(c)
 		cred := wxAppOf(db, cid, cfg)
+		pending, err := countMediaChecks(db, cid, model.MediaCheckPending, false)
+		if err != nil {
+			// 计数失败绝不能当 0 返回：管理员看到「0 条待办」恰是有待办要漏掉的时候。
+			// 固定文案，不回显底层 DB 错误（可能带连接串）。
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "读取待审核数量失败，请稍后重试"})
+			return
+		}
+		// 违规数只算「还没处置」的：已下架的也计入会让运营以为还有一批没处理，
+		// 而这个数字的唯一用途就是提示「有几张图等着你点下架」。
+		risky, err := countMediaChecks(db, cid, model.MediaCheckRisky, true)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "读取违规未处置数量失败，请稍后重试"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
-			"enabled":    setting.GetBool("content_sec_enabled", true),
-			"tokenReady": resolveWXMsgToken(cfg) != "",
-			"aesReady":   resolveWXMsgAESKey(cfg) != "",
-			"credReady":  cred.AppID != "" && cred.AppSecret != "",
-			"pushUrl":    msgPushURL(cfg),
-			"pending":    countMediaChecks(db, cid, model.MediaCheckPending, false),
-			// 违规数只算「还没处置」的：已下架的也计入会让运营以为还有一批没处理，
-			// 而这个数字的唯一用途就是提示「有几张图等着你点下架」。
-			"risky":         countMediaChecks(db, cid, model.MediaCheckRisky, true),
+			"enabled":       setting.GetBool("content_sec_enabled", true),
+			"tokenReady":    resolveWXMsgToken(cfg) != "",
+			"aesReady":      resolveWXMsgAESKey(cfg) != "",
+			"credReady":     cred.AppID != "" && cred.AppSecret != "",
+			"pushUrl":       msgPushURL(cfg),
+			"pending":       pending,
+			"risky":         risky,
 			"takedownReady": true,
 		}})
 	}
@@ -438,7 +450,8 @@ func msgPushURL(cfg config.Config) string {
 }
 
 // countMediaChecks 统计某状态的记录数；onlyUnhandled 为真时排除已下架的。
-func countMediaChecks(db *gorm.DB, companyID int64, status model.MediaCheckStatus, onlyUnhandled bool) int64 {
+// 计数错误必须回给调用方：吞掉后 n 保持 0，恰在 DB 抖动时让管理员以为没有待办。
+func countMediaChecks(db *gorm.DB, companyID int64, status model.MediaCheckStatus, onlyUnhandled bool) (int64, error) {
 	var n int64
 	q := db.Model(&model.MediaCheck{}).Where("status = ?", string(status))
 	if onlyUnhandled {
@@ -447,8 +460,10 @@ func countMediaChecks(db *gorm.DB, companyID int64, status model.MediaCheckStatu
 	if companyID != 0 {
 		q = q.Where("company_id = ?", companyID)
 	}
-	_ = q.Count(&n).Error
-	return n
+	if err := q.Count(&n).Error; err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func takedownMediaCheck(db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) gin.HandlerFunc {

@@ -1,4 +1,4 @@
-import { request } from '../../../utils/request'
+import { request, assetUrl } from '../../../utils/request'
 import { parseRich } from '../../../utils/richtext'
 import { detailTimeText } from '../../../utils/datetime'
 import { getCompanyId } from '../../../utils/tenant'
@@ -39,7 +39,8 @@ Page({
       }
       this.setData({
         service: r.data,
-        segments: parseRich(r.data.content || ''),
+        // 富文本里的 <img src> 是相对路径/裸文件名，端上必须过 assetUrl 才加载得出图
+        segments: parseRich(r.data.content || '', assetUrl),
         // 档位与项目案例同一套（serviceTimeMode 单独配置），端上只按 timeMode 渲染
         updatedAtText: detailTimeText(r.data.timeMode, r.data.updatedAt),
         loading: false,

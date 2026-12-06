@@ -38,18 +38,18 @@ describe('utils/themeBootstrap 冷启动预热', () => {
     expect(opt.url).toBe('https://card.example/api/home-layout?companyId=7')
     expect(opt.method).toBe('GET')
     opt.success({ data: { code: 0, styleId: 'teal', brandColorId: null } })
-    expect(mocks.applyTheme).toHaveBeenCalledWith('teal', null)
+    expect(mocks.applyTheme).toHaveBeenCalledWith('teal', null, 7)
   })
 
   it('两轴响应优先按 (styleId, brandColorId) 应用；P5 跨风格叠加色系不被收敛', () => {
     prefetchTheme('https://card.example', 7)
     const opt = request.mock.calls[0][0]
     opt.success({ data: { code: 0, styleId: 'warm', brandColorId: null } })
-    expect(mocks.applyTheme).toHaveBeenCalledWith('warm', null)
+    expect(mocks.applyTheme).toHaveBeenCalledWith('warm', null, 7)
 
     mocks.applyTheme.mockClear()
     opt.success({ data: { code: 0, styleId: 'default', brandColorId: 'brand-ocean' } })
-    expect(mocks.applyTheme).toHaveBeenCalledWith('default', 'brand-ocean')
+    expect(mocks.applyTheme).toHaveBeenCalledWith('default', 'brand-ocean', 7)
 
     // P5：非 default 风格 + 色系是 44 组合里的合法一员，冷启动同样不能打回 default，
     // 否则「分享链接直接进二级页」的访客会一直看到标准均衡布局。
@@ -57,7 +57,7 @@ describe('utils/themeBootstrap 冷启动预热', () => {
     opt.success({
       data: { code: 0, styleId: 'ink', brandColorId: 'brand-ocean' },
     })
-    expect(mocks.applyTheme).toHaveBeenCalledWith('ink', 'brand-ocean')
+    expect(mocks.applyTheme).toHaveBeenCalledWith('ink', 'brand-ocean', 7)
   })
 
   it('平台模式无租户绑定时不带 companyId；基址末尾斜杠不会拼出 //api', () => {
@@ -81,7 +81,7 @@ describe('utils/themeBootstrap 冷启动预热', () => {
     expect(mocks.applyTheme).not.toHaveBeenCalled()
 
     ok.success({ data: { code: 0 } }) // 老后端不下发任何主题字段
-    expect(mocks.applyTheme).toHaveBeenCalledWith('default', null)
+    expect(mocks.applyTheme).toHaveBeenCalledWith('default', null, 1)
 
     mocks.applyTheme.mockClear()
     prefetchTheme('https://card.example', 1)
@@ -97,7 +97,7 @@ describe('冷启动预热的源码级守门', () => {
     expect(src).not.toMatch(/from\s+['"][^'"]*request['"]/)
     expect(src).toContain("from './theme'")
     expect(src).toContain('resolveTheme(d)')
-    expect(src).toContain('applyTheme(sel.styleId, sel.brandColorId)')
+    expect(src, '预热的主题必须写进对应租户的缓存').toContain('applyTheme(sel.styleId, sel.brandColorId, companyId)')
     expect(src).toContain('wx.request(')
   })
 

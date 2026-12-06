@@ -407,6 +407,14 @@ describe('content/HomeLayout', () => {
       introFontScale: 'large',
       logoSize: 'medium',
       logoAlign: 'center',
+      // 0072 留资两项：mock 没下发 → 按缺省回显（显示 + 不承诺），且必须随保存提交
+      showLeadEntry: true,
+      leadPromiseDays: 0,
+      coverNameAlign: 'default',
+      coverNameFont: 'default',
+      coverNameWeight: 'default',
+      coverNameStyle: 'default',
+      coverNameSize: 'medium',
     })
   })
 
@@ -567,6 +575,14 @@ describe('content/HomeLayout', () => {
       introFontScale: 'large',
       logoSize: 'medium',
       logoAlign: 'center',
+      // 0072 留资两项：mock 没下发 → 按缺省回显（显示 + 不承诺），且必须随保存提交
+      showLeadEntry: true,
+      leadPromiseDays: 0,
+      coverNameAlign: 'default',
+      coverNameFont: 'default',
+      coverNameWeight: 'default',
+      coverNameStyle: 'default',
+      coverNameSize: 'medium',
     })
   })
 
@@ -754,6 +770,69 @@ describe('content/HomeLayout', () => {
     const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
     expect((w.vm as any).companyNameScale).toBe('large')
     expect((w.vm as any).introFontScale).toBe('large')
+  })
+
+  // 0072 访客留资两项：入口开关 + 对外承诺天数。
+  // 守两件事：① 回显值必须随保存提交（漏提交 = 后台关了、名片页还在收线索）；
+  // ② 缺省必须落在「显示 + 不承诺」——用 === true 判断会在旧后端下把开关
+  // 显示成「不显示」，客户以为功能坏了，一保存就可能把入口真的关掉。
+  it('留资入口开关与承诺天数：回显后端值并随保存提交', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'], bgImage: '', bgMask: 0,
+      showLeadEntry: false, leadPromiseDays: 7,
+    })
+    expect((w.vm as any).showLeadEntry).toBe(false)
+    expect((w.vm as any).leadPromiseDays).toBe(7)
+    // 预览句跟着天数走：客户不用对着数字想象访客看到什么
+    expect(w.text()).toContain('已提交，我会在 7 天内联系您')
+
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({ showLeadEntry: false, leadPromiseDays: 7 })
+    )
+  })
+
+  it('留资两项缺失时按缺省回显（显示 + 不承诺），不误判成关闭', async () => {
+    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
+    expect((w.vm as any).showLeadEntry).toBe(true)
+    expect((w.vm as any).leadPromiseDays).toBe(0)
+    // 0 = 不承诺：预览句只能是「尽快」，不能拼出「在 0 天内联系您」
+    expect(w.text()).toContain('已提交，我会尽快联系您')
+    expect(w.text()).not.toContain('0 天内联系')
+  })
+
+  // 0073 封面图名称的位置 / 字体：缺省必须是 default（跟随风格 / 系统字体），
+  // 拿后端值回显并随保存提交；漏提交会让客户「保存成功但小程序没变化」。
+  it('封面图名称位置 / 字体 / 字重 / 倾斜：回显后端档位并随保存提交', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'], bgImage: '', bgMask: 0,
+      coverNameAlign: 'right', coverNameFont: 'fangsong',
+      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+    })
+    expect((w.vm as any).coverNameAlign).toBe('right')
+    expect((w.vm as any).coverNameFont).toBe('fangsong')
+    expect((w.vm as any).coverNameWeight).toBe('bold')
+    expect((w.vm as any).coverNameStyle).toBe('italic')
+    expect((w.vm as any).coverNameSize).toBe('large')
+
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coverNameAlign: 'right', coverNameFont: 'fangsong',
+        coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+      })
+    )
+  })
+
+  it('封面图名称五档缺失时回缺省，不误判成「左对齐 / 某款字体 / 加粗 / 斜体 / 大字」', async () => {
+    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
+    expect((w.vm as any).coverNameAlign).toBe('default')
+    expect((w.vm as any).coverNameFont).toBe('default')
+    expect((w.vm as any).coverNameWeight).toBe('default')
+    expect((w.vm as any).coverNameStyle).toBe('default')
+    expect((w.vm as any).coverNameSize).toBe('medium')
   })
 
   it('内嵌在「小程序设置」时，隐藏自身的「保存 / 重新加载」按钮（由父切换栏统一提供）', async () => {

@@ -29,7 +29,8 @@ export function prefetchTheme(baseUrl: string, companyId: number): void {
       // 纯展示配置，任何一种异常都不该弹错或拖住启动。
       if (d && d.code === 0) {
         const sel = resolveTheme(d)
-        applyTheme(sel.styleId, sel.brandColorId)
+        // 显式传 companyId：写入的主题缓存按租户分维度，不能靠调用时的粘滞值猜
+        applyTheme(sel.styleId, sel.brandColorId, companyId)
       }
     },
     fail: () => {

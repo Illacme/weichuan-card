@@ -411,6 +411,17 @@ func New(db *gorm.DB) *gin.Engine {
 		// 名片卡右上角 LOGO 的尺寸 / 位置档位（0053）。缺省 medium / center =
 		// 加配置前写死的 150×44 + aspectFit 居中。
 		logoSize, logoAlign := model.DefaultLogoSize, model.DefaultLogoAlign
+		// 访客留资入口开关与对外承诺天数（0072）。缺省「显示 + 不承诺」=
+		// 加开关前的行为；端上靠这两项决定名片页末尾是否渲染留资入口、
+		// 留资成功页写不写「N 天内联系您」。
+		showLeadEntry, leadPromiseDays := true, 0
+		// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073）。缺省 default = 跟随风格 /
+		// 系统字体 / 原字重，不加规则，存量租户升级前后逐像素一致。
+		coverNameAlign := model.CoverNameAlignDefault
+		coverNameFont := model.CoverNameFontDefault
+		coverNameWeight := model.CoverNameWeightDefault
+		coverNameStyle := model.CoverNameStyleDefault
+		coverNameSize := model.CoverNameSizeMedium
 		if l, err := repository.GetHomeLayout(db, cid); err == nil {
 			if l.Order != "" {
 				_ = json.Unmarshal([]byte(l.Order), &order)
@@ -424,6 +435,14 @@ func New(db *gorm.DB) *gin.Engine {
 			showCategoryName, showServiceName, showFeaturedName = l.ShowCategoryName, l.ShowServiceName, l.ShowFeaturedName
 			logoSize = model.NormalizeLogoSize(l.LogoSize)
 			logoAlign = model.NormalizeLogoAlign(l.LogoAlign)
+			// 0072 两列：存量行由迁移默认值补上（1 / 0），仍是加开关前的行为。
+			showLeadEntry = l.ShowLeadEntry
+			leadPromiseDays = model.ClampLeadPromiseDays(l.LeadPromiseDays)
+			coverNameAlign = model.NormalizeCoverNameAlign(l.CoverNameAlign)
+			coverNameFont = model.NormalizeCoverNameFont(l.CoverNameFont)
+			coverNameWeight = model.NormalizeCoverNameWeight(l.CoverNameWeight)
+			coverNameStyle = model.NormalizeCoverNameStyle(l.CoverNameStyle)
+			coverNameSize = model.NormalizeCoverNameSize(l.CoverNameSize)
 			// 两轴：优先读 style_id / brand_color_id（0043 已删 template_id 兼容列）。
 			styleID, brandColorID = effectiveStyleBrand(l)
 			// 授权到期 / 未开通高级款时访客回落默认配色，但不抹库里的值。
@@ -444,6 +463,13 @@ func New(db *gorm.DB) *gin.Engine {
 			"showFeaturedName":   showFeaturedName,
 			"logoSize":           logoSize,
 			"logoAlign":          logoAlign,
+			"showLeadEntry":      showLeadEntry,
+			"leadPromiseDays":    leadPromiseDays,
+			"coverNameAlign":     coverNameAlign,
+			"coverNameFont":      coverNameFont,
+			"coverNameWeight":    coverNameWeight,
+			"coverNameStyle":     coverNameStyle,
+			"coverNameSize":      coverNameSize,
 			"styleId":            styleID, "brandColorId": brandColorID,
 		})
 	})

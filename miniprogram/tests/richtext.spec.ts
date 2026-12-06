@@ -1,8 +1,11 @@
 // 小程序端富文本解析纯逻辑测试。
 // 说明：这些是纯 TS 函数（无 wx / DOM 依赖），挂在 frontend 的 vitest 下统一运行，
 // 避免为 miniprogram 再引入一套 Node 工具链（小程序包保持零依赖，见 miniprogram/README）。
-import { describe, it, expect } from 'vitest'
-import { parseRich, buildWxVideo, constrainImages, type RichSegment } from '../utils/richtext'
+import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseRich, buildWxVideo, constrainImages, resolveRichImageSrc, type RichSegment } from '../utils/richtext'
 
 describe('parseRich', () => {
   it('空输入返回空数组', () => {
@@ -277,6 +280,60 @@ describe('constrainImages（图片宽度收口）', () => {
     expect(segs[0].content).toBe('<p><img src="a.png" style="max-width:100%;height:auto"></p>')
     // 视频片段不受影响（它走 <rich-video> 组件，尺寸由组件自己管）
     expect(segs[1].type).toBe('video')
+  })
+})
+
+describe('富文本图片 src 绝对化（真机上显示成文件名而非图的根因）', () => {
+  // 与真实 assetUrl 同语义：http(s) 原样、相对路径拼基址（幂等靠这一条）
+  const cdn = (u: string) =>
+    u ? (/^https?:\/\//i.test(u) ? u : `https://cdn.test${u.startsWith('/') ? '' : '/'}${u}`) : ''
+
+  it('相对路径与裸文件名都交给 resolver 拼绝对 URL', () => {
+    expect(resolveRichImageSrc('/uploads/t/5/a.jpg', cdn)).toBe('https://cdn.test/uploads/t/5/a.jpg')
+    expect(resolveRichImageSrc('d9733cf6d444ab90fe59053f22154919.jpg', cdn)).toBe(
+      'https://cdn.test/d9733cf6d444ab90fe59053f22154919.jpg'
+    )
+  })
+
+  it('绝对 URL / data: / 空串不交给 resolver（不是存储对象，拼了必 404）', () => {
+    const spy = vi.fn(cdn)
+    expect(resolveRichImageSrc('https://cdn.x/a.jpg', spy)).toBe('https://cdn.x/a.jpg')
+    expect(resolveRichImageSrc('data:image/png;base64,AAA', spy)).toBe('data:image/png;base64,AAA')
+    expect(resolveRichImageSrc('  ', spy)).toBe('  ')
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('constrainImages 带 resolver：src 与宽度约束同时生效', () => {
+    expect(constrainImages('<p><img src="/uploads/a.jpg" alt="a.jpg"></p>', cdn)).toBe(
+      '<p><img src="https://cdn.test/uploads/a.jpg" alt="a.jpg" style="max-width:100%;height:auto"></p>'
+    )
+  })
+
+  it('已有 max-width 的图也要绝对化：早退分支前先改 src', () => {
+    const tag = '<img src="/uploads/a.jpg" style="max-width:80%">'
+    expect(constrainImages(tag, cdn)).toBe('<img src="https://cdn.test/uploads/a.jpg" style="max-width:80%">')
+  })
+
+  it('幂等：已绝对化的图反复解析不再变化', () => {
+    const once = constrainImages('<img src="/uploads/a.jpg">', cdn)
+    expect(constrainImages(once, cdn)).toBe(once)
+  })
+
+  it('parseRich 把 resolver 透传到 html 片段，视频片段不受影响', () => {
+    const segs = parseRich(
+      '<p><img src="/uploads/a.jpg"></p><wx-video feed-id="f_1"></wx-video>',
+      cdn
+    )
+    expect(segs[0].content).toContain('src="https://cdn.test/uploads/a.jpg"')
+    expect(segs[1].type).toBe('video')
+  })
+
+  // 源码级守门：两个详情页都必须把 assetUrl 传进 parseRich，漏一个就只有一半内容能显示
+  it('两个详情页都把 assetUrl 作为 resolver 传入', () => {
+    for (const f of ['project/detail/detail.ts', 'service/detail/detail.ts']) {
+      const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../pages', f), 'utf-8')
+      expect(src, f).toMatch(/parseRich\([^\n]*,\s*assetUrl\)/)
+    }
   })
 })
 

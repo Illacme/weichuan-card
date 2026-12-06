@@ -205,9 +205,23 @@ func runStorageMigration(db *gorm.DB, resolver *storageprofile.Resolver, jobID i
 	}
 	finish := func(status, errMsg string) {
 		now := time.Now()
-		_ = db.Model(&model.StorageMigrationJob{}).Where("id = ?", jobID).
-			Updates(map[string]any{"status": status, "error": errMsg, "finished_at": now}).Error
+		// 终态写不进去时没有第二处可写：必须留痕，不能让一次 DB 故障
+		// 表现为「任务凭空停在 running」。这里不能再调 finish（会递归）。
+		if err := db.Model(&model.StorageMigrationJob{}).Where("id = ?", jobID).
+			Updates(map[string]any{"status": status, "error": errMsg, "finished_at": now}).Error; err != nil {
+			log.Printf("[STORAGE_MIGRATION] job=%d 写终态失败：%v", jobID, err)
+		}
 		log.Printf("[STORAGE_MIGRATION] job=%d status=%s total=%d done=%d failed=%d err=%s", jobID, status, job.Total, job.Done, job.Failed, errMsg)
+	}
+	// 进度与断点是续跑正确性的基础：写不进去就必须终止任务并留痕，
+	// 否则下次续跑按旧 last_key 重搬/跳过，用户还以为迁移成功了。
+	saveProgress := func() bool {
+		if err := db.Model(&model.StorageMigrationJob{}).Where("id = ?", jobID).
+			Updates(map[string]any{"done": job.Done, "failed": job.Failed, "last_key": job.LastKey}).Error; err != nil {
+			finish("failed", "写入迁移进度失败："+err.Error())
+			return false
+		}
+		return true
 	}
 	src, err := resolver.UploaderForProfile(job.SourceProfileID)
 	if err != nil {
@@ -288,21 +302,29 @@ func runStorageMigration(db *gorm.DB, resolver *storageprofile.Resolver, jobID i
 		if !job.DryRun {
 			if err := migrationCopyObject(copier, sink, key); err != nil {
 				if !retry {
-					_ = db.Create(&model.StorageMigrationError{JobID: jobID, ObjectKey: key, Error: clipErr(err)}).Error
 					job.Failed++
+					// 失败清单就是待重试队列：写不进去就不能继续，否则 last_key
+					// 推进后这个对象下次续跑会被永久跳过，任务却显示零失败。
+					if err := db.Create(&model.StorageMigrationError{JobID: jobID, ObjectKey: key, Error: clipErr(err)}).Error; err != nil {
+						finish("failed", "写入失败清单失败："+err.Error())
+						return
+					}
 				}
 				// 失败仍推进 last_key：不让一个坏对象卡住后面所有对象；
 				// 它已留在 failedKeys 里，下次续跑会被精确找回重试。
 				job.LastKey = key
-				if processed%20 == 0 {
-					_ = db.Model(&model.StorageMigrationJob{}).Where("id = ?", jobID).
-						Updates(map[string]any{"done": job.Done, "failed": job.Failed, "last_key": job.LastKey}).Error
+				if processed%20 == 0 && !saveProgress() {
+					return
 				}
 				continue
 			}
 			if retry {
 				// 重试成功：销掉失败记录并把计数还回去，Done 在此刻才 +1。
-				_ = db.Where("job_id = ? AND object_key = ?", jobID, key).Delete(&model.StorageMigrationError{}).Error
+				// 库里那条删不掉就终止，不能让内存计数与待重试队列分叉。
+				if err := db.Where("job_id = ? AND object_key = ?", jobID, key).Delete(&model.StorageMigrationError{}).Error; err != nil {
+					finish("failed", "清除失败记录失败："+err.Error())
+					return
+				}
 				job.Failed--
 				delete(failedKeys, key)
 			}
@@ -310,19 +332,16 @@ func runStorageMigration(db *gorm.DB, resolver *storageprofile.Resolver, jobID i
 		job.Done++ // Done = 成功搬过去的对象数；失败不计，续跑重试成功才补上
 		job.LastKey = key
 		// 每 20 个对象落一次进度：每个都写会让大桶迁移把数据库写爆。
-		if processed%20 == 0 {
-			_ = db.Model(&model.StorageMigrationJob{}).Where("id = ?", jobID).
-				Updates(map[string]any{"done": job.Done, "failed": job.Failed, "last_key": job.LastKey}).Error
+		if processed%20 == 0 && !saveProgress() {
+			return
 		}
 	}
-	_ = db.Model(&model.StorageMigrationJob{}).Where("id = ?", jobID).
-		Updates(map[string]any{"done": job.Done, "failed": job.Failed, "last_key": job.LastKey}).Error
-
-	status := "done"
-	if job.Failed > 0 {
-		// 有失败对象时任务本身仍然结束，但绝不自动切绑定。
-		status = "done"
+	if !saveProgress() {
+		return
 	}
+
+	// 有失败对象时任务本身仍然结束（done），但绝不自动切绑定——
+	// 下面 job.Failed == 0 那道门就是为此，不要再写无效的状态分支。
 	if job.AutoSwitch && job.Failed == 0 && len(keys) > 0 {
 		// 复制端说「零失败」还不够——独立从目标文件存储读一遍，确认对象真的齐全，
 		// 再覆盖绑定。两道门各管一段（写 vs 读），任一不过都不切。
@@ -336,7 +355,7 @@ func runStorageMigration(db *gorm.DB, resolver *storageprofile.Resolver, jobID i
 		}
 		touchProfileResolver(resolver)
 	}
-	finish(status, "")
+	finish("done", "")
 }
 
 func switchBindingAfterMigration(db *gorm.DB, job *model.StorageMigrationJob) error {

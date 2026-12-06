@@ -38,7 +38,7 @@
       <!-- 名称：有图时默认不显示（名称已烧在图内），后台打开「精选案例名称」后补回；
            无图时始终显示（占位块里没有名称信息，不显示就彻底丢了）。
            与 wx:for 分标签，避免同一标签上的条件/循环冲突。 -->
-      <view class="feat-name" wx:if="{{showName || !p.cover}}">{{p.name}}</view>
+      <view class="feat-name name-align-{{coverNameAlign}} name-font-{{coverNameFont}} name-weight-{{coverNameWeight}} name-style-{{coverNameStyle}} name-size-{{coverNameSize}}" wx:if="{{showName || !p.cover}}">{{p.name}}</view>
     </view>
   </view>
 

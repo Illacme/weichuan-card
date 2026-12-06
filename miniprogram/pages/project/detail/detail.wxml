@@ -1,4 +1,17 @@
 <view class="detail wc-theme {{themeClass}}" wx:if="{{!loading && !error && project}}">
+  <!-- 面包屑：呈现「首页图标 · 经典业绩 › 分类」的所在位置，三处都可点。
+       首页图标 → reLaunch 回名片首页（分享直进详情时栈里没有名片页，navigateBack 会失败）；
+       经典业绩 → 全部案例；分类 → 本分类并自动滚到该分类（categoryId 由详情接口下发）。
+       三处都透传 staffId / companyId，保证子页分享 / 返回名片仍落在对应员工链（跳转页文档 §5）。
+       分类被删/未填时整行不渲染，不能只留半截路径。 -->
+  <view class="crumb" wx:if="{{project.categoryName}}">
+    <view class="crumb-home-icon" hover-class="crumb-hover" bindtap="goHome" aria-label="返回名片首页">
+      <view class="crumb-house"></view>
+    </view>
+    <view class="crumb-home" hover-class="crumb-hover" bindtap="goAllCases">经典业绩</view>
+    <text class="crumb-sep">›</text>
+    <view class="crumb-cur" hover-class="crumb-hover" bindtap="goCategory">{{project.categoryName}}</view>
+  </view>
   <!-- 封面 / 相册都挂了 binderror。相册图挂了不留白块：占位与图片同尺寸同圆角
        （.album-img 自带 #eee 底色），宫格不会因为一张坏图塌掉一格。
        占位不绑 preview——点它没有意义，还会用空地址调起预览。 -->
