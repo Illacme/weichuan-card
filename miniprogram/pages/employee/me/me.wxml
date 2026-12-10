@@ -57,10 +57,14 @@
     <view class="group-label">数据</view>
     <view class="section cells">
       <!-- 访客线索排在统计之前：线索是要动手联系的待办，统计是事后回看。
-           不受 showStatEntry 控制——名片主人看谁找过自己是本职功能，不是额外授权。 -->
-      <view class="cell" bindtap="goLeads" hover-class="cell-hover">
+           0077：改为按员工授权、默认不显示（showLeadEntry），由后台「功能授权」开启；
+           不再无条件显示。未授权时连计数请求也不该发——省一次无用的 /leads/count。 -->
+      <view class="cell" bindtap="goLeads" hover-class="cell-hover" wx:if="{{showLeadEntry}}">
         <text class="cell-label">访客线索</text>
-        <text class="cell-value" wx:if="{{leadNew}}">{{leadNew}} 条待联系</text>
+        <!-- 计数没读到时不能留白：那等于告诉员工「没有待联系线索」。
+             显式写读取失败，点这一行仍能进线索页看真实列表。 -->
+        <text class="cell-value" wx:if="{{leadNew > 0}}">{{leadNew}} 条待联系</text>
+        <text class="cell-value danger" wx:elif="{{leadCountFailed}}">读取失败</text>
         <text class="cell-arrow">›</text>
       </view>
       <view class="cell" bindtap="goStat" hover-class="cell-hover" wx:if="{{showStatEntry}}">
@@ -77,6 +81,13 @@
       <view class="cell" bindtap="onBindWechat" hover-class="cell-hover">
         <text class="cell-label">微信一键登录</text>
         <text class="cell-value">{{wechatBound ? '已绑定' : '未绑定'}}</text>
+        <text class="cell-arrow">›</text>
+      </view>
+      <!-- 新线索提醒：后端没配模板时不渲染——让用户点一个必然失败的授权窗比没有更糟。
+           绑定微信只代表能免密登录，必须本人在这里显式开一次才算同意收推送。 -->
+      <view class="cell" wx:if="{{leadNotifyReady}}" bindtap="onToggleLeadNotify" hover-class="cell-hover">
+        <text class="cell-label">新线索提醒</text>
+        <text class="cell-value">{{leadNotifyBusy ? '处理中' : (leadNotify ? '已开启' : '开启提醒')}}</text>
         <text class="cell-arrow">›</text>
       </view>
       <view class="cell" bindtap="openPwd" hover-class="cell-hover">

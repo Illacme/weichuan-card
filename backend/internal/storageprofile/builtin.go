@@ -77,7 +77,12 @@ func ensureBuiltin(db *gorm.DB, purpose, name, dir, baseURL string, publicRead b
 			if err := db.Model(&model.StorageProfile{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
 				return nil, fmt.Errorf("补全系统自带文件存储失败：%w", err)
 			}
-			_ = db.First(&row, row.ID).Error
+			// 写完后必须回读到新值：row 是更新前的快照，若这里静默失败，
+			// 调用方会拿着旧 local_dir 去建上传实例——租户写新目录、静态路由读旧目录，
+			// 全站裂图且无人报错。宁可启动失败，也不能带错目录继续服务。
+			if err := db.First(&row, row.ID).Error; err != nil {
+				return nil, fmt.Errorf("回读系统自带文件存储失败（已写入但未确认）：%w", err)
+			}
 		}
 		return &row, nil
 	}

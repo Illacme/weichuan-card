@@ -189,6 +189,10 @@ const (
 	// 导出是「把明文 PII 复制到本机」，与在页面上看一条是两种风险等级，
 	// 审计里必须能单独筛出来。
 	ActionLeadExport = "lead.export"
+	// ActionEmployeeLeadNotify：员工在小程序里开启 / 关闭「新线索提醒」。
+	// 开启意味着这个微信会收到主动推送（与免密登录是不同的授权），
+	// 事后要能回答「谁在什么时候打开了自己的线索通知」。
+	ActionEmployeeLeadNotify = "employee.lead_notify"
 
 	// ActionCDNRefresh CDN 缓存刷新失败（覆盖写后让边缘旧缓存失效，见 handler.refreshCDN）。
 	// 这是异步 best-effort 动作，失败不阻断主流程——但「文件改了、CDN 却没刷」会表现为

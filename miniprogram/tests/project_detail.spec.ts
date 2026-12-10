@@ -255,7 +255,8 @@ describe('project/detail 页', () => {
 
   it('面包屑是满宽路径条，与满屏封面图边界对齐（源码级守门）', () => {
     const wxss = readFileSync(WXSS, 'utf-8')
-    expect(wxss).toMatch(/\.detail \.banner \{[^}]*width:\s*100%[^}]*height:\s*300rpx/)
+    expect(wxss).toMatch(/\.detail \.banner \{[^}]*width:\s*100%[^}]*height:\s*auto/)
+    expect(wxss).not.toMatch(/\.detail \.banner \{[^}]*height:\s*300rpx/)
     expect(wxss).not.toMatch(/\.detail \.banner \{[^}]*height:\s*360rpx/)
     const block = wxss.slice(wxss.indexOf('.detail .crumb {'), wxss.indexOf('.detail .banner {'))
     expect(block).toContain('var(--wc-primary-soft)')
@@ -274,6 +275,25 @@ describe('project/detail 页', () => {
     // 首级仍突出，两级都有按压反馈
     expect(block).toMatch(/\.detail \.crumb-home \{[^}]*font-size:\s*30rpx[^}]*font-weight:\s*700/)
     expect(block).toContain('.detail .crumb-hover')
+  })
+
+  // 真机截图：封面是一张宽幅建筑照片，aspectFill + 固定 300rpx 把上下切掉，
+  // 用户只看到「半栋楼」。完整显示 = widthFix 按原图比例算高，内联 height:auto
+  // 盖掉全局固定高度（不写 !important，否则连运行时算出的高度一起压掉）。
+  // 相册缩略图仍用 aspectFill 裁成等宽宫格，别一起改。
+  it('封面图按原图比例完整显示，不用 aspectFill 裁掉上下', () => {
+    const wxml = readFileSync(WXML, 'utf-8')
+    const tags = wxml.match(/<image\b[^>]*>/g) || []
+    const banner = tags.find((tag) => tag.includes('class="banner"'))
+    expect(banner, '量尺自检：必须找到封面图节点').toBeDefined()
+    expect(banner).toContain('mode="widthFix"')
+    expect(banner).not.toContain('aspectFill')
+    expect(banner).toContain('style="height:auto"')
+    expect(banner).not.toContain('!important')
+
+    const album = tags.filter((tag) => tag.includes('class="album-img"'))
+    expect(album.length, '量尺自检：必须找到相册图节点').toBeGreaterThan(0)
+    for (const tag of album) expect(tag).toContain('mode="aspectFill"')
   })
 
   it('首页图标是主题色方块 + 白色线稿房子（源码级守门）', () => {

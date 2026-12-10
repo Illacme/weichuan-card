@@ -44,11 +44,13 @@ export interface Employee {
   email: string
   /** 微信昵称（登录时授权采集） */
   nickname: string
-  /** 「我的」页四项菜单授权，由 /api/employee/me 根级下发；默认海报/统计开、团队/管理员登录关 */
+  /** 「我的」页五项菜单授权，由 /api/employee/me 根级下发；默认海报/统计开、团队/管理员登录/访客线索关 */
   showPosterEntry: boolean
   showTeamEntry: boolean
   showStatEntry: boolean
   showAdminEntry: boolean
+  /** 0077：访客线索入口，默认 false（额外能力，需后台功能授权开启） */
+  showLeadEntry: boolean
 }
 
 /** /api/card 根级 company（model.CompanyInfo） */
@@ -206,6 +208,14 @@ export type HomeLayoutResp = Envelope & {
   coverNameStyle?: string
   /** 封面图名称字号档（0073）：large=大，medium=中（保持原字号），small=小 */
   coverNameSize?: string
+  /** 精选案例分页指示条形态：bar（缺省）/ dot / number */
+  featDotStyle?: string
+  /** 指示条高亮项配色：theme（缺省）/ amber / darkGray / lightGray / capsule */
+  featDotColor?: string
+  /** 指示条尺寸：small / medium（缺省）/ large */
+  featDotSize?: string
+  /** 整排指示条对齐：left / center（缺省）/ right */
+  featDotAlign?: string
   /** 整体风格（布局族）id；P1 起由后端根级下发，缺省按 default 渲染 */
   styleId?: string
   /** 品牌色系（纯颜色层）id；null / 缺省 = 用风格默认色 */

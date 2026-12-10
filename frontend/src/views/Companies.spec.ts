@@ -438,6 +438,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: '',
       adminTodoTmplId: '',
       adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 
@@ -468,6 +470,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: '',
       adminTodoTmplId: '',
       adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 
@@ -496,6 +500,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: 'thing6,thing5,thing4',
       adminTodoTmplId: '',
       adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 
@@ -525,6 +531,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: '',
       adminTodoTmplId: 'TPL-ADMIN-TODO',
       adminTodoTmplFields: 'thing6,thing5,thing4',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 
@@ -556,6 +564,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: '',
       adminTodoTmplId: '',
       adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 
@@ -615,6 +625,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: '',
       adminTodoTmplId: '',
       adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 
@@ -645,6 +657,8 @@ describe('企业管理 · 租户小程序凭据', () => {
       subscribeTmplFields: '',
       adminTodoTmplId: '',
       adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
     })
   })
 

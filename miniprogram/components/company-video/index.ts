@@ -164,6 +164,10 @@ Component({
     // false 相反）。不写这个属性 = 继承插件的默认值 = 一进名片页就带声音自己播。
     autoplay: Boolean,
     cover: String,
+    // 0076：公司简介模块标题的显示开关与自定义名。缺省 showTitle=true、title=''，
+    // 逐字等于写死的「公司简介」；改名后优先用 title，隐藏时不渲染叠字/占位文字。
+    showTitle: { type: Boolean, value: true },
+    title: { type: String, value: '' },
     // 埋点归属：视频播放计到哪位员工的名片账上（首页透传）
     staffId: Number,
   },

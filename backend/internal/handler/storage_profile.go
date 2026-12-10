@@ -399,8 +399,16 @@ func RegisterStorageProfiles(r *gin.Engine, db *gorm.DB, resolver *storageprofil
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "读取绑定失败"})
 			return
 		}
-		_ = db.Find(&storageRows).Error
-		_ = db.Find(&deliveryRows).Error
+		// 配置名只是展示增强：查不到时绑定仍在、只是名字留空。
+		// 但不能静默——否则平台超管看到空白名字，无从判断是配置丢了还是查询失败。
+		if err := db.Find(&storageRows).Error; err != nil {
+			log.Printf("[STORAGE][WARN] 读取文件存储配置名失败（绑定列表里名字留空）：%v", err)
+			storageRows = nil
+		}
+		if err := db.Find(&deliveryRows).Error; err != nil {
+			log.Printf("[STORAGE][WARN] 读取 CDN 分发配置名失败（绑定列表里名字留空）：%v", err)
+			deliveryRows = nil
+		}
 		storageNames := map[int64]string{}
 		for i := range storageRows {
 			storageNames[storageRows[i].ID] = storageRows[i].Name

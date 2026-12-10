@@ -7,6 +7,12 @@
     </view>
   </scroll-view>
 
+  <!-- 新线索提醒续期：一次性订阅同意一次只发一条，员工每次进本页点一下攒一条。
+       只在「已开启提醒 + 后端配了模板」时渲染——否则点一个必然失败的授权窗比没有更糟。 -->
+  <view wx:if="{{leadNotify && leadNotifyReady}}" class="ele-renew" bindtap="onRenewNotify">
+    {{renewing ? '处理中' : '续期新线索提醒 · 点一下，下一条也通知你'}}
+  </view>
+
   <view class="ele-state" wx:if="{{loading && !list.length}}">加载中…</view>
   <view class="ele-state ele-error" wx:elif="{{error}}">
     <text>{{error}}</text>

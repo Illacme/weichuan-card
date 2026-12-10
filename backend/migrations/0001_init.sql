@@ -37,7 +37,11 @@ CREATE TABLE IF NOT EXISTS employees (
   show_stat_entry TINYINT(1) NOT NULL DEFAULT 1
   COMMENT '小程序「我的」页是否显示「数据统计」入口，默认显示',
   show_admin_entry TINYINT(1) NOT NULL DEFAULT 0
-  COMMENT '小程序「我的」页是否显示「管理员登录」入口，默认不显示'
+  COMMENT '小程序「我的」页是否显示「管理员登录」入口，默认不显示',
+  lead_notify TINYINT(1) NOT NULL DEFAULT 0
+  COMMENT '是否明确同意接收新访客线索提醒（0=不发，1=按一次性订阅发送）',
+  show_lead_entry TINYINT(1) NOT NULL DEFAULT 0
+  COMMENT '是否显示员工「我的」页访客线索入口：1=显示，0=隐藏（缺省）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_infos (
@@ -156,7 +160,27 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   cover_name_style VARCHAR(16) NOT NULL DEFAULT 'default'
   COMMENT '封面图名称倾斜档：default=跟随风格,italic=斜体,normal=常规',
   cover_name_size VARCHAR(16) NOT NULL DEFAULT 'medium'
-  COMMENT '封面图名称字号档：large=大,medium=中（保持原字号）,small=小'
+  COMMENT '封面图名称字号档：large=大,medium=中（保持原字号）,small=小',
+  feat_dot_style VARCHAR(16) NOT NULL DEFAULT 'bar'
+  COMMENT '精选案例分页指示条形态：bar=当前页拉长成条（缺省）,dot=等大圆点,number=数字',
+  feat_dot_color VARCHAR(16) NOT NULL DEFAULT 'theme'
+  COMMENT '精选案例分页指示条配色：theme=跟随主题主色（缺省）,amber=琥珀金,darkGray=深灰,lightGray=浅灰,capsule=深色胶囊',
+  feat_dot_size VARCHAR(16) NOT NULL DEFAULT 'medium'
+  COMMENT '精选案例分页指示条尺寸：small=小,medium=中（缺省，保持原尺寸）,large=大',
+  feat_dot_align VARCHAR(16) NOT NULL DEFAULT 'center'
+  COMMENT '精选案例分页指示条对齐：left=左,center=中（缺省）,right=右',
+  show_intro_title TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '是否显示公司简介模块标题：1=显示（缺省），0=隐藏',
+  show_achievement_title TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '是否显示经典业绩模块标题：1=显示（缺省），0=隐藏',
+  show_service_title TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '是否显示业务服务模块标题：1=显示（缺省），0=隐藏',
+  intro_title VARCHAR(32) NOT NULL DEFAULT ''
+  COMMENT '公司简介模块自定义标题，空串=用默认名「公司简介」',
+  achievement_title VARCHAR(32) NOT NULL DEFAULT ''
+  COMMENT '经典业绩模块自定义标题，空串=用默认名「经典业绩」',
+  service_title VARCHAR(32) NOT NULL DEFAULT ''
+  COMMENT '业务服务模块自定义标题，空串=用默认名「业务服务」'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (
@@ -330,7 +354,11 @@ CREATE TABLE IF NOT EXISTS company_wx_app (
   admin_todo_tmpl_id VARCHAR(128) NOT NULL DEFAULT ''
   COMMENT '管理员待办提醒订阅模板 ID（仅企业独立版小程序用，与 AppID 绑定）',
   admin_todo_tmpl_fields VARCHAR(128) NOT NULL DEFAULT ''
-  COMMENT '管理员待办提醒模板字段名，逗号分隔，顺序=事项/摘要/备注'
+  COMMENT '管理员待办提醒模板字段名，逗号分隔，顺序=事项/摘要/备注',
+  lead_notify_tmpl_id VARCHAR(128) NOT NULL DEFAULT ''
+  COMMENT '名片主人新线索提醒订阅模板 ID（仅企业独立版小程序用，与 AppID 绑定）',
+  lead_notify_tmpl_fields VARCHAR(128) NOT NULL DEFAULT ''
+  COMMENT '新线索提醒模板字段名，逗号分隔，顺序=事项/摘要/备注'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户小程序凭据（按企业隔离，一个企业一个小程序）';
 
 CREATE TABLE IF NOT EXISTS mp_release (

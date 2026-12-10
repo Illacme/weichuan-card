@@ -233,6 +233,10 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 			FeaturedCount: 1, FeaturedEffect: model.FeaturedEffectScroll,
 			BgGradientStrength: 80, BrandColorID: &demoBrand,
 			FeaturedRatio: model.FeaturedRatio16x9, ShowFeaturedName: true,
+			// 0076：三个模块标题缺省显示。这三个 bool 刻意没有 gorm default tag
+			// （否则显式 false 存不进去），所以每个建行点都必须显式给 true，
+			// 漏一处该来源新建的行就会把三个标题全藏了。
+			ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
 		}).Error)
 
 	// 腾讯视频档：只在「加载演示数据」时打开（本地联调 / 安装向导勾选项）。

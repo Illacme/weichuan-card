@@ -246,7 +246,10 @@ func getWXACode(cfg Config, p WXACodeParams, retry bool) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }() // 只读响应体，关闭错误无后果
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取小程序码响应失败：%w", err)
+	}
 	if isImage(b) {
 		return b, nil
 	}
@@ -255,7 +258,20 @@ func getWXACode(cfg Config, p WXACodeParams, retry bool) ([]byte, error) {
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
-	_ = json.Unmarshal(b, &r)
+	if err := json.Unmarshal(b, &r); err != nil {
+		// 微信网关 502 会回 HTML 错误页，代理故障会回纯文本：既不是图片也不是 JSON。
+		// 原先吞掉解析错误，r 留在零值，最终报「wxacode err 0: 」——管理员既看不到
+		// errcode 也看不到原因，只能干猜。带上 HTTP 状态码和截断的响应前缀，
+		// 让「网关挂了」和「参数错了」一眼能分开。
+		return nil, fmt.Errorf("小程序码接口返回了无法解析的响应（HTTP %d：%v；响应前缀 %q），可能是微信网关或代理故障，不是小程序码参数问题",
+			resp.StatusCode, err, responsePreview(b))
+	}
+	if r.ErrCode == 0 {
+		// 合法 JSON 但没有 errcode（如 {}）：成功必须是图片，这同样是异常，
+		// 不能再落回 err 0 的空文案。
+		return nil, fmt.Errorf("小程序码接口既没返回图片也没返回错误码（HTTP %d，响应前缀 %q）",
+			resp.StatusCode, responsePreview(b))
+	}
 	// access_token 失效：刷新后重试一次
 	if retry && (r.ErrCode == 40001 || r.ErrCode == 42001) {
 		if _, e := refreshToken(cfg); e == nil {
@@ -282,6 +298,22 @@ func isImage(b []byte) bool {
 		return true
 	}
 	return false
+}
+
+// responsePreview 截一段可读前缀用于排障。只取前 120 字节、把控制字符换成空格：
+// 完整响应体可能很长，也不该让外部内容原样透到前端错误文案里（handler 下发前
+// 还会再过一道 redactWXSecretText，这里先压掉体积和换行）。
+func responsePreview(b []byte) string {
+	const max = 120
+	if len(b) > max {
+		b = b[:max]
+	}
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, string(b))
 }
 
 // marshalBody 把请求体编码成 JSON，**但关掉 HTML 转义**。
@@ -328,12 +360,20 @@ func postWX(path string, cfg Config, body any, retry bool) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }() // 只读响应体，关闭错误无后果
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("读取微信接口 %s 响应失败：%w", path, err)
+	}
 	var r struct {
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
-	_ = json.Unmarshal(b, &r)
+	if err := json.Unmarshal(b, &r); err != nil {
+		// 同 getWXACode：以前这里吞错，r.ErrCode 留在 0，函数直接 return b, nil，
+		// 等于把网关的 HTML 错误页当成「调用成功」交给提审 / 发布 / 内容安全。
+		return nil, fmt.Errorf("微信接口 %s 返回了无法解析的响应（HTTP %d：%v；响应前缀 %q），可能是微信网关或代理故障",
+			path, resp.StatusCode, err, responsePreview(b))
+	}
 	if retry && (r.ErrCode == 40001 || r.ErrCode == 42001) {
 		if _, e := refreshToken(cfg); e == nil {
 			return postWX(path, cfg, body, false)

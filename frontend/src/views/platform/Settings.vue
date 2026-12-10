@@ -482,6 +482,7 @@ const GROUP_SECTIONS: Record<string, { label: string; keys: string[] }[]> = {
     // 审批结果只能靠它送达。留空 = 不发送（审批照常成功），所以是可选项。
     { label: '订阅消息（审核结果通知）', keys: ['wx_tmpl_audit', 'wx_tmpl_audit_fields'] },
     { label: '订阅消息（管理员待办提醒）', keys: ['wx_tmpl_admin_todo', 'wx_tmpl_admin_todo_fields'] },
+    { label: '订阅消息（新线索提醒）', keys: ['wx_tmpl_lead_notify', 'wx_tmpl_lead_notify_fields'] },
   ],
   mpupload: [
     { label: '上传环境（仅后台直接传代码时需要）', keys: ['mp_node_bin', 'mp_ci_module_dir', 'mp_source_dir', 'mp_upload_timeout_sec'] },
@@ -965,6 +966,7 @@ const WIZARD_STEPS: WizardStep[] = [
       { label: '消息推送（图片内容安全）', keys: ['wx_msg_token', 'wx_msg_aeskey'] },
       { label: '订阅消息（审核结果通知）', keys: ['wx_tmpl_audit', 'wx_tmpl_audit_fields'] },
     { label: '订阅消息（管理员待办提醒）', keys: ['wx_tmpl_admin_todo', 'wx_tmpl_admin_todo_fields'] },
+    { label: '订阅消息（新线索提醒）', keys: ['wx_tmpl_lead_notify', 'wx_tmpl_lead_notify_fields'] },
     ],
   },
   {

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math/big"
@@ -170,6 +171,9 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 单独给一个布尔值，而不是让前端去判 data.openid 是否为空——
 			// 「有没有绑定」是产品语义，前端不该知道它是由 openid 这个字段承载的。
 			"wechatBound": e.OpenID != "",
+			// 新线索提醒开关：与 wechatBound 同放根级，不塞进 data=Employee 契约。
+			// 端上据此渲染「我的」页的开关态与线索页的续期按钮。
+			"leadNotify": e.LeadNotify,
 			// 小程序「我的」页四个菜单入口的显示开关：按员工逐个授权，放在根级
 			// 而不是塞进 data——data 是 Employee 契约，小程序端多页在消费它；
 			// 新增四个布尔不需要改动那个结构。前端按 true 才渲染。
@@ -177,6 +181,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showTeamEntry":   e.ShowTeamEntry,
 			"showStatEntry":   e.ShowStatEntry,
 			"showAdminEntry":  e.ShowAdminEntry,
+			"showLeadEntry":   e.ShowLeadEntry,
 			"companyName":     companyName, "companyShortName": companyShortName,
 		})
 	})
@@ -339,7 +344,21 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			return
 		}
 		var e model.Employee
-		db.First(&e, "staff_id = ?", staffID)
+		if err := db.First(&e, "staff_id = ?", staffID).Error; err != nil {
+			// 查不到也要烧一次等价 bcrypt：否则「响应快 = 账号不存在」是可测量的时序信号。
+			auth.CheckPasswordDummy(req.Old)
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				// token 有效但员工记录没了（删除中的竞态）：与密码错误同文案，
+				// 不向端上暴露「账号记录已不存在」这种内部状态。
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "原密码错误"})
+				return
+			}
+			// DB 故障不能报成「原密码错误」——那会让员工以为记错密码反复重试，
+			// 真正原因（列缺失 / 连接断）却没人看到。日志留痕，对外固定文案不回显底层错误。
+			log.Printf("[EMPLOYEE][ERROR] 修改密码：读取员工失败 staffId=%d err=%v", staffID, err)
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "修改失败，请稍后重试"})
+			return
+		}
 		if !auth.CheckPassword(e.PasswordHash, req.Old) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "原密码错误"})
 			return
@@ -748,7 +767,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		emp := model.Employee{
 			CompanyID: cid, Name: req.Name, Phone: req.Phone, Phone2: req.Phone2,
 			Email: req.Email, Title: req.Title, Landline: req.Landline, Avatar: req.Avatar,
-			ShowPosterEntry: true, ShowTeamEntry: false, ShowStatEntry: true, ShowAdminEntry: false,
+			ShowPosterEntry: true, ShowTeamEntry: false, ShowStatEntry: true, ShowAdminEntry: false, ShowLeadEntry: false,
 			PasswordHash: hash, Status: "enabled",
 		}
 		// 建号失败必须报错（同审批路径）：失败时返回 code:0 会让管理员拿到
@@ -856,6 +875,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			ShowTeamEntry   *bool `json:"showTeamEntry"`
 			ShowStatEntry   *bool `json:"showStatEntry"`
 			ShowAdminEntry  *bool `json:"showAdminEntry"`
+			ShowLeadEntry   *bool `json:"showLeadEntry"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -873,6 +893,9 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		if req.ShowAdminEntry != nil {
 			updates["show_admin_entry"] = *req.ShowAdminEntry
+		}
+		if req.ShowLeadEntry != nil {
+			updates["show_lead_entry"] = *req.ShowLeadEntry
 		}
 		if len(updates) == 0 {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未指定要调整的授权项"})
@@ -1106,7 +1129,18 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			return
 		}
 		var a model.Admin
-		db.First(&a, "id = ?", adminID)
+		if err := db.First(&a, "id = ?", adminID).Error; err != nil {
+			// 与员工改密 / 登录同一口径：查不到也烧一次等价 bcrypt，抹平时序差。
+			auth.CheckPasswordDummy(req.Old)
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "原密码错误"})
+				return
+			}
+			// DB 故障单独报「修改失败」并留痕，不伪装成密码错误让超管反复重试。
+			log.Printf("[ADMIN][ERROR] 修改密码：读取超管失败 adminId=%d err=%v", adminID, err)
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "修改失败，请稍后重试"})
+			return
+		}
 		if !auth.CheckPassword(a.PasswordHash, req.Old) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "原密码错误"})
 			return

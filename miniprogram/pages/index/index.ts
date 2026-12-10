@@ -40,6 +40,14 @@ function normalizeLogo(v: unknown, allowed: string[], fallback: string): string 
   return typeof v === 'string' && allowed.indexOf(v) >= 0 ? v : fallback
 }
 
+// 模块自定义标题（0076）：与后端 normalizeModuleTitle 同口径——去首尾空白 + 截断 32 字。
+// 端上再兜一次：旧后端 / 脏数据下发的超长串若原样渲染会撑破标题栏。空串合法（回落默认名）。
+function normalizeTitle(v: unknown): string {
+  if (typeof v !== 'string') return ''
+  const t = v.trim()
+  return Array.from(t).length > 32 ? Array.from(t).slice(0, 32).join('') : t
+}
+
 // 封面图名称的对齐 / 字体档（0073），与后端 model.CoverNameAlign* / CoverNameFont* 一一对应。
 // default 必须留在白名单里且是缺省：它表示「不加任何规则、跟随当前风格」，
 // 存量租户升级后逐像素不变；未知值归一到 default 而不是某个具体档，避免静默改版。
@@ -48,6 +56,12 @@ const COVER_NAME_FONTS = ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong'
 const COVER_NAME_WEIGHTS = ['default', 'bold', 'normal']
 const COVER_NAME_STYLES = ['default', 'italic', 'normal']
 const COVER_NAME_SIZES = ['large', 'medium', 'small']
+// 精选案例分页指示条四档（0075），与后端 model.FeatDot* 一一对应。
+// 缺省逐字等于加配置前端上写死的观感，未知值归一到缺省而不是某个具体档。
+const FEAT_DOT_STYLES = ['bar', 'dot', 'number']
+const FEAT_DOT_COLORS = ['theme', 'amber', 'darkGray', 'lightGray', 'capsule']
+const FEAT_DOT_SIZES = ['small', 'medium', 'large']
+const FEAT_DOT_ALIGNS = ['left', 'center', 'right']
 
 Page({
   data: {
@@ -97,6 +111,18 @@ Page({
     coverNameWeight: 'default',
     coverNameStyle: 'default',
     coverNameSize: 'medium',
+    // 精选案例分页指示条（0075）：缺省 bar/theme/medium/center = 改造前写死的观感
+    featDotStyle: 'bar',
+    featDotColor: 'theme',
+    featDotSize: 'medium',
+    featDotAlign: 'center',
+    // 0076：三个模块标题缺省显示、名称缺省空串（回落写死默认名），存量零突变
+    showIntroTitle: true,
+    showAchievementTitle: true,
+    showServiceTitle: true,
+    introTitle: '',
+    achievementTitle: '',
+    serviceTitle: '',
     // 0072 访客留资入口：缺省显示 —— 这是既有的商机入口，加开关只为给不想在
     // 名片上收线索的企业一个选择，不能因为多了一个字段就默认把入口藏起来。
     showLeadEntry: true,
@@ -441,6 +467,21 @@ Page({
       const coverNameWeight = normalizeLogo(layout.coverNameWeight, COVER_NAME_WEIGHTS, 'default')
       const coverNameStyle = normalizeLogo(layout.coverNameStyle, COVER_NAME_STYLES, 'default')
       const coverNameSize = normalizeLogo(layout.coverNameSize, COVER_NAME_SIZES, 'medium')
+      // 0075：指示条四档端上再归一一次。旧后端不下发 → 改造前观感；
+      // 脏值归一到缺省而不是丢给组件，否则四套 class 全部落空、样式随风格漂移。
+      const featDotStyle = normalizeLogo(layout.featDotStyle, FEAT_DOT_STYLES, 'bar')
+      const featDotColor = normalizeLogo(layout.featDotColor, FEAT_DOT_COLORS, 'theme')
+      const featDotSize = normalizeLogo(layout.featDotSize, FEAT_DOT_SIZES, 'medium')
+      const featDotAlign = normalizeLogo(layout.featDotAlign, FEAT_DOT_ALIGNS, 'center')
+      // 0076：三个模块标题。缺省 true / 空串逐字等于写死默认名，端上再兜一层脏值。
+      // 布尔用 === true 而非 truthy：后端下发 true 就是开、false 就是关，
+      // 缺省（旧后端无字段）由 layout 里读不到时补 true（见下）。
+      const showIntroTitle = layout.showIntroTitle !== false
+      const showAchievementTitle = layout.showAchievementTitle !== false
+      const showServiceTitle = layout.showServiceTitle !== false
+      const introTitle = normalizeTitle(layout.introTitle)
+      const achievementTitle = normalizeTitle(layout.achievementTitle)
+      const serviceTitle = normalizeTitle(layout.serviceTitle)
       this.setData({
         employee: cardData.employee,
         company: cardData.company,
@@ -476,6 +517,16 @@ Page({
         coverNameWeight,
         coverNameStyle,
         coverNameSize,
+        featDotStyle,
+        featDotColor,
+        featDotSize,
+        featDotAlign,
+        showIntroTitle,
+        showAchievementTitle,
+        showServiceTitle,
+        introTitle,
+        achievementTitle,
+        serviceTitle,
         showLeadEntry,
         leadEntrySub,
         leadPromiseDays,

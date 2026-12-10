@@ -548,6 +548,19 @@ describe('content/MpSettings', () => {
       coverNameWeight: 'default',
       coverNameStyle: 'default',
       coverNameSize: 'medium',
+      // 0075 分页指示条四档：这一处是父切换栏触发的完整 payload 集成断言，
+      // 少了任何一档就说明「后台选了、保存时丢了」。非缺省值的回显→提交
+      // 链路另由 HomeLayout.spec.ts 的诱饵用例守门，这里只钉缺省不突变。
+      featDotStyle: 'bar',
+      featDotColor: 'theme',
+      featDotSize: 'medium',
+      featDotAlign: 'center',
+      showIntroTitle: true,
+      showAchievementTitle: true,
+      showServiceTitle: true,
+      introTitle: '',
+      achievementTitle: '',
+      serviceTitle: '',
     })
   })
 

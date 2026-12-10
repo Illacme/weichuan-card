@@ -119,7 +119,12 @@ func NewWithLocal(db *gorm.DB, dir string) *Resolver {
 		Storages: map[int64]*model.StorageProfile{}, Deliveries: map[int64]*model.DeliveryProfile{},
 		Bindings: map[int64]*model.StorageBinding{},
 	})
-	_ = r.reload()
+	// 构造期加载失败不阻止启动：首次 snapshot() 指纹必然与空快照不同，
+	// 会当场重试一次（见 snapshot）。但必须留痕——否则 DB 抖动期间的上传
+	// 全走默认落点，事后没人知道为什么。
+	if err := r.reload(); err != nil {
+		log.Printf("[STORAGE_PROFILE][WARN] 解析器构造时加载快照失败（后续请求会重试）：%v", err)
+	}
 	return r
 }
 

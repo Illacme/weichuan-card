@@ -63,7 +63,7 @@
     </view>
   </view>
 
-  <!-- 四项授权：用页内开关而不是 showModal editable（低版本基础库吞输入） -->
+  <!-- 五项授权：用页内开关而不是 showModal editable（低版本基础库吞输入） -->
   <view class="aem-mask" wx:if="{{entriesVisible}}" bindtap="onEntriesCancel"></view>
   <view class="aem-dialog" wx:if="{{entriesVisible}}">
     <view class="aem-dialog-title">功能授权 · 员工 {{entriesId}}</view>
@@ -74,6 +74,10 @@
     <view class="aem-switch-row">
       <text>团队成员</text>
       <switch checked="{{entries.showTeamEntry}}" data-key="showTeamEntry" bindchange="onEntrySwitch" />
+    </view>
+    <view class="aem-switch-row">
+      <text>访客线索</text>
+      <switch checked="{{entries.showLeadEntry}}" data-key="showLeadEntry" bindchange="onEntrySwitch" />
     </view>
     <view class="aem-switch-row">
       <text>数据统计</text>

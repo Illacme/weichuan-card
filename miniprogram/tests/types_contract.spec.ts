@@ -135,6 +135,7 @@ describe('小程序类型契约与 Go 模型对账', () => {
     expect(tsFields('HomeLayoutResp')).toEqual([
       'bgGradientStrength', 'bgImage', 'bgMask', 'brandColorId', 'categoryLimit',
       'coverNameAlign', 'coverNameFont', 'coverNameSize', 'coverNameStyle', 'coverNameWeight',
+      'featDotAlign', 'featDotColor', 'featDotSize', 'featDotStyle',
       'featuredCount', 'featuredEffect', 'featuredRatio', 'logoAlign', 'logoSize', 'order',
       'showCategoryName', 'showFeaturedName', 'showServiceName', 'styleId',
     ])
@@ -156,6 +157,9 @@ describe('小程序类型契约与 Go 模型对账', () => {
       // 0073 封面图名称五档：后端模型没有这几列时，后台保存成功而端上永远读到
       // undefined → 位置/字体/字重/倾斜/字号各档看起来完全一样，且没有任何报错。
       'coverNameAlign', 'coverNameFont', 'coverNameWeight', 'coverNameStyle', 'coverNameSize',
+      // 0075 分页指示条四档：后端模型缺列时后台保存成功而端上永远读到 undefined，
+      // 四档 class 全落空、回到改造前样式，客户以为保存没生效。
+      'featDotStyle', 'featDotColor', 'featDotSize', 'featDotAlign',
     ]) {
       expect(goJSONFields('HomeLayout'), key).toContain(key)
     }

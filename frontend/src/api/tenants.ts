@@ -55,6 +55,10 @@ export interface CompanyWXApp {
   adminTodoTmplId?: string
   /** 管理员待办提醒模板字段名，顺序=事项/摘要/备注 */
   adminTodoTmplFields?: string
+  /** 新线索提醒模板 ID。收件人是名片主人本人，与审核结果 / 管理员待办都分开 */
+  leadNotifyTmplId?: string
+  /** 新线索提醒模板字段名，顺序=事项/摘要/备注 */
+  leadNotifyTmplFields?: string
 }
 
 export interface CompanyAdminItem {
@@ -162,6 +166,8 @@ export function saveCompanyWXApp(
     subscribeTmplFields?: string
     adminTodoTmplId?: string
     adminTodoTmplFields?: string
+    leadNotifyTmplId?: string
+    leadNotifyTmplFields?: string
   }
 ) {
   return http.put(`/admin/companies/${id}/wechat`, payload)

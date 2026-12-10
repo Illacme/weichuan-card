@@ -168,7 +168,8 @@
   <view wx:elif="{{cover && coverFail !== cover}}" class="cv-wrap">
     <image src="{{cover}}" class="cv" mode="aspectFill"
       binderror="onImgFail" data-fail="coverFail" data-src="{{cover}}" />
-    <view class="cv-title">公司简介</view>
+    <!-- 0076：标题可改名（空串回落默认「公司简介」）、可隐藏；隐藏时封面照常渲染只是不叠字。 -->
+    <view class="cv-title" wx:if="{{showTitle}}">{{title || '公司简介'}}</view>
   </view>
-  <view wx:else class="cv cv-ph">公司简介</view>
+  <view wx:else class="cv cv-ph">{{showTitle ? (title || '公司简介') : ''}}</view>
 </view>

@@ -219,7 +219,7 @@
       </template>
     </el-dialog>
 
-    <!-- 功能授权：四项小程序菜单入口的按员工开关。独立于编辑资料弹窗——
+    <!-- 功能授权：五项小程序菜单入口的按员工开关。独立于编辑资料弹窗——
          授权是权限配置，混在资料保存里容易被当成普通字段误改。 -->
     <el-dialog
       v-model="entriesVisible"
@@ -229,8 +229,8 @@
     >
       <p class="entries-intro">
         控制该员工在小程序「我的」页能看到哪些菜单入口。默认开启「生成海报」「数据统计」，
-        「团队成员」「管理员登录」需单独开启。关闭不影响功能本身（如名片墙仍可通过扫码访问），
-        只让这一行菜单不出现在员工的「我的」页。
+        「团队成员」「管理员登录」「访客线索」默认关闭、需单独开启。关闭不影响功能本身
+        （如名片墙仍可通过扫码访问），只让这一行菜单不出现在员工的「我的」页。
       </p>
       <el-form label-width="120px">
         <el-form-item label="生成海报">
@@ -240,6 +240,10 @@
         <el-form-item label="团队成员">
           <el-switch v-model="entriesForm.showTeamEntry" active-text="显示" inactive-text="不显示" />
           <p class="field-tip">开启后该员工能进入名片墙查看企业全员名片</p>
+        </el-form-item>
+        <el-form-item label="访客线索">
+          <el-switch v-model="entriesForm.showLeadEntry" active-text="显示" inactive-text="不显示" />
+          <p class="field-tip">开启后该员工在「我的」页能看到「访客线索」入口，可查看自己收到的留资。默认不显示</p>
         </el-form-item>
         <el-form-item label="数据统计">
           <el-switch v-model="entriesForm.showStatEntry" active-text="显示" inactive-text="不显示" />
@@ -464,7 +468,7 @@ async function submit() {
 }
 
 // ---- 功能授权（列表操作列的独立弹窗）----
-// 四项默认值两组相反：海报/统计开，团队/管理员登录关。老数据缺字段时按这组默认
+// 五项默认值两组相反：海报/统计开，团队/管理员登录/访客线索关。老数据缺字段时按这组默认
 // 回填，与后端列默认值、小程序端兜底口径一致（不要写成全 false 或全 true）。
 const entriesVisible = ref(false)
 const entriesSaving = ref(false)
@@ -474,6 +478,7 @@ const entriesForm = reactive({
   showTeamEntry: false,
   showStatEntry: true,
   showAdminEntry: false,
+  showLeadEntry: false,
 })
 
 function openEntries(row: any) {
@@ -482,6 +487,7 @@ function openEntries(row: any) {
   entriesForm.showTeamEntry = !!row.showTeamEntry
   entriesForm.showStatEntry = row.showStatEntry === undefined ? true : !!row.showStatEntry
   entriesForm.showAdminEntry = !!row.showAdminEntry
+  entriesForm.showLeadEntry = !!row.showLeadEntry
   entriesVisible.value = true
 }
 
@@ -489,12 +495,13 @@ async function submitEntries() {
   if (!entriesRow.value) return
   entriesSaving.value = true
   try {
-    // 四项全传：关掉的项必须显式传 false，后端按地图更新，省略等于保持原值
+    // 五项全传：关掉的项必须显式传 false，后端按地图更新，省略等于保持原值
     await updateEmployeeEntries(entriesRow.value.staffId, {
       showPosterEntry: entriesForm.showPosterEntry,
       showTeamEntry: entriesForm.showTeamEntry,
       showStatEntry: entriesForm.showStatEntry,
       showAdminEntry: entriesForm.showAdminEntry,
+      showLeadEntry: entriesForm.showLeadEntry,
     })
     ElMessage.success('已更新功能授权')
     entriesVisible.value = false

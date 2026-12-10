@@ -220,16 +220,18 @@ describe('content/HomeLayout', () => {
   })
 
   // 只挪表单项、把 divider 留在原地，会出现「标题说首页背景，底下是板块顺序」的错位，
-  // 所以直接钉死六个模块标题在源码里的相对位置。首页文字展示（公司名/简介档位）
-  // 必须夹在「首页背景」与「板块顺序」中间——这是产品约定的插入位置；
+  // 所以直接钉死七个分区标题在源码里的相对位置。首页文字展示（公司名/简介档位）
+  // 必须夹在「首页背景」与「板块标题」中间——这是产品约定的插入位置；
   // 名片 LOGO 紧随首页文字展示（两者都是「名片卡长什么样」），
+  // 板块标题紧挨板块顺序上方（先定各板块叫什么、再定谁在前），
   // 业绩与案例展示紧随板块顺序，且在详情页时间显示之前。
-  it('配置模块顺序：首页背景 → 首页文字展示 → 名片 LOGO → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
+  it('配置模块顺序：首页背景 → 首页文字展示 → 名片 LOGO → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const anchors = [
       '首页背景',
       '首页文字展示',
       '名片 LOGO',
+      '板块标题',
       '板块顺序',
       '业绩与案例展示',
       '详情页时间显示',
@@ -242,6 +244,13 @@ describe('content/HomeLayout', () => {
       return i
     })
     expect(idx).toEqual([...idx].sort((a, b) => a - b))
+
+    // 「板块标题」必须紧挨「板块顺序」正上方：两者之间不能夹别的分区，
+    // 否则只是「在前面」而非用户要的「移到上面」。
+    const titleDiv = '<el-divider content-position="left">板块标题</el-divider>'
+    const orderDiv = '<el-divider content-position="left">板块顺序</el-divider>'
+    const between = src.slice(src.indexOf(titleDiv) + titleDiv.length, src.indexOf(orderDiv))
+    expect(between, '板块标题与板块顺序之间夹了别的分区').not.toContain('<el-divider')
   })
 
   // 顶部说明漏写分区时，运营只看第一眼会以为这个页签只有背景和顺序——
@@ -251,6 +260,19 @@ describe('content/HomeLayout', () => {
     const desc = w.find('p.desc').text()
     for (const kw of ['首页背景', '公司名称与简介', 'LOGO 的大小与位置', '先后顺序', '业绩分类', '精选案例', '封面图名称', '更新于']) {
       expect(desc, `顶部说明漏了「${kw}」`).toContain(kw)
+    }
+  })
+
+  // 首页五个板块只有两块可换序，其余四层位置固定——运营看到「谁在前」只有两个选项时
+  // 常误以为是功能缺失。守门钉住这段说明，防止以后有人「简化」掉又招来同样的疑问。
+  it('板块顺序分区说明讲清两块可调、四块固定', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    const orderDiv = '<el-divider content-position="left">板块顺序</el-divider>'
+    const from = src.indexOf(orderDiv)
+    expect(from, '板块顺序锚点缺失').toBeGreaterThan(-1)
+    const seg = src.slice(from, src.indexOf('<el-form-item label="谁在前"', from))
+    for (const kw of ['经典业绩', '业务服务', '精选案例', '名片卡', '公司简介', '访客留资入口', '底部操作栏']) {
+      expect(seg, `板块顺序说明漏了「${kw}」`).toContain(kw)
     }
   })
 
@@ -415,6 +437,16 @@ describe('content/HomeLayout', () => {
       coverNameWeight: 'default',
       coverNameStyle: 'default',
       coverNameSize: 'medium',
+      featDotStyle: 'bar',
+      featDotColor: 'theme',
+      featDotSize: 'medium',
+      featDotAlign: 'center',
+      showIntroTitle: true,
+      showAchievementTitle: true,
+      showServiceTitle: true,
+      introTitle: '',
+      achievementTitle: '',
+      serviceTitle: '',
     })
   })
 
@@ -583,6 +615,16 @@ describe('content/HomeLayout', () => {
       coverNameWeight: 'default',
       coverNameStyle: 'default',
       coverNameSize: 'medium',
+      featDotStyle: 'bar',
+      featDotColor: 'theme',
+      featDotSize: 'medium',
+      featDotAlign: 'center',
+      showIntroTitle: true,
+      showAchievementTitle: true,
+      showServiceTitle: true,
+      introTitle: '',
+      achievementTitle: '',
+      serviceTitle: '',
     })
   })
 
@@ -833,6 +875,75 @@ describe('content/HomeLayout', () => {
     expect((w.vm as any).coverNameWeight).toBe('default')
     expect((w.vm as any).coverNameStyle).toBe('default')
     expect((w.vm as any).coverNameSize).toBe('medium')
+  })
+
+  // 0075：四档缺省逐字等于改造前写死的观感。后端没下发时不能变成空串，
+  // 否则后台 radio 一个都不选中、保存一次就把存量客户的样式改掉。
+  it('分页指示条四档缺失时回缺省（bar/theme/medium/center）', async () => {
+    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
+    expect((w.vm as any).featDotStyle).toBe('bar')
+    expect((w.vm as any).featDotColor).toBe('theme')
+    expect((w.vm as any).featDotSize).toBe('medium')
+    expect((w.vm as any).featDotAlign).toBe('center')
+  })
+
+  it('分页指示条四档：回显后端值并随保存提交', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'], bgImage: '', bgMask: 0,
+      featDotStyle: 'number', featDotColor: 'capsule', featDotSize: 'large', featDotAlign: 'right',
+    })
+    expect((w.vm as any).featDotStyle).toBe('number')
+    expect((w.vm as any).featDotColor).toBe('capsule')
+    expect((w.vm as any).featDotSize).toBe('large')
+    expect((w.vm as any).featDotAlign).toBe('right')
+
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        featDotStyle: 'number', featDotColor: 'capsule',
+        featDotSize: 'large', featDotAlign: 'right',
+      })
+    )
+  })
+
+  // 只改 vm 不改表单，客户看不到也点不到——源码守门钉住四组 radio 与可选档位。
+  it('分页指示条四组 radio 都在表单里，档位与后端白名单一致', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    expect(src).toContain('<el-divider content-position="left">分页指示条</el-divider>')
+    for (const field of ['featDotStyle', 'featDotColor', 'featDotSize', 'featDotAlign']) {
+      expect(src).toContain(`v-model="${field}"`)
+    }
+    expect(src).toContain('value="number"')
+    expect(src).toContain('value="capsule"')
+    // 新增四档配色：radio 必须出现，否则运营选不到、后端白名单形同虚设
+    expect(src).toContain('value="amber"')
+    expect(src).toContain('value="darkGray"')
+    expect(src).toContain('value="lightGray"')
+    // 类型契约也要同步，否则 vue-tsc 会把新值当非法值
+    const apiTs = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../api/content.ts'), 'utf-8')
+    expect(apiTs).toContain("export type FeatDotColor = 'theme' | 'amber' | 'darkGray' | 'lightGray' | 'capsule'")
+    expect(src).toContain('value="large"')
+    expect(src).toContain('value="right"')
+  })
+
+  // 0076：只改 vm 不渲染表单，客户看不到也点不到——源码守门钉住三组开关 + 输入框。
+  it('板块标题：三个显示开关与三个改名输入框都在表单里，缺省名与 maxlength 正确', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    expect(src).toContain('<el-divider content-position="left">板块标题</el-divider>')
+    // 改名后不能残留在旧名：两个名字都是产品约定，混用会让运营找不到入口。
+    expect(src).not.toContain('<el-divider content-position="left">模块标题</el-divider>')
+    for (const f of ['showIntroTitle', 'showAchievementTitle', 'showServiceTitle']) {
+      expect(src).toContain(`v-model="${f}"`)
+    }
+    for (const f of ['introTitle', 'achievementTitle', 'serviceTitle']) {
+      expect(src).toContain(`v-model="${f}"`)
+    }
+    expect(src).toContain('默认：公司简介')
+    expect(src).toContain('默认：经典业绩')
+    expect(src).toContain('默认：业务服务')
+    expect(src).toContain('maxlength="32"')
   })
 
   it('内嵌在「小程序设置」时，隐藏自身的「保存 / 重新加载」按钮（由父切换栏统一提供）', async () => {

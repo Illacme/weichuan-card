@@ -50,9 +50,11 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 				"subscribeTmplId":         "",
 				"subscribeTmplConfigured": false,
 				"subscribeTmplFields":     "",
-				"adminTodoTmplId":         "",
-				"adminTodoTmplFields":     "",
-			}})
+			"adminTodoTmplId":         "",
+			"adminTodoTmplFields":     "",
+			"leadNotifyTmplId":        "",
+			"leadNotifyTmplFields":    "",
+		}})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
@@ -68,6 +70,8 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			"subscribeTmplFields":     row.SubscribeTmplFields,
 			"adminTodoTmplId":         row.AdminTodoTmplID,
 			"adminTodoTmplFields":     row.AdminTodoTmplFields,
+			"leadNotifyTmplId":        row.LeadNotifyTmplID,
+			"leadNotifyTmplFields":    row.LeadNotifyTmplFields,
 		}})
 	})
 
@@ -90,6 +94,8 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			SubscribeTmplFields string `json:"subscribeTmplFields"`
 			AdminTodoTmplID     string `json:"adminTodoTmplId"`
 			AdminTodoTmplFields string `json:"adminTodoTmplFields"`
+			LeadNotifyTmplID    string `json:"leadNotifyTmplId"`
+			LeadNotifyTmplFields string `json:"leadNotifyTmplFields"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -163,6 +169,17 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			row.AdminTodoTmplFields = f
 		} else {
 			row.AdminTodoTmplFields = ""
+		}
+		// 新线索提醒模板同前两套的空串=清空语义。
+		if t := strings.TrimSpace(req.LeadNotifyTmplID); t != "" {
+			row.LeadNotifyTmplID = t
+		} else {
+			row.LeadNotifyTmplID = ""
+		}
+		if f := strings.TrimSpace(req.LeadNotifyTmplFields); f != "" {
+			row.LeadNotifyTmplFields = f
+		} else {
+			row.LeadNotifyTmplFields = ""
 		}
 		if err := db.Save(&row).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})

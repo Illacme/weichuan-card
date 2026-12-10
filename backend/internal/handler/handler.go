@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -309,7 +310,12 @@ func New(db *gorm.DB) *gin.Engine {
 		}
 		var album []string
 		if p.Album != "" {
-			_ = json.Unmarshal([]byte(p.Album), &album)
+			// 库里是自写 JSON，解析失败说明有脏数据（手工改库 / 迁移出错）。
+			// 不能因此让访客打不开整页，但必须留痕——否则相册静默消失无人察觉。
+			if err := json.Unmarshal([]byte(p.Album), &album); err != nil {
+				log.Printf("[PROJECT][WARN] 相册解析失败 company=%d project=%d（已按空相册出参）：%v", cid, id, err)
+				album = nil
+			}
 		}
 		// 出参侧资源引用解析（多租户自有存储）：cover 与 album 各元素零行为变更。
 		// 此接口刻意不设 Cache-Control（见上方注释），故无需考虑缓存时序。
@@ -422,9 +428,22 @@ func New(db *gorm.DB) *gin.Engine {
 		coverNameWeight := model.CoverNameWeightDefault
 		coverNameStyle := model.CoverNameStyleDefault
 		coverNameSize := model.CoverNameSizeMedium
+		// 0075：精选案例分页指示条四档，缺省逐字等于改造前写死的观感。
+		featDotStyle := model.FeatDotStyleBar
+		featDotColor := model.FeatDotColorTheme
+		featDotSize := model.FeatDotSizeMedium
+		featDotAlign := model.FeatDotAlignCenter
+		// 0076：三模块标题缺省显示、名称缺省空串（端上回落默认名），存量零突变。
+		showIntroTitle, showAchievementTitle, showServiceTitle := true, true, true
+		var introTitle, achievementTitle, serviceTitle string
 		if l, err := repository.GetHomeLayout(db, cid); err == nil {
 			if l.Order != "" {
-				_ = json.Unmarshal([]byte(l.Order), &order)
+				// 脏 JSON 会让整个名片页模块顺序静默清空。保留既有降级（按默认顺序出参），
+				// 但必须留痕，否则运营只会看到「模块不见了」而查不到根因。
+				if e := json.Unmarshal([]byte(l.Order), &order); e != nil {
+					log.Printf("[HOME][WARN] 模块顺序解析失败 company=%d（已按默认顺序出参）：%v", cid, e)
+					order = nil
+				}
 			}
 			bgImage, bgMask = l.BgImage, l.BgMask
 			bgGradient = clampMask(l.BgGradientStrength)
@@ -443,6 +462,12 @@ func New(db *gorm.DB) *gin.Engine {
 			coverNameWeight = model.NormalizeCoverNameWeight(l.CoverNameWeight)
 			coverNameStyle = model.NormalizeCoverNameStyle(l.CoverNameStyle)
 			coverNameSize = model.NormalizeCoverNameSize(l.CoverNameSize)
+			featDotStyle = model.NormalizeFeatDotStyle(l.FeatDotStyle)
+			featDotColor = model.NormalizeFeatDotColor(l.FeatDotColor)
+			featDotSize = model.NormalizeFeatDotSize(l.FeatDotSize)
+			featDotAlign = model.NormalizeFeatDotAlign(l.FeatDotAlign)
+			showIntroTitle, showAchievementTitle, showServiceTitle = l.ShowIntroTitle, l.ShowAchievementTitle, l.ShowServiceTitle
+			introTitle, achievementTitle, serviceTitle = l.IntroTitle, l.AchievementTitle, l.ServiceTitle
 			// 两轴：优先读 style_id / brand_color_id（0043 已删 template_id 兼容列）。
 			styleID, brandColorID = effectiveStyleBrand(l)
 			// 授权到期 / 未开通高级款时访客回落默认配色，但不抹库里的值。
@@ -453,24 +478,34 @@ func New(db *gorm.DB) *gin.Engine {
 		cdnCache(c)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "order": order, "bgImage": model.ResolveResourceRef(bgImage, origin), "bgMask": bgMask,
-			"bgGradientStrength": bgGradient,
-			"categoryLimit":      categoryLimit,
-			"featuredCount":      featuredCount,
-			"featuredEffect":     featuredEffect,
-			"featuredRatio":      featuredRatio,
-			"showCategoryName":   showCategoryName,
-			"showServiceName":    showServiceName,
-			"showFeaturedName":   showFeaturedName,
-			"logoSize":           logoSize,
-			"logoAlign":          logoAlign,
-			"showLeadEntry":      showLeadEntry,
-			"leadPromiseDays":    leadPromiseDays,
-			"coverNameAlign":     coverNameAlign,
-			"coverNameFont":      coverNameFont,
-			"coverNameWeight":    coverNameWeight,
-			"coverNameStyle":     coverNameStyle,
-			"coverNameSize":      coverNameSize,
-			"styleId":            styleID, "brandColorId": brandColorID,
+			"bgGradientStrength":   bgGradient,
+			"categoryLimit":        categoryLimit,
+			"featuredCount":        featuredCount,
+			"featuredEffect":       featuredEffect,
+			"featuredRatio":        featuredRatio,
+			"showCategoryName":     showCategoryName,
+			"showServiceName":      showServiceName,
+			"showFeaturedName":     showFeaturedName,
+			"logoSize":             logoSize,
+			"logoAlign":            logoAlign,
+			"showLeadEntry":        showLeadEntry,
+			"leadPromiseDays":      leadPromiseDays,
+			"coverNameAlign":       coverNameAlign,
+			"coverNameFont":        coverNameFont,
+			"coverNameWeight":      coverNameWeight,
+			"coverNameStyle":       coverNameStyle,
+			"coverNameSize":        coverNameSize,
+			"featDotStyle":         featDotStyle,
+			"featDotColor":         featDotColor,
+			"featDotSize":          featDotSize,
+			"featDotAlign":         featDotAlign,
+			"showIntroTitle":       showIntroTitle,
+			"showAchievementTitle": showAchievementTitle,
+			"showServiceTitle":     showServiceTitle,
+			"introTitle":           introTitle,
+			"achievementTitle":     achievementTitle,
+			"serviceTitle":         serviceTitle,
+			"styleId":              styleID, "brandColorId": brandColorID,
 		})
 	})
 

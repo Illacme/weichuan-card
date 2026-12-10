@@ -105,6 +105,15 @@ func adminTodoTemplate(db *gorm.DB, companyID int64) (string, []string) {
 	}, "wx_tmpl_admin_todo", "wx_tmpl_admin_todo_fields")
 }
 
+// leadNotifyTemplate 解析「名片主人新线索提醒」的模板。
+// 第三套模板，与审核结果、管理员待办各走一条独立的解析链：三者的收件人、
+// 跳转页、一次性订阅配额都不同，任何一套共用都会串味。
+func leadNotifyTemplate(db *gorm.DB, companyID int64) (string, []string) {
+	return templateFor(db, companyID, func(row model.CompanyWXApp) (string, string) {
+		return row.LeadNotifyTmplID, row.LeadNotifyTmplFields
+	}, "wx_tmpl_lead_notify", "wx_tmpl_lead_notify_fields")
+}
+
 // parseTemplateFields 把「thing1,phrase2,thing3」拆成去空格的非空切片。
 // 留空时给默认 thing1,phrase2,thing3（企业独立版模板大多也是这个布局）。
 func parseTemplateFields(raw string) []string {
@@ -266,6 +275,94 @@ func dispatchAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) {
 	dispatch(notifyAdminTodo(db, cfg, n))
 }
 
+// employeeLeadNotice 一条「名片主人收到新线索」的素材。
+//
+// 与 adminTodoNotice 刻意分开：收件人是**单个员工**（不是全企业管理员），
+// 由 staffID 指定；模板、跳转页也都是独立的第三套。
+type employeeLeadNotice struct {
+	CompanyID int64
+	StaffID   int64
+	// Subject 事项名称（模板第一项，thing ≤20 字符）
+	Subject string
+	// Summary 线索摘要（模板第二项，≤5 字符，phrase / thing 都能容下）
+	Summary string
+	// Remark 备注说明（模板第三项，thing ≤20 字符）
+	Remark string
+	// Page 点开卡片后跳转的小程序页面（不带前导斜杠）
+	Page string
+}
+
+// notifyEmployeeLead 给这条线索对应的名片主人下发一条通知。
+//
+// 三条硬条件，缺一不发：
+//  1. 员工本人显式开过提醒（lead_notify=1）——绑定 openid 只代表能免密登录，
+//     不能推断他愿意收推送。这一条是「明确不要 vs 没表态」里的前者。
+//  2. openid 非空——没有可送达的通道。
+//  3. 本企业配了 lead notify 模板——未配置视为功能未启用。
+//
+// 只发给 StaffID 一个人，绝不按 company_id 群发：访客是冲着某个人来的，
+// 把他的线索推给全公司，既打扰无关员工，也会把一次性配额浪费在错误的人身上。
+//
+// 发不出去不是故障：一次性订阅按模板计配额且无查询接口，43101 是正常现象。
+// 所有失败只记日志，绝不回退到留资接口上——线索已经落库，通知只是增强。
+func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) func() {
+	return func() {
+		if db == nil || n.CompanyID <= 0 || n.StaffID <= 0 {
+			return
+		}
+		var emp model.Employee
+		res := db.Select("staff_id, company_id, openid, status, lead_notify").
+			Where("staff_id = ? AND company_id = ? AND lead_notify = ? AND openid <> ? AND status = ?",
+				n.StaffID, n.CompanyID, true, "", "enabled").
+			Limit(1).Find(&emp)
+		if res.Error != nil {
+			log.Printf("[SUBSCRIBE] 查询新线索提醒收件人失败 company=%d staff=%d err=%v",
+				n.CompanyID, n.StaffID, res.Error)
+			return
+		}
+		// 正常三态（没开提醒 / 没绑微信 / 已禁用）用 RowsAffected 判，
+		// 不打「查不到」日志——那会每来一条线索就刷一行，把真正的故障淹掉。
+		if res.RowsAffected == 0 {
+			return
+		}
+		tplID, fields := leadNotifyTemplate(db, n.CompanyID)
+		if tplID == "" {
+			return // 未配置模板 = 功能未启用
+		}
+		if len(fields) != 3 {
+			log.Printf("[SUBSCRIBE] 新线索提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
+			return
+		}
+		data := map[string]string{
+			fields[0]: clipRunes(n.Subject, 20),
+			fields[1]: clipRunes(n.Summary, 5),
+			fields[2]: clipRunes(n.Remark, 20),
+		}
+		sendErr := sendSubscribe(wxAppOf(db, n.CompanyID, cfg), wechat.SubscribeMsg{
+			ToUser:     emp.OpenID,
+			TemplateID: tplID,
+			Page:       n.Page,
+			Data:       data,
+		})
+		switch {
+		case sendErr == nil:
+			// 送达成功，无需日志
+		case wechat.IsSubscribeNotGranted(sendErr):
+			log.Printf("[SUBSCRIBE] 新线索提醒未送达（用户未订阅或配额已用尽）company=%d staff=%d",
+				n.CompanyID, n.StaffID)
+		default:
+			log.Printf("[SUBSCRIBE] 新线索提醒发送失败 company=%d staff=%d err=%v；%s",
+				n.CompanyID, n.StaffID, sendErr, wechat.SubscribeErrHint(sendErr))
+		}
+	}
+}
+
+// dispatchEmployeeLead 异步投递一条新线索提醒。与 dispatchAdminTodo 并列，
+// 两条链路互不依赖：管理员那条失败不影响员工这条，反之亦然。
+func dispatchEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) {
+	dispatch(notifyEmployeeLead(db, cfg, n))
+}
+
 // LicenseReminderNotifier 把授权临期扫描接到管理员待办提醒。
 //
 // 平台全局那份授权（companyID=0）没有「本企业管理员」这个收件人集合——
@@ -318,11 +415,13 @@ func RegisterSubscribe(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		tplID, _ := auditTemplate(db, companyID)
 		adminTodoTplID, _ := adminTodoTemplate(db, companyID)
+		leadNotifyTplID, _ := leadNotifyTemplate(db, companyID)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"data": gin.H{
 				"auditTemplateId":     tplID,
 				"adminTodoTemplateId": adminTodoTplID,
+				"leadNotifyTemplateId": leadNotifyTplID,
 			},
 		})
 	})

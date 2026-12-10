@@ -538,3 +538,157 @@ func TestLicenseReminderNotifierTargetsTenantAdminsOnly(t *testing.T) {
 		Status: license.ExpiryStatus{Level: license.ExpiryLevelExpired}})
 	require.Len(t, *sent, 1)
 }
+
+// ---- 名片主人新线索提醒 ----
+
+func enableLeadNotifyTemplate(t *testing.T, fields string) {
+	t.Helper()
+	useSetting(t, "wx_tmpl_lead_notify", "TPL-LEAD")
+	if fields != "" {
+		useSetting(t, "wx_tmpl_lead_notify_fields", fields)
+	}
+}
+
+// seedLeadNotifyEmployee 建一个员工；openid / 开关 / 状态由用例指定。
+func seedLeadNotifyEmployee(t *testing.T, db *gorm.DB, companyID int64, staffID int64,
+	openid string, notify bool, status string) {
+	t.Helper()
+	require.NoError(t, db.Create(&model.Employee{
+		StaffID: staffID, CompanyID: companyID, Name: "收件员工", Phone: "13800009999",
+		OpenID: openid, LeadNotify: notify, Status: status,
+	}).Error)
+}
+
+// 只有「本人开了提醒 + 绑了微信 + 仍在职」的同企业员工才收得到。
+// 绝不按 company_id 群发：访客是冲着某个人来的。
+func TestNotifyEmployeeLeadOnlyToSubscribedOwner(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableLeadNotifyTemplate(t, "thing7,thing8,thing9")
+	seedLeadNotifyEmployee(t, db, 1, 101, "o-owner-on", true, "enabled")
+	// 诱饵：同企业、同样开了提醒且绑了微信的在职员工。若实现误按 company_id 群发，
+	// 会多出这一条，测试必须变红——只放一个符合条件的人抓不到「群发」这个坏实现。
+	seedLeadNotifyEmployee(t, db, 1, 102, "o-decoy-on", true, "enabled")
+	seedLeadNotifyEmployee(t, db, 1, 103, "o-owner-off", false, "enabled")
+	seedLeadNotifyEmployee(t, db, 1, 104, "", true, "enabled")
+	seedLeadNotifyEmployee(t, db, 1, 105, "o-owner-disabled", true, "disabled")
+	// 跨企业的干扰收件人。
+	seedLeadNotifyEmployee(t, db, 2, 106, "o-other-company", true, "enabled")
+
+	notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: 101,
+		Subject: "收到新访客线索", Summary: "1条新线索", Remark: "点开查看并联系",
+		Page: "pages/employee/leads/leads",
+	})()
+
+	require.Len(t, *sent, 1, "只发给这一个开了提醒的名片主人")
+	m := (*sent)[0].msg
+	require.Equal(t, "o-owner-on", m.ToUser)
+	require.Equal(t, "TPL-LEAD", m.TemplateID, "必须用第三套模板，不能借审核/待办模板")
+	require.Equal(t, "pages/employee/leads/leads", m.Page)
+	require.Equal(t, "收到新访客线索", m.Data["thing7"])
+	require.Equal(t, "1条新线索", m.Data["thing8"])
+	require.Equal(t, "点开查看并联系", m.Data["thing9"])
+}
+
+// 目标员工没开提醒时，绝不能把他的线索「顺手」发给同企业其他开了提醒的人。
+// 这是「按 staff_id 定向」与「按 company_id 群发」的分水岭：群发实现会在这条用例上
+// 把线索发给诱饵员工，测试必须变红。
+func TestNotifyEmployeeLeadNeverFallsBackToOtherStaff(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableLeadNotifyTemplate(t, "")
+	seedLeadNotifyEmployee(t, db, 1, 501, "o-target-off", false, "enabled")
+	seedLeadNotifyEmployee(t, db, 1, 502, "o-decoy-on", true, "enabled")
+
+	notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: 501,
+		Subject: "收到新访客线索", Summary: "1条新线索", Remark: "点开查看并联系",
+		Page: "pages/employee/leads/leads",
+	})()
+
+	require.Empty(t, *sent, "目标员工没开提醒时，不能退而求其次发给别人")
+}
+
+// 目标员工开了提醒但没绑微信时不能发：没有可送达通道，发出去也是空 openid。
+func TestNotifyEmployeeLeadRequiresOpenID(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableLeadNotifyTemplate(t, "")
+	// 只有这一个员工符合条件（除 openid 外），去掉 openid 条件就会多发一条。
+	seedLeadNotifyEmployee(t, db, 1, 601, "", true, "enabled")
+
+	notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: 601,
+		Subject: "收到新访客线索", Summary: "1条新线索", Remark: "点开查看并联系",
+		Page: "pages/employee/leads/leads",
+	})()
+
+	require.Empty(t, *sent, "没绑微信的员工不能收到推送（没有可送达通道）")
+}
+
+// 模板未配置 = 功能未启用；收件人条件不满足时不发。都不该报错。
+func TestNotifyEmployeeLeadSilentWhenNotConfiguredOrNoRecipient(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	// 不配模板
+	seedLeadNotifyEmployee(t, db, 1, 201, "o-owner", true, "enabled")
+	notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: 201, Subject: "x", Summary: "y", Remark: "z", Page: "p",
+	})()
+	require.Empty(t, *sent, "模板未配时不发送")
+
+	enableLeadNotifyTemplate(t, "")
+	// 收件人不存在
+	notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: 999, Subject: "x", Summary: "y", Remark: "z", Page: "p",
+	})()
+	require.Empty(t, *sent, "收件人不存在时不发送")
+}
+
+// 43101（用户未订阅 / 配额用尽）是正常现象，通知函数吞掉它不 panic。
+func TestNotifyEmployeeLeadSwallowsNoPermission(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	stubSubscribe(t, &wechat.APIError{Code: wechat.ErrSubscribeNoPermission, Msg: "no quota"})
+	enableLeadNotifyTemplate(t, "")
+	seedLeadNotifyEmployee(t, db, 1, 301, "o-no-quota", true, "enabled")
+
+	require.NotPanics(t, func() {
+		notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+			CompanyID: 1, StaffID: 301, Subject: "x", Summary: "y", Remark: "z", Page: "p",
+		})()
+	})
+}
+
+func TestLeadNotifyConfigEndpoint(t *testing.T) {
+	r := setupSQLiteEngine(t)
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+
+	_, body := c.do("GET", "/api/subscribe/config", nil, "")
+	require.Equal(t, "", body["data"].(map[string]interface{})["leadNotifyTemplateId"])
+
+	enableLeadNotifyTemplate(t, "")
+	_, body = c.do("GET", "/api/subscribe/config", nil, "")
+	require.Equal(t, "TPL-LEAD", body["data"].(map[string]interface{})["leadNotifyTemplateId"])
+
+	// 独立版用自己的模板，与审核 / 待办各配各的；配了凭据却没配新线索模板视为关闭。
+	_, body = c.do("PUT", "/api/admin/companies/2/wechat", map[string]interface{}{
+		"appId": "wxent222", "appSecret": "secret222",
+		"subscribeTmplId": "TPL-AUDIT-ENT", "adminTodoTmplId": "TPL-TODO-ENT",
+		"leadNotifyTmplId": "TPL-LEAD-ENT",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/subscribe/config?companyId=2", nil, "")
+	data := body["data"].(map[string]interface{})
+	require.Equal(t, "TPL-LEAD-ENT", data["leadNotifyTemplateId"], "新线索模板不能借其它两套")
+	require.Equal(t, "TPL-TODO-ENT", data["adminTodoTemplateId"])
+
+	_, body = c.do("PUT", "/api/admin/companies/3/wechat", map[string]interface{}{
+		"appId": "wxent333", "appSecret": "secret333", "subscribeTmplId": "TPL-AUDIT-3",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/subscribe/config?companyId=3", nil, "")
+	require.Equal(t, "", body["data"].(map[string]interface{})["leadNotifyTemplateId"],
+		"独立凭据却没配新线索模板：不回落平台模板")
+}

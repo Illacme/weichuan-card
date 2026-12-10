@@ -29,16 +29,66 @@
   transition: transform .6s cubic-bezier(.22, .61, .36, 1), opacity .45s ease;
 }
 
-.feat-dots { grid-area: 2 / 1; display: flex; align-items: center; justify-content: center; margin-top: 14rpx; }
+/* 0075：形态 / 配色 / 尺寸 / 位置四档可配。尺寸经 CSS 变量从 .feat-dots 传给
+   子项，避免「形态 × 尺寸 × 配色」三类选择器两两组合把权重打架写乱。
+   medium 的变量值逐字等于改造前写死的 12/28rpx/8rpx，存量零突变。 */
+.feat-dots {
+  grid-area: 2 / 1; display: flex; align-items: center; justify-content: center; margin-top: 14rpx;
+  --dot-base: 12rpx; --dot-active: 28rpx; --dot-gap: 8rpx;
+}
+.feat-dots.dot-size-small { --dot-base: 8rpx;  --dot-active: 20rpx; --dot-gap: 6rpx; }
+.feat-dots.dot-size-large { --dot-base: 16rpx; --dot-active: 36rpx; --dot-gap: 10rpx; }
+.feat-dots.dot-align-left  { justify-content: flex-start; }
+.feat-dots.dot-align-right { justify-content: flex-end; }
+
 .feat-dot {
-  width: 12rpx;
-  height: 12rpx;
-  margin: 0 8rpx;
-  border-radius: 6rpx;
+  width: var(--dot-base);
+  height: var(--dot-base);
+  margin: 0 var(--dot-gap);
+  border-radius: calc(var(--dot-base) / 2);
   background: rgba(0, 0, 0, .18);
   transition: width .3s ease, background .3s ease;
 }
-.feat-dot.on { width: 28rpx; background: var(--wc-primary); }
+.feat-dot.on { width: var(--dot-active); }
+/* dot 形态：当前页只换色不拉长（bar 才拉长），与尺寸档共用同一变量。 */
+.feat-dot.dot-shape-dot.on { width: var(--dot-base); }
+
+/* 配色：theme 逐字等于改造前的 var(--wc-primary)；amber/darkGray/lightGray 不随主题。
+   capsule（深色胶囊）借鉴微信 banner / iOS 图集：容器收缩成只包住几个点的紧凑胶囊，
+   当前页白色实心、其余半透明白。早先把底衬加在 stretch 铺满的 grid 容器上，
+   结果被拉成横贯卡片的灰色粗带（客户截图反馈「视觉很差」）——这里用
+   justify-self:center + width:fit-content 让容器不再铺满，底衬只贴着点。 */
+.feat-dot.dot-color-theme.on     { background: var(--wc-primary); }
+.feat-dot.dot-color-amber.on     { background: #b8860b; }
+.feat-dot.dot-color-darkGray.on  { background: #4b5563; }
+.feat-dot.dot-color-lightGray.on { background: #c0c4cc; }
+.feat-dots.dot-color-capsule {
+  justify-self: center; width: fit-content;
+  padding: 8rpx 12rpx; margin-top: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(0, 0, 0, .58);
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, .16);
+}
+.feat-dot.dot-color-capsule    { background: rgba(255, 255, 255, .45); }
+.feat-dot.dot-color-capsule.on { background: #fff; box-shadow: 0 0 2rpx rgba(255, 255, 255, .5); }
+
+/* number 形态：1、2、3 排在圆角块里，块尺寸跟随尺寸档的 --dot-active。 */
+.feat-dot-num {
+  display: flex; align-items: center; justify-content: center;
+  min-width: var(--dot-active); height: var(--dot-active);
+  margin: 0 var(--dot-gap); padding: 0 8rpx;
+  border-radius: calc(var(--dot-active) / 2);
+  font-size: 20rpx; line-height: 1;
+  background: rgba(0, 0, 0, .18); color: #fff;
+  transition: background .3s ease;
+}
+.feat-dot-num.dot-color-theme.on     { background: var(--wc-primary); }
+.feat-dot-num.dot-color-amber.on     { background: #b8860b; }
+.feat-dot-num.dot-color-darkGray.on  { background: #4b5563; }
+.feat-dot-num.dot-color-lightGray.on { background: #c0c4cc; color: #606266; }
+/* 数字档的 capsule 与圆点档共用同一紧凑胶囊底衬，这里只管块本身：白字、当前页白底。 */
+.feat-dot-num.dot-color-capsule    { background: rgba(255, 255, 255, .2); color: #fff; }
+.feat-dot-num.dot-color-capsule.on { background: #fff; color: #606266; }
 
 /* 封面图下方的案例名称（0065）：后台「精选案例名称」打开后才渲染；
    无封面图时始终显示，否则占位块里没有任何可识别信息。

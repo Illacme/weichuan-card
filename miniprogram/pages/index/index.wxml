@@ -83,6 +83,8 @@
           autoplay="{{profile.videoAutoplay}}"
           cover="{{profile.cover}}"
           staffId="{{staffId}}"
+          showTitle="{{showIntroTitle}}"
+          title="{{introTitle}}"
         />
         <!-- .pf-text 是纯版式分组容器：dom 上仍按「公司名 → 分隔线 → 简介」原顺序，
              不隐藏任何节点，只为让风格层能把它当成一整栏处理。没有它，.mp-profile 的
@@ -109,19 +111,23 @@
       <block wx:for="{{homeOrder}}" wx:key="*this">
         <view wx:if="{{item === 'achievement'}}" id="sec-achievement" class="section mp-achievements">
           <view class="sec-head">
-            <view class="sec-title">经典业绩</view>
+            <!-- 0076：标题名可改名（空串回落默认「经典业绩」）、可隐藏；
+                 「更多案例」是功能入口，不属于标题名，始终保留。 -->
+            <view class="sec-title" wx:if="{{showAchievementTitle}}">{{achievementTitle || '经典业绩'}}</view>
             <!-- 「更多案例」：进入全部项目案例列表（列表页带业绩分类切换），
                  不再复用 onEnterCase——那个是滚动到本区块，在区块标题里等于滚到自己 -->
             <view class="sec-link" bindtap="goAllCases">更多案例 <text class="sec-arr">▸</text></view>
           </view>
-          <!-- 板块标题装饰线：一小段左蓝右灰（用户 2026-10-20 要求，与企业名下同款语言） -->
-          <view class="line-split sec-title-line"></view>
+          <!-- 板块标题装饰线：一小段左蓝右灰（用户 2026-10-20 要求，与企业名下同款语言）。
+               标题隐藏时连装饰线一起收起，不留一条孤零零的线。 -->
+          <view class="line-split sec-title-line" wx:if="{{showAchievementTitle}}"></view>
           <achievement-grid categories="{{categories}}" staffId="{{staffId}}" showName="{{showCategoryName}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" />
-          <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" />
+          <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" featDotStyle="{{featDotStyle}}" featDotColor="{{featDotColor}}" featDotSize="{{featDotSize}}" featDotAlign="{{featDotAlign}}" />
         </view>
         <view wx:if="{{item === 'service'}}" class="section mp-services">
-          <view class="sec-title">业务服务</view>
-          <view class="line-split sec-title-line"></view>
+          <!-- 0076：标题名可改名（空串回落默认「业务服务」）、可隐藏；装饰线跟随标题。 -->
+          <view class="sec-title" wx:if="{{showServiceTitle}}">{{serviceTitle || '业务服务'}}</view>
+          <view class="line-split sec-title-line" wx:if="{{showServiceTitle}}"></view>
           <service-grid services="{{services}}" staffId="{{staffId}}" showName="{{showServiceName}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" wx:if="{{services.length}}" />
           <view class="empty" wx:else>暂无服务内容</view>
         </view>

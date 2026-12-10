@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -581,7 +582,12 @@ func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layou
 func decodePosterLayout(raw string) PosterLayout {
 	var p posterLayoutPatch
 	if raw != "" {
-		_ = json.Unmarshal([]byte(raw), &p)
+		// 脏 JSON 时按缺省布局出参（海报仍能生成），但必须留痕——
+		// 否则客户改了海报样式却「一点没变」，没有任何线索可查。
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			log.Printf("[POSTER][WARN] 布局解析失败（已按缺省布局出参）：%v", err)
+			p = posterLayoutPatch{}
+		}
 	}
 	return p.resolve()
 }

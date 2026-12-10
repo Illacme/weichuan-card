@@ -13,16 +13,17 @@ export interface EmployeePayload {
   avatar?: string
 }
 
-// 小程序「我的」页四项菜单授权。后端四个字段都是可选的 *bool：
+// 小程序「我的」页五项菜单授权。后端五个字段都是可选的 *bool：
 // 不传的项保持原值，传了就显式写回——所以关闭必须传 false，省略等于没改。
 export interface EmployeeEntries {
   showPosterEntry?: boolean
   showTeamEntry?: boolean
   showStatEntry?: boolean
   showAdminEntry?: boolean
+  showLeadEntry?: boolean
 }
 
-// 列表接口返回的行也带四项授权（用于「功能授权」弹窗回填）。
+// 列表接口返回的行也带五项授权（用于「功能授权」弹窗回填）。
 // 与 EmployeePayload 分开：新增员工不提交授权，新建一律落产品默认。
 
 // 员工列表（服务端分页）。

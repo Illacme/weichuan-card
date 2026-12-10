@@ -7,6 +7,9 @@
 import { request } from '../../../utils/request'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { sourceLabel } from '../../../utils/track'
+import {
+  loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
+} from '../../../utils/subscribe'
 
 const LOGIN_PAGE = '/pages/employee/login/login'
 
@@ -54,10 +57,29 @@ Page({
     total: 0,
     hasMore: false,
     acting: 0,
+    // 新线索提醒续期：微信一次性订阅同意一次只发一条，员工每次进本页点一下
+    // 「续期」可再攒一条。没开提醒（服务端 leadNotify=false）或没配模板都不渲染。
+    leadNotify: false,
+    leadNotifyReady: false,
+    renewing: false,
   },
 
   onShow() {
     void this.load(1, true)
+    // 模板 ID 与开关态都静默预取：失败只是不显示续期按钮，不影响线索列表。
+    void loadLeadNotifyTemplate().then(() => {
+      this.setData({ leadNotifyReady: hasLeadNotifyTemplate() })
+    })
+    void this.loadNotifyState()
+  },
+
+  async loadNotifyState() {
+    try {
+      const r = await request<any>('GET', '/api/employee/me')
+      this.setData({ leadNotify: !!(r && r.code === 0 && r.leadNotify === true) })
+    } catch {
+      // 静默：拉不到开关态就不显示续期按钮，线索列表照常用。
+    }
   },
 
   onUnload() {
@@ -86,6 +108,25 @@ Page({
 
   onRetryMore() {
     void this.load(this.data.page + 1, false)
+  },
+
+  // 续期：微信一次性订阅同意一次只发一条。员工每次进本页点一下，
+  // 在手势同步栈里请求一次订阅授权，攒下一条新线索通知的配额。
+  // 只是「攒配额」，不改服务端开关（开关在「我的」页管），也不上报后端。
+  onRenewNotify() {
+    if (this.data.renewing) return
+    this.setData({ renewing: true })
+    requestLeadNotifySubscribe((result) => {
+      this.setData({ renewing: false })
+      if (result === 'accept') {
+        wx.showToast({ title: '已续期，下一条线索会通知你', icon: 'none' })
+      } else if (result === 'reject') {
+        wx.showToast({ title: '未同意，通知不会送达', icon: 'none' })
+      } else if (result === 'unavailable') {
+        wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+      }
+      // ban：微信已禁用的模板，静默不提示——提示了用户也改不了。
+    })
   },
 
   // 拨号：号码来自列表行，不让员工手抄一遍再拨错。

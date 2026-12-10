@@ -363,7 +363,7 @@ describe('员工快捷管理', () => {
     expect(mocks.adminRequest.mock.calls.some((c) => c[0] === 'PUT')).toBe(false)
   })
 
-  it('功能授权保存四个布尔值，缺一不可', async () => {
+  it('功能授权保存五个布尔值，缺一不可', async () => {
     mocks.adminRequest.mockResolvedValueOnce({
       code: 0,
       data: [{ staffId: 12, name: '张三', status: 'enabled', showPosterEntry: true }],
@@ -376,11 +376,29 @@ describe('员工快捷管理', () => {
     p.onEntriesTap({ currentTarget: { dataset: { id: 12 } } })
     expect(p.data.entries).toEqual({
       showPosterEntry: true, showTeamEntry: false, showStatEntry: false, showAdminEntry: false,
+      showLeadEntry: false,
     })
     p.onEntrySwitch({ currentTarget: { dataset: { key: 'showAdminEntry' } }, detail: { value: true } })
     await p.onEntriesSave()
     expect(mocks.adminRequest).toHaveBeenCalledWith('PUT', '/api/admin/employees/12/entries',
-      expect.objectContaining({ showPosterEntry: true, showAdminEntry: true }))
+      expect.objectContaining({ showPosterEntry: true, showAdminEntry: true, showLeadEntry: false }))
+  })
+
+  // 0077：管理端弹窗也要有「访客线索」开关，且排在「数据统计」上方——
+  // 与 PC 后台弹窗顺序一致，管理员在两端看到的选项不能错位。
+  it('管理端功能授权弹窗五项开关齐全，访客线索在数据统计上方', () => {
+    const base = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/admin/employees/employees')
+    const wxml = readFileSync(base + '.wxml', 'utf-8')
+    const ts = readFileSync(base + '.ts', 'utf-8')
+    const keys = ['showPosterEntry', 'showTeamEntry', 'showLeadEntry', 'showStatEntry', 'showAdminEntry']
+    let pos = 0
+    for (const key of keys) {
+      const at = wxml.indexOf(`data-key="${key}"`, pos)
+      expect(at, `弹窗缺少或顺序错乱：${key}`).toBeGreaterThan(-1)
+      pos = at
+    }
+    expect(ts).toContain("'showLeadEntry'")
+    expect(ts).toMatch(/showLeadEntry:\s*false/)
   })
 })
 

@@ -706,6 +706,51 @@ paths:
                     description: >-
                       封面图名称字号档（0073）。medium = 不写 font-size，保持三处名称
                       现有字号（24/26rpx）零突变；large / small 显式放大缩小。
+                  featDotStyle:
+                    type: string
+                    enum: [bar, dot, number]
+                    default: bar
+                    description: >-
+                      精选案例分页指示条形态（0075）。bar=当前页拉长成条（缺省，改造前行为），
+                      dot=等大圆点，number=数字 1、2、3。只在轮播开启时渲染。
+                  featDotColor:
+                    type: string
+                    enum: [theme, amber, darkGray, lightGray, capsule]
+                    default: theme
+                    description: >-
+                      指示条高亮项配色（0075）。theme=跟随主题主色 --wc-primary（缺省），
+                      amber=琥珀金，darkGray=深灰，lightGray=浅灰，均不随主题；
+                      capsule=紧凑深色胶囊 + 白色高亮，深浅封面都清晰、更有质感。
+                  featDotSize:
+                    type: string
+                    enum: [small, medium, large]
+                    default: medium
+                    description: >-
+                      指示条尺寸（0075）。medium=保持原 12/28rpx（缺省），small/large 等比缩放。
+                  featDotAlign:
+                    type: string
+                    enum: [left, center, right]
+                    default: center
+                    description: >-
+                      整排指示条在案例下方的对齐（0075）。center=居中（缺省）。
+                  showIntroTitle:
+                    type: boolean
+                    description: 是否显示公司简介标题（0076），默认 true
+                  showAchievementTitle:
+                    type: boolean
+                    description: 是否显示经典业绩标题（0076），默认 true
+                  showServiceTitle:
+                    type: boolean
+                    description: 是否显示业务服务标题（0076），默认 true
+                  introTitle:
+                    type: string
+                    description: 公司简介自定义标题（0076），空串=用默认名，最长 32 字
+                  achievementTitle:
+                    type: string
+                    description: 经典业绩自定义标题（0076），空串=用默认名，最长 32 字
+                  serviceTitle:
+                    type: string
+                    description: 业务服务自定义标题（0076），空串=用默认名，最长 32 字
                   showLeadEntry:
                     type: boolean
                     default: true
@@ -1134,6 +1179,30 @@ paths:
       responses:
         "200":
           description: code=0 成功（data / total / page / size / summary）；code=1 参数错误 / 查询失败
+
+  /api/employee/lead-notify:
+    post:
+      tags: [员工端]
+      summary: 开启 / 关闭「新线索提醒」
+      description: |
+        员工本人显式授权才置开，绑定微信只代表能免密登录，不能推断他愿意收推送。
+        未绑微信时拒绝开启（没有可送达通道，否则是静默失败）。员工的 openid
+        登录时已采集，这里不需要 code、不烧 jscode2session 配额。
+        重复点同一状态是幂等的：不写库也不记审计。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accepted]
+              properties:
+                accepted: { type: boolean, description: true=开启，false=关闭 }
+      responses:
+        "200":
+          description: code=0 成功；code=1 参数错误 / 未找到员工 / 未绑微信 / 保存失败
 
   /api/employee/leads/{id}/status:
     put:
@@ -1690,6 +1759,12 @@ paths:
                     description: |
                       本人在小程序「我的」页是否显示「企业管理员」入口（根级，不在 data 内）。
                       按员工逐个授权，**默认 false = 不显示**（额外能力）。
+                  showLeadEntry:
+                    type: boolean
+                    description: |
+                      本人在小程序「我的」页是否显示「访客线索」入口（根级，不在 data 内）。
+                      按员工逐个授权，**默认 false = 不显示**（额外能力，0077）。
+                      与 home_layouts.showLeadEntry（名片页访客留资入口）是两个不同概念。
     put:
       tags: [员工端]
       summary: 提交名片信息修改申请（审核通过后才生效）
@@ -2476,6 +2551,9 @@ paths:
                 showAdminEntry:
                   type: boolean
                   description: 「管理员登录」入口是否显示，默认 false，开启须显式传 true
+                showLeadEntry:
+                  type: boolean
+                  description: 「访客线索」入口是否显示（0077），默认 false，开启须显式传 true；与名片页访客留资入口是两个不同开关
       responses:
         "200":
           description: code=0 成功；code=1 参数错误 / 未指定授权项 / 不存在
@@ -3380,20 +3458,20 @@ paths:
                         minimum: 0
                         maximum: 100
                         description: 背景遮罩浓度，0=不压暗
-                  bgGradientStrength:
-                    type: integer
-                    minimum: 0
-                    maximum: 100
-                    default: 100
-                    description: 首页顶部品牌主色浓度 0~100（100=原色），无背景图时生效
-                  configVersion:
-                    type: integer
-                    minimum: 1
-                    default: 1
-                    description: >-
-                      展示配置版本号（0067）。每次成功保存本端点的任意配置都会递增；
-                      公开探针 GET /api/home-layout/version 下发同一数值，端上据此自动刷新。
-                      admin GET 带回它便于排查「端上为什么没刷新」。
+                      bgGradientStrength:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        default: 100
+                        description: 首页顶部品牌主色浓度 0~100（100=原色），无背景图时生效
+                      configVersion:
+                        type: integer
+                        minimum: 1
+                        default: 1
+                        description: >-
+                          展示配置版本号（0067）。每次成功保存本端点的任意配置都会递增；
+                          公开探针 GET /api/home-layout/version 下发同一数值，端上据此自动刷新。
+                          admin GET 带回它便于排查「端上为什么没刷新」。
                       categoryLimit:
                         type: integer
                         minimum: 0
@@ -3497,6 +3575,48 @@ paths:
                         description: >-
                           封面图名称字号档（0073）。medium = 保持现有字号零突变；
                           large / small 显式放大缩小。
+                      featDotStyle:
+                        type: string
+                        enum: [bar, dot, number]
+                        default: bar
+                        description: >-
+                          精选案例分页指示条形态（0075），缺省 bar = 改造前行为。
+                      featDotColor:
+                        type: string
+                        enum: [theme, amber, darkGray, lightGray, capsule]
+                        default: theme
+                        description: >-
+                          指示条高亮项配色（0075），缺省 theme = 跟随主题主色；amber=琥珀金 / darkGray=深灰 / lightGray=浅灰 / capsule=深色胶囊。
+                      featDotSize:
+                        type: string
+                        enum: [small, medium, large]
+                        default: medium
+                        description: >-
+                          指示条尺寸（0075），缺省 medium = 原 12/28rpx。
+                      featDotAlign:
+                        type: string
+                        enum: [left, center, right]
+                        default: center
+                        description: >-
+                          整排指示条对齐（0075），缺省 center = 居中。
+                      showIntroTitle:
+                        type: boolean
+                        description: 是否显示公司简介标题（0076），默认 true
+                      showAchievementTitle:
+                        type: boolean
+                        description: 是否显示经典业绩标题（0076），默认 true
+                      showServiceTitle:
+                        type: boolean
+                        description: 是否显示业务服务标题（0076），默认 true
+                      introTitle:
+                        type: string
+                        description: 公司简介自定义标题（0076），空串=用默认名，最长 32 字
+                      achievementTitle:
+                        type: string
+                        description: 经典业绩自定义标题（0076），空串=用默认名，最长 32 字
+                      serviceTitle:
+                        type: string
+                        description: 业务服务自定义标题（0076），空串=用默认名，最长 32 字
                       showLeadEntry:
                         type: boolean
                         default: true
@@ -3704,6 +3824,47 @@ paths:
                   description: >-
                     封面图名称字号档（0073）；指针语义，不传保持原值。
                     medium=保持现有字号 / large=大 / small=小，非法归一 medium。
+                featDotStyle:
+                  type: string
+                  enum: [bar, dot, number]
+                  description: >-
+                    精选案例分页指示条形态（0075）；指针语义，不传保持原值。
+                    bar=当前页拉长成条（缺省）/ dot=圆点 / number=数字，非法归一 bar。
+                featDotColor:
+                  type: string
+                  enum: [theme, amber, darkGray, lightGray, capsule]
+                  description: >-
+                    指示条高亮项配色（0075）；指针语义，不传保持原值。
+                    theme=主题主色（缺省）/ amber=琥珀金 / darkGray=深灰 / lightGray=浅灰 /
+                    capsule=深色胶囊（紧凑胶囊 + 白色高亮），非法归一 theme。
+                featDotSize:
+                  type: string
+                  enum: [small, medium, large]
+                  description: >-
+                    指示条尺寸（0075）；指针语义，不传保持原值。medium=原尺寸（缺省），非法归一 medium。
+                featDotAlign:
+                  type: string
+                  enum: [left, center, right]
+                  description: >-
+                    整排指示条对齐（0075）；指针语义，不传保持原值。center=居中（缺省），非法归一 center。
+                showIntroTitle:
+                  type: boolean
+                  description: 是否显示公司简介标题（0076），默认 true；指针语义，不传保持原值
+                showAchievementTitle:
+                  type: boolean
+                  description: 是否显示经典业绩标题（0076），默认 true；指针语义，不传保持原值
+                showServiceTitle:
+                  type: boolean
+                  description: 是否显示业务服务标题（0076），默认 true；指针语义，不传保持原值
+                introTitle:
+                  type: string
+                  description: 公司简介自定义标题（0076），空串=用默认名，最长 32 字；指针语义，不传保持原值
+                achievementTitle:
+                  type: string
+                  description: 经典业绩自定义标题（0076），空串=用默认名，最长 32 字；指针语义，不传保持原值
+                serviceTitle:
+                  type: string
+                  description: 业务服务自定义标题（0076），空串=用默认名，最长 32 字；指针语义，不传保持原值
                 showLeadEntry:
                   type: boolean
                   description: >-
@@ -5001,6 +5162,11 @@ paths:
                         description: 管理员待办提醒模板，与审核模板分开（一次性订阅按模板计配额）
                       adminTodoTmplFields:
                         type: string
+                      leadNotifyTmplId:
+                        type: string
+                        description: 名片主人新线索提醒模板；第三套，收件人是员工本人、点开进员工线索页
+                      leadNotifyTmplFields:
+                        type: string
     put:
       summary: 保存该企业的小程序凭据（平台超管代填）
       description: |
@@ -5054,6 +5220,11 @@ paths:
                   type: string
                   description: 管理员待办提醒模板 ID；空串 = 清空
                 adminTodoTmplFields:
+                  type: string
+                leadNotifyTmplId:
+                  type: string
+                  description: 新线索提醒模板 ID；空串 = 清空
+                leadNotifyTmplFields:
                   type: string
       responses:
         "200":
@@ -6528,6 +6699,9 @@ paths:
                       adminTodoTemplateId:
                         type: string
                         description: 管理员待办提醒模板；与审核结果模板分开，收件人和配额都不同
+                      leadNotifyTemplateId:
+                        type: string
+                        description: 名片主人新线索提醒模板；第三套模板，与审核结果 / 管理员待办都不共用（按模板计一次性订阅配额）
 
 components:
   # 分页约定（管理端列表统一）：请求 ?page=&size=，响应 data 为**当前页数组**，

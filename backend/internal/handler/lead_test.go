@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"weichuan/internal/audit"
 	"weichuan/internal/auth"
 	"weichuan/internal/config"
 	"weichuan/internal/model"
 	"weichuan/internal/pii"
+	"weichuan/internal/wechat"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -160,6 +162,96 @@ func TestLeadCreateNotifiesAdminTodo(t *testing.T) {
 			require.NotContains(t, v, secret, "通知字段 %s 泄漏了 PII", k)
 		}
 	}
+}
+
+// 留资成功也要通知名片主人本人，且只通知他一个；摘要同样不带 PII。
+func TestLeadCreateNotifiesOwner(t *testing.T) {
+	r, db := setupStatEngine(t)
+	// 用固定 staff_id 建一个开了提醒、绑了微信的员工。
+	seedLeadNotifyEmployee(t, db, 1, 401, "o-lead-owner", true, "enabled")
+	sent := stubSubscribe(t, nil)
+	enableLeadNotifyTemplate(t, "thing7,thing8,thing9")
+	seedTodoAdmin(t, db, 1, "o-lead-admin", true)
+	enableAdminTodoTemplate(t, "")
+	c := newTestClient(r, t)
+
+	_, body := c.do("POST", "/api/lead", leadSubmitBody(401, true), "")
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+
+	// 管理员一条 + 员工一条，各走各的模板。
+	require.Len(t, *sent, 2, "管理员与名片主人应各收到一条")
+	var ownerMsg *wechat.SubscribeMsg
+	for i := range *sent {
+		if (*sent)[i].msg.ToUser == "o-lead-owner" {
+			ownerMsg = &(*sent)[i].msg
+		}
+	}
+	require.NotNil(t, ownerMsg, "名片主人必须收到一条")
+	require.Equal(t, "TPL-LEAD", ownerMsg.TemplateID)
+	require.Equal(t, "pages/employee/leads/leads", ownerMsg.Page)
+	// 锁屏可见：姓名 / 手机号 / 需求一个都不能进通知内容。
+	for k, v := range ownerMsg.Data {
+		for _, secret := range []string{"张伟", "13800138000", "想了解维保报价"} {
+			require.NotContains(t, v, secret, "通知字段 %s 泄漏了 PII", k)
+		}
+	}
+}
+
+// 员工开关接口：未绑微信拒绝开启；开了之后能关；重复点幂等不记审计。
+func TestEmployeeLeadNotifyEndpoint(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	loginAdmin(t, c) // loginEmployee 内部要建员工，需 admin cookie
+	// 建员工并登录：这里直接给该员工绑 openid。
+	token := loginEmployee(t, c)
+	var emp model.Employee
+	require.NoError(t, db.Where("name_bidx = ?", pii.BlindIndex("设置测试员工")).First(&emp).Error)
+	staffID := emp.StaffID
+
+	// 先把 openid 清空，验证未绑微信时开启被拒。
+	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", staffID).
+		Update("openid", "").Error)
+	_, body := c.do("POST", "/api/employee/lead-notify", map[string]interface{}{"accepted": true}, token)
+	require.EqualValues(t, 1, body["code"])
+	require.Contains(t, body["msg"], "绑定微信")
+
+	// 绑上后开启成功。
+	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", staffID).
+		Update("openid", "o-notify-on").Error)
+	_, body = c.do("POST", "/api/employee/lead-notify", map[string]interface{}{"accepted": true}, token)
+	require.EqualValues(t, 0, body["code"])
+	require.NoError(t, db.First(&emp, "staff_id = ?", staffID).Error)
+	require.True(t, emp.LeadNotify)
+
+	// 重复开启幂等：审计仍只有一条。
+	_, body = c.do("POST", "/api/employee/lead-notify", map[string]interface{}{"accepted": true}, token)
+	require.EqualValues(t, 0, body["code"])
+	var auditCount int64
+	db.Model(&model.AuditLog{}).Where("action = ? AND target_id = ?",
+		audit.ActionEmployeeLeadNotify, fmt.Sprint(staffID)).Count(&auditCount)
+	require.EqualValues(t, 1, auditCount)
+
+	// 关闭成功。
+	_, body = c.do("POST", "/api/employee/lead-notify", map[string]interface{}{"accepted": false}, token)
+	require.EqualValues(t, 0, body["code"])
+	require.NoError(t, db.First(&emp, "staff_id = ?", staffID).Error)
+	require.False(t, emp.LeadNotify)
+}
+
+// /api/employee/me 根级下发 leadNotify 开关，端上据此渲染开关态。
+func TestEmployeeMeReturnsLeadNotify(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	loginAdmin(t, c) // loginEmployee 内部要建员工，需 admin cookie
+	token := loginEmployee(t, c)
+	var emp model.Employee
+	require.NoError(t, db.Where("name_bidx = ?", pii.BlindIndex("设置测试员工")).First(&emp).Error)
+	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", emp.StaffID).
+		Update("lead_notify", true).Error)
+
+	_, body := c.do("GET", "/api/employee/me", nil, token)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, true, body["leadNotify"])
 }
 
 func rawCompanySource(t *testing.T, db *gorm.DB, id int64) string {

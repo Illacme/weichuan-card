@@ -324,7 +324,12 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			if e := tx.Create(&model.CompanyProfile{CompanyID: comp.ID}).Error; e != nil && seedErr == nil {
 				seedErr = e
 			}
-			if e := tx.Create(&model.HomeLayout{CompanyID: comp.ID, Order: `["achievement","service"]`}).Error; e != nil && seedErr == nil {
+			// 0076：三模块标题缺省显示。bool 无 gorm default tag（为了能存显式 false），
+			// 这里必须显式给 true，否则新开通企业的小程序三个标题全被隐藏。
+			if e := tx.Create(&model.HomeLayout{
+				CompanyID: comp.ID, Order: `["achievement","service"]`,
+				ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
+			}).Error; e != nil && seedErr == nil {
 				seedErr = e
 			}
 			// 业绩分类模板：零数据版装完后新企业一个分类都没有，企业管理员登录后

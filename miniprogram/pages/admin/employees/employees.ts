@@ -12,7 +12,7 @@ import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 
-const ENTRY_KEYS = ['showPosterEntry', 'showTeamEntry', 'showStatEntry', 'showAdminEntry']
+const ENTRY_KEYS = ['showPosterEntry', 'showTeamEntry', 'showStatEntry', 'showAdminEntry', 'showLeadEntry']
 
 function blankEntries(): any {
   return {
@@ -20,6 +20,7 @@ function blankEntries(): any {
     showTeamEntry: false,
     showStatEntry: false,
     showAdminEntry: false,
+    showLeadEntry: false,
   }
 }
 
@@ -257,7 +258,7 @@ Page({
   onEntrySwitch(e: any) {
     const key = e.currentTarget.dataset.key
     if (ENTRY_KEYS.indexOf(key) < 0) return
-    // 整对象写回而不是 setData('entries.xxx')：四个开关同属一次授权保存，
+    // 整对象写回而不是 setData('entries.xxx')：五个开关同属一次授权保存，
     // 整对象替换也避免测试桩与真机对点路径支持的差异。
     this.setData({ entries: { ...this.data.entries, [key]: e.detail.value } })
   },

@@ -91,6 +91,8 @@ const items: SettingItem[] = [
   { key: 'wx_tmpl_audit_fields', name: '审核结果通知模板字段', group: 'wechat', type: 'string', value: 'thing1,phrase2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'wx_tmpl_admin_todo', name: '管理员待办提醒模板 ID', group: 'wechat', type: 'string', value: '', description: '订阅消息模板', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'wx_tmpl_admin_todo_fields', name: '管理员待办提醒模板字段', group: 'wechat', type: 'string', value: 'thing1,thing2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'wx_tmpl_lead_notify', name: '新线索提醒模板 ID', group: 'wechat', type: 'string', value: '', description: '订阅消息模板', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
+  { key: 'wx_tmpl_lead_notify_fields', name: '新线索提醒模板字段', group: 'wechat', type: 'string', value: 'thing1,thing2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'lead_sla_days', name: '线索 SLA 天数', group: 'leads', type: 'int', value: '3', description: '线索超时未联系天数', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_token_ttl_days', name: '免登录保持时长', group: 'auth', type: 'int', value: '30', description: '刷新凭证有效期', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_rate_limit_per_min', name: '凭证刷新频率限制', group: 'auth', type: 'int', value: '60', description: '刷新限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
@@ -629,7 +631,7 @@ describe('Settings 系统设置', () => {
         .findAll('.group-sub')
         .map((s: any) => s.text())
     // 微信组：凭据 / 小程序码 / 消息推送 / 订阅消息。后两区此前因夹具缺项从未被测到。
-    expect(subs('微信')).toEqual(['小程序凭据', '小程序码', '消息推送（图片内容安全）', '订阅消息（审核结果通知）', '订阅消息（管理员待办提醒）'])
+    expect(subs('微信')).toEqual(['小程序凭据', '小程序码', '消息推送（图片内容安全）', '订阅消息（审核结果通知）', '订阅消息（管理员待办提醒）', '订阅消息（新线索提醒）'])
     // 无分区元数据的组（通用 / 小程序 / 令牌 / 只读 / 开关）不画小标题
     expect(subs('通用')).toEqual([])
     expect(subs('小程序')).toEqual([])
@@ -909,6 +911,7 @@ describe('Settings 系统设置', () => {
       '消息推送（图片内容安全）',
       '订阅消息（审核结果通知）',
       '订阅消息（管理员待办提醒）',
+      '订阅消息（新线索提醒）',
     ])
     expect(dialogRow(w, 'wxacode_ttl_hours').exists()).toBe(true)
     expect(dialogRow(w, 'wxacode_sign_ttl_minutes').exists()).toBe(true)

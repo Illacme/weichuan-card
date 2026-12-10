@@ -492,9 +492,9 @@ describe('Employees · 功能授权弹窗', () => {
     return w
   }
 
-  // 弹窗里四项开关按模板顺序排列：海报 / 团队 / 统计 / 管理员。
+  // 弹窗里五项开关按模板顺序排列：海报 / 团队 / 线索 / 统计 / 管理员。
   // stub 的 el-form-item 不渲染 label，所以按序取即可（源码级守门另有断言锁住顺序与文案）。
-  const SWITCH_ORDER = ['生成海报', '团队成员', '数据统计', '管理员登录']
+  const SWITCH_ORDER = ['生成海报', '团队成员', '访客线索', '数据统计', '管理员登录']
   function switchOf(w: any, label: string) {
     return w.findAll('.el-dialog .el-switch')[SWITCH_ORDER.indexOf(label)]
   }
@@ -503,13 +503,13 @@ describe('Employees · 功能授权弹窗', () => {
     return w.findAll('.el-dialog .el-switch').map((s: any) => s.attributes('data-model-value'))
   }
 
-  it('操作列有「功能授权」按钮，点击后弹窗四项开关按产品默认回填', async () => {
+  it('操作列有「功能授权」按钮，点击后弹窗五项开关按产品默认回填', async () => {
     const w = await openWith(rowWith(), '功能授权')
 
     expect(w.find('.el-dialog').exists()).toBe(true)
     expect(w.find('.el-dialog h3').text()).toContain('功能授权')
-    // 海报/统计开，团队/管理员关——两组默认值相反
-    expect(switchValues(w)).toEqual(['true', 'false', 'true', 'false'])
+    // 海报/统计开，团队/管理员/访客线索关——两组默认值相反
+    expect(switchValues(w)).toEqual(['true', 'false', 'false', 'true', 'false'])
   })
 
   it('编辑弹窗不再有功能开关：资料保存不会误改授权', async () => {
@@ -517,7 +517,7 @@ describe('Employees · 功能授权弹窗', () => {
     expect(w.findAll('.el-dialog .el-switch')).toHaveLength(0)
   })
 
-  it('保存四项授权走独立接口；关掉的项显式传 false，而不是省略', async () => {
+  it('保存五项授权走独立接口；关掉的项显式传 false，而不是省略', async () => {
     const w = await openWith(rowWith(), '功能授权')
 
     // 关「生成海报」（默认开 → 关），开「团队成员」+「管理员登录」（默认关 → 开）
@@ -525,7 +525,7 @@ describe('Employees · 功能授权弹窗', () => {
     await switchOf(w, '团队成员').trigger('click')
     await switchOf(w, '管理员登录').trigger('click')
     await nextTick()
-    expect(switchValues(w)).toEqual(['false', 'true', 'true', 'true'])
+    expect(switchValues(w)).toEqual(['false', 'true', 'false', 'true', 'true'])
 
     await w.findAll('.el-dialog button.el-button').find((b) => b.text() === '保存授权')!.trigger('click')
     await vi.waitFor(() => expect(vi.mocked(updateEmployeeEntries)).toHaveBeenCalledTimes(1))
@@ -536,26 +536,28 @@ describe('Employees · 功能授权弹窗', () => {
       showTeamEntry: true,
       showStatEntry: true,
       showAdminEntry: true,
+      showLeadEntry: false,
     })
     // 不能误调编辑资料接口
     expect(vi.mocked(updateEmployee)).not.toHaveBeenCalled()
   })
 
-  it('老数据缺字段：海报/统计仍按默认开，团队/管理员按默认关', async () => {
+  it('老数据缺字段：海报/统计仍按默认开，团队/管理员/线索按默认关', async () => {
     const w = await openWith(rowWith(), '功能授权')
-    expect(switchValues(w)).toEqual(['true', 'false', 'true', 'false'])
+    expect(switchValues(w)).toEqual(['true', 'false', 'false', 'true', 'false'])
   })
 
-  it('回填已有授权值：四项都按后端返回的状态显示', async () => {
+  it('回填已有授权值：五项都按后端返回的状态显示', async () => {
     const w = await openWith(rowWith({
-      showPosterEntry: false, showTeamEntry: true, showStatEntry: false, showAdminEntry: true,
+      showPosterEntry: false, showTeamEntry: true, showLeadEntry: true, showStatEntry: false, showAdminEntry: true,
     }), '功能授权')
-    expect(switchValues(w)).toEqual(['false', 'true', 'false', 'true'])
+    expect(switchValues(w)).toEqual(['false', 'true', 'true', 'false', 'true'])
   })
 
   it('关闭弹窗再开另一个员工：不残留上一个员工的授权状态', async () => {
     const w = await openWith(rowWith({ showTeamEntry: true, showAdminEntry: true }), '功能授权')
-    expect(switchValues(w)).toEqual(['true', 'true', 'true', 'true'])
+    // 线索默认关：rowWith 未带该字段，不能沿用上一个员工的状态
+    expect(switchValues(w)).toEqual(['true', 'true', 'false', 'true', 'true'])
     const vm = w.vm as any
 
     vm.entriesVisible = false
@@ -563,12 +565,12 @@ describe('Employees · 功能授权弹窗', () => {
     // 用另一个员工打开（openEntries 每次都从行数据重填，不沿用上次的表单值）
     vm.openEntries(rowWith({ staffId: 10, name: '新人' }))
     await nextTick()
-    expect(switchValues(w)).toEqual(['true', 'false', 'true', 'false'])
+    expect(switchValues(w)).toEqual(['true', 'false', 'false', 'true', 'false'])
   })
 })
 
 
-// 源码级守门：四项开关的文案与顺序是产品口径的一部分（默认两组相反）。
+// 源码级守门：五项开关的文案与顺序是产品口径的一部分（默认两组相反）。
 // 行为用例能测出默认值错了，但测不出「文案被改成别的」——那会让管理员勾错项。
 describe('Employees · 功能授权弹窗源码守门', () => {
   const src = readFileSync(
@@ -582,9 +584,9 @@ describe('Employees · 功能授权弹窗源码守门', () => {
     expect(hits).toBe(2)
   })
 
-  it('四项开关的标签与默认口径按固定顺序写在弹窗里', () => {
-    const dialog = src.slice(src.indexOf('功能授权：四项小程序菜单入口'), src.indexOf('<!-- 名片预览'))
-    const labels = ['生成海报', '团队成员', '数据统计', '管理员登录']
+  it('五项开关的标签与默认口径按固定顺序写在弹窗里', () => {
+    const dialog = src.slice(src.indexOf('功能授权：五项小程序菜单入口'), src.indexOf('<!-- 名片预览'))
+    const labels = ['生成海报', '团队成员', '访客线索', '数据统计', '管理员登录']
     let pos = 0
     for (const label of labels) {
       const at = dialog.indexOf(`label="${label}"`, pos)
@@ -593,12 +595,13 @@ describe('Employees · 功能授权弹窗源码守门', () => {
     }
   })
 
-  it('entriesForm 初值：海报/统计 true，团队/管理员 false（与后端列默认一致）', () => {
+  it('entriesForm 初值：海报/统计 true，团队/管理员/线索 false（与后端列默认一致）', () => {
     const block = src.slice(src.indexOf('const entriesForm = reactive'), src.indexOf('function openEntries'))
     expect(block).toMatch(/showPosterEntry:\s*true/)
     expect(block).toMatch(/showTeamEntry:\s*false/)
     expect(block).toMatch(/showStatEntry:\s*true/)
     expect(block).toMatch(/showAdminEntry:\s*false/)
+    expect(block).toMatch(/showLeadEntry:\s*false/)
   })
 
   it('编辑资料表单不再含任何菜单开关（授权独立于资料）', () => {
@@ -619,9 +622,9 @@ describe('Employees · 操作列宽度与授权弹窗提示文案', () => {
     expect(src).not.toMatch(/<el-table-column label="操作" width="320"/)
   })
 
-  it('授权弹窗四项开关都带功能提示（生成海报 / 数据统计也要有）', () => {
+  it('授权弹窗五项开关都带功能提示（生成海报 / 数据统计也要有）', () => {
     const dialog = src.slice(src.indexOf('<!-- 功能授权'), src.indexOf('<!-- 名片预览'))
-    for (const label of ['生成海报', '团队成员', '数据统计', '管理员登录']) {
+    for (const label of ['生成海报', '团队成员', '访客线索', '数据统计', '管理员登录']) {
       const at = dialog.indexOf(`label="${label}"`)
       expect(at, `缺少开关：${label}`).toBeGreaterThan(-1)
       const next = dialog.indexOf('</el-form-item>', at)

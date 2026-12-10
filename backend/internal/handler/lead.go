@@ -81,6 +81,9 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	// （改派与备注是管理动作，员工只能推进自己这条的状态）。
 	r.GET("/api/employee/leads", middleware.AuthMiddleware(db, "employee"), employeeLeadListHandler(db))
 	r.PUT("/api/employee/leads/:id/status", middleware.AuthMiddleware(db, "employee"), employeeLeadStatusHandler(db))
+	// 员工自己开关「新线索提醒」。不是登录入口，用的是已签发的员工令牌，
+	// 不烧 jscode2session 配额（员工的 openid 登录时已采集，这里不换 code）。
+	r.POST("/api/employee/lead-notify", middleware.AuthMiddleware(db, "employee"), employeeLeadNotifyHandler(db))
 }
 
 func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
@@ -163,6 +166,17 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			Summary:   "1 条线索待联系",
 			Remark:    "点开查看并跟进",
 			Page:      "pages/admin/leads/leads",
+		})
+		// 名片主人提醒：访客是冲着这个人来的，他本人也该第一时间知道。
+		// 只发给 req.StaffID 一位（不是全企业管理员），摘要同样不写姓名/手机号。
+		// 与管理员那条并列、互不依赖：任一条发不出去都不影响留资成功。
+		dispatchEmployeeLead(db, cfg, employeeLeadNotice{
+			CompanyID: emp.CompanyID,
+			StaffID:   req.StaffID,
+			Subject:   "收到新访客线索",
+			Summary:   "1条新线索",
+			Remark:    "点开查看并联系",
+			Page:      "pages/employee/leads/leads",
 		})
 		// token 只在这一次响应里出现，服务端只留盲索引。端上要把它写进本地
 		// Storage，供「撤回留资」使用；清缓存后无法找回，需重新提交。
@@ -873,6 +887,61 @@ func employeeLeadStatusHandler(db *gorm.DB) gin.HandlerFunc {
 			Detail:     map[string]any{"status": status, "via": "employee"},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已更新"})
+	}
+}
+
+// employeeLeadNotifyHandler 员工开启 / 关闭「新线索提醒」。
+//
+// 与管理员的 adminTodoSubscribeHandler 有意不同：员工的 openid 在登录时
+// 已经采集进 Employee.OpenID，不是「绑微信即获得管理员身份」那种凭据，
+// 所以这里不需要 code 换 openid、不烧 jscode2session 配额。
+//
+// 未绑微信时拒绝开启：否则用户点了「开启」却永远收不到（没有可送达通道），
+// 是典型的静默失败——他不会想到去查自己有没有绑微信。
+func employeeLeadNotifyHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		staffID := c.GetInt64("staffId")
+		var req struct {
+			Accepted bool `json:"accepted"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		var emp model.Employee
+		if err := db.Select("staff_id, company_id, openid, lead_notify").
+			First(&emp, "staff_id = ?", staffID).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到员工"})
+			return
+		}
+		if req.Accepted && strings.TrimSpace(emp.OpenID) == "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先在「我的」页绑定微信，再开启提醒"})
+			return
+		}
+		// 已经是目标值时是幂等重复点击：不写库，也不记审计，
+		// 否则连点两下会在审计里留下两条无法区分的开关记录。
+		if emp.LeadNotify == req.Accepted {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已保存"})
+			return
+		}
+		// Updates 用 map 而非结构体：结构体会把 false 当零值忽略，关不掉提醒。
+		if err := db.Model(&model.Employee{}).Where("staff_id = ?", staffID).
+			Updates(map[string]any{"lead_notify": req.Accepted}).Error; err != nil {
+			dbWriteFailed(c, "employee.lead_notify", "保存失败", err)
+			return
+		}
+		audit.Record(db, c, audit.Entry{
+			Action:     audit.ActionEmployeeLeadNotify,
+			TargetType: "employee",
+			TargetID:   strconv.FormatInt(staffID, 10),
+			ActorType:  audit.ActorEmployee,
+			Detail:     map[string]any{"enabled": req.Accepted},
+		})
+		if req.Accepted {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "提醒已开启，有新的访客线索时会通知你"})
+		} else {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已关闭提醒"})
+		}
 	}
 }
 

@@ -25,11 +25,24 @@ type Employee struct {
 	// 「额外能力」默认拒绝（false）。管理员在员工列表「操作 → 功能授权」弹窗里逐个勾选。
 	// 这四列不塞进编辑资料接口：授权与资料是两件事，混在一起保存会把授权误清零。
 	// 名片墙本身不受这些开关影响——访客扫码仍能看到墙，这里只管员工端菜单的显隐。
-	ShowPosterEntry bool      `gorm:"column:show_poster_entry;default:true" json:"showPosterEntry"`
-	ShowTeamEntry   bool      `gorm:"column:show_team_entry;default:false" json:"showTeamEntry"`
-	ShowStatEntry   bool      `gorm:"column:show_stat_entry;default:true" json:"showStatEntry"`
-	ShowAdminEntry  bool      `gorm:"column:show_admin_entry;default:false" json:"showAdminEntry"`
-	CreatedAt       time.Time `gorm:"column:created_at" json:"createdAt"`
+	ShowPosterEntry bool `gorm:"column:show_poster_entry;default:true" json:"showPosterEntry"`
+	ShowTeamEntry   bool `gorm:"column:show_team_entry;default:false" json:"showTeamEntry"`
+	ShowStatEntry   bool `gorm:"column:show_stat_entry;default:true" json:"showStatEntry"`
+	ShowAdminEntry  bool `gorm:"column:show_admin_entry;default:false" json:"showAdminEntry"`
+	// ShowLeadEntry 员工「我的」页是否显示「访客线索」入口（0077），默认不显示。
+	// 与 HomeLayout.ShowLeadEntry（名片页访客留资入口，默认显示）是两个不同概念：
+	// 那个控制访客能否留资，这个控制员工能否看到自己收到的线索菜单。
+	// 默认 false 是零值，gorm default:false 不会踩「显式 false 存不进去」的坑。
+	ShowLeadEntry bool `gorm:"column:show_lead_entry;default:false" json:"showLeadEntry"`
+	// LeadNotify 是否在小程序里同意过「新访客线索提醒」。
+	//
+	// 与 Admin.TodoSubscribe 同口径：绑定 openid 是「能免密登录」的被动能力，
+	// 不能推断他愿意收推送，必须本人显式授权后才置 1。默认 false 表达
+	// 「明确不要」——这里不用 *bool，新增字段没有「没表态=默认开」的历史包袱。
+	// json:"-"：不出 Employee 契约，公开接口 /api/team 等绝不携带这个开关；
+	// 端上从 /api/employee/me 的根级 leadNotify 读（与 wechatBound 同位置）。
+	LeadNotify bool      `gorm:"column:lead_notify;default:false" json:"-"`
+	CreatedAt  time.Time `gorm:"column:created_at" json:"createdAt"`
 
 	// ---- PII 明文：只存在内存，不落库（gorm:"-"）。读写由 pii 钩子在边界加解密，
 	//      因此 handler 仍按普通字符串使用这些字段，无感。JSON 名保持不变（对外契约不变）。
@@ -576,6 +589,71 @@ func NormalizeCoverNameSize(v string) string {
 	}
 }
 
+// 精选案例分页指示条四档（0075）。缺省值逐字等于加配置前写死的观感：
+// bar + theme + medium + center = 「未选中的 12rpx 半透明圆点、当前页拉长成
+// 28rpx 主题主色条、整排居中」。存量租户升级后逐像素不变。
+//
+// 只存档位名不存自由 CSS：小程序不能动态加载 WXSS，形态/配色/尺寸/位置
+// 都是随包发布的固定规则，自由值既注入不了也守不住对比度。
+const (
+	FeatDotStyleBar    = "bar"    // 当前页拉长成条（缺省，改造前行为）
+	FeatDotStyleDot    = "dot"    // 等大圆点，只换颜色区分当前页
+	FeatDotStyleNumber = "number" // 数字 1、2、3
+)
+const (
+	FeatDotColorTheme     = "theme"     // 当前页用 --wc-primary（缺省）
+	FeatDotColorAmber     = "amber"     // 琥珀金，不随主题
+	FeatDotColorDarkGray  = "darkGray"  // 深灰，不随主题
+	FeatDotColorLightGray = "lightGray" // 浅灰，不随主题
+	FeatDotColorCapsule   = "capsule"   // 深色胶囊 + 白色高亮，任意主题下都清晰
+)
+const (
+	FeatDotSizeSmall  = "small"
+	FeatDotSizeMedium = "medium" // 缺省，保持 12/28rpx
+	FeatDotSizeLarge  = "large"
+)
+const (
+	FeatDotAlignLeft   = "left"
+	FeatDotAlignCenter = "center" // 缺省
+	FeatDotAlignRight  = "right"
+)
+
+func NormalizeFeatDotStyle(v string) string {
+	switch v {
+	case FeatDotStyleBar, FeatDotStyleDot, FeatDotStyleNumber:
+		return v
+	default:
+		return FeatDotStyleBar
+	}
+}
+
+func NormalizeFeatDotColor(v string) string {
+	switch v {
+	case FeatDotColorTheme, FeatDotColorAmber, FeatDotColorDarkGray, FeatDotColorLightGray, FeatDotColorCapsule:
+		return v
+	default:
+		return FeatDotColorTheme
+	}
+}
+
+func NormalizeFeatDotSize(v string) string {
+	switch v {
+	case FeatDotSizeSmall, FeatDotSizeMedium, FeatDotSizeLarge:
+		return v
+	default:
+		return FeatDotSizeMedium
+	}
+}
+
+func NormalizeFeatDotAlign(v string) string {
+	switch v {
+	case FeatDotAlignLeft, FeatDotAlignCenter, FeatDotAlignRight:
+		return v
+	default:
+		return FeatDotAlignCenter
+	}
+}
+
 // MaxLeadPromiseDays 对外承诺天数的上限（0072）。
 //
 // 为什么要有上限：这个数字会直接写进留资成功页的「我会在 N 天内联系您」，
@@ -687,6 +765,29 @@ type HomeLayout struct {
 	CoverNameWeight string `gorm:"column:cover_name_weight;size:16;default:default" json:"coverNameWeight"`
 	CoverNameStyle  string `gorm:"column:cover_name_style;size:16;default:default" json:"coverNameStyle"`
 	CoverNameSize   string `gorm:"column:cover_name_size;size:16;default:medium" json:"coverNameSize"`
+	// 精选案例分页指示条的形态 / 配色 / 尺寸 / 位置（0075）。缺省
+	// bar/theme/medium/center 逐字等于加配置前写死的观感，存量零突变。
+	FeatDotStyle string `gorm:"column:feat_dot_style;size:16;default:bar" json:"featDotStyle"`
+	FeatDotColor string `gorm:"column:feat_dot_color;size:16;default:theme" json:"featDotColor"`
+	FeatDotSize  string `gorm:"column:feat_dot_size;size:16;default:medium" json:"featDotSize"`
+	FeatDotAlign string `gorm:"column:feat_dot_align;size:16;default:center" json:"featDotAlign"`
+	// 三个模块标题的显示开关与自定义名称（0076）。
+	//
+	// Show*Title 缺省 true：这三个标题是加配置前端上就有的版式，加开关只为给
+	// 「想极简、不要区块标题」的企业一个选择，不能因为多了开关就默认关掉所有企业。
+	// *Title 名称缺省空串 = 端上回落写死的默认名（经典业绩 / 业务服务 / 公司简介），
+	// 存量行空串升级前后逐字一致；企业改名后由公开接口下发新名，端上优先用它。
+	// 名称与开关拆两列：只关显示不该丢掉已改的名字，再打开时还在。
+	// 注意：这三个 bool 刻意不写 gorm default:true tag——GORM 对带 default 的 bool
+	// 零值(false)会在 INSERT 时省略该列、被数据库 DEFAULT 1 覆盖，导致客户关掉的
+	// 标题存不进去（GET1 就读出 true）。缺省 true 由迁移 DEFAULT 1 + 读取侧初始化
+	// + 新行 created 显式赋值三处保证，写入侧则能如实存 false。
+	ShowIntroTitle       bool   `gorm:"column:show_intro_title" json:"showIntroTitle"`
+	ShowAchievementTitle bool   `gorm:"column:show_achievement_title" json:"showAchievementTitle"`
+	ShowServiceTitle     bool   `gorm:"column:show_service_title" json:"showServiceTitle"`
+	IntroTitle           string `gorm:"column:intro_title;size:32;default:''" json:"introTitle"`
+	AchievementTitle     string `gorm:"column:achievement_title;size:32;default:''" json:"achievementTitle"`
+	ServiceTitle         string `gorm:"column:service_title;size:32;default:''" json:"serviceTitle"`
 }
 
 // StatEvent 埋点原始事件
@@ -923,10 +1024,15 @@ type CompanyWXApp struct {
 	// 一个模板会让「已同意审核结果」的员工顺带收到管理员待办，语义完全错乱。
 	// 与审核模板同构：企业独立版用自己的 AppID，就必须配自己账号下的模板；
 	// 本企业配了凭据却没配这个模板时视为「该企业不发待办提醒」，不回落平台模板。
-	AdminTodoTmplID     string    `gorm:"column:admin_todo_tmpl_id;size:128" json:"-"`
-	AdminTodoTmplFields string    `gorm:"column:admin_todo_tmpl_fields;size:128" json:"-"`
-	CreatedAt           time.Time `gorm:"column:created_at" json:"-"`
-	UpdatedAt           time.Time `gorm:"column:updated_at" json:"-"`
+	AdminTodoTmplID     string `gorm:"column:admin_todo_tmpl_id;size:128" json:"-"`
+	AdminTodoTmplFields string `gorm:"column:admin_todo_tmpl_fields;size:128" json:"-"`
+	// LeadNotifyTmplID / LeadNotifyTmplFields 是「名片主人新线索提醒」模板。
+	// 第三套模板，与审核结果、管理员待办都不共用：收件人是员工本人、跳转页是
+	// 员工线索页，且微信一次性订阅按模板计配额，共用会串味并抢配额。
+	LeadNotifyTmplID     string    `gorm:"column:lead_notify_tmpl_id;size:128" json:"-"`
+	LeadNotifyTmplFields string    `gorm:"column:lead_notify_tmpl_fields;size:128" json:"-"`
+	CreatedAt            time.Time `gorm:"column:created_at" json:"-"`
+	UpdatedAt            time.Time `gorm:"column:updated_at" json:"-"`
 }
 
 // TableName 显式指定单数表名，与 migrations/0024 对齐（见 migrations_guard_test.go）。

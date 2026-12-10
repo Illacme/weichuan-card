@@ -346,6 +346,22 @@
             clearable
           />
         </el-form-item>
+        <!-- 新线索提醒模板：收件人是名片主人本人、点开进员工线索页，与前两套都不同。
+             微信一次性订阅按模板计配额，不能共用；独立版仍必须配本企业账号下的模板。 -->
+        <el-form-item label="新线索提醒模板 ID">
+          <el-input
+            v-model="wxForm.leadNotifyTmplId"
+            placeholder="企业独立版小程序自己的新线索提醒模板 ID；平台模式留空"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="新线索提醒字段">
+          <el-input
+            v-model="wxForm.leadNotifyTmplFields"
+            placeholder="模板字段名，逗号分隔（顺序=事项/摘要/备注）；留空用默认"
+            clearable
+          />
+        </el-form-item>
         <el-form-item label="平台代发">
           <el-switch v-model="wxForm.releaseEnabled" />
           <span class="wx-switch-tip">
@@ -783,6 +799,9 @@ const wxForm = reactive({
   // 管理员待办订阅模板（与审核模板分开，避免一次性订阅配额和语义串台）
   adminTodoTmplId: '',
   adminTodoTmplFields: '',
+  // 新线索提醒订阅模板（收件人是员工本人，与前两套分开）
+  leadNotifyTmplId: '',
+  leadNotifyTmplFields: '',
 })
 
 const wxRules: FormRules = {
@@ -892,6 +911,8 @@ async function openWX(row: any) {
   wxForm.subscribeTmplFields = ''
   wxForm.adminTodoTmplId = ''
   wxForm.adminTodoTmplFields = ''
+  wxForm.leadNotifyTmplId = ''
+  wxForm.leadNotifyTmplFields = ''
   wxVisible.value = true
   wxLoading.value = true
   try {
@@ -907,6 +928,8 @@ async function openWX(row: any) {
     wxForm.subscribeTmplFields = resp.data?.subscribeTmplFields || ''
     wxForm.adminTodoTmplId = resp.data?.adminTodoTmplId || ''
     wxForm.adminTodoTmplFields = resp.data?.adminTodoTmplFields || ''
+    wxForm.leadNotifyTmplId = resp.data?.leadNotifyTmplId || ''
+    wxForm.leadNotifyTmplFields = resp.data?.leadNotifyTmplFields || ''
   } catch {
     // 拦截器已提示；保持空表单，用户仍可手工填写
   } finally {
@@ -927,6 +950,8 @@ function resetWX() {
   wxForm.subscribeTmplFields = ''
   wxForm.adminTodoTmplId = ''
   wxForm.adminTodoTmplFields = ''
+  wxForm.leadNotifyTmplId = ''
+  wxForm.leadNotifyTmplFields = ''
   wxFormRef.value?.clearValidate()
 }
 
@@ -963,6 +988,8 @@ async function submitWX() {
       subscribeTmplFields: wxForm.subscribeTmplFields.trim(),
       adminTodoTmplId: wxForm.adminTodoTmplId.trim(),
       adminTodoTmplFields: wxForm.adminTodoTmplFields.trim(),
+      leadNotifyTmplId: wxForm.leadNotifyTmplId.trim(),
+      leadNotifyTmplFields: wxForm.leadNotifyTmplFields.trim(),
     })
     ElMessage.success(
       wxForm.appSecret || wxForm.uploadKey || wxForm.subscribeTmplId || wxForm.adminTodoTmplId

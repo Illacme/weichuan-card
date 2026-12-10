@@ -3,6 +3,9 @@ import { onImgFail } from '../../../utils/thumb'
 import { wxLoginCode } from '../../../utils/wechat'
 import { goAdminArea } from '../../../utils/adminEntry'
 import { hasAdminToken } from '../../../utils/adminRequest'
+import {
+  loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
+} from '../../../utils/subscribe'
 
 // 员工「我的」页（tabBar）：未登录给登录 / 申请开通入口，已登录给名片与账号操作。
 // 数据在 onShow 拉取而非 onLoad——从登录页 / 编辑页返回时需要刷新登录态与资料。
@@ -14,13 +17,14 @@ Page({
     // 是否已绑定微信：由 /api/employee/me 根级下发，「微信一键登录」单元格据此显示状态。
     // 不用 me.openid 是否为空来判断——那是后端的承载字段，产品语义不该由前端猜。
     wechatBound: false,
-    // 小程序「我的」页四项菜单授权：由 /api/employee/me 根级下发，按员工逐个授权。
-    // 默认两组相反——海报/统计开（本职功能），团队/管理员登录关（额外能力）。
+    // 小程序「我的」页五项菜单授权：由 /api/employee/me 根级下发，按员工逐个授权。
+    // 默认两组相反——海报/统计开（本职功能），团队/管理员登录/访客线索关（额外能力）。
     // 用 showXxxEntry 而不是塞进 me：授权是根级配置，不动 Employee 契约。
     showPosterEntry: true,
     showTeamEntry: false,
     showStatEntry: true,
     showAdminEntry: false,
+    showLeadEntry: false,
     // 绑定请求在途：防连点（连点会连发两个 code，后一个必然失效并报错）
     bindingWechat: false,
     pwdVisible: false,
@@ -32,9 +36,17 @@ Page({
     // 企业管理员入口的文案按这个状态切换。只认 adminToken，绝不拿 me（员工登录态）
     // 或 empToken 推——两套身份通道严格分离，「我在『我的』里登过员工」不能证明是管理员。
     adminLoggedIn: false,
-    // 待联系线索数：只用于「数据」分组里那行角标。拉不到就显示 0——
-    // 「我的」页的主职责是名片与账号，一个计数失败不该让整页报错。
+    // 待联系线索数：只用于「数据」分组里那行角标。
+    // 单独记 leadCountFailed：请求抛错 / code!=0 / 后端没下发 summary 都算「没读到」，
+    // 不能把 leadNew 的初始 0 当真实值——那会让有线索的员工以为没人找过自己。
+    // 「我的」页主职是名片与账号，所以不弹窗打断，只在角标处显式提示读取失败。
     leadNew: 0,
+    leadCountFailed: false,
+    // 新线索提醒：由 /api/employee/me 根级下发开关态；模板由公开接口下发，
+    // 没配模板就不渲染开关（点一个必然失败的授权窗比没有更糟）。
+    leadNotify: false,
+    leadNotifyReady: false,
+    leadNotifyBusy: false,
   },
   onShow() {
     // 每次显示都重读：管理员登录 / 退出 / 401 清令牌都发生在别的页面，返回本页时
@@ -46,8 +58,9 @@ Page({
     const token = wx.getStorageSync('empToken')
     if (!token) {
       this.setData({
-        me: null, pendingModify: false, wechatBound: false, leadNew: 0,
-        showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false,
+        me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
+        showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        leadNotify: false, leadNotifyReady: false,
       })
       return
     }
@@ -69,27 +82,77 @@ Page({
         showTeamEntry: r.showTeamEntry === true,
         showStatEntry: r.showStatEntry === undefined ? true : r.showStatEntry === true,
         showAdminEntry: r.showAdminEntry === true,
+        // 访客线索默认不显示：字段缺失一律 false（额外能力，0077）。
+        showLeadEntry: r.showLeadEntry === true,
+        leadNotify: r.leadNotify === true,
       })
-      // 线索计数与名片信息互不阻塞：分开拉，失败也只是角标不显示。
-      void this.loadLeadCount()
+      // 模板 ID 预取失败静默：开关不渲染，用户看不到一个点了没反应的控件。
+      void loadLeadNotifyTemplate().then(() => {
+        this.setData({ leadNotifyReady: hasLeadNotifyTemplate() })
+      })
+      // 线索计数与名片信息互不阻塞：分开拉，失败只在角标处显式提示，不拖垮整页。
+      // 0077：菜单默认不显示，未授权时不发这个请求——菜单都没有，拉取纯属浪费。
+      if (r.showLeadEntry === true) void this.loadLeadCount()
     } else {
       // token 失效（拦截器已清 storage）：回到未登录态
       this.setData({
-        me: null, pendingModify: false, wechatBound: false, leadNew: 0,
-        showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false,
+        me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
+        showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        leadNotify: false, leadNotifyReady: false,
       })
     }
   },
 
   // 待联系线索数：只取根级 summary.new，size=1 不为拿列表。
+  // 三态必须分清：读到 N 条 / 读到 0 条 / 没读到。旧实现 catch 空且 code!=0 不处理，
+  // 三者都会停在初始 leadNew=0，WXML 的 wx:if 不渲染——员工以为没人找过自己，
+  // 商机就这么漏掉。失败只标 leadCountFailed，不弹窗：这一行本身可点进线索页看真实列表。
   async loadLeadCount() {
     try {
       const r = await request<any>('GET', '/api/employee/leads', { page: 1, size: 1 })
       if (r && r.code === 0 && r.summary) {
-        this.setData({ leadNew: Number(r.summary.new) || 0 })
+        this.setData({ leadNew: Number(r.summary.new) || 0, leadCountFailed: false })
+        return
       }
-    } catch {}
+      this.setData({ leadCountFailed: true })
+    } catch {
+      this.setData({ leadCountFailed: true })
+    }
   },
+  // 新线索提醒开关：wx.requestSubscribeMessage 必须在手势同步栈里调用，
+  // 所以先发授权请求，拿到结果后上报后端都放在微信回调里做（那里已不在手势栈，
+  // 但只是普通网络请求，不受微信限制）。同意 / 拒绝都不阻断任何业务。
+  async onToggleLeadNotify() {
+    if (this.data.leadNotifyBusy) return
+    if (!this.data.wechatBound) {
+      wx.showToast({ title: '请先在下方绑定微信', icon: 'none' })
+      return
+    }
+    this.setData({ leadNotifyBusy: true })
+    requestLeadNotifySubscribe(async (result) => {
+      try {
+        if (result === 'unavailable') {
+          wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+          return
+        }
+        const accepted = result === 'accept'
+        // 关闭时不请求授权：用户拒绝授权本来就该把开关关掉，不该再打微信接口。
+        // 这里直接上报 accepted=false，微信授权那一下只是同步栈里走个过场。
+        const r = await request('POST', '/api/employee/lead-notify', { accepted })
+        if (r && r.code === 0) {
+          this.setData({ leadNotify: accepted })
+          wx.showToast({ title: accepted ? '提醒已开启' : '已关闭提醒', icon: 'none' })
+        } else {
+          wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
+        }
+      } catch {
+        wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+      } finally {
+        this.setData({ leadNotifyBusy: false })
+      }
+    })
+  },
+
   // 绑定微信：绑定后下次可直接「微信一键登录」，不用再记密码。
   //
   // 已绑定时不再重复绑定（重复绑定只是把同一个 openid 又写一遍，没有意义），
@@ -264,8 +327,8 @@ Page({
     // 四项授权状态也要清：它们是「这个员工」的授权，退出后若残留，
     // 下一个在本机登录的人（可能是另一个员工）会看到不属于他的入口。
     this.setData({
-      me: null, pendingModify: false, pwdVisible: false,
-      showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false,
+      me: null, pendingModify: false, pwdVisible: false, leadNew: 0, leadCountFailed: false,
+      showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
     })
     if (!silent) wx.showToast({ title: '已退出登录' })
   },

@@ -583,6 +583,14 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		// 员工本人名片 + 统计
 		_, body = c.do("GET", "/api/employee/me", nil, empToken)
 		require.EqualValues(t, 0, body["code"])
+		// 新接口进 parity：未绑微信时开启提醒应被业务拒绝（code=1），
+		// 路由若漏注册会拿到 404 纯文本——那就红在解包处，看不出是路由缺失。
+		// 用独立变量，避免覆盖上面 /api/employee/me 的 body（后面还要断言 companyName）。
+		_, notifyBody := c.do("POST", "/api/employee/lead-notify", map[string]interface{}{
+			"accepted": true,
+		}, empToken)
+		require.EqualValues(t, 1, notifyBody["code"])
+		require.Contains(t, notifyBody["msg"], "绑定微信")
 		// 根级下发所属企业名称（小程序「个人信息」页展示「所属企业」用）：员工建在 1 号朗汇租户
 		require.Equal(t, "廊坊市朗汇机电设备有限公司", body["companyName"])
 		require.Equal(t, "朗汇机电", body["companyShortName"])

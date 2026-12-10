@@ -1,13 +1,14 @@
 import { request } from './request'
 import { getCompanyId } from './tenant'
 
-// 订阅消息（微信「一次性订阅」）：审核结果 + 管理员待办提醒，两套模板。
+// 订阅消息（微信「一次性订阅」）：审核结果 + 管理员待办提醒 + 新线索提醒，三套模板。
 //
 // 约束：用户同意一次 → 只能下发一条。所以这里只服务「审核结果」「待办提醒」
-// 这类低频、用户强预期的事件；**不做**「名片被访问」这种高频提醒——同意一次
-// 只收到第一条，之后再也不响，用户会以为功能坏了，那比没有更糟。
+// 「新线索」这类低频、用户强预期的事件；**不做**「名片被访问」这种高频提醒——
+// 同意一次只收到第一条，之后再也不响，用户会以为功能坏了，那比没有更糟。
 //
-// 两套模板不能互换：微信按模板计配额，审核结果发给员工，待办提醒发给管理员。
+// 三套模板不能互换：微信按模板计配额，审核结果和新线索都发给员工但语义不同，
+// 待办提醒发给管理员。新线索的配额靠员工进「访客线索」页点「续期」再攒一条。
 //
 // 两个必须记住的接线要点：
 //  1. wx.requestSubscribeMessage **必须在用户点击事件的同步栈里调用**。
@@ -28,11 +29,11 @@ import { getCompanyId } from './tenant'
 //
 // 两套模板来自同一个公开接口，但绝不能混用：微信按模板计一次性订阅配额，
 // 收件人和跳转页也不同。Map 的 value 为 undefined 表示没查过；空串表示查过但没有。
-type TemplatePair = { audit: string; adminTodo: string }
+type TemplatePair = { audit: string; adminTodo: string; leadNotify: string }
 const templateCache = new Map<number, TemplatePair>()
 
 function cachedPair(companyId: number): TemplatePair | undefined {
-  return templateCache.get(companyId)
+	return templateCache.get(companyId)
 }
 
 // loadAuditTemplate 预取「审核结果通知」的模板 ID。页面 onLoad 调一次即可。
@@ -56,6 +57,7 @@ export async function loadAuditTemplate(companyId: number = getCompanyId()): Pro
       templateCache.set(companyId, {
         audit: (r.data as any).auditTemplateId || '',
         adminTodo: (r.data as any).adminTodoTemplateId || '',
+        leadNotify: (r.data as any).leadNotifyTemplateId || '',
       })
     }
   } catch {
@@ -90,6 +92,43 @@ export function requestAdminTodoSubscribe(
   companyId: number = getCompanyId()
 ): void {
   const id = cachedPair(companyId)?.adminTodo
+  if (!id) {
+    emit('unavailable')
+    return
+  }
+  wx.requestSubscribeMessage({
+    tmplIds: [id],
+    success(res: any) {
+      const v = res && res[id]
+      emit(v === 'accept' ? 'accept' : v === 'ban' ? 'ban' : 'reject')
+    },
+    fail() {
+      emit('unavailable')
+    },
+  })
+}
+
+// loadLeadNotifyTemplate 预取「新线索提醒」模板 ID。
+// 与另两套共用一次 /api/subscribe/config 请求，不额外打接口。
+export async function loadLeadNotifyTemplate(companyId: number = getCompanyId()): Promise<string> {
+  await loadAuditTemplate(companyId)
+  return cachedPair(companyId)?.leadNotify || ''
+}
+
+// hasLeadNotifyTemplate 供「我的」页开关与线索页续期按钮判断后端是否已配模板。
+// 没配就不渲染开关——让用户点一个必然失败的授权窗比没有更糟。
+export function hasLeadNotifyTemplate(companyId: number = getCompanyId()): boolean {
+  return !!cachedPair(companyId)?.leadNotify
+}
+
+// requestLeadNotifySubscribe 请求新线索提醒的订阅授权。
+// **必须在用户点击的同步栈里调用**：前面不能有 await（微信靠手势判定主动同意）。
+// 不返回 Promise：拿到结果后要不要上报后端由页面决定。
+export function requestLeadNotifySubscribe(
+  emit: (result: AdminTodoSubscribeResult) => void,
+  companyId: number = getCompanyId()
+): void {
+  const id = cachedPair(companyId)?.leadNotify
   if (!id) {
     emit('unavailable')
     return

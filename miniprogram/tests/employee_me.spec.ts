@@ -44,6 +44,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  // 线索角标用例按请求路径装了 mockImplementation，这里恢复默认，
+  // 免得实现泄漏到后面用例（mockClear 只清调用记录，不清实现）。
+  mocks.request.mockReset()
+  mocks.request.mockImplementation(async () => ({}))
 })
 
 async function page() {
@@ -104,6 +108,131 @@ describe('employee/me 页', () => {
     expect(p.data.me).toBeNull()
     expect(p.data.pendingModify).toBe(false)
     expect(wxStub.showToast).not.toHaveBeenCalled()
+  })
+
+  // ---- 待联系线索角标：三态（读到 N / 读到 0 / 没读到）----
+  // 旧实现把「没读到」和「读到 0」都留在 leadNew=0，WXML 的 wx:if 不渲染，
+  // 有线索的员工以为没人找过自己。这里把三态分别钉住。
+
+  // 按路径分发，不靠 mockResolvedValueOnce 的顺序：loadMe 里还夹着
+  // loadLeadNotifyTemplate 的请求，按次数排位会被它插队。
+  function stubLeadReply(reply: () => any) {
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/employee/me') return { ...meData, showLeadEntry: true }
+      if (path === '/api/employee/leads') return reply()
+      return {}
+    })
+  }
+
+  async function meWithLeadCount(leadResp: any) {
+    storage.set('empToken', 'tk-1')
+    stubLeadReply(() => leadResp)
+    const p = await page()
+    p.onShow()
+    await flush()
+    return p
+  }
+
+  it('线索计数读到 3 条：角标显示真实数字，不标失败', async () => {
+    const p = await meWithLeadCount({ code: 0, summary: { new: 3 } })
+
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/employee/leads', { page: 1, size: 1 })
+    expect(p.data.leadNew).toBe(3)
+    expect(p.data.leadCountFailed).toBe(false)
+  })
+
+  it('线索计数读到 0 条：是真实 0，不误标为读取失败', async () => {
+    const p = await meWithLeadCount({ code: 0, summary: { new: 0 } })
+
+    expect(p.data.leadNew).toBe(0)
+    expect(p.data.leadCountFailed).toBe(false)
+  })
+
+  it('线索计数请求抛错：显式标失败，不弹窗（这一行可点进线索页）', async () => {
+    storage.set('empToken', 'tk-1')
+    stubLeadReply(() => { throw new Error('network down') })
+    const p = await page()
+    p.onShow()
+    await flush()
+
+    expect(p.data.leadCountFailed).toBe(true)
+    expect(p.data.leadNew).toBe(0)
+    expect(wxStub.showToast).not.toHaveBeenCalled()
+  })
+
+  it('线索计数返回 code!=0 或后端缺 summary：同样算没读到，不能当 0', async () => {
+    storage.set('empToken', 'tk-1')
+    stubLeadReply(() => ({ code: 1, msg: 'server error' }))
+    let p = await page()
+    p.onShow()
+    await flush()
+    expect(p.data.leadCountFailed).toBe(true)
+
+    // 老后端没下发 summary：契约不成立，也不能当成 0 条
+    stubLeadReply(() => ({ code: 0 }))
+    p = await page()
+    p.onShow()
+    await flush()
+    expect(p.data.leadCountFailed).toBe(true)
+  })
+
+  it('线索计数失败后再次 onShow 成功：失败标记清掉，恢复真实数字', async () => {
+    const p = await meWithLeadCount({ code: 0, summary: { new: 2 } })
+    // 先制造一次失败（同一实例重拉，等价于下拉刷新）
+    stubLeadReply(() => { throw new Error('down') })
+    p.onShow()
+    await flush()
+    expect(p.data.leadCountFailed).toBe(true)
+
+    // 再恢复
+    stubLeadReply(() => ({ code: 0, summary: { new: 5 } }))
+    p.onShow()
+    await flush()
+    expect(p.data.leadCountFailed).toBe(false)
+    expect(p.data.leadNew).toBe(5)
+  })
+
+  it('退出登录：线索角标与失败标记一起清掉，不残留给下一个登录的人', async () => {
+    const p = await meWithLeadCount({ code: 0, summary: { new: 7 } })
+    expect(p.data.leadNew).toBe(7)
+
+    p.logout()
+
+    expect(p.data.leadNew).toBe(0)
+    expect(p.data.leadCountFailed).toBe(false)
+  })
+
+  it('未登录态不发线索请求，也不显示读取失败', async () => {
+    const p = await page()
+    await p.onShow()
+    await flush()
+
+    expect(mocks.request).not.toHaveBeenCalled()
+    expect(p.data.leadCountFailed).toBe(false)
+  })
+
+  it('WXML 三态：有数显示数字、失败显示读取失败、0 条留白（源码级）', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/me/me.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toMatch(/class="cell-value" wx:if="\{\{leadNew > 0\}\}"/)
+    expect(wxml).toMatch(/class="cell-value danger" wx:elif="\{\{leadCountFailed\}\}">读取失败</)
+    expect(wxml).not.toMatch(/wx:if="\{\{leadNew\}\}"/)
+  })
+
+  it('loadLeadCount 不许空 catch，三条出口都要给结果（源码级）', () => {
+    const ts = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/me/me.ts'),
+      'utf-8',
+    )
+    const fn = /(async loadLeadCount\(\) \{[\s\S]*?\n  \})/.exec(ts)
+    expect(fn).not.toBeNull()
+    const body = fn![1]
+    expect(body).not.toMatch(/catch\s*\{\s*\}/, '不许空 catch 吞掉读取失败')
+    expect(body).toContain('leadCountFailed: false')
+    // 成功之外还要有两条失败出口：code!=0 / 缺 summary，以及异常
+    expect(body.match(/leadCountFailed: true/g)?.length).toBeGreaterThanOrEqual(2)
   })
 
   it('生成海报：带上本人编号', async () => {
@@ -258,23 +387,46 @@ describe('employee/me 页', () => {
 
   // 四项入口的 WXML 接线：海报/统计/团队按对应开关控制，管理员登录在登录块外
   // 但已登录员工受 showAdminEntry 控制（未登录访客保留入口，否则非员工管理员被锁在门外）。
-  it('四项入口都按授权开关控制显示（源码级）', () => {
+  it('五项入口都按授权开关控制显示（源码级）', () => {
     const wxml = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/me/me.wxml'),
       'utf-8',
     )
     expect(wxml).toMatch(/bindtap="goPoster"[^>]*wx:if="\{\{showPosterEntry\}\}"/)
     expect(wxml).toMatch(/bindtap="goTeam"[^>]*wx:if="\{\{showTeamEntry\}\}"/)
-    // 数据统计：wx:if 挂在 cell 上。这一组还常驻「访客线索」，不能整组隐藏——
-    // 整组隐藏会把线索入口一起藏掉，而看谁找过自己是本职功能，不该被统计开关牵连。
+    // 数据统计：wx:if 挂在各自的 cell 上，不能整组隐藏——整组隐藏会把线索一起藏掉。
     expect(wxml).toMatch(/bindtap="goStat"[^>]*wx:if="\{\{showStatEntry\}\}"/)
     expect(wxml).not.toMatch(/class="section cells" wx:if="\{\{showStatEntry\}\}"/)
-    // 访客线索常驻：名片主人得先知道有人找过他，才谈得上联系。
-    expect(wxml).toContain('bindtap="goLeads"')
+    // 0077：访客线索由 showLeadEntry 单独控制，默认不显示；不能再是常驻入口。
+    expect(wxml).toMatch(/bindtap="goLeads"[^>]*wx:if="\{\{showLeadEntry\}\}"/)
     // 管理员登录：!me（未登录访客）或 showAdminEntry（已授权员工）
     expect(wxml).toMatch(/wx:if="\{\{!me \|\| showAdminEntry\}\}"/)
     // 编辑资料弹窗不该再出现功能开关（授权独立）
     expect(wxml).not.toContain('showTeamEntry:')
+  })
+
+  // 0077：线索入口默认不显示；后端缺字段兜底 false；只有显式 true 才拉计数。
+  it('访客线索入口默认关，且未授权时不发线索计数请求', async () => {
+    storage.set('empToken', 'emp-token')
+    mocks.request.mockResolvedValueOnce({ ...meData }) // 老后端：不带 showLeadEntry
+    const p = await page()
+    await p.onShow()
+    await flush()
+    expect(p.data.showLeadEntry).toBe(false)
+    const leadCalls = mocks.request.mock.calls.filter((args: any[]) => String(args[1]).includes('/leads'))
+    expect(leadCalls, '未授权时不该拉线索计数').toHaveLength(0)
+
+    // 显式开启：状态为 true，且会拉一次计数
+    mocks.request.mockClear()
+    storage.set('empToken', 'emp-token')
+    mocks.request.mockResolvedValueOnce({ ...meData, showLeadEntry: true })
+    mocks.request.mockResolvedValueOnce({ code: 0, summary: { new: 2 } })
+    const p2 = await page()
+    await p2.onShow()
+    await flush()
+    expect(p2.data.showLeadEntry).toBe(true)
+    const leadCalls2 = mocks.request.mock.calls.filter((args: any[]) => String(args[1]).includes('/leads'))
+    expect(leadCalls2.length).toBeGreaterThanOrEqual(1), '授权后应拉取线索计数'
   })
 
   it('名片页不得再出现团队/名片墙入口（访客链路不放导流）', () => {

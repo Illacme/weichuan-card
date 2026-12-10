@@ -15,7 +15,10 @@
   <!-- 封面 / 相册都挂了 binderror。相册图挂了不留白块：占位与图片同尺寸同圆角
        （.album-img 自带 #eee 底色），宫格不会因为一张坏图塌掉一格。
        占位不绑 preview——点它没有意义，还会用空地址调起预览。 -->
-  <image class="banner" src="{{project.cover}}" mode="aspectFill" lazy-load wx:if="{{project.cover && coverFail !== project.cover}}"
+  <!-- 封面必须完整显示：宽幅照片用 aspectFill + 固定高度会上下裁掉（用户看到半栋楼）。
+       widthFix 让宽度铺满、高度按原图比例算；style="height:auto" 覆盖全局声明，
+       不写 !important——否则连 widthFix 运行时算出的高度也一起压掉。 -->
+  <image class="banner" src="{{project.cover}}" mode="widthFix" style="height:auto" lazy-load wx:if="{{project.cover && coverFail !== project.cover}}"
     binderror="onImgFail" data-fail="coverFail" data-src="{{project.cover}}" />
   <view class="title">{{project.name}}</view>
   <!-- 分类名和时间都为空时整行不渲染：空 .meta 仍带 16rpx 下内边距，

@@ -4,7 +4,7 @@ package migrate
 // 只有 CREATE TABLE，不含任何 ALTER / 数据 UPDATE / DROP / INSERT。
 //
 // 背景：商用把当前版本固化为产品初始版，全新安装走纯净 DDL，升级安装走
-// history/ 的 72 个增量。基线与 history 的结构等价由真实 MySQL 对账测试
+// history/ 的 75 个增量。基线与 history 的结构等价由真实 MySQL 对账测试
 // （clean_schema_parity_test.go，CI backend-mysql job）保证——那是最强验证。
 // 本测试是零依赖的静态防线，挡住「有人把历史拼接版、或夹带数据搬迁的 SQL
 // 重新写回基线」这类回退：拼接版能在空库跑通，但会让交付物重新背上历史包袱。
@@ -59,5 +59,5 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 			n++
 		}
 	}
-	require.Equal(t, 73, n, "history 应保留全部 73 个历史增量")
+	require.Equal(t, 77, n, "history 应保留全部 77 个历史增量（0077 员工线索入口授权）")
 }

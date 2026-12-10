@@ -73,6 +73,11 @@ Component({
     coverNameWeight: { type: String, value: 'default' },
     coverNameStyle: { type: String, value: 'default' },
     coverNameSize: { type: String, value: 'medium' },
+    // 分页指示条四档（0075），缺省逐字等于加配置前写死的观感，存量零突变。
+    featDotStyle: { type: String, value: 'bar' },
+    featDotColor: { type: String, value: 'theme' },
+    featDotSize: { type: String, value: 'medium' },
+    featDotAlign: { type: String, value: 'center' },
     staffId: Number, // 从首页透传，子页分享/返回名片用（跳转页文档 §5）
   },
   data: {

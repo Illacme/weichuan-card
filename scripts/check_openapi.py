@@ -11,7 +11,7 @@ docs/openapi.yaml 是三端联调的契约，但长期没有任何通用 CI 校�
   2. 原文里 `  /path:` 的行数 == 解析出的 path 数（防重复键被 YAML 静默覆盖）；
   3. 每个 path 至少有一个 HTTP 方法；
   4. 所有内部 $ref 都能解析（外部 http ref 跳过）；
-  5. 首页文字四档字段 companyNameScale / introFontScale 的 enum 完整；
+  5. 首页文字四档字段 companyNameScale / introFontScale 与分页指示条配色 featDotColor 的 enum 完整且三处一致；
   6. commercial-readiness.md 里标记为本脚本真值源的那一行路径数 == 实际数。
      —— 历史轮次里写的「106 paths」是当时的事实，不能改成今天的值；
         因此只认带「当前 API 契约基线」标记的这一行，不拿历史记录当门禁。
@@ -45,6 +45,8 @@ DOC = ROOT / "docs" / "commercial-readiness.md"
 MIN_PATHS = 100
 EXPECTED_SCALES = ["large", "medium", "small", "hidden"]
 MIN_SCALE_DECLARATIONS = 4  # GET/PUT + 两个旧字段的兼容声明，少一个说明契约被删过
+EXPECTED_FEAT_DOT_COLORS = ["theme", "amber", "darkGray", "lightGray", "capsule"]
+MIN_FEAT_DOT_COLOR_DECLARATIONS = 3  # 公开 GET / admin GET / admin PUT 三处，少一处说明契约被删过
 METHODS = {"get", "post", "put", "delete", "patch", "head", "options", "trace"}
 BASELINE_RE = re.compile(r"当前 API 契约基线[^\n]*?(\d+)\s*paths")
 
@@ -306,6 +308,19 @@ for field in ("companyNameScale", "introFontScale"):
         if enum != EXPECTED_SCALES:
             fail(f"{field} 的 enum={enum}，应为 {EXPECTED_SCALES}（四档展示契约漂移）")
 
+# 分页指示条配色：三处声明（公开 GET / admin GET / admin PUT）的 enum 必须一致且完整。
+# 新增 gray 档时若只改了代码没同步契约，或只改了一处，这里直接红。
+feat_dot_enums = []
+collect_enums(spec, "featDotColor", feat_dot_enums)
+if len(feat_dot_enums) < MIN_FEAT_DOT_COLOR_DECLARATIONS:
+    fail(
+        f"featDotColor 在契约里只声明了 {len(feat_dot_enums)} 次"
+        f"（下限 {MIN_FEAT_DOT_COLOR_DECLARATIONS}）：三处接口声明可能漏写"
+    )
+for enum in feat_dot_enums:
+    if enum != EXPECTED_FEAT_DOT_COLORS:
+        fail(f"featDotColor 的 enum={enum}，应为 {EXPECTED_FEAT_DOT_COLORS}（分页指示条配色契约漂移）")
+
 # 语义守门：结构对得上不代表描述没漂移。三端都拿契约描述当口径来源，
 # 旧数字 / 旧能力边界回贴会让人按过期信息接入（事情本身没坏，但契约在说谎）。
 # 只挡明确的旧话术，不锁整句措辞，允许后续正常改写。
@@ -419,5 +434,5 @@ if problems:
 
 print(
     f"✓ OpenAPI 守门通过：{len(paths)} paths，${raw_spec.count('$ref:')} 个 $ref 均可解析，"
-    f"四档字段一致；{len(code_routes)} 条后端路由全部有契约（{len(missing)} 条缺失）。"
+    f"文字四档与分页配色 enum 三处一致；{len(code_routes)} 条后端路由全部有契约（{len(missing)} 条缺失）。"
 )

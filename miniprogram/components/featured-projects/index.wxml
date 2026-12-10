@@ -42,8 +42,17 @@
     </view>
   </view>
 
-  <view class="feat-dots" wx:if="{{cycleOn}}">
-    <view class="feat-dot {{item.k === current ? 'on' : ''}}" wx:for="{{visiblePages}}" wx:key="k"
-      data-index="{{item.k}}" bindtap="onDot"></view>
+  <!-- 分页指示条（0075）：形态分两个互斥分支。wx:for 挂在 block 上、wx:if 在内层
+       view——真机曾因同一标签上的 wx:if + wx:for 条件恒假，整块被跳过。
+       数字档显示 1、2、3；圆点/长条是无文字的 view，都按当前页加 on。 -->
+  <view class="feat-dots dot-align-{{featDotAlign}} dot-size-{{featDotSize}} dot-color-{{featDotColor}}" wx:if="{{cycleOn}}">
+    <block wx:for="{{visiblePages}}" wx:key="k">
+      <view wx:if="{{featDotStyle === 'number'}}"
+        class="feat-dot-num dot-color-{{featDotColor}} {{item.k === current ? 'on' : ''}}"
+        data-index="{{item.k}}" bindtap="onDot">{{item.k + 1}}</view>
+      <view wx:else
+        class="feat-dot dot-shape-{{featDotStyle}} dot-color-{{featDotColor}} {{item.k === current ? 'on' : ''}}"
+        data-index="{{item.k}}" bindtap="onDot"></view>
+    </block>
   </view>
 </view>

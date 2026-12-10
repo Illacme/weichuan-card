@@ -691,12 +691,26 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		coverNameWeight := model.CoverNameWeightDefault
 		coverNameStyle := model.CoverNameStyleDefault
 		coverNameSize := model.CoverNameSizeMedium
+		// 精选案例分页指示条四档（0075），缺省逐字等于加配置前端上写死的观感：
+		// bar + theme + medium + center = 12rpx 灰色圆点 / 当前页 28rpx 主题色条 / 居中。
+		featDotStyle := model.FeatDotStyleBar
+		featDotColor := model.FeatDotColorTheme
+		featDotSize := model.FeatDotSizeMedium
+		featDotAlign := model.FeatDotAlignCenter
+		// 0076：三个模块标题缺省显示、名称缺省空串（= 端上用写死默认名），
+		// 新租户与加配置前的存量行逐字一致，不因多了开关就集体隐藏标题。
+		showIntroTitle, showAchievementTitle, showServiceTitle := true, true, true
+		var introTitle, achievementTitle, serviceTitle string
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
 			}
 			if hl.Order != "" {
-				_ = json.Unmarshal([]byte(hl.Order), &order)
+				// 与公开接口同一口径：脏 JSON 留痕后按默认顺序降级，不让整页打不开。
+				if e := json.Unmarshal([]byte(hl.Order), &order); e != nil {
+					log.Printf("[CONTENT][WARN] 模块顺序解析失败 company=%d（admin GET 已按默认顺序出参）：%v", cid, e)
+					order = nil
+				}
 			}
 			bgImage, bgMask = hl.BgImage, hl.BgMask
 			bgGradient = clampMask(hl.BgGradientStrength)
@@ -722,6 +736,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			coverNameWeight = model.NormalizeCoverNameWeight(hl.CoverNameWeight)
 			coverNameStyle = model.NormalizeCoverNameStyle(hl.CoverNameStyle)
 			coverNameSize = model.NormalizeCoverNameSize(hl.CoverNameSize)
+			// 0075 四档同过一遍归一：存量行由迁移默认值补上，脏值不能让后台
+			// radio 一个都不选中，也不能让端上四套 class 全部落空。
+			featDotStyle = model.NormalizeFeatDotStyle(hl.FeatDotStyle)
+			featDotColor = model.NormalizeFeatDotColor(hl.FeatDotColor)
+			featDotSize = model.NormalizeFeatDotSize(hl.FeatDotSize)
+			featDotAlign = model.NormalizeFeatDotAlign(hl.FeatDotAlign)
+			showIntroTitle, showAchievementTitle, showServiceTitle = hl.ShowIntroTitle, hl.ShowAchievementTitle, hl.ShowServiceTitle
+			introTitle, achievementTitle, serviceTitle = hl.IntroTitle, hl.AchievementTitle, hl.ServiceTitle
 			// 两轴：优先读 style_id / brand_color_id；0042 已回填存量行，
 			// style_id 在 MySQL 端与 SQLite AutoMigrate 均有 DEFAULT 'default'，
 			// 空串兜底见 effectiveStyleBrand。
@@ -752,7 +774,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
 			"coverNameSize": coverNameSize,
-			"styleId":       styleID, "brandColorId": brandColorID,
+			"featDotStyle":  featDotStyle, "featDotColor": featDotColor,
+			"featDotSize": featDotSize, "featDotAlign": featDotAlign,
+			"showIntroTitle": showIntroTitle, "showAchievementTitle": showAchievementTitle,
+			"showServiceTitle": showServiceTitle,
+			"introTitle":       introTitle, "achievementTitle": achievementTitle, "serviceTitle": serviceTitle,
+			"styleId": styleID, "brandColorId": brandColorID,
 			"companyNameScale": nameScale, "introFontScale": introScale,
 			"templates":        mptemplate.All(),
 			"templateEntitled": entitled,
@@ -810,6 +837,20 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			CoverNameWeight *string `json:"coverNameWeight"`
 			CoverNameStyle  *string `json:"coverNameStyle"`
 			CoverNameSize   *string `json:"coverNameSize"`
+			// 精选案例分页指示条四档（0075），同属「名片页面样式」页签。
+			// 指针语义：风格页只提交两轴时不能把客户配好的样式冲回缺省。
+			FeatDotStyle *string `json:"featDotStyle"`
+			FeatDotColor *string `json:"featDotColor"`
+			FeatDotSize  *string `json:"featDotSize"`
+			FeatDotAlign *string `json:"featDotAlign"`
+			// 三个模块标题的显示开关与自定义名（0076）。指针语义同上：
+			// 只改风格的保存不能把客户关掉的标题重新打开、或抹掉已改的名字。
+			ShowIntroTitle       *bool   `json:"showIntroTitle"`
+			ShowAchievementTitle *bool   `json:"showAchievementTitle"`
+			ShowServiceTitle     *bool   `json:"showServiceTitle"`
+			IntroTitle           *string `json:"introTitle"`
+			AchievementTitle     *string `json:"achievementTitle"`
+			ServiceTitle         *string `json:"serviceTitle"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -909,6 +950,24 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		if req.CoverNameSize != nil {
 			v := model.NormalizeCoverNameSize(*req.CoverNameSize)
 			req.CoverNameSize = &v
+		}
+		// 指示条四档也是纯展示偏好：非法归一到缺省档而非拒掉整次保存。
+		// 端上拿到未知档只会 class 落空、退回基线形态，不至于「分页点不见了」。
+		if req.FeatDotStyle != nil {
+			v := model.NormalizeFeatDotStyle(*req.FeatDotStyle)
+			req.FeatDotStyle = &v
+		}
+		if req.FeatDotColor != nil {
+			v := model.NormalizeFeatDotColor(*req.FeatDotColor)
+			req.FeatDotColor = &v
+		}
+		if req.FeatDotSize != nil {
+			v := model.NormalizeFeatDotSize(*req.FeatDotSize)
+			req.FeatDotSize = &v
+		}
+		if req.FeatDotAlign != nil {
+			v := model.NormalizeFeatDotAlign(*req.FeatDotAlign)
+			req.FeatDotAlign = &v
 		}
 		// 承诺天数原地写回指针（与 CategoryLimit 同一手法）：0 是合法值
 		// （= 不承诺、只说「尽快」），不能用局部变量零值当「未提交」标记，
@@ -1013,6 +1072,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				CoverNameWeight: model.CoverNameWeightDefault,
 				CoverNameStyle:  model.CoverNameStyleDefault,
 				CoverNameSize:   model.CoverNameSizeMedium,
+				// 0075：新行显式带缺省，避免 tag 被改后静默变成空串。
+				FeatDotStyle: model.FeatDotStyleBar,
+				FeatDotColor: model.FeatDotColorTheme,
+				FeatDotSize:  model.FeatDotSizeMedium,
+				FeatDotAlign: model.FeatDotAlignCenter,
+				// 0076：新行显式带缺省 true / 空串，避免 tag 被改后静默变成隐藏。
+				ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
+				IntroTitle: "", AchievementTitle: "", ServiceTitle: "",
 			}
 			if req.BgImage != nil {
 				created.BgImage = *req.BgImage
@@ -1077,6 +1144,36 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.CoverNameSize != nil {
 				created.CoverNameSize = *req.CoverNameSize
+			}
+			if req.FeatDotStyle != nil {
+				created.FeatDotStyle = *req.FeatDotStyle
+			}
+			if req.FeatDotColor != nil {
+				created.FeatDotColor = *req.FeatDotColor
+			}
+			if req.FeatDotSize != nil {
+				created.FeatDotSize = *req.FeatDotSize
+			}
+			if req.FeatDotAlign != nil {
+				created.FeatDotAlign = *req.FeatDotAlign
+			}
+			if req.ShowIntroTitle != nil {
+				created.ShowIntroTitle = *req.ShowIntroTitle
+			}
+			if req.ShowAchievementTitle != nil {
+				created.ShowAchievementTitle = *req.ShowAchievementTitle
+			}
+			if req.ShowServiceTitle != nil {
+				created.ShowServiceTitle = *req.ShowServiceTitle
+			}
+			if req.IntroTitle != nil {
+				created.IntroTitle = normalizeModuleTitle(*req.IntroTitle)
+			}
+			if req.AchievementTitle != nil {
+				created.AchievementTitle = normalizeModuleTitle(*req.AchievementTitle)
+			}
+			if req.ServiceTitle != nil {
+				created.ServiceTitle = normalizeModuleTitle(*req.ServiceTitle)
 			}
 			if err := db.Create(&created).Error; err != nil {
 				dbWriteFailed(c, "新建首页布局", "保存失败，请稍后重试", err)
@@ -1156,6 +1253,39 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.CoverNameSize != nil {
 				upd["cover_name_size"] = *req.CoverNameSize
+			}
+			// 指示条四档只在本次显式提交时写：风格页只提交两轴时不能冲回缺省。
+			if req.FeatDotStyle != nil {
+				upd["feat_dot_style"] = *req.FeatDotStyle
+			}
+			if req.FeatDotColor != nil {
+				upd["feat_dot_color"] = *req.FeatDotColor
+			}
+			if req.FeatDotSize != nil {
+				upd["feat_dot_size"] = *req.FeatDotSize
+			}
+			if req.FeatDotAlign != nil {
+				upd["feat_dot_align"] = *req.FeatDotAlign
+			}
+			if req.ShowIntroTitle != nil {
+				upd["show_intro_title"] = *req.ShowIntroTitle
+			}
+			if req.ShowAchievementTitle != nil {
+				upd["show_achievement_title"] = *req.ShowAchievementTitle
+			}
+			if req.ShowServiceTitle != nil {
+				upd["show_service_title"] = *req.ShowServiceTitle
+			}
+			// 名称 trim + 按 rune 截断 32 字：空串是合法值（= 回落默认名），
+			// 所以不能像别的字段那样用空串判断「没提交」——是否提交看指针。
+			if req.IntroTitle != nil {
+				upd["intro_title"] = normalizeModuleTitle(*req.IntroTitle)
+			}
+			if req.AchievementTitle != nil {
+				upd["achievement_title"] = normalizeModuleTitle(*req.AchievementTitle)
+			}
+			if req.ServiceTitle != nil {
+				upd["service_title"] = normalizeModuleTitle(*req.ServiceTitle)
 			}
 			// 只在本次显式提交了风格字段时才写风格两列：否则只提交 order / 背景 /
 			// 时间档位的页签会把客户选好的模板静默冲回 default（见 themeTouched 注释）。
@@ -1262,6 +1392,19 @@ func clampMask(v int) int {
 		return 100
 	}
 	return v
+}
+
+// normalizeModuleTitle 清洗模块自定义标题（0076）：去首尾空白 + 按 rune 截断 32 字。
+// 空串是合法值（端上回落写死默认名），调用方靠指针区分「没提交」与「提交空串」。
+// 按 rune 而非 byte：列在 MySQL 是 VARCHAR(32) 按字符计，中文一个字 3 字节，
+// 按字节截断会把一个汉字劈成两半、存出乱码；按 rune 截断两边口径一致。
+func normalizeModuleTitle(v string) string {
+	s := strings.TrimSpace(v)
+	r := []rune(s)
+	if len(r) > 32 {
+		return string(r[:32])
+	}
+	return s
 }
 
 // effectiveStyleBrand 返回某行的有效两轴值：优先读 style_id / brand_color_id。
@@ -1377,7 +1520,11 @@ type projectInput struct {
 func projectToMap(p model.ProjectCase) gin.H {
 	var album []string
 	if p.Album != "" {
-		_ = json.Unmarshal([]byte(p.Album), &album)
+		// 与公开接口同口径：脏 JSON 留痕后降级为空相册，后台仍能打开编辑页修复。
+		if err := json.Unmarshal([]byte(p.Album), &album); err != nil {
+			log.Printf("[CONTENT][WARN] 案例相册解析失败 project=%d（后台出参已按空相册）：%v", p.ID, err)
+			album = nil
+		}
 	}
 	// 后台出参与公开 /api/projects/:id 同一口径：库里是裸键时也要补回 /uploads/ 前缀，
 	// 否则运营在编辑页看到封面/图集破图，而公开页正常——这种「一半好一半坏」最容易被

@@ -7,7 +7,7 @@
       <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
     </div>
 
-    <p class="desc">设置小程序首页背景、视频下方公司名称与简介的大小/显示、名片右上角 LOGO 的大小与位置、首页「经典业绩」与「业务服务」的先后顺序、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称），以及两个详情页是否显示「更新于」。</p>
+    <p class="desc">设置小程序首页背景、视频下方公司名称与简介的大小/显示、名片右上角 LOGO 的大小与位置、首页「经典业绩」与「业务服务」的先后顺序及三个板块标题的改名与显示、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称），以及两个详情页是否显示「更新于」。</p>
 
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
@@ -169,7 +169,42 @@
         </div>
       </el-form-item>
 
+      <el-divider content-position="left">板块标题</el-divider>
+
+      <p class="desc desc-tight">
+        名片首页三个板块的<strong>标题名称</strong>可改名、也可隐藏。改名后该企业的小程序名片页立即显示新名称；
+        留空则恢复默认名。隐藏只收起标题文字和装饰线，板块内容照常显示。
+      </p>
+
+      <el-form-item label="公司简介">
+        <el-switch v-model="showIntroTitle" active-text="显示" inactive-text="隐藏" />
+        <el-input v-model="introTitle" maxlength="32" placeholder="默认：公司简介"
+          clearable style="margin-top:8px" />
+        <div class="bg-hint">封面图左上角叠的标题；留空=用「公司简介」，隐藏后封面照常显示只是不叠字。</div>
+      </el-form-item>
+
+      <el-form-item label="经典业绩">
+        <el-switch v-model="showAchievementTitle" active-text="显示" inactive-text="隐藏" />
+        <el-input v-model="achievementTitle" maxlength="32" placeholder="默认：经典业绩"
+          clearable style="margin-top:8px" />
+        <div class="bg-hint">业绩板块顶部标题；「更多案例」入口不受隐藏影响，始终保留。</div>
+      </el-form-item>
+
+      <el-form-item label="业务服务">
+        <el-switch v-model="showServiceTitle" active-text="显示" inactive-text="隐藏" />
+        <el-input v-model="serviceTitle" maxlength="32" placeholder="默认：业务服务"
+          clearable style="margin-top:8px" />
+        <div class="bg-hint">服务板块顶部标题；留空=用「业务服务」，隐藏后服务卡片照常显示。</div>
+      </el-form-item>
+
       <el-divider content-position="left">板块顺序</el-divider>
+
+      <p class="desc desc-tight">
+        首页只有<strong>「经典业绩」与「业务服务」</strong>两块可交换先后——两者都是内容展示、诉求因企业而异
+        （工程类想先亮案例，服务类想先推服务）。<strong>精选案例</strong>属于经典业绩内部，跟着一起动，不单独排序。
+        其余位置固定：<strong>名片卡</strong>是身份锚点、<strong>公司简介</strong>是封面开场且绑定四种版式、
+        <strong>访客留资入口</strong>固定在内容末尾作为转化收口、<strong>底部操作栏</strong>是拨号/存通讯录的固定两键。
+      </p>
 
       <el-form-item label="谁在前">
         <el-radio-group v-model="firstBlock">
@@ -222,6 +257,47 @@
           默认「原图比例」不裁切。选比例后封面图按该比例居中裁切显示：以图片短边贴合容器，
           长边两端超出部分均匀裁掉——适合把不同尺寸的案例图统一成整齐的版式。
         </div>
+      </el-form-item>
+
+      <el-divider content-position="left">分页指示条</el-divider>
+
+      <p class="desc desc-tight">
+        精选案例超过每页张数并开启轮播时，案例下方会显示分页指示条。四项缺省都等于改造前的样式，不改不会有任何视觉变化。
+      </p>
+
+      <el-form-item label="指示条形态">
+        <el-radio-group v-model="featDotStyle">
+          <el-radio value="bar">长条（当前页拉长）</el-radio>
+          <el-radio value="dot">圆点</el-radio>
+          <el-radio value="number">数字</el-radio>
+        </el-radio-group>
+      </el-form-item>
+
+      <el-form-item label="高亮颜色">
+        <el-radio-group v-model="featDotColor">
+          <el-radio value="theme">跟随主题主色</el-radio>
+          <el-radio value="amber">琥珀金</el-radio>
+          <el-radio value="darkGray">深灰</el-radio>
+          <el-radio value="lightGray">浅灰</el-radio>
+          <el-radio value="capsule">深色胶囊</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">深色胶囊是紧凑小胶囊 + 白色高亮，深浅封面都清晰、更有质感；琥珀金高级稳重，深灰对比强、浅灰柔和。</div>
+      </el-form-item>
+
+      <el-form-item label="指示条大小">
+        <el-radio-group v-model="featDotSize">
+          <el-radio value="small">小</el-radio>
+          <el-radio value="medium">中（默认）</el-radio>
+          <el-radio value="large">大</el-radio>
+        </el-radio-group>
+      </el-form-item>
+
+      <el-form-item label="对齐位置">
+        <el-radio-group v-model="featDotAlign">
+          <el-radio value="left">靠左</el-radio>
+          <el-radio value="center">居中（默认）</el-radio>
+          <el-radio value="right">靠右</el-radio>
+        </el-radio-group>
       </el-form-item>
 
       <el-divider content-position="left">封面图名称</el-divider>
@@ -387,6 +463,10 @@ import {
   type CoverNameWeight,
   type CoverNameStyle,
   type CoverNameSize,
+  type FeatDotStyle,
+  type FeatDotColor,
+  type FeatDotSize,
+  type FeatDotAlign,
 } from '@/api/content'
 import UploadField from '@/components/UploadField.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
@@ -439,6 +519,19 @@ const coverNameFont = ref<CoverNameFont>('default')
 const coverNameWeight = ref<CoverNameWeight>('default')
 const coverNameStyle = ref<CoverNameStyle>('default')
 const coverNameSize = ref<CoverNameSize>('medium')
+// 精选案例分页指示条四档（0075）：缺省 bar/theme/medium/center 逐字等于
+// 加配置前端上写死的观感，存量租户升级后零视觉突变。
+const featDotStyle = ref<FeatDotStyle>('bar')
+const featDotColor = ref<FeatDotColor>('theme')
+const featDotSize = ref<FeatDotSize>('medium')
+const featDotAlign = ref<FeatDotAlign>('center')
+// 0076：三个板块标题的显示开关（缺省开）与自定义名（缺省空 = 用默认名）。
+const showIntroTitle = ref(true)
+const showAchievementTitle = ref(true)
+const showServiceTitle = ref(true)
+const introTitle = ref('')
+const achievementTitle = ref('')
+const serviceTitle = ref('')
 // 把承诺天数翻成访客真正看到的那句话，比让客户对着数字想象直观。
 const promisePreview = computed(() =>
   leadPromiseDays.value > 0
@@ -523,6 +616,16 @@ async function load() {
     coverNameWeight.value = (d?.coverNameWeight || 'default') as CoverNameWeight
     coverNameStyle.value = (d?.coverNameStyle || 'default') as CoverNameStyle
     coverNameSize.value = (d?.coverNameSize || 'medium') as CoverNameSize
+    featDotStyle.value = (d?.featDotStyle || 'bar') as FeatDotStyle
+    featDotColor.value = (d?.featDotColor || 'theme') as FeatDotColor
+    featDotSize.value = (d?.featDotSize || 'medium') as FeatDotSize
+    featDotAlign.value = (d?.featDotAlign || 'center') as FeatDotAlign
+    showIntroTitle.value = d?.showIntroTitle !== false
+    showAchievementTitle.value = d?.showAchievementTitle !== false
+    showServiceTitle.value = d?.showServiceTitle !== false
+    introTitle.value = d?.introTitle || ''
+    achievementTitle.value = d?.achievementTitle || ''
+    serviceTitle.value = d?.serviceTitle || ''
     styleId.value = d?.styleId || 'default'
   } catch {
     /* 拦截器已提示 */
@@ -562,6 +665,16 @@ async function save() {
       coverNameWeight: coverNameWeight.value,
       coverNameStyle: coverNameStyle.value,
       coverNameSize: coverNameSize.value,
+      featDotStyle: featDotStyle.value,
+      featDotColor: featDotColor.value,
+      featDotSize: featDotSize.value,
+      featDotAlign: featDotAlign.value,
+      showIntroTitle: showIntroTitle.value,
+      showAchievementTitle: showAchievementTitle.value,
+      showServiceTitle: showServiceTitle.value,
+      introTitle: introTitle.value,
+      achievementTitle: achievementTitle.value,
+      serviceTitle: serviceTitle.value,
     })
     ElMessage.success('已保存小程序展示设置')
   } catch {

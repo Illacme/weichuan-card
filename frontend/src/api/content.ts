@@ -216,6 +216,15 @@ export type CoverNameStyle = 'default' | 'italic' | 'normal'
 /** 封面图名称字号档。与后端 model.CoverNameSize* 对应；medium = 保持现有字号。 */
 export type CoverNameSize = 'large' | 'medium' | 'small'
 
+/** 精选案例分页指示条形态（0075）。bar = 当前页拉长成条，改造前行为。 */
+export type FeatDotStyle = 'bar' | 'dot' | 'number'
+/** 指示条高亮项配色（0075）。theme = 跟随主题主色 --wc-primary。 */
+export type FeatDotColor = 'theme' | 'amber' | 'darkGray' | 'lightGray' | 'capsule'
+/** 指示条尺寸（0075）。medium = 原 12/28rpx。 */
+export type FeatDotSize = 'small' | 'medium' | 'large'
+/** 整排指示条对齐（0075）。center = 居中。 */
+export type FeatDotAlign = 'left' | 'center' | 'right'
+
 /** 模板系列：style=整体风格（配色+版式），brand=品牌配色（只换配色）。由服务端下发。 */
 export type ThemeSeries = 'style' | 'brand'
 
@@ -293,6 +302,21 @@ export interface HomeLayoutData {
   coverNameStyle: CoverNameStyle
   /** 封面图名称字号，默认 medium（保持现有字号） */
   coverNameSize: CoverNameSize
+  /** 精选案例分页指示条形态，默认 bar（当前页拉长成条，改造前行为） */
+  featDotStyle: FeatDotStyle
+  /** 指示条高亮项配色，默认 theme（跟随主题主色） */
+  featDotColor: FeatDotColor
+  /** 指示条尺寸，默认 medium（原 12/28rpx） */
+  featDotSize: FeatDotSize
+  /** 整排指示条对齐，默认 center */
+  featDotAlign: FeatDotAlign
+  /** 0076 三模块标题：开关默认 true，名称默认空串（= 用默认名） */
+  showIntroTitle: boolean
+  showAchievementTitle: boolean
+  showServiceTitle: boolean
+  introTitle: string
+  achievementTitle: string
+  serviceTitle: string
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
   templateEntitled: boolean
@@ -326,6 +350,16 @@ export function getHomeLayout() {
           coverNameWeight: 'default' as CoverNameWeight,
           coverNameStyle: 'default' as CoverNameStyle,
           coverNameSize: 'medium' as CoverNameSize,
+          featDotStyle: 'bar' as FeatDotStyle,
+          featDotColor: 'theme' as FeatDotColor,
+          featDotSize: 'medium' as FeatDotSize,
+          featDotAlign: 'center' as FeatDotAlign,
+          showIntroTitle: true,
+          showAchievementTitle: true,
+          showServiceTitle: true,
+          introTitle: '',
+          achievementTitle: '',
+          serviceTitle: '',
           templates: [],
           templateEntitled: true,
         }) as HomeLayoutData
