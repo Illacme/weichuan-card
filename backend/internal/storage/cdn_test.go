@@ -201,6 +201,61 @@ func TestTencentCDNRefresh(t *testing.T) {
 	require.ErrorContains(t, up.Refresh([]string{"https://c/x.jpg"}), "cdn refresh http 500")
 }
 
+// ---- 腾讯云 EdgeOne ----
+
+// EdgeOne 与腾讯云 CDN 是同一套 TC3 签名、但产品（teo vs cdn）、版本、Action、
+// 必填参数全不同的两个接口。这个用例专门钉住「差异点」：照抄腾讯云 CDN 的实现
+// 会在这里全部报红（scope 变成 /cdn/、版本变成 2018-06-06、请求体没有 ZoneId）。
+func TestEdgeOneCDNRefresh(t *testing.T) {
+	fake := &fakeCDNServer{body: `{"Response":{"JobId":"20ga521cpwch","FailedList":[],"RequestId":"r1"}}`}
+	srv := fake.server(t)
+	up := NewEdgeOneCDNRefresher("secret-id", "secret-key", "zone-2noz78a8ev6k", srv.URL)
+	require.NoError(t, up.Refresh([]string{"https://c.example.com/a.jpg"}))
+	require.Equal(t, 1, fake.count())
+
+	r := fake.last(t)
+	require.Equal(t, http.MethodPost, r.Method)
+	require.Equal(t, "/", r.Path)
+	require.Equal(t, "CreatePurgeTask", r.Header.Get("X-TC-Action"))
+	require.Equal(t, "2022-09-01", r.Header.Get("X-TC-Version"), "EdgeOne 的 API 版本是 2022-09-01，不是腾讯云 CDN 的 2018-06-06")
+	require.NotEmpty(t, r.Header.Get("X-TC-Timestamp"))
+	auth := r.Header.Get("Authorization")
+	require.Contains(t, auth, "TC3-HMAC-SHA256 Credential=secret-id/")
+	require.Contains(t, auth, "/teo/tc3_request", "teo 是全局服务：scope 里没有地域段，且产品名必须是 teo 而不是 cdn")
+	require.Contains(t, auth, "SignedHeaders=content-type;host")
+	var body struct {
+		ZoneID  string   `json:"ZoneId"`
+		Type    string   `json:"Type"`
+		Targets []string `json:"Targets"`
+	}
+	require.NoError(t, json.Unmarshal(r.Body, &body))
+	require.Equal(t, "zone-2noz78a8ev6k", body.ZoneID, "EdgeOne 按站点隔离，ZoneId 必须进请求体")
+	require.Equal(t, "purge_url", body.Type, "用 URL 刷新，不用 purge_host / purge_all（会误伤全站命中率）")
+	require.Equal(t, []string{"https://c.example.com/a.jpg"}, body.Targets)
+
+	// 缺凭据 → 直接报错，不发请求
+	fake.reqs = nil
+	require.ErrorContains(t, (&EdgeOneCDNRefresher{ZoneID: "zone-x"}).Refresh([]string{"https://c/x.jpg"}), "SecretId")
+	require.Zero(t, fake.count())
+
+	// 缺站点 ID → 报错且不发请求（这条最容易漏：腾讯云 CDN 不需要它，照抄就少了）
+	require.ErrorContains(t, (&EdgeOneCDNRefresher{SecretID: "a", SecretKey: "b"}).Refresh([]string{"https://c/x.jpg"}), "站点 ID")
+	require.Zero(t, fake.count())
+
+	// 厂商返回业务错误
+	fake.body = `{"Response":{"Error":{"Code":"UnauthorizedOperation.NoPermission","Message":"no perm"},"RequestId":"r"}}`
+	require.ErrorContains(t, up.Refresh([]string{"https://c/x.jpg"}), "UnauthorizedOperation.NoPermission")
+
+	// FailedList 非空 = 部分 URL 没刷成功。HTTP 200 且无 Error，但必须报错，
+	// 否则下架流程以为成功、个别 URL 仍留在边缘（最难发现的静默失败）。
+	fake.body = `{"Response":{"JobId":"j1","FailedList":[{"Reason":"InvalidParameter.Target","Target":"https://c/bad.jpg"}],"RequestId":"r"}}`
+	require.ErrorContains(t, up.Refresh([]string{"https://c/bad.jpg"}), "cdn refresh partial")
+
+	// HTTP 5xx
+	fake.body, fake.status = "boom", http.StatusInternalServerError
+	require.ErrorContains(t, up.Refresh([]string{"https://c/x.jpg"}), "cdn refresh http 500")
+}
+
 // ---- 七牛云 ----
 
 func TestQiniuCDNRefresh(t *testing.T) {
@@ -337,6 +392,7 @@ func TestNewCDNRefresherProviders(t *testing.T) {
 	for provider, want := range map[string]string{
 		CDNProviderAliyun:     "*storage.AliyunCDNRefresher",
 		CDNProviderTencent:    "*storage.TencentCDNRefresher",
+		CDNProviderEdgeOne:    "*storage.EdgeOneCDNRefresher",
 		CDNProviderQiniu:      "*storage.QiniuCDNRefresher",
 		CDNProviderCloudflare: "*storage.CloudflareCDNRefresher",
 		CDNProviderCloudFront: "*storage.CloudFrontCDNRefresher",
@@ -361,13 +417,19 @@ func TestNewCDNRefresherProviders(t *testing.T) {
 	require.ErrorContains(t, err, "Zone ID")
 	_, err = NewCDNRefresher(CDNConfig{Provider: CDNProviderCloudFront, AccessKeyID: "a", AccessKeySecret: "b"})
 	require.ErrorContains(t, err, "Distribution ID")
+	// EdgeOne 与腾讯云 CDN 共用 AK/SK，但**必须额外给站点 ID**——漏了这条
+	// 会在刷新时才发现「配置看起来填完了却刷不动」。
+	_, err = NewCDNRefresher(CDNConfig{Provider: CDNProviderEdgeOne, AccessKeyID: "a", AccessKeySecret: "b"})
+	require.ErrorContains(t, err, "站点 ID")
 
 	// Cloudflare 不需要 AK（只用 Token），AK/SK 三家不需要资源标识
 	require.False(t, CDNProviderNeedsKeyPair(CDNProviderCloudflare))
 	require.True(t, CDNProviderNeedsKeyPair(CDNProviderAliyun))
 	require.True(t, CDNProviderNeedsResource(CDNProviderCloudflare))
 	require.True(t, CDNProviderNeedsResource(CDNProviderCloudFront))
+	require.True(t, CDNProviderNeedsResource(CDNProviderEdgeOne), "EdgeOne 按站点隔离，必须有站点 ID")
 	require.False(t, CDNProviderNeedsResource(CDNProviderTencent))
+	require.True(t, CDNProviderNeedsKeyPair(CDNProviderEdgeOne), "EdgeOne 用 SecretId/SecretKey 一对密钥")
 }
 
 func TestCDNBatch(t *testing.T) {

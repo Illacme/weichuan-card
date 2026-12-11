@@ -57,8 +57,8 @@ import { cdnRefresh } from '@/api/storage'
 import { listDeliveryProfiles, type DeliveryProfile } from '@/api/storageProfiles'
 import {
   CDN_NO_AK_PROVIDERS,
-  CDN_RESOURCE_PROVIDERS,
   cdnProviderLabel,
+  cdnResourceHint,
 } from '@/utils/cdn'
 import { cdnGuide } from '@/utils/storageGuides'
 
@@ -100,7 +100,10 @@ const missingKeys = computed(() => {
   const need: string[] = []
   if (!CDN_NO_AK_PROVIDERS.includes(provider.value) && !dp.accessKeyConfigured) need.push('AccessKey')
   if (!dp.secretKeyConfigured) need.push(provider.value === 'cloudflare' ? 'API Token' : 'SecretKey')
-  if (CDN_RESOURCE_PROVIDERS.includes(provider.value) && !dp.resourceId) need.push('资源标识')
+  // 资源标识按厂商点名：Cloudflare 是 Zone ID、CloudFront 是 Distribution ID、
+  // EdgeOne 是站点 ID。只说「资源标识」时管理员还得再猜去哪找。
+  const resHint = cdnResourceHint(provider.value)
+  if (resHint && !dp.resourceId) need.push(resHint.label)
   return need
 })
 const blockReason = computed(() => {

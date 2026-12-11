@@ -12,6 +12,7 @@ import (
 const (
 	CDNProviderAliyun     = "aliyun"     // 阿里云 CDN
 	CDNProviderTencent    = "tencent"    // 腾讯云 CDN
+	CDNProviderEdgeOne    = "edgeone"    // 腾讯云 EdgeOne（边缘安全加速，与腾讯云 CDN 是两个产品）
 	CDNProviderQiniu      = "qiniu"      // 七牛云融合 CDN
 	CDNProviderCloudflare = "cloudflare" // Cloudflare
 	CDNProviderCloudFront = "cloudfront" // AWS CloudFront
@@ -23,7 +24,7 @@ const (
 
 // CDNProviders 厂商枚举（按界面展示顺序）
 var CDNProviders = []string{
-	CDNProviderAliyun, CDNProviderTencent, CDNProviderQiniu,
+	CDNProviderAliyun, CDNProviderTencent, CDNProviderEdgeOne, CDNProviderQiniu,
 	CDNProviderCloudflare, CDNProviderCloudFront,
 }
 
@@ -31,6 +32,7 @@ var CDNProviders = []string{
 var CDNProviderLabels = map[string]string{
 	CDNProviderAliyun:     "阿里云 CDN",
 	CDNProviderTencent:    "腾讯云 CDN",
+	CDNProviderEdgeOne:    "腾讯云 EdgeOne",
 	CDNProviderQiniu:      "七牛云融合 CDN",
 	CDNProviderCloudflare: "Cloudflare",
 	CDNProviderCloudFront: "AWS CloudFront",
@@ -40,17 +42,18 @@ var CDNProviderLabels = map[string]string{
 var CDNDefaultEndpoints = map[string]string{
 	CDNProviderAliyun:     "cdn.aliyuncs.com",
 	CDNProviderTencent:    "cdn.tencentcloudapi.com",
+	CDNProviderEdgeOne:    "teo.tencentcloudapi.com",
 	CDNProviderQiniu:      "fusion.qiniuapi.com",
 	CDNProviderCloudflare: "api.cloudflare.com",
 	CDNProviderCloudFront: "cloudfront.amazonaws.com",
 }
 
 // CDNProviderNeedsResource 该厂商是否必须填「资源标识」：
-// Cloudflare 要 Zone ID、CloudFront 要 Distribution ID，AK/SK 三家不需要
-// （它们从提交 URL 的域名自己定位加速域名）。
+// Cloudflare 要 Zone ID、CloudFront 要 Distribution ID、EdgeOne 要站点 ID（zone-xxx），
+// AK/SK 三家不需要（它们从提交 URL 的域名自己定位加速域名）。
 func CDNProviderNeedsResource(provider string) bool {
 	switch normalizeCDNProvider(provider) {
-	case CDNProviderCloudflare, CDNProviderCloudFront:
+	case CDNProviderCloudflare, CDNProviderCloudFront, CDNProviderEdgeOne:
 		return true
 	}
 	return false
@@ -68,7 +71,7 @@ type CDNConfig struct {
 	AccessKeyID     string // AK：阿里云 AccessKeyId / 腾讯云 SecretId / 七牛 AccessKey / CloudFront AccessKeyId
 	AccessKeySecret string // SK：阿里云 Secret / 腾讯云 SecretKey / 七牛 SecretKey / CloudFront SecretAccessKey / Cloudflare API Token
 	Endpoint        string // 刷新接口端点，留空按厂商取默认值
-	ResourceID      string // 资源标识：Cloudflare Zone ID / CloudFront Distribution ID
+	ResourceID      string // 资源标识：Cloudflare Zone ID / CloudFront Distribution ID / EdgeOne 站点 ID
 }
 
 // NewCDNRefresher 按厂商构造刷新器；provider 为空按 aliyun（既有部署没有这一项）。
@@ -88,6 +91,17 @@ func NewCDNRefresher(c CDNConfig) (CDNRefresher, error) {
 			return nil, fmt.Errorf("腾讯云 CDN 需要填 SecretId（AccessKeyId）与 SecretKey（AccessKeySecret）")
 		}
 		return NewTencentCDNRefresher(c.AccessKeyID, c.AccessKeySecret, c.Endpoint), nil
+
+	case CDNProviderEdgeOne:
+		// EdgeOne 与腾讯云 CDN 用同一对 SecretId/SecretKey，但端点、版本、
+		// 必填参数都不同，且**必须有站点 ID**（按站点隔离，不是按域名定位）。
+		if c.AccessKeyID == "" || c.AccessKeySecret == "" {
+			return nil, fmt.Errorf("EdgeOne 需要填 SecretId（AccessKeyId）与 SecretKey（AccessKeySecret）")
+		}
+		if c.ResourceID == "" {
+			return nil, fmt.Errorf("EdgeOne 需要填站点 ID（资源标识，形如 zone-xxx）")
+		}
+		return NewEdgeOneCDNRefresher(c.AccessKeyID, c.AccessKeySecret, c.ResourceID, c.Endpoint), nil
 
 	case CDNProviderQiniu:
 		if c.AccessKeyID == "" || c.AccessKeySecret == "" {

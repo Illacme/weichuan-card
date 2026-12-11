@@ -146,11 +146,34 @@ func TestDeliveryProfileProviderValidation(t *testing.T) {
 	require.EqualValues(t, 1, body["code"])
 	require.Contains(t, body["msg"], "厂商")
 
-	for _, ok := range []string{"aliyun", "tencent", "qiniu", "cloudflare", "cloudfront"} {
+	for _, ok := range []string{"aliyun", "tencent", "edgeone", "qiniu", "cloudflare", "cloudfront"} {
 		_, body := c.do("POST", "/api/admin/delivery-profiles", map[string]interface{}{
 			"name": "ok-" + ok, "provider": ok, "domain": "https://cdn.example.com",
 			"accessKey": "AK", "secretKey": "SK", "resourceId": "rid",
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"], "合法厂商应可保存：%s（%v）", ok, body["msg"])
 	}
+}
+
+// EdgeOne 与腾讯云 CDN 共用 AK/SK，但 EdgeOne 必须有站点 ID。
+// 这条校验放在 NewCDNRefresher 里，因此保存时就会被 checkDeliveryProfile 拦住——
+// 管理员当场看到「还缺什么」，而不是等某次下架刷新静默失败才发现配不全。
+func TestDeliveryProfileEdgeOneRequiresZone(t *testing.T) {
+	r, _ := setupDeliveryEngine(t)
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+
+	_, body := c.do("POST", "/api/admin/delivery-profiles", map[string]interface{}{
+		"name": "eo", "provider": "edgeone", "domain": "https://cdn.example.com",
+		"accessKey": "AK", "secretKey": "SK",
+	}, adminToken)
+	require.EqualValues(t, 1, body["code"], "缺站点 ID 不该能保存")
+	require.Contains(t, body["msg"], "站点 ID")
+
+	// 补齐站点 ID 后可保存
+	_, body = c.do("POST", "/api/admin/delivery-profiles", map[string]interface{}{
+		"name": "eo-ok", "provider": "edgeone", "domain": "https://cdn.example.com",
+		"accessKey": "AK", "secretKey": "SK", "resourceId": "zone-2noz78a8ev6k",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"], "%v", body["msg"])
 }

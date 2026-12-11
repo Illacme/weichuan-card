@@ -114,12 +114,24 @@ describe('CdnRefresh 平台管理 · CDN 刷新', () => {
     expect(w.text()).not.toContain('系统设置')
   })
 
-  it('CloudFront 缺资源标识：点名缺的那一项', async () => {
+  it('CloudFront 缺资源标识：按厂商点名 Distribution ID，而不是笼统的「资源标识」', async () => {
     const { w } = await setup([profile({ provider: 'cloudfront', resourceId: '' })])
     expect(w.text()).toContain('cloudfront')
-    expect(w.text()).toContain('还缺 资源标识')
+    expect(w.text()).toContain('还缺 Distribution ID')
     // 只守住「缺口列表」不误报；页面下方厂商说明里提到 AccessKey 是正常的
     expect(w.text()).not.toMatch(/还缺[^。]*AccessKey/)
+  })
+
+  // EdgeOne 与腾讯云 CDN 是两个产品：前者必须站点 ID，后者不需要。
+  // 缺口提示若写成笼统的「资源标识」，管理员会不知道去控制台找什么。
+  it('EdgeOne 缺站点 ID：点名站点 ID；腾讯云 CDN 不提示资源标识', async () => {
+    const eo = await setup([profile({ provider: 'edgeone', resourceId: '' })])
+    expect(eo.w.text()).toContain('edgeone')
+    expect(eo.w.text()).toContain('还缺 站点 ID')
+
+    const cdn = await setup([profile({ provider: 'tencent', resourceId: '' })])
+    expect(cdn.w.text()).not.toContain('站点 ID')
+    expect(cdn.w.text()).not.toMatch(/还缺[^。]*Zone ID/)
   })
 
   it('Cloudflare：用不到 AccessKey，只提示缺 API Token', async () => {
