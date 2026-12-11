@@ -27,7 +27,7 @@
       <section v-show="step === 1 && !confirming" class="si-pane">
         <h2 class="si-h2">选择数据库</h2>
         <p class="si-lead">
-          先选一种数据库，再填写连接信息。SQLite 零依赖，适合试用；MySQL 适合生产环境。
+          先选一种数据库，再填写连接信息。正式对外、要长期升级选 MySQL 8；单机小体量或先试用选 SQLite。两种都用同一个后端程序，以后换库不用换安装包。
         </p>
 
         <div class="si-engines">
@@ -39,8 +39,8 @@
             @click="engine = 'mysql'"
           >
             <span v-if="engine === 'mysql'" class="si-engine-check" aria-hidden="true"></span>
-            <b>MySQL</b>
-            <p>适合生产与多人使用。需要一台可访问的 MySQL 服务，docker compose 部署已内置。</p>
+            <b>MySQL 8 · 生产推荐</b>
+            <p>正式对外、要给多家客户长期升级时选它：表结构走版本化迁移，可升级可回滚，另有 binlog 增量备份。需要一台 MySQL 服务，docker compose 部署已内置。</p>
           </div>
           <div
             class="si-engine"
@@ -50,8 +50,8 @@
             @click="engine = 'sqlite'"
           >
             <span v-if="engine === 'sqlite'" class="si-engine-check" aria-hidden="true"></span>
-            <b>SQLite</b>
-            <p>零依赖单机版，数据即一个文件。适合试用与小规模内部使用；不支持多副本并发写，请勿放在网络盘。</p>
+            <b>SQLite · 轻量单机</b>
+            <p>零依赖，数据就是一个文件，备份即拷贝。试用、内部小体量、单台服务器长期运行都够用；不支持多副本并发写，请勿放在网络盘。</p>
           </div>
         </div>
 

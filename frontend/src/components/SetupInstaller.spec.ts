@@ -128,6 +128,23 @@ describe('SetupInstaller', () => {
     expect((field(db, '用户名').element as HTMLInputElement).value).toBe('root')
   })
 
+  it('数据库卡片讲清「生产选 MySQL、单机选 SQLite」的判断依据，而不是只贴一句「适合生产」', async () => {
+    const w = mountInstaller()
+    const db = block(w, '选择数据库').text()
+    // 引导语必须点出两者的分界（正式对外 / 单机小体量），并说明换库不用换包
+    expect(db).toContain('正式对外、要长期升级选 MySQL 8')
+    expect(db).toContain('单机小体量或先试用选 SQLite')
+    expect(db).toContain('同一个后端程序')
+    // MySQL 要给生产理由：版本化迁移（升级路径）+ binlog（增量备份），不是空泛的「适合生产」
+    expect(db).toContain('生产推荐')
+    expect(db).toContain('版本化迁移')
+    expect(db).toContain('binlog')
+    // SQLite 不能只说「试用」——单机长期运行也合法，且要说清并发边界
+    expect(db).toContain('轻量单机')
+    expect(db).toContain('单台服务器长期运行都够用')
+    expect(db).toContain('多副本并发写')
+  })
+
   it('管理员密码不足 8 位时拦在本地，不发安装请求', async () => {
     const w = mountInstaller()
     await field(block(w, '管理员账号'), '密码').setValue('short')

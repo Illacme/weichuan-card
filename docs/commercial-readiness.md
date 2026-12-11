@@ -7750,3 +7750,26 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 **教训**：给「前端展示一个后端结论」加断言时，必须先读后端的**判定函数**和字段注释，
 不能只读字段的中文 label。`baseUrl` 的 label 叫「访问基址」看起来就是域名，
 但后端注释明确它是写入侧剥键用的。**测试全绿只证明前后端一致地错。**
+
+## 第一百三十八轮：数据库选型建议 + 安装向导措辞（2026-12-11）
+
+用户问「更适合哪个数据库」。核对代码后的结论：**MySQL 8 生产主选 / SQLite 单机默认 / PG 顺着环境走**。
+关键不在功能（三种都支持且 CI 有三方言 parity），在升级路径：
+
+- `install.go`：MySQL 走 `migrate.Apply`（`migrations/0001_init.sql` + history/ 77 个增量脚本，
+  有清单与基线保真），SQLite/PG 走 `AutoMigrate`（表结构由模型推导）——MySQL 的升级可追溯可回滚
+- `backup_binlog.sh` 只 MySQL 有增量备份
+- 负载很轻：JSON 存文本、PII 盲索引等值查询、简单 UPSERT；架构单节点（本地上传/镜像/nginx 回源/三件套备份），
+  这正是 SQLite 的最佳场景，也是 compose 默认推荐它的原因
+- PG 无收益：`statDateExpr`（PG 的 CAST AS CHAR 截断）、`ON CONFLICT` 列歧义、`call` 保留字 `sqlQuote`，
+  全是兼容成本
+
+| 面 | 改动 |
+|---|---|
+| 文档 | 新增 `docs/database-selection.md`：一句话结论表、负载分析、三种真实差别、三步选择法；`deploy-runbook.md` 顶部指向它（原有五条路径 A~E 不动，避免两套说法） |
+| 向导 | 引导语点明「正式对外选 MySQL 8 / 单机小体量选 SQLite / 同一后端程序换库不换包」；MySQL 卡加「版本化迁移、binlog、生产推荐」，SQLite 卡从「只适合试用」改为「单台服务器长期运行也够用」 |
+| 守门 | `SetupInstaller.spec.ts` 新增用例断言卡片给出判断依据而非空泛「适合生产」 |
+
+**验证**：前端 133 文件 2290 用例全绿 + vue-tsc + eslint。
+反向验证：MySQL 卡改回「适合生产与多人使用」→ 报红缺「版本化迁移」。文档里引用的
+`statDateExpr`/`sqlQuote`/binlog/VACUUM INTO/integrity_check/迁移数量均逐项核对过源码。
