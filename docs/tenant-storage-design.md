@@ -336,6 +336,14 @@ resource_id / endpoint 是**字段级重复**：同一家 CDN 的同一份凭据
 - 页签顺序调整为 **迁移任务 → 绑定关系**，与五步引导「④ 先搬、⑤ 后切」一致；
   `主存储（启动配置）` 页签缩短为 `平台自身配置`（它实际还管配额、上传限制与
   CDN 状态，原名太窄）。改名只改 `label`，`name="platform"` 不变，`?tab=` 深链不失效。
+
+  > **2026-12-11 再改：`平台自身配置` → `服务器与上传`。** 上一次缩短解决了
+  > 「原名太窄」，却引入了新歧义——「平台自身」被读成「平台给所有企业的默认配置」，
+  > 而真正的全局默认在「绑定关系」页签（`storage_bindings.tenant_id=0` 那条）。
+  > 这个误解在实际使用中真的发生过。新名点明「服务器」，且
+  > `TAB_GUIDES.platform.desc` 末尾主动写「这不是所有企业的默认配置——全局默认在
+  > 绑定关系页签」，把纠正前置到用户读到名字的同时。`name="platform"` 仍不变。
+  > 守门：`storageGuides.spec.ts` 断言标题为「服务器与上传」、描述含消歧句。
 - 侧栏顺序改为 企业管理 → 存储与分发 → 备份与恢复 → 系统设置 → 账号管理 → 操作日志；
   备份页首屏补一句「恢复走 `scripts/restore.sh`，不在这里一键完成」。
 - 界面术语全部统一为 `文件存储` / `CDN 分发`（含空格），并把守门从 `frontend/src`
@@ -354,7 +362,7 @@ CdnRefresh 的「去设置」守门从断言 router 跳转改为断言 `goto-set
 
 **做法（纯前端 + 文档，不动后端与运行时语义）**：
 
-- 页签重排为 **总览 → 文件存储 → CDN 分发 → 迁移任务 → 绑定关系 → CDN 缓存刷新 → 平台自身配置**：
+- 页签重排为 **总览 → 文件存储 → CDN 分发 → 迁移任务 → 绑定关系 → CDN 缓存刷新 → 服务器与上传**（末项 2026-12-11 由「平台自身配置」改名，见 §0.7 注记）：
   前五个正好是总览「展开帮助」里的五步流程，运维动作放到流程之后。
 - 文件存储 / CDN 分发表在名称后加「使用中」标签（全局默认 / N 家企业），
   读的是**已保存**绑定而非表单草稿；AK 掩码与版本列收进「更多列」，默认不渲染。
@@ -459,7 +467,7 @@ CdnRefresh 的「去设置」守门从断言 router 跳转改为断言 `goto-set
 | 主题 | 事实 | 证据 |
 | --- | --- | --- |
 | 存储抽象 | `Uploader` 只有两个方法 `Save` / `SaveBytes`；另有可选能力接口 `Presigner`、`Signer`、`CDNRefresher` | `backend/internal/storage/storage.go:16-21`、`capabilities.go` |
-| 实现 | `LocalUploader` / `MinioUploader`（`s3` 共用）/ `OssUploader`；CDN 刷新五家（aliyun / tencent / qiniu / cloudflare / cloudfront） | `storage.go:25`、`minio.go:21`、`oss.go:19`、`cdn.go:11-23` |
+| 实现 | `LocalUploader` / `MinioUploader`（`s3` 共用）/ `OssUploader`；CDN 刷新六家（aliyun / tencent / edgeone / qiniu / cloudflare / cloudfront） | `storage.go:25`、`minio.go:21`、`oss.go:19`、`cdn.go:11-23` |
 | **单实例** | 启动时构造**一个** `up`，注入 5 处 `Register*`；`r.Static("/uploads", cfg.UploadDir)` 本地托管 | `backend/cmd/server/main.go:362-394` |
 | **静默降级** | `newUploaderWithFallback` 构造失败时降级本地盘，理由是「改错可自愈」 | `main.go:525-541` |
 | URL 形态双轨 | local 返 `/uploads/<name>`；云驱动返 `<BaseURL>/<key>` | `storage.go:106`、`minio.go:84`、`oss.go:84` |

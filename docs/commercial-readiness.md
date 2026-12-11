@@ -7610,3 +7610,143 @@ golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端
 | 守门 | ① 只改 LOGO 档位的保存不能把入口冲成 false（反向验证：去掉 nil 判断即红）；② 承诺天数 0 必须能存进去（反向验证：改成 `> 0` 才写即红）；③ 缺省 true 必须用 `!== false` 判断，`=== true` 会让旧后端把获客入口整个藏掉（反向验证：改成 `=== true` 即红）；④ 越界钳 0~30 |
 
 **验证**：Go 全绿（`TestLeadEntryConfig` 六组子用例）；小程序 `lead.spec.ts` 26 例、前端 `MpSettings.spec.ts` 22 例全绿；三处反向验证均按预期变红；OpenAPI 150 paths / 149 条路由对齐。
+
+## 第一百三十三轮：接入腾讯云 EdgeOne 的缓存刷新（2026-12-11）
+
+CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfront）。评估「域名 + 对象存储 + CDN
+组合是否合理」时确认：`/uploads/` 是 `immutable` 一年，违规内容下架（`takedownMediaCheck` 覆盖占位图）
+**完全依赖 Purge**。没有刷新器的厂商等于「下架按钮点了、边缘一年不生效」，且不会报错——这是内容安全
+硬伤，不是体验问题。而产品侧要用的 EdgeOne 恰好在缺失名单里。
+
+| 面 | 改动 |
+|---|---|
+| 后端 | 新增 `storage/cdn_edgeone.go`：TC3-HMAC-SHA256 调 `teo.tencentcloudapi.com` 的 `CreatePurgeTask`（Version `2022-09-01`，Type `purge_url`，**ZoneId 必填**），100 条/批；`FailedList` 非空即报错 |
+| 关键差异 | EdgeOne 与腾讯云 CDN **同签名、不同产品**：端点 `teo.` vs `cdn.`、版本 `2022-09-01` vs `2018-06-06`、Action `CreatePurgeTask` vs `PurgeUrlsCache`、且必须给站点 ID（按站点隔离）。照抄腾讯云 CDN 实现会全错 |
+| 注册 | `cdn.go`：常量 / `CDNProviders` / `CDNProviderLabels` / `CDNDefaultEndpoints` / `CDNProviderNeedsResource(edgeone)=true` / `NewCDNRefresher` case |
+| 体验 | 保存时即校验（`checkDeliveryProfile` → `NewCDNRefresher`），缺站点 ID 当场被拒，不等刷新失败才发现；`purge_url` 而非 `purge_host`/`purge_all`（后者误伤全站命中率） |
+| 前端 | `utils/cdn.ts` 加 edgeone；新增 `CDN_RESOURCE_HINTS` + `cdnResourceHint()`（资源标识按厂商给名称与占位）；`StorageProfiles.vue` 资源标识行改 `v-if` 动态显示；`CdnRefresh.vue` 缺口提示点名「站点 ID」而非笼统「资源标识」 |
+| 引导 | `storageGuides.ts` 新增 edgeone 条目，**明确写「与腾讯云 CDN 是两个产品」**——两家说明不得互相复制（守门钉住） |
+| 文档 | `storage-user-guide.md` 厂商表 + 凭据填法；`tenant-storage-design.md` 五家 → 六家 |
+
+**验证**：后端 36 包全绿 + gofmt / vet / build；前端 132 文件 2275 用例 + vue-tsc / eslint / vite build。
+反向验证：把 `teo` 改成 `cdn` → 报红在 `/teo/tc3_request` 断言；从 `CDN_RESOURCE_PROVIDERS` 去掉 edgeone
+→ 前端守门报红；缺站点 ID 保存 → 集成测试报红。三处还原后复绿。
+
+## 第一百三十四轮：存储与分发体验升级 + 页签正名（2026-12-11）
+
+两件事同轮：一是通读整个「存储与分发」模块后，发现**整套界面完全不讲「访客域名」**——而这正是排查
+「图片打不开」的第一现场；二是「平台自身配置」这个页签名被读成「平台给所有企业的默认配置」，而真正的
+全局默认在「绑定关系」页签（`tenant_id=0`），管理员会来错地方找。
+
+| 面 | 改动 |
+|---|---|
+| 总览 | 新增「访客拿到的图片地址以 … 开头」：CDN 公开域名优先 → 访问基址 → 同源相对路径。判定顺序**与后端 `OriginFor` 一致**，改优先级必须两边同改 |
+| 术语 | `STORAGE_GLOSSARY` 补「访问基址」「公开域名」，点明**公开域名会盖过访问基址**（两者最易混：都像域名、都影响出参，一个在存储一个在 CDN） |
+| 步骤 | 第 3 步补 CNAME 接入说明 + 明确「可以跳过」（用户最常卡在「公开域名从哪来」，同时要让人放心不做也行） |
+| 字段 | `DELIVERY_FIELD_GUIDES.domain` 修正：原写「必须 https://」，但后端 `ValidatePublicOrigin` 实际接受 http，改为「建议 https」 |
+| 下拉 | 绑定页 CDN 下拉显示公开域名（`deliveryOptionLabel`）；迁移/绑定下拉显示驱动类型（`storageOptionLabel`）——名字相近时（生产桶 / 生产桶-旧）容易把源和目标选反 |
+| 正名 | 页签 `平台自身配置` → **`服务器与上传`**。上一次从「主存储（启动配置）」缩短时解决了「原名太窄」，却引入「= 平台默认配置」的新歧义，实际使用中真的被误解过。描述末尾主动写「这不是所有企业的默认配置——全局默认在绑定关系页签」 |
+| 顶部 | 主告警标题改为「文件存哪、访客从哪个域名读」（原「配置只存一份，谁用由绑定决定」是架构原理，不是用途；降为描述首句保留） |
+| 文档 | 用户指南新增「访客地址以什么开头」对照表；常见问题把「自检通过但裂图」改成四步排查，并澄清**自检通过 ≠ 域名可用**（自检不发真实请求） |
+
+**验证**：前端相关目录 25 文件 314 用例、全量 132 文件 2277 用例全绿；vue-tsc / eslint / vite build 通过。
+反向验证：把 `visitorOrigin` 优先级改反（基址优先于 CDN 域名）→ 报红在「应含 cdn.example.com」；
+页签名改回旧名 → 守门报红。原有两条下拉断言从精确文本改为 `startsWith`/`includes`，避免调后缀误伤。
+
+## 第一百三十五轮：第三方平台步骤化引导（2026-12-11）
+
+原先把厂商接入写成「一段说明 + 一堆外链」，用户读完仍不知道**先点哪个、做完填到哪**。本轮把它改成
+**有序步骤 + 每步直达链接 + 明确填充目标**，并顺手修掉两弹窗共用一个展开状态的串扰。
+
+| 面 | 改动 |
+|---|---|
+| 组件 | 新建 `components/VendorGuide.vue`：`<ol class="guide-steps">` 渲染步骤，每步含序号圆点、动作文案、`去操作 ↗`（`target=_blank` + `rel=noopener`）、绿色 `填「xxx」` 标签；无 `steps` 时回退原 `.guide-credential` 段落。**展开状态组件自管**（`const open = ref(false)`），不再由页面持有 |
+| 数据 | `storageGuides.ts` 新增 `GuideStep { action, url?, linkLabel?, fill? }` 与 `PlatformGuide.steps?`；3 家存储驱动（minio / oss / s3）+ 6 家 CDN（aliyun / tencent / edgeone / qiniu / cloudflare / cloudfront）各写 2~4 步 |
+| 刻意不写 | `local` / `none` 不配 steps——没有第三方控制台可去，编步骤反而误导（守门钉住） |
+| 去重 | `StorageProfiles.vue` 两处重复小抄渲染收敛到 `<VendorGuide>`，删除页面级 `guideOpen` 及其三处赋值；组件内样式随迁，页面只剩布局 |
+| 守门 | `VendorGuide.spec.ts` 6 例：默认收起不渲染外链 / 步骤有序且带序号链接填充目标 / 无 steps 回退 / 所有链接 `_blank`+`noopener` / 两实例展开互不影响 / 插槽随展开出现。`storageGuides.spec.ts` 新增数据守门「需要账号的每家平台都给到可执行步骤」：steps ≥ 2、链接必须 https、至少一步有 `fill` |
+| 文档 | `storage-user-guide.md` 第 1 步后补小抄说明：按 ①②③ 做，每步带直达链接与填充字段，已熟悉的人不必展开 |
+
+**验证**：前端 133 文件 2285 用例全绿 + vue-tsc / eslint / vite build。
+反向验证：步骤 `v-if="false"` → 三处报红；清空七牛 steps → 数据守门报红并点名 `CDN qiniu 缺操作步骤`；
+组件内展开状态改回页面级共享 → 串扰用例报红。均还原复绿。
+
+## 第一百三十六轮：驱动名表收口 + 「只有 3 家」的认知缺口（2026-12-11）
+
+用户看完界面后直接问：「常用的对象存储就只有 3 家吗」。核对代码后发现两层问题：
+
+**一、驱动 ≠ 厂商。** 后端云驱动 3 个（minio / oss / s3），但 `minio` 与 `s3` 是**同一实现**——
+`storageprofile/uploader.go` 的分支是 `case DriverMinio, DriverS3:`，注释原话「枚举分开只为界面归属
+说明」。全仓 6 处分派（uploader / platform / storage_profile / refmigrate ×2 / probe）都是这样。
+所以真正不同的只有两套：S3 协议（minio-go）+ 阿里云 OSS 原生 SDK。能接的厂商数取决于「谁支持 S3
+协议」，不取决于下拉里有几项。
+
+**二、同一个驱动在三处叫三个名字**，这正是「只有 3 家」错觉的来源：
+
+| 位置 | minio | s3 |
+|---|---|---|
+| `StorageProfiles.vue` 列表 | MinIO / S3 兼容 | S3 兼容云 |
+| `StorageProfiles.vue` 下拉 | MinIO / S3 兼容 | S3（腾讯云 COS 等） |
+| `StorageSettingsPanel.vue` | MinIO / 自建 S3 | S3 兼容云 |
+| `storageGuides.ts` | MinIO | S3 兼容存储 |
+
+| 面 | 改动 |
+|---|---|
+| 单一事实源 | `storageGuides.ts` 新增 `DRIVER_LABELS`（短名，列表列 / 摘要 / 下拉共用）与 `DRIVER_OPTIONS`（新建弹窗候选）；两个组件删掉各自的本地表改 import |
+| 说明承载 | `STORAGE_FIELD_GUIDES.driver.source` 重写：点明「S3 兼容不是某一家厂商，而是一套通用协议」，并列出腾讯云 COS / 华为云 OBS / 七牛云 Kodo / AWS S3 / Cloudflare R2 |
+| **不下拉的硬约束** | 下拉文案**不加长**。`SettingRow.vue` 有 2026-10-23 实测记录：s3 曾写成 40 多字，下拉面板宽到 528px > 318px，popper 翻到左侧盖住标签列。完整清单交给 FieldHelp，下拉只留一家代表厂商做认领钩子 |
+| 守门 | `storageGuides.spec.ts` 两例：①`DRIVER_LABELS` / `DRIVER_OPTIONS` 的 key 与 `DRIVER_GUIDES` 严格相等（漏配即红）+ 短名 ≤ 12 字、下拉 ≤ 24 字（把上面那次实测教训固化成断言）+ s3 下拉必须含 `COS`；②`driver.source` 必须含「不是某一家厂商」且点名 5 家 |
+| 文档 | `storage-user-guide.md` §6.1 开头加说明块：4 个是驱动不是厂商，MinIO 与 S3 兼容能力等价；配置项表同步 |
+
+**验证**：前端 133 文件 2287 用例全绿 + vue-tsc / eslint / vite build。
+反向验证：`DRIVER_LABELS.s3` 写成 48 字长句 → 报红「会把下拉面板撑破」（48 > 12）；`driver.source`
+改回原句 → 报红缺「不是某一家厂商」；从 `DRIVER_OPTIONS` 删 minio → 报红 key 集合不等。三处还原复绿。
+
+## 第一百三十七轮：纠正「访客地址」的判定错误（2026-12-11）
+
+用户问「还有其他需要完善的地方吗」，核对时发现**第 134 轮自己引入了一处系统性错误**，必须立即修。
+
+### 错在哪
+
+第 134 轮给总览页加了「访客拿到的图片地址以 … 开头」，判定写成「CDN 公开域名 → 文件存储的
+访问基址 → 同源」，并声称「与后端 `OriginFor` 一致」。实际后端判定（`storageprofile/resolver.go`）
+是四道闸门：
+
+1. `driver == local` → 平台统一入口
+2. `!PublicRead` → 平台统一入口
+3. `Delivery == nil || Domain == ""` → 平台统一入口
+4. 域名通过 `ValidatePublicOrigin` → 客户域名
+
+**`StorageProfile.BaseURL` 根本不参与出参。** 后端 `uploader.go` 的原话：「BaseURL 是对象的
+**上传返回基址**……写入侧 `normalizeResourceRef` 用它把上传返回的 URL 剥回裸键……所以它必须是
+平台统一入口，不能换成客户域名」；出参侧 `ResolveRef(raw, origin)` 只用 `origin`，而 `origin`
+来自 `publicOriginFor(cid) → OriginFor(cid)`。
+
+所以第 134 轮的界面会在两种情况下给出**访客根本访问不到的地址**：
+- 只填了「访问基址」没配 CDN（常见配置）——显示 OSS 桶域名，实测后端出参是 `/uploads/…`
+- 私有桶 + CDN 域名——显示 CDN 域名，但后端 `OriginFor` 会回平台入口、`DynamicCDN` 还会拒绝刷新
+
+错误被写进了术语表（「公开域名盖过访问基址」）、字段说明和用户手册，等于在一个错的前提上
+又固化了两层守门——典型「测试全绿但结论是错的」。
+
+| 面 | 改动 |
+|---|---|
+| 总览 | `visitorOrigin` 改为与 `OriginFor` 同判：本地盘 / `publicRead !== true` / 无合法域名 → 空（同源）；域名做形态校验（`http(s)://host[/]`，与后端只收纯 origin 对齐）。行内注释写清两个踩过的坑 |
+| 术语 | `STORAGE_GLOSSARY`：「访问基址」改为**写入侧剥键**，「公开域名」改为**出参侧决定访客地址**，删掉「盖过访问基址」 |
+| 字段 | `STORAGE_FIELD_GUIDES.baseUrl` 去掉「访客就是用它打开图片」；`DELIVERY_FIELD_GUIDES.domain` 补「云驱动 + 公开读」前提，平台对象那句改为「走后台同域名的 `/uploads/…`」 |
+| 守门 | `StorageOverview.spec.ts` 重写：新增私有桶 + CDN、本地盘 + CDN、域名带路径三组负例；术语用例改成断言「剥成对象键」「不决定后台展示给访客的地址」并禁止「盖过访问基址」 |
+| 文档 | `storage-user-guide.md` 六处：对照表、平台自身 CDN 描述 ×2、字段表 ×2、排查步骤 |
+
+**验证**：前端 133 文件 2289 用例全绿 + vue-tsc / eslint / vite build。
+反向验证：注释掉 `publicRead` 闸门 → 私有桶用例红（显示 `cdn.example.com`）；注释掉
+`isDefaultLocal` 闸门 → 本地盘用例红。两处还原复绿。
+
+**遗留（未做，需产品决策）**：总览页用的是 `platformProfile`（平台主存储），而后端
+`OriginFor(cid)` 按**企业绑定**判定；平台对象 `p/` 永远走平台入口，租户对象 `t/<cid>/`
+才受客户域名影响。若全局默认绑到了别的企业档案，总览显示的仍是主存储那套。彻底解法是让
+总览直接消费后端已有的 `/api/public/settings` 诊断字段（`Diagnose` 返回 `base/active/reason`），
+而不是在前端重算——目前前端只调该接口取品牌名，诊断字段一直没用。
+
+**教训**：给「前端展示一个后端结论」加断言时，必须先读后端的**判定函数**和字段注释，
+不能只读字段的中文 label。`baseUrl` 的 label 叫「访问基址」看起来就是域名，
+但后端注释明确它是写入侧剥键用的。**测试全绿只证明前后端一致地错。**
