@@ -7919,12 +7919,12 @@ components:
       description: 所有字段均可省略；省略即保留原值
       properties:
         name: { type: string, description: CDN 分发名，全局唯一 }
-        provider: { type: string, enum: [none, aliyun, tencent, qiniu, cloudflare, cloudfront] }
+        provider: { type: string, enum: [none, aliyun, tencent, edgeone, qiniu, cloudflare, cloudfront] }
         domain: { type: string, description: 公开访问域名，含 https:// 前缀 }
         accessKey: { type: string }
         secretKey: { type: string, description: 永不回传 }
         endpoint: { type: string, description: 刷新接口端点，留空按厂商默认 }
-        resourceId: { type: string, description: Cloudflare Zone ID / CloudFront Distribution ID }
+        resourceId: { type: string, description: Cloudflare Zone ID / CloudFront Distribution ID / EdgeOne 站点 ID（zone- 开头，按站点隔离缓存，缺了刷不动） }
     StorageBindingSave:
       type: object
       required: [storageProfileId]
