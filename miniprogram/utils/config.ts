@@ -64,6 +64,26 @@ export function wxEnvVersion(): WxEnvVersion {
   return 'release'
 }
 
+// 是否真的运行在微信开发者工具里（而不是真机上的 develop 版）。
+//
+// 致命坑（2026-12-11 审核驳回）：**审核版在微信 App 里打开时 envVersion 也是
+// 'develop'**，但 platform 是 'android' / 'ios'。只看 envVersion 会把审核版
+// 当成开发者工具，把后端指向 http://127.0.0.1:8080 —— 那是审核员手机本机，
+// 没有后端服务，7ms 连接拒绝，首页恒定「网络异常」。真机调试 develop 是
+// 正常场景（用户在开发者工具里勾「真机调试」），那种情况要用 Storage 手动
+// 覆盖 mpBaseUrlOverride 指向可达地址，不能靠 platform 猜。
+//
+// platform==='devtools' 是微信官方在 getSystemInfoSync 里给的开发者工具标识；
+// 取不到时按「非 devtools」处理（宁可走生产域名，也不把请求发到回环地址）。
+export function isDevtools(): boolean {
+  try {
+    const info = wx.getSystemInfoSync()
+    return !!(info && info.platform === 'devtools')
+  } catch {
+    return false
+  }
+}
+
 // 开发者工具联调用的测试后端基址（用户确认走本机后端）。
 // 选本机地址时需在微信开发者工具勾选「不校验合法域名」
 // （设置 → 项目设置 → 本地设置），否则 `http://127.0.0.1:8080` 会被当作不合法域名拦截。
@@ -84,7 +104,7 @@ export function baseUrlOverride(): string {
   }
 }
 
-// 解析冷启动使用的基址：调试覆盖（非 release）> develop 测试地址 > 生产种子。
+// 解析冷启动使用的基址：调试覆盖（非 release）> 开发者工具的 develop 测试地址 > 生产种子。
 export function resolveBaseUrl(): string {
   const env = wxEnvVersion()
   // 正式版不读手动覆盖：它只服务于开发者工具 / 体验版联调，
@@ -93,7 +113,10 @@ export function resolveBaseUrl(): string {
     const ov = baseUrlOverride()
     if (ov) return ov
   }
-  if (env === 'develop') return DEV_BASE_URL
+  // 只有「开发者工具里的 develop」才用回环地址。真机上的 develop（如审核版）
+  // platform 是 android/ios，必须走生产域名——否则请求发到审核员手机本机，
+  // 7ms 连接拒绝，首页恒定报错（见 isDevtools 注释）。
+  if (env === 'develop' && isDevtools()) return DEV_BASE_URL
   return DEFAULT_BASE_URL
 }
 

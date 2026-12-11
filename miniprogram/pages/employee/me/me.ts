@@ -1,8 +1,10 @@
-import { request, assetUrl } from '../../../utils/request'
+import { request, assetUrl, apiBaseUrl } from '../../../utils/request'
 import { onImgFail } from '../../../utils/thumb'
 import { wxLoginCode } from '../../../utils/wechat'
 import { goAdminArea } from '../../../utils/adminEntry'
 import { hasAdminToken } from '../../../utils/adminRequest'
+import { wxEnvVersion } from '../../../utils/config'
+import { BUILD_HASH, BUILD_TIME } from '../../../utils/buildInfo'
 import {
   loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
 } from '../../../utils/subscribe'
@@ -12,6 +14,8 @@ import {
 Page({
   data: {
     me: null as any,
+    // 前端包版本戳（buildInfo 盖章值），底部小字显示 + 长按弹诊断窗
+    buildStamp: BUILD_HASH,
     // 有待审名片修改时为 true：「编辑名片」单元格显示「审核中」
     pendingModify: false,
     // 是否已绑定微信：由 /api/employee/me 根级下发，「微信一键登录」单元格据此显示状态。
@@ -270,6 +274,32 @@ Page({
   // 改名的原因：原「我的数据」与「数据统计」名字几乎一样，用户分不清；此页实为合规查阅页，非分析报表。
   goMydata() {
     wx.navigateTo({ url: '/pages/mydata/mydata' })
+  },
+  // 长按底部版本号：真机排查「改了没生效」时一眼区分前端包旧 / 后端配置旧。
+  // 前端包版本来自 buildInfo（上传前 stamp_mp_version.sh 盖章），后端侧现场拉一次
+  // /api/home-layout 拿真实下发值 + 缓存版本号，避免拿本地猜。
+  async onDiagnoseLongPress() {
+    const app = getApp() as any
+    const cv = (app && app.globalData && app.globalData.publicCacheVersion) || 1
+    const lines = [
+      `前端包：${BUILD_HASH}${BUILD_TIME ? ' (' + BUILD_TIME + ')' : ''}${BUILD_HASH === 'dev' ? ' [未盖章]' : ''}`,
+      `环境：${wxEnvVersion()}`,
+      `后端：${apiBaseUrl()}`,
+      `缓存版本：${cv}`,
+    ]
+    try {
+      const r = await request('GET', '/api/home-layout')
+      if (r && r.code === 0) {
+        lines.push(`下发配色：${r.featDotColor || '(空)'} / ${r.featDotStyle || '(空)'}`)
+        lines.push(`下发标题：${r.achievementTitle || '经典业绩'} / ${r.serviceTitle || '业务服务'}`)
+      } else {
+        lines.push(`下发配置：读取失败${r && r.msg ? '(' + r.msg + ')' : ''}`)
+      }
+    } catch {
+      lines.push('下发配置：请求失败')
+    }
+    lines.push('', '判读：hash 非最新→前端包旧需重传；hash 最新但配色不对→查后台配置/缓存')
+    wx.showModal({ title: '版本诊断', content: lines.join('\n'), showCancel: false, confirmText: '知道了' })
   },
   openPwd() {
     this.setData({ pwdVisible: true, pwd: { oldPwd: '', newPwd: '', confirmPwd: '' } })

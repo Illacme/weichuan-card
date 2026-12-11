@@ -8,6 +8,7 @@ import {
   cacheSettings,
   fetchPublicSettings,
   hasBaseUrl,
+  isDevtools,
   pinnedCompanyOf,
   resolveBaseUrl,
   wxEnvVersion,
@@ -19,13 +20,14 @@ import {
 // config.ts 只在函数内部使用 wx，模块顶层无副作用，故可直接导入；
 // 这里按需给全局 wx 打桩即可覆盖缓存路径。
 
-function stubWx(store: Record<string, any> = {}, accountInfo?: any) {
+function stubWx(store: Record<string, any> = {}, accountInfo?: any, platform = 'devtools') {
   ;(globalThis as any).wx = {
     getStorageSync: (k: string) => store[k] ?? '',
     setStorageSync: (k: string, v: any) => {
       store[k] = v
     },
     getAccountInfoSync: () => accountInfo ?? { miniProgram: { envVersion: 'release' } },
+    getSystemInfoSync: () => ({ platform }),
   }
 }
 
@@ -197,11 +199,32 @@ describe('config', () => {
       expect(resolveBaseUrl()).toBe('https://trial.example.com')
     })
 
-    it('resolveBaseUrl：无覆盖时 develop 走 DEV_BASE_URL，release 走 DEFAULT_BASE_URL', () => {
-      stubWx({}, { miniProgram: { envVersion: 'develop' } })
+    it('resolveBaseUrl：开发者工具里的 develop 走 DEV_BASE_URL，release 走 DEFAULT_BASE_URL', () => {
+      stubWx({}, { miniProgram: { envVersion: 'develop' } }, 'devtools')
       expect(resolveBaseUrl()).toBe(DEV_BASE_URL)
       stubWx({}, { miniProgram: { envVersion: 'release' } })
       expect(resolveBaseUrl()).toBe(DEFAULT_BASE_URL)
+    })
+
+    // 2026-12-11 审核驳回根因：审核版在微信 App 里打开，envVersion 也是 develop，
+    // 但 platform=android。若只看 envVersion 就会把后端指向 127.0.0.1:8080
+    // （审核员手机本机），7ms 连接拒绝，首页恒定「网络异常」。
+    it('resolveBaseUrl：真机 develop（审核版 android/ios）必须走生产域名，不连回环地址', () => {
+      stubWx({}, { miniProgram: { envVersion: 'develop' } }, 'android')
+      expect(resolveBaseUrl()).toBe(DEFAULT_BASE_URL)
+      expect(resolveBaseUrl()).not.toBe(DEV_BASE_URL)
+      stubWx({}, { miniProgram: { envVersion: 'develop' } }, 'ios')
+      expect(resolveBaseUrl()).toBe(DEFAULT_BASE_URL)
+    })
+
+    it('isDevtools：仅 platform=devtools 为真，真机/取不到均为假', () => {
+      stubWx({}, undefined, 'devtools')
+      expect(isDevtools()).toBe(true)
+      stubWx({}, undefined, 'android')
+      expect(isDevtools()).toBe(false)
+      // getSystemInfoSync 抛错（老基础库/桩缺失）→ 按非 devtools 处理
+      ;(globalThis as any).wx.getSystemInfoSync = () => { throw new Error('no api') }
+      expect(isDevtools()).toBe(false)
     })
   })
 })

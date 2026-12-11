@@ -1216,6 +1216,10 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .error-box { padding: 160rpx 48rpx; text-align: center; }
 .error-text { color: #999; font-size: 30rpx; }
 .retry-btn { margin-top: 32rpx; background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); font-size: 28rpx; }
+/* 失败诊断：错误态里低调列出失败接口/状态/包 hash 等事实，供截图判读。
+   左对齐 + 等宽 + 自动换行，长 URL 也能读；只显示非敏感字段（见 utils/diag.ts）。 */
+.error-diag { margin: 28rpx auto 0; padding: 20rpx 24rpx; max-width: 620rpx; background: rgba(0, 0, 0, .04); border-radius: 12rpx; text-align: left; }
+.error-diag-line { font-size: 22rpx; line-height: 1.65; color: #767b83; word-break: break-all; font-family: monospace; }
 
 /* 详情页元信息行（分类名 / 更新时间） */
 .detail .meta { padding: 0 24rpx 16rpx; color: #999; font-size: 24rpx; }
@@ -1260,6 +1264,8 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .logout-wrap { margin: 32rpx 0 8rpx; }
 .logout-btn { background: #fff; color: #666; border: 1rpx solid #e8e8e8; border-radius: 16rpx; font-size: 32rpx; line-height: 2.6; }
 .logout-btn::after { border: none; }
+/* 版本戳：低调小字，长按弹诊断窗（前端包 hash / 环境 / 后端 / 缓存版本 / 下发配色） */
+.build-stamp { text-align: center; font-size: 20rpx; color: #b0b4bb; padding: 8rpx 0 20rpx; }
 
 /* 修改密码弹窗 */
 .mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,.5); z-index: 10; }

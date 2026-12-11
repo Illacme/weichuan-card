@@ -689,4 +689,53 @@ describe('employee/me 注销账号', () => {
     const calls = wxStub.showToast.mock.calls
     expect(calls[calls.length - 1][0].title).toContain('注销失败')
   })
+
+  // 2026-12-10 版本诊断：长按底部版本戳，弹窗同时给出前端包 hash 与后端下发值，
+  // 用来区分「体验版是旧代码包」和「后台配置没生效」——此前这类问题只能靠猜。
+  describe('版本诊断入口', () => {
+    it('长按版本戳弹诊断窗，含前端 hash / 环境 / 后端 / 缓存版本 / 下发配色', async () => {
+      mocks.request.mockImplementation(async (method: string, path: string) => {
+        if (path === '/api/home-layout') {
+          return { code: 0, featDotColor: 'lightGray', featDotStyle: 'bar', achievementTitle: '工程案例' }
+        }
+        return {}
+      })
+      const p = await page()
+      await p.onDiagnoseLongPress()
+      await flush()
+
+      expect(wxStub.showModal).toHaveBeenCalled()
+      const modal = wxStub.showModal.mock.calls[wxStub.showModal.mock.calls.length - 1][0]
+      expect(modal.title).toBe('版本诊断')
+      for (const kw of ['前端包', '环境', '后端', '缓存版本', 'lightGray', '工程案例']) {
+        expect(modal.content, `诊断窗漏了「${kw}」`).toContain(kw)
+      }
+    })
+
+    it('后端读取失败也要弹窗，不能静默——否则排查时以为按了没反应', async () => {
+      mocks.request.mockImplementation(async () => { throw new Error('network down') })
+      const p = await page()
+      await p.onDiagnoseLongPress()
+      await flush()
+      const modal = wxStub.showModal.mock.calls[wxStub.showModal.mock.calls.length - 1][0]
+      expect(modal.content).toContain('请求失败')
+    })
+
+    it('源码守门：wxml 绑长按、buildInfo 有盖章锚点、盖章脚本存在', () => {
+      const base = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+      const wxml = readFileSync(resolve(base, 'pages/employee/me/me.wxml'), 'utf-8')
+      expect(wxml).toMatch(/class="build-stamp" bindlongpress="onDiagnoseLongPress"/)
+      expect(wxml).toContain('{{buildStamp}}')
+      const ts = readFileSync(resolve(base, 'pages/employee/me/me.ts'), 'utf-8')
+      expect(ts).toContain('import { BUILD_HASH, BUILD_TIME }')
+      expect(ts).toContain('onDiagnoseLongPress()')
+      expect(ts).toContain('apiBaseUrl()')
+      expect(ts).toContain('publicCacheVersion')
+      const info = readFileSync(resolve(base, 'utils/buildInfo.ts'), 'utf-8')
+      expect(info).toMatch(/export const BUILD_HASH = '/)
+      expect(info).toMatch(/export const BUILD_TIME = '/)
+      const stamp = resolve(base, '..', 'scripts/stamp_mp_version.sh')
+      expect(() => readFileSync(stamp, 'utf-8')).not.toThrow()
+    })
+  })
 })

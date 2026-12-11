@@ -7,6 +7,7 @@ import { FALLBACK_BRAND, startupBrandName } from '../../utils/brand'
 // 0067：后台保存展示配置后，端上靠版本探针检测变化并自动刷新（见 utils/configVersion.ts）。
 import { configVersionChanged } from '../../utils/configVersion'
 import { latestGuard, isSuperseded } from '../../utils/latest'
+import { apiDiagLines } from '../../utils/diag'
 // 四个接口的响应信封类型（utils/types.ts）。传进来只是让 IDE / review 能看见字段，
 // 运行期不产生任何代码；不传泛型时 request 默认就是 ApiResult<any>，与旧行为等价。
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
@@ -147,6 +148,8 @@ Page({
     bootVisible: true,
     bootFade: false,
     error: false,
+    // 失败诊断行：错误态页面直接渲染，审核驳回截图即可判读是哪一类失败。
+    errorDiag: [] as string[],
     // 自定义顶栏（navigationStyle=custom）：状态栏高度与整体高度，用于避让刘海/状态栏
     statusBarHeight: 20,
     navHeight: 64,
@@ -543,7 +546,13 @@ Page({
       if (isSuperseded(e)) return
       // 断网 / 接口异常：loading 必须落下来。此前 reject 直接冒泡出 async 函数，
       // 页面永远停在「加载中…」——这是真实缺陷，不是体验问题。
-      this.setData({ booting: false, bootFade: true, loading: false, error: true })
+      this.setData({
+        booting: false,
+        bootFade: true,
+        loading: false,
+        error: true,
+        errorDiag: apiDiagLines(e, '首页（名片）'),
+      })
     }
   },
   // 下拉刷新：静默重拉，无论成败都收掉顶部指示器（不收会一直挂着转）。

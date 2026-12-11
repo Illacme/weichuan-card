@@ -100,6 +100,10 @@
     <view class="logout-wrap">
       <button class="logout-btn" bindtap="onLogoutTap">退出登录</button>
     </view>
+    <!-- 版本诊断（2026-12-10）：长按弹窗显示前端包 hash / 环境 / 后端 / 缓存版本 /
+         实际下发配色。用于区分「体验版是旧代码包」与「后端配置没生效」两类问题。
+         低调小字常驻，不占主操作、误触也无害。 -->
+    <view class="build-stamp" bindlongpress="onDiagnoseLongPress">版本 {{buildStamp}}</view>
 
     <!-- 隐私与合规：隐私政策 / 个人信息（查阅复制，PIPL）/ 注销账号（删除权，不可恢复） -->
     <view class="group-label">隐私与合规</view>

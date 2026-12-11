@@ -27,6 +27,7 @@ import { readEntryStaff, writeEntryStaff, clearEntryStaff } from '../../utils/en
 import { getCompanyId } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded } from '../../utils/latest'
+import { apiDiagLines } from '../../utils/diag'
 
 // 系统导航栏兜底清理（team.json 已改 custom 导航，正常情况用不到）。
 // 保留这里的 setNavigationBarTitle 是为了老基础库 / 调试器里万一仍画出
@@ -106,6 +107,8 @@ Page({
     // 否则会先闪一下名片墙（甚至闪一句「还没有可展示的名片」）再跳走。
     redirecting: false,
     error: false,
+    // 失败诊断行：错误态页面直接渲染，审核驳回截图即可判读是哪一类失败。
+    errorDiag: [] as string[],
     // 企业不存在 / 已停用（后端 code=1），与「公司暂时没有员工」区分开
     unavailable: false,
     // 是否显示导航栏返回按钮：只有「页面栈里真有上一页」时才显示。
@@ -249,7 +252,22 @@ Page({
     if (!opts || !opts.silent) patch.loading = true
     this.setData(patch)
     try {
-      const r: any = await request('GET', '/api/team', teamParams(1, this.data.activeKeyword), sig)
+      const params = teamParams(1, this.data.activeKeyword)
+      let r: any
+      try {
+        r = await request('GET', '/api/team', params, sig)
+      } catch (firstErr) {
+        // 首次网络失败自动重试一次，再失败才落 error 态。
+        // 裸启动（审核员直接打开 / 扫体验版码）没有扫码参数，第一屏全靠这一趟请求；
+        // 网关层偶发 5xx / 回源抖动（本项目域名走 CF，国内线路有记录的不稳定）
+        // 会让它直接显示「网络异常，加载失败」，审核据此判「首页无法加载」。
+        // 一次有界重试足以吸收这类瞬时抖动；仍失败由外层 catch 落既有错误态，
+        // 不改业务语义（code!=0 依旧是「该企业暂不可用」，不重试）。
+        if (isSuperseded(firstErr) || !guard.isCurrent(sig)) return
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        if (!guard.isCurrent(sig)) return
+        r = await request('GET', '/api/team', params, sig)
+      }
       // 旧轮响应（或已被取消后仍回来的）一律不写回：包括下面的默认入口改道——
       // 否则用旧关键字发起的请求会把正在搜人的访客弹进某个人的名片。
       if (!guard.isCurrent(sig)) return
@@ -329,6 +347,7 @@ Page({
         loading: false,
         error: true,
         navTitle: '团队成员',
+        errorDiag: apiDiagLines(e, '名片墙 /api/team'),
       })
     }
   },

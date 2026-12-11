@@ -7,6 +7,7 @@ import {
   cachedSettings,
   fetchPublicSettings,
   hasBaseUrl,
+  isDevtools,
   pinnedCompanyOf,
   resolveBaseUrl,
   wxEnvVersion,
@@ -46,8 +47,10 @@ function applySettings(data: PublicSettings | null, allowBackendOverride: boolea
 App({
   globalData,
   onLaunch(options: any) {
-    // develop 环境（微信开发者工具）下，缓存 / 后台下发的生产基址不应把测试请求指回生产。
-    const devMode = wxEnvVersion() === 'develop'
+    // 只有「开发者工具里的 develop」才算调试模式：缓存 / 后台下发的生产基址
+    // 不应把测试请求指回生产。真机上的 develop（审核版 platform=android/ios）
+    // 不是调试模式，必须照常应用生产基址，否则首页连回环地址恒定失败。
+    const devMode = wxEnvVersion() === 'develop' && isDevtools()
     // 冷启动引导：先用上次缓存的后台配置（同步），保证首屏请求就打到正确基址；
     // 再静默刷新一次，拿到最新值后覆盖并缓存——接口基址不再写死在代码里。
     // develop 环境下缓存里若带生产 miniprogram_base_url，不应用（保持测试地址）。

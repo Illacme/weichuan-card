@@ -448,6 +448,11 @@ describe('index 首页', () => {
     expect(p.data.loading).toBe(false)
     expect(p.data.booting).toBe(false)
     expect(p.data.bootFade).toBe(true)
+    // 错误态自带可截图诊断行：失败接口 / 包 hash / 环境都在，审核驳回截图即可判读
+    expect(Array.isArray(p.data.errorDiag)).toBe(true)
+    expect(p.data.errorDiag.length).toBeGreaterThan(0)
+    expect(p.data.errorDiag.join('\n')).toContain('失败接口：')
+    expect(p.data.errorDiag.join('\n')).toContain('前端包：')
   })
 
   // 0067 版本探针与首屏 loadAll 并发：旧响应后回来不能盖掉刚拉到的新配置。
@@ -838,6 +843,9 @@ describe('精选案例循环效果的接线守门（源码级）', () => {
     // 遮罩独立成帧；内容分支不能再挂在它的 elif 链上，否则淡出期间没有内容可露。
     expect(wxml).toMatch(/<block wx:if="\{\{error\}\}">/)
     expect(wxml).toMatch(/<block wx:elif="\{\{!loading\}\}">/)
+    // 错误态必须渲染诊断行（wx:for errorDiag），否则审核截图只有一句「网络异常」无法判读
+    expect(wxml).toContain('class="error-diag"')
+    expect(wxml).toContain('wx:for="{{errorDiag}}"')
     // 顶层不能再有 <block wx:else> 挂到 boot 遮罩后面；内容区内部的
     // disabled / notFound 三元分支是合法的，别把它一起禁掉。
     expect(wxml).not.toMatch(/<\/view>\s*<block wx:else>\s*<!-- 顶部主色浓度/)

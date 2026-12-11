@@ -75,6 +75,9 @@
 
 <view wx:elif="{{error}}" class="error-box wc-theme {{themeClass}}">
   <view class="error-text">网络异常，加载失败</view>
+  <view class="error-diag" wx:if="{{errorDiag.length}}">
+    <view class="error-diag-line" wx:for="{{errorDiag}}" wx:key="*this">{{item}}</view>
+  </view>
   <button class="retry-btn" bindtap="load">重新加载</button>
 </view>
 

@@ -9,6 +9,7 @@
 import { getCompanyId } from './tenant'
 import { DEFAULT_BASE_URL } from './config'
 import { SupersededError, type RequestSignal } from './latest'
+import { ApiError } from './diag'
 
 const app = getApp() as any
 
@@ -173,6 +174,11 @@ function doRequest<R = ApiResult<any>>(
 ): Promise<R> {
   return new Promise((resolve, reject) => {
     data = withTenantAndCache(method, path, data)
+    // 诊断计时与路径：失败时交给错误态页面显示，审核截图即可判读
+    // （网关 502 / HTML 兜底 / 网络失败 / 慢响应），无需再靠猜。
+    const startedAt = Date.now()
+    const diagPath = path.split('?')[0]
+    const elapsed = () => Date.now() - startedAt
     let url = baseUrl() + path
     let body: any = data
     if (method === 'GET' && data) {
@@ -210,7 +216,14 @@ function doRequest<R = ApiResult<any>>(
         const badStatus = typeof res.statusCode === 'number' && res.statusCode >= 400
         const notEnvelope = typeof result !== 'object' || result === null
         if (badStatus || notEnvelope) {
-          reject(new Error(`接口不可用（HTTP ${res.statusCode ?? '-'}）`))
+          const detail = `接口不可用（HTTP ${res.statusCode ?? '-'}）`
+          reject(new ApiError({
+            kind: badStatus ? 'http' : 'envelope',
+            path: diagPath,
+            status: typeof res.statusCode === 'number' ? res.statusCode : 0,
+            elapsedMs: elapsed(),
+            detail,
+          }))
           return
         }
         if (result && result.code === 401 && !retried) {
@@ -249,7 +262,18 @@ function doRequest<R = ApiResult<any>>(
           reject(new SupersededError())
           return
         }
-        reject(err)
+        // 保留原 errMsg 文案（既有测试断言 message 含 'network'，真机是
+        // 'request:fail timeout / dns / ssl' 等），同时挂上结构化诊断字段。
+        const raw = err && (err as { errMsg?: string }).errMsg
+          ? (err as { errMsg: string }).errMsg
+          : String(err && (err as { message?: string }).message ? (err as { message: string }).message : err)
+        reject(new ApiError({
+          kind: 'network',
+          path: diagPath,
+          status: 0,
+          elapsedMs: elapsed(),
+          detail: raw,
+        }))
       },
     })
     // RequestTask.abort() 才能真正断掉在途请求，省下弱网下的带宽。

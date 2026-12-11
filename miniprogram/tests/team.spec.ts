@@ -205,20 +205,56 @@ describe('名片墙 · 状态与数据', () => {
     expect(p.data.bootFade).toBe(true)
   })
 
-  it('网络异常：走 error 且有重试入口', async () => {
-    mocks.request.mockRejectedValueOnce(new Error('boom'))
+  it('网络异常：首次失败自动重试一次，仍失败才走 error 且有重试入口', async () => {
+    mocks.request
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockRejectedValueOnce(new Error('boom again'))
     const p = await page()
+    // 重试隔 500ms；flush() 只等一个宏任务，必须等它真正打完第二次请求
+    await new Promise((resolve) => setTimeout(resolve, 650))
+    await flush()
 
+    expect(mocks.request).toHaveBeenCalledTimes(2)
     expect(p.data.error).toBe(true)
     expect(p.data.unavailable).toBe(false)
     expect(p.data.loading).toBe(false)
     expect(p.data.booting).toBe(false) // 决策已落在错误态，不能被启动遮罩盖住
     expect(p.data.bootFade).toBe(true)
+    // 错误态自带可截图诊断行：失败接口 / 包 hash / 环境都在
+    expect(Array.isArray(p.data.errorDiag)).toBe(true)
+    expect(p.data.errorDiag.length).toBeGreaterThan(0)
+    expect(p.data.errorDiag.join('\n')).toContain('失败接口：')
+    expect(p.data.errorDiag.join('\n')).toContain('前端包：')
     // 重试必须复用同一个 load（不是把失败态永久钉住）
     mocks.request.mockResolvedValueOnce(teamResp())
     await p.load()
     expect(p.data.error).toBe(false)
     expect(p.data.list).toHaveLength(2)
+  })
+
+  it('网络瞬时抖动：第一次 reject、第二次成功，不出错误页', async () => {
+    mocks.request.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(teamResp())
+    const p = await page()
+    await new Promise((resolve) => setTimeout(resolve, 650))
+    await flush()
+
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+    expect(p.data.error).toBe(false)
+    expect(p.data.unavailable).toBe(false)
+    expect(p.data.list).toHaveLength(2)
+    expect(p.data.loading).toBe(false)
+    expect(p.data.booting).toBe(false)
+    expect(p.data.bootFade).toBe(true)
+  })
+
+  it('业务错误（code!=0）不重试：直接落「该企业暂不可用」', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 1 })
+    const p = await page()
+    await flush()
+
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+    expect(p.data.unavailable).toBe(true)
+    expect(p.data.error).toBe(false)
   })
 })
 
@@ -668,6 +704,22 @@ describe('名片墙 · 返回按钮（按页面栈决定有无）', () => {
     // 返回键绝对定位在左侧，标题才能保持严格居中（否则有无返回按钮标题会左右偏）
     expect(wxss).toMatch(/\.team-nav-back\s*\{[^}]*position:\s*absolute[^}]*left:/s)
     expect(wxss).toMatch(/\.team-nav-inner\s*\{[^}]*position:\s*relative/s)
+  })
+
+  it('错误态渲染诊断行：审核截图能读失败接口/包 hash/环境，不只一句「网络异常」', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/team/team.wxml'), 'utf-8')
+    const ts = readFileSync(resolve(dir, '../pages/team/team.ts'), 'utf-8')
+    const appWxss = readFileSync(resolve(dir, '../app.wxss'), 'utf-8')
+
+    // 三端接线缺一不可：TS 填数据 / WXML 渲染 / WXSS 可读样式。
+    expect(ts).toContain('errorDiag: apiDiagLines(')
+    expect(wxml).toContain('class="error-diag"')
+    expect(wxml).toContain('wx:for="{{errorDiag}}"')
+    expect(appWxss).toContain('.error-diag-line')
+    // 诊断块必须落在 error 分支内，不是常驻页面（正常用户看不到这些技术字段）
+    const errBlock = wxml.slice(wxml.indexOf('wx:elif="{{error}}"'), wxml.indexOf('wx:elif="{{unavailable}}"'))
+    expect(errBlock).toContain('error-diag')
   })
 
   it('返回键只画箭头、不带「返回」文字（与其他子页面一致）', () => {
