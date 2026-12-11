@@ -16,6 +16,13 @@ Page({
     me: null as any,
     // 前端包版本戳（buildInfo 盖章值），底部小字显示 + 长按弹诊断窗
     buildStamp: BUILD_HASH,
+    // 版本诊断自定义弹窗：结构化分组展示 + 一键复制。
+    // 不用 wx.showModal——它把多行文本挤成一坨、无法对齐、也没有复制按钮。
+    diagVisible: false,
+    // [{ label: '前端包', rows: [{ k, v }...] }, ...]
+    diagGroups: [] as Array<{ label: string; rows: Array<{ k: string; v: string }> }>,
+    diagText: '',
+    diagCopied: false,
     // 有待审名片修改时为 true：「编辑名片」单元格显示「审核中」
     pendingModify: false,
     // 是否已绑定微信：由 /api/employee/me 根级下发，「微信一键登录」单元格据此显示状态。
@@ -281,25 +288,57 @@ Page({
   async onDiagnoseLongPress() {
     const app = getApp() as any
     const cv = (app && app.globalData && app.globalData.publicCacheVersion) || 1
-    const lines = [
-      `前端包：${BUILD_HASH}${BUILD_TIME ? ' (' + BUILD_TIME + ')' : ''}${BUILD_HASH === 'dev' ? ' [未盖章]' : ''}`,
-      `环境：${wxEnvVersion()}`,
-      `后端：${apiBaseUrl()}`,
-      `缓存版本：${cv}`,
+    const groups: Array<{ label: string; rows: Array<{ k: string; v: string }> }> = [
+      {
+        label: '前端包',
+        rows: [
+          { k: 'Hash', v: `${BUILD_HASH}${BUILD_HASH === 'dev' ? '（未盖章）' : ''}` },
+          { k: '盖章日期', v: BUILD_TIME || '—' },
+        ],
+      },
+      {
+        label: '运行环境',
+        rows: [
+          { k: '环境', v: wxEnvVersion() },
+          { k: '后端', v: apiBaseUrl() },
+          { k: '缓存版本', v: String(cv) },
+        ],
+      },
     ]
     try {
       const r = await request('GET', '/api/home-layout')
       if (r && r.code === 0) {
-        lines.push(`下发配色：${r.featDotColor || '(空)'} / ${r.featDotStyle || '(空)'}`)
-        lines.push(`下发标题：${r.achievementTitle || '经典业绩'} / ${r.serviceTitle || '业务服务'}`)
+        groups.push({
+          label: '后台下发',
+          rows: [
+            { k: '指示条配色', v: `${r.featDotColor || '(空)'} / ${r.featDotStyle || '(空)'}` },
+            { k: '板块标题', v: `${r.achievementTitle || '经典业绩'} / ${r.serviceTitle || '业务服务'}` },
+          ],
+        })
       } else {
-        lines.push(`下发配置：读取失败${r && r.msg ? '(' + r.msg + ')' : ''}`)
+        groups.push({ label: '后台下发', rows: [{ k: '读取结果', v: `失败${r && r.msg ? '：' + r.msg : ''}` }] })
       }
     } catch {
-      lines.push('下发配置：请求失败')
+      groups.push({ label: '后台下发', rows: [{ k: '读取结果', v: '请求失败' }] })
     }
-    lines.push('', '判读：hash 非最新→前端包旧需重传；hash 最新但配色不对→查后台配置/缓存')
-    wx.showModal({ title: '版本诊断', content: lines.join('\n'), showCancel: false, confirmText: '知道了' })
+
+    // 纯文本（制表符对齐）供一键复制，粘到聊天工具即可排查
+    const text = groups
+      .map((g) => `[${g.label}]\n${g.rows.map((row) => `  ${row.k}: ${row.v}`).join('\n')}`)
+      .join('\n\n')
+
+    this.setData({ diagVisible: true, diagGroups: groups, diagText: text, diagCopied: false })
+  },
+  closeDiagnose() {
+    this.setData({ diagVisible: false })
+  },
+  copyDiagnose() {
+    const text = this.data.diagText
+    if (!text) return
+    wx.setClipboardData({
+      data: text,
+      success: () => this.setData({ diagCopied: true }),
+    })
   },
   openPwd() {
     this.setData({ pwdVisible: true, pwd: { oldPwd: '', newPwd: '', confirmPwd: '' } })

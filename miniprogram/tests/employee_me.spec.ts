@@ -693,7 +693,7 @@ describe('employee/me 注销账号', () => {
   // 2026-12-10 版本诊断：长按底部版本戳，弹窗同时给出前端包 hash 与后端下发值，
   // 用来区分「体验版是旧代码包」和「后台配置没生效」——此前这类问题只能靠猜。
   describe('版本诊断入口', () => {
-    it('长按版本戳弹诊断窗，含前端 hash / 环境 / 后端 / 缓存版本 / 下发配色', async () => {
+    it('长按版本戳弹结构化诊断窗，分组含前端 hash / 环境 / 后端 / 缓存版本 / 下发配色', async () => {
       mocks.request.mockImplementation(async (method: string, path: string) => {
         if (path === '/api/home-layout') {
           return { code: 0, featDotColor: 'lightGray', featDotStyle: 'bar', achievementTitle: '工程案例' }
@@ -704,21 +704,59 @@ describe('employee/me 注销账号', () => {
       await p.onDiagnoseLongPress()
       await flush()
 
-      expect(wxStub.showModal).toHaveBeenCalled()
-      const modal = wxStub.showModal.mock.calls[wxStub.showModal.mock.calls.length - 1][0]
-      expect(modal.title).toBe('版本诊断')
-      for (const kw of ['前端包', '环境', '后端', '缓存版本', 'lightGray', '工程案例']) {
-        expect(modal.content, `诊断窗漏了「${kw}」`).toContain(kw)
+      // 自定义弹窗：不再用 showModal（它会把文本挤成一坨），改为结构化分组
+      expect(wxStub.showModal).not.toHaveBeenCalled()
+      expect(p.data.diagVisible).toBe(true)
+      const labels = p.data.diagGroups.map((g: any) => g.label)
+      expect(labels).toContain('前端包')
+      expect(labels).toContain('运行环境')
+      expect(labels).toContain('后台下发')
+      const text = p.data.diagText
+      for (const kw of ['Hash', '环境', '后端', '缓存版本', 'lightGray', '工程案例']) {
+        expect(text, `诊断窗漏了「${kw}」`).toContain(kw)
       }
+      // 复制文本得是可读的分组格式（含分组标题 + 键值行）
+      expect(text).toContain('[前端包]')
+      expect(text).toMatch(/Hash: /)
     })
 
-    it('后端读取失败也要弹窗，不能静默——否则排查时以为按了没反应', async () => {
+    it('一键复制：把诊断文本写入剪贴板并反馈「已复制」', async () => {
+      mocks.request.mockImplementation(async () => ({ code: 0, featDotColor: 'theme' }))
+      const p = await page()
+      await p.onDiagnoseLongPress()
+      await flush()
+      wxStub.setClipboardData.mockClear()
+
+      p.copyDiagnose()
+      await flush()
+
+      expect(wxStub.setClipboardData).toHaveBeenCalledTimes(1)
+      const arg = wxStub.setClipboardData.mock.calls[0][0]
+      expect(arg.data).toBe(p.data.diagText)
+      expect(p.data.diagCopied).toBe(true)
+    })
+
+    it('关闭弹窗：遮罩点击与关闭按钮都收起', async () => {
+      mocks.request.mockImplementation(async () => ({ code: 0 }))
+      const p = await page()
+      await p.onDiagnoseLongPress()
+      await flush()
+      expect(p.data.diagVisible).toBe(true)
+
+      p.closeDiagnose()
+      expect(p.data.diagVisible).toBe(false)
+    })
+
+    it('后端读取失败也要弹窗并标明失败，不能静默——否则排查时以为按了没反应', async () => {
       mocks.request.mockImplementation(async () => { throw new Error('network down') })
       const p = await page()
       await p.onDiagnoseLongPress()
       await flush()
-      const modal = wxStub.showModal.mock.calls[wxStub.showModal.mock.calls.length - 1][0]
-      expect(modal.content).toContain('请求失败')
+
+      expect(p.data.diagVisible).toBe(true)
+      expect(p.data.diagText).toContain('请求失败')
+      const down = p.data.diagGroups.find((g: any) => g.label === '后台下发')
+      expect(down.rows[0].v).toBe('请求失败')
     })
 
     it('源码守门：wxml 绑长按、buildInfo 有盖章锚点、盖章脚本存在', () => {
@@ -731,6 +769,15 @@ describe('employee/me 注销账号', () => {
       expect(ts).toContain('onDiagnoseLongPress()')
       expect(ts).toContain('apiBaseUrl()')
       expect(ts).toContain('publicCacheVersion')
+      // 自定义弹窗排版 + 复制：分组渲染、复制按钮、遮罩关闭缺一不可
+      expect(wxml).toContain('class="diag-dialog"')
+      expect(wxml).toContain('wx:for="{{diagGroups}}"')
+      expect(wxml).toContain('bindtap="copyDiagnose"')
+      expect(wxml).toContain('bindtap="closeDiagnose"')
+      expect(ts).toContain('wx.setClipboardData')
+      const appWxss = readFileSync(resolve(base, 'app.wxss'), 'utf-8')
+      expect(appWxss).toContain('.diag-dialog')
+      expect(appWxss).toContain('.diag-row')
       const info = readFileSync(resolve(base, 'utils/buildInfo.ts'), 'utf-8')
       expect(info).toMatch(/export const BUILD_HASH = '/)
       expect(info).toMatch(/export const BUILD_TIME = '/)

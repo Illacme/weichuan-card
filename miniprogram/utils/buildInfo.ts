@@ -15,7 +15,7 @@
 // 每次上传前执行脚本即可。未盖章时显示 'dev' 占位，提示使用者别拿它当正式版本判据。
 
 /** 上传前由 scripts/stamp_mp_version.sh 写入的 git 短 hash；未盖章为 'dev'。 */
-export const BUILD_HASH = 'b614626'
+export const BUILD_HASH = '308836e'
 
 /** 盖章日期（YYYY-MM-DD）；未盖章为空串。 */
 export const BUILD_TIME = '2026-12-11'

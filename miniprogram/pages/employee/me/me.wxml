@@ -166,4 +166,25 @@
       <button class="primary-btn" loading="{{pwdSaving}}" bindtap="submitPwd">确定</button>
     </view>
   </view>
+
+  <!-- 版本诊断弹窗（长按底部版本戳）：结构化分组 + 一键复制，供排查截图/粘贴。
+       刻意不用 wx.showModal——多行文本会被挤成一坨且无法复制。 -->
+  <view class="mask" wx:if="{{diagVisible}}" bindtap="closeDiagnose"></view>
+  <view class="diag-dialog" wx:if="{{diagVisible}}">
+    <view class="diag-title">版本诊断</view>
+    <view class="diag-hint">长按版本戳可再次打开 · 复制后粘贴给排查方</view>
+    <scroll-view class="diag-body" scroll-y>
+      <view class="diag-group" wx:for="{{diagGroups}}" wx:for-item="g" wx:key="label">
+        <view class="diag-group-label">{{g.label}}</view>
+        <view class="diag-row" wx:for="{{g.rows}}" wx:for-item="row" wx:key="k">
+          <text class="diag-k">{{row.k}}</text>
+          <text class="diag-v">{{row.v}}</text>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="diag-actions">
+      <button class="plain-btn" bindtap="closeDiagnose">关闭</button>
+      <button class="primary-btn" bindtap="copyDiagnose">{{diagCopied ? '已复制' : '复制诊断信息'}}</button>
+    </view>
+  </view>
 </view>
