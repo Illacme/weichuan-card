@@ -97,6 +97,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { getSettings, updateSettings, type SettingItem } from '@/api/settings'
 import SettingRow from '@/components/SettingRow.vue'
 import { cdnProviderLabel } from '@/utils/cdn'
+import { DRIVER_LABELS } from '@/utils/storageGuides'
 
 // 顶部摘要只需要回答「文件实际存在哪」，因此只要这四个字段；
 // 父级直接传完整 StorageProfile 也兼容，测试里传最小对象也不必造 19 个字段。
@@ -177,12 +178,8 @@ const FRIENDLY: Record<string, { name: string; desc: string }> = {
   },
 }
 
-const DRIVER_LABELS: Record<string, string> = {
-  local: '服务器本地磁盘',
-  minio: 'MinIO / 自建 S3',
-  oss: '阿里云 OSS',
-  s3: 'S3 兼容云',
-}
+// 驱动名表统一在 storageGuides 里（本组件只用到非 local 的三档：local 走下面
+// 那句「文件存在服务器本地磁盘」的早退分支）。
 
 const loading = ref(true)
 const saving = ref(false)

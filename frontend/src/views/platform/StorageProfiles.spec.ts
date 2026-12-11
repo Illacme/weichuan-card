@@ -113,6 +113,9 @@ describe('存储与分发模块', () => {
     expect(api.listDeliveryProfiles).toHaveBeenCalled()
     expect(api.listStorageBindings).toHaveBeenCalled()
     expect(api.listMigrationJobs).toHaveBeenCalled()
+    // 顶部第一句先回答「这页干什么」，再说架构与权限；
+    // 「配置只存一份，谁用由绑定决定」这句关键结论必须保留。
+    expect(w.text()).toContain('文件存哪、访客从哪个域名读')
     expect(w.text()).toContain('配置只存一份，谁用由绑定决定')
     // 管理员看不懂 tenant_id=0 这类内部术语，顶部说明要说人话
     expect(w.text()).not.toContain('tenant_id')
@@ -333,9 +336,12 @@ describe('存储与分发模块', () => {
 
     // 主存储 / 备份存储都不能进绑定与迁移下拉；
     // 租户退路（tenant_fallback）本质就是可被绑定的本地盘，必须仍然可选。
-    expect(w.findAll('option').filter((o) => o.text() === '应急存储').length).toBeGreaterThan(0)
+    // 选项文案带驱动类型后缀（如「应急存储（本地磁盘）」），用包含匹配，
+    // 免得以后调后缀又误伤这条「能不能选」的断言。
+    const optionTexts = w.findAll('option').map((o) => o.text())
+    expect(optionTexts.some((t) => t.includes('应急存储'))).toBe(true)
     for (const name of ['主存储', '备份存储']) {
-      expect(w.findAll('option').filter((o) => o.text() === name)).toHaveLength(0)
+      expect(optionTexts.some((t) => t.startsWith(name))).toBe(false)
     }
     const src = readFileSync('src/views/platform/StorageProfiles.vue', 'utf8')
     expect(src).toContain("p.purpose !== 'platform_primary'")
@@ -380,9 +386,12 @@ describe('存储与分发模块', () => {
 
     // 绑定下拉（全局 + 企业）都不能出现平台自身 CDN：
     // 它的 domain 为空，绑给企业会让企业自己的 CDN 域名失效
+    // 可选项文案带公开域名后缀（如「客户 CDN（https://cdn.example.com）」），
+    // 用包含匹配，顺带验证「域名要显示出来」这个体验点。
     const options = w.findAll('option').map((o) => o.text())
-    expect(options).not.toContain('平台自身 CDN')
-    expect(options).toContain('客户 CDN')
+    expect(options.some((t) => t.startsWith('平台自身 CDN'))).toBe(false)
+    expect(options.some((t) => t.startsWith('客户 CDN'))).toBe(true)
+    expect(options.some((t) => t.startsWith('客户 CDN') && t.includes('cdn.example.com'))).toBe(true)
   })
 
   it('路由与菜单必须同时登记（新增页面不能漏一处）', () => {
@@ -464,9 +473,12 @@ describe('存储与分发模块', () => {
     expect(startBtn.attributes('disabled')).toBeDefined()
   })
 
-  it('新增「主存储」标签，把系统设置的存储/上传项收进同一模块', () => {
+  it('新增「服务器与上传」标签，把系统设置的存储/上传项收进同一模块', () => {
     const src = readFileSync('src/views/platform/StorageProfiles.vue', 'utf8')
-    expect(src).toContain('label="平台自身配置"')
+    // 页签名必须点明「服务器」：叫「平台自身配置」会被读成「平台给所有企业的默认配置」，
+    // 而真正的全局默认在「绑定关系」页签，管理员会来错地方找。
+    expect(src).toContain('label="服务器与上传"')
+    expect(src).not.toContain('label="平台自身配置"')
     expect(src).not.toContain('label="平台兜底配置"')
     expect(src).toContain('name="platform"')
     expect(src).toContain('StorageSettingsPanel')
@@ -571,16 +583,20 @@ describe('存储与分发模块', () => {
     await dialog.find('.vendor-guide-toggle').trigger('click')
     await flush()
 
-    // MinIO 自建：给官网与部署文档，不编造一个在线控制台
+    // MinIO 自建：给官网与部署文档，不编造一个在线控制台；
+    // 步骤里必须点到真实的环境变量名，否则管理员不知道 Root 账号从哪来。
     expect(hrefs()).toContain('https://min.io/docs/minio/linux/index.html')
-    expect(dialog.text()).toContain('Root 用户名 / 密码在部署 MinIO 时自己设定')
+    expect(dialog.text()).toContain('MINIO_ROOT_USER')
+    // 主路径渲染成有序步骤，而不是一段连续文字
+    expect(dialog.findAll('.guide-step').length).toBeGreaterThan(0)
 
     vm.storageForm.driver = 'oss'
     await flush()
     expect(hrefs()).toContain('https://oss.console.aliyun.com/')
     expect(hrefs()).toContain('https://ram.console.aliyun.com/manage/ak')
     expect(dialog.text()).toContain('地域与 Endpoint 对照')
-    expect(dialog.text()).toContain('密钥怎么拿')
+    // 每步要告诉人「填到哪个字段」，这是步骤相对旧文案的核心增量
+    expect(dialog.text()).toContain('填「存储桶」')
 
     vm.storageForm.driver = 's3'
     await flush()
@@ -631,6 +647,42 @@ describe('存储与分发模块', () => {
     expect(helpTitles.length).toBeGreaterThanOrEqual(6)
     expect(helpTitles).toContain('CDN 厂商')
     expect(helpTitles).toContain('资源标识')
+  })
+
+  // 体验守门：资源标识只对「按站点/区域隔离」的厂商出现，名称与占位随厂商变化。
+  // 以前是一个常驻输入框、占位写死「Cloudflare Zone ID / CloudFront Distribution ID」，
+  // 选了 EdgeOne 或阿里云时管理员不知道要不要填、该填什么。
+  it('资源标识只在需要的厂商下出现，名称与占位随厂商变化', async () => {
+    const w = mountPage()
+    await flush()
+    await w.findAll('button').find((b) => b.text() === '新建 CDN 分发')!.trigger('click')
+    await flush()
+    const dialog = w.find('.el-dialog')
+    const vm: any = w.vm
+    const placeholders = () => dialog.findAll('input').map((i) => i.attributes('placeholder') || '')
+
+    // 默认 aliyun：按提交 URL 的域名定位，不需要资源标识 → 这一行不渲染
+    expect(vm.currentResourceHint).toBeNull()
+    expect(placeholders().some((p) => p.includes('zone-'))).toBe(false)
+
+    // Cloudflare：Zone ID
+    vm.deliveryForm.provider = 'cloudflare'
+    await flush()
+    expect(vm.currentResourceHint.label).toBe('Zone ID')
+    expect(placeholders().some((p) => p.includes('023e105f'))).toBe(true)
+
+    // EdgeOne：站点 ID，占位给 zone- 样例，不能照抄 Cloudflare 的提示
+    vm.deliveryForm.provider = 'edgeone'
+    await flush()
+    expect(vm.currentResourceHint.label).toBe('站点 ID')
+    expect(placeholders().some((p) => p.includes('zone-2noz78a8ev6k'))).toBe(true)
+    expect(placeholders().some((p) => p.includes('023e105f'))).toBe(false)
+
+    // 切回腾讯云 CDN：这一行消失（腾讯云 CDN 不需要资源标识）
+    vm.deliveryForm.provider = 'tencent'
+    await flush()
+    expect(vm.currentResourceHint).toBeNull()
+    expect(placeholders().some((p) => p.includes('zone-'))).toBe(false)
   })
 
   it('档案列表默认只给业务列，技术列按需展开；并直接标出谁在用', async () => {

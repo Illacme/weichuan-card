@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
+import { DRIVER_LABELS } from '@/utils/storageGuides'
 
 vi.mock('@/api/settings', () => ({
   getSettings: vi.fn(),
@@ -194,7 +195,9 @@ describe('主存储配置面板', () => {
     })
     await flush()
     const text = w.text()
-    expect(text).toContain('文件存在S3 兼容云 · card-prod')
+    // 驱动短名从单一事实源拼，不在这里钉死「S3 兼容云」这类具体措辞：
+    // 本用例要验的是「摘要点了实际桶与地址」，不是驱动叫什么。
+    expect(text).toContain(`文件存在${DRIVER_LABELS.s3} · card-prod`)
     expect(text).toContain('s3.example.com')
     expect(text).toContain('https://cdn.example.com')
   })

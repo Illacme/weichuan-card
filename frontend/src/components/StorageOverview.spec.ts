@@ -157,4 +157,79 @@ describe('存储总览页', () => {
     const arrows = w.findAll('.ov-arrow').map((a) => a.text())
     expect(arrows).toEqual(['请求 →', '回源 →'])
   })
+
+  // 「图片打不开」时第一个要问的是「访客拿到的地址以什么开头」。
+  // 判定必须与后端 Resolver.OriginFor 一致：云驱动 + 公开读 + 合法公开域名，
+  // 三者缺一就走平台统一入口。baseUrl 是写入侧剥键用的，不在这里出现。
+  it('直接回答访客拿到的地址以什么域名开头', async () => {
+    // 三者齐备：显示客户域名，且尾斜杠被去掉，不会拼出 //uploads
+    const withCdn = mountPage({
+      platformProfile: { driver: 'oss', publicRead: true, baseUrl: 'https://oss.example.com/' } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com/' } as any,
+    })
+    await flush()
+    expect(withCdn.text()).toContain('https://cdn.example.com')
+    expect(withCdn.text()).not.toContain('oss.example.com')
+
+    // 只有访问基址、没配公开域名：同源。上一版这里错误地显示了基址，
+    // 但 baseUrl 只参与写入剥键，后端 OriginFor 会回平台入口。
+    const withBase = mountPage({
+      platformProfile: { driver: 'oss', publicRead: true, baseUrl: 'https://oss.example.com/' } as any,
+      platformDelivery: noCdn,
+    })
+    await flush()
+    expect(withBase.text()).toContain('与后台同域名')
+    expect(withBase.text()).not.toContain('oss.example.com')
+
+    // 全空：如实说同源相对路径，而不是留白让人以为没配置好
+    const none = mountPage({ platformProfile: localProfile, platformDelivery: noCdn })
+    await flush()
+    expect(none.text()).toContain('与后台同域名')
+    expect(none.text()).toContain('/uploads/')
+  })
+
+  it('私有桶与本地盘即使配了 CDN 域名也走同源，不会显示访客访问不到的地址', async () => {
+    // 私有桶：后端 OriginFor 显式回平台入口，读侧只是多一跳签名 302；
+    // DynamicCDN 也拒绝对私有桶刷新。界面不能和这两处矛盾。
+    const privateBucket = mountPage({
+      platformProfile: { driver: 'oss', publicRead: false, baseUrl: 'https://oss.example.com' } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com' } as any,
+    })
+    await flush()
+    expect(privateBucket.text()).toContain('与后台同域名')
+    expect(privateBucket.text()).not.toContain('cdn.example.com')
+
+    // 本地盘连桶都没有，域名更是回源不到
+    const localWithCdn = mountPage({
+      platformProfile: { driver: 'local', publicRead: true, baseUrl: '/uploads' } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com' } as any,
+    })
+    await flush()
+    expect(localWithCdn.text()).toContain('与后台同域名')
+    expect(localWithCdn.text()).not.toContain('cdn.example.com')
+  })
+
+  it('公开域名带路径时不当作访客地址（后端 ValidatePublicOrigin 只收纯 origin）', async () => {
+    const w = mountPage({
+      platformProfile: { driver: 'oss', publicRead: true } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com/prefix' } as any,
+    })
+    await flush()
+    expect(w.text()).toContain('与后台同域名')
+    expect(w.text()).not.toContain('cdn.example.com')
+  })
+
+  it('名词解释说清「访问基址」与「公开域名」作用在不同侧，不是谁盖过谁', async () => {
+    const w = mountPage({ platformProfile: localProfile, platformDelivery: noCdn })
+    await flush()
+    await openHelp(w)
+    const text = w.text()
+    expect(text).toContain('访问基址')
+    expect(text).toContain('公开域名')
+    // 上一版写「公开域名盖过访问基址」是错的：两者一个管写入剥键、一个管出参
+    expect(text).toContain('剥成对象键')
+    expect(text).toContain('不决定后台展示给访客的地址')
+    expect(text).toContain('私有桶')
+    expect(text).not.toContain('盖过访问基址')
+  })
 })

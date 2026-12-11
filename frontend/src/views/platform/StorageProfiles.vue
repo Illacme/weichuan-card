@@ -4,8 +4,8 @@
       type="info"
       :closable="false"
       show-icon
-      title="存储与分发：配置只存一份，谁用由绑定决定"
-      description="默认本地磁盘、不开 CDN，直接可用；不给任何企业单独指定时，所有人默认用同一套。配置与绑定只有平台超管能改。"
+      title="存储与分发：文件存哪、访客从哪个域名读"
+      description="配置只存一份，谁用由绑定决定。默认本地磁盘、不开 CDN 直接可用，不接云账号也行；不给任何企业单独指定时，所有人默认用同一套。访客拿到的图片地址由「访问基址」或「公开域名」决定。配置与绑定只有平台超管能改。"
     />
 
     <el-tabs v-model="tab" class="storage-tabs">
@@ -142,12 +142,12 @@
             </label>
             <label>源文件存储
               <el-select v-model="newJob.sourceProfileId">
-                <el-option v-for="p in writableStorages" :key="p.id" :label="p.name" :value="p.id" />
+                <el-option v-for="p in writableStorages" :key="p.id" :label="storageOptionLabel(p)" :value="p.id" />
               </el-select>
             </label>
             <label>目标文件存储
               <el-select v-model="newJob.targetProfileId">
-                <el-option v-for="p in writableStorages" :key="p.id" :label="p.name" :value="p.id" />
+                <el-option v-for="p in writableStorages" :key="p.id" :label="storageOptionLabel(p)" :value="p.id" />
               </el-select>
             </label>
           </div>
@@ -210,11 +210,11 @@
           <div class="binding-form">
             <label>文件存储</label>
             <el-select v-model="globalStorageId" placeholder="选择文件存储" style="width: 260px">
-              <el-option v-for="p in writableStorages" :key="p.id" :label="p.name" :value="p.id" />
+              <el-option v-for="p in writableStorages" :key="p.id" :label="storageOptionLabel(p)" :value="p.id" />
             </el-select>
             <label>CDN 分发</label>
             <el-select v-model="globalDeliveryId" placeholder="不启用 CDN" clearable style="width: 260px">
-              <el-option v-for="p in writableDeliveries" :key="p.id" :label="p.name" :value="p.id" />
+              <el-option v-for="p in writableDeliveries" :key="p.id" :label="deliveryOptionLabel(p)" :value="p.id" />
             </el-select>
             <el-button type="primary" :loading="saving" @click="saveGlobal">保存全局默认</el-button>
             <el-button
@@ -243,14 +243,14 @@
           <el-table-column label="文件存储" min-width="170">
             <template #default="{ row }">
               <el-select v-model="row.storageProfileId" size="small" style="width:100%">
-                <el-option v-for="p in writableStorages" :key="p.id" :label="p.name" :value="p.id" />
+                <el-option v-for="p in writableStorages" :key="p.id" :label="storageOptionLabel(p)" :value="p.id" />
               </el-select>
             </template>
           </el-table-column>
           <el-table-column label="CDN 分发" min-width="170">
             <template #default="{ row }">
               <el-select v-model="row.deliveryProfileId" size="small" clearable style="width:100%">
-                <el-option v-for="p in writableDeliveries" :key="p.id" :label="p.name" :value="p.id" />
+                <el-option v-for="p in writableDeliveries" :key="p.id" :label="deliveryOptionLabel(p)" :value="p.id" />
               </el-select>
             </template>
           </el-table-column>
@@ -289,7 +289,7 @@
 
       <!-- 主存储的部署期配置：连接信息已在「文件存储」标签的那一行里，
            这里只留目录 / 镜像总闸 / CDN 等启动期参数，同样改完重启。 -->
-      <el-tab-pane label="平台自身配置" name="platform">
+      <el-tab-pane label="服务器与上传" name="platform">
         <div class="tab-guide"><strong>{{ TAB_GUIDES.platform.title }}</strong><span>{{ TAB_GUIDES.platform.desc }}</span></div>
         <StorageSettingsPanel
           :platform-profile="platformPrimaryProfile"
@@ -304,32 +304,19 @@
     <el-dialog v-model="storageDialog" :title="storageForm.id ? '编辑文件存储' : '新建文件存储'" width="640px">
       <el-alert v-if="storageForm.builtin && storageForm.purpose === 'platform_primary'" type="success" :closable="false" show-icon class="dialog-alert"
         title="这是平台自己那份存储：连接信息在这里改，保存即生效、无需重启"
-        description="p/ 平台对象（素材采用 / 小程序码 / 访客头像）与尚未单独指定存储的企业用它。改完先点「自检」确认凭据与桶可达，保存后新文件立即写入新配置，无需重启。它不可删除、不能绑定给企业、也不能参与迁移。本地盘模式下的目录继承自「平台自身配置 → 服务器上传目录」（upload_dir），目录改动仍需重启。" />
+        description="p/ 平台对象（素材采用 / 小程序码 / 访客头像）与尚未单独指定存储的企业用它。改完先点「自检」确认凭据与桶可达，保存后新文件立即写入新配置，无需重启。它不可删除、不能绑定给企业、也不能参与迁移。本地盘模式下的目录继承自「服务器与上传 → 服务器上传目录」（upload_dir），目录改动仍需重启。" />
       <el-alert v-else-if="storageForm.builtin" type="info" :closable="false" show-icon class="dialog-alert"
         title="这是系统自带的文件存储，通常不用改动"
         description="「应急存储」平时不用，只有云端存储出问题时才顶上，保证还能上传和显示图片。「备份存储」图片成功传到云端后，系统自动在这里留一份副本，只进不出。两者都由系统自动运行，不可删除、不能改驱动。目录也不在这里改：租户退路的目录继承自「主存储（启动配置）→ 服务器上传目录」（upload_dir），备份存储的目录继承自「主存储（启动配置）→ 备份存储目录」（mirror_dir）——两处改动都要到那里改并重启服务才生效。你一般只需要改下面的展示名，其他保持默认即可。" />
       <!-- 跟着当前驱动变的小抄：默认收起，已经知道去哪拿凭据的人不用看 -->
-      <div v-if="currentDriverGuide" class="vendor-guide">
-        <button type="button" class="vendor-guide-toggle" :aria-expanded="guideOpen ? 'true' : 'false'" @click="guideOpen = !guideOpen">
-          <strong>{{ currentDriverGuide.label }}</strong>
-          <span class="vendor-guide-q">{{ guideOpen ? '收起配置说明' : '不知道这几项去哪拿？' }}</span>
-          <span class="vendor-guide-arrow">{{ guideOpen ? '↑' : '↓' }}</span>
-        </button>
-        <div v-if="guideOpen" class="vendor-guide-body">
-          <p>{{ currentDriverGuide.summary }}</p>
-          <p>适合：{{ currentDriverGuide.when }}</p>
-          <p v-if="currentDriverGuide.credential">密钥怎么拿：{{ currentDriverGuide.credential }}</p>
-          <div v-if="currentDriverGuide.links.length" class="guide-links">
-            <a v-for="link in currentDriverGuide.links" :key="link.url" :href="link.url" target="_blank" rel="noopener noreferrer">{{ link.label }} ↗</a>
-          </div>
-          <table v-if="storageForm.driver === 's3'" class="variant-table">
-            <thead><tr><th>服务商</th><th>服务地址示例</th><th>怎么填</th></tr></thead>
-            <tbody>
-              <tr v-for="v in S3_VARIANTS" :key="v.label"><td>{{ v.label }}</td><td><code>{{ v.endpoint }}</code></td><td>{{ v.note }}</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <VendorGuide v-if="currentDriverGuide" :guide="currentDriverGuide">
+        <table v-if="storageForm.driver === 's3'" class="variant-table">
+          <thead><tr><th>服务商</th><th>服务地址示例</th><th>怎么填</th></tr></thead>
+          <tbody>
+            <tr v-for="v in S3_VARIANTS" :key="v.label"><td>{{ v.label }}</td><td><code>{{ v.endpoint }}</code></td><td>{{ v.note }}</td></tr>
+          </tbody>
+        </table>
+      </VendorGuide>
 
       <el-form label-width="130px" size="small">
         <el-form-item>
@@ -421,21 +408,7 @@
 
     <!-- CDN 分发表单 -->
     <el-dialog v-model="deliveryDialog" :title="deliveryForm.id ? '编辑 CDN 分发' : '新建 CDN 分发'" width="600px">
-      <div v-if="currentCdnGuide" class="vendor-guide">
-        <button type="button" class="vendor-guide-toggle" :aria-expanded="guideOpen ? 'true' : 'false'" @click="guideOpen = !guideOpen">
-          <strong>{{ currentCdnGuide.label }}</strong>
-          <span class="vendor-guide-q">{{ guideOpen ? '收起配置说明' : '不知道这几项去哪拿？' }}</span>
-          <span class="vendor-guide-arrow">{{ guideOpen ? '↑' : '↓' }}</span>
-        </button>
-        <div v-if="guideOpen" class="vendor-guide-body">
-          <p>{{ currentCdnGuide.summary }}</p>
-          <p>适合：{{ currentCdnGuide.when }}</p>
-          <p v-if="currentCdnGuide.credential">密钥怎么拿：{{ currentCdnGuide.credential }}</p>
-          <div v-if="currentCdnGuide.links.length" class="guide-links">
-            <a v-for="link in currentCdnGuide.links" :key="link.url" :href="link.url" target="_blank" rel="noopener noreferrer">{{ link.label }} ↗</a>
-          </div>
-        </div>
-      </div>
+      <VendorGuide v-if="currentCdnGuide" :guide="currentCdnGuide" />
       <el-form label-width="130px" size="small">
         <el-form-item>
           <template #label>名称 <FieldHelp v-bind="help(DELIVERY_FIELD_GUIDES, 'name')" /></template>
@@ -468,9 +441,13 @@
             <template #label>刷新接口地址 <FieldHelp v-bind="help(DELIVERY_FIELD_GUIDES, 'endpoint')" /></template>
             <el-input v-model="deliveryForm.endpoint" placeholder="留空用厂商默认" />
           </el-form-item>
-          <el-form-item>
-            <template #label>资源标识 <FieldHelp v-bind="help(DELIVERY_FIELD_GUIDES, 'resourceId')" /></template>
-            <el-input v-model="deliveryForm.resourceId" placeholder="Cloudflare Zone ID / CloudFront Distribution ID" />
+          <!-- 资源标识只对「按站点/区域隔离」的厂商出现：Cloudflare 要 Zone ID、
+               CloudFront 要 Distribution ID、EdgeOne 要站点 ID。其余厂商按提交 URL
+               的域名自己定位，显示一个「填了也没用」的输入框只会让人犹豫填什么。
+               标题与占位都按当前厂商取，避免选了 EdgeOne 还提示填 Zone ID。 -->
+          <el-form-item v-if="currentResourceHint">
+            <template #label>{{ currentResourceHint.label }} <FieldHelp v-bind="help(DELIVERY_FIELD_GUIDES, 'resourceId')" /></template>
+            <el-input v-model="deliveryForm.resourceId" :placeholder="currentResourceHint.placeholder" />
           </el-form-item>
           <el-form-item>
             <template #label>AccessKey / Token <FieldHelp v-bind="help(DELIVERY_FIELD_GUIDES, 'accessKey')" /></template>
@@ -517,14 +494,15 @@ import StorageSettingsPanel from '@/components/StorageSettingsPanel.vue'
 import CdnRefresh from './CdnRefresh.vue'
 import StorageOverview from '@/components/StorageOverview.vue'
 import FieldHelp from '@/components/FieldHelp.vue'
+import VendorGuide from '@/components/VendorGuide.vue'
 import {
-  TAB_GUIDES, S3_VARIANTS,
+  TAB_GUIDES, S3_VARIANTS, DRIVER_LABELS, DRIVER_OPTIONS,
   STORAGE_FIELD_GUIDES, DELIVERY_FIELD_GUIDES, driverGuide, cdnGuide,
   type FieldGuide,
 } from '@/utils/storageGuides'
 // 厂商列必须显示中文名：同一模块里「CDN 缓存刷新」已经显示「阿里云 CDN」，
 // 列表却显示 aliyun 原始 code，会让人以为是两个不同字段。
-import { cdnProviderLabel } from '@/utils/cdn'
+import { cdnProviderLabel, cdnResourceHint } from '@/utils/cdn'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 
 // 手机端只保留业务列：文件存储/分发列表默认已是 4~6 列宽表，窄屏再带上
@@ -540,8 +518,8 @@ const initialTab = typeof window !== 'undefined'
 const tab = ref(VALID_TABS.includes(initialTab) ? initialTab : 'overview')
 const loading = ref(false)
 const saving = ref(false)
-// 弹窗里的厂商小抄默认收起：知道去哪拿凭据的人不用先读一屏说明
-const guideOpen = ref(false)
+// 弹窗里的厂商小抄（VendorGuide）自己管展开状态：两个弹窗不再共用一个 ref，
+// 也就不会出现「打开存储弹窗顺带展开了 CDN 弹窗」的串扰。
 // AK 掩码与版本号是排障用的技术列，默认收起，别让管理员第一眼先看到它们
 const showTechCols = ref(false)
 const storages = ref<StorageProfile[]>([])
@@ -571,12 +549,7 @@ const orderedStorages = computed(() => [...storages.value].sort((a, b) => {
 
 // 名字本身就是职责（主存储 / 应急存储 / 备份存储），不再额外挂角色徽标：
 // 「平台主存储 + 徽标 主存储」那种写法等于把同一件事说两遍。
-const DRIVER_LABELS: Record<string, string> = {
-  local: '本地磁盘',
-  minio: 'MinIO / S3 兼容',
-  oss: '阿里云 OSS',
-  s3: 'S3 兼容云',
-}
+// 驱动名表统一在 storageGuides 里，本页不再各写一份（同一驱动三处三个名字过）。
 // 每行一句话讲清「它替系统扛什么」，不用悬停也不用点开说明。
 function dutyOf(row: { purpose?: string }) {
   switch (row.purpose) {
@@ -618,6 +591,18 @@ function sourceLabel(source?: string) {
   if (source === 'profile') return '单独绑定'
   return source || '—'
 }
+// 绑定下拉里带上公开域名：只显示名字时，管理员选完仍不知道「访客地址会变成什么」，
+// 而这正是切换 CDN 分发的全部意义。域名过长时交给 el-select 自己截断。
+function deliveryOptionLabel(p: { name: string; domain?: string }) {
+  const d = (p.domain || '').trim()
+  return d ? `${p.name}（${d}）` : p.name
+}
+// 迁移的源/目标下拉带上驱动类型：两套配置同名或名字相近时（如「生产桶」「生产桶-旧」），
+// 只靠名字判断本地盘还是云桶很容易把源和目标选反，而迁移是不可逆操作的前一步。
+function storageOptionLabel(p: { name: string; driver?: string }) {
+  const d = DRIVER_LABELS[p.driver || ''] || p.driver || ''
+  return d ? `${p.name}（${d}）` : p.name
+}
 function deliveryPurposeHint(row: { purpose?: string }) {
   if (row.purpose !== 'platform_primary') return ''
   return '平台自身 CDN：只服务 p/ 平台对象与未绑定 CDN 分发的企业，不可删除、不可绑定给企业；域名见文件存储的访问基址，改完需重启'
@@ -655,16 +640,14 @@ const forceGlobal = ref(false)
 const forceCompany = ref(false)
 const companyNames = ref<Record<number, string>>({})
 
-const drivers = [
-  { value: 'minio', label: 'MinIO / S3 兼容' },
-  { value: 'oss', label: '阿里云 OSS' },
-  { value: 's3', label: 'S3（腾讯云 COS 等）' },
-  { value: 'local', label: '本地磁盘' },
-]
+const drivers = DRIVER_OPTIONS
 const providers = [
   { value: 'none', label: '不启用 CDN' },
   { value: 'aliyun', label: '阿里云 CDN' },
   { value: 'tencent', label: '腾讯云 CDN' },
+  // EdgeOne 与腾讯云 CDN 是两个产品，下拉里必须并排且写全名，否则管理员会以为
+  // 「腾讯云」那条就是 EdgeOne。
+  { value: 'edgeone', label: '腾讯云 EdgeOne' },
   { value: 'qiniu', label: '七牛云 CDN' },
   { value: 'cloudflare', label: 'Cloudflare' },
   { value: 'cloudfront', label: 'AWS CloudFront' },
@@ -689,6 +672,8 @@ const deliveryForm = reactive(emptyDelivery())
 // 弹窗里的小抄：跟着当前选中的驱动 / 厂商换内容，给出官方入口与"值去哪拿"。
 const currentDriverGuide = computed(() => driverGuide(storageForm.driver))
 const currentCdnGuide = computed(() => cdnGuide(deliveryForm.provider))
+// 当前厂商的「资源标识」该叫什么、填什么样子；不需要的厂商返回 null，那一行不渲染。
+const currentResourceHint = computed(() => cdnResourceHint(deliveryForm.provider))
 // FieldGuide 与 FieldHelp 的 props 同名换算，表单里一行一个 v-bind 即可。
 function help(map: Record<string, FieldGuide>, key: string, override?: string) {
   const g = map[key]
@@ -831,7 +816,6 @@ function openStorageDialog(row: any | null) {
   Object.assign(storageForm, emptyStorage(), row || {})
   storageForm.accessKey = ''
   storageForm.secretKey = ''
-  guideOpen.value = false
   storageDialog.value = true
 }
 async function submitStorage() {
@@ -862,14 +846,18 @@ function openDeliveryDialog(row: any | null) {
   Object.assign(deliveryForm, emptyDelivery(), row || {})
   deliveryForm.accessKey = ''
   deliveryForm.secretKey = ''
-  guideOpen.value = false
   deliveryDialog.value = true
 }
 async function submitDelivery() {
   if (!deliveryForm.name.trim()) return ElMessage.warning('请填写名称')
+  // 资源标识那一行在「不需要它的厂商」下是隐藏的：此时若还残留着上一家
+  // （如从 Cloudflare 改成阿里云）的 Zone ID，会跟着表单一起提交入库。
+  // 后端虽然对这类厂商忽略它，但库里留一个语义不明的旧值，下次排查会误判。
+  const payload = { ...deliveryForm }
+  if (!currentResourceHint.value) payload.resourceId = ''
   saving.value = true
   try {
-    await saveDeliveryProfile(deliveryForm.id || null, { ...deliveryForm })
+    await saveDeliveryProfile(payload.id || null, payload)
     ElMessage.success('已保存')
     deliveryDialog.value = false
     await load()
@@ -1021,16 +1009,7 @@ function exportErrors() {
 .tab-guide { margin: -4px 0 12px; color: #909399; font-size: 12px; line-height: 1.5; }
 .tab-guide strong { margin-right: 8px; color: #606266; font-weight: 600; }
 .tab-guide span { color: #909399; }
-.vendor-guide { margin-bottom: 14px; border: 1px solid #ebeef5; border-radius: 6px; background: #fafcff; }
-.vendor-guide-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: transparent; font-size: 12px; text-align: left; cursor: pointer; }
-.vendor-guide-toggle strong { font-size: 12px; color: #303133; }
-.vendor-guide-q { color: #409eff; }
-.vendor-guide-arrow { margin-left: auto; color: #909399; }
-.vendor-guide-body { padding: 0 12px 10px; }
-.vendor-guide-body p { margin: 0 0 6px; color: #606266; font-size: 12px; line-height: 1.7; }
-.guide-links { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 4px; }
-.guide-links a { color: #409eff; font-size: 12px; text-decoration: none; }
-.guide-links a:hover { text-decoration: underline; }
+/* 厂商小抄的样式已收进 VendorGuide.vue（scoped），这里只留 S3 变体表 */
 .variant-table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12px; }
 .variant-table th, .variant-table td { padding: 6px 8px; border: 1px solid #e4e7ed; text-align: left; color: #606266; }
 .variant-table th { background: #fff; }

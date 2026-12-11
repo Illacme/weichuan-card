@@ -31,6 +31,21 @@
       </div>
     </section>
     <p class="ov-flow-note">上面是请求方向（访客 → CDN → 存储）；文件按相反方向回到访客。上传不经过 CDN：后台直接把文件写进存储。</p>
+
+    <!-- 访客实际拿到的地址：排查「图片打不开」时第一个要看的答案。
+         以前总览只讲文件存在哪、CDN 开没开，却不说访客看到的 URL 以什么开头，
+         一旦裂图只能去翻两处配置猜。这里把结论直接摆出来。 -->
+    <div class="ov-origin">
+      <span class="ov-origin-label">访客拿到的图片地址</span>
+      <template v-if="visitorOrigin">
+        <span class="ov-origin-value">以 <code>{{ visitorOrigin }}</code> 开头</span>
+      </template>
+      <template v-else>
+        <span class="ov-origin-value">与后台同域名，相对路径 <code>/uploads/…</code></span>
+      </template>
+      <span class="ov-origin-note">只有「云存储 + 公开读 + CDN 公开域名」三者齐备才会换成客户域名；本地磁盘、私有桶或没填域名时都走后台同域名。</span>
+    </div>
+
     <p class="ov-usage">{{ usageLine }}</p>
 
     <div class="ov-help-bar">
@@ -128,6 +143,28 @@ const subline = computed(() =>
 )
 const actionText = computed(() => (isDefaultLocal.value ? '我要接入云平台' : '管理文件存储'))
 
+// 访客实际拿到的 URL 以哪个域名开头。**必须与后端 Resolver.OriginFor 同判**：
+// 只有「云驱动 + 公开读 + CDN 填了合法域名」才给客户域名，其余一律是平台统一
+// 入口的 /uploads/ 相对路径。后端还有一道「域名合法性」校验（ValidatePublicOrigin，
+// 只收 http(s)://host[:port]、不许带路径），这里只做同样的形态判断，不重复规则。
+//
+// 两个曾经踩过的坑，改这里前先读：
+//  1. StorageProfile.baseUrl 是**上传返回基址**，写入侧拿它把上传结果剥回对象键
+//     存裸键（见 uploader.go 的注释），**不参与出参拼 URL**。上一版把它当作
+//     「没 CDN 时的访客域名」显示，是错的：私有桶和本地盘都会因此显示一个
+//     访客根本访问不到的地址。
+//  2. 私有桶的访客地址仍是 /uploads/t/<cid>/...，只是读侧多一跳后端签名 302；
+//     不能因为配了 CDN 就显示 CDN 域名（后端 DynamicCDN 也会拒绝对私有桶刷新）。
+//
+// 放在总览是因为这是「图片打不开」时的第一个答案。
+const visitorOrigin = computed(() => {
+  if (isDefaultLocal.value) return ''
+  if (props.platformProfile?.publicRead !== true) return ''
+  const domain = (props.platformDelivery?.domain || '').trim()
+  if (!cdnActive.value || !/^https?:\/\/[^/]+\/?$/.test(domain)) return ''
+  return domain.replace(/\/+$/, '')
+})
+
 // 总览必须回答「除了默认那套，还有没有例外」：只看主存储会让人以为
 // 全站都在这一个桶里，实际可能有企业单独指定。globalBinding 此前是声明了没人用的死 prop。
 const usageLine = computed(() => {
@@ -166,6 +203,11 @@ const cdnVendors = Object.values(CDN_GUIDES).filter((g) => g.key !== 'none')
 .ov-node-storage span { color: #4a9a63; }
 .ov-arrow { color: #a8abb2; font-size: 12px; }
 .ov-flow-note { margin: 0; text-align: center; color: #909399; font-size: 12px; }
+.ov-origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 14px 0 0; padding: 10px 14px; border: 1px solid #ebeef5; border-radius: 6px; background: #fafbfc; font-size: 13px; }
+.ov-origin-label { color: #909399; font-size: 12px; flex: none; }
+.ov-origin-value { color: #303133; }
+.ov-origin-value code { padding: 1px 5px; border-radius: 3px; background: #eef2f7; color: #2f6fb3; font-size: 12px; word-break: break-all; }
+.ov-origin-note { flex-basis: 100%; color: #a8abb2; font-size: 12px; line-height: 1.6; }
 .ov-usage { margin: 10px 0 0; text-align: center; color: #606266; font-size: 12px; line-height: 1.7; }
 .ov-help-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding: 10px 14px; border: 1px solid #ebeef5; border-radius: 6px; color: #606266; font-size: 13px; }
 .ov-toggle { border: 0; background: transparent; color: #409eff; font-size: 13px; cursor: help; }

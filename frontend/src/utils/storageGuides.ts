@@ -14,6 +14,18 @@ export interface GuideLink {
   url: string
 }
 
+/** 一条「照着点就能配完」的操作步骤。 */
+export interface GuideStep {
+  /** 这一步要做什么（动词开头，用户视角） */
+  action: string
+  /** 直达链接：去哪个控制台做这件事 */
+  url?: string
+  /** 链接文字，省略时用「去操作 ↗」 */
+  linkLabel?: string
+  /** 做完把值填到表单哪一项。省略表示这步不产出表单值 */
+  fill?: string
+}
+
 export interface FieldGuide {
   /** 表单字段名或表格列名 */
   field: string
@@ -37,6 +49,12 @@ export interface PlatformGuide {
   /** 什么时候该选它 */
   when: string
   links: GuideLink[]
+  /**
+   * 按顺序照做就能把这家配完的步骤。每步尽量带直达链接与「填到哪」，
+   * 让管理员不用把下面的 credential 文字和 links 列表自己对号入座。
+   * 本地磁盘 / 不启用 CDN 这类不需要账号的，可以不写。
+   */
+  steps?: GuideStep[]
   /** 这家需要的凭据怎么拿、填到哪个框 */
   credential: string
 }
@@ -93,8 +111,8 @@ export const SETUP_STEPS: SetupStep[] = [
   {
     no: 3,
     title: '（可选）让访客访问更快',
-    when: '访客分布广、图片加载慢时',
-    body: '在云厂商开通 CDN 并指向你的桶，然后到「CDN 分发」新建一条，填好厂商凭据和公开域名。这一步只影响访客侧 URL，不改变文件存在哪。',
+    when: '访客分布广、图片加载慢时；不做也能正常用',
+    body: '在云厂商开通 CDN，把一个域名 CNAME 解析到它给的目标地址，再回「CDN 分发」新建一条，填厂商凭据与那个公开域名。域名还没接入就先跳过——不加 CDN 只是远距离访问慢些，不影响功能。这一步只改访客侧 URL，不动文件存在哪。',
     tab: 'delivery',
     action: '去新建 CDN 分发',
   },
@@ -120,6 +138,12 @@ export const STORAGE_GLOSSARY: { term: string; meaning: string }[] = [
   { term: '文件对象', meaning: '一张图片、一段视频或一个小程序码文件。系统里叫「对象」，就是一份文件。' },
   { term: '文件存储', meaning: '一套「文件存哪、怎么连进去」的配置：用本地磁盘还是某个云桶、桶名、访问地址和密钥。可以建多套。' },
   { term: 'CDN 分发', meaning: '一套「让访客更快读到文件」的配置：用哪家 CDN、公开域名、刷新凭据。和文件存储互相独立，同一个桶可以配多套。' },
+  // 「访问基址」与「公开域名」是整套配置里最容易混的一对：都长得像域名，但作用
+  // 完全正交——基址在**写入侧**把上传返回的 URL 剥回对象键，公开域名在**出参侧**
+  // 决定访客看到的地址。上一版写成「基址影响出参、公开域名盖过基址」，与后端
+  // OriginFor / ResolveRef 的实际逻辑不符，会让管理员改错地方还以为生效了。
+  { term: '访问基址', meaning: '文件上传成功后返回的 URL 前缀（如 https://cdn.example.com/uploads）。系统拿它把返回地址剥成对象键存库，库里只留裸键。它不决定后台展示给访客的地址——那个只看「公开域名」。' },
+  { term: '公开域名', meaning: 'CDN 分发里的访客域名（如 https://cdn.example.com）。只有文件存储是云驱动、公开读已开、且这里填了合法域名时，后台才把访客地址换成它；本地磁盘、私有桶或没填域名时，访客地址仍是后台同域名的 /uploads/…。' },
   { term: '绑定', meaning: '决定「哪家企业用哪套文件存储和 CDN 分发」。不单独指定时，所有人用全局默认那套。' },
   { term: '迁移任务', meaning: '把老桶里的文件复制到新桶，只复制不删除，用于切换前搬家。' },
   // 三条内置存储就是三个角色，名字本身就是职责，不再另起一套说法：
@@ -222,18 +246,47 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
 
 export const TAB_GUIDES: Record<string, { title: string; desc: string }> = {
   overview: { title: '总览', desc: '一句话说清文件现在存哪、CDN 开没开。要接云时再展开帮助看流程、官方地址与名词解释。' },
-  storage: { title: '文件存储', desc: '管「文件存哪」。自带三条：主存储（写和读都走它）、应急存储（云端连不上时顶上）、备份存储（自动留副本）；你自己新建的才用来绑定企业或迁移。' },
-  delivery: { title: 'CDN 分发', desc: '管「访客怎么更快读到」。CDN 与存储互相独立，同一个桶可以配多套加速。' },
+  storage: { title: '文件存储', desc: '管「文件存哪」。自带三条：主存储（写和读都走它）、应急存储（云端连不上时顶上）、备份存储（自动留副本）；你自己新建的才用来绑定企业或迁移。这里的「访问基址」决定访客地址前缀（配了 CDN 公开域名时以它为准）。' },
+  delivery: { title: 'CDN 分发', desc: '管「访客怎么更快读到」。填的公开域名就是访客拿到的图片地址前缀；与存储互相独立，同一个桶可以配多套加速。' },
   refresh: { title: 'CDN 缓存刷新', desc: '手动让边缘缓存立刻失效。日常覆盖同名文件会自动刷新，这里只用于直接在桶里换过文件或要立刻清缓存。私有桶对象取图走临时签名、不经过 CDN，贴它的地址进来会提示无需刷新。' },
   binding: { title: '绑定关系', desc: '管「谁用哪套」。不单独指定就用全局默认；新上传下一个请求即生效，首次接云 / 换桶 / 切公开读还需重载 nginx 回源配置。' },
   migration: { title: '迁移任务', desc: '管「老文件怎么搬到新桶」。只复制不删除，零失败后才建议切换。' },
-  // 标题必须与页签名一致：页签叫「平台自身配置」，说明却叫「主存储」，
+  // 标题必须与页签名一致：页签叫「服务器与上传」，说明却叫「主存储」，
   // 会让人以为这是同一页的两套东西。另外访问基址在「文件存储」里改，不在这里，
   // 写进这句描述会把管理员指到错误的页面。
-  platform: { title: '平台自身配置', desc: '服务器目录与上传限制这些启动期参数改完要重启；备份存储开关即时生效。连接信息（驱动 / 桶 / 凭据 / 访问基址）在「文件存储」改、CDN 凭据在「CDN 分发」改，这两处保存即生效，无需重启。' },
+  //
+  // 为什么不再叫「平台自身配置」：那个名字听起来像「平台给所有企业的默认配置」，
+  // 而真正的全局默认在「绑定关系」页签（tenant_id=0 那条）。本页只管这台服务器
+  // 自己的落盘目录、上传/配额限制与备份开关。名字必须点明「服务器」，并在描述
+  // 末尾主动消歧，否则管理员会来错地方找「默认配置」。
+  platform: { title: '服务器与上传', desc: '管「这台服务器自己怎么存」：本地目录、上传大小与配额、备份开关。目录属于启动配置，改目录要重启；其余保存即生效。连接信息在「文件存储」改、CDN 凭据在「CDN 分发」改，都保存即生效。注意：这不是「所有企业的默认配置」——全局默认在「绑定关系」页签。' },
 }
 
 // ── 第三方平台：控制台 / 密钥 / 文档，全部给到可点开的官方地址 ────────────────
+
+// 驱动短名：存储列表的「位置」列、绑定/迁移下拉、平台存储面板共用这一份。
+// 以前三个组件各写一份，同一个 s3 分别叫「S3 兼容云」「S3（腾讯云 COS 等）」
+// 「S3 兼容存储」——管理员会以为是三种不同的东西。
+//
+// **别在这里写长句**：下拉面板按最宽选项撑开，设置页每行只有约 320px，
+// s3 曾写成「S3 兼容云存储：腾讯云 COS / 华为云 OBS / 七牛云 / AWS S3 / R2 等」，
+// 面板宽到 528px 后 popper 翻到左侧盖住标签列（见 SettingRow.vue 的 2026-10-23 实测）。
+// 完整覆盖面交给 STORAGE_FIELD_GUIDES.driver 的 FieldHelp 承载。
+export const DRIVER_LABELS: Record<string, string> = {
+  local: '本地磁盘',
+  minio: 'MinIO',
+  oss: '阿里云 OSS',
+  s3: 'S3 兼容',
+}
+
+// 新建 / 编辑文件存储时的下拉候选，顺序即推荐顺序：自建 → 国内云 → 通用协议 → 本地。
+// 括号里只点一家最有代表性的，用来让对应厂商的人认领自己——完整清单在 FieldHelp。
+export const DRIVER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'minio', label: 'MinIO（自建）' },
+  { value: 'oss', label: '阿里云 OSS' },
+  { value: 's3', label: 'S3 兼容（腾讯云 COS 等）' },
+  { value: 'local', label: '本地磁盘' },
+]
 
 export const DRIVER_GUIDES: Record<string, PlatformGuide> = {
   local: {
@@ -253,6 +306,11 @@ export const DRIVER_GUIDES: Record<string, PlatformGuide> = {
       { label: 'MinIO 官网', url: 'https://min.io/' },
       { label: '安装与部署文档', url: 'https://min.io/docs/minio/linux/index.html' },
     ],
+    steps: [
+      { action: '部署 MinIO 并创建一个桶', url: 'https://min.io/docs/minio/linux/index.html', linkLabel: '看安装文档', fill: '存储桶' },
+      { action: '用部署时设定的 Root 账号（环境变量 MINIO_ROOT_USER / MINIO_ROOT_PASSWORD），不是去官网申请', fill: 'AccessKey / SecretKey' },
+      { action: '填 MinIO 服务的地址与端口（如 9000）', fill: '服务地址' },
+    ],
     credential: 'Root 用户名 / 密码在部署 MinIO 时自己设定（MINIO_ROOT_USER / MINIO_ROOT_PASSWORD），不是去官网申请。填在 AccessKey / SecretKey。',
   },
   oss: {
@@ -265,6 +323,11 @@ export const DRIVER_GUIDES: Record<string, PlatformGuide> = {
       { label: '创建 AccessKey（RAM）', url: 'https://ram.console.aliyun.com/manage/ak' },
       { label: 'OSS 产品文档', url: 'https://help.aliyun.com/zh/oss/' },
       { label: '地域与 Endpoint 对照', url: 'https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints' },
+    ],
+    steps: [
+      { action: '创建一个存储桶（Bucket）', url: 'https://oss.console.aliyun.com/', linkLabel: '去 OSS 控制台', fill: '存储桶' },
+      { action: '创建一对 AccessKey', url: 'https://ram.console.aliyun.com/manage/ak', linkLabel: '去 RAM 创建', fill: 'AccessKey / SecretKey' },
+      { action: '查桶所在地域对应的 Endpoint', url: 'https://help.aliyun.com/zh/oss/user-guide/regions-and-endpoints', linkLabel: '查对照表', fill: '服务地址' },
     ],
     credential: '在 RAM 控制台创建 AccessKey ID / Secret，填到 AccessKey / SecretKey；Endpoint 从「地域与 Endpoint 对照」复制，Bucket 填控制台里创建的桶名。',
   },
@@ -289,6 +352,12 @@ export const DRIVER_GUIDES: Record<string, PlatformGuide> = {
       { label: '华为云 OBS 控制台', url: 'https://console.huaweicloud.com/obs/' },
       { label: '华为云访问密钥', url: 'https://console.huaweicloud.com/iam/' },
       { label: '华为云 OBS 文档', url: 'https://support.huaweicloud.com/obs/index.html' },
+    ],
+    steps: [
+      { action: '按下方表格选一家，打开它的控制台', fill: '下面选「S3 兼容」的服务商' },
+      { action: '创建一个存储桶', fill: '存储桶' },
+      { action: '生成一对访问密钥（AccessKey / SecretKey）', fill: 'AccessKey / SecretKey' },
+      { action: '复制该桶的 S3 端点，去掉 https://', fill: '服务地址（不带 https://）' },
     ],
     credential: '从这里选一家打开控制台创建桶并生成密钥，再回到本页填写。Endpoint 填该厂商控制台展示的「访问域名 / S3 端点」，不带 https://；密钥填 AccessKey / SecretKey。各家的具体入口见上面的链接。',
   },
@@ -323,6 +392,10 @@ export const CDN_GUIDES: Record<string, PlatformGuide> = {
       { label: 'CDN 产品文档', url: 'https://help.aliyun.com/zh/cdn/' },
       { label: 'CDN 快速入门', url: 'https://help.aliyun.com/zh/cdn/getting-started/' },
     ],
+    steps: [
+      { action: '在 CDN 控制台添加加速域名，并完成 CNAME 解析', url: 'https://cdn.console.aliyun.com/', linkLabel: '去 CDN 控制台', fill: '公开域名' },
+      { action: '创建一对 AccessKey', url: 'https://ram.console.aliyun.com/manage/ak', linkLabel: '去 RAM 创建', fill: 'AccessKey / SecretKey' },
+    ],
     credential: '在 RAM 控制台创建 AccessKey，填到 AccessKey / SecretKey。资源标识不用填，系统按文件 URL 的域名自动定位加速域名。',
   },
   tencent: {
@@ -335,7 +408,29 @@ export const CDN_GUIDES: Record<string, PlatformGuide> = {
       { label: '腾讯云 API 密钥', url: 'https://console.cloud.tencent.com/cam/capi' },
       { label: 'CDN 产品文档', url: 'https://cloud.tencent.com/document/product/228' },
     ],
+    steps: [
+      { action: '在 CDN 控制台添加加速域名，并完成 CNAME 解析', url: 'https://console.cloud.tencent.com/cdn', linkLabel: '去 CDN 控制台', fill: '公开域名' },
+      { action: '在「访问管理 → API 密钥」拿 SecretId / SecretKey', url: 'https://console.cloud.tencent.com/cam/capi', linkLabel: '去 API 密钥', fill: 'AccessKey / SecretKey' },
+    ],
     credential: '在访问管理 → API 密钥管理拿 SecretId / SecretKey，分别填到 AccessKey / SecretKey。资源标识不用填。',
+  },
+  edgeone: {
+    key: 'edgeone',
+    label: '腾讯云 EdgeOne',
+    summary: '腾讯云的边缘安全加速平台，一个产品里同时管加速、缓存和安全防护。',
+    when: '域名已接入 EdgeOne 站点、需要国内就近加速，或想在同一处同时配 WAF / 限流时。它和「腾讯云 CDN」是两个独立产品，别选错。',
+    links: [
+      { label: 'EdgeOne 控制台', url: 'https://console.cloud.tencent.com/edgeone' },
+      { label: '腾讯云 API 密钥', url: 'https://console.cloud.tencent.com/cam/capi' },
+      { label: 'EdgeOne 产品文档', url: 'https://cloud.tencent.com/document/product/1552' },
+      { label: '清除缓存说明', url: 'https://cloud.tencent.com/document/product/1552/70759' },
+    ],
+    steps: [
+      { action: '在 EdgeOne 控制台创建站点，并把域名接入（CNAME）', url: 'https://console.cloud.tencent.com/edgeone', linkLabel: '去 EdgeOne 控制台', fill: '公开域名' },
+      { action: '在站点概览复制站点 ID（zone- 开头）', url: 'https://console.cloud.tencent.com/edgeone', linkLabel: '去复制站点 ID', fill: '站点 ID' },
+      { action: '在「访问管理 → API 密钥」拿 SecretId / SecretKey', url: 'https://console.cloud.tencent.com/cam/capi', linkLabel: '去 API 密钥', fill: 'AccessKey / SecretKey' },
+    ],
+    credential: '在「访问管理 → API 密钥管理」拿 SecretId / SecretKey，分别填到 AccessKey / SecretKey。资源标识必须填**站点 ID**（形如 zone-2noz78a8ev6k，在 EdgeOne 控制台的站点概览里复制）——EdgeOne 按站点隔离缓存，不填就刷不动。',
   },
   qiniu: {
     key: 'qiniu',
@@ -346,6 +441,10 @@ export const CDN_GUIDES: Record<string, PlatformGuide> = {
       { label: '七牛云 CDN 控制台', url: 'https://portal.qiniu.com/cdn' },
       { label: '七牛云密钥管理', url: 'https://portal.qiniu.com/user/key' },
       { label: '七牛云开发者文档', url: 'https://developer.qiniu.com/fusion' },
+    ],
+    steps: [
+      { action: '在 CDN 控制台绑定加速域名', url: 'https://portal.qiniu.com/cdn', linkLabel: '去 CDN 控制台', fill: '公开域名' },
+      { action: '在密钥管理复制 AccessKey / SecretKey', url: 'https://portal.qiniu.com/user/key', linkLabel: '去密钥管理', fill: 'AccessKey / SecretKey' },
     ],
     credential: '在密钥管理页面复制 AccessKey / SecretKey，填到 AccessKey / SecretKey。资源标识不用填。',
   },
@@ -360,6 +459,11 @@ export const CDN_GUIDES: Record<string, PlatformGuide> = {
       { label: '刷新缓存文档', url: 'https://developers.cloudflare.com/cache/how-to/purge-cache/' },
       { label: '按单个 URL 刷新', url: 'https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/' },
     ],
+    steps: [
+      { action: '把域名添加到 Cloudflare 并完成接入', url: 'https://dash.cloudflare.com/', linkLabel: '去 Cloudflare 控制台', fill: '公开域名' },
+      { action: '在站点「概览 → API」复制 Zone ID', url: 'https://dash.cloudflare.com/', linkLabel: '去复制 Zone ID', fill: 'Zone ID' },
+      { action: '创建 API Token，权限包含 Cache Purge', url: 'https://dash.cloudflare.com/profile/api-tokens', linkLabel: '去创建 Token', fill: 'SecretKey（本厂商没有 AccessKey）' },
+    ],
     credential: 'Token 在「我的个人资料 → API Tokens」创建，权限需包含 Cache Purge，填到 SecretKey（本厂商没有 AccessKey）。资源标识填 Zone ID，在控制台站点的「概览 → API」区域可见。',
   },
   cloudfront: {
@@ -372,6 +476,12 @@ export const CDN_GUIDES: Record<string, PlatformGuide> = {
       { label: 'AWS 安全凭证', url: 'https://console.aws.amazon.com/iam/home' },
       { label: 'CloudFront 开发文档', url: 'https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/' },
       { label: '可信签名者设置', url: 'https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-trusted-signers.html' },
+    ],
+    steps: [
+      { action: '创建一个 CloudFront 分发（Distribution）', url: 'https://console.aws.amazon.com/cloudfront/v4/home', linkLabel: '去 CloudFront 控制台', fill: '公开域名' },
+      { action: '在分发列表复制 Distribution ID', url: 'https://console.aws.amazon.com/cloudfront/v4/home', linkLabel: '去复制 ID', fill: 'Distribution ID' },
+      { action: '在 IAM 创建一对访问密钥', url: 'https://console.aws.amazon.com/iam/home', linkLabel: '去 IAM', fill: 'AccessKey / SecretKey' },
+      { action: '把密钥的公钥加入「可信密钥组」，否则刷新会被拒', url: 'https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-trusted-signers.html', linkLabel: '看设置步骤' },
     ],
     credential: '在 IAM 创建一对访问密钥，填到 AccessKey / SecretKey；资源标识填 Distribution ID。使用前还需在 CloudFront 里把这对密钥的公钥加入「可信密钥组」，步骤见上面的签名者设置文档。',
   },
@@ -396,7 +506,7 @@ export const STORAGE_FIELD_GUIDES: Record<string, FieldGuide> = {
   driver: {
     field: 'driver', label: '存储方式',
     usage: '决定文件写进哪里：本地磁盘，或某种云对象存储。',
-    source: '不确定选哪个时，先看「总览」里的默认说明：本地磁盘开箱即用，云平台需要自己开通。',
+    source: '「S3 兼容」不是某一家厂商，而是一套通用协议：腾讯云 COS、华为云 OBS、七牛云 Kodo、AWS S3、Cloudflare R2 等都能接，选中它之后表单下方会列出各家的服务地址写法。「阿里云 OSS」是它自己的原生接口，「MinIO」用于自建机房。拿不准就先看「总览」里的默认说明：本地磁盘开箱即用，云平台需要自己开通。',
     rules: '系统自带的文件存储里，只有「主存储」能改这一项；另外两套锁定本地磁盘。',
     note: '保存即生效，无需重启；已有文件不会自动搬过去，换存储前先用「迁移任务」搬运。',
   },
@@ -422,10 +532,10 @@ export const STORAGE_FIELD_GUIDES: Record<string, FieldGuide> = {
   },
   baseUrl: {
     field: 'baseUrl', label: '访问基址',
-    usage: '上传成功后返回给前端的文件 URL 前缀，访客就是用它打开图片。',
+    usage: '上传成功后返回的文件 URL 前缀。系统拿它把返回地址剥回对象键存库，所以库里只存裸键、以后换域名不用改数据。',
     source: '填你的 CDN 加速域名，或云厂商给的桶公开访问域名，例如 https://cdn.example.com/uploads。',
-    rules: '必须是完整的 https:// 开头地址。',
-    note: '这里填错，文件其实传成功了，但页面显示的是打不开的链接。',
+    rules: '必须是完整的 http(s) 开头地址，且要与上传器实际返回的前缀一致，否则剥不回裸键。',
+    note: '它只参与写入，不决定后台展示给访客的地址——那个由「CDN 分发」的公开域名决定。这里填错会让文件传成功了却存不进正确的引用，不是单纯显示问题。',
   },
   hostHeader: {
     field: 'hostHeader', label: 'Host Header',
@@ -465,7 +575,7 @@ export const STORAGE_FIELD_GUIDES: Record<string, FieldGuide> = {
     usage: '本地磁盘模式下，文件写在服务器的哪个目录。',
     source: '自己新建的文件存储可以自由指定；系统自带的那几条目录继承自「主存储」里的两个目录设置。',
     rules: '做迁移时源存储和目标存储必须是不同目录，否则同名文件会被覆盖。',
-    note: '系统自带的文件存储目录在这里改不动，要去「平台自身配置」改服务器目录并重启服务（目录属于启动配置，不随档案热更新）。',
+    note: '系统自带的文件存储目录在这里改不动，要去「服务器与上传」改服务器目录并重启服务（目录属于启动配置，不随档案热更新）。',
   },
 }
 
@@ -480,9 +590,9 @@ export const DELIVERY_FIELD_GUIDES: Record<string, FieldGuide> = {
   },
   domain: {
     field: 'domain', label: '公开域名',
-    usage: '访客访问文件时用的 CDN 域名，例如 https://cdn.example.com。',
-    source: '在云厂商控制台把域名接入 CDN 并做 CNAME 解析后得到。',
-    rules: '必须是 https:// 开头的完整地址。平台自身的 CDN 分发不填这项，域名以文件存储的访问基址为准。',
+    usage: '访客拿到的图片地址会以这个域名开头，例如 https://cdn.example.com。前提：文件存储是云驱动且已开公开读；本地盘或私有桶即使填了也不会用它。',
+    source: '在云厂商控制台把域名接入 CDN 并做 CNAME 解析后，把那个域名填这里。',
+    rules: '填完整的 http(s)://域名，不要带路径，也不能带查询或片段。建议用 https——http 能存但浏览器会提示不安全。平台自身的 CDN 分发不填这项：平台对象走后台同域名的 /uploads/…。',
   },
   endpoint: {
     field: 'endpoint', label: '刷新接口地址',
@@ -492,9 +602,9 @@ export const DELIVERY_FIELD_GUIDES: Record<string, FieldGuide> = {
   },
   resourceId: {
     field: 'resourceId', label: '资源标识',
-    usage: '告诉厂商要刷新哪个加速区域：Cloudflare 填 Zone ID，CloudFront 填 Distribution ID。',
-    source: 'Cloudflare 在站点「概览 → API」；CloudFront 在分发列表里。上方链接直达控制台。',
-    rules: '只有 Cloudflare 和 CloudFront 需要填，其余厂商留空。',
+    usage: '告诉厂商要刷新哪一块缓存：Cloudflare 填 Zone ID，CloudFront 填 Distribution ID，EdgeOne 填站点 ID。',
+    source: 'Cloudflare 在站点「概览 → API」；CloudFront 在分发列表里；EdgeOne 在站点概览页复制 zone- 开头的站点 ID。上方链接直达控制台。',
+    rules: '只有 Cloudflare、CloudFront、EdgeOne 需要填，其余厂商留空。EdgeOne 不填会直接刷新失败——它按站点隔离缓存。',
   },
   accessKey: {
     field: 'accessKey', label: 'AccessKey / Token',
