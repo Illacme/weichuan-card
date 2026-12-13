@@ -63,6 +63,13 @@ const (
 	ActionCompanyStatus     = "company.status"
 	ActionCompanyAdminAdd   = "company.admin.create"
 	ActionCompanyAdminReset = "company.admin.reset_password"
+	// ActionCompanyCreateWithPack 按行业包开通企业（开通时一次性套用外观 / 分类 / 文案）。
+	//
+	// 单独一个动作而不是复用 company.create：普通开通只建一家空企业，按包开通则
+	// 决定了这家企业**开箱长什么样**（风格、色系、九类骨架）。出客诉时先要回答的
+	// 就是「这家当初套的是哪个包、哪个版本」，混进 company.create 里查不出来。
+	// Detail 记包 code 与版本，不记包内容（内容是编译内置的，按 code+version 可查）。
+	ActionCompanyCreateWithPack = "company.create_with_pack"
 	// ActionCompanyLicense 改某企业的授权（席位 / 到期 / 功能开关）。
 	// 「改授权」直接决定客户能不能继续用：延长是收钱、缩短/过期是停服，
 	// 两边都会引起客诉，必须留痕（谁在什么时候把谁的到期日改成了哪天）。

@@ -10,6 +10,7 @@ import (
 	"weichuan/internal/audit"
 	"weichuan/internal/auth"
 	"weichuan/internal/cattemplate"
+	"weichuan/internal/industrypack"
 	"weichuan/internal/license"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
@@ -266,7 +267,17 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			// 全空的业绩页更容易上手；确实一家都不要的，传 false 即可。
 			// 用指针而不是 bool，是为了让「没传」和「明确不要」区分开——否则老版本
 			// 客户端（不带该字段）会被当成明确不要，静默少掉分类。
+			//
+			// 选了行业包（IndustryPackCode 非空）时**本字段失效**：包自带分类骨架，
+			// 而且包说了算——不能被 seedCategories=false 关掉，否则「选了包却没有分类」
+			// 就是又一个上下不一致的状态。想关掉分类就不要选包。
 			SeedCategories *bool `json:"seedCategories"`
+			// IndustryPackCode 开通时套用的行业包 code（如 engineering-electrical）。
+			//
+			// 空 = 走原来那条路：内置八类模板 + best-effort 失败策略，行为与加这个字段前
+			// 逐字一致。非空 = 包的分类/外观/文案/流程开关一次性套上，且**任一项失败整体
+			// 回滚**（见 internal/handler/industry_pack.go 的文件头）。
+			IndustryPackCode string `json:"industryPackCode"`
 		}
 		if c.ShouldBindJSON(&req) != nil || req.Name == "" {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -298,6 +309,21 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 				return
 			}
 		}
+		// 行业包准入：必须在建企业**之前**判断。包不存在 / 已退役 / 依赖的功能未授权，
+		// 一律直接参数错误、一家企业都不建——建完再回滚虽然也不留数据，但会白白消耗
+		// 一次企业 id，日志里还会多一条「开通失败」，看起来像环境问题而不是填错了包。
+		//
+		// 准入用「当前生效授权」判断：企业还不存在，没有它自己的授权行可查，
+		// ResolveFor 会回落到全局那份，正是这家新企业将来继承的那一份。
+		var pack *industrypack.Pack
+		if code := strings.TrimSpace(req.IndustryPackCode); code != "" {
+			p, err := checkPackUsable(license.ResolveFor(c.Request.Context(), 0).HasFeature, code)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
+				return
+			}
+			pack = p
+		}
 		comp := model.Company{Name: req.Name, ShortName: resolveShortName(req.ShortName), LoginCode: req.LoginCode, Status: "enabled", CreatedAt: time.Now()}
 		// 企业行 + 种子内容 + 试用授权放在**同一个事务**里。
 		//
@@ -326,15 +352,32 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			}
 			// 0076：三模块标题缺省显示。bool 无 gorm default tag（为了能存显式 false），
 			// 这里必须显式给 true，否则新开通企业的小程序三个标题全被隐藏。
-			if e := tx.Create(&model.HomeLayout{
-				CompanyID: comp.ID, Order: `["achievement","service"]`,
-				ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
-			}).Error; e != nil && seedErr == nil {
-				seedErr = e
+			//
+			// 整行缺省值统一由 defaultHomeLayout 给出（不只是这三个标题）：0079 的
+			// 九个开关同样是「无 tag 的 bool」，漏写任何一项都会让新企业的小程序
+			// 少一整块内容（详见该函数的注释）。
+			layout := defaultHomeLayout(comp.ID)
+			if e := tx.Create(&layout).Error; e != nil {
+				// 选了包时这一行是包的落点（外观 / 文案 / 流程开关都写它），
+				// 建不出来就没法套包 → 必须整体回滚；不选包时它与三件套同属
+				// 「开箱模板」，缺了页面照样能打开，保持 best-effort。
+				if pack != nil {
+					return e
+				}
+				if seedErr == nil {
+					seedErr = e
+				}
 			}
-			// 业绩分类模板：零数据版装完后新企业一个分类都没有，企业管理员登录后
-			// 业绩页是空的、小程序业绩 Tab 也渲染不出来——必须先建分类才能录案例。
-			if req.SeedCategories == nil || *req.SeedCategories {
+			if pack != nil {
+				// 显式选了包：fail-closed。任何一步失败都整体回滚——否则会出现
+				// 「企业建了、包只套了一半、运营以为套上了」这种没人能察觉的状态。
+				// 分类也由包负责，seedCategories 在包路径下不参与（见请求字段注释）。
+				if err := applyIndustryPack(tx, &comp, pack); err != nil {
+					return err
+				}
+			} else if req.SeedCategories == nil || *req.SeedCategories {
+				// 业绩分类模板：零数据版装完后新企业一个分类都没有，企业管理员登录后
+				// 业绩页是空的、小程序业绩 Tab 也渲染不出来——必须先建分类才能录案例。
 				catErr = seedCategoryTemplate(tx, comp.ID)
 			}
 			// 试用授权：license_trial_enabled=false 时是 no-op（回到"不限制"的老行为）
@@ -342,7 +385,13 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 		})
 		if err != nil {
 			log.Printf("[COMPANY][ERROR] 开通企业失败（已回滚）：%v", err)
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "创建失败"})
+			msg := "创建失败"
+			if pack != nil {
+				// 包路径下把真实原因回给运营：回滚了，所以改完重试即可，
+				// 不必让运营去猜「创建失败」是环境问题还是包的问题。
+				msg = "行业包应用失败，已回滚未创建企业：" + err.Error()
+			}
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
 			return
 		}
 		if seedErr != nil {
@@ -367,11 +416,22 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 				return
 			}
 		}
-		audit.Record(db, c, audit.Entry{
+		// 审计：按包开通单独记一个动作。混进 company.create 会丢掉「按哪个包开的」
+		// 这个关键事实——出客诉时先要回答的就是「这家当初是套的什么包」。
+		entry := audit.Entry{
 			Action: audit.ActionCompanyCreate, TargetType: "company", TargetID: strconv.FormatInt(comp.ID, 10),
 			Detail: map[string]any{"name": comp.Name, "admin": req.AdminUsername},
-		})
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"id": comp.ID, "name": comp.Name, "shortName": comp.ShortName}})
+		}
+		data := gin.H{"id": comp.ID, "name": comp.Name, "shortName": comp.ShortName}
+		if pack != nil {
+			entry.Action = audit.ActionCompanyCreateWithPack
+			entry.Detail["industryPackCode"] = pack.Code
+			entry.Detail["industryPackVersion"] = pack.Version
+			data["industryPackCode"] = pack.Code
+			data["industryPackVersion"] = pack.Version
+		}
+		audit.Record(db, c, entry)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
 	})
 
 	// 编辑企业（名称 / 简称）：只改 company 表本身。

@@ -1,0 +1,318 @@
+package handler
+
+// 按行业包开通企业（P0-b2）。
+//
+// 这组用例守的是两个方向：
+//   - 选了包：外观 / 分类 / 文案 / 流程开关**要么全落、要么全不落**（fail-closed）。
+//     半套上的租户在界面上看不出异常，只有客户自己发现首页长得不对，事后也查不出
+//     「当时套到哪一步停了」。
+//   - 不选包：行为与加这个功能前逐字一致（八类模板 + best-effort），
+//     不能因为多了个功能就把存量开通习惯改坏。
+
+import (
+	"strconv"
+	"testing"
+
+	"weichuan/internal/audit"
+	"weichuan/internal/cattemplate"
+	"weichuan/internal/industrypack"
+	"weichuan/internal/model"
+	"weichuan/internal/mptemplate"
+
+	"github.com/stretchr/testify/require"
+)
+
+// packCode 首发包 code，测试里多处引用。
+const packCode = "engineering-electrical"
+
+// openCompany 调开通接口，返回出参 data。
+func openCompany(t *testing.T, plat *testClient, body map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	_, resp := plat.doWithCookie("POST", "/api/admin/companies", body)
+	require.EqualValues(t, 0, resp["code"], "开通企业应成功：%v", resp["msg"])
+	data, ok := resp["data"].(map[string]interface{})
+	require.True(t, ok, "开通企业应回传 data")
+	return data
+}
+
+// openedCompanyID 取出参里的企业 id。
+//
+// 不叫 companyIDOf：测试包里已有一个同名辅助（按 db + 员工找企业），重名会编译失败。
+func openedCompanyID(t *testing.T, data map[string]interface{}) int64 {
+	t.Helper()
+	id, ok := data["id"].(float64)
+	require.True(t, ok, "出参应带 id")
+	return int64(id)
+}
+
+// TestOpenCompanyWithPackAppliesEverything：选了包，包里每一项都必须落到这家企业自己的行上。
+//
+// 断言的是「落在业务表的行」，不是「company 表记了哪个包」——这是本设计的核心约束：
+// 运行期读的是复制出来的行，包退役 / 改版都不影响已开通的企业。只验记账列的话，
+// 一个「记着套了包、实际什么都没写」的实现会照样全绿。
+func TestOpenCompanyWithPackAppliesEverything(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	pack, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+	require.NotEmpty(t, pack.Categories)
+
+	data := openCompany(t, plat, map[string]interface{}{
+		"name": "廊坊市甲机电安装有限公司", "industryPackCode": packCode,
+	})
+	cid := openedCompanyID(t, data)
+
+	// 出参：运营要能立刻确认「这家是按哪个包、哪个版本开的」
+	require.Equal(t, packCode, data["industryPackCode"])
+	require.Equal(t, pack.Version, data["industryPackVersion"])
+
+	// 记账三列
+	var comp model.Company
+	require.NoError(t, db.First(&comp, "id = ?", cid).Error)
+	require.Equal(t, packCode, comp.IndustryPackCode)
+	require.Equal(t, pack.Version, comp.IndustryPackVersion)
+	require.NotNil(t, comp.IndustryPackAppliedAt, "应用时间必须落库，否则日后无法判断「这项配置是不是本次开通带出的」")
+
+	// 外观：风格与色系
+	var hl model.HomeLayout
+	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+	require.Equal(t, pack.Appearance.StyleID, hl.StyleID, "包的风格没套上")
+	require.Equal(t, pack.Appearance.BrandColorID == nil, hl.BrandColorID == nil, "包说「用风格默认色」时不能留着一个品牌色")
+
+	// 文案：包里给了的必须写入，没给的沿用缺省（空串 = 端上回落默认名）
+	if pack.Content.IntroTitle != nil {
+		require.Equal(t, *pack.Content.IntroTitle, hl.IntroTitle)
+	}
+	if pack.Content.AchievementTitle != nil {
+		require.Equal(t, *pack.Content.AchievementTitle, hl.AchievementTitle)
+	}
+	if pack.Content.ServiceTitle != nil {
+		require.Equal(t, *pack.Content.ServiceTitle, hl.ServiceTitle)
+	}
+
+	// 流程开关：用 map 写的意义就在这里——false / 0 也必须能存进去
+	if pack.Workflow.ShowLeadEntry != nil {
+		require.Equal(t, *pack.Workflow.ShowLeadEntry, hl.ShowLeadEntry, "showLeadEntry 没按包写入")
+	}
+	if pack.Workflow.LeadPromiseDays != nil {
+		require.Equal(t, *pack.Workflow.LeadPromiseDays, hl.LeadPromiseDays, "leadPromiseDays 没按包写入")
+	}
+
+	// 分类：必须是包里的九条，且**不是**内置八类模板
+	var cats []model.AchievementCategory
+	require.NoError(t, db.Where("company_id = ?", cid).Order("sort asc").Find(&cats).Error)
+	require.Len(t, cats, len(pack.Categories), "分类条数与包不一致")
+	for i, c := range pack.Categories {
+		require.Equal(t, c.Name, cats[i].Name, "第 %d 条分类名与包不一致", i+1)
+		require.Equal(t, c.Sort, cats[i].Sort)
+	}
+	names := make(map[string]bool, len(cats))
+	for _, c := range cats {
+		names[c.Name] = true
+	}
+	for _, c := range cattemplate.Default() {
+		if !names[c.Name] {
+			continue
+		}
+		// 允许重名，但要能解释：包里本来就有这几条同名骨架。
+		require.Contains(t, packCategoryNames(pack), c.Name)
+	}
+
+	// 审计：必须是独立动作，且带 package code
+	var rows []model.AuditLog
+	require.NoError(t, db.Where("target_type = ? AND target_id = ?", "company", strconv.FormatInt(cid, 10)).Find(&rows).Error)
+	var found bool
+	for _, row := range rows {
+		if row.Action == audit.ActionCompanyCreateWithPack {
+			found = true
+			require.Contains(t, row.Detail, packCode)
+		}
+	}
+	require.True(t, found, "按包开通必须记 %s，否则事后查不出「这家当初套的什么包」", audit.ActionCompanyCreateWithPack)
+}
+
+// TestOpenCompanyWithPackOverridesSeedCategories：选了包时 seedCategories 完全不参与。
+//
+// 两个方向都要验，而且**「不传」那一侧才是危险的**：
+//   - 传 false：坏实现（包照套、模板也照跑）在这个分支下恰好也只落 9 条，
+//     单看这一侧会绿——它证明不了东西。
+//   - 不传（默认 true）：坏实现会落成「包 9 条 + 模板 8 条」，客户打开业绩页
+//     看到两套重叠的骨架（居住住宅 / 政务办公 各两条），而开通接口照旧返回成功。
+func TestOpenCompanyWithPackOverridesSeedCategories(t *testing.T) {
+	pack, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+
+	cases := []struct {
+		name string
+		body map[string]interface{}
+	}{
+		{"seedCategories 不传", map[string]interface{}{"name": "乙机电", "industryPackCode": packCode}},
+		{"seedCategories=true", map[string]interface{}{"name": "丙机电", "industryPackCode": packCode, "seedCategories": true}},
+		{"seedCategories=false", map[string]interface{}{"name": "丁机电", "industryPackCode": packCode, "seedCategories": false}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, db := setupSQLiteEngineWithDB(t)
+			plat := newTestClient(r, t)
+			loginAdmin(t, plat)
+
+			cid := openedCompanyID(t, openCompany(t, plat, tc.body))
+
+			var names []string
+			require.NoError(t, db.Model(&model.AchievementCategory{}).
+				Where("company_id = ?", cid).Order("sort asc").Pluck("name", &names).Error)
+			require.Len(t, names, len(pack.Categories),
+				"选了包就只该有包里的分类：多出来的是内置模板被重复套了一遍（%v）", names)
+			seen := make(map[string]bool, len(names))
+			for _, n := range names {
+				require.Falsef(t, seen[n], "分类 %q 出现两次：包与内置模板被同时套上了（%v）", n, names)
+				seen[n] = true
+			}
+		})
+	}
+}
+
+// TestOpenCompanyWithoutPackKeepsLegacyBehavior：不选包 = 老路径，一字不动。
+func TestOpenCompanyWithoutPackKeepsLegacyBehavior(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	data := openCompany(t, plat, map[string]interface{}{"name": "丙公司"})
+	cid := openedCompanyID(t, data)
+	_, hasCode := data["industryPackCode"]
+	require.False(t, hasCode, "没选包时不该在出参里冒出一个空的包字段")
+
+	var comp model.Company
+	require.NoError(t, db.First(&comp, "id = ?", cid).Error)
+	require.Empty(t, comp.IndustryPackCode, "没选包的企业，记账列必须是空串")
+	require.Empty(t, comp.IndustryPackVersion)
+	require.Nil(t, comp.IndustryPackAppliedAt, "没选包时应用时间必须是 NULL，不能写成零值时间")
+
+	var n int64
+	require.NoError(t, db.Model(&model.AchievementCategory{}).Where("company_id = ?", cid).Count(&n).Error)
+	require.EqualValues(t, len(cattemplate.Default()), n, "不选包仍应复制内置八类模板")
+}
+
+// TestOpenCompanyRejectsUnknownPack：包不存在时直接参数错误，一家企业都不建。
+func TestOpenCompanyRejectsUnknownPack(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	var before int64
+	require.NoError(t, db.Model(&model.Company{}).Count(&before).Error)
+
+	_, resp := plat.doWithCookie("POST", "/api/admin/companies", map[string]interface{}{
+		"name": "丁公司", "industryPackCode": "no-such-pack",
+	})
+	require.EqualValues(t, 1, resp["code"], "未知包必须拒绝")
+	require.Contains(t, resp["msg"], "不存在")
+
+	var after int64
+	require.NoError(t, db.Model(&model.Company{}).Count(&after).Error)
+	require.Equal(t, before, after, "包不可用时连企业行都不该建出来")
+}
+
+// TestOpenCompanyPackRollsBackOnApplyFailure：包应用中途失败必须整体回滚。
+//
+// 这是本功能最关键的一条：企业行、首页版式、记账列一个都不能留下。
+// 人为让「建分类」这一步必然失败——把表删掉，插入自然报错。选这个点是因为它
+// 位于「版式已写、记账未写」之间，正好能证明记账列不会被提前盖章。
+func TestOpenCompanyPackRollsBackOnApplyFailure(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	var before int64
+	require.NoError(t, db.Model(&model.Company{}).Count(&before).Error)
+
+	require.NoError(t, db.Exec("DROP TABLE achievement_categories").Error)
+
+	_, resp := plat.doWithCookie("POST", "/api/admin/companies", map[string]interface{}{
+		"name": "戊公司", "industryPackCode": packCode,
+	})
+	require.EqualValues(t, 1, resp["code"], "包应用失败必须返回错误")
+	require.Contains(t, resp["msg"], "已回滚", "错误信息要说明已回滚，否则运营不知道能不能直接重试")
+
+	var after int64
+	require.NoError(t, db.Model(&model.Company{}).Count(&after).Error)
+	require.Equal(t, before, after, "包应用失败时企业行必须回滚")
+
+	var orphans int64
+	require.NoError(t, db.Model(&model.HomeLayout{}).Where("company_id > ?", before).Count(&orphans).Error)
+	require.Zero(t, orphans, "回滚后不该留下版式行")
+}
+
+// TestPackUsableRejectsDeprecatedAndMissingFeature：准入判断的两条分支。
+//
+// 首发包是 stable 且无依赖，这两条分支用内置清单永远触发不到，所以对
+// 「已经取到的包」单独验——否则这两行代码到上线都没被执行过。
+func TestPackUsableRejectsDeprecatedAndMissingFeature(t *testing.T) {
+	allOn := func(string) bool { return true }
+	noneOn := func(string) bool { return false }
+
+	deprecated := &industrypack.Pack{Code: "old-pack", Status: industrypack.StatusDeprecated}
+	err := packUsable(allOn, deprecated)
+	require.Error(t, err, "退役包不能再用于开通")
+	require.Contains(t, err.Error(), "已退役")
+
+	needsFeature := &industrypack.Pack{
+		Code: "advanced-pack", Status: industrypack.StatusStable,
+		Features: []string{industrypack.FeatureAdvancedStyle},
+	}
+	require.Error(t, packUsable(noneOn, needsFeature), "缺授权时不能放行")
+	require.NoError(t, packUsable(allOn, needsFeature), "有授权时应放行")
+
+	// 反向：退役判断优先于依赖判断——两者都不满足时，先报更根本的那条
+	both := &industrypack.Pack{Code: "old-advanced", Status: industrypack.StatusDeprecated,
+		Features: []string{industrypack.FeatureAdvancedStyle}}
+	require.Contains(t, packUsable(noneOn, both).Error(), "已退役")
+}
+
+// TestNewCompanyLayoutDefaultsAreVisible：新开通企业的首页缺省必须是「全都显示」。
+//
+// 回归：0079 的九个开关在模型上刻意没有 gorm `default` tag（为了能存 false），
+// 因此 Create 会把 Go 零值 false 写进库——开通接口只显式给了三个标题开关，
+// 于是新企业的小程序首页没有简介、没有业务服务、名片卡没有公司名与四个联系方式。
+// 存量租户走 ALTER ... DEFAULT 1 不受影响，这个洞只在新建企业上现形。
+func TestNewCompanyLayoutDefaultsAreVisible(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "己公司"}))
+
+	var hl model.HomeLayout
+	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+	for name, got := range map[string]bool{
+		"showLeadEntry":         hl.ShowLeadEntry,
+		"showCompanyNameOnCard": hl.ShowCompanyNameOnCard,
+		"showCaseButton":        hl.ShowCaseButton,
+		"showProfileBlock":      hl.ShowProfileBlock,
+		"showServiceBlock":      hl.ShowServiceBlock,
+		"showMoreCases":         hl.ShowMoreCases,
+		"showContactPhone":      hl.ShowContactPhone,
+		"showContactLandline":   hl.ShowContactLandline,
+		"showContactEmail":      hl.ShowContactEmail,
+		"showContactAddress":    hl.ShowContactAddress,
+		"showIntroTitle":        hl.ShowIntroTitle,
+		"showAchievementTitle":  hl.ShowAchievementTitle,
+		"showServiceTitle":      hl.ShowServiceTitle,
+	} {
+		require.Truef(t, got, "%s 必须是 true：新开通企业的小程序不该少一整块内容", name)
+	}
+	require.Equal(t, mptemplate.DefaultID, hl.StyleID)
+	require.Zero(t, hl.IntroClamp, "简介缺省不截断")
+}
+
+// packCategoryNames 收集包里的分类名，供「允许重名」那条断言使用。
+func packCategoryNames(p *industrypack.Pack) []string {
+	out := make([]string, 0, len(p.Categories))
+	for _, c := range p.Categories {
+		out = append(out, c.Name)
+	}
+	return out
+}

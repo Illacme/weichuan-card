@@ -5044,6 +5044,11 @@ paths:
         **不传按 true 处理**——零数据版新企业一个分类都没有，企业管理员登录后业绩页空白、
         小程序业绩 Tab 也渲染不出来，必须先有分类才能录案例。模板分类 icon 为空、
         isLocked=false，客户可改名可删；确实一个都不要的显式传 false。
+        industryPackCode：按行业包开通。填了包时，包的外观（风格 / 品牌色系）、
+        分类骨架、模块标题与流程开关一次性套到这家企业自己的行上，并把 code 与版本
+        记进 company；**任一环节失败整体回滚**（code=1，企业不会留下半套状态）。
+        填了包时 seedCategories 失效——分类由包决定，不能被它关掉。
+        包不存在 / 已退役 / 依赖的功能授权未开通时，直接 code=1，连企业都不建。
         independent_lock 开启时整体只读，写操作一律 code=403。
       tags: [租户]
       requestBody:
@@ -5069,10 +5074,15 @@ paths:
                 seedCategories:
                   type: boolean
                   default: true
-                  description: 是否复制业绩分类模板（8 类骨架）。省略 = 复制；false = 一个都不建
+                  description: 是否复制业绩分类模板（8 类骨架）。省略 = 复制；false = 一个都不建。填了 industryPackCode 时本字段不生效
+                industryPackCode:
+                  type: string
+                  description: 行业包 code（如 engineering-electrical）。留空 = 走原有的八类模板 + best-effort 路径；非空 = fail-closed，包应用失败整体回滚
       responses:
         "200":
-          description: code=0（data.id / data.name / data.shortName）；code=1 参数错误 / 用户名已存在
+          description: |-
+            code=0（data.id / data.name / data.shortName；按包开通时另带 data.industryPackCode / data.industryPackVersion）；
+            code=1 参数错误 / 用户名已存在 / 行业包不存在或不可用 / 行业包应用失败（已回滚）
 
   /api/admin/companies/{id}:
     put:

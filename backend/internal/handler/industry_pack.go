@@ -1,0 +1,191 @@
+package handler
+
+// 开通企业时把行业包「套」到这家企业自己的行上。
+//
+// 为什么单独成文件：这段逻辑是 P0 里唯一会改变开通结果的部分，后面 P1 的
+// 「同包升级」/「换包」也要走同一套写入顺序（外观 → 分类 → 记账），届时从
+// 升级接口调进来即可，不必把 companies.go 的创建流程复制一份。
+//
+// # 两条失败策略必须并存（这是本文件最要紧的一条）
+//
+//   - 不选包（industryPackCode 为空）：保持既有 best-effort——开箱模板缺一项
+//     只记 WARN、不阻断开通。存量开通习惯不能因为多了个功能就变成「一律回滚」。
+//   - 显式选了包：包应用任何一步失败都必须整体回滚、返回参数错误。
+//
+// 混用会立刻出事：若选了包却按 best-effort 走，会出现「企业建了、外观套了一半、
+// 分类一条没落，而运营以为整包都套上了」——这种半套上的租户在界面上看不出异常，
+// 只有客户自己发现首页长得不对。反过来，若没选包也按 fail-closed 走，原本能开成
+// 的企业会因为一条模板分类写失败而整体失败，等于把老流程改坏了。
+//
+// 所以调用方必须显式传入「哪种模式」，而不是让本文件的函数自己猜。
+
+import (
+	"fmt"
+	"time"
+
+	"weichuan/internal/industrypack"
+	"weichuan/internal/model"
+	"weichuan/internal/mptemplate"
+
+	"gorm.io/gorm"
+)
+
+// defaultHomeLayout 返回一家新开通企业的首页版式行，缺省值逐项显式写出。
+//
+// 为什么全部显式、不靠迁移里的 DEFAULT 1：GORM 只对带 `default` tag 的字段
+// 在零值时省略该列，而 0079 那九个 bool **刻意没有** tag（否则客户关掉的东西
+// 存不进 false，见 model.HomeLayout 的注释）。于是 `Create` 会把 Go 零值 false
+// 如实写进库——新建企业的小程序首页会整块消失：没有公司全称、没有「查看案例」、
+// 公司简介与业务服务整块被移除、四个联系方式全隐藏。
+//
+// 存量租户走的是 `ALTER ... DEFAULT 1`，不受影响；这个洞**只在新开通的企业上现形**，
+// 而真机验收一直用 0079 之前建的演示租户，所以长期没人看见（2026-12-13 定位）。
+//
+// 与 handler/content.go 保存页那条路径的新行构造保持同一批缺省值：两条路径都可能
+// 创建这一行，缺省值不一致就会出现「从后台存一次」和「刚开通」长得不一样。
+func defaultHomeLayout(companyID int64) model.HomeLayout {
+	return model.HomeLayout{
+		CompanyID: companyID,
+		Order:     `["achievement","service"]`,
+		// 风格两轴：default + 无品牌色 = 免费组合，与迁移里的缺省一致。
+		StyleID: mptemplate.DefaultID,
+		// 0072：留资入口缺省开着（这是既有的获客入口），不承诺联系天数。
+		ShowLeadEntry:   true,
+		LeadPromiseDays: 0,
+		// 0076：三个模块标题缺省显示，名称留空 = 端上回落写死的默认名。
+		ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
+		// 0079：九项显示 / 不截断 / 空标题。缺一不可，理由见函数注释。
+		ShowCompanyNameOnCard: true, ShowCaseButton: true,
+		ShowProfileBlock: true, ShowServiceBlock: true, ShowMoreCases: true,
+		ShowContactPhone: true, ShowContactLandline: true,
+		ShowContactEmail: true, ShowContactAddress: true,
+	}
+}
+
+// applyIndustryPack 把包内容套到刚建好的企业上，**任何一步失败都返回错误**，
+// 由调用方的事务整体回滚（调用方只在显式选包时才调它，见文件头）。
+//
+// 写入顺序与设计文档 §5.2 一致：外观与文案、流程 → 分类 → 记账三列。
+// 记账列放最后：中途失败时它必须还是空串，否则会留下「记着套了某个包、
+// 实际只套了一半」的行，而这一行正是运营判断「这家配的是工程机电」的依据。
+func applyIndustryPack(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) error {
+	if err := applyPackLayout(tx, comp.ID, p); err != nil {
+		return err
+	}
+	if err := insertPackCategories(tx, comp.ID, p); err != nil {
+		return err
+	}
+	return markPackApplied(tx, comp, p)
+}
+
+// applyPackLayout 把外观、文案、流程开关写进该企业的 home_layouts 行。
+//
+// 用 map 而不是结构体 Updates：包里的值可能是「明确要 false / 0 / 空串」
+// （例如 leadPromiseDays=0 表示不承诺），结构体的零值会被 GORM 当成「没填」跳过，
+// 于是「包里写了不承诺」变成「沿用上一手」，静默地什么都不改。map 不受这条规则影响。
+func applyPackLayout(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
+	vals := map[string]any{
+		"style_id": p.Appearance.StyleID,
+		// BrandColorID 为 nil = 用该风格的默认色。这里必须显式写 NULL，
+		// 否则会留着建行时的值，而包说的是「不指定品牌色」。
+		"brand_color_id": nil,
+	}
+	if p.Appearance.BrandColorID != nil {
+		vals["brand_color_id"] = *p.Appearance.BrandColorID
+	}
+	// 文案与开关：只有包里给了才写。nil = 本包不设定，沿用建行时的缺省——
+	// 这是 Pack 用指针表达「本包不设定」的意义所在（见 industrypack.Content 注释）。
+	if v := p.Content.IntroTitle; v != nil {
+		vals["intro_title"] = *v
+	}
+	if v := p.Content.AchievementTitle; v != nil {
+		vals["achievement_title"] = *v
+	}
+	if v := p.Content.ServiceTitle; v != nil {
+		vals["service_title"] = *v
+	}
+	if v := p.Content.LeadEntryTitle; v != nil {
+		vals["lead_entry_title"] = *v
+	}
+	if v := p.Workflow.ShowLeadEntry; v != nil {
+		vals["show_lead_entry"] = *v
+	}
+	if v := p.Workflow.LeadPromiseDays; v != nil {
+		vals["lead_promise_days"] = *v
+	}
+
+	// 不判 RowsAffected==0：MySQL 对「值没变」的 UPDATE 报 0 行（未开 FOUND_ROWS），
+	// 而本函数在开通事务里紧跟 defaultHomeLayout 的 Create 之后调用，行必然存在。
+	// 拿 0 当失败会让「包里给的值恰好等于缺省值」这种正常情况变成开通失败。
+	return tx.Model(&model.HomeLayout{}).Where("company_id = ?", companyID).Updates(vals).Error
+}
+
+// insertPackCategories 按包的分类骨架逐条建分类。
+//
+// 逐条 Create 而不是批量：一条冲突不该丢掉整批骨架。但与 seedCategoryTemplate
+// （best-effort）不同，这里**第一条失败就返回**——选了包就是承诺了这套分类，
+// 缺一条都属于「包没套上」，必须回滚重试，而不是记条 WARN 让它过去。
+func insertPackCategories(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
+	for _, c := range p.Categories {
+		cat := model.AchievementCategory{CompanyID: companyID, Name: c.Name, Sort: c.Sort}
+		if err := tx.Create(&cat).Error; err != nil {
+			return fmt.Errorf("行业包 %s 的分类 %q（sort=%d）建失败：%w", p.Code, c.Name, c.Sort, err)
+		}
+	}
+	return nil
+}
+
+// markPackApplied 写 company 上的三列记账，并把值同步到内存结构（审计与出参要用）。
+//
+// 这一步必须留在事务里、且放在包内容之后：它是「这个包已经完整套上了」的印章，
+// 不能先盖章再干活。
+func markPackApplied(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) error {
+	now := time.Now()
+	if err := tx.Model(&model.Company{}).Where("id = ?", comp.ID).Updates(map[string]any{
+		"industry_pack_code":       p.Code,
+		"industry_pack_version":    p.Version,
+		"industry_pack_applied_at": now,
+	}).Error; err != nil {
+		return fmt.Errorf("写行业包记账列失败：%w", err)
+	}
+	comp.IndustryPackCode = p.Code
+	comp.IndustryPackVersion = p.Version
+	comp.IndustryPackAppliedAt = &now
+	return nil
+}
+
+// checkPackUsable 开通前的准入判断：包存在、未被退役、依赖的功能已授权。
+//
+// 依赖检查在这里看着像是空的（新租户的试用授权没有 features，按「未声明=全部开通」
+// 的约定一律放行），但它防的是**受限部署**：某套部署的全局授权明确列出了一组功能键、
+// 不含 mp_template_advanced 时，这里必须挡住——否则包会把高级风格套上去，
+// 端上随后回落到默认风格，客户看到的和后台勾的完全不是一回事，而且没有任何报错。
+//
+// 这条判断必须在建企业**之前**做：包不可用时直接返回参数错误，一家企业都不要建，
+// 而不是建完再回滚——回滚虽然也不留数据，但会白白消耗一次企业 id，
+// 而且日志里会多一条「开通失败」，看起来像环境问题。
+func checkPackUsable(hasFeature func(string) bool, code string) (*industrypack.Pack, error) {
+	p, err := industrypack.Get(code)
+	if err != nil {
+		return nil, fmt.Errorf("行业包 %q 不存在", code)
+	}
+	if err := packUsable(hasFeature, p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// packUsable 对「已经取到的包」做准入判断，与取包分开是为了可测：
+// 首发包只有一个且是 stable + 无依赖，退役与缺授权两条分支若只能靠内置清单触发，
+// 就永远测不到（想测就得往 packs/ 里塞一个假包，而那是会随二进制发出去的东西）。
+func packUsable(hasFeature func(string) bool, p *industrypack.Pack) error {
+	if p.Status != industrypack.StatusStable {
+		return fmt.Errorf("行业包 %q 已退役（status=%s），不能用于开通新企业", p.Code, p.Status)
+	}
+	for _, f := range p.Features {
+		if !hasFeature(f) {
+			return fmt.Errorf("行业包 %q 需要功能授权 %q，当前授权未开通", p.Code, f)
+		}
+	}
+	return nil
+}
