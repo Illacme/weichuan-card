@@ -128,7 +128,7 @@ backend/internal/industrypack/
 
 ### 3.2 租户绑定
 
-新增迁移（下一个编号从 `0079` 开始）：
+新增迁移（编号从 `0080` 开始；`0079` 已被「首页模块级开关」占用）：
 
 ```sql
 ALTER TABLE company
@@ -455,7 +455,7 @@ POST /api/admin/companies  + industryPackCode
 
 ### 10.4 迁移与契约
 
-- 新迁移编号 `0079`；`0001_init.sql` 同步，列顺序与 MySQL `ALTER` 一致。
+- 新迁移编号 `0080`（`0079` 已用于「首页模块级开关与名片卡字段显隐」）；`0001_init.sql` 同步，列顺序与 MySQL `ALTER` 一致。
 - `baseline_fidelity_test.go` 的历史增量数同步更新。
 - `docs/openapi.yaml` 新增路由与字段。
 - `ACTION_LABELS` 新增审计动作中文名。

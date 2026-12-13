@@ -132,12 +132,20 @@ describe('小程序类型契约与 Go 模型对账', () => {
   it('四个根级字段信封声明了根级字段（不在 data 里）', () => {
     expect(tsFields('CardResp')).toEqual(['company', 'employee', 'profile'])
     expect(tsFields('AchievementsResp')).toEqual(['categories', 'featured'])
+    // 顺序必须与 tsFields 的排序结果一致（toEqual 比的是数组），
+    // 分组注释只起说明作用，不能改变元素先后。
     expect(tsFields('HomeLayoutResp')).toEqual([
       'bgGradientStrength', 'bgImage', 'bgMask', 'brandColorId', 'categoryLimit',
       'coverNameAlign', 'coverNameFont', 'coverNameSize', 'coverNameStyle', 'coverNameWeight',
       'featDotAlign', 'featDotColor', 'featDotSize', 'featDotStyle',
-      'featuredCount', 'featuredEffect', 'featuredRatio', 'logoAlign', 'logoSize', 'order',
-      'showCategoryName', 'showFeaturedName', 'showServiceName', 'styleId',
+      'featuredCount', 'featuredEffect', 'featuredRatio',
+      // 0079 十一项：模块级开关 / 名片卡字段显隐 / 简介截断 / 留资入口标题
+      'introClamp', 'leadEntryTitle',
+      'logoAlign', 'logoSize', 'order',
+      'showCaseButton', 'showCategoryName', 'showCompanyNameOnCard',
+      'showContactAddress', 'showContactEmail', 'showContactLandline', 'showContactPhone',
+      'showFeaturedName', 'showMoreCases', 'showProfileBlock', 'showServiceBlock', 'showServiceName',
+      'styleId',
     ])
     // HomeLayoutResp 是根级信封：主题两轴 (styleId / brandColorId) 必须真实存在于
     // Go 模型的 json tag 里，否则端上会读到后端根本不下发的字段，主题功能静默失效。

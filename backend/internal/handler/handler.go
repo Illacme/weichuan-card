@@ -436,6 +436,14 @@ func New(db *gorm.DB) *gin.Engine {
 		// 0076：三模块标题缺省显示、名称缺省空串（端上回落默认名），存量零突变。
 		showIntroTitle, showAchievementTitle, showServiceTitle := true, true, true
 		var introTitle, achievementTitle, serviceTitle string
+		// 0079：模块级开关、名片卡字段显隐、简介截断行数、留资入口标题。
+		// 缺省全部等于加配置前的实际行为（九项显示、不截断、标题空串由端上回落
+		// 「留下联系方式」），因此旧库 / 无配置行时下发的是「什么都不变」。
+		showCompanyNameOnCard, showCaseButton := true, true
+		showProfileBlock, showServiceBlock, showMoreCases := true, true, true
+		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
+		introClamp := 0
+		var leadEntryTitle string
 		if l, err := repository.GetHomeLayout(db, cid); err == nil {
 			if l.Order != "" {
 				// 脏 JSON 会让整个名片页模块顺序静默清空。保留既有降级（按默认顺序出参），
@@ -468,6 +476,17 @@ func New(db *gorm.DB) *gin.Engine {
 			featDotAlign = model.NormalizeFeatDotAlign(l.FeatDotAlign)
 			showIntroTitle, showAchievementTitle, showServiceTitle = l.ShowIntroTitle, l.ShowAchievementTitle, l.ShowServiceTitle
 			introTitle, achievementTitle, serviceTitle = l.IntroTitle, l.AchievementTitle, l.ServiceTitle
+			// 0079：存量行由迁移 DEFAULT 1 / 0 / '' 补上，仍是加配置前的行为。
+			// introClamp 在这里钳一次：端上按行数截断，脏值（比如 999）会把简介
+			// 整块折成一行，看起来像内容丢了，故与 categoryLimit 同口径收口。
+			showCompanyNameOnCard, showCaseButton = l.ShowCompanyNameOnCard, l.ShowCaseButton
+			showProfileBlock, showServiceBlock, showMoreCases = l.ShowProfileBlock, l.ShowServiceBlock, l.ShowMoreCases
+			showContactPhone, showContactLandline = l.ShowContactPhone, l.ShowContactLandline
+			showContactEmail, showContactAddress = l.ShowContactEmail, l.ShowContactAddress
+			introClamp = clampInt(l.IntroClamp, 0, model.MaxIntroClamp)
+			// 与三个模块标题同一归一：trim + 按 rune 截 32 字。读侧也归一一次，
+			// 挡住绕过后台直接写库的脏值把端上标题撑破版式。
+			leadEntryTitle = normalizeModuleTitle(l.LeadEntryTitle)
 			// 两轴：优先读 style_id / brand_color_id（0043 已删 template_id 兼容列）。
 			styleID, brandColorID = effectiveStyleBrand(l)
 			// 授权到期 / 未开通高级款时访客回落默认配色，但不抹库里的值。
@@ -478,34 +497,45 @@ func New(db *gorm.DB) *gin.Engine {
 		cdnCache(c)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "order": order, "bgImage": model.ResolveResourceRef(bgImage, origin), "bgMask": bgMask,
-			"bgGradientStrength":   bgGradient,
-			"categoryLimit":        categoryLimit,
-			"featuredCount":        featuredCount,
-			"featuredEffect":       featuredEffect,
-			"featuredRatio":        featuredRatio,
-			"showCategoryName":     showCategoryName,
-			"showServiceName":      showServiceName,
-			"showFeaturedName":     showFeaturedName,
-			"logoSize":             logoSize,
-			"logoAlign":            logoAlign,
-			"showLeadEntry":        showLeadEntry,
-			"leadPromiseDays":      leadPromiseDays,
-			"coverNameAlign":       coverNameAlign,
-			"coverNameFont":        coverNameFont,
-			"coverNameWeight":      coverNameWeight,
-			"coverNameStyle":       coverNameStyle,
-			"coverNameSize":        coverNameSize,
-			"featDotStyle":         featDotStyle,
-			"featDotColor":         featDotColor,
-			"featDotSize":          featDotSize,
-			"featDotAlign":         featDotAlign,
-			"showIntroTitle":       showIntroTitle,
-			"showAchievementTitle": showAchievementTitle,
-			"showServiceTitle":     showServiceTitle,
-			"introTitle":           introTitle,
-			"achievementTitle":     achievementTitle,
-			"serviceTitle":         serviceTitle,
-			"styleId":              styleID, "brandColorId": brandColorID,
+			"bgGradientStrength":    bgGradient,
+			"categoryLimit":         categoryLimit,
+			"featuredCount":         featuredCount,
+			"featuredEffect":        featuredEffect,
+			"featuredRatio":         featuredRatio,
+			"showCategoryName":      showCategoryName,
+			"showServiceName":       showServiceName,
+			"showFeaturedName":      showFeaturedName,
+			"logoSize":              logoSize,
+			"logoAlign":             logoAlign,
+			"showLeadEntry":         showLeadEntry,
+			"leadPromiseDays":       leadPromiseDays,
+			"coverNameAlign":        coverNameAlign,
+			"coverNameFont":         coverNameFont,
+			"coverNameWeight":       coverNameWeight,
+			"coverNameStyle":        coverNameStyle,
+			"coverNameSize":         coverNameSize,
+			"featDotStyle":          featDotStyle,
+			"featDotColor":          featDotColor,
+			"featDotSize":           featDotSize,
+			"featDotAlign":          featDotAlign,
+			"showIntroTitle":        showIntroTitle,
+			"showAchievementTitle":  showAchievementTitle,
+			"showServiceTitle":      showServiceTitle,
+			"introTitle":            introTitle,
+			"achievementTitle":      achievementTitle,
+			"showCompanyNameOnCard": showCompanyNameOnCard,
+			"showCaseButton":        showCaseButton,
+			"showProfileBlock":      showProfileBlock,
+			"showServiceBlock":      showServiceBlock,
+			"showMoreCases":         showMoreCases,
+			"showContactPhone":      showContactPhone,
+			"showContactLandline":   showContactLandline,
+			"showContactEmail":      showContactEmail,
+			"showContactAddress":    showContactAddress,
+			"introClamp":            introClamp,
+			"leadEntryTitle":        leadEntryTitle,
+			"serviceTitle":          serviceTitle,
+			"styleId":               styleID, "brandColorId": brandColorID,
 		})
 	})
 

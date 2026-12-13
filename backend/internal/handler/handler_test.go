@@ -946,6 +946,39 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		// 若这里变成 small / left，所有存量租户的名片 LOGO 会在升级当天莫名变小变位。
 		require.Equal(t, "medium", body["data"].(map[string]interface{})["logoSize"])
 		require.Equal(t, "center", body["data"].(map[string]interface{})["logoAlign"])
+		// 0079 十一项缺省：九项显示 / 不截断 / 标题空串 = 加配置前的实际行为。
+		// 这几条必须钉住——哪一项缺省写成「关闭」，所有存量租户升级当天首页就会
+		// 少一块内容，而且后台分不清「是我关的」还是「升级关的」。
+		for _, k := range []string{
+			"showCompanyNameOnCard", "showCaseButton", "showProfileBlock",
+			"showServiceBlock", "showMoreCases",
+			"showContactPhone", "showContactLandline", "showContactEmail", "showContactAddress",
+		} {
+			require.EqualValues(t, true, body["data"].(map[string]interface{})[k],
+				"0079 缺省必须为 true（= 加配置前这些内容就在）：%s", k)
+		}
+		require.EqualValues(t, 0, body["data"].(map[string]interface{})["introClamp"],
+			"0079 缺省不截断 = 加配置前的全文显示")
+		require.Equal(t, "", body["data"].(map[string]interface{})["leadEntryTitle"],
+			"0079 缺省空串 = 端上回落「留下联系方式」")
+
+		// 0079 写一次再读回：SQLite 走 AutoMigrate、MySQL 走 ALTER，是两条独立的
+		// 建表路径，只在其中一个上能存进去不足以说明这十一列接线完整。
+		// 写完立刻还原，避免影响后续用例对缺省的判断。
+		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
+			"showProfileBlock": false, "introClamp": 2, "leadEntryTitle": "聊聊项目",
+		}, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		_, body = c.do("GET", "/api/admin/home-layout", nil, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		d79 := body["data"].(map[string]interface{})
+		require.EqualValues(t, false, d79["showProfileBlock"], "0079 布尔列必须能存 false")
+		require.EqualValues(t, 2, d79["introClamp"], "0079 行数列必须能存非零值")
+		require.Equal(t, "聊聊项目", d79["leadEntryTitle"], "0079 标题列必须能存中文")
+		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
+			"showProfileBlock": true, "introClamp": 0, "leadEntryTitle": "",
+		}, adminToken)
+		require.EqualValues(t, 0, body["code"], "0079 还原缺省失败：%v", body)
 
 		// 0067 展示配置版本号：新建行版本为 1；之后每次成功保存都 +1（含空保存）。
 		// 版本探针 /api/home-layout/version 必须与 admin GET 同号、且显式 no-store——

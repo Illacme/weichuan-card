@@ -236,6 +236,12 @@ func TestP0bResourceJSONFieldsMatchBoundaryList(t *testing.T) {
 		// 0057 一键回滚新增：两个 previous*ProfileId 同样是外键整数
 		// （正则命中 Profile 里的 file），不是资源地址；只作回滚游标，不进任何 URL。
 		"previousStorageProfileId": true, "previousDeliveryProfileId": true,
+		// 0079 新增：showProfileBlock 是「公司简介整块是否显示」的布尔开关，
+		// 正则命中 Profile 里的 file 才被扫出来；它不是地址，也不需要解析。
+		// 同批另外十个字段（showCaseButton / showContact* / showMoreCases /
+		// showCompanyNameOnCard / introClamp / leadEntryTitle）都不含 file 子串，
+		// 不会被这条守门扫到，故不必登记。
+		"showProfileBlock": true,
 	}
 	require.Equal(t, want, got,
 		"资源相关 json 字段集合变了：新增字段必须判断是不是 URL，并登记到边界清单 §2")

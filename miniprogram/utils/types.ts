@@ -216,6 +216,26 @@ export type HomeLayoutResp = Envelope & {
   featDotSize?: string
   /** 整排指示条对齐：left / center（缺省）/ right */
   featDotAlign?: string
+  /**
+   * 0079 模块级开关与名片卡字段显隐。十项缺省全部为 true，
+   * 与加配置前的实际行为一致（模块都在、字段有值就显示）。
+   * 端上必须写成 `!== false` 判断：旧后端不下发这些字段时 undefined 是 falsy，
+   * 写成 `wx:if="{{showProfileBlock}}"` 会让整块内容凭空消失。
+   */
+  showCompanyNameOnCard?: boolean
+  showCaseButton?: boolean
+  showProfileBlock?: boolean
+  showServiceBlock?: boolean
+  showMoreCases?: boolean
+  /** 手机号（含副号）行：副号没有独立开关，跟随本项 */
+  showContactPhone?: boolean
+  showContactLandline?: boolean
+  showContactEmail?: boolean
+  showContactAddress?: boolean
+  /** 公司简介最多显示行数 0~8，0（缺省）= 不截断 */
+  introClamp?: number
+  /** 留资入口标题，空串/缺省 = 用默认名「留下联系方式」 */
+  leadEntryTitle?: string
   /** 整体风格（布局族）id；P1 起由后端根级下发，缺省按 default 渲染 */
   styleId?: string
   /** 品牌色系（纯颜色层）id；null / 缺省 = 用风格默认色 */

@@ -770,6 +770,64 @@ paths:
                       （`lead_sla_days`）是两件独立的事：那个答「几天没联系要提醒管理员」，
                       这个答「对访客承诺几天内联系」。越界值由后端钳到 0~30——
                       写进访客脸上的是企业承诺，不能让 999 天原样上屏。
+                  showCompanyNameOnCard:
+                    type: boolean
+                    default: true
+                    description: 名片卡内是否显示公司全称（0079）。默认 true = 加配置前恒显示。
+                  showCaseButton:
+                    type: boolean
+                    default: true
+                    description: 名片卡「查看案例」药丸入口是否显示（0079）。默认 true = 加配置前恒显示。
+                  showProfileBlock:
+                    type: boolean
+                    default: true
+                    description: >-
+                      公司简介整块（视频或封面 + 公司名 + 分隔线 + 简介）是否渲染（0079）。
+                      默认 true。关掉后整块从 DOM 移除（不是 display:none），下方板块直接上移。
+                      与 0076 的 showIntroTitle 不同：那个只关标题文字，这个关整块内容。
+                  showServiceBlock:
+                    type: boolean
+                    default: true
+                    description: 业务服务整块是否渲染（0079）。默认 true。关掉后即使有服务数据也不渲染该板块。
+                  showMoreCases:
+                    type: boolean
+                    default: true
+                    description: 经典业绩标题右侧「更多案例」入口是否显示（0079）。默认 true。没有案例的行业可关掉，避免点进去是空列表。
+                  showContactPhone:
+                    type: boolean
+                    default: true
+                    description: >-
+                      名片卡手机号行是否显示（0079）。默认 true。副手机号没有独立开关，
+                      跟随本项：它是「手机」那一格的第二行，端上用空标签占位对齐。
+                  showContactLandline:
+                    type: boolean
+                    default: true
+                    description: 名片卡座机行是否显示（0079）。默认 true。座机取员工座机，缺省回落公司电话。
+                  showContactEmail:
+                    type: boolean
+                    default: true
+                    description: 名片卡邮箱行是否显示（0079）。默认 true。零售 / 门店类客户常关掉。
+                  showContactAddress:
+                    type: boolean
+                    default: true
+                    description: 名片卡公司地址行是否显示（0079）。默认 true。工程 / 制造类客户通常保留。
+                  introClamp:
+                    type: integer
+                    minimum: 0
+                    maximum: 8
+                    default: 0
+                    description: >-
+                      公司简介最多显示行数（0079）。0（默认）= 不截断，等于加配置前的全文显示。
+                      1~8 时超出部分折叠、端上提供「展开」。越界值由后端钳到 0~8，
+                      防止脏值把简介折成一行、看起来像内容丢了。
+                  leadEntryTitle:
+                    type: string
+                    maxLength: 32
+                    default: ''
+                    description: >-
+                      名片页留资入口标题（0079）。空串（默认）= 端上回落「留下联系方式」。
+                      副标题不开放配置：它由 leadPromiseDays 拼出「我会在 N 天内联系您」，
+                      再给一个自由文本框会和承诺天数打架。按 rune 截 32 字。
                   styleId:
                     type: string
                     enum: [default, ink, warm, teal]
@@ -3882,6 +3940,49 @@ paths:
                     0 = 不承诺（缺省，只说「我会尽快联系您」）。**0 是合法值**，服务端不能用
                     「零值即未提交」判断，否则客户怎么调都关不掉承诺。越界钳到 0~30。
                     与内部线索超时提醒天数 `lead_sla_days` 是两件独立的事，别合并。
+                showCompanyNameOnCard:
+                  type: boolean
+                  description: 名片卡内是否显示公司全称（0079），默认 true；指针语义，不传保持原值
+                showCaseButton:
+                  type: boolean
+                  description: 名片卡「查看案例」入口是否显示（0079），默认 true；指针语义，不传保持原值
+                showProfileBlock:
+                  type: boolean
+                  description: 公司简介整块是否渲染（0079），默认 true；指针语义，不传保持原值
+                showServiceBlock:
+                  type: boolean
+                  description: 业务服务整块是否渲染（0079），默认 true；指针语义，不传保持原值
+                showMoreCases:
+                  type: boolean
+                  description: 「更多案例」入口是否显示（0079），默认 true；指针语义，不传保持原值
+                showContactPhone:
+                  type: boolean
+                  description: 名片卡手机号行是否显示（0079，含副号），默认 true；指针语义，不传保持原值
+                showContactLandline:
+                  type: boolean
+                  description: 名片卡座机行是否显示（0079），默认 true；指针语义，不传保持原值
+                showContactEmail:
+                  type: boolean
+                  description: 名片卡邮箱行是否显示（0079），默认 true；指针语义，不传保持原值
+                showContactAddress:
+                  type: boolean
+                  description: 名片卡公司地址行是否显示（0079），默认 true；指针语义，不传保持原值
+                introClamp:
+                  type: integer
+                  minimum: 0
+                  maximum: 8
+                  description: >-
+                    公司简介最多显示行数（0079）；指针语义，不传保持原值。
+                    0 = 不截断（缺省，等于加配置前的全文显示）。**0 是合法值**，
+                    服务端不能用「零值即未提交」判断，否则客户怎么调都关不掉截断。
+                    越界钳到 0~8。
+                leadEntryTitle:
+                  type: string
+                  maxLength: 32
+                  description: >-
+                    留资入口标题（0079）；指针语义，不传保持原值。空串 = 回落默认名
+                    「留下联系方式」。空串同样是合法值，是否提交看指针而不是看内容。
+                    按 rune 截 32 字。
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

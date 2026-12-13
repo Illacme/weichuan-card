@@ -701,6 +701,13 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 新租户与加配置前的存量行逐字一致，不因多了开关就集体隐藏标题。
 		showIntroTitle, showAchievementTitle, showServiceTitle := true, true, true
 		var introTitle, achievementTitle, serviceTitle string
+		// 0079：模块级开关、名片卡字段显隐、简介截断行数、留资入口标题。
+		// 缺省全部等于加配置前的实际行为，无配置行时后台显示的就是「什么都不变」。
+		showCompanyNameOnCard, showCaseButton := true, true
+		showProfileBlock, showServiceBlock, showMoreCases := true, true, true
+		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
+		introClamp := 0
+		var leadEntryTitle string
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
@@ -744,6 +751,15 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			featDotAlign = model.NormalizeFeatDotAlign(hl.FeatDotAlign)
 			showIntroTitle, showAchievementTitle, showServiceTitle = hl.ShowIntroTitle, hl.ShowAchievementTitle, hl.ShowServiceTitle
 			introTitle, achievementTitle, serviceTitle = hl.IntroTitle, hl.AchievementTitle, hl.ServiceTitle
+			// 0079：存量行由迁移默认值补上（1 / 0 / ''），仍是加配置前的行为。
+			// introClamp 与公开接口同口径钳制：脏值不能让后台数字框显示成
+			// 一个谁也调不回去的数，也不能让端上把简介折成一行。
+			showCompanyNameOnCard, showCaseButton = hl.ShowCompanyNameOnCard, hl.ShowCaseButton
+			showProfileBlock, showServiceBlock, showMoreCases = hl.ShowProfileBlock, hl.ShowServiceBlock, hl.ShowMoreCases
+			showContactPhone, showContactLandline = hl.ShowContactPhone, hl.ShowContactLandline
+			showContactEmail, showContactAddress = hl.ShowContactEmail, hl.ShowContactAddress
+			introClamp = clampInt(hl.IntroClamp, 0, model.MaxIntroClamp)
+			leadEntryTitle = normalizeModuleTitle(hl.LeadEntryTitle)
 			// 两轴：优先读 style_id / brand_color_id；0042 已回填存量行，
 			// style_id 在 MySQL 端与 SQLite AutoMigrate 均有 DEFAULT 'default'，
 			// 空串兜底见 effectiveStyleBrand。
@@ -781,6 +797,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"introTitle":       introTitle, "achievementTitle": achievementTitle, "serviceTitle": serviceTitle,
 			"styleId": styleID, "brandColorId": brandColorID,
 			"companyNameScale": nameScale, "introFontScale": introScale,
+			// 0079：模块级开关 / 名片卡字段显隐 / 简介截断 / 留资入口标题
+			"showCompanyNameOnCard": showCompanyNameOnCard, "showCaseButton": showCaseButton,
+			"showProfileBlock": showProfileBlock, "showServiceBlock": showServiceBlock,
+			"showMoreCases":    showMoreCases,
+			"showContactPhone": showContactPhone, "showContactLandline": showContactLandline,
+			"showContactEmail": showContactEmail, "showContactAddress": showContactAddress,
+			"introClamp":       introClamp,
+			"leadEntryTitle":   leadEntryTitle,
 			"templates":        mptemplate.All(),
 			"templateEntitled": entitled,
 		}})
@@ -851,6 +875,23 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			IntroTitle           *string `json:"introTitle"`
 			AchievementTitle     *string `json:"achievementTitle"`
 			ServiceTitle         *string `json:"serviceTitle"`
+			// 0079：模块级开关、名片卡字段显隐、简介截断与留资入口标题。
+			// 指针语义与上面全部字段一致：nil = 本次不提交、保持原值。
+			// 这里必须用 *bool 而不是 bool——九个开关缺省都是 true，用 bool 会让
+			// 「只改板块顺序」的保存把它们全写成 false，首页整块整块地消失。
+			ShowCompanyNameOnCard *bool `json:"showCompanyNameOnCard"`
+			ShowCaseButton        *bool `json:"showCaseButton"`
+			ShowProfileBlock      *bool `json:"showProfileBlock"`
+			ShowServiceBlock      *bool `json:"showServiceBlock"`
+			ShowMoreCases         *bool `json:"showMoreCases"`
+			ShowContactPhone      *bool `json:"showContactPhone"`
+			ShowContactLandline   *bool `json:"showContactLandline"`
+			ShowContactEmail      *bool `json:"showContactEmail"`
+			ShowContactAddress    *bool `json:"showContactAddress"`
+			// 0 是合法值（= 不截断），不能拿「非零才提交」判断，故同样用指针。
+			IntroClamp *int `json:"introClamp"`
+			// 空串是合法值（= 回落默认名），是否提交看指针而不是看内容。
+			LeadEntryTitle *string `json:"leadEntryTitle"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -976,6 +1017,17 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			v := model.ClampLeadPromiseDays(*req.LeadPromiseDays)
 			req.LeadPromiseDays = &v
 		}
+		// 简介截断行数原地写回指针（与 CategoryLimit / LeadPromiseDays 同一手法）：
+		// 0 是合法值（= 不截断），不能用局部变量零值当「未提交」标记，
+		// 否则「把截断关掉」这次保存会被当成没提交，客户怎么点都关不掉。
+		if req.IntroClamp != nil {
+			v := clampInt(*req.IntroClamp, 0, model.MaxIntroClamp)
+			req.IntroClamp = &v
+		}
+		if req.LeadEntryTitle != nil {
+			v := normalizeModuleTitle(*req.LeadEntryTitle)
+			req.LeadEntryTitle = &v
+		}
 
 		// ===== 风格 / 色系（两轴，P5 起全叉乘）=====
 		// styleId 决定布局族，brandColorId 只覆盖颜色；任意风格 × 任意已知色系都合法
@@ -1080,6 +1132,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				// 0076：新行显式带缺省 true / 空串，避免 tag 被改后静默变成隐藏。
 				ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
 				IntroTitle: "", AchievementTitle: "", ServiceTitle: "",
+				// 0079：新行显式带缺省（九项显示 / 不截断 / 空标题）。与 0072 / 0076
+				// 同一理由：GORM 的 default tag 在某些写法下会被绕过，显式写出来更抗
+				// 「有人改了 tag」，也避免新租户建出来就少一块内容。
+				ShowCompanyNameOnCard: true, ShowCaseButton: true,
+				ShowProfileBlock: true, ShowServiceBlock: true, ShowMoreCases: true,
+				ShowContactPhone: true, ShowContactLandline: true,
+				ShowContactEmail: true, ShowContactAddress: true,
+				IntroClamp: 0, LeadEntryTitle: "",
 			}
 			if req.BgImage != nil {
 				created.BgImage = *req.BgImage
@@ -1174,6 +1234,40 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.ServiceTitle != nil {
 				created.ServiceTitle = normalizeModuleTitle(*req.ServiceTitle)
+			}
+			// 0079：同一手法——只有本次显式提交了才覆盖新行上的缺省值。
+			if req.ShowCompanyNameOnCard != nil {
+				created.ShowCompanyNameOnCard = *req.ShowCompanyNameOnCard
+			}
+			if req.ShowCaseButton != nil {
+				created.ShowCaseButton = *req.ShowCaseButton
+			}
+			if req.ShowProfileBlock != nil {
+				created.ShowProfileBlock = *req.ShowProfileBlock
+			}
+			if req.ShowServiceBlock != nil {
+				created.ShowServiceBlock = *req.ShowServiceBlock
+			}
+			if req.ShowMoreCases != nil {
+				created.ShowMoreCases = *req.ShowMoreCases
+			}
+			if req.ShowContactPhone != nil {
+				created.ShowContactPhone = *req.ShowContactPhone
+			}
+			if req.ShowContactLandline != nil {
+				created.ShowContactLandline = *req.ShowContactLandline
+			}
+			if req.ShowContactEmail != nil {
+				created.ShowContactEmail = *req.ShowContactEmail
+			}
+			if req.ShowContactAddress != nil {
+				created.ShowContactAddress = *req.ShowContactAddress
+			}
+			if req.IntroClamp != nil {
+				created.IntroClamp = *req.IntroClamp
+			}
+			if req.LeadEntryTitle != nil {
+				created.LeadEntryTitle = *req.LeadEntryTitle
 			}
 			if err := db.Create(&created).Error; err != nil {
 				dbWriteFailed(c, "新建首页布局", "保存失败，请稍后重试", err)
@@ -1286,6 +1380,43 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.ServiceTitle != nil {
 				upd["service_title"] = normalizeModuleTitle(*req.ServiceTitle)
+			}
+			// 0079：九个开关、截断行数、留资入口标题只在本次显式提交时写。
+			// 少了这层「是否提交」的判断，风格页签只提交两轴的那次保存就会把
+			// 客户关掉的模块重新打开（或反过来把整块关掉）——没有人报错，
+			// 客户只看到首页某一块自己消失了或自己冒出来了。
+			if req.ShowCompanyNameOnCard != nil {
+				upd["show_company_name_on_card"] = *req.ShowCompanyNameOnCard
+			}
+			if req.ShowCaseButton != nil {
+				upd["show_case_button"] = *req.ShowCaseButton
+			}
+			if req.ShowProfileBlock != nil {
+				upd["show_profile_block"] = *req.ShowProfileBlock
+			}
+			if req.ShowServiceBlock != nil {
+				upd["show_service_block"] = *req.ShowServiceBlock
+			}
+			if req.ShowMoreCases != nil {
+				upd["show_more_cases"] = *req.ShowMoreCases
+			}
+			if req.ShowContactPhone != nil {
+				upd["show_contact_phone"] = *req.ShowContactPhone
+			}
+			if req.ShowContactLandline != nil {
+				upd["show_contact_landline"] = *req.ShowContactLandline
+			}
+			if req.ShowContactEmail != nil {
+				upd["show_contact_email"] = *req.ShowContactEmail
+			}
+			if req.ShowContactAddress != nil {
+				upd["show_contact_address"] = *req.ShowContactAddress
+			}
+			if req.IntroClamp != nil {
+				upd["intro_clamp"] = *req.IntroClamp
+			}
+			if req.LeadEntryTitle != nil {
+				upd["lead_entry_title"] = *req.LeadEntryTitle
 			}
 			// 只在本次显式提交了风格字段时才写风格两列：否则只提交 order / 背景 /
 			// 时间档位的页签会把客户选好的模板静默冲回 default（见 themeTouched 注释）。

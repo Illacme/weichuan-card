@@ -180,7 +180,29 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   achievement_title VARCHAR(32) NOT NULL DEFAULT ''
   COMMENT '经典业绩模块自定义标题，空串=用默认名「经典业绩」',
   service_title VARCHAR(32) NOT NULL DEFAULT ''
-  COMMENT '业务服务模块自定义标题，空串=用默认名「业务服务」'
+  COMMENT '业务服务模块自定义标题，空串=用默认名「业务服务」',
+  show_company_name_on_card TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片卡内是否显示公司全称：1=显示（缺省），0=隐藏',
+  show_case_button TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片卡「查看案例」入口：1=显示（缺省），0=隐藏',
+  show_profile_block TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '公司简介整块（视频或封面 + 公司名 + 简介）：1=显示（缺省），0=整块移除',
+  show_service_block TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '业务服务整块：1=显示（缺省），0=整块移除',
+  show_more_cases TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '经典业绩标题右侧「更多案例」入口：1=显示（缺省），0=隐藏',
+  show_contact_phone TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片卡手机号（含副号）行：1=显示（缺省），0=隐藏',
+  show_contact_landline TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片卡座机行（员工座机缺省回落公司电话）：1=显示（缺省），0=隐藏',
+  show_contact_email TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片卡邮箱行：1=显示（缺省），0=隐藏',
+  show_contact_address TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片卡公司地址行：1=显示（缺省），0=隐藏',
+  intro_clamp INT NOT NULL DEFAULT 0
+  COMMENT '公司简介最多显示行数 0~8，0=不截断（缺省），超出折叠为「展开」',
+  lead_entry_title VARCHAR(32) NOT NULL DEFAULT ''
+  COMMENT '名片页留资入口标题，空串=用默认名「留下联系方式」'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

@@ -662,6 +662,13 @@ func NormalizeFeatDotAlign(v string) string {
 // 30 天既覆盖了长周期项目（装修 / 企业采购）的合理回访节奏，又不至于许出空头支票。
 const MaxLeadPromiseDays = 30
 
+// MaxIntroClamp 公司简介最多显示行数的上限（0079）。
+//
+// 为什么要有上限：这个数字会变成端上的行数截断（-webkit-line-clamp），
+// 后台手滑打成 999 时简介会被折成一行，看起来像内容丢了，而后台看不出问题。
+// 8 行已覆盖手机竖屏一屏内可读的极限，再多还不如选择「不截断」（0）。
+const MaxIntroClamp = 8
+
 // ClampLeadPromiseDays 钳制承诺天数到 [0, MaxLeadPromiseDays]；0 = 不承诺。
 //
 // 不返回错误而是静默钳制：这是纯展示偏好，与数量档位同一处理原则——
@@ -788,6 +795,34 @@ type HomeLayout struct {
 	IntroTitle           string `gorm:"column:intro_title;size:32;default:''" json:"introTitle"`
 	AchievementTitle     string `gorm:"column:achievement_title;size:32;default:''" json:"achievementTitle"`
 	ServiceTitle         string `gorm:"column:service_title;size:32;default:''" json:"serviceTitle"`
+	// 模块级开关、名片卡字段显隐、简介截断与留资入口标题（0079）。
+	//
+	// 这批列的缺省值一律等于**加配置前的实际行为**（显示 / 不截断 / 空标题），
+	// 所以存量租户升级后逐像素不变，不会出现「升个版本首页自己少了一块」。
+	//
+	// 九个 bool 同样刻意不写 gorm default:true tag，理由与上面三个标题开关完全相同：
+	// GORM 对带 default 的 bool 零值(false) 会在 INSERT 时省略该列、被数据库 DEFAULT 1
+	// 覆盖，导致客户关掉的东西根本存不进去。缺省 true 由迁移 DEFAULT 1 + 读取侧
+	// 初始化 + 新行 created 显式赋值三处保证，写入侧才能如实存 false。
+	//
+	// 副手机号没有独立开关：它是「手机」那一格的第二行，端上用空标签占位对齐，
+	// 关掉手机却留着副号会渲染出一个没有标签的号码，故跟随 ShowContactPhone。
+	ShowCompanyNameOnCard bool `gorm:"column:show_company_name_on_card" json:"showCompanyNameOnCard"`
+	ShowCaseButton        bool `gorm:"column:show_case_button" json:"showCaseButton"`
+	ShowProfileBlock      bool `gorm:"column:show_profile_block" json:"showProfileBlock"`
+	ShowServiceBlock      bool `gorm:"column:show_service_block" json:"showServiceBlock"`
+	ShowMoreCases         bool `gorm:"column:show_more_cases" json:"showMoreCases"`
+	ShowContactPhone      bool `gorm:"column:show_contact_phone" json:"showContactPhone"`
+	ShowContactLandline   bool `gorm:"column:show_contact_landline" json:"showContactLandline"`
+	ShowContactEmail      bool `gorm:"column:show_contact_email" json:"showContactEmail"`
+	ShowContactAddress    bool `gorm:"column:show_contact_address" json:"showContactAddress"`
+	// IntroClamp 公司简介最多显示行数 0~8，0=不截断（缺省，等于加配置前的全文显示）。
+	// 工程 / 咨询类简介常上千字，零售门店几十字，一个档位无法同时满足，故给行数上限。
+	IntroClamp int `gorm:"column:intro_clamp;default:0" json:"introClamp"`
+	// LeadEntryTitle 留资入口标题，空串=端上回落默认名「留下联系方式」。
+	// 副标题不单独开列：它由 lead_promise_days 拼出「我会在 N 天内联系您」，
+	// 再给一个自由文本框会和承诺天数打架（客户写「尽快」而天数填 7 时以谁为准）。
+	LeadEntryTitle string `gorm:"column:lead_entry_title;size:32;default:''" json:"leadEntryTitle"`
 }
 
 // StatEvent 埋点原始事件

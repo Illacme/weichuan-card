@@ -317,6 +317,24 @@ export interface HomeLayoutData {
   introTitle: string
   achievementTitle: string
   serviceTitle: string
+  /**
+   * 0079 模块级开关与名片卡字段显隐。十项默认全部 true = 加配置前的实际行为
+   * （模块都在、字段都有值就显示），所以老后端不下发这些字段时页面也不会突变。
+   * 副手机号没有独立开关：它是「手机」那一格的第二行，跟随 showContactPhone。
+   */
+  showCompanyNameOnCard: boolean
+  showCaseButton: boolean
+  showProfileBlock: boolean
+  showServiceBlock: boolean
+  showMoreCases: boolean
+  showContactPhone: boolean
+  showContactLandline: boolean
+  showContactEmail: boolean
+  showContactAddress: boolean
+  /** 公司简介最多显示行数 0~8，默认 0 = 不截断（= 加配置前的全文显示） */
+  introClamp: number
+  /** 留资入口标题，默认空串 = 端上回落「留下联系方式」 */
+  leadEntryTitle: string
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
   templateEntitled: boolean
@@ -360,6 +378,19 @@ export function getHomeLayout() {
           introTitle: '',
           achievementTitle: '',
           serviceTitle: '',
+          // 0079：兜底对象必须与后端缺省逐项一致（显示 / 不截断 / 空标题），
+          // 否则后端返回空 data 时后台会把「什么都不变」显示成「全关掉」。
+          showCompanyNameOnCard: true,
+          showCaseButton: true,
+          showProfileBlock: true,
+          showServiceBlock: true,
+          showMoreCases: true,
+          showContactPhone: true,
+          showContactLandline: true,
+          showContactEmail: true,
+          showContactAddress: true,
+          introClamp: 0,
+          leadEntryTitle: '',
           templates: [],
           templateEntitled: true,
         }) as HomeLayoutData
