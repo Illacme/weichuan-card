@@ -1,0 +1,153 @@
+package handler
+
+// 行业包的只读接口（平台超管）。
+//
+// 为什么单独注册而不再往 companies.go 里塞：行业包是**平台侧的开通资产**，
+// 权限口径（仅平台超管）与生命周期（随二进制走）都和租户内容不同，单独一组
+// 路由更容易在契约里看清它们属于哪一层。
+//
+// 本文件全部是读路径，不写任何业务表。写路径只有一处：开通企业时套包
+// （见 industry_pack.go 与 companies.go 的 POST /api/admin/companies）。
+
+import (
+	"net/http"
+	"strconv"
+	"time"
+
+	"weichuan/internal/industrypack"
+	"weichuan/internal/middleware"
+	"weichuan/internal/model"
+	"weichuan/internal/mptemplate"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// packView 一个行业包对外的形状。
+//
+// 分类骨架随列表一起下发，而不是留给前端按需再请求：包是编译内置的、数量个位数，
+// 多带九条名称的代价远小于「选了包再拉一次预览」——后者会引入一个可见的中间态
+// （选择框已变、预览还是上一个包的内容），而这种错位在弹窗里最难被发现。
+type packView struct {
+	Code        string                  `json:"code"`
+	Name        string                  `json:"name"`
+	Version     string                  `json:"version"`
+	Status      string                  `json:"status"`
+	Description string                  `json:"description"`
+	StyleID     string                  `json:"styleId"`
+	BrandColor  string                  `json:"brandColorId"`
+	Features    []string                `json:"features"`
+	Categories  []industrypack.Category `json:"categories"`
+	// AdvancedAppearance 外观是否属于「需要 mp_template_advanced 授权」的组合。
+	//
+	// 下发这个布尔而不是让前端自己拼：判断依据在 mptemplate 里（风格与色系的白名单），
+	// 前端复刻一份必然漂移；而后台要用它提示运营「这个包需要授权」。
+	AdvancedAppearance bool `json:"advancedAppearance"`
+}
+
+// advancedAppearance 外观是否属于「需要授权」的组合。
+//
+// 判据必须与 industrypack 校验、开通准入三处同名同源（同一个 mptemplate 函数）：
+// 任一处自己写一份白名单，就会出现「校验说不需要授权、界面却标红」这种自相矛盾。
+func advancedAppearance(p *industrypack.Pack) bool {
+	return mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
+}
+
+func toPackView(p *industrypack.Pack) packView {
+	v := packView{
+		Code: p.Code, Name: p.Name, Version: p.Version, Status: p.Status,
+		Description: p.Description, StyleID: p.Appearance.StyleID,
+		Features:   p.Features,
+		Categories: make([]industrypack.Category, 0, len(p.Categories)),
+	}
+	if p.Appearance.BrandColorID != nil {
+		v.BrandColor = *p.Appearance.BrandColorID
+	}
+	// 复制一份切片而不是直接引用包的内部切片：调用方（gin 序列化前的拼装、
+	// 以后可能出现的排序）一旦就地改动，改的是 industrypack 包级缓存，
+	// 「同一个进程里给两家企业开通」时才会现形。
+	v.Categories = append(v.Categories, p.Categories...)
+	// 与 industrypack 的校验同一判据：一处判「必须声明依赖」，一处判「界面要提示」，
+	// 用的必须是同一个函数，否则会出现「校验说不需要授权、界面却标红」的矛盾。
+	v.AdvancedAppearance = advancedAppearance(p)
+	return v
+}
+
+// RegisterIndustryPacks 注册行业包只读接口。
+//
+// 三个端点都在平台超管之下：行业包描述的是「平台能给客户开成什么样」，
+// 企业管理员看到别家行业的骨架没有任何用处，只会多一个越权面。
+func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
+	plat := middleware.PlatformAdminMiddleware(db)
+
+	// 行业包列表（含分类骨架，供开通弹窗预览）
+	r.GET("/api/admin/industry-packs", plat, func(c *gin.Context) {
+		list, err := industrypack.All()
+		if err != nil {
+			// 清单解析失败是**部署/构建问题**，不是参数问题：编译内置的 JSON 坏了
+			// 说明这个二进制本身不健康。如实回 500 而不是 code=1，避免运营以为
+			// 是自己点错了。
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包清单不可用：" + err.Error()})
+			return
+		}
+		out := make([]packView, 0, len(list))
+		for _, p := range list {
+			out = append(out, toPackView(p))
+		}
+		// 只有 stable 的包能用于开通，但列表要把退役的一并列出：后台要能回答
+		// 「这个包为什么不见了」——藏起来会让运营以为是自己记错了名字。
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
+	})
+
+	// 行业包详情：与列表项同构，供刷新单个包时使用（避免整表重拉）
+	r.GET("/api/admin/industry-packs/:code", plat, func(c *gin.Context) {
+		p, err := industrypack.Get(c.Param("code"))
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "行业包不存在"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": toPackView(p)})
+	})
+
+	// 某企业当前绑定的包与版本
+	//
+	// 除记账三列外还回 currentVersion 与 outdated：包是编译内置的，随版本演进。
+	// 只回「当初开的 1.0.0」而不回「当前是 1.1.0」，运营就看不出谁该升级——
+	// 而这个判断放在前端做需要前端自己算版本语义，必然两处不一致。
+	r.GET("/api/admin/companies/:id/industry-pack", plat, func(c *gin.Context) {
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || id <= 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
+			return
+		}
+		var comp model.Company
+		if err := db.First(&comp, "id = ?", id).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
+			return
+		}
+		data := gin.H{
+			"companyId": comp.ID,
+			"code":      comp.IndustryPackCode,
+			"version":   comp.IndustryPackVersion,
+			// appliedAt 用指针语义：从未应用过时必须是 null，不能编一个零值时间
+			"appliedAt":      nil,
+			"currentVersion": "",
+			"outdated":       false,
+		}
+		if comp.IndustryPackAppliedAt != nil {
+			data["appliedAt"] = comp.IndustryPackAppliedAt.Format(time.RFC3339)
+		}
+		if comp.IndustryPackCode == "" {
+			// 未绑定：没有「当前版本」可比，更不存在「过时」
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+			return
+		}
+		if p, err := industrypack.Get(comp.IndustryPackCode); err == nil {
+			data["currentVersion"] = p.Version
+			data["outdated"] = p.Version != comp.IndustryPackVersion
+		}
+		// 包已从二进制里移除时 currentVersion 留空、outdated=false：这不是「过时」，
+		// 而是「这个版本不再认识这个包」。前端据此显示「包已下线」而不是催升级。
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+	})
+}

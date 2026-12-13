@@ -183,6 +183,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterCompanyLicense(r, db) // 按企业查看/设置授权（B4：试用转正 / 延期 / 改席位）
 	RegisterStorageQuota(r, db)   // 按租户存储用量与配额（B3）
 	RegisterCompanyWXApp(r, db)
+	RegisterIndustryPacks(r, db) // 行业包只读：清单 / 详情 / 某企业当前包
 	profiles := storageprofile.NewWithLocal(db, cfg.UploadDir)
 	// 测试里关掉指纹节流：用例常常「建完档案立刻发请求断言」，
 	// 生产默认的 700ms 节流会让它读到建档案之前的快照。

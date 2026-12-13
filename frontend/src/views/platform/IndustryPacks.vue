@@ -1,0 +1,152 @@
+<template>
+  <el-card>
+    <div class="page-bar">
+      <h3>行业包</h3>
+      <div class="bar-right">
+        <span class="bar-tip">开通企业时「一步到位」套用的默认值，随版本分发、只读</span>
+        <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+      </div>
+    </div>
+
+    <el-alert
+      type="info"
+      :closable="false"
+      show-icon
+      title="行业包只装「结构与默认值」"
+      description="外观档位、分类骨架、板块标题、流程开关。它不装任何企业数据：员工、案例、线索都不会随包分发——否则每个新客户开箱就会看到别人家公司。开通时包内容会被复制成该企业自己的行，之后改包、退役包都不影响已开通的客户。"
+      style="margin-bottom: 14px"
+    />
+
+    <el-table :data="rows" v-loading="loading" border stripe>
+      <el-table-column type="expand">
+        <template #default="{ row }">
+          <div class="pack-expand">
+            <div class="expand-title">分类骨架（数组顺序即小程序 Tab 顺序）</div>
+            <div class="cat-list">
+              <el-tag v-for="c in row.categories" :key="c.sort" size="small" effect="plain">
+                {{ c.sort }}. {{ c.name }}
+              </el-tag>
+            </div>
+            <div v-if="row.description" class="expand-desc">{{ row.description }}</div>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
+      <el-table-column prop="code" label="编码" min-width="200" show-overflow-tooltip>
+        <template #default="{ row }"><code class="mono">{{ row.code }}</code></template>
+      </el-table-column>
+      <el-table-column prop="version" label="版本" width="110" align="center">
+        <template #default="{ row }"><span class="mono">{{ row.version }}</span></template>
+      </el-table-column>
+      <el-table-column label="状态" width="100" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.status === 'stable'" type="success" size="small">可用于开通</el-tag>
+          <el-tag v-else type="info" size="small">已退役</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="外观" min-width="180" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span class="mono">{{ row.styleId }}</span>
+          <span v-if="row.brandColorId" class="mono"> / {{ row.brandColorId }}</span>
+          <div class="form-hint">{{ row.brandColorId ? '' : '用该风格的默认色' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="授权依赖" min-width="160" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.features.length" type="warning" size="small" effect="plain">
+            {{ row.features.join('、') }}
+          </el-tag>
+          <span v-else class="muted">基础版即可</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="分类数" width="90" align="center">
+        <template #default="{ row }">{{ row.categories.length }}</template>
+      </el-table-column>
+    </el-table>
+
+    <el-empty v-if="!loading && !rows.length" description="本版本没有内置任何行业包" />
+  </el-card>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { listIndustryPacks, type IndustryPack } from '@/api/industryPacks'
+
+// 行业包列表（只读）。
+//
+// 这里刻意没有「新增 / 编辑 / 删除」：包是**编译内置**的，跟二进制走。
+// 做成后台可编辑会引出两个问题：包内容是所有部署共用的产品资产（改一次影响全部客户），
+// 以及「这家企业当初按哪个版本开的」会失去稳定的真值源（包变了，历史版本对不上）。
+// 要加包就改 internal/industrypack/packs/ 并随版本发布。
+
+const rows = ref<IndustryPack[]>([])
+const loading = ref(false)
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await listIndustryPacks()
+    rows.value = res.data ?? []
+  } catch {
+    // 拦截器已提示；清单解析失败时后端回 500(index)，这里保持空列表而不是白屏
+    ElMessage.error('行业包清单读取失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.page-bar h3 {
+  margin: 0;
+}
+.bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar-tip {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.muted {
+  color: var(--el-text-color-secondary);
+}
+.form-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pack-expand {
+  padding: 4px 16px 12px 48px;
+}
+.expand-title {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 8px;
+}
+.cat-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.expand-desc {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
+</style>

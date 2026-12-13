@@ -233,7 +233,13 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 				"loginCode":          comp.LoginCode,
 				"localMirrorEnabled": comp.LocalMirrorEnabled,
 				"createdAt":          comp.CreatedAt,
-				"employeeCount":      empCnt[comp.ID], "adminCount": adminCnt[comp.ID],
+				// 行业包记账（0080）：列表要能一眼看出「这家配的是哪个包、哪个版本」。
+				// 只回 code 与 version，不在这里 join 包名——包清单另有端点，
+				// 在列表里为每行查一次包会让一页 20 行变成 20 次内存查找加版本比较，
+				// 而前端拿到清单后自己映射包名是零成本的。
+				"industryPackCode":    comp.IndustryPackCode,
+				"industryPackVersion": comp.IndustryPackVersion,
+				"employeeCount":       empCnt[comp.ID], "adminCount": adminCnt[comp.ID],
 				"wxConfigured": wxOK[comp.ID],
 				// storageBytes 是「自本功能启用起累计的上传量」，不是磁盘真实占用（见 model.StorageUsage）
 				"storageBytes":     storeBytes[comp.ID],

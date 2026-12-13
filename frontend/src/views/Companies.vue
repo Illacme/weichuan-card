@@ -70,6 +70,21 @@
         <el-table-column label="存储" width="100" align="center" v-if="!isPhone">
           <template #default="{ row }">{{ fmtBytes(row.storageBytes) }}</template>
         </el-table-column>
+        <el-table-column label="行业包" width="140" align="center" v-if="!isPhone">
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.industryPackCode"
+              :content="`${row.industryPackCode}（${row.industryPackVersion || '版本未知'}）`"
+              placement="top"
+            >
+              <el-tag type="success" effect="plain" size="small">
+                {{ packName(row.industryPackCode) }}
+              </el-tag>
+            </el-tooltip>
+            <!-- 空 = 未绑定，是存量企业与手动创建未选包的正常状态，不该标成异常 -->
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="创建时间" width="180" show-overflow-tooltip v-if="!isPhone">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
@@ -134,10 +149,60 @@
             clearable
           />
         </el-form-item>
-        <el-form-item label="业绩分类">
+        <el-form-item label="行业包">
+          <el-select
+            v-model="createForm.industryPackCode"
+            placeholder="不选 = 用内置八类分类"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="p in packs"
+              :key="p.code"
+              :label="`${p.name}（v${p.version}）`"
+              :value="p.code"
+              :disabled="p.status !== 'stable'"
+            >
+              <span>{{ p.name }}（v{{ p.version }}）</span>
+              <span v-if="p.status !== 'stable'" class="opt-hint">已退役，不能用于开通</span>
+            </el-option>
+          </el-select>
+          <div class="form-hint">
+            选了包就按行业一步到位：外观、{{
+              selectedPack ? selectedPack.categories.length : 0
+            }}条分类骨架、板块标题、留资入口开关一次性套上。<strong>失败会整体回滚</strong>，不会留下半套配置。
+          </div>
+          <!-- 预览：包里的分类是「数组顺序 = 小程序 Tab 顺序」，必须按 sort 展示，
+               否则运营以为可以随便调顺序，实际以数组为准 -->
+          <div v-if="selectedPack" class="pack-preview">
+            <div class="preview-row">
+              <span class="preview-label">外观</span>
+              <span class="mono">{{ selectedPack.styleId }}</span>
+              <span v-if="selectedPack.brandColorId" class="mono">/ {{ selectedPack.brandColorId }}</span>
+              <span v-else class="preview-muted">用该风格默认色</span>
+              <el-tag v-if="selectedPack.advancedAppearance" type="warning" size="small" effect="plain">
+                需要高级版授权
+              </el-tag>
+            </div>
+            <div class="preview-row">
+              <span class="preview-label">分类</span>
+              <div class="cat-tags">
+                <el-tag v-for="c in selectedPack.categories" :key="c.sort" size="small" effect="plain">
+                  {{ c.name }}
+                </el-tag>
+              </div>
+            </div>
+          </div>
+        </el-form-item>
+        <el-form-item label="业绩分类" v-if="!createForm.industryPackCode">
           <el-checkbox v-model="createForm.seedCategories">复制分类模板（经典业绩 8 类）</el-checkbox>
           <div class="form-hint">
             不勾则一个分类都没有，企业管理员得先自建分类才能录案例；模板只带名称，可改名可删。
+          </div>
+        </el-form-item>
+        <el-form-item label="业绩分类" v-else>
+          <div class="form-hint">
+            分类由所选行业包决定，这里不再单独选择。想自己定分类就不选包。
           </div>
         </el-form-item>
         <el-divider content-position="left">
@@ -530,6 +595,7 @@ import {
   type CompanyItem,
   type CompanyLicense,
 } from '@/api/tenants'
+import { listIndustryPacks, type IndustryPack } from '@/api/industryPacks'
 import {
   listStorageProfiles, listDeliveryProfiles, listStorageBindings,
   saveCompanyBinding, resetCompanyBinding,
@@ -568,7 +634,24 @@ const createForm = reactive({
   // 默认勾选：新企业业绩页是空的、小程序业绩 Tab 也渲染不出来，得先有分类才能录案例。
   // 分类骨架（可改名可删），不是别人的业务数据——真正一个都不要的客户取消即可。
   seedCategories: true,
+  // 行业包：空串 = 不选，走内置八类模板。选了包时 seedCategories 不生效（包自带分类），
+  // 所以下面用 v-if 直接把那个勾选框收起来——留一个「勾了但没用」的控件比不显示更糟。
+  industryPackCode: '',
 })
+
+// 可选行业包清单（平台超管才能读；企业管理员进不了这个页面）
+const packs = ref<IndustryPack[]>([])
+const selectedPack = computed(() => packs.value.find((p) => p.code === createForm.industryPackCode))
+
+async function loadPacks() {
+  try {
+    const res = await listIndustryPacks()
+    packs.value = res.data ?? []
+  } catch {
+    // 清单读不到不影响开通：不选包照样能建企业，所以这里不打断流程，只是没有可选项
+    packs.value = []
+  }
+}
 
 const createRules: FormRules = {
   name: [{ required: true, message: '请输入企业名称', trigger: 'blur' }],
@@ -577,6 +660,7 @@ const createRules: FormRules = {
 function openCreate() {
   if (locked.value) return
   createVisible.value = true
+  if (!packs.value.length) void loadPacks()
 }
 
 function resetCreate() {
@@ -586,6 +670,7 @@ function resetCreate() {
   createForm.adminUsername = ''
   createForm.adminPassword = ''
   createForm.seedCategories = true
+  createForm.industryPackCode = ''
   createFormRef.value?.clearValidate()
 }
 
@@ -602,6 +687,9 @@ async function submitCreate() {
       adminUsername: createForm.adminUsername || undefined,
       adminPassword: createForm.adminPassword || undefined,
       seedCategories: createForm.seedCategories,
+      // 不选包时不传这个字段（空串也行，但显式 undefined 更清楚：
+      // 老后端不认识该字段时会忽略，不会因为多了个空串而报错）
+      industryPackCode: createForm.industryPackCode || undefined,
     })
     ElMessage.success('企业已开通')
     createVisible.value = false
@@ -1171,6 +1259,12 @@ async function submitLicense() {
 }
 
 // 表格「授权」列的三种状态：未配置（不限制）/ 已过期（只读）/ 试用中
+// packName 把包 code 映射成可读名。清单加载失败时回落 code 本身——
+// 显示一串 slug 也比显示空白强：运营至少能拿去搜。
+function packName(code: string): string {
+  return packs.value.find((p) => p.code === code)?.name || code
+}
+
 function licText(row: any): string {
   if (!row.licenseExists) return '未配置'
   if (row.licenseExpired) return '已过期'
@@ -1216,6 +1310,46 @@ function todayStr(): string {
 </script>
 
 <style scoped>
+.opt-hint {
+  float: right;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  margin-left: 12px;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.muted {
+  color: var(--el-text-color-secondary);
+}
+.pack-preview {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 4px;
+  width: 100%;
+}
+.preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.preview-label {
+  color: var(--el-text-color-secondary);
+  min-width: 32px;
+}
+.preview-muted {
+  color: var(--el-text-color-secondary);
+}
+.cat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .page-bar {
   display: flex;
   align-items: center;

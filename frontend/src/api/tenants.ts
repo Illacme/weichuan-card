@@ -32,6 +32,10 @@ export interface CompanyItem {
   licenseExpiresAt?: string
   /** 是否已过期（过期后该企业后台只读：能登录看，不能改） */
   licenseExpired?: boolean
+  /** 开通时套用的行业包 code；空串 = 未绑定（存量企业 / 手动创建未选包） */
+  industryPackCode?: string
+  /** 当初应用的包版本；空串 = 未绑定。是否过时由后端 /companies/:id/industry-pack 判断 */
+  industryPackVersion?: string
 }
 
 export interface CompanyWXApp {
@@ -92,11 +96,19 @@ export function createCompany(payload: {
   adminUsername?: string
   adminPassword?: string
   seedCategories?: boolean
+  /** 行业包 code：选了包就按行业一步到位（失败整体回滚）；留空 = 内置八类模板 */
+  industryPackCode?: string
 }) {
-  return http.post<{ code: number; data?: { id: number; name: string; shortName: string } }>(
-    '/admin/companies',
-    payload
-  )
+  return http.post<{
+    code: number
+    data?: {
+      id: number
+      name: string
+      shortName: string
+      industryPackCode?: string
+      industryPackVersion?: string
+    }
+  }>('/admin/companies', payload)
 }
 
 // 编辑企业（名称 / 简称 / 白标码）：简称改后同步侧边栏品牌名，但不回写公司信息里的简称

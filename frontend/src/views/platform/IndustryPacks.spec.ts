@@ -1,0 +1,178 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { defineComponent, h, provide, inject, computed } from 'vue'
+
+// 行业包页（P0 只读）。
+//
+// 这一页的价值全在「如实展示」：包是编译内置的，后台改不了任何东西。
+// 所以这里钉三件事：
+//   ① 退役包要显示成「已退役」而不是从列表里消失——藏起来会让运营以为自己记错了名字；
+//   ② 分类骨架按包里给的顺序展示（数组顺序 = 小程序 Tab 顺序，运营要能对着核对）；
+//   ③ 页面上**没有任何写操作入口**。多一个「新增包」按钮就等于承诺了编辑能力，
+//      而包随二进制走，点了也存不下来。
+
+vi.mock('@/api/industryPacks', () => ({
+  listIndustryPacks: vi.fn(),
+  getIndustryPack: vi.fn(),
+  getCompanyIndustryPack: vi.fn(),
+}))
+vi.mock('element-plus', () => ({
+  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}))
+vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+
+import { listIndustryPacks } from '@/api/industryPacks'
+import IndustryPacks from './IndustryPacks.vue'
+
+const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
+const ElAlert = defineComponent({
+  name: 'ElAlert',
+  props: ['title', 'description', 'type', 'closable', 'showIcon'],
+  template: `<div class="el-alert">{{ title }}{{ description }}</div>`,
+})
+const ElButton = defineComponent({
+  name: 'ElButton',
+  props: ['loading', 'type', 'icon'],
+  template: `<button class="el-button"><slot /></button>`,
+})
+const ElTag = defineComponent({
+  name: 'ElTag',
+  props: ['type', 'size', 'effect'],
+  template: `<span class="el-tag" :data-type="type"><slot /></span>`,
+})
+const ElEmpty = defineComponent({
+  name: 'ElEmpty',
+  props: ['description'],
+  template: `<div class="el-empty">{{ description }}</div>`,
+})
+const TableRow = defineComponent({
+  name: 'TableRow',
+  props: ['row'],
+  setup(props, { slots }) {
+    provide('tableRow', computed(() => props.row))
+    return () => h('div', { class: 'el-table-row' }, slots.default ? slots.default() : [])
+  },
+})
+const ElTable = defineComponent({
+  name: 'ElTable',
+  props: ['data', 'border', 'stripe'],
+  setup(props, { slots }) {
+    return () =>
+      h(
+        'div',
+        { class: 'el-table' },
+        (props.data || []).map((row: any, i: number) =>
+          h(TableRow, { key: i, row }, () => (slots.default ? slots.default() : null))
+        )
+      )
+  },
+})
+const ElTableColumn = defineComponent({
+  name: 'ElTableColumn',
+  props: ['prop', 'label', 'width', 'align', 'minWidth', 'type', 'showOverflowTooltip'],
+  setup(props, { slots }) {
+    const rowRef = inject('tableRow', null) as any
+    return () => {
+      const row = rowRef ? rowRef.value : null
+      // 没有自定义插槽的列（prop="name"）要照真实 el-table 的行为取 row[prop]，
+      // 否则桩把「名称」整列渲染成空白，测试会以为页面没数据
+      const content = slots.default
+        ? slots.default({ row })
+        : props.prop && row
+          ? String(row[props.prop] ?? '')
+          : ''
+      return h('div', { class: 'el-table-column', 'data-prop': props.prop }, content)
+    }
+  },
+})
+
+const stubs = {
+  'el-card': ElCard,
+  'el-alert': ElAlert,
+  'el-button': ElButton,
+  'el-tag': ElTag,
+  'el-empty': ElEmpty,
+  'el-table': ElTable,
+  'el-table-column': ElTableColumn,
+}
+
+const packs = [
+  {
+    code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
+    description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
+    advancedAppearance: false, features: [],
+    categories: [
+      { name: '居住住宅', sort: 1 },
+      { name: '工业厂房', sort: 2 },
+    ],
+  },
+  {
+    code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
+    description: '', styleId: 'ink', brandColorId: 'brand-blue', advancedAppearance: true,
+    features: ['mp_template_advanced'],
+    categories: [{ name: '旧分类', sort: 1 }],
+  },
+]
+
+async function setup() {
+  const w = mount(IndustryPacks, { global: { stubs, directives: { loading: {} } } })
+  await flushPromises()
+  return w
+}
+
+describe('行业包页 · 只读清单', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: packs })
+  })
+
+  it('按后端清单渲染，分类骨架顺序与包一致', async () => {
+    const w = await setup()
+    const text = w.text()
+    expect(text).toContain('工程机电')
+    expect(text).toContain('engineering-electrical')
+    expect(text).toContain('1.0.0')
+    // 分类按 sort 顺序展示（数组顺序 = 小程序 Tab 顺序）
+    const first = text.indexOf('居住住宅')
+    const second = text.indexOf('工业厂房')
+    expect(first).toBeGreaterThan(-1)
+    expect(second).toBeGreaterThan(first)
+  })
+
+  it('退役包显示为「已退役」，仍在列表里（藏起来等于让人以为记错了名字）', async () => {
+    const w = await setup()
+    // 必须按行断言：只查全文里有没有这两个词，把标签贴反了也照样通过
+    const rows = w.findAll('.el-table-row')
+    const stable = rows.find((r) => r.text().includes('工程机电'))
+    const retired = rows.find((r) => r.text().includes('老包'))
+    expect(stable, '可用包应出现在列表里').toBeTruthy()
+    expect(retired, '退役包也要留在列表里').toBeTruthy()
+    expect(stable!.text()).toContain('可用于开通')
+    expect(stable!.text()).not.toContain('已退役')
+    expect(retired!.text()).toContain('已退役')
+    expect(retired!.text()).not.toContain('可用于开通')
+  })
+
+  it('需要授权的包标出授权依赖，并提示外观需要高级版', async () => {
+    const w = await setup()
+    expect(w.text()).toContain('mp_template_advanced')
+    expect(w.text()).toContain('基础版即可')
+  })
+
+  it('清单读取失败时给提示且不白屏', async () => {
+    ;(listIndustryPacks as any).mockRejectedValue(new Error('boom'))
+    const w = await setup()
+    const { ElMessage } = await import('element-plus')
+    expect((ElMessage.error as any)).toHaveBeenCalled()
+    // 失败后应落到空态，而不是抛错让整页空白
+    expect(w.find('.el-empty').exists()).toBe(true)
+  })
+
+  it('页面上没有任何写操作入口', async () => {
+    const w = await setup()
+    const labels = w.findAll('button').map((b) => b.text())
+    for (const banned of ['新增', '编辑', '删除', '保存']) {
+      expect(labels.some((l) => l.includes(banned)), `不该有「${banned}」入口：包随版本发布，后台改不了`).toBe(false)
+    }
+  })
+})

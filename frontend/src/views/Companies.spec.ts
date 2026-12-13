@@ -30,6 +30,32 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/tenants', () => mocks)
+// 开通弹窗的「行业包」选择器要读包清单。不 mock 就会拉起真实 request.ts
+// （axios + router + element-plus 整条依赖链），本机内存跑 vitest 会直接被杀。
+// 清单内容刻意含一个退役包：那条不能选，是「退役包不许再开通」在界面上的唯一体现。
+vi.mock('@/api/industryPacks', () => ({
+  listIndustryPacks: vi.fn(async () => ({
+    code: 0,
+    data: [
+      {
+        code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
+        description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
+        features: [],
+        categories: [
+          { name: '居住住宅', sort: 1 }, { name: '政务办公', sort: 2 }, { name: '工业厂房', sort: 3 },
+        ],
+      },
+      {
+        code: 'old-pack', name: '已退役包', version: '0.9.0', status: 'deprecated',
+        description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
+        features: [],
+        categories: [],
+      },
+    ],
+  })),
+  getIndustryPack: vi.fn(),
+  getCompanyIndustryPack: vi.fn(),
+}))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
@@ -1144,6 +1170,85 @@ describe('企业管理 · 开通企业复制分类模板', () => {
     await flush()
 
     expect(w.find('.el-dialog .el-checkbox').attributes('data-checked')).toBe('true')
+  })
+})
+
+// 开通企业 · 行业包（P0）。
+//
+// 这里钉的是「界面上提交了什么」，不是后端怎么套包（那是 handler 包的用例）。
+// 三件事一旦错就会静默出问题：
+//   ① 选了包却仍把 seedCategories 传上去——后端会忽略它，但界面会同时显示两个
+//      互相矛盾的分类选项，运营以为自己在选，其实没生效；
+//   ② 退役包还能被选中——后端会拒绝，运营却要在提交后才知道；
+//   ③ 不选包时把空串当包传上去——老后端不认识该字段，可能直接 400。
+describe('企业管理 · 开通企业选行业包', () => {
+  beforeEach(resetAll)
+
+  async function openCreate() {
+    const w = await setup()
+    await w.findAll('button.el-button').find((b: any) => b.text().includes('开通企业'))!.trigger('click')
+    await flush()
+    return w
+  }
+
+  it('选了包：分类复选框收起（包自带分类），提交带 industryPackCode', async () => {
+    const w = await openCreate()
+    const dlg = w.find('.el-dialog')
+    // 默认不选包：走内置八类模板，复选框在
+    expect(dlg.find('.el-checkbox').exists()).toBe(true)
+
+    const select = dlg.find('select.el-select')
+    expect(select.exists(), '开通弹窗应有行业包选择器').toBe(true)
+    await select.setValue('engineering-electrical')
+    await flush()
+
+    // 包路径下分类由包决定：留一个「勾了但没用」的控件比不显示更糟
+    expect(dlg.find('.el-checkbox').exists()).toBe(false)
+    // 预览要能看出包里的分类（数组顺序 = 小程序 Tab 顺序）
+    expect(dlg.text()).toContain('居住住宅')
+    expect(dlg.text()).toContain('工业厂房')
+
+    await dlg.findAll('input.el-input')[0].setValue('新公司')
+    await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')
+    await flush()
+
+    expect(mocks.createCompany).toHaveBeenCalledWith(
+      expect.objectContaining({ name: '新公司', industryPackCode: 'engineering-electrical' })
+    )
+  })
+
+  it('退役包不可选：选项上是 disabled，避免提交后才被后端拒绝', async () => {
+    const w = await openCreate()
+    const dlg = w.find('.el-dialog')
+    const opts = dlg.findAll('option')
+    const retired = opts.find((o: any) => o.text().includes('已退役包'))
+    expect(retired, '退役包仍要列出来（运营要能看出它还在，只是不能选）').toBeTruthy()
+    expect(retired!.attributes('disabled')).toBeDefined()
+  })
+
+  it('不选包：不把空串当包传上去，仍提交 seedCategories', async () => {
+    const w = await openCreate()
+    const dlg = w.find('.el-dialog')
+    await dlg.findAll('input.el-input')[0].setValue('新公司')
+    await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')
+    await flush()
+
+    const payload = (mocks.createCompany as any).mock.calls.at(-1)[0]
+    expect(payload.industryPackCode).toBeUndefined()
+    expect(payload.seedCategories).toBe(true)
+  })
+
+  it('关掉弹窗再打开：包选择回到「不选」', async () => {
+    const w = await openCreate()
+    await w.find('.el-dialog select.el-select').setValue('engineering-electrical')
+    await flush()
+    await w.find('.el-dialog').findAll('.el-button').find((b: any) => b.text() === '取消')!.trigger('click')
+    await flush()
+    await w.findAll('button.el-button').find((b: any) => b.text().includes('开通企业'))!.trigger('click')
+    await flush()
+
+    expect((w.find('.el-dialog select.el-select').element as HTMLSelectElement).value).toBe('')
+    expect(w.find('.el-dialog .el-checkbox').exists()).toBe(true)
   })
 })
 

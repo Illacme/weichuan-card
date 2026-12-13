@@ -222,6 +222,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '开通停用企业、管企业管理员',
     detail: '平台超管专属。新企业开通时可设试用席数与到期时间，改完下一请求即生效。',
   },
+  '/platform/industry-packs': {
+    desc: '开通企业时套用的行业默认值',
+    detail: '外观档位、分类骨架、板块标题、流程开关，随版本分发、后台只读。它不含任何企业数据：员工、案例、线索都不随包走。开通企业时选包即一步到位，失败会整体回滚。',
+  },
   '/platform/storage-profiles': {
     desc: '图片视频存哪、怎么加速访问',
     detail: '总览一句话说清现在存哪、CDN 开没开；要接云时点「展开帮助」看五步流程与各家官方地址。文件存储、CDN 分发、缓存刷新、迁移、绑定都在这个模块里。',

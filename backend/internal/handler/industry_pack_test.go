@@ -316,3 +316,123 @@ func packCategoryNames(p *industrypack.Pack) []string {
 	}
 	return out
 }
+
+// TestListIndustryPacksForPlatform treats 行业包清单 是后台「行业包」页与开通弹窗的
+// 唯一数据来源：它必须自带分类骨架（弹窗要用），并且把退役包也列出来。
+func TestListIndustryPacksForPlatform(t *testing.T) {
+	r := setupSQLiteEngine(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	_, body := plat.doWithCookie("GET", "/api/admin/industry-packs", nil)
+	require.EqualValues(t, 0, body["code"], "平台超管应能读清单：%v", body["msg"])
+	list, ok := body["data"].([]interface{})
+	require.True(t, ok, "data 应是数组")
+	require.NotEmpty(t, list)
+
+	want, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+	var found bool
+	for _, raw := range list {
+		p, ok := raw.(map[string]interface{})
+		require.True(t, ok)
+		if p["code"] != packCode {
+			continue
+		}
+		found = true
+		require.Equal(t, want.Name, p["name"])
+		require.Equal(t, want.Version, p["version"])
+		require.Equal(t, industrypack.StatusStable, p["status"])
+		require.Equal(t, want.Appearance.StyleID, p["styleId"])
+		// 首发包是免费组合：界面不该给它标「需要授权」
+		require.Equal(t, false, p["advancedAppearance"])
+		cats, ok := p["categories"].([]interface{})
+		require.True(t, ok, "分类骨架必须随清单下发，否则弹窗预览还要再请求一次")
+		require.Len(t, cats, len(want.Categories))
+		first, ok := cats[0].(map[string]interface{})
+		require.True(t, ok)
+		require.Equal(t, want.Categories[0].Name, first["name"])
+		require.EqualValues(t, want.Categories[0].Sort, first["sort"])
+	}
+	require.True(t, found, "清单里应有 %s", packCode)
+}
+
+// TestIndustryPackDetail：详情与列表项同构；未知 code 回 code=1（不是 500）。
+func TestIndustryPackDetail(t *testing.T) {
+	r := setupSQLiteEngine(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	_, body := plat.doWithCookie("GET", "/api/admin/industry-packs/"+packCode, nil)
+	require.EqualValues(t, 0, body["code"])
+	data, ok := body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, packCode, data["code"])
+
+	_, body = plat.doWithCookie("GET", "/api/admin/industry-packs/no-such-pack", nil)
+	require.EqualValues(t, 1, body["code"], "未知包是参数问题，不是服务端故障")
+}
+
+// TestCompanyIndustryPackBinding：企业当前包 + 是否过时。
+//
+// 「过时」的判断必须在后端：包里版本与记录版本不一致就是该升级了，
+// 让前端自己比字符串，迟早出现「1.0.0 vs 1.0」这种口径分歧。
+func TestCompanyIndustryPackBinding(t *testing.T) {
+	r := setupSQLiteEngine(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	withPack := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "甲机电", "industryPackCode": packCode,
+	}))
+	withoutPack := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "乙公司"}))
+
+	want, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+
+	path := "/api/admin/companies/" + strconv.FormatInt(withPack, 10) + "/industry-pack"
+	_, body := plat.doWithCookie("GET", path, nil)
+	require.EqualValues(t, 0, body["code"])
+	d, ok := body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, packCode, d["code"])
+	require.Equal(t, want.Version, d["version"])
+	require.NotNil(t, d["appliedAt"], "应用时间必须回传，否则界面无法回答「什么时候套的」")
+	require.Equal(t, want.Version, d["currentVersion"])
+	require.Equal(t, false, d["outdated"], "刚按当前版本开的，不该被判成过时")
+
+	// 未绑定：空串 + null，且不报错——那是存量企业的正常状态
+	path = "/api/admin/companies/" + strconv.FormatInt(withoutPack, 10) + "/industry-pack"
+	_, body = plat.doWithCookie("GET", path, nil)
+	require.EqualValues(t, 0, body["code"])
+	d, ok = body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, "", d["code"])
+	require.Nil(t, d["appliedAt"], "从未应用过必须是 null，不能编一个零值时间")
+	require.Equal(t, false, d["outdated"])
+
+	// 企业不存在：code=1，不能 500
+	_, body = plat.doWithCookie("GET", "/api/admin/companies/999999/industry-pack", nil)
+	require.EqualValues(t, 1, body["code"])
+}
+
+// TestIndustryPacksRejectTenantAdmin：行业包是平台资产，企业管理员一律 403。
+func TestIndustryPacksRejectTenantAdmin(t *testing.T) {
+	r := setupSQLiteEngine(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+	openCompany(t, plat, map[string]interface{}{
+		"name": "丙公司", "adminUsername": "boss9", "adminPassword": "pwd123456",
+	})
+
+	tenant := newTestClient(r, t)
+	_, body := tenant.do("POST", "/api/admin/login", map[string]interface{}{
+		"username": "boss9", "password": "pwd123456",
+	}, "")
+	require.EqualValues(t, 0, body["code"])
+
+	for _, path := range []string{"/api/admin/industry-packs", "/api/admin/industry-packs/" + packCode} {
+		_, body = tenant.doWithCookie("GET", path, nil)
+		require.EqualValues(t, 403, body["code"], "%s 对企业管理员必须 403", path)
+	}
+}

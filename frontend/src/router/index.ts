@@ -127,6 +127,15 @@ export const routes = [
         meta: { title: '企业管理', group: '平台管理', platformOnly: true },
       },
       {
+        // 行业包：编译内置的开通资产（随二进制分发、后台只读）。
+        // 不并进「名片页面样式」：那是租户自己的外观设置，而行业包是平台侧的开通
+        // 资产，权限口径与生命周期完全不同——并进去会让企业管理员看到一个改不动的页。
+        path: 'platform/industry-packs',
+        name: 'industry-packs',
+        component: () => import('@/views/platform/IndustryPacks.vue'),
+        meta: { title: '行业包', group: '平台管理', platformOnly: true },
+      },
+      {
         // 旧独立入口保留为重定向：手动清缓存已并进「存储与分发 → CDN 缓存刷新」页签。
         // 不标 group，避免它继续出现在侧栏；保留 platformOnly 守卫，防止绕过权限。
         path: 'platform/cdn-refresh',

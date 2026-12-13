@@ -5499,6 +5499,93 @@ paths:
       responses:
         "200":
           description: code=0；code=1 无可回滚目标 / 切换前的文件存储不可用；code=403 非平台超管
+  # ── 行业包（P0：只读）─────────────────────────────────────────────────
+  # 行业包是编译内置的只读清单（随二进制分发），后台不能上传、不能编辑。
+  # 它只描述「结构与默认值」：外观档位、分类骨架、文案、推荐素材标签、流程开关，
+  # 绝不含任何企业数据。开通企业时包内容会被**复制**成租户自己的行，
+  # 运行期一律读那些行——包退役 / 改版 / 从二进制移除都不影响已开通的企业。
+  /api/admin/industry-packs:
+    get:
+      summary: 行业包清单（平台超管）
+      description: |
+        按 code 升序。`stable` 才能用于开通，`deprecated` 也一并列出——
+        后台要能回答「那个包为什么不见了」，藏起来会让运营以为是自己记错了名字。
+
+        分类骨架随列表一起下发（每个包只有几到几十条）：包是编译内置的、数量个位数，
+        多带这几条名称的代价远小于「选了包再拉一次预览」——后者会引入
+        「选择框已变、预览还是上一个包」的错位，而这种错位在弹窗里最难被发现。
+
+        `advancedAppearance=true` 表示外观属于需要 `mp_template_advanced` 授权的组合，
+        界面据此提示运营；判断依据与开通准入、清单校验是同一个函数，不自造第二套。
+      tags: [平台管理]
+      responses:
+        "200":
+          description: code=0（data 为包数组）；code=403 非平台超管
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IndustryPack"
+        "500":
+          description: 内置清单解析失败（部署/构建问题，不是参数问题）
+
+  /api/admin/industry-packs/{code}:
+    get:
+      summary: 行业包详情（平台超管）
+      description: 与列表项同构，供刷新单个包时使用，避免整表重拉。
+      tags: [平台管理]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: code=0（data 为 IndustryPack）；code=1 包不存在
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/IndustryPack"
+
+  /api/admin/companies/{id}/industry-pack:
+    get:
+      summary: 某企业当前绑定的行业包（平台超管）
+      description: |
+        三个记账列 + `currentVersion` + `outdated`。
+
+        `currentVersion` 是**当前二进制**里该包的版本，`outdated` 表示它与当初应用的
+        版本不一致（该升级了）。这个判断放在后端：包版本语义只在这里有唯一实现。
+
+        包已从二进制里移除时 `currentVersion` 留空且 `outdated=false`——那不是「过时」，
+        而是「这个版本不再认识这个包」，两者对运营的含义完全不同（前者要升级，
+        后者要找部署包）。
+
+        未绑定行业包的企业返回空串 + `appliedAt: null`，不报错——那是存量企业的
+        正常状态，不是异常。
+      tags: [平台管理]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: code=0（data.companyId / code / version / appliedAt / currentVersion / outdated）；code=1 企业不存在
+
   /api/admin/storage-bindings/companies/{id}:
     put:
       summary: 设置某企业的文件存储绑定（平台超管）
@@ -6984,6 +7071,58 @@ components:
         createdAt:
           type: string
           format: date-time
+        industryPackCode:
+          type: string
+          description: 开通时套用的行业包 code；空串 = 未绑定（存量企业或手动创建未选包）
+        industryPackVersion:
+          type: string
+          description: 当初应用的包版本（如 1.0.0）；空串 = 未绑定。与当前版本是否一致由 GET /api/admin/companies/{id}/industry-pack 判断
+
+    IndustryPack:
+      type: object
+      description: |
+        编译内置的行业包清单。只描述「结构与默认值」，不含任何企业数据——
+        它随二进制分发到每个部署，混进演示数据会让每个新客户开箱看到别人家公司。
+        开通时包内容被复制成租户自己的行，运行期不读本清单。
+      properties:
+        code:
+          type: string
+          description: 小写字母 / 数字 / 连字符，全局唯一
+        name:
+          type: string
+        version:
+          type: string
+          description: MAJOR.MINOR.PATCH 三段数字（不接受 -beta 这类预发布后缀）
+        status:
+          type: string
+          enum: [stable, deprecated]
+          description: deprecated = 已退役，清单保留但不能再用于开通新企业
+        description:
+          type: string
+        styleId:
+          type: string
+          description: 推荐风格（mptemplate 白名单）
+        brandColorId:
+          type: string
+          description: 推荐品牌色系；空串 = 用该风格的默认色
+        advancedAppearance:
+          type: boolean
+          description: 该外观组合是否需要 mp_template_advanced 授权；true 时开通前必须已授权
+        features:
+          type: array
+          items:
+            type: string
+          description: 本包依赖的授权功能键；空 = 只要基础版就能开通
+        categories:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              sort:
+                type: integer
+          description: 分类骨架（数组顺序即小程序 Tab 顺序，sort 严格递增）
 
     Employee:
       type: object
