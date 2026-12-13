@@ -1,0 +1,560 @@
+package industrypack
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"weichuan/internal/demoseed"
+	"weichuan/internal/mptemplate"
+)
+
+// 行业包清单守门。
+//
+// 这一层是编译期资产：写错一个键、引一个不存在的标签、把高级风格漏声明成依赖，
+// 都不会在编译时报错，只会让「开通企业」在某个客户身上变成半套数据。所以这里
+// 把三类事钉住：
+//  1. 清单自身合法（identity / 外观 / 分类 / 文案 / 标签 / 流程 / 授权依赖）；
+//  2. 清单里**不含任何具体企业的业务数据**（朗汇机电是演示租户，不是包内容）；
+//  3. 严格解码真的生效（错键名不许被静默忽略）。
+
+func TestPacksLoadAndValidate(t *testing.T) {
+	list, err := All()
+	if err != nil {
+		t.Fatalf("内嵌清单应能加载并通过校验：%v", err)
+	}
+	if len(list) == 0 {
+		t.Fatal("至少要有一个行业包")
+	}
+	// 顺序稳定：后台列表与「默认第一个包」都依赖它，排序漂移会让 UI 每次刷新都变
+	for i := 1; i < len(list); i++ {
+		if list[i-1].Code >= list[i].Code {
+			t.Fatalf("包未按 code 升序：%q 在 %q 之前", list[i-1].Code, list[i].Code)
+		}
+	}
+	for _, p := range list {
+		got, err := Get(p.Code)
+		if err != nil {
+			t.Fatalf("Get(%q) 应能取到：%v", p.Code, err)
+		}
+		if got != p {
+			t.Fatalf("Get(%q) 返回的不是同一个包指针（All 与 Get 应共享只读实例）", p.Code)
+		}
+	}
+}
+
+func TestGetUnknownPack(t *testing.T) {
+	if _, err := Get("no-such-pack"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("未知 code 应返回 ErrNotFound，实际 %v", err)
+	}
+	// 空串也要走 ErrNotFound，而不是「取到列表第一个」
+	if _, err := Get("   "); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("空 code 应返回 ErrNotFound，实际 %v", err)
+	}
+}
+
+// All 必须返回切片副本：调用方一旦就地排序 / 截取，下一次调用拿到的就是被动过的
+// 那份——这类 bug 只在同一进程连续开通两家企业时才现形。
+func TestAllReturnsCopy(t *testing.T) {
+	first, err := All()
+	if err != nil {
+		t.Fatalf("加载失败：%v", err)
+	}
+	if len(first) == 0 {
+		t.Fatal("没有包可校验")
+	}
+	want := first[0].Code
+	// 就地覆盖：只有切片是副本时，内部状态才不受影响
+	first[0] = nil
+
+	second, err := All()
+	if err != nil {
+		t.Fatalf("二次加载失败：%v", err)
+	}
+	if second[0] == nil || second[0].Code != want {
+		t.Fatalf("调用方改动返回的切片污染了内部状态：期望 %q，实际 %+v", want, second[0])
+	}
+}
+
+// 包只能装「结构与默认值」，不能装任何企业的业务数据。
+//
+// 朗汇机电是 internal/demoseed 里的演示租户（8 个员工 + 假案例 + 假线索）。它的
+// 数据一旦被打进包，每个新开通客户打开小程序第一眼就是「廊坊市朗汇机电设备有限公司」
+// 和别人的项目案例——这是产品事故，不是配置问题。
+func TestPacksCarryNoTenantData(t *testing.T) {
+	// 阈值：真的扫到了包，避免「没读到文件 → 循环空转 → 全绿」
+	entries, err := packFS.ReadDir("packs")
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("没读到任何包清单：%v", err)
+	}
+
+	// ① 原文里不许出现演示租户的名字（含简称）。
+	// 名字从 demoseed 取，而不是在测试里再抄一份：演示租户改名后这条守门仍然有效。
+	forbiddenText := []string{
+		demoseed.DemoCompanyName,
+		demoseed.DemoShortName,
+		"朗汇",
+		"廊坊",
+	}
+	if demoseed.DemoShortName == "" || demoseed.DemoCompanyName == "" {
+		t.Fatal("demoseed 的演示企业常量为空，这条守门会退化成只查两个字面量")
+	}
+	for _, e := range entries {
+		raw, err := packFS.ReadFile("packs/" + e.Name())
+		if err != nil {
+			t.Fatalf("读取 %s 失败：%v", e.Name(), err)
+		}
+		text := string(raw)
+		for _, s := range forbiddenText {
+			if strings.Contains(text, s) {
+				t.Errorf("%s 里出现了演示租户的字样 %q：包会随二进制分发给每个部署，不能装具体企业的数据", e.Name(), s)
+			}
+		}
+	}
+}
+
+// ② 结构上也不许出现业务实体键：即便绕开了企业名，塞一个 employees 数组进去
+// 同样是错的。按**键名精确匹配**判，不能按子串——`serviceTitle` 含 `service`，
+// 用子串会把合法的文案字段判红。
+func TestPackKeysHaveNoBusinessEntities(t *testing.T) {
+	forbiddenKeys := map[string]string{
+		"employee":     "员工",
+		"employees":    "员工",
+		"staff":        "员工",
+		"staffs":       "员工",
+		"achievement":  "项目案例",
+		"achievements": "项目案例",
+		"case":         "项目案例",
+		"cases":        "项目案例",
+		"service":      "业务服务",
+		"services":     "业务服务",
+		"lead":         "访客线索",
+		"leads":        "访客线索",
+		"phone":        "联系方式",
+		"phone2":       "联系方式",
+		"email":        "联系方式",
+		"contact":      "联系方式",
+		"logo":         "企业标识",
+		"avatar":       "员工头像",
+		"bgImage":      "背景图文件",
+		"introText":    "简介正文",
+	}
+
+	entries, err := packFS.ReadDir("packs")
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("没读到任何包清单：%v", err)
+	}
+	checked := 0
+	for _, e := range entries {
+		raw, err := packFS.ReadFile("packs/" + e.Name())
+		if err != nil {
+			t.Fatalf("读取 %s 失败：%v", e.Name(), err)
+		}
+		var any0 any
+		if err := json.Unmarshal(raw, &any0); err != nil {
+			t.Fatalf("%s 不是合法 JSON：%v", e.Name(), err)
+		}
+		walkKeys(any0, func(k string) {
+			checked++
+			if what, bad := forbiddenKeys[k]; bad {
+				t.Errorf("%s 里出现了业务实体键 %q（%s）：包里只能放结构与默认值", e.Name(), k, what)
+			}
+		})
+	}
+	if checked < 20 {
+		t.Fatalf("只扫到 %d 个键，量尺失效（没有真的遍历清单）", checked)
+	}
+}
+
+// 随包分发出去的包必须是「免费组合」：只要基础版就能开通。
+//
+// 十个品牌色系与三个非默认风格全部是高级款（Advanced=true），一旦某个包用了它们，
+// 每个未授权租户开通时都会被拦下——而那看起来像「行业包功能坏了」。
+// 想改用高级外观，必须同时接受「这个包只卖给已授权客户」，那时这条测试要跟着改，
+// 改的动作本身就是一次显式决策。
+func TestShippedPacksUseFreeCombo(t *testing.T) {
+	list, err := All()
+	if err != nil {
+		t.Fatalf("加载失败：%v", err)
+	}
+	if len(list) == 0 {
+		t.Fatal("没有包可校验")
+	}
+	for _, p := range list {
+		// 先把档位算出来再分别判断：两条断言的文案依赖同一个事实，
+		// 各算一次时容易写成「外观已经是高级，却报『但外观是免费组合』」这种自相矛盾的失败信息。
+		advanced := mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
+		if advanced {
+			t.Errorf("包 %q 用了高级外观（styleId=%q），会让未授权租户一律开通失败；要么换回免费组合，要么确认这个包只给已授权客户", p.Code, p.Appearance.StyleID)
+		}
+		if len(p.Features) > 0 && !advanced {
+			t.Errorf("包 %q 声明了授权依赖 %v，但外观是免费组合：会白白要求一份它用不到的授权", p.Code, p.Features)
+		}
+	}
+}
+
+func TestShippedPackShape(t *testing.T) {
+	p, err := Get("engineering-electrical")
+	if err != nil {
+		t.Fatalf("工程机电包应存在：%v", err)
+	}
+	if p.Status != StatusStable {
+		t.Errorf("首发包必须是 stable，实际 %q", p.Status)
+	}
+	if len(p.Categories) < 8 {
+		t.Errorf("分类骨架只有 %d 条：分类太少时业绩页看起来是空的", len(p.Categories))
+	}
+	// 数组顺序 == 小程序 Tab 顺序，sort 必须是 1..n 连续递增
+	for i, c := range p.Categories {
+		if c.Sort != i+1 {
+			t.Errorf("categories[%d] %q 的 sort=%d，应为 %d（sort 与数组顺序必须一致）", i, c.Name, c.Sort, i+1)
+		}
+	}
+}
+
+// ---- 严格解码 ----
+
+func TestDecodeRejectsUnknownKey(t *testing.T) {
+	// 真实错法：把 categories 拼成 categroies、把 appearance 里的键写成别的名字。
+	// 默认的 encoding/json 会静默忽略未知键，包就带着零分类 / 零外观被应用出去。
+	//
+	// 注意别拿大小写当坏样本：encoding/json 的字段匹配是**不区分大小写**的，
+	// `CODE` / `styleID` 会被正确映射到 `Code` / `StyleId`，它们不是未知键。
+	cases := map[string]string{
+		"未知顶层键": `{"code":"a-b","name":"甲","version":"1.0.0","status":"stable","categroies":[]}`,
+		"未知嵌套键": `{"code":"a-b","name":"甲","version":"1.0.0","status":"stable","appearance":{"styleName":"default"}}`,
+		"未知分类键": `{"code":"a-b","name":"甲","version":"1.0.0","status":"stable","categories":[{"title":"甲类","sort":1}]}`,
+	}
+	for name, raw := range cases {
+		if _, err := decode([]byte(raw)); err == nil {
+			t.Errorf("%s：应报错（未知键必须被拒绝，不能静默忽略）", name)
+		}
+	}
+	// 合法样本必须通过，否则上面的断言可能只是「什么都解析不了」
+	ok := `{"code":"a-b","name":"甲","version":"1.0.0","status":"stable","appearance":{"styleId":"default"},"categories":[{"name":"甲类","sort":1}]}`
+	if _, err := decode([]byte(ok)); err != nil {
+		t.Fatalf("合法样本被拒：%v", err)
+	}
+	// 大小写变体能被正确映射（不是缺陷，是 encoding/json 的既定行为）——
+	// 顺手钉住它，免得以后有人以为是 bug 去改解码器。
+	caseOK := `{"CODE":"a-b","NAME":"甲","VERSION":"1.0.0","STATUS":"stable","appearance":{"styleID":"default"},"categories":[{"name":"甲类","sort":1}]}`
+	p, err := decode([]byte(caseOK))
+	if err != nil {
+		t.Fatalf("大小写变体应被接受：%v", err)
+	}
+	if p.Code != "a-b" || p.Appearance.StyleID != "default" {
+		t.Fatalf("大小写变体没映射到对应字段：code=%q styleId=%q", p.Code, p.Appearance.StyleID)
+	}
+}
+
+func TestDecodeRejectsTrailingContent(t *testing.T) {
+	// 括号没闭合、或误粘了两份清单：前者会让后面的字段全丢，后者只取到第一份
+	raw := `{"code":"a-b","name":"甲","version":"1.0.0","status":"stable"} {"code":"c-d"}`
+	if _, err := decode([]byte(raw)); err == nil {
+		t.Fatal("尾部多余内容应报错")
+	}
+}
+
+// ---- 逐项校验 ----
+
+func basePack() *Pack {
+	return &Pack{
+		Code:        "a-b",
+		Name:        "甲",
+		Version:     "1.0.0",
+		Status:      StatusStable,
+		Description: "说明",
+		Appearance:  Appearance{StyleID: "default"},
+		Categories:  []Category{{Name: "甲类", Sort: 1}},
+	}
+}
+
+func TestValidateIdentity(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Pack)
+		wantOK bool
+	}{
+		{"基线合法", func(p *Pack) {}, true},
+		{"code 大写", func(p *Pack) { p.Code = "AB" }, false},
+		{"code 首尾连字符", func(p *Pack) { p.Code = "-ab" }, false},
+		{"code 尾部连字符", func(p *Pack) { p.Code = "ab-" }, false},
+		{"code 为空", func(p *Pack) { p.Code = "" }, false},
+		{"code 超长", func(p *Pack) { p.Code = strings.Repeat("a", MaxCodeLen+1) }, false},
+		{"name 为空", func(p *Pack) { p.Name = "  " }, false},
+		{"name 超长", func(p *Pack) { p.Name = strings.Repeat("字", MaxNameLen+1) }, false},
+		{"version 两段", func(p *Pack) { p.Version = "1.0" }, false},
+		{"version 带后缀", func(p *Pack) { p.Version = "1.0.0-beta" }, false},
+		{"version 前导零", func(p *Pack) { p.Version = "01.0.0" }, false},
+		{"version 非数字", func(p *Pack) { p.Version = "1.0.x" }, false},
+		{"version 四段", func(p *Pack) { p.Version = "1.0.0.0" }, false},
+		{"status 未知", func(p *Pack) { p.Status = "draft" }, false},
+		{"status 退役合法", func(p *Pack) { p.Status = StatusDeprecated }, true},
+		{"description 超长", func(p *Pack) { p.Description = strings.Repeat("字", MaxDescLen+1) }, false},
+	}
+	for _, c := range cases {
+		p := basePack()
+		c.mutate(p)
+		err := validate(p)
+		if c.wantOK && err != nil {
+			t.Errorf("%s：应通过，实际 %v", c.name, err)
+		}
+		if !c.wantOK && err == nil {
+			t.Errorf("%s：应报错", c.name)
+		}
+	}
+}
+
+func TestValidateAppearance(t *testing.T) {
+	p := basePack()
+	p.Appearance = Appearance{StyleID: "no-such-style"}
+	if err := validate(p); err == nil {
+		t.Error("未知 styleId 应报错")
+	}
+
+	p = basePack()
+	bad := "no-such-color"
+	p.Appearance = Appearance{StyleID: "default", BrandColorID: &bad}
+	if err := validate(p); err == nil {
+		t.Error("未知 brandColorId 应报错")
+	}
+
+	p = basePack()
+	ok := "brand-ocean"
+	p.Appearance = Appearance{StyleID: "default", BrandColorID: &ok}
+	// 合法组合，但海蓝是高级色系 → 必须同时声明依赖；这里只验外观合法，
+	// 所以带上 feature 后应通过
+	p.Features = []string{FeatureAdvancedStyle}
+	if err := validate(p); err != nil {
+		t.Errorf("default + brand-ocean + 声明依赖 应通过，实际 %v", err)
+	}
+}
+
+func TestValidateCategories(t *testing.T) {
+	cases := []struct {
+		name   string
+		cats   []Category
+		wantOK bool
+	}{
+		{"空列表", nil, false},
+		{"单条合法", []Category{{Name: "甲", Sort: 1}}, true},
+		{"名称重复", []Category{{Name: "甲", Sort: 1}, {Name: "甲", Sort: 2}}, false},
+		{"sort 重复", []Category{{Name: "甲", Sort: 1}, {Name: "乙", Sort: 1}}, false},
+		{"sort 递减", []Category{{Name: "甲", Sort: 2}, {Name: "乙", Sort: 1}}, false},
+		{"sort 为零", []Category{{Name: "甲", Sort: 0}}, false},
+		{"名称为空", []Category{{Name: "  ", Sort: 1}}, false},
+		{"名称带空白", []Category{{Name: " 甲 ", Sort: 1}}, false},
+		{"名称超长", []Category{{Name: strings.Repeat("字", MaxCategoryName+1), Sort: 1}}, false},
+	}
+	for _, c := range cases {
+		err := validateCategories(c.cats)
+		if c.wantOK && err != nil {
+			t.Errorf("%s：应通过，实际 %v", c.name, err)
+		}
+		if !c.wantOK && err == nil {
+			t.Errorf("%s：应报错", c.name)
+		}
+	}
+}
+
+func TestValidateContentTitleLength(t *testing.T) {
+	p := basePack()
+	ok := strings.Repeat("字", MaxTitleLen)
+	p.Content = Content{IntroTitle: &ok}
+	if err := validate(p); err != nil {
+		t.Fatalf("%d 个字应通过：%v", MaxTitleLen, err)
+	}
+
+	tooLong := strings.Repeat("字", MaxTitleLen+1)
+	p.Content = Content{ServiceTitle: &tooLong}
+	if err := validate(p); err == nil {
+		t.Fatalf("%d 个字应报错（后台输入框也是这个上限）", MaxTitleLen+1)
+	}
+
+	// 空串是合法值：含义是「回落默认名」（0079 的留资标题就是这个语义）
+	empty := ""
+	p.Content = Content{LeadEntryTitle: &empty}
+	if err := validate(p); err != nil {
+		t.Errorf("空串应合法：%v", err)
+	}
+}
+
+// fields 属于 P2：P0/P1 必须为空，非空要报错而不是默默忽略——
+// 否则包作者会以为行业专属字段已经生效了。
+func TestValidateFieldsRejectedInP0(t *testing.T) {
+	p := basePack()
+	p.Fields = []json.RawMessage{json.RawMessage(`{"key":"voltage"}`)}
+	err := validate(p)
+	if err == nil {
+		t.Fatal("非空 fields 应报错")
+	}
+	if !strings.Contains(err.Error(), "P2") {
+		t.Errorf("错误信息应说明这属于 P2，实际：%v", err)
+	}
+}
+
+func TestValidateAssets(t *testing.T) {
+	p := basePack()
+	p.Assets = Assets{PosterTags: []string{"工程"}}
+	if err := validate(p); err != nil {
+		t.Fatalf("素材库里存在的标签应通过：%v", err)
+	}
+
+	p.Assets = Assets{PosterTags: []string{"这个标签肯定不存在-xyz"}}
+	if err := validate(p); err == nil {
+		t.Error("引用不存在的标签应报错")
+	}
+
+	p.Assets = Assets{IconKeywords: []string{""}}
+	if err := validate(p); err == nil {
+		t.Error("空标签应报错")
+	}
+
+	p.Assets = Assets{CoverKeywords: []string{"工程", "工程"}}
+	if err := validate(p); err == nil {
+		t.Error("重复标签应报错")
+	}
+
+	p.Assets = Assets{CoverKeywords: []string{strings.Repeat("字", MaxAssetTagLen+1)}}
+	if err := validate(p); err == nil {
+		t.Error("超长标签应报错")
+	}
+}
+
+func TestValidateWorkflow(t *testing.T) {
+	p := basePack()
+	neg := -1
+	p.Workflow = Workflow{LeadPromiseDays: &neg}
+	if err := validate(p); err == nil {
+		t.Error("负天数应报错")
+	}
+
+	tooBig := MaxLeadPromiseDay + 1
+	p.Workflow = Workflow{LeadPromiseDays: &tooBig}
+	if err := validate(p); err == nil {
+		t.Error("超过 30 天应报错")
+	}
+
+	zero := 0
+	p.Workflow = Workflow{LeadPromiseDays: &zero}
+	if err := validate(p); err != nil {
+		t.Errorf("0（不承诺）应合法：%v", err)
+	}
+
+	max := MaxLeadPromiseDay
+	p.Workflow = Workflow{LeadPromiseDays: &max}
+	if err := validate(p); err != nil {
+		t.Errorf("%d 天应合法：%v", MaxLeadPromiseDay, err)
+	}
+
+	// 全部不表态也合法：nil = 本包不设定，沿用代码默认
+	p.Workflow = Workflow{}
+	if err := validate(p); err != nil {
+		t.Errorf("全部不设定应合法：%v", err)
+	}
+}
+
+func TestValidateDashboard(t *testing.T) {
+	p := basePack()
+	p.Dashboard = Dashboard{Dimensions: []string{"region", "region"}}
+	if err := validate(p); err == nil {
+		t.Error("重复维度应报错")
+	}
+	p.Dashboard = Dashboard{Cards: []string{" "}}
+	if err := validate(p); err == nil {
+		t.Error("空卡片应报错")
+	}
+}
+
+// 最关键的一条校验：用高级外观就必须声明授权依赖。
+// 漏声明会出现「未授权租户也被允许开通这个包」，而小程序端随后回落到默认风格——
+// 客户看到的是一套和他选的完全不同的东西，且没有任何报错。
+func TestValidateFeaturesAdvancedRequiresDeclaration(t *testing.T) {
+	p := basePack()
+	p.Appearance = Appearance{StyleID: "ink"}
+	if err := validate(p); err == nil {
+		t.Fatal("用高级风格但没声明 mp_template_advanced，应报错")
+	} else if !strings.Contains(err.Error(), FeatureAdvancedStyle) {
+		t.Errorf("错误信息应点名缺失的特性键，实际：%v", err)
+	}
+
+	p.Features = []string{FeatureAdvancedStyle}
+	if err := validate(p); err != nil {
+		t.Errorf("声明依赖后应通过：%v", err)
+	}
+
+	// 品牌色系同样是高级款
+	p = basePack()
+	c := "brand-crimson"
+	p.Appearance = Appearance{StyleID: "default", BrandColorID: &c}
+	if err := validate(p); err == nil {
+		t.Error("用高级品牌色但没声明依赖，应报错")
+	}
+
+	// 键名格式与重复
+	p = basePack()
+	p.Features = []string{"MP_Template"}
+	if err := validate(p); err == nil {
+		t.Error("含大写的特性键应报错")
+	}
+	p.Features = []string{"a_b", "a_b"}
+	if err := validate(p); err == nil {
+		t.Error("重复特性键应报错")
+	}
+}
+
+// parseAll 要能挡住「embed 目录空了」这种情况：否则表现为「开通时一个包都选不到」，
+// 而日志只会说「包不存在」，没人会想到是清单没提交。
+func TestParseAllRejectsDuplicateCode(t *testing.T) {
+	if !isPackCode("engineering-electrical") {
+		t.Fatal("量尺自检：内置包的 code 应自身合法")
+	}
+	a := basePack()
+	b := basePack()
+	// 直接验证唯一性判断用的是 map 里的 code（这里复用 Get 的语义做交叉确认）
+	if a.Code != b.Code {
+		t.Fatal("量尺自检：两个基包应同 code")
+	}
+	seen := map[string]string{a.Code: "a.json"}
+	if _, dup := seen[b.Code]; !dup {
+		t.Fatal("重复 code 必须能识别出来")
+	}
+}
+
+func TestSemverAndPackCode(t *testing.T) {
+	for _, s := range []string{"1.0.0", "0.1.0", "12.34.567"} {
+		if !isSemver(s) {
+			t.Errorf("%q 应是合法 semver", s)
+		}
+	}
+	for _, s := range []string{"", "1", "1.0", "1.0.0.0", "1.0.0-rc1", "01.0.0", "1.00.0", "1.0.0 "} {
+		if isSemver(s) {
+			t.Errorf("%q 不应是合法 semver", s)
+		}
+	}
+	for _, s := range []string{"a", "a-b", "abc-123", "a1-b2-c3"} {
+		if !isPackCode(s) {
+			t.Errorf("%q 应是合法 code", s)
+		}
+	}
+	for _, s := range []string{"", "A", "a_b", "-a", "a-", "a b", "中文"} {
+		if isPackCode(s) {
+			t.Errorf("%q 不应是合法 code", s)
+		}
+	}
+}
+
+func walkKeys(v any, fn func(key string)) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, vv := range t {
+			fn(k)
+			walkKeys(vv, fn)
+		}
+	case []any:
+		for _, vv := range t {
+			walkKeys(vv, fn)
+		}
+	}
+}

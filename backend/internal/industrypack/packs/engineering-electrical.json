@@ -1,0 +1,42 @@
+{
+  "code": "engineering-electrical",
+  "name": "工程机电",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "住宅、公建、医疗教育、商业酒店、交通枢纽、工业厂房、生产制造、仓储物流、私宅。适用于机电安装、配电施工、设备工程类企业。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null
+  },
+  "categories": [
+    { "name": "居住住宅", "sort": 1 },
+    { "name": "政务办公", "sort": 2 },
+    { "name": "医院、学校", "sort": 3 },
+    { "name": "商业、酒店", "sort": 4 },
+    { "name": "公共交通", "sort": 5 },
+    { "name": "工业厂房", "sort": 6 },
+    { "name": "生产制造", "sort": 7 },
+    { "name": "仓储物流", "sort": 8 },
+    { "name": "私人住宅", "sort": 9 }
+  ],
+  "content": {
+    "introTitle": "公司简介",
+    "achievementTitle": "经典业绩",
+    "serviceTitle": "业务服务"
+  },
+  "fields": [],
+  "assets": {
+    "posterTags": ["工程", "施工"],
+    "iconKeywords": ["工程", "配电"],
+    "coverKeywords": ["工程", "电力", "施工"]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 0
+  },
+  "dashboard": {
+    "dimensions": ["region", "projectType"],
+    "cards": ["shareRate", "leadCount"]
+  },
+  "features": []
+}
