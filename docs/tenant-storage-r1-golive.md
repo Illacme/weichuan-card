@@ -16,7 +16,7 @@
 
 | 项 | 状态 | 证据 |
 | --- | --- | --- |
-| ① 缓存键含租户维度 | ✅ 代码已就绪 | 出参 URL 带 `companyId`/`staffId`，origin 不读 `Host`（`backend/internal/handler/publicorigin.go`）；5 条公开 GET 发 `public, s-maxage=60`（`pagination.go:65-68`） |
+| ① 缓存键含租户维度 | ✅ 代码已就绪 | 出参 URL 带 `companyId`/`staffId`，origin 不读 `Host`（`backend/internal/handler/publicorigin.go`）；5 条公开 GET 在显式开启后发 `public, s-maxage=<TTL>`（默认关闭，`pagination.go:68-76`） |
 | ② `/uploads/t/<cid>/` 回源 snippet | ✅ 代码生成 + 验证装置 | `backend/internal/nginxsnippet/snippet.go`、`tools/nginx-r1-check/` |
 | ③ CDN Purge（平台口径） | ✅ 已就绪 | 全局 refresher 按精确 URL 清，`backend/cmd/server/main.go` 单实例注入 |
 | 全量迁移已同步（含 `0054` 建文件存储表、`0055` 删旧表） | 需人工确认 | 上线前 `./server migrate` 跑齐（详见 `docs/deploy-runbook.md`） |

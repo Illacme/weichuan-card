@@ -52,8 +52,8 @@ func limitParam(c *gin.Context, def, max int) int {
 // 小程序自身的 wx.request 不利用 HTTP 缓存，所以这不是给端上用的——是给反向代理
 // / CDN 用的：内容型列表重复访问比例很高（同一个访客反复进出首页），短缓存能把
 // 这部分重复回源挡掉。TTL 由后台「系统设置 → 小程序 → 公开接口缓存时长」决定，
-// 默认 60 秒；填 0 = 关闭缓存（发 no-store，而不是 max-age=0——后者在部分边缘
-// 节点上仍有缓存歧义）。
+// 默认 0 = 关闭缓存（发 no-store，而不是 max-age=0——后者在部分边缘节点上
+// 仍有缓存歧义）；要启用再填 1~3600 秒。
 //
 // 为什么同时发 max-age 和 s-maxage（2026-11-12 补）：
 //
@@ -66,7 +66,7 @@ func limitParam(c *gin.Context, def, max int) int {
 // 4xx/5xx 也会被边缘缓存——「员工不存在」被缓存一分钟事小，接口抖动期间把
 // 500 缓存住才是灾难。所以调用点全部写在 `code == 0` 的那一支前面。
 func cdnCache(c *gin.Context) {
-	ttl := setting.GetInt(setting.KeyPublicCacheTTL, 60)
+	ttl := setting.GetInt(setting.KeyPublicCacheTTL, 0)
 	if ttl <= 0 {
 		// 关闭缓存：no-store 比 max-age=0 更明确（后者在部分 CDN 上仍可能缓存）。
 		c.Header("Cache-Control", "no-store")

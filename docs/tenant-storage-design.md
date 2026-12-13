@@ -528,7 +528,7 @@ type Ref struct {
 `signHandler` 与 `mediachk.ObjectKey` 那段「从 URL 反推 key」的脆弱逻辑随之退休
 （改为直接对 `objectKey` 签名 / 覆盖）。
 
-`Resolve` 必须覆盖 **P1 刚加了 60 秒边缘缓存的五条公开只读接口**，否则会出现
+`Resolve` 必须覆盖 **P1 那五条带可选边缘缓存的公开只读接口**（默认关闭），否则会出现
 「列表页是绝对旧 URL、名片页是新解析 URL」的双轨。
 
 > ✅ **出参侧范围订正（2026-11-13 实装）**：上面「五条缓存接口」是**不够的**。
@@ -1044,7 +1044,7 @@ type Resolver interface {
 ### 3.8 与 P1 边缘缓存的关系
 
 - 五条公开只读接口的边缘缓存（`cdnCache(c)`，TTL 由后台「系统设置 → 小程序 →
-  公开接口缓存时长」配置，默认 60 秒、0 = 关闭）应在 `Resolve` **之后**发出；
+  公开接口缓存时长」配置，默认 0 = 关闭、可显式开启）应在 `Resolve` **之后**发出；
   第六十九轮之前响应里都是平台统一入口 URL；
 - `staffId → company_id` 是确定映射，且 `staffId` 进 cache key ⇒ 不会跨租户串号；
 - 改动后必须重跑 CF 行为验收：五条路径 + 错误分支 `BYPASS` + 查询串不折叠。
@@ -1056,10 +1056,10 @@ type Resolver interface {
 > 同一家企业在任何 Host 下拿到的响应字节完全相同，按 `Host` 分片只会把缓存打碎，
 > 并不解决串号。
 >
-> 真正的风险是**响应本身按租户变了**：9 条公开 GET 里 5 条带 60 秒边缘缓存，
+> 真正的风险是**响应本身按租户变了**：9 条公开 GET 里 5 条在显式开启后可带边缘缓存，
 > A 企业（有客户域名）与 B 企业（平台入口）走同一条路由，现在会返回不同域名的绝对 URL。
 > 若接入层忽略 query string 折叠缓存，A 的客户域名响应会被发给 B 的访客 →
-> 图全裂，且只在切换后那 60 秒出现，事后极难复现。
+> 图全裂，且只在缓存 TTL 窗口内出现，事后极难复现。
 >
 > 因此硬要求是 **cache key 含租户维度**（小程序这批 GET 都带 `?companyId=`；
 > `/api/card` 按全局唯一的 `staffId` 定位），且**绝不折叠 query string**；
@@ -1306,7 +1306,7 @@ type Resolver interface {
 | R3 | URL 契约双轨：小程序 `assetUrl` 绝对原样返回、管理端 `thumbnailURL` 按 URL 末位插 `_thumb` | `Resolve` 统一出参；`_thumb` 派生规则前后端对账守门 |
 | R4 | 平台级资源被 JWT `companyId` 带跑 | scope 显式枚举，四类平台资源单测逐个钉住 |
 | R5 | 解约 / 换桶后对象残留在平台桶，或搬迁把旧 URL 洗没了 | P3 保留 `old_url` 记录 + rollback；对象只复制不删除 |
-| R6 | CF Purge 按租户误伤 / 漏清；P1 的 60 秒边缘缓存跨租户串号 | 刷新带 `companyID`；**第六十九轮订正**：按租户选 origin 后响应按企业变化，cache key 必须含 `companyId`（`/api/card` 为全局唯一 `staffId`）且**绝不折叠 query string**，`Host` 不是判据（origin 只看 `company_id`，见 §3.8）；R1-b「谁 Purge 租户自有边缘」仍未解决 |
+| R6 | CF Purge 按租户误伤 / 漏清；P1 边缘缓存（显式开启后）跨租户串号 | 刷新带 `companyID`；**第六十九轮订正**：按租户选 origin 后响应按企业变化，cache key 必须含 `companyId`（`/api/card` 为全局唯一 `staffId`）且**绝不折叠 query string**，`Host` 不是判据（origin 只看 `company_id`，见 §3.8）；R1-b「谁 Purge 租户自有边缘」仍未解决 |
 | R7 | 密钥与 PII 绑定、将来无法独立轮换 | 推荐独立 `STORAGE_ENC_KEY` + `key_id`；若复用必须写进评审结论 |
 | R8 | 新 `RegisterX` 漏改 devserver / `handler_test.go` → 静默 404 | 三处同步清单 + 源码级守门 |
 | **R9** | **权限误放开**：新配置接口照抄 `RegisterStorage` 的 `AuthMiddleware(db,"admin")`，企业管理员就能改客户云凭据；或前端只藏菜单、后端没拦 | 用户已拍板「只有平台超管代填」（§1.1）；P1 加源码级守门 + 企业管理员 403 集成测试，前端 `platformOnly` 只当体验层 |

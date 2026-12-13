@@ -33,17 +33,20 @@
     <p class="ov-flow-note">上面是请求方向（访客 → CDN → 存储）；文件按相反方向回到访客。上传不经过 CDN：后台直接把文件写进存储。</p>
 
     <!-- 访客实际拿到的地址：排查「图片打不开」时第一个要看的答案。
-         以前总览只讲文件存在哪、CDN 开没开，却不说访客看到的 URL 以什么开头，
-         一旦裂图只能去翻两处配置猜。这里把结论直接摆出来。 -->
+         结论完全来自后端按当前企业解析出的诊断字段，前端不再重算——旧版用
+         platformProfile 自算，和 Resolver.OriginFor 会一致地错（测试全绿也照错不误）。 -->
     <div class="ov-origin">
       <span class="ov-origin-label">访客拿到的图片地址</span>
-      <template v-if="visitorOrigin">
+      <template v-if="!originReady">
+        <span class="ov-origin-value">尚未选定具体企业，无法给出单一答案；请先在页面顶部选择企业。</span>
+      </template>
+      <template v-else-if="visitorOrigin">
         <span class="ov-origin-value">以 <code>{{ visitorOrigin }}</code> 开头</span>
       </template>
       <template v-else>
         <span class="ov-origin-value">与后台同域名，相对路径 <code>/uploads/…</code></span>
       </template>
-      <span class="ov-origin-note">只有「云存储 + 公开读 + CDN 公开域名」三者齐备才会换成客户域名；本地磁盘、私有桶或没填域名时都走后台同域名。</span>
+      <span class="ov-origin-note">{{ originNote }}</span>
     </div>
 
     <p class="ov-usage">{{ usageLine }}</p>
@@ -113,6 +116,11 @@ const props = defineProps<{
   globalBinding?: StorageBinding | null
   /** 有多少家企业单独指定了自己的文件存储（含只改 CDN 的，用于提示存在例外）。 */
   companyBindingCount?: number
+  /** 后端 /api/public/settings?companyId= 的诊断结论；前端不自行推导。 */
+  originReady?: boolean
+  assetOrigin?: string
+  assetOriginActive?: boolean
+  assetOriginNote?: string
 }>()
 
 const emit = defineEmits<{ (e: 'goto', tab: string): void }>()
@@ -143,26 +151,24 @@ const subline = computed(() =>
 )
 const actionText = computed(() => (isDefaultLocal.value ? '我要接入云平台' : '管理文件存储'))
 
-// 访客实际拿到的 URL 以哪个域名开头。**必须与后端 Resolver.OriginFor 同判**：
-// 只有「云驱动 + 公开读 + CDN 填了合法域名」才给客户域名，其余一律是平台统一
-// 入口的 /uploads/ 相对路径。后端还有一道「域名合法性」校验（ValidatePublicOrigin，
-// 只收 http(s)://host[:port]、不许带路径），这里只做同样的形态判断，不重复规则。
+// 访客实际拿到的 URL 以哪个域名开头——**只信后端诊断**，不在前端重算。
 //
-// 两个曾经踩过的坑，改这里前先读：
-//  1. StorageProfile.baseUrl 是**上传返回基址**，写入侧拿它把上传结果剥回对象键
-//     存裸键（见 uploader.go 的注释），**不参与出参拼 URL**。上一版把它当作
-//     「没 CDN 时的访客域名」显示，是错的：私有桶和本地盘都会因此显示一个
-//     访客根本访问不到的地址。
-//  2. 私有桶的访客地址仍是 /uploads/t/<cid>/...，只是读侧多一跳后端签名 302；
-//     不能因为配了 CDN 就显示 CDN 域名（后端 DynamicCDN 也会拒绝对私有桶刷新）。
-//
-// 放在总览是因为这是「图片打不开」时的第一个答案。
+// 旧版在这里复刻 Resolver.OriginFor 的判定（云驱动 + 公开读 + 合法 CDN 域名），
+// 结果测试全绿却和后端一致地错：平台超管未选企业时按 platformProfile 重算，
+// 而后端按企业绑定判定；私有桶、客户域名、跨租户都是这样漏出去的。
+// 现在唯一判据是后端 /api/public/settings?companyId= 回的三个字段：
+//   assetOriginActive=true → 用 assetOrigin（后端已 ValidatePublicOrigin 并剥尾斜杠）；
+//   false → 平台统一入口，原因由 assetOriginNote 原样呈现。
+// 连注释里的「规则」都不写第二份，避免以后有人照着注释把重算加回来。
+const originReady = computed(() => props.originReady === true)
 const visitorOrigin = computed(() => {
-  if (isDefaultLocal.value) return ''
-  if (props.platformProfile?.publicRead !== true) return ''
-  const domain = (props.platformDelivery?.domain || '').trim()
-  if (!cdnActive.value || !/^https?:\/\/[^/]+\/?$/.test(domain)) return ''
-  return domain.replace(/\/+$/, '')
+  if (!originReady.value || props.assetOriginActive !== true) return ''
+  return (props.assetOrigin || '').replace(/\/+$/, '')
+})
+const originNote = computed(() => {
+  if (!originReady.value) return '选择企业后，这里显示该企业的实际出参域名；不同企业可能不一样。'
+  const fromBackend = (props.assetOriginNote || '').trim()
+  return fromBackend || '结论来自后端按当前企业绑定实时判定；改完配置请重新进入本页刷新。'
 })
 
 // 总览必须回答「除了默认那套，还有没有例外」：只看主存储会让人以为

@@ -128,7 +128,7 @@ func New(db *gorm.DB) *gin.Engine {
 		ci.CompanyNameScale = model.NormalizeCompanyNameScale(ci.CompanyNameScale)
 		// 公开只读，且**只按 staffId 决定内容**（没有登录态、没有访客相关字段），
 		// 所以可以交给边缘短缓存：访客打开名片要 4 个接口并发，每次回源都要付一次
-		// 跨境往返；短缓存（默认 60 秒，后台可调）能把「同一个员工的名片被反复打开」这部分回源全挡掉。
+		// 回源往返；短缓存（默认关闭，显式开启后 TTL 后台可调）能把「同一个员工的名片被反复打开」这部分回源全挡掉。
 		// 停用 / 不存在两支（code=1/2）**不设头**——错误响应不能被缓存。
 		// 出参侧按租户选 origin（第六十九轮）：/api/card 只按 staffId 定位，
 		// 租户必须取自员工归属 e.CompanyID —— 绝不能读 ?companyId=，那是别的

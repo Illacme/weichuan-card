@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"testing"
 
@@ -15,12 +16,22 @@ import (
 // 公开接口缓存可配置 + 立即刷新（第一百一十四轮）。
 //
 // 守三件事：
-//  1. TTL 从 setting 动态读取——默认 60；改成 120 后响应头跟着变；0 = no-store；
+//  1. TTL 从 setting 动态读取——默认 0 = no-store；改成 120 后响应头跟着变；
 //  2. 「立即刷新」接口原子递增缓存版本号，且公开配置下发新版本号；
 //  3. 刷新接口需平台超管——未登录进不来。
 //
 // 这里直接改 setting（内存缓存即时刷新），与生产 PUT /api/admin/settings 的写入
 // 路径一致（都经 Store.Set），不重复测那条通用 PUT 通路。
+
+// 源码级守门：DB 里没有配置行时的兜底也必须是 0。
+// 只测 setting.Init 后的行为抓不到这条——seed 写了 0、兜底写 60 时测试仍会绿，
+// 但任何未 seed 的库（新工具 / 临时实例）都会悄悄回到「首装即缓存」。
+func TestPublicCacheFallbackIsZero(t *testing.T) {
+	src, err := os.ReadFile("pagination.go")
+	require.NoError(t, err)
+	require.Contains(t, string(src), "setting.GetInt(setting.KeyPublicCacheTTL, 0)",
+		"默认兜底必须是 0；否则 DB 无配置行时会重新变成首装即缓存")
+}
 
 // cacheHeader 发一个 GET，返回 Cache-Control 响应头。
 func cacheHeader(t *testing.T, r *gin.Engine, path string) string {
@@ -35,9 +46,9 @@ func TestPublicCacheConfigurable(t *testing.T) {
 	// setupPublicEngine 只建引擎，没初始化 setting；这里补上（与生产启动链一致）。
 	require.NoError(t, setting.Init(db))
 
-	// 默认 60：被缓存的公开 GET 带 max-age=60 / s-maxage=60。
-	require.Contains(t, cacheHeader(t, r, "/api/projects"), "max-age=60")
-	require.Contains(t, cacheHeader(t, r, "/api/home-layout"), "s-maxage=60")
+	// 默认 0 = 关闭缓存：公开 GET 发 no-store，不要求用户先配 EdgeOne 缓存规则。
+	require.Equal(t, "no-store", cacheHeader(t, r, "/api/projects"))
+	require.Equal(t, "no-store", cacheHeader(t, r, "/api/home-layout"))
 
 	// 改成 120：响应头立即跟着变（无需重启 / 无需重建引擎）。
 	require.NoError(t, setting.Upsert(setting.KeyPublicCacheTTL, "120"))
@@ -55,7 +66,7 @@ func TestPublicCacheConfigurable(t *testing.T) {
 	require.Equal(t, "no-store", cacheHeader(t, r, "/api/projects"))
 
 	// 复位默认，避免污染同包其它用例（setting 是进程级全局单例）。
-	require.NoError(t, setting.Upsert(setting.KeyPublicCacheTTL, "60"))
+	require.NoError(t, setting.Upsert(setting.KeyPublicCacheTTL, "0"))
 }
 
 // publicCacheVersionOf 从 /api/public/settings 信封里读缓存版本号。

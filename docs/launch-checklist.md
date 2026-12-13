@@ -129,7 +129,7 @@
 | 5 | 私有部署换真 `LICENSE_PUB` | 构建期注入公钥，重签授权 | 旧占位公钥签发的证全部失效；与客户约好切换窗口再换 | ⬜ 需在私有交付时办理 |
 | 6 | 手工部署设 `PII_ENC_KEY` | 部署机环境变量 / `runtime.env` | **在写任何 PII 之前**设定并备份；业务 PII 无 re-key，换钥＝存量密文不可解 | ⬜ 需在每台手工部署机核对 |
 | 7 | 三把强随机密钥与后台凭据 | 部署环境 / 后台「系统设置」 | `JWT_KEY` / `ADMIN_PASS` 非缺省值；`WX_*`、对象存储、CDN 凭据配齐且真机能用 | ⬜ 需在服务器上核对（`preflight.sh` 的开发机 WARN/FAIL 多为假警报，判据见其注释） |
-| 8 | EdgeOne 缓存与回源配置（原 CF 面板项 E3） | EdgeOne 控制台 + 源站 nginx | 源站按状态码分流发头（`/uploads/` 404 = `no-store`）；EdgeOne 遵循源站 `Cache-Control`；改缓存策略后按路径清缓存并验首次回源；`EO-Connecting-IP` 防直连生效 | ✅ CF 时代的 404 缓存雷 2026-11-07 已闭环；DNSPod+EdgeOne 迁移后按 `dns-migration-edgeone.md` §八复验通过，**新站 wecard 须另验一遍** |
+| 8 | EdgeOne 缓存与回源配置（原 CF 面板项 E3） | EdgeOne 控制台 + 源站 nginx | 源站按状态码分流发头（`/uploads/` 404 = `no-store`）；EdgeOne 遵循源站 `Cache-Control`；改缓存策略后按路径清缓存并验首次回源；`EO-Connecting-IP` 防直连生效 | ✅ CF 时代的 404 缓存雷 2026-11-07 已闭环；DNSPod+EdgeOne 迁移后按 `dns-migration-edgeone.md` §八复验通过；**wecard 阶段 A 直连：没有 EO 缓存/防直连可验，只验源站 `Cache-Control`；阶段 B 接入 EO 后必须另验一遍（含 `EO-Connecting-IP` 403）** |
 | 9 | binlog 回放 / PITR 演练 | 服务器 + `docs/drill-records/` | 真跑一次时间点恢复并把记录正文存档 | ⬜ 运维动作，需留档；回放链路已由 `scripts/restore_pitr_drill.sh` 在隔离容器验证（[记录](./drill-records/2026-11-23-pitr.md)），不替代在真实归档上跑这一次 |
 | 10 | 恢复演练季度节奏 | 服务器 + `scripts/restore_drill.sh` | 每季度至少一次，记录存进 `docs/drill-records/YYYY-MM-DD-<形态>.md` | ⬜ 周期性运维，非一次性可关 |
 | 11 | 私有部署续期演练 | 客户现场 `data/license.key` + 重启 | 到期前换过一次 key 并确认写操作恢复，别把首次换证留到到期当天 | ⬜ 需约客户时间 |
@@ -209,7 +209,7 @@ for BASE in https://weichuan.ziyuanxingqiu.cn https://wecard.ziyuanxingqiu.cn; d
   OBJ="换成真实对象名"
   curl -sSI --noproxy '*' "$BASE/uploads/$OBJ" | grep -iE '^(HTTP/|cache-control:)'
 
-  # 5) 公开接口缓存：EdgeOne 遵循源站头，重复请求应命中；错误分支与管理端无 cache-control
+  # 5) 公开接口：默认 no-store，无需在 EdgeOne 建公开接口缓存规则；显式开启 TTL 后重复请求应命中。错误分支与管理端始终无 cache-control
   curl -s -o /dev/null -D- "$BASE/api/home-layout?companyId=1" | grep -iE '^HTTP/|cache-control|^age:'
   curl -s -o /dev/null -D- "$BASE/api/card?staffId=999999"      | grep -iE '^HTTP/|cache-control'
   curl -s -o /dev/null -D- "$BASE/api/admin/login"              | grep -iE '^HTTP/|cache-control'

@@ -117,3 +117,19 @@ export function getPublicSettings(company?: string) {
   if (company) params.company = company
   return http.get<{ code: number; data?: Record<string, string> }>('/public/settings', { params })
 }
+
+// 存储总览的访客地址诊断：复用 /public/settings，但必须显式带 companyId。
+// 后端只有收到正数 companyId 才回 assetOrigin / assetOriginActive / assetOriginNote，
+// 否则刻意不回传——没带 enterprise id 时按缺省企业下发就是跨租户串号。
+// 单独封装而不是扩 getPublicSettings 的返回类型：后者被登录页 / 侧边栏按字符串消费，
+// 混进 boolean 会逼每个调用点做类型收窄。
+export interface StorageOriginDiagnosis {
+  assetOrigin?: string
+  assetOriginActive?: boolean
+  assetOriginNote?: string
+}
+export function getStorageOriginDiagnosis(companyId: number) {
+  return http.get<{ code: number; data?: StorageOriginDiagnosis }>('/public/settings', {
+    params: { companyId },
+  })
+}

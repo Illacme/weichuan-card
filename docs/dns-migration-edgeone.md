@@ -305,3 +305,21 @@ CF 功能性配置 0 处、CF 凭据 0 处、`dns_cf.sh` 已删、7 张证书全
 - CF 侧仍有零星回源请求（来源 AS13335）被 403——说明 CF 配置未完全清理干净，
   但不影响业务（请求已被挡）。彻底清理需登录 CF 控制台删除旧 DNS 记录/页面规则，
   属可选收尾。
+
+## 九、wecard 正式管理端证书（2026-12-13）
+
+- 定位：`wecard.ziyuanxingqiu.cn` 作为正式产品管理端；`weichuan.ziyuanxingqiu.cn` 保留为客户线上测试环境。
+- DNS：`wecard` A 记录指向源站 `123.56.154.49`，**直连源站，不接 EdgeOne**，因此不加 `EO-Connecting-IP` 防直连规则。
+- 签发：沿用 acme.sh DNS-01（DNSPod），EC-256。acme.sh 当前默认 CA 为 **ZeroSSL**，
+  有效期 `2026-12-13 ~ 2027-03-13`，下次续期约 `2027-02-27`。
+- 部署：证书安装到 `/www/server/panel/vhost/cert/wecard.ziyuanxingqiu.cn/`，
+  nginx 开启 443、HTTP 301 跳 HTTPS、TLS 1.2/1.3、HSTS 1 年；`nginx -t` 通过并 reload。
+- 宝塔可见性：按既有格式登记到 `ssl_data.db`，并在 `ssl_saved/` 保存同套证书与 `info.json`。
+- 验证：`https://wecard.ziyuanxingqiu.cn/healthz/ready` → `200 {"db":"up","status":"ok"}`，证书链验证通过。
+  访问 `/` 返回 403 是因为 `frontend/` 目录尚未部署前端文件，不是证书问题。
+- 续期：root crontab 的 acme.sh 每天 4 次巡检，覆盖 wecard。宝塔自带续签只识别
+  Let's Encrypt / TrustAsia，会跳过 ZeroSSL 证书，因此这张证书以 acme.sh 为唯一续期来源。
+- 备份：nginx 配置与 `ssl_data.db` 修改前快照在 `/root/dns-migration-backup-2026-12-12/`。
+- 后续：**直连只是阶段性状态，不是终态**。wecard 部署并验收通过后，按
+  [双站部署 §二阶段 B](deploy-two-sites.md) 接入同一个 EdgeOne 站点，届时再加
+  `EO-Connecting-IP` 防直连与 `real_ip`；在那之前不能把 weichuan 的 EdgeOne 配置整份套过来。

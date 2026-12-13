@@ -159,64 +159,61 @@ describe('存储总览页', () => {
   })
 
   // 「图片打不开」时第一个要问的是「访客拿到的地址以什么开头」。
-  // 判定必须与后端 Resolver.OriginFor 一致：云驱动 + 公开读 + 合法公开域名，
-  // 三者缺一就走平台统一入口。baseUrl 是写入侧剥键用的，不在这里出现。
-  it('直接回答访客拿到的地址以什么域名开头', async () => {
-    // 三者齐备：显示客户域名，且尾斜杠被去掉，不会拼出 //uploads
-    const withCdn = mountPage({
-      platformProfile: { driver: 'oss', publicRead: true, baseUrl: 'https://oss.example.com/' } as any,
-      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com/' } as any,
-    })
-    await flush()
-    expect(withCdn.text()).toContain('https://cdn.example.com')
-    expect(withCdn.text()).not.toContain('oss.example.com')
-
-    // 只有访问基址、没配公开域名：同源。上一版这里错误地显示了基址，
-    // 但 baseUrl 只参与写入剥键，后端 OriginFor 会回平台入口。
-    const withBase = mountPage({
-      platformProfile: { driver: 'oss', publicRead: true, baseUrl: 'https://oss.example.com/' } as any,
-      platformDelivery: noCdn,
-    })
-    await flush()
-    expect(withBase.text()).toContain('与后台同域名')
-    expect(withBase.text()).not.toContain('oss.example.com')
-
-    // 全空：如实说同源相对路径，而不是留白让人以为没配置好
-    const none = mountPage({ platformProfile: localProfile, platformDelivery: noCdn })
-    await flush()
-    expect(none.text()).toContain('与后台同域名')
-    expect(none.text()).toContain('/uploads/')
-  })
-
-  it('私有桶与本地盘即使配了 CDN 域名也走同源，不会显示访客访问不到的地址', async () => {
-    // 私有桶：后端 OriginFor 显式回平台入口，读侧只是多一跳签名 302；
-    // DynamicCDN 也拒绝对私有桶刷新。界面不能和这两处矛盾。
-    const privateBucket = mountPage({
-      platformProfile: { driver: 'oss', publicRead: false, baseUrl: 'https://oss.example.com' } as any,
-      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com' } as any,
-    })
-    await flush()
-    expect(privateBucket.text()).toContain('与后台同域名')
-    expect(privateBucket.text()).not.toContain('cdn.example.com')
-
-    // 本地盘连桶都没有，域名更是回源不到
-    const localWithCdn = mountPage({
-      platformProfile: { driver: 'local', publicRead: true, baseUrl: '/uploads' } as any,
-      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com' } as any,
-    })
-    await flush()
-    expect(localWithCdn.text()).toContain('与后台同域名')
-    expect(localWithCdn.text()).not.toContain('cdn.example.com')
-  })
-
-  it('公开域名带路径时不当作访客地址（后端 ValidatePublicOrigin 只收纯 origin）', async () => {
+  // 唯一判据是后端按当前企业解析出的诊断字段，前端不再复刻 Resolver.OriginFor。
+  it('直接显示后端诊断的访客域名，尾斜杠不会拼出 //uploads', async () => {
     const w = mountPage({
-      platformProfile: { driver: 'oss', publicRead: true } as any,
-      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com/prefix' } as any,
+      // 前端配置故意做成「看着像有客户域名」：真正决定显示的只有诊断字段。
+      platformProfile: { driver: 'oss', publicRead: false, baseUrl: 'https://oss.example.com/' } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com/' } as any,
+      originReady: true,
+      assetOrigin: 'https://cdn.example.com/',
+      assetOriginActive: true,
+      assetOriginNote: '',
+    })
+    await flush()
+    expect(w.text()).toContain('以 https://cdn.example.com 开头')
+    expect(w.text()).not.toContain('https://cdn.example.com/ 开头')
+    expect(w.text()).not.toContain('oss.example.com')
+  })
+
+  it('后端判定未生效时，前端即使看着有 CDN 也如实说同源并原样显示原因', async () => {
+    // 这是防止把旧重算逻辑加回来的核心负例：platformDelivery 里有合法域名、
+    // platformProfile 也 publicRead，但后端说没生效，界面就必须说同源。
+    const w = mountPage({
+      platformProfile: { driver: 'oss', publicRead: true, baseUrl: 'https://oss.example.com' } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com' } as any,
+      originReady: true,
+      assetOrigin: '',
+      assetOriginActive: false,
+      assetOriginNote: '该桶是私有桶：对象走平台统一入口，由后端签发限时访问地址；客户域名不能直连私有桶',
     })
     await flush()
     expect(w.text()).toContain('与后台同域名')
+    expect(w.text()).toContain('该桶是私有桶')
     expect(w.text()).not.toContain('cdn.example.com')
+    expect(w.text()).not.toContain('oss.example.com')
+  })
+
+  it('未选定企业时不猜域名：不同企业的访客地址可能不同', async () => {
+    const w = mountPage({
+      platformProfile: { driver: 'oss', publicRead: true } as any,
+      platformDelivery: { provider: 'aliyun', domain: 'https://cdn.example.com' } as any,
+      originReady: false,
+    })
+    await flush()
+    expect(w.text()).toContain('尚未选定具体企业')
+    expect(w.text()).toContain('请先在页面顶部选择企业')
+    expect(w.text()).not.toContain('cdn.example.com')
+  })
+
+  it('后端没给原因时用兜底说明，不让诊断区变成空白', async () => {
+    const w = mountPage({
+      platformProfile: cloudProfile, platformDelivery: noCdn,
+      originReady: true, assetOriginActive: false, assetOrigin: '', assetOriginNote: '',
+    })
+    await flush()
+    expect(w.text()).toContain('结论来自后端按当前企业绑定实时判定')
+    expect(w.text()).toContain('/uploads/')
   })
 
   it('名词解释说清「访问基址」与「公开域名」作用在不同侧，不是谁盖过谁', async () => {

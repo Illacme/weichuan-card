@@ -7051,7 +7051,7 @@ router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec �
 用户诉求：0067 的版本号自动刷新解决了「端上自动发现配置变化」，但不是传统
 缓存管理——管理员希望能配置「是否缓存 / 缓存多久」、并能随时点按钮立即刷新，
 同时仍让缓存发挥减轻后端压力的作用。三项产品决策：刷新语义 = 生成新版本号；
-配置位置 = 系统设置 → 小程序分组；TTL 范围 = 0~3600 秒、默认 60。
+配置位置 = 系统设置 → 小程序分组；TTL 范围 = 0~3600 秒、默认 60（2026-12-13 订正为默认 0，降低首装配置成本）。
 
 ### 一、两层缓存的边界（先厘清，避免接错层）
 
@@ -7064,7 +7064,7 @@ router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec �
 ### 二、后端：TTL 可配置 + 刷新版本号
 
 - `sys_setting` 新增两项（group=miniprogram，无需迁移，seed 自动落库）：
-  - `public_cache_ttl_seconds`：int，默认 60，`intRange(0, 3600)`；**0 = 关闭缓存**。
+  - `public_cache_ttl_seconds`：int，默认 0（原为 60，2026-12-13 改），`intRange(0, 3600)`；**0 = 关闭缓存**。
   - `public_cache_version`：int，默认 1；「立即刷新」时原子 +1，不暴露成手填输入框。
 - `cdnCache(c, 60)` → `cdnCache(c)`：TTL 从 setting 动态读；`<=0` 回 `no-store`
   （不用 `max-age=0`，后者在部分边缘节点仍有缓存歧义）；成功分支调用、错误分支
@@ -7741,11 +7741,15 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 反向验证：注释掉 `publicRead` 闸门 → 私有桶用例红（显示 `cdn.example.com`）；注释掉
 `isDefaultLocal` 闸门 → 本地盘用例红。两处还原复绿。
 
-**遗留（未做，需产品决策）**：总览页用的是 `platformProfile`（平台主存储），而后端
-`OriginFor(cid)` 按**企业绑定**判定；平台对象 `p/` 永远走平台入口，租户对象 `t/<cid>/`
-才受客户域名影响。若全局默认绑到了别的企业档案，总览显示的仍是主存储那套。彻底解法是让
-总览直接消费后端已有的 `/api/public/settings` 诊断字段（`Diagnose` 返回 `base/active/reason`），
-而不是在前端重算——目前前端只调该接口取品牌名，诊断字段一直没用。
+**遗留（原状，2026-12-13 已闭环）**：总览页原先用 `platformProfile`（平台主存储）重算，
+而后端 `OriginFor(cid)` 按**企业绑定**判定；平台对象 `p/` 永远走平台入口，租户对象 `t/<cid>/`
+才受客户域名影响。若全局默认绑到了别的企业档案，总览显示的仍是主存储那套。
+
+> ✅ **订正（2026-12-13）**：总览页已改为直接消费 `/api/public/settings?companyId=` 的
+> `assetOrigin / assetOriginActive / assetOriginNote`，前端不再复刻 `Resolver.OriginFor`。
+> 平台超管未选定企业时明确提示「无法给出单一答案」，不再拿平台档案猜一个域名。
+> 新增 `src/api/settings.ts:getStorageOriginDiagnosis` 专用封装，避免改动登录页/侧边栏
+> 按字符串消费的 `getPublicSettings` 类型。反向验证：把旧重算逻辑加回，两个核心用例立即变红。
 
 **教训**：给「前端展示一个后端结论」加断言时，必须先读后端的**判定函数**和字段注释，
 不能只读字段的中文 label。`baseUrl` 的 label 叫「访问基址」看起来就是域名，

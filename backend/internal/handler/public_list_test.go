@@ -11,6 +11,7 @@ import (
 
 	"weichuan/internal/model"
 	"weichuan/internal/repository"
+	"weichuan/internal/setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -158,7 +159,7 @@ func TestPublicListCapacity(t *testing.T) {
 	}
 }
 
-// 公开只读接口的缓存头：成功分支发 max-age + s-maxage，错误分支一个头都不发。
+// 公开只读接口的缓存头：显式开启后成功分支发 max-age + s-maxage，错误分支一个头都不发。
 //
 // 为什么两个 TTL 都要断（2026-11-12 补）：s-maxage 才是共享缓存（CDN / 反代）读的
 // 那个字段，但各家实现取哪个字段并不统一——只发 s-maxage，遇到只读 max-age 的
@@ -169,7 +170,11 @@ func TestPublicListCapacity(t *testing.T) {
 // 故障一起缓存 60 秒——「员工不存在」被缓存一分钟事小，接口抖动期间把 500
 // 缓存住才是灾难。这条最容易在改造时破：只要有人把 cdnCache 提到 error 分支之前。
 func TestPublicListCacheHeader(t *testing.T) {
-	r, _ := setupPublicEngine(t)
+	r, db := setupPublicEngine(t)
+	// 本用例验的是「显式开启缓存后的头语义」，不是产品默认；产品默认已是 0。
+	require.NoError(t, setting.Init(db))
+	require.NoError(t, setting.Upsert(setting.KeyPublicCacheTTL, "60"))
+	t.Cleanup(func() { require.NoError(t, setting.Upsert(setting.KeyPublicCacheTTL, "0")) })
 
 	// 请求一次，同时拿到信封里的 code 与响应头：断言「分支对不对」和「头有没有」
 	// 必须来自同一个响应，否则「验的其实是另一条路径」这类错误会漏过去。

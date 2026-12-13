@@ -48,7 +48,7 @@ const items: SettingItem[] = [
   { key: 'brand_name', name: '品牌名称', group: 'general', type: 'string', value: '微传名片', description: '品牌名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'miniprogram_base_url', name: '小程序接口基址', group: 'miniprogram', type: 'string', value: '', description: '小程序基址', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'pinned_company_id', name: '独立版锁定企业', group: 'miniprogram', type: 'int', value: '0', description: '锁定租户', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
-  { key: 'public_cache_ttl_seconds', name: '公开接口缓存时长', group: 'miniprogram', type: 'int', value: '60', description: '公开接口缓存时长', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'public_cache_ttl_seconds', name: '公开接口缓存时长', group: 'miniprogram', type: 'int', value: '0', description: '公开接口缓存时长', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'public_cache_version', name: '公开接口缓存版本', group: 'miniprogram', type: 'int', value: '1', description: '缓存版本', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'upload_allow_ext', name: '允许上传的文件类型', group: 'upload', type: 'string_slice', value: 'png,jpg', description: '扩展名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'upload_max_mb', name: '单张图片大小上限', group: 'upload', type: 'int', value: '10', description: '上传上限', secret: false, restart: false, readOnly: false, envVar: '', configured: true },

@@ -16,6 +16,10 @@
           :platform-delivery="platformDelivery"
           :global-binding="globalBinding"
           :company-binding-count="companyBindings.length"
+          :origin-ready="originReady"
+          :asset-origin="assetOrigin"
+          :asset-origin-active="assetOriginActive"
+          :asset-origin-note="assetOriginNote"
           @goto="tab = $event"
         />
       </el-tab-pane>
@@ -490,6 +494,8 @@ import {
   type StorageProfile, type DeliveryProfile, type StorageBinding, type MigrationJob, type MigrationError,
 } from '@/api/storageProfiles'
 import { listCompanies, type CompanyItem } from '@/api/tenants'
+import { getStorageOriginDiagnosis } from '@/api/settings'
+import { useTenantStore } from '@/store/tenant'
 import StorageSettingsPanel from '@/components/StorageSettingsPanel.vue'
 import CdnRefresh from './CdnRefresh.vue'
 import StorageOverview from '@/components/StorageOverview.vue'
@@ -522,6 +528,15 @@ const saving = ref(false)
 // 也就不会出现「打开存储弹窗顺带展开了 CDN 弹窗」的串扰。
 // AK 掩码与版本号是排障用的技术列，默认收起，别让管理员第一眼先看到它们
 const showTechCols = ref(false)
+
+// 总览的「访客地址」只认后端诊断：平台超管必须先在顶栏选定企业，
+// 因为不同企业的绑定可能不同，未选定时后端刻意不回传（防止按缺省企业串号）。
+const tenant = useTenantStore()
+const originReady = ref(false)
+const assetOrigin = ref('')
+const assetOriginActive = ref(false)
+const assetOriginNote = ref('')
+
 const storages = ref<StorageProfile[]>([])
 // 两套系统自带的文件存储绝不能出现在绑定 / 迁移下拉里（后端也会拒）：
 // 镜像只收备份副本，主存储装的是 p/ 平台对象，绑给企业会把两边字节写混。
@@ -756,6 +771,33 @@ function percent(row: any) {
   return row.total ? Math.min(100, Math.round((row.done / row.total) * 100)) : 0
 }
 
+async function loadOriginDiagnosis() {
+  const ready = tenant.isPlatform && tenant.currentId > 0
+  originReady.value = ready
+  if (!ready) {
+    assetOrigin.value = ''
+    assetOriginActive.value = false
+    assetOriginNote.value = ''
+    return
+  }
+  try {
+    const r = await getStorageOriginDiagnosis(tenant.currentId)
+    if (r.code !== 0 || !r.data) {
+      assetOrigin.value = ''
+      assetOriginActive.value = false
+      assetOriginNote.value = '诊断接口暂不可用，请稍后重新进入本页。'
+      return
+    }
+    assetOrigin.value = r.data.assetOrigin || ''
+    assetOriginActive.value = r.data.assetOriginActive === true
+    assetOriginNote.value = r.data.assetOriginNote || ''
+  } catch {
+    assetOrigin.value = ''
+    assetOriginActive.value = false
+    assetOriginNote.value = '诊断接口暂不可用，请稍后重新进入本页。'
+  }
+}
+
 async function load() {
   loading.value = true
   try {
@@ -778,12 +820,16 @@ async function load() {
     // 后端把 tenant_id=0 的全局行也放进了 companies，直接渲染会在「企业覆盖」
     // 表里多出一行「企业 ID 0 / #0」。归属判定与计数都只该看真实企业。
     companyBindings.value = (bs.companies || []).filter((r) => r.tenantId > 0)
+    await loadOriginDiagnosis()
   } finally {
     loading.value = false
   }
 }
 
 onMounted(load)
+
+// 顶栏切企业时只重拉诊断，不必重拉整套档案 / 绑定 / 迁移列表。
+watch(() => [tenant.isPlatform, tenant.currentId], () => { void loadOriginDiagnosis() })
 
 // 「进度会自动刷新」这句话必须是真的。之前只有一句提示、没有任何定时器，
 // 启动后界面一直停在启动前的数字，管理员只能靠切页签重进才看到进度。

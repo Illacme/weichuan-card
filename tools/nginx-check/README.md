@@ -38,8 +38,8 @@ docker rm -f nginx-check                   # 收摊
 - **`/uploads/` 缓存头按状态码分流（§3.6）**：404/410/5xx 必须 no-store——
   「文件不存在」若也带 immutable 会被 CDN 锁死一年，之后补上文件客户端永远拿不到；
   同时对照断言 200 路径不受影响
-- **`/api/` 原样透传后端自己发的 `Cache-Control`（§3.7）**：公开只读接口的短缓存
-  （`max-age` + `s-maxage`）完全靠后端这个头驱动，nginx 既不能吞、也不能再叠一个——
+- **`/api/` 原样透传后端自己发的 `Cache-Control`（§3.7）**：公开只读接口缓存产品默认关闭；
+  守门桩显式发 60 秒（`max-age` + `s-maxage`）来验证透传。nginx 既不能吞、也不能再叠一个——
   叠了就变成两个值并存，CDN 取哪个不确定，且从响应上根本看不出「到底生效没」
 - **real_ip 生效且不可伪造**：EdgeOne 的 `EO-Connecting-IP` 被采信、客户端自带 XFF 被丢弃
 - **静态资源头**：`/assets/` immutable、`/index.html` no-cache

@@ -406,7 +406,7 @@ paths:
       description: >-
         featured 为首页精选，最多 20 条（首页只画得下这些）；只返回 id / categoryId /
         name / summary / cover，不含 detail 富文本。分类列表不受此上限约束。
-        响应带 Cache-Control: public, max-age=60。
+        默认 no-store；显式开启公开接口缓存后带 Cache-Control: public, max-age=<TTL>。
       responses:
         "200":
           description: code=0 成功
@@ -433,8 +433,8 @@ paths:
       description: >-
         一次全量展示（端上无分页 UI）。条数上限 200，可用 limit 调小；超上限一律夹到 200。
         列表只返回 id / categoryId / name / summary / cover / categoryName——detail 富文本
-        与 album 图集不随列表下发，详情请取 /api/projects/{id}。响应带 Cache-Control:
-        public, max-age=60（给 CDN / 反代用）。
+        与 album 图集不随列表下发，详情请取 /api/projects/{id}。默认 no-store；
+        显式开启公开接口缓存后带 Cache-Control: public, max-age=<TTL>（给 CDN / 反代用）。
       parameters:
         - name: categoryId
           in: query
@@ -494,7 +494,7 @@ paths:
       summary: 业务服务列表（列表字段，不含富文本正文）
       description: >-
         条数上限 50，可用 limit 调小。列表只返回 id / title / icon / sort——content 富文本
-        不随列表下发，详情请取 /api/services/{id}。响应带 Cache-Control: public, max-age=60。
+        不随列表下发，详情请取 /api/services/{id}。默认 no-store；显式开启公开接口缓存后带 Cache-Control: public, max-age=<TTL>。
       parameters:
         - name: limit
           in: query

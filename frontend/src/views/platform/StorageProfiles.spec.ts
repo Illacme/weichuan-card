@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
+import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/api/storageProfiles', () => ({
   listStorageProfiles: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('@/api/tenants', () => ({ listCompanies: vi.fn() }))
 vi.mock('@/api/settings', () => ({
   getSettings: vi.fn().mockResolvedValue({ code: 0, data: [] }),
   updateSettings: vi.fn().mockResolvedValue({ code: 0, data: { restartKeys: [] } }),
+  getStorageOriginDiagnosis: vi.fn().mockResolvedValue({ code: 0, data: {} }),
 }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -43,7 +45,8 @@ vi.mock('@/composables/useBreakpoint', async () => {
 import { ElMessage } from 'element-plus'
 import * as api from '@/api/storageProfiles'
 import { listCompanies } from '@/api/tenants'
-import { getSettings } from '@/api/settings'
+import { getSettings, getStorageOriginDiagnosis } from '@/api/settings'
+import { useTenantStore } from '@/store/tenant'
 import StorageProfiles from './StorageProfiles.vue'
 import { elStubs, flush } from '@/test/elStubs'
 
@@ -90,6 +93,10 @@ function mountPage() {
 beforeEach(() => {
   isPhoneRef.value = false
   vi.clearAllMocks()
+  setActivePinia(createPinia())
+  localStorage.removeItem('admin_scope_company_id')
+  localStorage.removeItem('admin_is_platform')
+  vi.mocked(getStorageOriginDiagnosis).mockResolvedValue({ code: 0, data: {} } as any)
   // 新「主存储」标签会挂载 StorageSettingsPanel，它自己拉系统设置；
   // 这里显式给实现，避免 clearAllMocks 后拿不到返回值。
   vi.mocked(getSettings).mockResolvedValue({ code: 0, data: [] } as any)
@@ -121,6 +128,31 @@ describe('存储与分发模块', () => {
     expect(w.text()).not.toContain('tenant_id')
     expect(w.text()).toContain('所有人默认用同一套')
     expect(w.text()).toContain('主站 OSS')
+  })
+
+  it('总览把当前企业的后端诊断结论直接摆出来，不给前端重算机会', async () => {
+    const tenant = useTenantStore()
+    tenant.syncIdentity(true, 0)
+    tenant.setCurrent(7)
+    vi.mocked(getStorageOriginDiagnosis).mockResolvedValue({
+      code: 0,
+      data: { assetOrigin: 'https://customer.example.com', assetOriginActive: true, assetOriginNote: '' },
+    } as any)
+
+    const w = mountPage()
+    await flush()
+    expect(getStorageOriginDiagnosis).toHaveBeenCalledWith(7)
+    expect(w.text()).toContain('以 https://customer.example.com 开头')
+  })
+
+  it('未选定企业时不请求诊断，也不拿平台档案猜一个域名', async () => {
+    const tenant = useTenantStore()
+    tenant.syncIdentity(true, 0)
+    tenant.setCurrent(0)
+    const w = mountPage()
+    await flush()
+    expect(getStorageOriginDiagnosis).not.toHaveBeenCalled()
+    expect(w.text()).toContain('尚未选定具体企业')
   })
 
   it('全局默认提交两个档案 ID 与 force（默认 false），保存后即时生效', async () => {

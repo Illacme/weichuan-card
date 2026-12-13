@@ -570,7 +570,7 @@ HTTPS 站点（宝塔 + 证书）**必须勾「Cookie 强制 HTTPS」**：向导
   停用的废页），但**不改配置原值**——员工重新启用后设置自动恢复生效。后台此时会显示
   黄色告警（「指定的员工已停用 / 已不存在」），看到告警就去换人或改回名片墙。
 - `GET /api/team` 随列表一起下发 `entry { mode, staffId }`（**生效值**），且**不走 CDN 缓存**：
-  改完设置立刻扫码就能验，缓存 60 秒会被误判成「没保存成功」。
+  改完设置立刻扫码就能验，一旦被缓存就会被误判成「没保存成功」。
 - 裸启动落到名片墙是 `app.json` 的 `entryPagePath`（`pages/team/team`）决定的，**不是**
   `pages` 数组第一项——分享链接写死了 `pages/index/index?staffId=`，把首页改成名片墙会
   让所有历史分享链接失效。
@@ -1009,7 +1009,7 @@ go run ./cmd/thumbbackfill -force
 > 与 `/theme-previews/`。若配过改写 URL 路径的 Transform Rule，要填**改写后**的源站路径。
 >
 > 备选：担心填错就用同一页的「清除所有缓存」(Purge Everything)。会顺带清掉
-> `/assets/`（hash 名）、`/theme-previews/`（URL 带构建戳）和公开接口 60 秒边缘缓存，
+> `/assets/`（hash 名）、`/theme-previews/`（URL 带构建戳）和公开接口缓存（仅显式开启时），
 > 都能自动重建；代价只是回源短暂上升，对小站点完全可接受。
 
 第 2 步不能省：`/uploads/` 的 200 响应是 `public, max-age=31536000, immutable`
@@ -1126,7 +1126,7 @@ weichuan.ziyuanxingqiu.cn {
 **EdgeOne 上必须重新取证的三个点**（CF 时代的结论不能直接搬）：
 
 1. 同一张预览图换两个 `?v=` 打两次，应各自 MISS——证明查询串进缓存键，否则 `?v=` 构建戳失效、旧图回来；
-2. §5.2.7 五条公开接口应看到 `cache-control: public, max-age=60, s-maxage=60` 且能被边缘命中；
+2. §5.2.7 五条公开接口**默认**应发 `no-store`、不被边缘缓存；若显式开启 TTL，才按该节验证 `public, max-age=<TTL>, s-maxage=<TTL>` 与命中；
    **EdgeOne 没有 `cf-cache-status` 头**，不要拿「看不到 CF 头」当「没生效」，判据是
    `Cache-Control` 原样透传 + 重复请求命中（响应头顺序变化 / 零回源 / age 递增）；
 3. 管理端接口与错误分支不得被缓存（无 `Cache-Control`、每次都回源）。
@@ -1579,13 +1579,17 @@ curl -sI "https://<域名>/theme-previews/default--default.thumb.png?cb=$RANDOM"
 并在自检段探测线上 `default--default.png` 必须是 `200 image/png`——
 拿到 `text/html` 就说明图没传上去、或者被缓存成了 SPA 壳。
 
-### 5.2.7 公开只读接口：60 秒边缘短缓存（省掉一次跨境回源）
+### 5.2.7 公开只读接口：默认关闭的可选短缓存
+
+> **当前基线（2026-12-13 起）**：`public_cache_ttl_seconds` 默认 `0`，五条公开 GET
+> 一律发 `no-store`，新装**不需要**在 EdgeOne 建任何公开接口缓存规则。下面 60 秒是
+> **显式开启后**的行为，保留为可选能力的配置与验收说明。
 
 名片页首屏是**4 个接口并发**：`/api/card`、`/api/home-layout`、`/api/achievements`、
 `/api/services`。它们全是公开只读，内容**只由 URL 参数决定**（`staffId` / `companyId`），
 没有登录态、没有任何访客相关字段——所以可以交给边缘缓存。
 
-后端已经给 5 条公开只读接口发头（`handler/pagination.go` 的 `cdnCache`）：
+显式开启后，后端给 5 条公开只读接口发头（`handler/pagination.go` 的 `cdnCache`）：
 
 ```
 Cache-Control: public, max-age=60, s-maxage=60
@@ -1624,7 +1628,7 @@ Cache-Control: public, max-age=60, s-maxage=60
 
 #### 当前（EdgeOne）：逐条白名单，绝不 `/api/*`
 
-EdgeOne 默认遵循源站 `Cache-Control`，但公开接口能否入缓存仍由边缘缓存规则决定。
+默认关闭时无需建规则；显式开启 TTL 后，EdgeOne 虽遵循源站 `Cache-Control`，但公开接口能否入缓存仍由边缘缓存规则决定。
 配置原则与 CF 时代一致，且**没有 `cf-cache-status` 可看**，必须靠行为验收：
 
 | 约束 | 当前做法 | 破了的后果 |
@@ -1643,7 +1647,7 @@ for p in "/api/card?staffId=1" "/api/home-layout?companyId=1" \
          "/api/achievements?companyId=1"; do
   curl -s -o /dev/null -D- "$BASE$p" | grep -iE '^HTTP/|cache-control|^age:'
 done
-# 期望：五条都是 200 + public, max-age=60, s-maxage=60；重复请求能命中且 age 递增
+# 前置：已显式开启 TTL（例如下面用 60）；期望五条 200 + max-age/s-maxage=60，重复请求命中且 age 递增
 # 若只有头、重复请求每次都回源 → 边缘规则没配上（不是 CF 的 DYNAMIC，但同样等于没生效）
 
 # 错误分支 & 管理端必须每次回源、无 cache-control
@@ -1737,9 +1741,9 @@ done
 
 #### 代价与例外
 
-- **可见代价**：后台改了职务 / 业务服务后，访客最长要等一个缓存 TTL（默认 **60 秒**）
-  才看到；管理员改完立刻扫码验证最容易误判成「没生效」。这个 TTL 现在可在
-  「系统设置 → 小程序 → 公开接口缓存时长」调整（0~3600 秒，填 0 = 关闭缓存）；
+- **可见代价（仅显式开启后）**：后台改了职务 / 业务服务后，访客最长要等所设 TTL
+  才看到；管理员改完立刻扫码验证最容易误判成「没生效」。默认 0 = 不缓存、不存在这个等待；
+  TTL 可在「系统设置 → 小程序 → 公开接口缓存时长」调整（0~3600 秒）；
   想立即看到新内容，点该页顶部「立即刷新缓存」——后端递增缓存版本号，小程序换
   `?cv=N` 缓存键绕过 CDN 旧副本，不必等过期也不用清设备缓存。
 - **`/api/team` 刻意不缓存**（不在上面 5 条里）：它是路由决策（裸启动落名片墙还是
