@@ -7,6 +7,22 @@
       <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
     </div>
 
+    <!-- 拉取失败时表单停在各字段的初始默认值上，而本页「保存」是全量提交（所见即所存）。
+         若此时照常提交，会把该企业已配好的背景、板块顺序、LOGO 档位、封面名称样式
+         一次性覆盖成默认值——没人报错，客户只看到自己配好的东西全回了出厂态，
+         属于最难排查的静默数据丢失。故首次加载未成功时直接禁用保存并在此说明原因。 -->
+    <el-alert
+      v-if="!loadOk && !loading"
+      type="error"
+      :closable="false"
+      show-icon
+      class="load-fail-alert"
+      title="配置未加载成功，已禁用保存"
+    >
+      页面上现在显示的是系统默认值，不是该企业的实际配置。此时保存会把已有设置覆盖成默认值。
+      <el-button link type="primary" size="small" @click="load">重新加载</el-button>
+    </el-alert>
+
     <p class="desc">设置小程序首页背景、视频下方公司名称与简介的大小/显示、名片右上角 LOGO 的大小与位置、首页「经典业绩」与「业务服务」的先后顺序及三个板块标题的改名与显示、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称），以及两个详情页是否显示「更新于」。</p>
 
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
@@ -477,6 +493,14 @@ const props = defineProps<{ embedded?: boolean }>()
 const BLOCKS = ['achievement', 'service']
 const loading = ref(false)
 const saving = ref(false)
+// 是否成功读到过一次后端配置。只有 true 才允许提交。
+// 为什么必须拦：本页 save() 是全量提交（见其内注释），拉取失败时表单停在各 ref 的
+// 初始默认值上，此时保存等于把客户已配的整套展示设置覆盖成默认值。
+// 不在 load() 开头重置为 false：一次成功之后再点「重新加载」失败时，表单里仍是
+// 上一次读到的有效值，写回去的还是库里那一套，无害，不该连带把保存一起禁掉。
+const loadOk = ref(false)
+// 父组件「小程序设置」的页签切换栏据此禁用共用的保存按钮。
+const canSave = computed(() => loadOk.value && !loading.value)
 const firstBlock = ref<string>('achievement')
 // 首页背景（可选增强）：空串=不设背景；遮罩 0~100
 const bgImage = ref('')
@@ -627,6 +651,9 @@ async function load() {
     achievementTitle.value = d?.achievementTitle || ''
     serviceTitle.value = d?.serviceTitle || ''
     styleId.value = d?.styleId || 'default'
+    // 全部字段都回填完才置成功：中途抛错会走到 catch，那一轮不能算加载成功。
+    // refreshStyle 不置这个标记——它只重读风格用于 LOGO 预览姿态，本页表单没动过。
+    loadOk.value = true
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -635,6 +662,13 @@ async function load() {
 }
 
 async function save() {
+  // 未成功加载过就不许提交：表单此刻停在各 ref 的初始默认值上，提交等于把
+  // 客户已配的整套展示设置覆盖成默认值（见 loadOk 处的完整说明）。
+  // 放在 saving 之前——不置 loading、不发请求，避免按钮先闪一下再弹错误。
+  if (!loadOk.value) {
+    ElMessage.warning('配置未加载成功，已阻止保存以免覆盖已有设置，请先重新加载')
+    return
+  }
   saving.value = true
   try {
     // 背景与板块顺序一起提交：bgImage 传空串即清空（后端区分「未提供」与「空串」）。
@@ -705,7 +739,7 @@ onMounted(load)
 
 // 内嵌在「小程序设置」时，父组件用 ref 调这里的 load/save 来驱动切换栏右侧按钮的
 // loading 态；首页样式页无「未填完不可保存」的限制，故不暴露 disabled 判定。
-defineExpose({ load, save, loading, saving, refreshStyle })
+defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
 </script>
 
 <style scoped>
@@ -717,6 +751,11 @@ defineExpose({ load, save, loading, saving, refreshStyle })
 }
 .page-bar h3 {
   margin: 0;
+}
+/* 加载失败提示：必须比正文更显眼——它拦掉的是保存动作，
+   若和灰色说明文字同权重，管理员会以为是页面装饰而去找「保存为什么没反应」。 */
+.load-fail-alert {
+  margin-bottom: 16px;
 }
 .desc {
   color: #606266;

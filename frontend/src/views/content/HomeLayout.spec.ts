@@ -60,6 +60,16 @@ const ElDivider = defineComponent({
   template: `<div class="el-divider"><slot /></div>`,
 })
 const ElTag = defineComponent({ name: 'ElTag', template: `<span class="el-tag"><slot /></span>` })
+// 加载失败横幅：title 单独渲染成 .el-alert__title，正文走默认 slot。
+// show-icon 必须声明为 prop，否则会作为多余 attr 落到根节点上报 warn。
+const ElAlert = defineComponent({
+  name: 'ElAlert',
+  props: ['type', 'title', 'closable', 'showIcon'],
+  template: `<div class="el-alert" :data-type="type">
+    <span class="el-alert__title">{{ title }}</span>
+    <span class="el-alert__body"><slot /></span>
+  </div>`,
+})
 
 // radio-group 通过 provide 把「选中」事件转给子项，复刻真实组件的 v-model 语义。
 // data-selected 暴露当前值：没有它就只能靠「点一下再存」间接验证回显，
@@ -147,6 +157,7 @@ const mountOpts = {
       'el-slider': ElSlider,
       'el-input-number': ElInputNumber,
       'el-switch': ElSwitch,
+      'el-alert': ElAlert,
       UploadField,
       ImageViewer,
     },
@@ -210,6 +221,7 @@ describe('content/HomeLayout', () => {
     mocks.getHomeLayout.mockClear()
     mocks.saveHomeLayout.mockClear()
     ;(ElMessage.success as any).mockClear()
+    ;(ElMessage.warning as any).mockClear()
   })
 
   it('挂载即拉取布局并按顺序渲染标签', async () => {
@@ -678,13 +690,51 @@ describe('content/HomeLayout', () => {
     expect(saveButton(w).exists()).toBe(true)
   })
 
-  // 接口失败时保留默认布局，页面仍可操作（不能白屏）
+  // 接口失败时保留默认布局，页面仍可浏览与改控件（保存另见下一条）
   it('拉取失败：保留默认顺序并继续可用', async () => {
     mocks.getHomeLayout.mockRejectedValueOnce(new Error('403'))
     const w = await mountPage()
 
     expect(orderTags(w)).toEqual(['经典业绩', '业务服务'])
     expect(saveButton(w).exists()).toBe(true)
+  })
+
+  // 拉取失败时表单停在各字段的初始默认值上，而本页保存是「全量提交」。
+  // 不拦的话，一次 403 之后管理员再点保存，就会把客户配好的背景、板块顺序、
+  // LOGO 档位、封面名称样式一次性覆盖成默认值——没有任何报错，是最难排查的一类丢失。
+  it('拉取失败：保存被拦下，不发请求并说明原因', async () => {
+    mocks.getHomeLayout.mockRejectedValueOnce(new Error('403'))
+    const w = await mountPage()
+
+    expect(w.find('.load-fail-alert').exists()).toBe(true)
+    expect(w.find('.load-fail-alert').text()).toContain('配置未加载成功')
+
+    await saveButton(w).trigger('click')
+    await flush()
+
+    expect(mocks.saveHomeLayout).not.toHaveBeenCalled()
+    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(ElMessage.warning).toHaveBeenCalled()
+  })
+
+  // 反方向同样要钉死：一次成功之后再点「重新加载」失败，表单里仍是上一次读到的
+  // 有效值，写回去的还是库里那一套（无害）。此时若也把保存禁掉，客户会被一条
+  // 网络抖动永久卡住、且横幅上的「重新加载」也救不回来。
+  it('加载成功后再重新加载失败：仍可保存（表单是上次的有效值）', async () => {
+    const w = await mountPage()
+    expect(w.find('.load-fail-alert').exists()).toBe(false)
+
+    mocks.getHomeLayout.mockRejectedValueOnce(new Error('500'))
+    const reload = w.findAll('.el-button').find((b: any) => b.text() === '重新加载')
+    if (!reload) throw new Error('找不到重新加载按钮')
+    await reload.trigger('click')
+    await flush()
+
+    expect(w.find('.load-fail-alert').exists()).toBe(false)
+
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalled()
   })
 
   // ---- 详情页时间显示：案例与服务分开控制 ----

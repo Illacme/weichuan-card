@@ -510,6 +510,23 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout.mock.calls.length).toBeGreaterThan(before)
   })
 
+  // 首页样式页的保存是全量提交。首次拉取失败时表单停在各字段的初始默认值上，
+  // 若还让点保存，就会把企业已配好的背景、板块顺序、LOGO 档位等覆盖成默认值。
+  // HomeLayout 内部有守卫，但「按钮看起来能点、点了才说不行」体验很差也容易被当成卡住，
+  // 所以切换栏的保存按钮必须真的禁用——这条断言的是禁用态，不是守卫。
+  it('名片页面样式页：首次拉取失败时切换栏的「保存」被禁用并给出原因', async () => {
+    contentMocks.getHomeLayout.mockRejectedValueOnce(new Error('403'))
+    const { w } = await mountPage('?tab=appearance')
+
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+    expect(save).toBeDefined()
+    expect(save!.attributes('disabled')).toBeDefined()
+    expect(w.find('.load-fail-alert').exists()).toBe(true)
+  })
+
   it('点切换栏上的「保存」提交完整首页样式（名片页面样式页）', async () => {
     const { w } = await mountPage('?tab=appearance')
     const save = w

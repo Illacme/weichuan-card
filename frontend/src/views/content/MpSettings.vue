@@ -124,7 +124,10 @@ const activeSaving = computed(() => (activeRef.value as any)?.saving ?? false)
 const activeDisabled = computed(() => {
   if (tab.value === 'entry') return !((entryRef.value as any)?.canSave ?? true)
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
-  return false
+  // 「名片页面样式」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
+  // 初始默认值上，此时保存会把企业已配好的背景、板块顺序、LOGO 档位等覆盖成默认值。
+  // 故未成功加载过就禁用保存；HomeLayout 内部同样有守卫，这里是让禁用态看得见。
+  return !((appearanceRef.value as any)?.canSave ?? true)
 })
 // 保存按钮文案：风格页叫「保存风格」，其余叫「保存」，与各自独立页保持一致。
 const saveLabel = computed(() => (tab.value === 'theme' ? '保存风格' : '保存'))
