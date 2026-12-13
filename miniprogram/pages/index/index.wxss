@@ -203,13 +203,20 @@
 }
 
 /* ===== 0079 简介行数上限 =====
-   -webkit-line-clamp 只在 display:-webkit-box 下生效，故 .intro-clamp 覆盖 .intro
-   的 block。展开后这个类会整体撤掉，回到普通块级文本——不能只把 line-clamp 改大：
+   -webkit-line-clamp 只在 display:-webkit-box 下生效，故 .intro.intro-clamp 把
+   .intro 的 block 改成 -webkit-box。展开后这个类会整体撤掉，回到普通块级文本——
+   不能只把 line-clamp 改大：
    -webkit-box 会在末尾补省略号，展开态看到「…」等于没展开。
    八档与后端 model.MaxIntroClamp = 8 逐档对齐（有守门用例对账），
    用具体类名而不是内联 -webkit-line-clamp：内联连字符属性在部分基础库上不生效时，
-   表现是「文字被截了却没有展开入口」，无人报错且只有真机能看出来。 */
-.intro-clamp {
+   表现是「文字被截了却没有展开入口」，无人报错且只有真机能看出来。
+
+   选择器写成 `.intro.intro-clamp`（两个类）而不是单个 `.intro-clamp`：
+   `.intro` 在 app.wxss 里是 `display:block`，两者特异性相同，单类写法只能靠
+   「页面样式排在全局样式之后」取胜。这条依赖不该留着——一旦哪次构建把全局样式
+   放到后面，clamp 整体失效，症状与「客户端不认 -webkit-box」一模一样，
+   真机排查时会先怀疑内核而不是样式顺序。两个类稳定压过 `.intro`。 */
+.intro.intro-clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;

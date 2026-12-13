@@ -486,11 +486,17 @@ describe('WXML 静态守门：开关必须是 !== false', () => {
     // 多一档没有意义：端上归一上限是 8，写 9 档会被 MaxIntroClamp 挡在外面
     expect(INDEX_WXSS).not.toMatch(/\.intro-clamp-9\b/)
 
-    // -webkit-line-clamp 只在 -webkit-box 下生效：缺 display 会让类形同虚设
-    const base = INDEX_WXSS.match(/\.intro-clamp\s*\{([^}]*)\}/)?.[1] || ''
+    // -webkit-line-clamp 只在 -webkit-box 下生效：缺 display 会让类形同虚设。
+    // 选择器必须是双类 `.intro.intro-clamp`：app.wxss 的 `.intro { display: block }`
+    // 与它同为单类选择器，靠「页面样式排在全局之后」取胜太脆——构建顺序一变，
+    // clamp 整体失效，而症状与「微信客户端不认 -webkit-box」一模一样，真机排查会被带偏。
+    const base = INDEX_WXSS.match(/\.intro\.intro-clamp\s*\{([^}]*)\}/)?.[1] || ''
+    expect(base, '基础截断规则必须用 .intro.intro-clamp 双类选择器').toBeTruthy()
     expect(base).toContain('display: -webkit-box')
     expect(base).toContain('-webkit-box-orient: vertical')
     expect(base).toContain('overflow: hidden')
+    // 反向兜底：单类写法的旧选择器不许再出现（否则上面的双类匹配会同时命中半截）
+    expect(INDEX_WXSS).not.toMatch(/(^|[\s,}])\.intro-clamp\s*\{/m)
   })
 
   it('展开入口绑在 toggleIntro 上，文案随状态切换', () => {
