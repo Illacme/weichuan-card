@@ -2172,9 +2172,18 @@ func TestAPIFlowMySQL(t *testing.T) {
 	}
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
-	// 可重复跑：先断表清空业务数据，再重新应用迁移（种子随 INSERT 重新写入），
+	// 可重复跑：把库整个清空（删表，不是清行）再重新应用迁移（种子随 INSERT 重新写入），
 	// 恢复到「刚迁移完」的状态。否则上一次跑出的员工/申请会把
 	// 「尚不存在的员工 → code:1」这类断言带偏（本地迭代与 CI 共库都会踩）。
+	//
+	// 这里必须 DROP 而不是 TRUNCATE。TRUNCATE 只清行、留下上一次的旧表结构，而
+	// schema_migrations 一被清空，migrate.Apply 会按「全新库」只跑顶层纯净基线
+	// 0001_init.sql——基线里的 CREATE TABLE IF NOT EXISTS 对着已存在的表全是空操作，
+	// 于是**基线新增的列一个都不会建出来**。表现有两种，都很坏：
+	//   ① 新列的读写在 flow 里被触发 → Unknown column，看起来像迁移写错了；
+	//   ② 新列没被读写 → 测试全绿，但它跑的是一个根本不是本次交付的 schema。
+	// 2026-12-13 加 company.industry_pack_* 时正是踩了 ①，才定位到这里。
+	// 删表重建让每次跑都从唯一真值源（0001_init.sql）长出结构，不存在残留态。
 	var tables []string
 	require.NoError(t, db.Raw(
 		"SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()",
@@ -2182,10 +2191,10 @@ func TestAPIFlowMySQL(t *testing.T) {
 	// 不能断言 tables 非空：全新库（mysql 容器刚建好、从未跑过迁移）就是 0 张表，
 	// 而 parity 测试必须能在这种库上独立跑——CI 的 MySQL service 容器首启正是
 	// 这个状态（曾因断言非空，空库上 0.01s 假失败，2026-10-21 修）。
-	// 空列表时下面的 TRUNCATE 循环是空转，随后 applyMigrations 建全量 schema，终态一致。
+	// 空列表时下面的 DROP 循环是空转，随后 applyMigrations 建全量 schema，终态一致。
 	require.NoError(t, db.Exec("SET FOREIGN_KEY_CHECKS = 0").Error)
 	for _, tbl := range tables {
-		require.NoError(t, db.Exec("TRUNCATE TABLE `"+tbl+"`").Error)
+		require.NoError(t, db.Exec("DROP TABLE IF EXISTS `"+tbl+"`").Error)
 	}
 	require.NoError(t, db.Exec("SET FOREIGN_KEY_CHECKS = 1").Error)
 	applyMigrations(t, db)

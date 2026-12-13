@@ -297,7 +297,10 @@ CREATE TABLE IF NOT EXISTS company (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   short_name VARCHAR(64) NOT NULL DEFAULT '',
   login_code VARCHAR(64) NULL COMMENT '登录页白标码（?company=），仅精确匹配',
-  local_mirror_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '该企业是否开启对象本地镜像备份（0=关闭，1=开启）'
+  local_mirror_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '该企业是否开启对象本地镜像备份（0=关闭，1=开启）',
+  industry_pack_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '开通企业时选用的行业包 code（空=未绑定：存量企业或手动创建未选包）。仅记账，运行时读各业务表的实际行',
+  industry_pack_version VARCHAR(16) NOT NULL DEFAULT '' COMMENT '当初应用的包版本，如 1.0.0（空=未绑定）。用于升级时与当前版本比对做 diff',
+  industry_pack_applied_at DATETIME NULL COMMENT '最近一次应用行业包的时间（NULL=从未应用）。用于判断某项配置是否由本次开通带出'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sys_setting (

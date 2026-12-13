@@ -144,6 +144,11 @@ ALTER TABLE company
 `0001_init.sql` 里的列顺序必须与追加结果一致，否则
 `TestCleanSchemaMatchesHistoryReplay` 会红。新增列放在 `company` 表末列。
 
+> 已落地：`backend/migrations/history/0080_industry_pack_bind.sql`（2026-12-13，迭代 8）。
+> 实现拆成三条独立 `ALTER TABLE`（与 0079 同款写法），与上面的合并写法结构等价；
+> 三列的注释写得更长，是为了在 `SHOW CREATE TABLE` 里就能看出「这是记账、不是真值源」。
+> 本轮只加列，不接线任何读写——`industry_pack_code` 目前恒为空串。
+
 ### 3.3 升级 diff 与 override（第二阶段）
 
 第一期不做升级，只记录版本。第二期再加：

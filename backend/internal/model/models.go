@@ -84,6 +84,19 @@ type Company struct {
 	// 平台对象（cid=0）不受这一列约束，只看系统总闸 local_mirror_enabled。
 	LocalMirrorEnabled bool      `gorm:"column:local_mirror_enabled" json:"localMirrorEnabled"`
 	CreatedAt          time.Time `gorm:"column:created_at" json:"created_at"`
+
+	// IndustryPackCode 开通时选用的行业包 code（迁移 0080）。空 = 未绑定。
+	//
+	// 这三个字段是**记账**，不是运行时真值源：开通时包里的内容已经复制成这家
+	// 企业自己的行（外观 / 分类 / 文案 / 开关），运行期一律读那些行。所以包退役、
+	// 改版、甚至从二进制里删掉，都不影响已开通的企业。
+	IndustryPackCode string `gorm:"column:industry_pack_code" json:"industryPackCode"`
+	// IndustryPackVersion 当初应用的包版本（如 1.0.0），用于升级时与当前版本 diff。
+	IndustryPackVersion string `gorm:"column:industry_pack_version" json:"industryPackVersion"`
+	// IndustryPackAppliedAt 最近一次应用时间。nil = 从未应用。
+	// 用指针是为了让「从未应用」可表达：零值 time.Time 写进 MySQL DATETIME 会变成
+	// '0000-00-00'（严格模式下插不进去）或 '1970-01-01'（看着像真有这回事）。
+	IndustryPackAppliedAt *time.Time `gorm:"column:industry_pack_applied_at" json:"industryPackAppliedAt"`
 }
 
 // TableName 显式指定单数表名：GORM 默认会把 Company 复数化为 companies，
