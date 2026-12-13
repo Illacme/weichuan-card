@@ -5,7 +5,9 @@ set -o pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 R="--resolve weichuan.ziyuanxingqiu.cn:8443:127.0.0.1"
 B="https://weichuan.ziyuanxingqiu.cn:8443"
-NOPROXY=(--noproxy "*")
+# 统一模拟 EdgeOne 回源：线上模板要求 EO-Connecting-IP 存在，缺头直接 403。
+# 需要测「无头直连」时用 `curl ... --noproxy '*'`（不要展开 NOPROXY），见 §11。
+NOPROXY=(--noproxy "*" -H 'EO-Connecting-IP: 203.0.113.9')
 ACCESS_LOG="$HERE/logs/access.log"
 pass=0; fail=0
 ok(){ printf '  \033[32m✓\033[0m %s\n' "$1"; pass=$((pass+1)); }
@@ -97,21 +99,21 @@ chk "X-Forwarded-Host 已设置" "$j" '"xfh":"weichuan.ziyuanxingqiu.cn"'
 chk "X-Forwarded-Proto=https" "$j" '"proto":"https"'
 
 echo "== 5. real_ip 生效 + 不可伪造 =="
-# 5a 正常 CF 请求：CF-Connecting-IP 被采信，$remote_addr 变成访客 IP
+# 5a 正常 EdgeOne 回源：EO-Connecting-IP（NOPROXY 统一注入）被采信，$remote_addr 变成访客 IP
 u="/api/probe-realip-$$"
-j=$(curl -sk "${NOPROXY[@]}" $R -H 'CF-Connecting-IP: 203.0.113.9' "$B$u")
+j=$(curl -sk "${NOPROXY[@]}" $R "$B$u")
 # $remote_addr 只能从 access_log 第一列看到 —— 桩后端回显的是它自己的 $remote_addr
 lip=$(grep -a "GET $u " "$ACCESS_LOG" | awk '{print $1}' | tail -1)
 chk "access_log 里 remote_addr = 访客真实 IP" "$lip" "203.0.113.9"
 chk "X-Real-IP = 访客真实 IP"   "$j" '"xri":"203.0.113.9"'
 chk "XFF 被覆盖为访客 IP"       "$j" '"xff":"203.0.113.9"'
 # 5b 伪造：客户端自带 XFF 必须被丢弃（否则限流可绕过）
-j=$(curl -sk "${NOPROXY[@]}" $R -H 'CF-Connecting-IP: 203.0.113.9' -H 'X-Forwarded-For: 9.9.9.9, 8.8.8.8' "$B/api/x")
+j=$(curl -sk "${NOPROXY[@]}" $R -H 'X-Forwarded-For: 9.9.9.9, 8.8.8.8' "$B/api/x")
 bad "伪造的 XFF 未透传到后端" "$j" '9.9.9.9'
 bad "伪造的 XFF 未透传到后端" "$j" '8.8.8.8'
-# 5c 无 CF 头（直连源站）时不能凭 XFF 冒充
+# 5c 带 EO 头但不能凭客户端自带 XFF 冒充另一个 IP
 j=$(curl -sk "${NOPROXY[@]}" $R -H 'X-Forwarded-For: 6.6.6.6' "$B/api/x")
-bad "无 CF 头时 XFF 不被采信" "$j" '6.6.6.6'
+bad "XFF 不被采信" "$j" '6.6.6.6'
 
 echo "== 6. 静态资源缓存头 =="
 h=$(curl -sk -D- -o /dev/null "${NOPROXY[@]}" $R "$B/assets/app-abc123.js")
@@ -256,11 +258,17 @@ for p in /assets/app-abc123.js /uploads/deadbeef.png /uploads/wxacode/12.jpg /in
   chk "$p 仍带 nosniff" "$h" "X-Content-Type-Options: nosniff"
 done
 
-echo "== 11. 仅允许 Cloudflare 回源（geo + \$realip_remote_addr）=="
-# 桩里把 Docker 网桥 172.16.0.0/12 当成了「可信 CF 来源」，所以容器内请求应判 is_cf=1。
-# 线上没有这条桩规则，真实非 CF 流量会判 is_cf=0 → 403（这一步在线上用直连源站实测）。
-c=$(curl -sk "${NOPROXY[@]}" $R "$B/_cfcheck")
-chk "geo 把容器网段判为 CF 来源(is_cf=1)" "$c" "is_cf=1"
+echo "== 11. 仅允许 EdgeOne 回源（EO-Connecting-IP 存在性）=="
+# NOPROXY 统一带 EO 头 → 模拟 EdgeOne 回源；这里用裸 curl 不带头 → 模拟直连源站。
+# 注意：不能展开 NOPROXY，否则头会被自动带上，假失败会变假通过。
+code=$(curl -sk --noproxy '*' $R -o /dev/null -w '%{http_code}' "$B/healthz/ready")
+chk "无 EO 头（直连源站）被 403" "$code" "403"
+code=$(curl -sk "${NOPROXY[@]}" $R -o /dev/null -w '%{http_code}' "$B/healthz/ready")
+chk "带 EO 头（EdgeOne 回源）放行" "$code" "200"
+# 已知取舍：头可伪造，免费版拿不到官方回源 IP 段做白名单；这条只证明存在性校验在工作。
+code=$(curl -sk --noproxy '*' $R -H 'EO-Connecting-IP: 203.0.113.9' \
+  -o /dev/null -w '%{http_code}' "$B/healthz/ready")
+chk "伪造 EO 头仍放行（已知缓解非绝对安全）" "$code" "200"
 
 echo
 printf '通过 %d 项，失败 %d 项\n' "$pass" "$fail"

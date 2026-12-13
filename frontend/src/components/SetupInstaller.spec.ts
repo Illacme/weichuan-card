@@ -41,6 +41,18 @@ const ElCheckbox = defineComponent({
   // 就没法在测试里勾选（曾经漏了，结果「勾选演示数据」这类用例根本点不动）。
   template: `<label class="stub-chk" @click="$emit('update:modelValue', !modelValue)"><slot /></label>`,
 })
+const ElSelect = defineComponent({
+  name: 'ElSelect',
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  template: `<select class="stub-select" :value="modelValue"
+    @change="$emit('update:modelValue', $event.target.value)"><slot /></select>`,
+})
+const ElOption = defineComponent({
+  name: 'ElOption',
+  props: ['label', 'value'],
+  template: `<option class="stub-option" :value="value">{{ label }}</option>`,
+})
 const ElAlert = defineComponent({
   name: 'ElAlert',
   props: ['type', 'title', 'closable', 'showIcon'],
@@ -57,6 +69,8 @@ const stubs = {
   'el-input': ElInput,
   'el-button': ElButton,
   'el-checkbox': ElCheckbox,
+  'el-select': ElSelect,
+  'el-option': ElOption,
   'el-alert': ElAlert,
   'el-tooltip': ElTooltip,
 }
@@ -309,5 +323,71 @@ describe('SetupInstaller', () => {
     await vi.waitFor(() => expect(runInstall).toHaveBeenCalledTimes(1))
     const payload = vi.mocked(runInstall).mock.calls[0][0]
     expect(payload.loadDemoData).toBe(false)
+  })
+
+  // MySQL TLS：RDS 强制加密时必须能在向导里选，而不是被逼去手写 DSN。
+  it('MySQL SSL 四档可选：require 预览 tls=skip-verify，verify-* 才出现根证书输入', async () => {
+    const w = mountInstaller()
+    await nextTick()
+    const db = block(w, '选择数据库')
+    const sel = w.find('select.stub-select')
+    expect(sel.exists()).toBe(true)
+    expect((sel.element as HTMLSelectElement).value).toBe('disable')
+    expect(w.text()).not.toContain('tls=')
+    expect(db.findAll('label').some((l) => l.text().trim().startsWith('根证书路径'))).toBe(false)
+
+    await sel.setValue('require')
+    await nextTick()
+    expect(w.text()).toContain('tls=skip-verify')
+
+    await sel.setValue('verify-ca')
+    await nextTick()
+    expect(w.text()).toContain('tls=weichuan_install_verify_ca')
+    expect(db.findAll('label').some((l) => l.text().trim().startsWith('根证书路径'))).toBe(true)
+  })
+
+  it('verify-full：预览的自定义 TLS 名与 payload 都落到服务端约定值', async () => {
+    vi.mocked(testConnection).mockResolvedValue({
+      driver: 'mysql', dsn: '', willCreate: false, note: '',
+    })
+    const w = mountInstaller()
+    await nextTick()
+    await w.find('select.stub-select').setValue('verify-full')
+    await nextTick()
+
+    const db = block(w, '选择数据库')
+    const certLabel = db.findAll('label').find((l) => l.text().trim().startsWith('根证书路径'))
+    expect(certLabel).toBeTruthy()
+    await certLabel!.find('input').setValue('/etc/ssl/rds-ca.pem')
+    await button(w, '测试连接').trigger('click')
+    await vi.waitFor(() => expect(testConnection).toHaveBeenCalledTimes(1))
+
+    const payload = vi.mocked(testConnection).mock.calls[0][0]
+    expect(payload.mysqlSslMode).toBe('verify-full')
+    expect(payload.mysqlSslRootCert).toBe('/etc/ssl/rds-ca.pem')
+    expect(w.text()).toContain('tls=weichuan_install_verify_full')
+  })
+
+  it('verify-* 缺根证书时本地拦截，不发连接请求', async () => {
+    const w = mountInstaller()
+    await nextTick()
+    await w.find('select.stub-select').setValue('verify-ca')
+    await button(w, '测试连接').trigger('click')
+    expect(w.text()).toContain('必须填写根证书路径')
+    expect(testConnection).not.toHaveBeenCalled()
+  })
+
+  it('非 verify 档不下发根证书字段（服务端会把不一致当非法输入拒绝）', async () => {
+    vi.mocked(testConnection).mockResolvedValue({
+      driver: 'mysql', dsn: '', willCreate: false, note: '',
+    })
+    const w = mountInstaller()
+    await nextTick()
+    await w.find('select.stub-select').setValue('require')
+    await button(w, '测试连接').trigger('click')
+    await vi.waitFor(() => expect(testConnection).toHaveBeenCalledTimes(1))
+    const payload = vi.mocked(testConnection).mock.calls[0][0]
+    expect(payload.mysqlSslMode).toBe('require')
+    expect(payload).not.toHaveProperty('mysqlSslRootCert')
   })
 })

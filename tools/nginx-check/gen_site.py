@@ -27,6 +27,24 @@ DST = HERE / "conf.d/site.conf"
 
 text = SRC.read_text(encoding="utf-8")
 
+# 0. 网络基线钉子（2026-12-12）：线上模板必须已 EdgeOne 化。
+#    少任何一条都直接失败，避免改回 CF 模板后桩版仍全绿（旧 geo/real_ip 会静默失效）。
+for _needle in (
+    'if ($http_eo_connecting_ip = "") {',
+    "set_real_ip_from 0.0.0.0/0;",
+    "real_ip_header EO-Connecting-IP;",
+):
+    if _needle not in text:
+        sys.exit(f"❌ 线上配置缺少 EdgeOne 基线指令：{_needle}（CF 时代模板不可再用）")
+# 只看活跃指令，剥掉以 # 开头的历史注释（迁移档案里会提到这些老名字）。
+_active = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+if (
+    re.search(r"^\s*geo\s+[^\n]*\$is_cf", _active, re.M)
+    or "real_ip_header CF-Connecting-IP;" in _active
+    or "if ($is_cf = 0)" in _active
+):
+    sys.exit("❌ 线上配置仍有 CF 功能性指令（geo $is_cf / CF-Connecting-IP / CF 403），请先按 EdgeOne 模板改造")
+
 # 1. 面板专属 include 全部指向容器里不存在的路径，桩里注释掉
 text = text.replace(
     "    include /www/server/panel/vhost/nginx/well-known/weichuan.ziyuanxingqiu.cn.conf;",
@@ -37,16 +55,9 @@ text = text.replace(
     "    # [stub] extension include",
 )
 # 1. 原面板伪静态的 include 已从线上配置移除（SPA 兜底改为自管理，见 live.conf 的
-#    `location / { try_files $uri $uri/ @spa; }` + `location @spa`）。所以这里不再注入桩 SPA 兜底，
-#    而是**直接复用线上真实的 @spa 逻辑**做验证（改了兜底行为后这是该测的东西）。
-#    只需补一个 /_cfcheck 桩（验证 geo 是否把容器网段判成 CF 来源 is_cf=1），线上不存在此路径。
-text = text.replace(
-    "    location @spa {",
-    "    # [stub] 验证 geo 是否把容器网段判成 CF 来源（is_cf=1）；线上不存在此路径\n"
-    "    location = /_cfcheck { default_type text/plain; return 200 \"is_cf=$is_cf\"; }\n\n"
-    "    location @spa {",
-    1,
-)
+#    `location / { try_files $uri $uri/ @spa; }` + `location @spa`）。这里直接复用线上
+#    真实的 @spa 逻辑做验证（改了兜底行为后这是该测的东西）。
+#    CF 时代的 /_cfcheck 桩随 geo 块一起删除；防直连由 verify.sh §11 直接打请求验证。
 
 # 1.5 面板「反向代理」的 include：**不能简单删掉**，否则 duplicate location 这类
 #     线上真实故障在容器里永远测不出来（目录不存在 → glob 空匹配 → nginx 视为合法）。
@@ -116,23 +127,9 @@ text = text.replace(
     "error_log  /cfg/logs/error.log;",
 )
 
-# 6. 只给「验证 real_ip 是否真的生效」加一条：容器里请求来自 127.0.0.1，
-#    不加这一行 CF 网段永远匹配不上，real_ip 段等于没验证到。
-#    这一行仅存在于桩文件，不写回线上配置。
-text = text.replace(
-    "    set_real_ip_from 173.245.48.0/20;",
-    "    set_real_ip_from 127.0.0.1;  # [stub] 仅测试用\n"
-    "    set_real_ip_from 172.16.0.0/12;  # [stub] Docker 网桥出口，仅测试用\n"
-    "    set_real_ip_from 173.245.48.0/20;",
-)
-
-# 6.5 geo 块也要把 Docker 网桥当成「可信来源」：geo 用的是 $realip_remote_addr
-#     （TCP 对端，不受 real_ip 改写影响），容器请求来自 172.16.0.0/12，
-#     不加这一行就会被判成 $is_cf=0 → 全部 403，66 项断言全挂。仅桩文件生效。
-text = text.replace(
-    "    default          0;",
-    "    default          0;\n    172.16.0.0/12   1;  # [stub] Docker 网桥出口，仅测试用",
-)
+# 6. EdgeOne 模板不需要注入 CF 网段桩：线上 `set_real_ip_from 0.0.0.0/0` 已覆盖
+#    容器来源；verify.sh 统一注入 EO-Connecting-IP 头模拟 EdgeOne 回源。
+#    geo / $is_cf 的桩已随 CF 模板一起删除。
 
 # 7. 80 端口在容器里会和 443 抢（都监听 0.0.0.0），保持原样即可，nginx 允许同 server 双 listen
 

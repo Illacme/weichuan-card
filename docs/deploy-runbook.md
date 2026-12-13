@@ -5,6 +5,10 @@
 > 预计耗时：服务器与域名就绪后 1–2 小时（不含微信审核等待）。  
 > **还没定数据库？** 先看[数据库选型建议](database-selection.md)：正式生产推荐 MySQL 8，
 > 单机小体量默认 SQLite（路径 D），已有 PG 体系走路径 E。本文只讲怎么装。
+>
+> **当前网络基线（2026-12-12 起）**：DNSPod + EdgeOne，Cloudflare 已退役；本文 §5.1～§5.6
+> 中 CF 相关内容均为历史/回滚参考，现行判据在 [§5.0](#50-当前网络基线dnspod--edgeone2026-12-12-起先读这一节)。
+> 一台机上同时部署「测试站 weichuan + 正式站 wecard（RDS）」见[双站部署矩阵](deploy-two-sites.md)。
 
 ## 无 Docker 部署（先测试 / 无 Docker 环境）
 
@@ -397,7 +401,10 @@ SQLite 形态不用给，MySQL 形态必须给），服务起来会进入「未�
 1. **选数据库**：MySQL / SQLite / PostgreSQL 三种都支持，前两种与启动时的 compose 形态对应即可（向导里也能改）。<br>
    MySQL 形态（`--profile mysql`）下会检测到编排环境并预填  
    主机 `mysql` / 端口 `3306` / 用户 `root` / 库名 `weichuan`，  
-   口令仍需自己填 `.env` 里的 `MYSQL_ROOT_PASSWORD`（响应与日志都不回显口令）；  
+   口令仍需自己填 `.env` 里的 `MYSQL_ROOT_PASSWORD`（响应与日志都不回显口令）；<br>
+   MySQL 也可选 **SSL 模式**：本机 / 内网用默认 `disable`；RDS 等云数据库要求加密时选
+   `require`（驱动 `tls=skip-verify`，只加密不校验证书）；要校验证书链用 `verify-ca`、
+   连主机名一起校验用 `verify-full`，后两档需另填服务进程可读的 CA 根证书路径。<br>
    SQLite 形态下直接选 SQLite，库文件落在 `/app/data`（`data_data` 卷持久化）；<br>
    PG 形态需先在目标实例上 `CREATE DATABASE`，向导不提供「自动创建数据库」（与 MySQL 不同）；<br>
    PG 还可选择 **SSL 模式**：本地 / 内网用默认 `disable`；云端托管实例（如腾讯云 CloudBase PG）
@@ -468,6 +475,11 @@ SQLite 形态不用给，MySQL 形态必须给），服务起来会进入「未�
 
 HTTPS 站点（宝塔 + 证书）**必须勾「Cookie 强制 HTTPS」**：向导会写 `COOKIE_SECURE=true`。
 漏勾的表现是「装完能登录，换浏览器 / 走反代后丢登录态」，极难关联到安装页这一步。
+
+**RDS 场景不必跳过向导手写 `DB_DSN`**：MySQL 卡片里同样有四档 SSL（见 §2.1）；
+只要求加密选 `require`，要校验证书链选 `verify-ca` / `verify-full` 并填 CA 根证书路径
+（路径必须对后端进程可读，宝塔 Go 项目托管要核对工作目录与权限）。
+预览里的 `tls=` 值就是真正写进配置文件的取值，装前可直接核对。
 
 装完**立即备份** `data/runtime.env`（0600 那份）：里面同时有 `JWT_KEY`、`ADMIN_PASS`
 （初始超管口令）与 `PII_ENC_KEY` 三把密钥——**PII 密钥丢了 = 库里全部敏感信息永远解不开**
@@ -1077,7 +1089,8 @@ Let's Encrypt 证书，无需手动操作：
 docker compose --profile https up -d --build
 ```
 
-Caddyfile 已放在 `deploy/caddy/Caddyfile`，域名写死为 `weichuan.ziyuanxingqiu.cn`（换域名只改这一处）：
+Caddyfile 已放在 `deploy/caddy/Caddyfile`，域名写死为 `weichuan.ziyuanxingqiu.cn`（换域名只改这一处；
+双站部署时每站各用一份 Caddyfile / 独立 Caddy 实例，别把 `wecard` 当同一个 block 的第二个 domain 复用配置）：
 
 ```
 weichuan.ziyuanxingqiu.cn {
@@ -1092,7 +1105,42 @@ weichuan.ziyuanxingqiu.cn {
 
 > 也可用云厂商 SLB/ALB 或自建 nginx 终结 TLS，效果等价；`COOKIE_SECURE=true` 同样必须。
 
-### 5.1 前面挂了 Cloudflare / CDN：SSL 模式必须选 Full (strict)
+### 5.0 当前网络基线：DNSPod + EdgeOne（2026-12-12 起，**先读这一节**）
+
+> 本节是现行判据。下面 §5.1～§5.6 中所有 `Cloudflare` / `cf-cache-status` / CF 网段 / CF SSL 模式
+> 的内容**都是历史档案与回滚参考**，不要再照着操作线上；迁移全过程与取证见
+> `docs/dns-migration-edgeone.md`。双站（`weichuan` 测试 / `wecard` 正式）另见
+> `docs/deploy-two-sites.md`。
+
+| 项 | 当前做法 | 不这么做的后果 |
+|---|---|---|
+| DNS | 根域 NS 在 DNSPod；加速域名用 DNSPod 托管接入生成 `*.eo.dnse2.com` CNAME | — |
+| 边缘 | EdgeOne 免费版站点 `ziyuanxingqiu.cn`（`zone-3y1hwxfcvo5`），`weichuan` 已接入，其他子域暂直连 | — |
+| 源站证书 | **公网 CA（Let's Encrypt ECC）**，acme.sh + DNSPod DNS-01（`dns_dp`），部署到宝塔 cert 目录 | 直连/未接加速的子域会报证书不受信任；CF Origin CA 已全部替换 |
+| 回源协议 | EdgeOne 回源 HTTPS + 回源 HOST = 加速域名；源站 443 必须可用 | — |
+| 真实 IP | nginx `set_real_ip_from 0.0.0.0/0; set_real_ip_from ::/0; real_ip_header EO-Connecting-IP; real_ip_recursive on;` | 日志与限流按 EdgeOne 节点 IP 分桶（实测已纠正） |
+| 防直连 | `if ($http_eo_connecting_ip = "") { return 403; }`，放在 80→443 跳转之前 | 绕过边缘直连源站；**免费版拿不到官方回源 IP 段，这是缓解不是绝对安全**（头可伪造） |
+| 缓存 | EdgeOne 遵循源站 `Cache-Control`（不像 CF 那样覆盖成 `max-age=14400`）：`/assets/` 与 `/uploads/` 为 immutable 1 年，HTML / wxacode 为 `no-cache` | — |
+| 清缓存 | 换缩略图规格或改缓存策略时，用 EdgeOne 控制台清除**对应路径**，验证「首次 MISS」 | 全 200 零报错但内容不更新 |
+
+**EdgeOne 上必须重新取证的三个点**（CF 时代的结论不能直接搬）：
+
+1. 同一张预览图换两个 `?v=` 打两次，应各自 MISS——证明查询串进缓存键，否则 `?v=` 构建戳失效、旧图回来；
+2. §5.2.7 五条公开接口应看到 `cache-control: public, max-age=60, s-maxage=60` 且能被边缘命中；
+   **EdgeOne 没有 `cf-cache-status` 头**，不要拿「看不到 CF 头」当「没生效」，判据是
+   `Cache-Control` 原样透传 + 重复请求命中（响应头顺序变化 / 零回源 / age 递增）；
+3. 管理端接口与错误分支不得被缓存（无 `Cache-Control`、每次都回源）。
+
+> ⚠️ **HSTS 目前无人下发**：CF 时代的 HSTS 头由 CF 面板加，NS 迁走后已消失；仓库 nginx 里
+> 刻意没写（见 `deploy/baota/security-headers.snippet.conf` 第 118 行）。要恢复须在 nginx
+> 显式加 `Strict-Transport-Security`，且**不要**开 `includeSubDomains`（`ziyuanxingqiu.cn`
+> 下还有直连的测试机 / 面板子域）。这是待决策项，不是「已经生效」。
+
+### 5.1 前面挂了 Cloudflare / CDN：SSL 模式必须选 Full (strict)（**历史参考 · CF 时代**）
+
+> **当前基线见 §5.0**：EdgeOne 回源 HTTPS 不校验源站证书（免费版），源站一律用公共 CA
+> 的 Let's Encrypt 证书；本节的 CF SSL 模式 / Origin CA / 526 / CF HSTS 面板开关
+> **只对回滚到 Cloudflare 时有用**，新部署不要照做。
 
 浏览器地址栏是 `https://` **不代表**回源那一段也是加密的——那由 CDN 的「SSL/TLS 加密模式」决定，
 和源站有没有证书是两件事：
@@ -1199,7 +1247,11 @@ curl -sI https://<域名>/ | grep -i strict-transport-security   # 期望 max-ag
 > 另外它**只对走 CF 代理（橙云）的流量下发**，但浏览器一旦记住，**以后就算把 CF 关掉
 > 改成灰云，仍然会强制 https**——所以源站必须长期保有公网可信证书。
 
-### 5.2 静态资源长缓存：Cloudflare Cache Rule
+### 5.2 静态资源长缓存：Cloudflare Cache Rule（**历史参考 · CF 时代**）
+
+> **当前基线见 §5.0**：EdgeOne 默认遵循源站 `Cache-Control`，**不需要也不存在 CF Cache Rule**。
+> `/assets/` 的 immutable 1 年由 nginx 发头、边缘原样透传；验证只看响应头与重复请求是否命中，
+> 不要找 `cf-cache-status`。本节保留是为了回滚 CF 时还能复现当时的配置。
 
 CF 对 `.js/.css` 这类扩展名会**自动**缓存，但默认 TTL 只有 **4 小时**；源站没发
 `Cache-Control` 时它还会自己补一个 `max-age=14400`。后果是每 4 小时，第一个访客
@@ -1254,6 +1306,10 @@ curl -sI https://<域名>/assets/<任一hash文件>.js | grep -iE 'cache-control
 > 判据仍是「MISS 那次对不对」。
 
 ### 5.2.5 uploads 长缓存：让源站的 immutable 真的透传到浏览器
+
+> **当前基线见 §5.0**：EdgeOne 不像 CF 那样把浏览器 TTL 覆盖成 4 小时，所以本节的
+> CF「Respect Existing Headers」两种方案**在新部署里不用做**；源站按状态码分流发头即可。
+> 唯一仍需人工做的是：改缓存策略 / 换缩略图规格后在 EdgeOne 清对应路径并验首次 MISS。
 
 源站 nginx（见 `deploy/baota/nginx-site.live.conf` 的 `/uploads/` 段）已经给「非 wxacode 的上传」发了
 `Cache-Control: public, max-age=31536000, immutable`，给 `^~ /uploads/wxacode/` 发了 `no-cache`
@@ -1389,9 +1445,10 @@ add_header Cache-Control $uploads_cache always;
 **上线步骤与残余事项**：
 
 1. 把 `nginx-site.live.conf` 整体替换进宝塔（保存时宝塔自动 `nginx -t` + reload）。
-2. **已被 CF 缓存的旧 404 副本仍按旧 TTL 走**——修复只影响今后的 MISS。
+2. **已被边缘缓存的旧 404 副本仍按旧 TTL 走**——修复只影响今后的回源。
    本项目当前无实际伤害（回填已完成、无已知被锁死的 URL），无需全量 Purge；
-   若未来发现某个 URL「文件在但永远 404」，去 CF 面板对该 URL 手动 Purge 即可。
+   若未来发现某个 URL「文件在但永远 404」，到 EdgeOne 控制台按路径清缓存即可
+   （CF 时代是去 CF 面板 Purge）。
 3. `deploy/baota/nginx-site.conf`（参考版）的 `/uploads/` 本来就没写缓存头
    （新部署默认不缓存，天然没有本雷）——参考版与线上版在这块是**有意不同**，
    若要给参考版也补长缓存，须连 `map` 与四个安全头重声明一起搬。
@@ -1423,28 +1480,31 @@ add_header Cache-Control $uploads_cache always;
 | 1. 前端 URL 带构建戳 | `previewAssetUrl()` 拼 `?v=__APP_BUILD__`（vite `define` 注入发版时间戳），每次发版 URL 都变 | `frontend/src/views/content/MpTheme.vue`、`frontend/vite.config.ts` |
 | 2. 源站按状态码分流 | `add_header Cache-Control $preview_cache`：200/206/304 → `public, max-age=31536000, immutable`；404/410/5xx → `no-store`；其余 → `no-cache` | `deploy/baota/nginx-site.live.conf`（线上）、`nginx-site.conf`、`frontend/nginx.conf`（各带一份 `map`） |
 | 3. 缺图必须真 404 | `try_files $uri =404` 钉死；写成 `@spa` 会让缺图返回 `index.html` + 200 | 同上 |
-| 4. CDN 侧不拦 | CF 的 Browser Cache TTL 若被设成「覆盖源站」，1 年的头会被压成 4 小时；见 §5.2.5 方案 A（Respect Existing Headers） | Cloudflare 面板 |
+| 4. CDN 侧不折叠查询串 | EdgeOne 需确认 `?v=` 参与缓存键：同一图换两个 `v` 各打一次，应各自 MISS | EdgeOne 缓存配置 / 控制台实测 |
 
 **为什么必须用 `map` 而不是写死 immutable**：`add_header` 区分不了状态码。
 写死的话 404 也带 `immutable`，CF 会把「这张图不存在」缓存一年，之后补上文件
 客户端也永远拿不到——`/uploads/` 在 2026-11-03 就是这么踩的（见 §5.2.4）。
 事故排查时实测线上缺图返回 `404` + `max-age=14400`，「404 被 CDN 缓存」不是假想风险。
 
-**验证（务必强制 MISS，否则你看到的是缓存里的旧副本）**：
+**验证（EdgeOne 口径；务必确认回源那一次，否则看到的是缓存里的旧副本）**：
 
 ```bash
-curl -sI "https://<域名>/theme-previews/default--default.png?cb=$RANDOM" \
-  | grep -iE 'cache-control|content-type|cf-cache-status'
-# 期望：content-type: image/png
-#       cache-control: public, max-age=31536000, immutable
-#       cf-cache-status: MISS（第一次）/ HIT（第二次同 URL，且零回源）
-# 再取一次不存在的图，必须 no-store：
-curl -sI "https://<域名>/theme-previews/nope-$RANDOM.png" | grep -i cache-control
-# 期望：cache-control: no-store
-# 若仍是 max-age=14400 → 本段没生效（配置没换/没 reload），或 CF 缓存没 Purge
+BASE="https://<域名>"
+# 1) 源站头：查询串变化必须产生不同的缓存对象（各打一次，均应回源）
+for v in aaabbb cccddd; do
+  curl -s -o /dev/null -D- "$BASE/theme-previews/default--default.png?v=$v" \
+    | grep -iE '^HTTP/|cache-control|content-type'
+done
+# 期望：200 + image/png + public, max-age=31536000, immutable，两次都是回源
+#       若第二次直接命中第一次的副本 → 查询串被折叠，?v= 失效，旧图会回来且零报错
+# 2) 同一 URL 连打 3 次，应陆续命中（响应头顺序变化 / 零回源）
+# 3) 缺图必须真 404 + no-store
+curl -sI "$BASE/theme-previews/nope-$RANDOM.png" | grep -iE '^HTTP/|cache-control'
+# 期望：404 + cache-control: no-store
 ```
 
-**线上实测记录（2026-11-12 18:50，本方案生效后）**：
+**线上实测记录（2026-11-12 18:50，CF 时代；下表 `cf-cache-status` 仅为历史取证）**：
 
 ```
 200  default--default.png?probe=…        cache-control: public, max-age=31536000, immutable   cf-cache-status: MISS
@@ -1454,20 +1514,23 @@ curl -sI "https://<域名>/theme-previews/nope-$RANDOM.png" | grep -i cache-cont
 200  ink--brand-crimson.png?v=aaabbb / ?v=cccddd   各自 MISS → 查询串确实参与缓存键
 ```
 
-最后一条是这个方案能否成立的**前提**：若 CF 的 Cache Level 被设成「Ignore query string」，
-所有 `?v=` 变体会被折叠成同一个缓存对象，旧图立刻回来且不报错。
-判断方法就是拿同一张图随便换两个 `v` 打两次，各自 MISS 才说明查询串进了键。
+最后一条是这个方案能否成立的**前提**：若 CDN 的缓存键忽略查询串，所有 `?v=` 变体会被
+折叠成同一个缓存对象，旧图立刻回来且不报错。CF 时代的故障条件是「Cache Level = Ignore query
+string」；**EdgeOne 上必须按上面的方法重新验**，别把当年的结论直接搬过来。
+判断方法就是拿同一张图随便换两个 `v` 打两次，各自回源才说明查询串进了键。
 
 线上图字节数与仓库一致（原图 `1109522`、缩略图 `131041`），可确认跑的是当前版本两档图。
 
-**改完 nginx 后必须清一次 CDN**（旧的 4 小时副本不会自己变短）：
+**改完 nginx 后必须清一次 CDN**（旧副本不会自己变短）：
 
-- Cloudflare → Caching → **Configuration → Purge Cache → Custom Purge** →
-  `https://<域名>/theme-previews/*`（Purge 是按 URL 的，可以用通配符路径）；
-- 或临时全量 Purge Everything（站点小，代价可接受）。
+- **当前（EdgeOne）**：控制台 → 缓存管理 → 清除缓存，按路径清除
+  `<域名>/theme-previews/`（字面前缀，别带 `https://`、别加 `*`）；清完打不带查询串的原始 URL，
+  首次应为回源/MISS，再连打几次看命中。
+- **历史（CF 回滚时）**：Cloudflare → Caching → Configuration → Purge Cache → Custom Purge →
+  `https://<域名>/theme-previews/*`；或全量 Purge Everything。
 
-> ⚠️ **别只在浏览器里按 Ctrl+F5 验收**。强刷只清本地，清不掉 CF 边缘节点——
-> 你会以为修好了，换台设备/换个网络一看还是旧图。判断依据只有 `cf-cache-status`。
+> ⚠️ **别只在浏览器里按 Ctrl+F5 验收**。强刷只清本地，清不掉边缘节点——
+> 你会以为修好了，换台设备/换个网络一看还是旧图。判断依据是边缘首次 MISS + 内容正确。
 
 **为什么长缓存也不会让用户看到旧版式**：图变了必然伴随发版，发版就会换
 `__APP_BUILD__`，于是新版式的 URL 与旧版式的 URL 是两个地址。缓存里留着旧
@@ -1538,7 +1601,7 @@ Cache-Control: public, max-age=60, s-maxage=60
 
 **为什么两个 TTL 都发**：`s-maxage` 才是共享缓存（CDN / 反代）读的那个字段，但各家
 实现取哪个并不统一——只发 `s-maxage`，遇到只读 `max-age` 的地方就等于没配，表现为
-「头看着对、`cf-cache-status` 一直 `DYNAMIC`」这种**零报错**的静默失效。两个都发
+「头看着对、边缘一直不命中」这种**零报错**的静默失效（CF 时代的表现是 `cf-cache-status: DYNAMIC`）。两个都发
 同样的值，谁读都对。反过来只发 `max-age` 也不行：拿不到「只给共享缓存、不给端上」
 的语义（虽然小程序 `wx.request` 本来就不利用 HTTP 缓存，等于白搭）。
 
@@ -1559,7 +1622,36 @@ Cache-Control: public, max-age=60, s-maxage=60
 > 头整组失效**（反向验证时 §3.3 的 4 条安全头断言一起变红）。
 > 要改 TTL 就改后端 `cdnCache` 的秒数，别在 nginx 侧叠。
 
-#### 必须在 CF 加一条 Cache Rule（否则头发了也不生效）
+#### 当前（EdgeOne）：逐条白名单，绝不 `/api/*`
+
+EdgeOne 默认遵循源站 `Cache-Control`，但公开接口能否入缓存仍由边缘缓存规则决定。
+配置原则与 CF 时代一致，且**没有 `cf-cache-status` 可看**，必须靠行为验收：
+
+| 约束 | 当前做法 | 破了的后果 |
+|---|---|---|
+| 只缓存五条公开 GET | 在 EdgeOne 缓存规则里按**精确路径**加 `/api/card`、`/api/home-layout`、`/api/projects`、`/api/services`、`/api/achievements` | 用 `/api/*` 兜底会把管理端接口圈进来；一旦有人给管理端 GET 加缓存头就是跨租户串号 |
+| 用「等于」不用「通配符」 | `/api/projects*` 会连带覆盖 `/api/projects/:id` | 详情接口刻意不缓存，改完要立刻验 |
+| 查询串参与缓存键 | 确认 EdgeOne 缓存键包含 query string | `?staffId=1/2` 折叠成同一对象，甲的名片发给乙的访客 |
+| 只缓存成功响应 | 后端只在 `code==0` 发头；错误分支无 `Cache-Control` | 故障被缓存 60 秒 |
+
+**EdgeOne 生效验证**（没有 `cf-cache-status`，看头的行为）：
+
+```bash
+BASE="https://<域名>"
+for p in "/api/card?staffId=1" "/api/home-layout?companyId=1" \
+         "/api/projects?companyId=1" "/api/services?companyId=1" \
+         "/api/achievements?companyId=1"; do
+  curl -s -o /dev/null -D- "$BASE$p" | grep -iE '^HTTP/|cache-control|^age:'
+done
+# 期望：五条都是 200 + public, max-age=60, s-maxage=60；重复请求能命中且 age 递增
+# 若只有头、重复请求每次都回源 → 边缘规则没配上（不是 CF 的 DYNAMIC，但同样等于没生效）
+
+# 错误分支 & 管理端必须每次回源、无 cache-control
+curl -s -o /dev/null -D- "$BASE/api/card?staffId=999999" | grep -iE '^HTTP/|cache-control'
+curl -s -o /dev/null -D- "$BASE/api/admin/login"          | grep -iE '^HTTP/|cache-control'
+```
+
+#### 历史：CF 时代的 Cache Rule（回滚参考，当前部署不要照做）
 
 CF **默认不缓存 JSON**，`/api/*` 一律 `DYNAMIC`；后端发的头只是「允许缓存」，
 还得有一条规则把它变成「要缓存」。
@@ -1597,7 +1689,7 @@ CF **默认不缓存 JSON**，`/api/*` 一律 `DYNAMIC`；后端发的头只是�
 >    「Ignore query string」，`?staffId=1` 和 `?staffId=2` 会折叠成同一个缓存对象——
 >    **甲员工的名片会被发给找乙员工的访客**，而且零报错。同 §5.2.6。
 
-#### 生效验证
+#### 生效验证（CF 历史，仅回滚参考；当前用上面的 EdgeOne 验证块）
 
 ```bash
 # 1) 后端确实在发头（命中/未命中都要看，别只看 HIT）
@@ -1616,7 +1708,7 @@ curl -s -o /dev/null -D- "https://<域名>/api/card?staffId=999999" \
 # 期望：没有 cache-control 那一行，cf-cache-status: DYNAMIC 或 BYPASS
 ```
 
-#### 线上实测结论（2026-11-13 10:41，已生效）
+#### 线上实测结论（2026-11-13 10:41，CF 时代已生效；当前仅作历史对照）
 
 CF 规则列表现有 5 条生效规则，第 5 条 `公开接口短缓存` 状态「活动」。列表页**看不到**
 TTL 具体值、也看不到条件之间是「或」还是「与」，因此用行为验收代替目测——下面这组
@@ -1656,7 +1748,11 @@ done
 - **收益集中在「重复打开同一张名片」**：小程序 `wx.request` 不利用 HTTP 缓存，所以
   端上一点便宜都占不到；省下的是 CF 节点那一次跨境回源（实测一次往返约 300～400ms）。
 
-### 5.3 首屏 TTFB：HTML 不缓存 = 每次全页加载都跨境回源
+### 5.3 首屏 TTFB：HTML 不缓存 = 每次全页加载都回源（**历史结论 · CF 时代**）
+
+> **当前基线见 §5.0**：EdgeOne 国内节点回国内源站，实测首页 TTFB 0.24～0.77s
+> （`docs/dns-migration-edgeone.md` §八），不再有跨境往返；源站 HTML 仍是 `no-cache`，
+> 不建议为了省这几百毫秒去缓存 HTML（发版旧壳风险大于收益）。本节的 CF 规则仅回滚时参考。
 
 实测（Cloudflare 境外节点 → 国内源站，5 次）：
 
@@ -1705,19 +1801,20 @@ index.html 717 字节
 访客 IP 要传到业务代码，中间有四跳，**任何一跳断掉，`c.ClientIP()` 拿到的是边缘节点 IP**：
 
 ```
-浏览器 → Cloudflare → nginx（源站） → Go 后端
-         CF-Connecting-IP    real_ip 改写     TrustedProxies 采信
+浏览器 → EdgeOne → nginx（源站） → Go 后端
+         EO-Connecting-IP   real_ip 改写     TrustedProxies 采信
 ```
 
 | 跳 | 配置位置 | 不配的后果 |
 |---|---|---|
-| ① CF 注入 `CF-Connecting-IP` | CF 默认行为，无需配置 | — |
-| ② nginx 采信它 | `set_real_ip_from <CF 网段>` + `real_ip_header CF-Connecting-IP` | `$remote_addr` 是 CF 边缘 IP（几十个地址之一） |
+| ① EdgeOne 注入 `EO-Connecting-IP` | EdgeOne 回源默认行为，无需配置 | — |
+| ② nginx 采信它 | `set_real_ip_from 0.0.0.0/0; set_real_ip_from ::/0; real_ip_header EO-Connecting-IP; real_ip_recursive on;` | `$remote_addr` 是 EdgeOne 节点 IP（只有几个地址） |
 | ③ nginx 覆盖着传给后端 | `proxy_set_header X-Forwarded-For $remote_addr;` | **追加**（`$proxy_add_x_forwarded_for`）会让客户端自带的伪造 XFF 留在左侧 |
 | ④ 后端只信 ③ 的来源 | `TRUSTED_PROXIES`（缺省回环 + RFC1918） | gin 缺省信任一切，直接取 XFF **最左**一项 = 完全由客户端决定 |
 
-②的网段写在 `deploy/baota/nginx-site.live.conf` 的 `=== 真实客户端 IP ===` 段里（22 段，
-IPv4 15 + IPv6 7），网段会变，定期核对 <https://www.cloudflare.com/ips-v4>。
+**免费版拿不到官方回源 IP 段**，所以 ② 只能信任所有来源（配合 §5.6 的头存在性校验）。
+代价是伪造 `EO-Connecting-IP` 可以影响 real_ip 结果；要真正锁死需升级到支持「源站防护」的
+套餐或做回源双向认证。这是**已知取舍**，不是配置疏漏（见 `docs/dns-migration-edgeone.md` §六）。
 
 **为什么 ③ 必须是「覆盖」而不是「追加」**：`$proxy_add_x_forwarded_for` 的语义是
 `$http_x_forwarded_for + ", " + $remote_addr`。客户端随手带一个
@@ -1726,26 +1823,25 @@ IPv4 15 + IPv6 7），网段会变，定期核对 <https://www.cloudflare.com/ip
 
 #### 怎么验证 ②③④ 都生效
 
-在**服务器上**执行（本地回环请求，不经过 CF）：
-
 ```bash
 # ②：确认 nginx 编译进了 realip 模块（宝塔默认有）
 nginx -V 2>&1 | tr ' ' '\n' | grep realip
 
-# ②：确认实际生效的配置里有网段（-T 打印 include 展开后的完整配置）
-nginx -T 2>/dev/null | grep -c set_real_ip_from     # 期望 22
-nginx -T 2>/dev/null | grep real_ip_header          # 期望 CF-Connecting-IP
+# ②：确认实际生效的配置（nginx -T 打印 include 展开后的完整配置）
+nginx -T 2>/dev/null | grep -E 'set_real_ip_from|real_ip_header'
+# 期望：0.0.0.0/0、::/0 两条 + real_ip_header EO-Connecting-IP
 
-# ③：抓一次真实请求，看后端收到的 XFF 有几个值
-tail -f /www/wwwlogs/weichuan.ziyuanxingqiu.cn.log   # 第一列就是改写后的 $remote_addr
+# ③：从本机经 EdgeOne 访问一次，再看访问日志第一列
+tail -f /www/wwwlogs/weichuan.ziyuanxingqiu.cn.log
+# 期望：第一列是真实访客 IP（如 183.199.48.220），不是 EdgeOne 节点 IP
 ```
 
-> ⚠️ **不能从外部用「伪造 `CF-Connecting-IP` 直连源站」来验证 ②**——`real_ip` 只采信
-> 来自 CF 网段的来源，你直连时源 IP 不在网段里，nginx 会（正确地）忽略你伪造的头。
-> 看到「伪造无效」说明防伪造生效了，**不代表 `real_ip` 没配**。这两件事必须分开确认。
+> ⚠️ **CF 的旧判据不要再用**：「伪造 `CF-Connecting-IP` 无效」只说明旧 real_ip 采信网段生效，
+> 与 EdgeOne 无关。EdgeOne 下伪造头确实可能被采信（免费版取舍），**不要用这条去证明安全性**；
+> 防直连靠 §5.6 的 `EO-Connecting-IP` 存在性 403。
 >
 > 判别 ② 是否配置，最可靠的是**读配置**（上面的 `nginx -T`），其次是看访问日志第一列
-> 是否出现真实访客 IP（而不是 `172.71.x.x` / `162.158.x.x` 这类 CF 段地址）。
+> 是否出现真实访客 IP（而不是 `112.28.x.x` / `117.163.x.x` / `111.42.x.x` 这类 EdgeOne 节点段）。
 
 #### 后端侧：不需要改代码，但要知道缺省值
 
@@ -1820,60 +1916,49 @@ curl -s https://<域名>/robots.txt | grep -c 'Disallow: /'                # 必
 3. `index.html` 的 `<meta name="robots">` 必须去掉 —— 现在它是全站写死的 `noindex`，
    **同一个壳服务两个用途时这条最先出问题**。公开页建议独立入口（独立 `index.html`）。
 
-## 5.6 源站仅允许 Cloudflare 回源（堵住「直连源站绕过 WAF」）
+## 5.6 源站仅允许 EdgeOne 回源（堵住「直连源站绕过 CDN」）
 
 **痛点**：源站 443 对全网开放，任何人 `curl -k https://<源站IP>/ -H 'Host: <域名>'` 都能拿 200，
-Cloudflare 的 WAF / 限流 / Bot 管理 / 缓存全部被绕过，等于没上 CDN。
+EdgeOne 的缓存 / 防护全部被绕过，等于没上 CDN。
 
-### ⚠️ 不能用 nginx 的 `allow/deny`
+### 当前做法：检查 EdgeOne 回源头，不用 `allow/deny`
 
-本站开了 `real_ip`（`set_real_ip_from` + `real_ip_header CF-Connecting-IP`），它会把
-`$remote_addr` **改写成真实访客 IP**。而 nginx 的 `allow/deny` 匹配的就是 `$remote_addr` ——
-于是「来自 CF 的请求」被改写成了访客 IP，反而落进 `deny` 被拒。开了 real_ip 再用
-`allow <CF网段>; deny all;` 会把**正常走 CF 的流量也挡掉**。
-
-### 正确做法：`geo` + `$realip_remote_addr`
-
-`$realip_remote_addr` 是 TCP 对端**原始** IP（CF 边缘，不受 real_ip 改写影响）。用它做判定：
+EdgeOne 回源默认携带 `EO-Connecting-IP`；免费版**没有官方回源 IP 段**可用
+（「源站防护」是付费功能），所以用头存在性做**缓解**：
 
 ```nginx
-# http 级（server 块外面；本文件被 Baota 在 http{} 内 include，写在 server 之前即可）
-geo $realip_remote_addr $is_cf {
-    default          0;
-    127.0.0.1        1;          # 本机自检
-    ::1              1;
-    173.245.48.0/20  1;          # 以下同 real_ip 段的 22 个 CF 网段
-    ...
-}
-
-server {
-    # 放在 80→443 跳转之前：非 CF 的 HTTP 直连也直接拒
-    if ($is_cf = 0) { return 403; }
-    ...
-}
+# 放在 80→443 跳转之前（server 级），只改目标站点的 vhost
+if ($http_eo_connecting_ip = "") { return 403; }
 ```
 
-- 走 CF：对端是 CF 边缘 IP → `$is_cf=1` → 放行；
-- 直连源站：对端是攻击者真实 IP（不在 CF 网段）→ `$is_cf=0` → 403。
-- CF 网段会变，与 `real_ip` 段保持一致，定期核对 `https://www.cloudflare.com/ips-v4|v6`。
-- 回滚：把 `if ($is_cf = 0)` 那 3 行注释掉，`nginx -s reload`，不会把自己锁在外面。
+- 经 EdgeOne → 有头 → 放行；直连源站 IP → 无头 → 403；
+- **这是缓解不是绝对安全**：头可伪造（实测直连加假头仍 200），挡的是无脑直连，不是有备而来的攻击者；
+- 同机的其他域名（app / faka / km / m / ylb）不要一起加，否则直连全断；
+- 回滚：删这 4 行 + `nginx -t && /etc/init.d/nginx reload`（这台机 `systemctl` 管不了 nginx）。
 
-### 验证（直连源站，绕开 CF）
+### 历史做法：`geo` + `$is_cf`（已删除，仅回滚 CF 时参考）
+
+CF 时代用 `geo $realip_remote_addr $is_cf` 匹配官方 CF 网段 + `if ($is_cf = 0) { return 403; }`。
+NS 迁到 DNSPod 后这些网段不再有意义，`dns-migration-edgeone.md` §七已从 weichuan 的 vhost
+删除整套 geo / set_real_ip_from / `CF-Connecting-IP`。**不要照着旧模板再粘回来**。
+
+### 验证
 
 ```bash
-# 你的机器不在 CF 网段，期望 403
-curl -sk --resolve weichuan.ziyuanxingqiu.cn:443:<源站IP> \
-  https://weichuan.ziyuanxingqiu.cn/ -o /dev/null -w '%{http_code}'   # 期望 403
-# 走 CF 正常访问应仍是 200
-curl -s  https://weichuan.ziyuanxingqiu.cn/ -o /dev/null -w '%{http_code}'   # 期望 200
+# ① 经 EdgeOne：期望 200
+curl -s -o /dev/null -w '%{http_code}\n' https://<域名>/
+# ② 直连源站 + 伪造 Host：期望 403
+curl -sk --resolve <域名>:443:<源站IP> https://<域名>/ -o /dev/null -w '%{http_code}\n'
+# ③ 直连 + 假 EO 头：会 200 —— 这是已知取舍，不是配置失效
+curl -sk -H 'EO-Connecting-IP: 1.2.3.4' --resolve <域名>:443:<源站IP> \
+  https://<域名>/ -o /dev/null -w '%{http_code}\n'
 ```
 
-### 更彻底：在防火墙上做（可选）
+### 防火墙层（可选）
 
-nginx 层拦截时端口仍「开着」（TLS 握手能完成，只是被 403）。要连握手都不给，用 firewalld
-ipset 只允许 CF 网段到 443（流量根本到不了 nginx）。注意 firewalld 的 drop/reject 规则
-**优先级高于 accept**，不能「先全放行 443 再加一条拒绝」，要用 ipset + rich-rule 整体替换。
-回滚：`firewall-cmd --permanent --add-port=443/tcp && firewall-cmd --reload`。
+nginx 层拦截时端口仍「开着」（TLS 握手能完成，只是被 403）。要连握手都不给，可在防火墙限制
+443 来源；但免费版拿不到官方回源 IP 段，**填猜测网段会把 CDN 回源一起挡掉**——宁可保持开放
+并接受上面的缓解。回滚：`firewall-cmd --permanent --add-port=443/tcp && firewall-cmd --reload`。
 
 ## 5.7 SPA 兜底 404（未匹配路径不再误返 200）
 
@@ -1896,19 +1981,21 @@ location @spa {
 
 ### 验证（必须用服务器 localhost，别从本机直连公网 IP）
 
-⚠️ **不能在你的笔记本上 `curl 公网IP/路径` 验证**：本站开了 geo（`if ($is_cf=0) return 403`），
-你本机不是 CF 网段，会在 HTTP 最前面被 403 挡掉，**根本走不到 SPA 逻辑**，只能证明 geo 生效。
-正确做法：SSH 进服务器，用 `127.0.0.1`（已在 geo 白名单 → 不被挡）测：
+⚠️ **不能在你的笔记本上 `curl 公网IP/路径` 验证**：本站开了 EdgeOne 防直连
+（`if ($http_eo_connecting_ip = "") { return 403; }`），裸直连会被挡在 HTTP 最前面，
+**根本走不到 SPA 逻辑**。正确做法：SSH 进服务器，用 `127.0.0.1` 并手动补上 EO 头：
 
 ```bash
 # 非 HTML 请求 → 期望 404（旧版会返 200 壳子，这是修复的标志）
-curl -sk https://127.0.0.1/auth.json -H 'Host: weichuan.ziyuanxingqiu.cn' -o /dev/null -w '%{http_code}'   # 期望 404
+curl -sk https://127.0.0.1/auth.json -H 'Host: weichuan.ziyuanxingqiu.cn' \
+  -H 'EO-Connecting-IP: 127.0.0.1' -o /dev/null -w '%{http_code}'   # 期望 404
 
 # 浏览器导航深链（Accept: text/html）→ 期望 200 + SPA 壳
-curl -sk -H 'Accept: text/html' https://127.0.0.1/console/companies -H 'Host: weichuan.ziyuanxingqiu.cn' \
+curl -sk -H 'Accept: text/html' https://127.0.0.1/console/companies \
+  -H 'Host: weichuan.ziyuanxingqiu.cn' -H 'EO-Connecting-IP: 127.0.0.1' \
   -o /dev/null -w '%{http_code}'   # 期望 200
 ```
-两个结果符合预期即修复生效。本地桩装置（`~/nginx-check/` 的 `gen_site.py`+`verify.sh`）另有 75 项行为断言覆盖此修复。
+两个结果符合预期即修复生效。本地桩装置（`tools/nginx-check/` 的 `gen_site.py`+`verify.sh`）另有行为断言覆盖此修复。
 
 ⚠️ 部署时顺手把宝塔「伪静态」设为「无」：本配置已删掉面板伪静态的 `include`，若面板伪静态仍是
 Vue/React 模板，日后在面板改其它设置（如 SSL）时可能自动重新插入 `location /` → 与 `@spa` 段冲突 →

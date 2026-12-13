@@ -531,6 +531,18 @@ const pageTpl = `<!doctype html>
         <label>密码<input id="f-dbPassword" type="password" autocomplete="new-password"></label>
         <div></div>
         <div class="chk" id="create-db-chk"><input type="checkbox" id="f-createDatabase" checked><span>数据库不存在时自动创建</span></div>
+        <label class="mysql-only" id="mysql-ssl-mode-field" hidden>SSL 模式
+          <select id="f-mysqlSslMode">
+            <option value="disable">disable（不加密）</option>
+            <option value="require">require（TLS 加密，不校验证书）</option>
+            <option value="verify-ca">verify-ca（校验证书链）</option>
+            <option value="verify-full">verify-full（校验证书链 + 域名）</option>
+          </select>
+        </label>
+        <label class="mysql-only" id="mysql-cert-field" hidden>根证书路径
+          <input id="f-mysqlSslRootCert" type="text" autocomplete="off" placeholder="服务进程可读的 CA 证书文件">
+        </label>
+        <p class="tip mysql-only" id="mysql-ssl-tip" hidden>云数据库（如 RDS）通常要求加密：require 只加密不校验证书；verify-ca 用根证书校验证书链；verify-full 还校验主机名。verify-* 的根证书路径须对服务进程可见。</p>
         <label class="pg-only" id="pg-ssl-mode-field" hidden>SSL 模式
           <select id="f-pgSslMode">
             <option value="disable">disable（不加密，本地 / 内网）</option>
@@ -654,7 +666,7 @@ const pageTpl = `<!doctype html>
     if (li) li.className = st;
   }
 
-  // SSL 字段只对 PG 可见；verify-* 才需要根证书（require 只加密不校验证书）
+  // SSL 字段按引擎显隐；verify-* 才需要根证书（require 只加密不校验证书）
   function pgSSLMode() { return val('f-pgSslMode') || 'disable'; }
   function pgVerifyCert() { return pgSSLMode() === 'verify-ca' || pgSSLMode() === 'verify-full'; }
   function syncPgSSL() {
@@ -662,6 +674,27 @@ const pageTpl = `<!doctype html>
     var nodes = document.querySelectorAll('.pg-only');
     for (var n = 0; n < nodes.length; n++) nodes[n].hidden = !on;
     $('pg-cert-field').hidden = !on || !pgVerifyCert();
+  }
+
+  function mysqlSSLMode() { return val('f-mysqlSslMode') || 'disable'; }
+  function mysqlVerifyCert() {
+    return mysqlSSLMode() === 'verify-ca' || mysqlSSLMode() === 'verify-full';
+  }
+  function syncMysqlSSL() {
+    var on = state.engine === 'mysql';
+    var nodes = document.querySelectorAll('.mysql-only');
+    for (var n = 0; n < nodes.length; n++) nodes[n].hidden = !on;
+    $('mysql-cert-field').hidden = !on || !mysqlVerifyCert();
+  }
+  // 预览必须与服务端 mysqlTLSParam 的四档映射一致，否则运维「看到 tls=xxx、
+  // 装进去却是另一档」会以为驱动行为有 bug。自定义配置名与 Go 常量同名。
+  function mysqlTLSPreview() {
+    switch (mysqlSSLMode()) {
+      case 'require': return 'skip-verify';
+      case 'verify-ca': return 'weichuan_install_verify_ca';
+      case 'verify-full': return 'weichuan_install_verify_full';
+      default: return '';
+    }
   }
 
   function payload() {
@@ -682,9 +715,13 @@ const pageTpl = `<!doctype html>
       p.dbName = val('f-dbName');
       // PG 需预建库，不提供自动建库选项
       p.createDatabase = state.engine === 'mysql' && chk('f-createDatabase');
+      if (state.engine === 'mysql') {
+        p.mysqlSslMode = mysqlSSLMode();
+        // 非 verify-* 不下发根证书：服务端会把这种不一致当非法输入拒绝
+        if (mysqlVerifyCert()) p.mysqlSslRootCert = val('f-mysqlSslRootCert');
+      }
       if (state.engine === 'postgres') {
         p.pgSslMode = pgSSLMode();
-        // 非 verify-* 不下发根证书：服务端会把这种不一致当非法输入拒绝
         if (pgVerifyCert()) p.pgSslRootCert = val('f-pgSslRootCert');
       }
     } else {
@@ -696,8 +733,11 @@ const pageTpl = `<!doctype html>
   function previewText() {
     var pw = raw('f-dbPassword') ? '******' : '';
     if (state.engine === 'mysql') {
+      var q = '?charset=utf8mb4&parseTime=true';
+      var tls = mysqlTLSPreview();
+      if (tls) q += '&tls=' + tls;
       return val('f-dbUser') + ':' + pw + '@tcp(' + val('f-dbHost') + ':' +
-        (val('f-dbPort') || '3306') + ')/' + val('f-dbName') + '?charset=utf8mb4&parseTime=true';
+        (val('f-dbPort') || '3306') + ')/' + val('f-dbName') + q;
     }
     if (state.engine === 'postgres') {
       var q = '?sslmode=' + encodeURIComponent(pgSSLMode());
@@ -734,6 +774,7 @@ const pageTpl = `<!doctype html>
       $('sqlite-fields').hidden = e !== 'sqlite';
       $('create-db-chk').hidden = e !== 'mysql';
       syncPgSSL();
+      syncMysqlSSL();
       if (e === 'postgres') $('f-dbPort').value = '5432';
       if (e === 'mysql') $('f-dbPort').value = '3306';
       hideBanner();
@@ -747,6 +788,7 @@ const pageTpl = `<!doctype html>
     inputs[k].addEventListener('input', preview);
   }
   $('f-pgSslMode').addEventListener('change', function () { syncPgSSL(); preview(); });
+  $('f-mysqlSslMode').addEventListener('change', function () { syncMysqlSSL(); preview(); });
 
   $('btn-test').addEventListener('click', function () {
     hideBanner();
@@ -772,6 +814,10 @@ const pageTpl = `<!doctype html>
         return;
       }
       if (state.engine === 'postgres' && pgVerifyCert() && !val('f-pgSslRootCert')) {
+        showBanner('err', 'SSL 模式 verify-ca / verify-full 必须填写根证书路径');
+        return;
+      }
+      if (state.engine === 'mysql' && mysqlVerifyCert() && !val('f-mysqlSslRootCert')) {
         showBanner('err', 'SSL 模式 verify-ca / verify-full 必须填写根证书路径');
         return;
       }
@@ -921,6 +967,9 @@ const pageTpl = `<!doctype html>
   });
 
   function init() {
+    // 默认引擎是 MySQL：MySQL-only 控件必须开页即可见，不能等用户点一次引擎卡片
+    syncPgSSL();
+    syncMysqlSSL();
     fetch('/api/setup/status').then(function (r) { return r.json(); }).then(function (body) {
       var d = body && body.data;
       if (!d) {

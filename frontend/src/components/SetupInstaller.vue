@@ -69,6 +69,26 @@
           <p v-if="mysqlNote" class="si-tip si-tip--hint si-dbnote">{{ mysqlNote }}</p>
         </div>
 
+        <!-- SSL 与后端 /setup 内置页同四档：RDS 等云数据库通常强制加密，
+             不能因为向导没选项就把人逼去手写 DSN。verify-* 才要根证书。 -->
+        <div v-show="engine === 'mysql'" class="si-grid si-ssl">
+          <label>SSL 模式
+            <el-select v-model="form.mysqlSslMode">
+              <el-option label="disable（不加密，本地 / 内网）" value="disable" />
+              <el-option label="require（TLS 加密，不校验证书）" value="require" />
+              <el-option label="verify-ca（校验证书链）" value="verify-ca" />
+              <el-option label="verify-full（校验证书链 + 域名）" value="verify-full" />
+            </el-select>
+          </label>
+          <label v-if="mysqlVerifyCert" class="wide">根证书路径
+            <el-input v-model="form.mysqlSslRootCert" autocomplete="off" placeholder="服务进程可读的 CA 证书文件" />
+          </label>
+          <p class="si-tip si-ssl-note">
+            云数据库（如 RDS）通常要求加密：require 只加密不校验证书；verify-ca 用根证书校验证书链；
+            verify-full 还校验主机名。verify-* 的根证书路径须对服务进程可见。
+          </p>
+        </div>
+
         <div v-show="engine === 'sqlite'" class="si-grid">
           <label class="wide">数据文件路径<el-input v-model="form.sqlitePath" autocomplete="off" /></label>
           <p class="si-tip">相对路径相对于服务进程的工作目录；目录不存在时会自动创建。</p>
@@ -238,6 +258,7 @@ import {
   fetchSetupStatus,
   install as runInstall,
   testConnection,
+  type DBSSLMode,
   type InstallPayload,
   type SetupStatus,
 } from '@/api/setup'
@@ -268,6 +289,9 @@ const form = reactive({
   dbUser: 'root',
   dbPassword: '',
   createDatabase: true,
+  // MySQL TLS：与后端 mysqlTLSParam 四档对齐；RDS 场景必须在向导里选到
+  mysqlSslMode: 'disable' as DBSSLMode,
+  mysqlSslRootCert: '',
   sqlitePath: '',
   adminUser: 'admin',
   adminPass: '',
@@ -284,6 +308,18 @@ const form = reactive({
 
 const configFile = computed(() => props.status.configFile || './data/runtime.env')
 const mysqlNote = computed(() => props.status.mysqlHint?.note || '')
+const mysqlVerifyCert = computed(
+  () => form.mysqlSslMode === 'verify-ca' || form.mysqlSslMode === 'verify-full',
+)
+// 预览与服务端 mysqlTLSParam 的映射逐档一致（自定义配置名即 Go 侧常量值）
+function mysqlTLSPreview(): string {
+  switch (form.mysqlSslMode) {
+    case 'require': return 'skip-verify'
+    case 'verify-ca': return 'weichuan_install_verify_ca'
+    case 'verify-full': return 'weichuan_install_verify_full'
+    default: return ''
+  }
+}
 // 顶部进度条百分比：随已完成步数推进；全部完成（含倒计时进入登录页）done=3 → 100%
 const progressPct = computed(() => Math.round((done.value / 3) * 100))
 
@@ -291,7 +327,10 @@ const progressPct = computed(() => Math.round((done.value / 3) * 100))
 const dsnPreview = computed(() => {
   if (engine.value === 'mysql') {
     const pw = form.dbPassword ? '******' : ''
-    return `${form.dbUser}:${pw}@tcp(${form.dbHost}:${form.dbPort || '3306'})/${form.dbName}?charset=utf8mb4&parseTime=true`
+    let query = '?charset=utf8mb4&parseTime=true'
+    const tls = mysqlTLSPreview()
+    if (tls) query += '&tls=' + tls
+    return `${form.dbUser}:${pw}@tcp(${form.dbHost}:${form.dbPort || '3306'})/${form.dbName}${query}`
   }
   return `sqlite://${form.sqlitePath}`
 })
@@ -334,6 +373,9 @@ function payload(): InstallPayload {
       dbPassword: form.dbPassword,
       dbName: form.dbName.trim(),
       createDatabase: form.createDatabase,
+      mysqlSslMode: form.mysqlSslMode,
+      // 非 verify-* 不下发根证书：服务端会把这种不一致当非法输入拒绝
+      ...(mysqlVerifyCert.value ? { mysqlSslRootCert: form.mysqlSslRootCert.trim() } : {}),
     }
   }
   return { ...base, engine: 'sqlite', sqlitePath: form.sqlitePath.trim() }
@@ -352,6 +394,9 @@ function precheckStep1(): string {
   if (engine.value === 'mysql') {
     if (!form.dbHost.trim() || !form.dbUser.trim() || !form.dbName.trim()) {
       return '请填写完整的 MySQL 连接信息（主机、用户名、库名）'
+    }
+    if (mysqlVerifyCert.value && !form.mysqlSslRootCert.trim()) {
+      return 'SSL 模式 verify-ca / verify-full 必须填写根证书路径'
     }
   } else if (!form.sqlitePath.trim()) {
     return '请填写 SQLite 数据文件路径'
@@ -723,6 +768,10 @@ onMounted(() => {
 }
 .si-grid .wide {
   grid-column: 1 / -1;
+}
+/* MySQL TLS 控件紧跟连接信息，但留出一道间距，避免被当成「库名」的附属输入 */
+.si-ssl {
+  margin-top: 14px;
 }
 .si-field {
   display: flex;

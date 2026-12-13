@@ -1,8 +1,15 @@
 package setup
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +19,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
 	"gorm.io/gorm"
 
@@ -1147,6 +1156,126 @@ func TestFriendlyErrPostgresSSL(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := friendlyErr(dbopen.DriverPostgreSQL, "postgres://u:p@h/d", errors.New(c.raw)).Error()
+		if !strings.Contains(got, c.want) {
+			t.Fatalf("原始错误 %q 应翻译成含 %q 的提示，实际 %q", c.raw, c.want, got)
+		}
+	}
+}
+
+// writeTestCA 生成一张自签名测试 CA，供 MySQL verify-* 用例读取真实 PEM。
+// 不能只塞一段假字符串：mysqlTLSParam 真的会用 x509 解析并注册 TLS 配置。
+func writeTestCA(t *testing.T) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "weichuan-test-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestComposeDSNMySQLTLSMode 钉住 MySQL 向导暴露的四档 TLS：
+// 留空仍按 disable（老部署零变化）；require 映射驱动 skip-verify（强制加密但不校验）；
+// verify-* 注册自定义 tls.Config（校验证书链 / 链+域名），且根证书只接受 verify-*。
+func TestComposeDSNMySQLTLSMode(t *testing.T) {
+	ca := writeTestCA(t)
+	cases := []struct {
+		name, mode, cert, wantTLS string
+		wantErr                   bool
+	}{
+		{"留空默认不加密", "", "", "", false},
+		{"require 映射 skip-verify", "require", "", "skip-verify", false},
+		{"大小写与空白归一", " REQUIRE ", "", "skip-verify", false},
+		{"verify-ca 注册自定义配置", "verify-ca", ca, dbopen.MySQLTLSVerifyCA, false},
+		{"verify-full 注册自定义配置", "verify-full", ca, dbopen.MySQLTLSVerifyFull, false},
+		{"未知模式拒绝", "insecure", "", "", true},
+		{"verify 缺根证书拒绝", "verify-ca", "", "", true},
+		{"非 verify 给根证书拒绝", "require", ca, "", true},
+		{"根证书含换行拒绝", "verify-full", ca + "\nx", "", true},
+		{"根证书文件不存在拒绝", "verify-full", ca + ".missing", "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dsn, drv, err := composeDSN(InstallReq{
+				Engine: "mysql", DBHost: "db.internal", DBUser: "u", DBPassword: "pw", DBName: "weichuan",
+				MySQLSSLMode: c.mode, MySQLSSLRootCert: c.cert,
+			})
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("应拒绝非法输入，实际生成 DSN：%q", dsn)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if drv != dbopen.DriverMySQL {
+				t.Fatalf("driver=%q", drv)
+			}
+			cfg, perr := mysql.ParseDSN(dsn)
+			if perr != nil {
+				t.Fatalf("go-sql-driver 应能解析生成的 DSN %q：%v", dsn, perr)
+			}
+			if cfg.TLSConfig != c.wantTLS {
+				t.Fatalf("tls=%q want %q（dsn=%q）", cfg.TLSConfig, c.wantTLS, dsn)
+			}
+			if c.wantTLS == "" && strings.Contains(dsn, "tls=") {
+				t.Fatalf("disable 档不应出现 tls 参数：%q", dsn)
+			}
+		})
+	}
+}
+
+// TestMySQLTLSHelpers 钉住 verify-full 主机名提取与 CA 读取的失败路径。
+// 失败要发生在向导阶段；拖到连接阶段只报 "unknown authority"，很难关联到填错的根证书。
+func TestMySQLTLSHelpers(t *testing.T) {
+	for _, c := range []struct{ host, want string }{
+		{"db.internal", "db.internal"},
+		{"db.internal:3306", "db.internal"},
+		{"[::1]:3306", "::1"},
+		{"[::1]", "::1"},
+	} {
+		if got := dbopen.MySQLServerName(c.host); got != c.want {
+			t.Fatalf("MySQLServerName(%q)=%q want %q", c.host, got, c.want)
+		}
+	}
+	if _, err := dbopen.MySQLRootCAs(filepath.Join(t.TempDir(), "missing.pem")); err == nil {
+		t.Fatal("根证书文件不存在时应报错")
+	}
+	bad := filepath.Join(t.TempDir(), "bad.pem")
+	if err := os.WriteFile(bad, []byte("not a certificate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbopen.MySQLRootCAs(bad); err == nil {
+		t.Fatal("根证书不是 PEM 时应报错")
+	}
+}
+
+// TLS 失败要翻译成可操作提示，区分「服务端没开 TLS」与「CA / 模式不匹配」。
+func TestFriendlyErrMySQLTLS(t *testing.T) {
+	cases := []struct{ raw, want string }{
+		{"tls: unknown config name", "TLS 校验失败"},
+		{"x509: certificate signed by unknown authority", "TLS 校验失败"},
+		{"certificate verify failed", "TLS 校验失败"},
+	}
+	for _, c := range cases {
+		got := friendlyErr(dbopen.DriverMySQL, "u:pw@tcp(h:3306)/d", errors.New(c.raw)).Error()
 		if !strings.Contains(got, c.want) {
 			t.Fatalf("原始错误 %q 应翻译成含 %q 的提示，实际 %q", c.raw, c.want, got)
 		}

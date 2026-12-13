@@ -165,6 +165,12 @@ func Open(dsn string) (*gorm.DB, string, error) {
 		}
 		return db, DriverSQLite, nil
 	}
+	// 自定义 TLS 名（weichuan_install_verify_ca / _full）注册在驱动进程内，
+	// 安装进程重启后注册表是空的。必须在驱动解析 DSN 之前按配置重建注册，
+	// 否则 dsn.go 会直接报 unknown config name，服务起不来。
+	if err := EnsureMySQLTLS(dsn); err != nil {
+		return nil, DriverMySQL, err
+	}
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 		Logger: gormLogger(),
 	})

@@ -3,6 +3,10 @@
 > 生产部署前逐项过一遍；另有零依赖静态自检：`scripts/preflight.sh`
 > （接 CI / 发布流水线加 `PREFLIGHT_STRICT=1`，使 WARN 也算失败）。
 >
+> **网络基线（2026-12-12 起）**：DNSPod + EdgeOne，Cloudflare 已退役。本文原「CF 面板」项
+> 已改为 EdgeOne 判据；`cf-cache-status` 不再是验收信号。一台机上的两站
+> （`weichuan` 测试 / `wecard` 正式 + RDS）按 [双站部署矩阵](deploy-two-sites.md) **各跑一遍**本清单。
+>
 > **启动门槛与本清单不是同一套判据**：`InsecureGates` 只拦「默认凭据」两项
 > （`JWT_KEY`、`ADMIN_PASS`）——它们改一个环境变量就能自愈，拦启动是安全且不危险的。
 > 其余各项（HTTPS/反代、种子基址、`COOKIE_SECURE`、存储凭据、探针透传）门槛一概不管：
@@ -125,7 +129,7 @@
 | 5 | 私有部署换真 `LICENSE_PUB` | 构建期注入公钥，重签授权 | 旧占位公钥签发的证全部失效；与客户约好切换窗口再换 | ⬜ 需在私有交付时办理 |
 | 6 | 手工部署设 `PII_ENC_KEY` | 部署机环境变量 / `runtime.env` | **在写任何 PII 之前**设定并备份；业务 PII 无 re-key，换钥＝存量密文不可解 | ⬜ 需在每台手工部署机核对 |
 | 7 | 三把强随机密钥与后台凭据 | 部署环境 / 后台「系统设置」 | `JWT_KEY` / `ADMIN_PASS` 非缺省值；`WX_*`、对象存储、CDN 凭据配齐且真机能用 | ⬜ 需在服务器上核对（`preflight.sh` 的开发机 WARN/FAIL 多为假警报，判据见其注释） |
-| 8 | Cloudflare 面板两项手工配置（E3） | CF 控制台 | 缓存规则按状态码分流已同步到线上；`/uploads/` 404 实测 `cache-control: no-store` + `cf-cache-status: BYPASS` | ✅ 404 缓存雷 2026-11-07 线上复核已闭环；面板其余项按部署形态人工核对 |
+| 8 | EdgeOne 缓存与回源配置（原 CF 面板项 E3） | EdgeOne 控制台 + 源站 nginx | 源站按状态码分流发头（`/uploads/` 404 = `no-store`）；EdgeOne 遵循源站 `Cache-Control`；改缓存策略后按路径清缓存并验首次回源；`EO-Connecting-IP` 防直连生效 | ✅ CF 时代的 404 缓存雷 2026-11-07 已闭环；DNSPod+EdgeOne 迁移后按 `dns-migration-edgeone.md` §八复验通过，**新站 wecard 须另验一遍** |
 | 9 | binlog 回放 / PITR 演练 | 服务器 + `docs/drill-records/` | 真跑一次时间点恢复并把记录正文存档 | ⬜ 运维动作，需留档；回放链路已由 `scripts/restore_pitr_drill.sh` 在隔离容器验证（[记录](./drill-records/2026-11-23-pitr.md)），不替代在真实归档上跑这一次 |
 | 10 | 恢复演练季度节奏 | 服务器 + `scripts/restore_drill.sh` | 每季度至少一次，记录存进 `docs/drill-records/YYYY-MM-DD-<形态>.md` | ⬜ 周期性运维，非一次性可关 |
 | 11 | 私有部署续期演练 | 客户现场 `data/license.key` + 重启 | 到期前换过一次 key 并确认写操作恢复，别把首次换证留到到期当天 | ⬜ 需约客户时间 |
@@ -163,9 +167,9 @@
 | 0 | ~~T−5 工作日起~~ | #3 小程序工信部备案 ✅ | 微信公众平台 → 小程序备案 | 备案状态「已通过」，备案号已公示在小程序关于页 | **已完成（用户 2026-11-10 确认）**，不再是关键路径；换主体 / 新小程序须重新办 |
 | 0 | T−1 可并行 | #6 `PII_ENC_KEY` 👤 | 部署机环境变量 / `data/runtime.env` | 首次写 PII **之前**设定；装完立即随配置文件备份，确认备份可还原 | 业务 PII 无 re-key，换钥＝存量密文不可解；统计链路解密失败现会打 `[PII][WARN]` 留痕，但不自愈。每台手工部署机各核一次 |
 | 0 | T−1 可并行 | #5 私有部署换真 `LICENSE_PUB` 👤 | 构建期注入公钥 + 重签授权 | 旧占位公钥签发的证全部失效；切换窗口已与客户约定 | 仅私有交付形态；平台 / SaaS 形态跳过 |
-| 1 | T−2 ~ T−1 | #4 三类服务器合法域名 👤 | mp.weixin.qq.com → 开发管理 → 开发设置 | `request` / `uploadFile` / `downloadFile` **三类**都含 `https://weichuan.ziyuanxingqiu.cn` | 域名改动有次数限制与生效延迟，必须早于阶段 2 的真机复核；逐项判据见 `docs/real-device-acceptance.md` §0.5 |
+| 1 | T−2 ~ T−1 | #4 三类服务器合法域名 👤 | mp.weixin.qq.com → 开发管理 → 开发设置 | `request` / `uploadFile` / `downloadFile` **三类**都含该部署的域名；双站时两个域名都要登记 | 域名改动有次数限制与生效延迟，必须早于阶段 2 的真机复核；双站策略见 `docs/deploy-two-sites.md` §五，逐项判据见 `docs/real-device-acceptance.md` §0.5 |
 | 1 | T−1 | #7 强随机密钥与后台凭据 🤖 | 部署环境 / 后台「系统设置」 | `JWT_KEY` / `ADMIN_PASS` 非内置缺省值；`WX_*`、对象存储、CDN 凭据配齐；`[SECURITY]` 告警清零 | **必须在该部署的服务器上**跑 `preflight.sh`，开发机裸跑的 FAIL 多是「本机无 .env」假警报；见 §三与脚本注释 |
-| 1 | T−1 | #8 Cloudflare 面板两项 👤 | CF 控制台 | ① Browser Cache TTL = **Respect Existing Headers**（否则 `/uploads/` immutable 被覆盖成 4h）；② HTML 边缘短缓存 60s 规则 | ② 的前置是「发版不清空 `assets/`」。配置后用下方探测块第 3/4 条实测，别只看面板开关 |
+| 1 | T−1 | #8 EdgeOne 缓存与回源 👤 | EdgeOne 控制台 + 源站 nginx | ① 源站 `Cache-Control` 原样透传（EdgeOne 默认遵循，CF 式 Browser TTL 覆盖问题不存在）；② 改策略后按路径清缓存，验首次回源；③ `EO-Connecting-IP` 防直连 403 | 五条公开接口与 `?v=` 查询串必须实测，EdgeOne **没有 `cf-cache-status`**；判据见 `docs/deploy-runbook.md` §5.0 |
 | 1 | T−1 | 迁移目录同步 🤖 | 发版脚本 / 服务器 | 上线同步顶层 `backend/migrations/*.sql` 与 `history/`（全新部署用 `--exclude=history/`，升级才带归档）；`deploy_frontend.sh` 默认即硬门禁、不报缺文件（空库首次部署才用 `--fresh-install`）；启动日志**无** `[MIGRATE][FATAL]` | 只换二进制不换迁移 → 运行期才 `Unknown column`；已按 0001..0062 记账的旧库启动时自动切 `history/`，无需手设环境变量；补齐后 `./server migrate`，**不必重启** |
 | 2 | **T 日** | 一键只读探测 🤖 | 服务器 | 下方探测块 8 条全部符合预期 | 全程 GET/HEAD，不写库、不重启、不清缓存 |
 | 2 | T 日 | 三类域名真机生效 👤 | 真机 + 体验版小程序 | 上传头像（uploadFile）、海报换背景 / 小程序码（downloadFile）、普通接口（request）都通 | **开发者工具勾了「不校验合法域名」时完全复现不出来**，必须真机 |
@@ -181,53 +185,63 @@
 
 ```bash
 # 在**仓库根目录**、该部署的服务器上整段粘贴；只读：只发 GET/HEAD，不写库、不重启服务、不清缓存。
-# 把 BASE 换成实际生产域名。
-BASE="https://weichuan.ziyuanxingqiu.cn"
-HOST="${BASE#https://}"
+# 双站时把两个 BASE 都跑一遍；每站先设好该站的 LOG_FILE 与 OBJ（真实对象名）。
+LOG_FILE="/path/to/backend.log"   # weichuan: /www/wwwlogs/go/weichuan.log；wecard: .../wecard.log
+for BASE in https://weichuan.ziyuanxingqiu.cn https://wecard.ziyuanxingqiu.cn; do
+  HOST="${BASE#https://}"
+  echo "===== $BASE ====="
 
-# 1) 就绪探针必须回 JSON；返回 HTML 说明被 SPA 兜底接走了（后端已死也照样 200）
-curl -sS --noproxy '*' -o /tmp/wc-healthz.out -w 'healthz HTTP %{http_code}\n' "$BASE/healthz/ready"
-head -c 200 /tmp/wc-healthz.out; echo
+  # 1) 就绪探针必须回 JSON；返回 HTML 说明被 SPA 兜底接走了（后端已死也照样 200）
+  curl -sS --noproxy '*' -o /tmp/wc-healthz.out -w 'healthz HTTP %{http_code}\n' "$BASE/healthz/ready"
+  head -c 200 /tmp/wc-healthz.out; echo
 
-# 2) SPA 兜底：必须带 Accept: text/html，否则命中 404 分支是预期行为
-curl -sSI --noproxy '*' -H 'Accept: text/html' "$BASE/login" | head -5
+  # 2) SPA 兜底：必须带 Accept: text/html，否则命中 404 分支是预期行为
+  curl -sSI --noproxy '*' -H 'Accept: text/html' "$BASE/login" | head -5
 
-# 3) /uploads/ 404 绝不能被长缓存（CF 把「文件不存在」锁死一年的老事故）
-curl -sSI --noproxy '*' "$BASE/uploads/__launch_probe_missing__.png" \
-  | grep -iE '^(HTTP/|cache-control:|cf-cache-status:)'
-#    期望：HTTP/2 404 + cache-control: no-store + cf-cache-status: BYPASS
+  # 3) /uploads/ 404 绝不能被长缓存（404 被锁一年的老事故）
+  #    EdgeOne 没有 cf-cache-status，判据只有 cache-control: no-store
+  curl -sSI --noproxy '*' "$BASE/uploads/__launch_probe_missing__.png" \
+    | grep -iE '^(HTTP/|cache-control:)'
+  #    期望：HTTP/2 404 + cache-control: no-store
 
-# 4) 对照：一个真实存在对象仍应是 immutable 长缓存（改 404 不能伤到 200）
-#    先把 OBJ 换成真实对象名；别把占位符直接留在 URL 里（`<` 会被 shell 当成重定向）
-OBJ="换成真实对象名"
-curl -sSI --noproxy '*' "$BASE/uploads/$OBJ" | grep -iE '^(HTTP/|cache-control:)'
+  # 4) 对照：一个真实存在对象仍应是 immutable 长缓存（改 404 不能伤到 200）
+  #    先把 OBJ 换成真实对象名；别把占位符直接留在 URL 里（`<` 会被 shell 当成重定向）
+  OBJ="换成真实对象名"
+  curl -sSI --noproxy '*' "$BASE/uploads/$OBJ" | grep -iE '^(HTTP/|cache-control:)'
 
-# 5) 三个安全头 + 证书有效期
-curl -sSI --noproxy '*' "$BASE/api/admin/login" \
-  | grep -iE '^(HTTP/|x-content-type-options:|x-frame-options:|referrer-policy:)'
-echo | openssl s_client -servername "$HOST" -connect "$HOST:443" 2>/dev/null \
-  | openssl x509 -noout -dates
+  # 5) 公开接口缓存：EdgeOne 遵循源站头，重复请求应命中；错误分支与管理端无 cache-control
+  curl -s -o /dev/null -D- "$BASE/api/home-layout?companyId=1" | grep -iE '^HTTP/|cache-control|^age:'
+  curl -s -o /dev/null -D- "$BASE/api/card?staffId=999999"      | grep -iE '^HTTP/|cache-control'
+  curl -s -o /dev/null -D- "$BASE/api/admin/login"              | grep -iE '^HTTP/|cache-control'
 
-# 6) 零依赖静态自检（必须在该部署的服务器上跑，且注入该部署的环境变量）
-PREFLIGHT_STRICT=1 PUBLIC_BASE_URL="$BASE" scripts/preflight.sh
+  # 6) 三个安全头 + 证书有效期
+  curl -sSI --noproxy '*' "$BASE/api/admin/login" \
+    | grep -iE '^(HTTP/|x-content-type-options:|x-frame-options:|referrer-policy:)'
+  echo | openssl s_client -servername "$HOST" -connect "$HOST:443" 2>/dev/null \
+    | openssl x509 -noout -dates
 
-# 7) 启动日志里不该出现的三件事；有输出就要查，不能当噪音
-grep -E '\[SECURITY\]|\[MIGRATE\]\[FATAL\]|You trusted all proxies' /path/to/backend.log | head -20 \
-  || echo '无命中（符合预期）'
+  # 7) 零依赖静态自检（必须在该部署的服务器上跑，且注入该部署的环境变量）
+  PREFLIGHT_STRICT=1 PUBLIC_BASE_URL="$BASE" scripts/preflight.sh
 
-# 8) 服务端时区：TZ 不设会静默按 UTC，统计每天 00:00–08:00 悄悄错位
-docker exec weichuan-backend date 2>/dev/null || date
+  # 8) 启动日志里不该出现的三件事；有输出就要查，不能当噪音
+  #    两站 LOG_FILE 不同（weichuan.log / wecard.log），别用同一个
+  grep -E '\[SECURITY\]|\[MIGRATE\]\[FATAL\]|You trusted all proxies' "$LOG_FILE" | head -20 \
+    || echo '无命中（符合预期）'
+
+  # 9) 服务端时区：TZ 不设会静默按 UTC，统计每天 00:00–08:00 悄悄错位
+  date
+done
 ```
 
-> 第 4 步的「真实对象名」和第 7 步的日志路径按现场替换；第 6 步 `PREFLIGHT_STRICT=1` 会把 WARN 也算失败，
+> 第 4 步的「真实对象名」和第 8 步的日志路径按现场替换；第 7 步 `PREFLIGHT_STRICT=1` 会把 WARN 也算失败，
 > 但 `UPLOAD_BASE_URL` / `COOKIE_SECURE` / `WX_*` 这类 WARN 若值在后台「系统设置」里配过，是脚本读不到覆盖值的假警报，
 > 到界面人工核对即可，**别照 WARN 回头重复改环境变量**。
-> 这套 Nginx 行为另有桩版守门：`tools/nginx-check/run.sh`（95 条断言，会自动起 / 关 nginx 容器）；
+> 这套 Nginx 行为另有桩版守门：`tools/nginx-check/run.sh`（115 条断言，会自动起 / 关 nginx 容器）；
 > 直接裸跑 `verify.sh` 会因为没起服务而报一整片假失败。
 
 ### 仍然无法自动核验、必须本人看一眼的
 
-换主体时是否需重新备案（MP 后台）、三类合法域名是否逐条登记（MP 后台）、CF 面板两个开关（CF 控制台）、
+换主体时是否需重新备案（MP 后台）、三类合法域名是否逐条登记（MP 后台）、EdgeOne 清缓存/回源配置（EdgeOne 控制台）、
 `PII_ENC_KEY` 备份是否真的可还原、`LICENSE_PUB` 切换窗口是否与客户约好、真机上三类域名相关功能是否真通。
 这些没有任何脚本能替你确认——**「界面上勾了」不等于「生效了」**，判据一律以上表为准。
 

@@ -57,6 +57,15 @@ type InstallReq struct {
 	PGSSLMode     string `json:"pgSslMode"`
 	PGSSLRootCert string `json:"pgSslRootCert"`
 
+	// MySQLSSLMode / MySQLSSLRootCert 仅 MySQL 有效，语义与 PG 四档对齐：
+	//   disable     不加密（旧行为）
+	//   require     TLS 加密但不校验证书（驱动 tls=skip-verify）
+	//   verify-ca   校验证书链，不校验主机名（自建 CA / 云数据库私有 CA 常用）
+	//   verify-full 校验证书链 + 主机名
+	// 留空按 disable；verify-* 必须给根证书路径（服务进程可见）。
+	MySQLSSLMode     string `json:"mysqlSslMode"`
+	MySQLSSLRootCert string `json:"mysqlSslRootCert"`
+
 	AdminUser  string `json:"adminUser"`
 	AdminPass  string `json:"adminPass"`
 	AdminPass2 string `json:"adminPass2"`
@@ -307,6 +316,14 @@ func Install(req InstallReq) (InstallResult, error) {
 	if req.CookieSecure {
 		kv["COOKIE_SECURE"] = "true"
 	}
+	// verify-* 的 DSN 里只有自定义注册名，tls.Config（含 CA 池）注册在进程内，
+	// 重启后不存活。把根证书路径一起落盘，dbopen.EnsureMySQLTLS 才能在每次
+	// 启动时重建注册；漏掉这一步的表现是「装的时候连得上、重启就起不来」。
+	if driver == dbopen.DriverMySQL {
+		if mode := strings.ToLower(strings.TrimSpace(req.MySQLSSLMode)); mode == "verify-ca" || mode == "verify-full" {
+			kv[dbopen.MySQLTLSRootCertEnv] = strings.TrimSpace(req.MySQLSSLRootCert)
+		}
+	}
 	// PII 加密密钥必须**在安装时顺手签发**，不能留给运维事后补：
 	// 一旦线上已经用内置 dev 密钥写过 PII，之后换钥旧数据永远解不回来
 	// （没有 re-key 机制）；而漏设的表现只是「加密形同虚设」，没人会察觉。
@@ -442,10 +459,20 @@ func composeDSN(req InstallReq) (dsn, driver string, err error) {
 		if strings.ContainsAny(host+user+req.DBPassword, "\n\r") {
 			return "", "", errors.New("连接信息不能包含换行")
 		}
+		// TLS 选项必须与 PG 一样在向导里可选：RDS / 云数据库通常强制加密，
+		// 而手写 DSN 会直接绕过向导，把「首次部署不用碰 .env」的体验打断。
+		tlsParam, err := mysqlTLSParam(req, host)
+		if err != nil {
+			return "", "", err
+		}
+		query := "charset=utf8mb4&parseTime=true"
+		if tlsParam != "" {
+			query += "&tls=" + tlsParam
+		}
 		// 密码允许为空（本地开发常见）；允许含 @ / : / / ——go-sql-driver 的
 		// 解析器按「最后一个 @」「最后一个 /」切分，与本文件 mysqlServerDSN 一致。
 		dsn = user + ":" + req.DBPassword + "@tcp(" + host + ":" + port + ")/" + name +
-			"?charset=utf8mb4&parseTime=true"
+			"?" + query
 		return dsn, dbopen.DriverMySQL, nil
 	case "postgres", "postgresql":
 		host := strings.TrimSpace(req.DBHost)
@@ -507,6 +534,52 @@ func composeDSN(req InstallReq) (dsn, driver string, err error) {
 		return u.String(), dbopen.DriverPostgreSQL, nil
 	default:
 		return "", "", fmt.Errorf("不支持的数据库类型 %q（可选 mysql / sqlite / postgres）", req.Engine)
+	}
+}
+
+// mysqlTLSParam 把向导的四档 SSL 模式映射成 go-sql-driver 的 tls 参数。
+//
+// 返回空串表示不加密（老行为）；require 用驱动内置 skip-verify；
+// verify-* 返回自定义注册名并**立即注册一次**，让安装期紧随其后的
+// dbopen.Open(dsn) 能连上。真正的「重启后还能连」靠 Install 把根证书路径
+// 写进 runtime.env、由 dbopen.EnsureMySQLTLS 在每次启动时重建注册——
+// 进程内注册表不会跨重启存活（驱动 dsn.go:135），只在这里注册会让
+// verify-* 装完就起不来。
+func mysqlTLSParam(req InstallReq, _ string) (string, error) {
+	mode := strings.ToLower(strings.TrimSpace(req.MySQLSSLMode))
+	if mode == "" {
+		mode = "disable"
+	}
+	rootCert := strings.TrimSpace(req.MySQLSSLRootCert)
+	if strings.ContainsAny(rootCert, "\n\r") {
+		return "", errors.New("MySQL 根证书路径不能包含换行")
+	}
+	switch mode {
+	case "disable":
+		if rootCert != "" {
+			return "", errors.New("根证书路径仅适用于 verify-ca / verify-full；disable 表示不加密")
+		}
+		return "", nil
+	case "require":
+		if rootCert != "" {
+			return "", errors.New("根证书路径仅适用于 verify-ca / verify-full；require 只加密不校验证书")
+		}
+		// skip-verify 强制 TLS 但跳过证书校验；preferred 会允许明文回退，不能用于「要求加密」。
+		return "skip-verify", nil
+	case "verify-ca", "verify-full":
+		if rootCert == "" {
+			return "", errors.New("SSL 模式 verify-ca / verify-full 必须填写根证书路径（服务进程可见的路径）")
+		}
+		name := dbopen.MySQLTLSVerifyCA
+		if mode == "verify-full" {
+			name = dbopen.MySQLTLSVerifyFull
+		}
+		if err := dbopen.RegisterMySQLTLS(name, rootCert); err != nil {
+			return "", err
+		}
+		return name, nil
+	default:
+		return "", fmt.Errorf("MySQL SSL 模式 %q 无效（可选 disable / require / verify-ca / verify-full）", req.MySQLSSLMode)
 	}
 }
 
@@ -598,6 +671,11 @@ func friendlyErr(driver, dsn string, err error) error {
 		return errors.New("MySQL 8 默认缓存认证插件不兼容：请在连接串加 auth_with_name_native=1 或改用支持 caching_sha2 的客户端")
 	case strings.Contains(msg, "no such host"), strings.Contains(msg, "lookup"):
 		return errors.New("无法解析数据库主机名：请确认地址是否正确")
+	case driver == dbopen.DriverMySQL && (strings.Contains(msg, "tls:") ||
+		strings.Contains(msg, "x509:") || strings.Contains(msg, "certificate verify failed") ||
+		strings.Contains(msg, "unknown config name")):
+		return errors.New("MySQL TLS 校验失败：请确认服务端已开启 TLS，且根证书与模式匹配" +
+			"（verify-ca 只校验证书链，verify-full 还校验主机名）")
 	case driver == dbopen.DriverSQLite && strings.Contains(msg, "unable to open database file"):
 		return errors.New("无法创建/打开 SQLite 文件：请确认所在目录存在且进程有写权限")
 	}

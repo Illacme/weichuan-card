@@ -292,7 +292,7 @@ git config core.hooksPath .githooks   # 每个克隆执行一次
 - 需求与架构：《微传名片V1.3_开发内容与工作量确认》《微传名片V1.3_自建技术架构方案》
 - 接口 / 字段映射：《首页组件》《跳转页组件》《PC 后台组件与接口字段映射》《三端联调与接口总表》
 - 接口规范：`docs/openapi.yaml`（OpenAPI 3.0.3）
-- 部署与运维：《部署与联调》（联调环境）· `docs/deploy-runbook.md`（生产上线 Runbook）· `scripts/preflight.sh` · `scripts/backup.sh` · `scripts/alert_check.sh`
+- 部署与运维：《部署与联调》（联调环境）· `docs/deploy-runbook.md`（生产上线 Runbook）· `docs/deploy-two-sites.md`（双站 weichuan/wecard + RDS 部署矩阵）· `docs/dns-migration-edgeone.md`（DNSPod + EdgeOne 迁移取证）· `docs/tenant-storage-audit.md`（两站存量资源只读盘点与判据）· `scripts/preflight.sh` · `scripts/backup.sh` · `scripts/alert_check.sh`
 - 协作规范：`docs/branch-protection.md`（分支保护 / CI 门禁 / 评审流）
 - 许可与第三方声明：`LICENSE`（商业专有许可）· `NOTICES.md`（第三方组件概览与重新生成方法）· `docs/third-party-licenses.md`（逐项清单，由 `scripts/gen_third_party_notices.py` 生成）· `scripts/license_setup.sh`（私有部署授权密钥初始化，签发环境专用）
 - 子工程说明：`backend/README.md` · `frontend/README.md` · `miniprogram/README.md`

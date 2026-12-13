@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"weichuan/internal/config"
+	"weichuan/internal/dbopen"
 	"weichuan/internal/pii"
 )
 
@@ -166,6 +167,30 @@ func TestInstallPagePGSSLControls(t *testing.T) {
 	}
 	if !strings.Contains(html, `.grid [hidden] { display:none !important; }`) {
 		t.Fatal("隐藏属性必须压过 .grid label / .chk 自带的 display，否则非 PG 引擎也会看到 SSL 控件")
+	}
+}
+
+// 安装页必须把 MySQL 的 TLS 选项也真的渲染出来——只加后端字段、页面没控件，
+// RDS 部署就会被逼去手写 DSN，首次部署「不用碰 .env」的体验直接断掉。
+// 锚点同时覆盖：控件存在、payload 下发、预览映射、页面加载即显隐（MySQL 是默认引擎）。
+func TestInstallPageMySQLTLSControls(t *testing.T) {
+	html := Page()
+	for _, anchor := range []string{
+		`id="f-mysqlSslMode"`, `id="f-mysqlSslRootCert"`,
+		`p.mysqlSslMode = mysqlSSLMode()`, `p.mysqlSslRootCert = val('f-mysqlSslRootCert')`,
+		`syncMysqlSSL()`, `mysqlTLSPreview()`,
+		`case 'require': return 'skip-verify';`,
+		// 预览里的自定义配置名必须与服务端注册的名字一致，否则运维看到的 DSN 是假的
+		dbopen.MySQLTLSVerifyCA, dbopen.MySQLTLSVerifyFull,
+		`$('f-mysqlSslMode').addEventListener('change'`,
+	} {
+		if !strings.Contains(html, anchor) {
+			t.Fatalf("安装页缺少 MySQL TLS 控件锚点 %q（后端能收但页面选不到）", anchor)
+		}
+	}
+	// 默认引擎就是 mysql：必须开页就同步显隐，不能等用户点一次引擎卡片
+	if !strings.Contains(html, "syncMysqlSSL();\n    fetch('/api/setup/status')") {
+		t.Fatal("页面初始化时未同步 MySQL TLS 控件显隐，默认引擎下控件会一直 hidden")
 	}
 }
 

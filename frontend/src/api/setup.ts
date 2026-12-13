@@ -43,6 +43,9 @@ export interface SetupStatus {
   mysqlHint?: SetupMySQLHint | null
 }
 
+/** MySQL / PostgreSQL 共用的四档 TLS 语义（与后端 InstallReq 的白名单一致）。 */
+export type DBSSLMode = 'disable' | 'require' | 'verify-ca' | 'verify-full'
+
 /** 安装表单（字段与后端 InstallReq 一一对应，扁平 JSON）。 */
 export interface InstallPayload {
   engine: 'mysql' | 'sqlite' | 'postgres'
@@ -54,9 +57,13 @@ export interface InstallPayload {
   createDatabase?: boolean
   sqlitePath?: string
   /** 仅 PostgreSQL：sslmode，留空服务端按 disable 处理（本地 / 内网）。云端托管实例通常要 require。 */
-  pgSslMode?: 'disable' | 'require' | 'verify-ca' | 'verify-full'
+  pgSslMode?: DBSSLMode
   /** 仅 PostgreSQL 的 verify-ca / verify-full：CA 根证书路径，需对服务进程可见。 */
   pgSslRootCert?: string
+  /** 仅 MySQL：留空服务端按 disable（不加密）；require=TLS 不校验证书；verify-* 校验证书链（+域名）。 */
+  mysqlSslMode?: DBSSLMode
+  /** 仅 MySQL 的 verify-ca / verify-full：CA 根证书路径，需对服务进程可见。 */
+  mysqlSslRootCert?: string
   adminUser: string
   adminPass: string
   adminPass2: string
