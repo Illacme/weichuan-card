@@ -49,6 +49,27 @@ function normalizeTitle(v: unknown): string {
   return Array.from(t).length > 32 ? Array.from(t).slice(0, 32).join('') : t
 }
 
+// 简介每行最少能放几个汉字。375 视口下正文区约 718rpx，正文最大档是 30rpx
+// （.intro-size-large），一个汉字占一格 → 实际每行 ≥ 23 字。这里取 18 作为**下限**。
+//
+// 为什么必须是「偏小的下限」而不是平均值：判错的两种后果不对等。
+//   · 估大（比如按 24 判）：字数在 18N~24N 之间的简介会被真的截掉几行，
+//     却因为「字数没超阈值」不给「展开」入口——那一页的简介从此读不全，且无人报错。
+//   · 估小（按 18 判）：文字其实刚好放得下时多显示一个「展开全文」。
+//     点开没有任何变化，只是多余，客户看得见也能投诉。
+// 宁可多一个按钮，也不能让内容静默消失，所以取下限。
+const INTRO_MIN_CHARS_PER_LINE = 18
+
+// introNeedsClamp 判断简介是否真的需要截断（行数上限 > 0 且字数可能溢出）。
+// 抽成纯函数是为了能被用例直接盯住：这段判断错了不会报错，只会让简介
+// 「被截断但没有展开入口」或「没被截断却多一个按钮」，两种都只有真机能看出来。
+export function introNeedsClamp(intro: string, clamp: number): boolean {
+  const n = Math.floor(Number(clamp) || 0)
+  if (n <= 0) return false
+  // 按 code point 计数：Array.from 不会把 emoji / 生僻字劈成两半多算一格。
+  return Array.from(intro || '').length > n * INTRO_MIN_CHARS_PER_LINE
+}
+
 // 封面图名称的对齐 / 字体档（0073），与后端 model.CoverNameAlign* / CoverNameFont* 一一对应。
 // default 必须留在白名单里且是缺省：它表示「不加任何规则、跟随当前风格」，
 // 存量租户升级后逐像素不变；未知值归一到 default 而不是某个具体档，避免静默改版。
@@ -124,6 +145,26 @@ Page({
     introTitle: '',
     achievementTitle: '',
     serviceTitle: '',
+    // 0079 模块级开关与名片卡字段显隐。缺省全部 true = 加配置前的实际行为
+    // （模块都在、联系方式有值就显示）。端上一律用 `!== false` 判定：
+    // 旧后端 / 旧缓存不下发这些字段时读到的是 undefined，写成 truthy 判断会让
+    // 整块内容凭空消失，而且一个错都不报——只有对着真机截图才看得出来。
+    showCompanyNameOnCard: true,
+    showCaseButton: true,
+    showProfileBlock: true,
+    showServiceBlock: true,
+    showMoreCases: true,
+    showContactPhone: true,
+    showContactLandline: true,
+    showContactEmail: true,
+    showContactAddress: true,
+    // 简介最多显示行数 0~8，0 = 不截断（缺省，等于加配置前的全文显示）
+    introClamp: 0,
+    // 是否真的需要截断：按字数保守估算，短文既不截也不显示「展开」（见 introNeedsClamp）
+    introClamped: false,
+    introExpanded: false,
+    // 留资入口标题：空串 = 回落「留下联系方式」
+    leadEntryTitle: '',
     // 0072 访客留资入口：缺省显示 —— 这是既有的商机入口，加开关只为给不想在
     // 名片上收线索的企业一个选择，不能因为多了一个字段就默认把入口藏起来。
     showLeadEntry: true,
@@ -485,6 +526,30 @@ Page({
       const introTitle = normalizeTitle(layout.introTitle)
       const achievementTitle = normalizeTitle(layout.achievementTitle)
       const serviceTitle = normalizeTitle(layout.serviceTitle)
+      // 0079：九个开关统一用 `!== false` 归一，理由与上面的 showLeadEntry 完全相同——
+      // 缺省是「显示」，只有后端明确说 false 才算关掉。用 === true 会让旧后端
+      // （响应里还没有这些字段）把模块整块藏起来，等于升级当天删掉了客户的内容。
+      const showCompanyNameOnCard = layout.showCompanyNameOnCard !== false
+      const showCaseButton = layout.showCaseButton !== false
+      const showProfileBlock = layout.showProfileBlock !== false
+      const showServiceBlock = layout.showServiceBlock !== false
+      const showMoreCases = layout.showMoreCases !== false
+      const showContactPhone = layout.showContactPhone !== false
+      const showContactLandline = layout.showContactLandline !== false
+      const showContactEmail = layout.showContactEmail !== false
+      const showContactAddress = layout.showContactAddress !== false
+      // 0079：简介行数上限。0 是合法值（= 不截断），故用 Number(...)||0 之前先兜 NaN，
+      // 再钳 0~8——与后端 MaxIntroClamp 同口径，脏值不能让简介折成一行。
+      const introClamp = Math.max(0, Math.min(8, Math.floor(Number(layout.introClamp) || 0)))
+      // 只有真的可能溢出才截断并给「展开」入口；短文一处都不加，与加配置前逐像素一致。
+      // 只有真的可能溢出才截断并给「展开」入口；短文一处都不加，与加配置前逐像素一致。
+      // 字号档设成 hidden 时正文整段不渲染（见 wxml 的 profile.introFontScale !== 'hidden'）：
+      // 此时必须连「展开全文」一起收掉，否则会渲染出一个下面没有正文的按钮，
+      // 客户点开也没反应——比不显示更糟，而且不报错。
+      const introHidden = !!(cardData.profile && cardData.profile.introFontScale === 'hidden')
+      const introClamped =
+        !introHidden && introNeedsClamp((cardData.profile && cardData.profile.introText) || '', introClamp)
+      const leadEntryTitle = normalizeTitle(layout.leadEntryTitle)
       this.setData({
         employee: cardData.employee,
         company: cardData.company,
@@ -533,6 +598,22 @@ Page({
         showLeadEntry,
         leadEntrySub,
         leadPromiseDays,
+        // 0079：模块级开关 / 名片卡字段显隐 / 简介截断 / 留资入口标题
+        showCompanyNameOnCard,
+        showCaseButton,
+        showProfileBlock,
+        showServiceBlock,
+        showMoreCases,
+        showContactPhone,
+        showContactLandline,
+        showContactEmail,
+        showContactAddress,
+        introClamp,
+        introClamped,
+        // 每次重新拉配置都回到「收起」：访客刚看到的是截断态，
+        // 保留上一次的展开态会让同一个页码在两次刷新后高度不同。
+        introExpanded: false,
+        leadEntryTitle,
         disabled: false,
         notFound: false,
         // 数据同一帧齐了才开始淡出：内容已在遮罩下面，不会出现「先空一帧」。
@@ -596,6 +677,12 @@ Page({
     const days = Number(this.data.leadPromiseDays) || 0
     if (days > 0) q.push('promise=' + days)
     wx.navigateTo({ url: '/pages/lead/lead?' + q.join('&') })
+  },
+  // 「展开全文 / 收起」：只切换显示态，不重新拉数据、也不改后台配置。
+  // 下拉刷新会把 introExpanded 重置成 false（见 loadAll 的 setData），
+  // 否则同一张名片两次进来高度不一样，访客会以为自己点错了。
+  toggleIntro() {
+    this.setData({ introExpanded: !this.data.introExpanded })
   },
   onEnterCase() {
     const cats = this.data.categories || []

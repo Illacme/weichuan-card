@@ -66,7 +66,9 @@ describe('名片卡：职位紧挨姓名右侧', () => {
     const iName = WXML.indexOf('class="ec-name"')
     const iTitle = WXML.indexOf('class="ec-title"')
     const iSlot = WXML.indexOf('class="ec-logo-slot ')
-    const iLine3 = WXML.indexOf('class="ec-line3"')
+    // 0079 给这一行加了「公司名关掉时贴右缘」的修饰类插值，属性值不再以 ec-line3 收尾，
+    // 故锚点只取到类名首段——下面比较的是文档顺序，不是属性完整写法。
+    const iLine3 = WXML.indexOf('class="ec-line3')
     expect(Math.min(iLine1, iGroup, iName, iTitle, iSlot, iLine3) >= 0).toBe(true)
     expect(iLine1).toBeLessThan(iGroup)
     expect(iGroup).toBeLessThan(iName)

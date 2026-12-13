@@ -78,21 +78,37 @@ describe('空值整行隐藏：四风格共用同一份 DOM，只改 wx:if', () 
   })
 
   it('座机：员工座机或公司电话任一非空才渲染，且条件与复制值同表达式', () => {
-    expect(lineOpenTag(LANDLINE, WXML)).toContain('wx:if="{{employee.landline || company.tel}}"')
-    // 半接线防护：wx:if 只认员工座机、复制值却回落公司电话时，公司填了座机
-    // 的租户会看到「本该显示却整行消失」，正是这次要消除的口径不一致。
+    const tag = lineOpenTag(LANDLINE, WXML)
+    // 0079 之后条件里多了一个开关项，但取值表达式必须仍是 data-copy 那一份：
+    // 只认员工座机、复制值却回落公司电话时，公司填了座机的租户会看到
+    // 「本该显示却整行消失」，正是这次要消除的口径不一致。
+    expect(tag).toMatch(/wx:if="\{\{[^"]*employee\.landline \|\| company\.tel[^"]*\}\}"/)
     expect(WXML).toMatch(
       /data-copy="\{\{employee\.landline \|\| company\.tel\}\}">\{\{employee\.landline \|\| company\.tel\}\}/
     )
   })
 
+  it('座机受 0079 开关门控：关掉后整行消失，不留一个空标签', () => {
+    expect(lineOpenTag(LANDLINE, WXML)).toContain('showContactLandline !== false')
+  })
+
   it('邮箱：非空才渲染，且条件与复制值同表达式', () => {
-    expect(lineOpenTag(EMAIL, WXML)).toContain('wx:if="{{employee.email}}"')
+    const tag = lineOpenTag(EMAIL, WXML)
+    expect(tag).toMatch(/wx:if="\{\{employee\.email[^"]*\}\}"/)
+    expect(tag, '邮箱没被 0079 开关门控').toContain('showContactEmail !== false')
     expect(WXML).toMatch(/data-copy="\{\{employee\.email\}\}">\{\{employee\.email\}\}/)
   })
 
   it('手机号主行保持常显：左列不能跟着一起消失', () => {
     expect(lineOpenTag(PHONE, WXML)).not.toContain('wx:if=')
+  })
+
+  it('手机列整体可关（0079）：门控在 .ec-col 上，副号跟着列走', () => {
+    // 关掉手机不能只关主行——那样会剩下一条没有标签的副号
+    expect(WXML, '手机列没有被开关门控').toMatch(
+      /<view class="ec-col" wx:if="\{\{showContactPhone !== false\}\}"/
+    )
+    expect(WXML).toContain('wx:if="{{employee.phone2}}"')
   })
 })
 

@@ -78,6 +78,34 @@ Component({
       type: String,
       value: 'center',
     },
+    // 0079 名片卡字段显隐。缺省全部 true = 加配置前的行为（有值就渲染）。
+    // WXML 里一律写 `!== false`：旧页面 / 旧后端不传这些属性时读到 undefined，
+    // 写成 truthy 判断会把公司名、联系方式成片抹掉，而且一个错都不报。
+    // 副手机号没有独立开关，跟随 showContactPhone（它只是手机那一格的第二行）。
+    showCompanyName: {
+      type: Boolean,
+      value: true,
+    },
+    showCaseButton: {
+      type: Boolean,
+      value: true,
+    },
+    showContactPhone: {
+      type: Boolean,
+      value: true,
+    },
+    showContactLandline: {
+      type: Boolean,
+      value: true,
+    },
+    showContactEmail: {
+      type: Boolean,
+      value: true,
+    },
+    showContactAddress: {
+      type: Boolean,
+      value: true,
+    },
   },
   data: {
     // 邮箱是否「长」：超过半栏可用宽度 → 走 long 档（右列≤60% + 邮箱地址右对齐）

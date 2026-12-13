@@ -2712,11 +2712,15 @@ describe('poster 页 · 当日风格轮换', () => {
 
     // 和开关一样：选项重画不能置 loading，否则 daily-bar 被 wx:if 销毁重建 → 回顶
     expect(setDataSpy.mock.calls.some((c: any[]) => c[0] && c[0].loading === true)).toBe(false)
-    // 防抖 600ms 不在测试里等：直接 flush，确认这一档真的进了 PUT body
+    // 防抖 600ms 不在测试里等：直接 flush，确认这一档真的进了 PUT body。
+    // 先清一次调用记录：上一条用例若还挂着 600ms 的防抖定时器，它可能在本用例
+    // 执行期间才触发，`find(PUT)` 就会抓到那条陈旧的请求（曾在此偶发红过一次）。
+    mocks.request.mockClear()
     await page.savePrefsNow()
-    const put = mocks.request.mock.calls.find((c) => c[0] === 'PUT')
-    expect(put).toBeTruthy()
-    expect((put as any)[2].layout.dailyDateStyle).toBe('bold')
+    const puts = mocks.request.mock.calls.filter((c) => c[0] === 'PUT')
+    // 一次点击只该有一次保存；若出现多条，说明有定时器越过用例边界漏了过来
+    expect(puts.length, '一次选项点击产生了多次 PUT').toBe(1)
+    expect((puts[0] as any)[2].layout.dailyDateStyle).toBe('bold')
   })
 
   it('日期预设只认三档白名单：脏值落默认，不把无绘制规则的 key 带进画布', async () => {

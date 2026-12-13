@@ -69,8 +69,15 @@
     <block wx:else>
       <!-- id 供自动化/调试寻址用：自定义组件内部元素跨组件选不到（>>> 也不支持），
            有 id 才能用 page.selectComponent('#emp-card') 直接拿到组件实例 -->
-      <employee-card id="emp-card" class="mp-card-area" employee="{{employee}}" company="{{company}}" case-arrow="{{caseArrow}}" logo-size="{{logoSize}}" logo-align="{{logoAlign}}" bind:entercase="onEnterCase" />
-      <view class="section mp-profile">
+      <employee-card id="emp-card" class="mp-card-area" employee="{{employee}}" company="{{company}}" case-arrow="{{caseArrow}}" logo-size="{{logoSize}}" logo-align="{{logoAlign}}"
+        show-company-name="{{showCompanyNameOnCard}}" show-case-button="{{showCaseButton}}"
+        show-contact-phone="{{showContactPhone}}" show-contact-landline="{{showContactLandline}}"
+        show-contact-email="{{showContactEmail}}" show-contact-address="{{showContactAddress}}"
+        bind:entercase="onEnterCase" />
+      <!-- 公司简介整块（0079）：showProfileBlock 为 false 时整块移除，不是 display:none——
+           那样下方板块不会上移，会留一块空白。写成 `!== false` 而不是直接判断：
+           旧后端 / 旧缓存不下发该字段时读到 undefined，直接判断会让整块凭空消失。 -->
+      <view wx:if="{{showProfileBlock !== false}}" class="section mp-profile">
         <!-- 「公司简介」标题按设计稿叠在封面图左上角（见 company-video 组件），此处不再单列。
              视频来源由后端 videoSource 决定，组件内部自行选档 + 失败兜底 -->
         <company-video
@@ -108,18 +115,27 @@
             <view class="line-split company-name-line"></view>
           </block>
           <!-- 只加修饰 class，不覆盖 .intro 本身——风格层的 line-height 覆盖照旧生效 -->
-          <text wx:if="{{profile.introFontScale !== 'hidden'}}" class="intro intro-size-{{profile.introFontScale || 'large'}}">{{profile.introText}}</text>
+          <!-- 0079 简介行数上限：只有「可能真的溢出」时才加 .intro-clamp（见 introNeedsClamp），
+               短文一处都不加，与加配置前逐像素一致。行数用 .intro-clamp-N 八个具体类，
+               不写内联 -webkit-line-clamp：内联连字符属性在部分基础库上不生效时，
+               会出现「文字被截了却读不到展开入口」这种无人报错的降级。 -->
+          <text wx:if="{{profile.introFontScale !== 'hidden'}}"
+            class="intro intro-size-{{profile.introFontScale || 'large'}}{{introClamped && !introExpanded ? ' intro-clamp intro-clamp-' + introClamp : ''}}">{{profile.introText}}</text>
+          <view wx:if="{{introClamped}}" class="intro-toggle" bindtap="toggleIntro"
+            hover-class="intro-toggle-hover">{{introExpanded ? '收起' : '展开全文'}}</view>
         </view>
       </view>
       <block wx:for="{{homeOrder}}" wx:key="*this">
         <view wx:if="{{item === 'achievement'}}" id="sec-achievement" class="section mp-achievements">
           <view class="sec-head">
-            <!-- 0076：标题名可改名（空串回落默认「经典业绩」）、可隐藏；
-                 「更多案例」是功能入口，不属于标题名，始终保留。 -->
+            <!-- 0076：标题名可改名（空串回落默认「经典业绩」）、可隐藏。
+                 0079：「更多案例」也从「始终保留」改为可关（没有案例的行业
+                 点进去只有空列表）。 -->
             <view class="sec-title" wx:if="{{showAchievementTitle}}">{{achievementTitle || '经典业绩'}}</view>
             <!-- 「更多案例」：进入全部项目案例列表（列表页带业绩分类切换），
-                 不再复用 onEnterCase——那个是滚动到本区块，在区块标题里等于滚到自己 -->
-            <view class="sec-link" bindtap="goAllCases">更多案例 <text class="sec-arr">▸</text></view>
+                 不再复用 onEnterCase——那个是滚动到本区块，在区块标题里等于滚到自己。
+                 0079：没有案例的行业（纯零售 / 纯服务）可关掉，避免点进去是空列表。 -->
+            <view class="sec-link" wx:if="{{showMoreCases !== false}}" bindtap="goAllCases">更多案例 <text class="sec-arr">▸</text></view>
           </view>
           <!-- 板块标题装饰线：一小段左蓝右灰（用户 2026-10-20 要求，与企业名下同款语言）。
                标题隐藏时连装饰线一起收起，不留一条孤零零的线。 -->
@@ -127,7 +143,9 @@
           <achievement-grid categories="{{categories}}" staffId="{{staffId}}" showName="{{showCategoryName}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" />
           <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" featDotStyle="{{featDotStyle}}" featDotColor="{{featDotColor}}" featDotSize="{{featDotSize}}" featDotAlign="{{featDotAlign}}" />
         </view>
-        <view wx:if="{{item === 'service'}}" class="section mp-services">
+        <!-- 0079：业务服务整块可关。复合条件写成一条完整的 wx:if（不拆 v-if/wx:else），
+             避免与下方 services.length 的 wx:if / wx:else 配对错位。 -->
+        <view wx:if="{{item === 'service' && showServiceBlock !== false}}" class="section mp-services">
           <!-- 0076：标题名可改名（空串回落默认「业务服务」）、可隐藏；装饰线跟随标题。 -->
           <view class="sec-title" wx:if="{{showServiceTitle}}">{{serviceTitle || '业务服务'}}</view>
           <view class="line-split sec-title-line" wx:if="{{showServiceTitle}}"></view>
@@ -140,7 +158,9 @@
            不占固定层、不抢主操作，看完内容滚到底自然看到，点击进 pages/lead/lead。 -->
       <view wx:if="{{showLeadEntry}}" class="section mp-lead-entry" bindtap="goLead" hover-class="mp-lead-entry-hover">
         <view class="lead-entry-txt">
-          <view class="lead-entry-title">留下联系方式</view>
+          <!-- 0079：标题可改（空串回落默认名）。副标题仍由承诺天数拼出，不开放自由填写——
+               客户写「尽快」而天数填 7 时以谁为准，是个没法两全的问题。 -->
+          <view class="lead-entry-title">{{leadEntryTitle || '留下联系方式'}}</view>
           <view class="lead-entry-sub">{{leadEntrySub}}</view>
         </view>
         <view class="lead-entry-chip">去填写</view>

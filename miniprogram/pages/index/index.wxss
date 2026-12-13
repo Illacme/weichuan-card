@@ -201,3 +201,33 @@
   color: #fff;
   background: var(--wc-primary);
 }
+
+/* ===== 0079 简介行数上限 =====
+   -webkit-line-clamp 只在 display:-webkit-box 下生效，故 .intro-clamp 覆盖 .intro
+   的 block。展开后这个类会整体撤掉，回到普通块级文本——不能只把 line-clamp 改大：
+   -webkit-box 会在末尾补省略号，展开态看到「…」等于没展开。
+   八档与后端 model.MaxIntroClamp = 8 逐档对齐（有守门用例对账），
+   用具体类名而不是内联 -webkit-line-clamp：内联连字符属性在部分基础库上不生效时，
+   表现是「文字被截了却没有展开入口」，无人报错且只有真机能看出来。 */
+.intro-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.intro-clamp-1 { -webkit-line-clamp: 1; }
+.intro-clamp-2 { -webkit-line-clamp: 2; }
+.intro-clamp-3 { -webkit-line-clamp: 3; }
+.intro-clamp-4 { -webkit-line-clamp: 4; }
+.intro-clamp-5 { -webkit-line-clamp: 5; }
+.intro-clamp-6 { -webkit-line-clamp: 6; }
+.intro-clamp-7 { -webkit-line-clamp: 7; }
+.intro-clamp-8 { -webkit-line-clamp: 8; }
+/* 展开入口：居中的小号主题色文字，不用按钮——它是阅读动作的延伸，
+   做成按钮会和底栏「拨号 / 存通讯录」抢注意力。 */
+.intro-toggle {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--wc-primary);
+  text-align: center;
+}
+.intro-toggle-hover { opacity: 0.6; }

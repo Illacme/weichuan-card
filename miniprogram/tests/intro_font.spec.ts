@@ -60,9 +60,14 @@ describe('简介文字三档字号跨层映射', () => {
   })
 
   it('WXML 把 introFontScale 绑到 intro-size-* class，并以 large 兜底', () => {
+    // 0079 起 class 里紧跟一段简介截断档位插值，属性不再以字号绑定结尾，
+    // 所以这里只要求「字号绑定 + large 兜底」原样都在，外加截断档位确实跟在后面。
     // 必须同时出现字段绑定与兜底，缺一就是「老缓存下 class 落空 = 字号不生效」
-    expect(WXML).toMatch(/class="intro intro-size-\{\{profile\.introFontScale[^}]*\}\}"/)
+    expect(WXML).toMatch(/class="intro intro-size-\{\{profile\.introFontScale \|\| 'large'\}\}/)
     expect(WXML).toMatch(/profile\.introFontScale\s*\|\|\s*'large'/)
+    expect(WXML).toContain(
+      "{{introClamped && !introExpanded ? ' intro-clamp intro-clamp-' + introClamp : ''}}"
+    )
   })
 
   it('后端归一函数四档齐全、缺省 large；后台四档单选齐全', () => {
