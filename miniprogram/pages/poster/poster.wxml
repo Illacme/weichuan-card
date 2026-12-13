@@ -41,6 +41,18 @@
     </view>
   </view>
 
+  <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
+       早期版本把它塞进背景面板里，面板被撑高 + 垂直居中，整页布局被挤压，
+       背景页的海报看起来比版式页靠上（用户实测反馈）。日期是它开启后的
+       自动结果（画在画布顶部），不单列配置项——它是功能效果，不是一项设置。 -->
+  <view class="daily-bar" wx:if="{{!loading && !error && canEdit}}" bindtap="toggleFollowDaily">
+    <view class="daily-switch {{followDaily ? 'on' : ''}}"><view class="daily-knob" /></view>
+    <view class="daily-bar-txt">
+      <text class="daily-bar-title">每日换一张</text>
+      <text class="daily-bar-sub">{{followDaily ? (dailyLabel ? '今日 ' + dailyLabel : '节日 / 节气优先') : '已按你选的背景固定'}}</text>
+    </view>
+  </view>
+
   <!-- 常驻提示：拖动这件事没有任何视觉线索，藏进工具里没人会发现。
        只读态不显示——访客没有拖动可拖的东西。 -->
   <view class="drag-tip" wx:if="{{!loading && !error && canEdit}}">按住海报拖动信息区 · 按住二维码可单独挪码</view>
@@ -78,16 +90,7 @@
          当天是节气时，该节气的素材会被排到内置素材最前并自动选中
          （见 utils/solarTerm.ts），非节气日顺序与素材清单一致。 -->
     <block wx:if="{{tool === 'bg'}}">
-      <!-- 跟随当日：开=每天自动换一张当日风格（节日/节气优先）；关=沿用手挑背景。
-           放在横滑条上方而非混进缩略图，避免用户误以为是「第 N 张背景」。 -->
-      <view class="daily-row" bindtap="toggleFollowDaily">
-        <view class="daily-switch {{followDaily ? 'on' : ''}}"><view class="daily-knob" /></view>
-        <view class="daily-txt">
-          <text class="daily-title">每日换一张</text>
-          <text class="daily-sub">{{followDaily ? (dailyLabel ? '今日 ' + dailyLabel : '节日 / 节气优先') : '已按你选的背景固定'}}</text>
-        </view>
-      </view>
-      <scroll-view class="bg-strip" scroll-x enable-flex>
+      <scroll-view class="bg-strip" scroll-x enable-flex bindscroll="onBgScroll">
         <view class="bg-row">
           <view class="bg-item {{bgId === '' ? 'on' : ''}}" data-id="" bindtap="pickBg">
             <view class="bg-thumb bg-plain">原样</view>
@@ -129,8 +132,10 @@
             <view wx:else class="bg-thumb" />
           </view>
 
+          <!-- 首屏只渲染前几张（stripPosters），滑到接近尾部由 onBgScroll 续批；
+               posterFail 仍按原清单下标记失败地址，前缀切片不会让下标错位。 -->
           <view
-            wx:for="{{posters}}"
+            wx:for="{{stripPosters}}"
             wx:key="id"
             class="bg-item {{bgId === item.id ? 'on' : ''}}"
             data-id="{{item.id}}"
@@ -155,6 +160,15 @@
               class="bg-today bg-today-{{todayKind}}"
               wx:if="{{item.id === todayId}}"
             >{{todayName}}</view>
+          </view>
+
+          <!-- 尾部占位卡：未渲染的那部分用一张同尺寸卡位，滑到它附近就续批。
+               写清楚「还有几张」，否则用户会以为素材就这么多。 -->
+          <view class="bg-item" wx:if="{{stripPosters.length < posters.length}}">
+            <view class="bg-thumb bg-skeleton">
+              <text class="bg-skeleton-txt">继续滑</text>
+              <text class="bg-skeleton-num">还有 {{posters.length - stripPosters.length}} 张</text>
+            </view>
           </view>
         </view>
       </scroll-view>

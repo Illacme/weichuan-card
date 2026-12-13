@@ -1147,13 +1147,27 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .bg-upload-plus { font-size: 40rpx; line-height: 1; color: var(--wc-primary); }
 .bg-upload-txt { font-size: 20rpx; color: #909399; margin-top: 6rpx; }
 .bg-upload.busy { opacity: 0.55; }
+/* 背景条尾部的占位卡：首屏只挂前几张真实缩略图，其余用这一张同尺寸卡位。
+   滑到它附近时 onBgScroll 追加下一批，占位卡随之后移——用户看到的是
+   「滑着滑着图就出来了」，而不是一进页面几十个请求抢画布的图。 */
+.bg-skeleton {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(100deg, #f2f3f5 30%, #e7e9ee 50%, #f2f3f5 70%);
+  background-size: 240% 100%; border-color: #dcdfe6; border-style: dashed;
+}
+.bg-skeleton-txt { font-size: 20rpx; color: #a0a6b0; }
+.bg-skeleton-num { font-size: 18rpx; color: #b4b9c2; margin-top: 4rpx; }
 .bg-hint { font-size: 22rpx; color: #aaa; margin-top: 10rpx; }
 
-/* 每日换一张开关：一行可点的胶囊，放在背景横滑条上方。
+/* 每日换一张开关：画布与工具条之间的独立条。
+   早期放在背景面板里，把有 min-height + 垂直居中的面板撑高，背景页的海报
+   被顶上去（切到版式页才看到预览图上方本来有间距）。挪到面板外面后，
+   各工具页的面板高度一致，画布位置不再随工具变化。
    开关本体用 CSS 画的滑块而不是原生 switch——原生组件在 scroll-view 附近的
    层级问题会让点击穿透到背景条，这里用纯 view 最稳。 */
-.daily-row {
-  display: flex; align-items: center; padding: 8rpx 4rpx 14rpx;
+.daily-bar {
+  display: flex; align-items: center; margin-top: 16rpx; padding: 12rpx 18rpx;
+  background: #fff; border-radius: 12rpx; border: 1rpx solid #eceff3;
 }
 .daily-switch {
   flex-shrink: 0; width: 72rpx; height: 40rpx; border-radius: 20rpx;
@@ -1165,9 +1179,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-radius: 50%; background: #fff; transition: left .2s;
 }
 .daily-switch.on .daily-knob { left: 36rpx; }
-.daily-txt { display: flex; flex-direction: column; margin-left: 16rpx; line-height: 1.35; }
-.daily-title { font-size: 26rpx; color: var(--wc-ink, #222); }
-.daily-sub { font-size: 20rpx; color: #909399; margin-top: 2rpx; }
+.daily-bar-txt { display: flex; flex-direction: column; margin-left: 16rpx; line-height: 1.35; }
+.daily-bar-title { font-size: 26rpx; color: var(--wc-ink, #222); }
+.daily-bar-sub { font-size: 20rpx; color: #909399; margin-top: 2rpx; }
 
 /* 拖动层：盖在 canvas 上接收触摸（canvas 本身收不到 bindtouch）。
    透明但仍然占位——不能省掉，否则拖不动。 */

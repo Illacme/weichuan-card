@@ -2680,3 +2680,86 @@ describe('poster 页 · 当日风格轮换', () => {
     expect(page.data.error).toBe(false)
   })
 })
+
+// ---- 首屏布局：开关不挤画布 + 背景条只挂可见项 ----
+//
+// 两个问题都是「不报错、只是看起来慢/挤」的静默退化：
+//  1) 开关塞进背景面板 → 面板被 min-height + 垂直居中撑高，切工具时画布上下跳；
+//  2) 59 张缩略图全量渲染 → 即使有 lazy-load，首屏也排几十个图片请求，
+//     画布真正要用的背景/头像/码被挤到队尾（用户看到「背景浏览区迟迟不出图」）。
+// 这里既钉结构（wxml），也钉行为（续批只改渲染前缀，不动候选池）。
+describe('poster.wxml · 首屏布局与背景条续批', () => {
+  const wxmlPath = resolve(dirname(fileURLToPath(import.meta.url)), '../pages/poster/poster.wxml')
+  const wxssPath = resolve(dirname(fileURLToPath(import.meta.url)), '../app.wxss')
+
+  it('「每日换一张」独立条在背景面板之外', () => {
+    const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    const barAt = wxml.indexOf('<view class="daily-bar"')
+    const panelAt = wxml.indexOf('<view class="poster-panel"')
+    expect(barAt).toBeGreaterThan(-1)
+    expect(panelAt).toBeGreaterThan(-1)
+    // 独立条排在工具条/面板之前，不占面板的 min-height
+    expect(barAt).toBeLessThan(panelAt)
+    expect(wxml).not.toContain('class="daily-row"')
+    expect(readFileSync(wxssPath, 'utf8')).toContain('.daily-bar {')
+  })
+
+  it('背景条渲染 stripPosters + 尾部骨架，滚动绑定 onBgScroll', () => {
+    const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    expect(wxml).toContain('bindscroll="onBgScroll"')
+    expect(wxml).toContain('wx:for="{{stripPosters}}"')
+    expect(wxml).not.toContain('wx:for="{{posters}}"')
+    expect(wxml).toContain('bg-skeleton')
+    expect(wxml).toContain('stripPosters.length < posters.length')
+  })
+
+  const MANY = Array.from({ length: 59 }, (_, i) => ({
+    id: 'p-' + i,
+    name: '素材' + i,
+    file: '/f/' + i + '.jpg',
+    thumb: '/t/' + i + '.jpg',
+  }))
+
+  async function bootStrip() {
+    const page = instance(await loadPage())
+    const state = page.buildState(
+      { code: 0, data: { items: MANY } },
+      { code: 0, data: { exists: false, staffId: MY_STAFF } }
+    )
+    Object.assign(page.data, state)
+    return page
+  }
+
+  it('首屏只挂前 8 张，完整候选池仍在（选后面的图不会静默变白底）', async () => {
+    const page = await bootStrip()
+    expect(page.data.posters).toHaveLength(59)
+    expect(page.data.stripPosters).toHaveLength(8)
+    expect(page.data.stripPosters[0].id).toBe('p-0')
+
+    page.pickBg({ currentTarget: { dataset: { id: 'p-58' } } })
+    expect(page.data.bgId).toBe('p-58')
+    expect(page.currentBg().id).toBe('p-58')
+  })
+
+  it('只有滑到接近尾部才续批；缺 scrollWidth 的旧基础库不动', async () => {
+    const page = await bootStrip()
+    page.onBgScroll({ detail: { scrollLeft: 0, clientWidth: 300, scrollWidth: 1200 } })
+    expect(page.data.stripPosters).toHaveLength(8)
+
+    page.onBgScroll({})
+    page.onBgScroll({ detail: { scrollLeft: 900 } })
+    expect(page.data.stripPosters).toHaveLength(8)
+
+    page.onBgScroll({ detail: { scrollLeft: 900, clientWidth: 300, scrollWidth: 1200 } })
+    expect(page.data.stripPosters).toHaveLength(20)
+  })
+
+  it('反复滑到底只会补到完整清单，不会越界', async () => {
+    const page = await bootStrip()
+    for (let i = 0; i < 10; i++) {
+      page.onBgScroll({ detail: { scrollLeft: 10000, clientWidth: 300, scrollWidth: 10300 } })
+    }
+    expect(page.data.stripPosters).toHaveLength(59)
+    expect(page.data.stripPosters[58].id).toBe('p-58')
+  })
+})

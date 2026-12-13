@@ -52,6 +52,14 @@ const QR_MAX_EXPLICIT = 140
 const QR_GAP = 14
 // 图片加载失败的锁定时长（毫秒）：见 loadCached 注释
 const IMG_FAIL_TTL = 3000
+// 背景条首屏只挂可见的几张真图，剩下的用一张尾部占位卡顶住宽度，
+// 滑到它附近再追加下一批。此前 59 张内置素材全量下发 + lazy-load，
+// 首屏仍会发几十个图片请求，把画布真正要用的背景/头像/码挤到队尾。
+const BG_STRIP_INIT = 8
+const BG_STRIP_STEP = 12
+// scroll-view 报的是 px；240px ≈ 三张缩略图，滑到这个距离就续批，
+// 用户还没摸到占位卡时下一批已经挂上了。
+const BG_STRIP_TAIL_PX = 240
 
 // 版式模板。key 必须与后端 handler/poster.go 的 PosterTemplate* 常量一致，
 // 否则保存回去会被白名单归一成 classic（用户选了「居中」却变回「经典」）。
@@ -213,6 +221,10 @@ Page({
     // bgId 为当前选中（BG_NONE = 白底）。清单拉不到时两者为空、bgId 落 BG_NONE，
     // 页面退化成白底海报，不报错。
     posters: [] as any[],
+    // 背景横滑条当前实际渲染的前缀（见 BG_STRIP_INIT）。posters 仍是完整候选池，
+    // 供 resolveBgId / currentBg 用；两者不能合成一个，否则「选中了没渲染的图」
+    // 会把背景判成不存在，静默退回白底。
+    stripPosters: [] as any[],
     customs: [] as any[],
     // 缩略图加载失败的地址（按下标记）：WXML 用 `url && xxxFail[index] !== url` 判断。
     // 记 URL 而不是布尔标记——素材列表会重排（节气排最前）、会增删（上传 / 删除），
@@ -515,6 +527,7 @@ Page({
 
     return {
       posters,
+      stripPosters: posters.slice(0, BG_STRIP_INIT),
       customs,
       layout,
       bgId,
@@ -590,6 +603,27 @@ Page({
   // 内置素材的 thumb 由素材清单直出（清单里没有的图根本不会列出来），
   // 真挂了再退一次原图也是同一份坏文件，不如直接给干净占位。
   onImgFail,
+
+  // 背景条续批：只在「已经滑到接近尾部」时多挂一批真实缩略图。
+  //
+  // 不按 scroll 事件计数、也不在 onLoad 里全量渲染：真机上 59 张缩略图即使带
+  // lazy-load，首屏仍会排几十个图片请求，画布那三张要等它们让路（用户看到
+  // 「背景浏览区迟迟不出图」）。占位卡保证 scroll-view 的宽度足够触发滚动，
+  // 续批只改前缀数组、不碰 posters 候选池——已保存的背景即便排在后面也找得到。
+  onBgScroll(e: any) {
+    const d = (e && e.detail) || {}
+    const left = Number(d.scrollLeft) || 0
+    const view = Number(d.clientWidth) || 0
+    const total = Number(d.scrollWidth) || 0
+    // 老基础库可能不给 clientWidth/scrollWidth。宁可不续批（用户还能继续滑
+    // 占位卡，只是不会再变出图），也不要拿 0 当总宽在每次 scroll 里 setData。
+    if (!view || !total) return
+    if (left + view < total - BG_STRIP_TAIL_PX) return
+    const all = this.data.posters || []
+    const shown = (this.data.stripPosters || []).length
+    if (shown >= all.length) return
+    this.setData({ stripPosters: all.slice(0, shown + BG_STRIP_STEP) })
+  },
 
   // 切换底部工具：白名单外的值直接忽略（防止模板里写错 key 导致面板空白）
   switchTool(e: any) {
