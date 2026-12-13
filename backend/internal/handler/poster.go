@@ -48,6 +48,16 @@ const (
 	PosterTextDark  = "dark"
 )
 
+// 当日风格的日期显示预设。
+// 不是自由编辑器：位置/字号任由组合很容易压住名片主体，商业产品给有限档位即可。
+// quiet = 左上角小字（默认），center = 顶部居中，bold = 左上角大字。
+// 与小程序端 DAILY_DATE_OPTIONS / dailyDateSpec 一一对应。
+const (
+	PosterDailyDateQuiet  = "quiet"
+	PosterDailyDateCenter = "center"
+	PosterDailyDateBold   = "bold"
+)
+
 // 头像尺寸三档（画布 320×460 坐标，非物理像素）。
 // 不做连续滑条：小程序里拖动调尺寸的手感很差，且三档已够区分「小清新 / 标准 / 突出」。
 var posterAvatarSizes = []int{56, 72, 88}
@@ -126,6 +136,9 @@ type PosterLayout struct {
 	// 二维码尺寸档位：0 = 自动（跟着内容高度自适应），其余见 posterQrSizes
 	QrSize     int `json:"qrSize"`
 	AvatarSize int `json:"avatarSize"`
+	// 当日风格日期的有限预设。只在「跟随当日」且有当日背景时由客户端绘制，
+	// 存版式里跟着员工跨设备走；不另开迁移（版式本身就是 JSON 槽）。
+	DailyDateStyle string `json:"dailyDateStyle"`
 }
 
 // posterLayoutPatch 写入请求 / 读库解析用的「补丁」形态：布尔用指针。
@@ -135,44 +148,46 @@ type PosterLayout struct {
 // 用完整结构接 `{}` 会得到「五个元素全关」的海报——用户发出去是一张
 // 只有背景和二维码的白板，而他只是没升级客户端。指针一区分就没了歧义。
 type posterLayoutPatch struct {
-	Template     *string `json:"template"`
-	ShowAvatar   *bool   `json:"showAvatar"`
-	ShowName     *bool   `json:"showName"`
-	ShowTitle    *bool   `json:"showTitle"`
-	ShowCompany  *bool   `json:"showCompany"`
-	ShowAddress  *bool   `json:"showAddress"`
-	ShowPhone    *bool   `json:"showPhone"`
-	ShowLandline *bool   `json:"showLandline"`
-	ShowEmail    *bool   `json:"showEmail"`
-	ShowQr       *bool   `json:"showQr"`
-	TextColor    *string `json:"textColor"`
-	CustomText   *string `json:"customText"`
-	OffsetX      *int    `json:"offsetX"`
-	OffsetY      *int    `json:"offsetY"`
-	QrOffsetX    *int    `json:"qrOffsetX"`
-	QrOffsetY    *int    `json:"qrOffsetY"`
-	QrSize       *int    `json:"qrSize"`
-	AvatarSize   *int    `json:"avatarSize"`
+	Template       *string `json:"template"`
+	ShowAvatar     *bool   `json:"showAvatar"`
+	ShowName       *bool   `json:"showName"`
+	ShowTitle      *bool   `json:"showTitle"`
+	ShowCompany    *bool   `json:"showCompany"`
+	ShowAddress    *bool   `json:"showAddress"`
+	ShowPhone      *bool   `json:"showPhone"`
+	ShowLandline   *bool   `json:"showLandline"`
+	ShowEmail      *bool   `json:"showEmail"`
+	ShowQr         *bool   `json:"showQr"`
+	TextColor      *string `json:"textColor"`
+	CustomText     *string `json:"customText"`
+	OffsetX        *int    `json:"offsetX"`
+	OffsetY        *int    `json:"offsetY"`
+	QrOffsetX      *int    `json:"qrOffsetX"`
+	QrOffsetY      *int    `json:"qrOffsetY"`
+	QrSize         *int    `json:"qrSize"`
+	AvatarSize     *int    `json:"avatarSize"`
+	DailyDateStyle *string `json:"dailyDateStyle"`
 }
 
 // DefaultPosterLayout 新员工的初始版式：与改造前的海报完全一致，
 // 保证「没调过设置的人」看到的海报和以前一模一样（升级不惊吓）。
 func DefaultPosterLayout() PosterLayout {
 	return PosterLayout{
-		Template:     PosterTemplateClassic,
-		ShowAvatar:   true,
-		ShowName:     true,
-		ShowTitle:    true,
-		ShowCompany:  true,
-		ShowAddress:  true,
-		ShowPhone:    true,
-		ShowLandline: false,
-		ShowEmail:    false,
-		ShowQr:       true,
-		TextColor:    PosterTextAuto,
-		CustomText:   "",
-		OffsetY:      0,
-		AvatarSize:   72,
+		Template:       PosterTemplateClassic,
+		ShowAvatar:     true,
+		ShowName:       true,
+		ShowTitle:      true,
+		ShowCompany:    true,
+		ShowAddress:    true,
+		ShowPhone:      true,
+		ShowLandline:   false,
+		ShowEmail:      false,
+		ShowQr:         true,
+		TextColor:      PosterTextAuto,
+		CustomText:     "",
+		OffsetY:        0,
+		AvatarSize:     72,
+		DailyDateStyle: PosterDailyDateQuiet,
 	}
 }
 
@@ -244,6 +259,12 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 	}
 	if p.AvatarSize != nil {
 		out.AvatarSize = nearestAvatarSize(*p.AvatarSize)
+	}
+	if p.DailyDateStyle != nil {
+		switch *p.DailyDateStyle {
+		case PosterDailyDateQuiet, PosterDailyDateCenter, PosterDailyDateBold:
+			out.DailyDateStyle = *p.DailyDateStyle
+		}
 	}
 	return out
 }

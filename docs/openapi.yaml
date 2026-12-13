@@ -2070,6 +2070,7 @@ paths:
                     qrOffsetY: { type: integer }
                     qrSize: { type: integer }
                     avatarSize: { type: integer }
+                    dailyDateStyle: { type: string, enum: [quiet, center, bold], description: 当日风格日期的有限预设；quiet=左上小字默认 }
       responses:
         "200":
           description: code=0 成功；code=1 参数错误 / 保存失败
@@ -7719,6 +7720,11 @@ components:
         avatarSize:
           type: integer
           enum: [56, 72, 88]
+        dailyDateStyle:
+          type: string
+          enum: [quiet, center, bold]
+          default: quiet
+          description: 当日风格日期的有限预设。quiet=左上小字（默认），center=顶部居中，bold=左上大字。
 
     PosterPrefsPayload:
       type: object

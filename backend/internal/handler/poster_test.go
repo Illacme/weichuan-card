@@ -35,6 +35,8 @@ func TestPosterLayoutPatchDefaults(t *testing.T) {
 	require.Equal(t, "", got.CustomText)
 	// 二维码尺寸默认自动：老版本没有 qrSize，不能突然把码放大或缩小
 	require.Equal(t, 0, got.QrSize)
+	// 日期预设默认左上角小字：老版本 layout 没有这个键，不能突然改掉日期样式
+	require.Equal(t, PosterDailyDateQuiet, got.DailyDateStyle)
 	// 座机 / 邮箱默认关：这两行以前从不出现在海报上，默认开等于让所有人的
 	// 海报凭空多两行。码默认开——它是海报唯一的落地入口。
 	require.False(t, got.ShowLandline)
@@ -110,6 +112,20 @@ func TestPosterLayoutPatchWhitelist(t *testing.T) {
 	for _, c := range []string{PosterTextAuto, PosterTextLight, PosterTextDark} {
 		v := c
 		require.Equal(t, c, posterLayoutPatch{TextColor: &v}.resolve().TextColor)
+	}
+}
+
+func TestPosterLayoutPatchDailyDateStyleWhitelist(t *testing.T) {
+	// 日期只开放三档预设，不收任意字符串：脏值必须落默认，不能让端上
+	// 拿到一个没有绘制规则的 key（表现是日期不画，用户以为功能坏了）。
+	bad := "drag-my-way"
+	require.Equal(t, PosterDailyDateQuiet, posterLayoutPatch{DailyDateStyle: &bad}.resolve().DailyDateStyle)
+
+	for _, style := range []string{
+		PosterDailyDateQuiet, PosterDailyDateCenter, PosterDailyDateBold,
+	} {
+		v := style
+		require.Equal(t, style, posterLayoutPatch{DailyDateStyle: &v}.resolve().DailyDateStyle)
 	}
 }
 
@@ -297,6 +313,7 @@ func TestPosterPrefsPublicSnapshot(t *testing.T) {
 		},
 		"layout": map[string]interface{}{
 			"template": "center", "customText": "24 小时上门维修", "showLandline": true,
+			"dailyDateStyle": PosterDailyDateBold,
 		},
 	}, tok)
 	require.EqualValues(t, 0, body["code"])
@@ -311,6 +328,8 @@ func TestPosterPrefsPublicSnapshot(t *testing.T) {
 	require.EqualValues(t, "center", layout["template"])
 	require.EqualValues(t, "24 小时上门维修", layout["customText"])
 	require.EqualValues(t, true, layout["showLandline"])
+	// 日期预设跟着版式一起跨设备：访客看到的也必须是员工选的那一档
+	require.EqualValues(t, PosterDailyDateBold, layout["dailyDateStyle"])
 
 	// 关键：只回选中那一张。未选中的自定义背景是员工私有素材，
 	// 全量下发等于把整个图库挂在无鉴权接口上（staffId 本来就是公开的）

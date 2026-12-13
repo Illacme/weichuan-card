@@ -121,6 +121,17 @@ const EDGE_MARGIN = 8
 // 码在默认位置时提示正好落在 HINT_Y，与改造前逐像素一致（升级不惊吓）。
 const HINT_GAP = HINT_Y - QR_BOTTOM
 
+// 当日风格日期的有限预设。只开放三档「建议选项」放在每日开关右侧，
+// 不暴露坐标 / 颜色 / 字体：自由组合很容易把日期压到姓名或二维码上，
+// 那是把产品该做对的默认值甩给用户。与后端 PosterDailyDate* 一一对应。
+type DailyDateStyle = 'quiet' | 'center' | 'bold'
+const DAILY_DATE_OPTIONS: Array<{ key: DailyDateStyle; name: string }> = [
+  { key: 'quiet', name: '简洁' },
+  { key: 'center', name: '居中' },
+  { key: 'bold', name: '醒目' },
+]
+const DAILY_DATE_KEYS = DAILY_DATE_OPTIONS.map((o) => o.key)
+
 const DEFAULT_LAYOUT = {
   template: 'classic',
   showAvatar: true,
@@ -151,6 +162,9 @@ const DEFAULT_LAYOUT = {
   // 二维码尺寸档位：0 = 自动（跟着内容高度自适应）。见 QR_SIZES。
   qrSize: 0,
   avatarSize: 72,
+  // 当日风格日期：默认左上角小字，不抢姓名焦点。只在 followDaily 为真、
+  // 且当天真选中了纯背景时才绘制；节日/节气素材自己烧了标题，不叠字。
+  dailyDateStyle: 'quiet' as DailyDateStyle,
 }
 // 自定义文字长度上限（按字符算）。30 字在 320px 画布上已经要折两行，
 // 再长只能靠省略号收尾，不如从输入处就拦住。
@@ -233,6 +247,11 @@ Page({
     customFail: [] as string[],
     posterFail: [] as string[],
     bgId: BG_NONE,
+    // 当日风格的候选对象：buildState 选中 bg-topo 这类纯背景时挂这里，供 currentBg() 取图。
+    // 为什么不塞进 posters：posters 是背景横滑条的候选池（配合 stripPosters 分页），
+    // 77 张纯背景混进去会让「快速分享」变成滑半天；但它又必须能被 currentBg 找到，
+    // 否则画布取不到图、铺白底，日期还压在没有留白区的姓名上（实测反馈过的 bug）。
+    dailyBg: null as any,
     // 当天命中的素材 id（见 buildState）：空串表示今天既不是节日也不是节气，
     // 或年份超出内置表。wxml 用它给那张缩略图打角标。
     todayId: '',
@@ -264,6 +283,7 @@ Page({
     templates: TEMPLATES,
     avatarOptions: AVATAR_OPTIONS,
     qrOptions: QR_OPTIONS,
+    dailyDateOptions: DAILY_DATE_OPTIONS,
     // 输入框 maxlength 由常量提供：两处各写一个 30，改了一边就会静默不一致
     customMax: CUSTOM_TEXT_MAX,
     // 小程序码取不到时（后端未配 AppID / 微信接口抖动）不能静默留白：
@@ -576,6 +596,9 @@ Page({
       customs,
       layout,
       bgId,
+      // 只有当日海报真被选中时才挂候选对象。节日/节气日 dailyPick 为 null，
+      // 或用户手挑了别的背景，都为 null——currentBg 不会误取到它。
+      dailyBg: dailyPick && bgId === dailyPick.id ? dailyPick : null,
       canEdit: owner,
       followDaily,
       // 只读态的一行说明：访客进来看见的是一整块海报加两个按钮，
@@ -637,7 +660,9 @@ Page({
     return (
       this.data.customs.find((p: any) => p.id === id) ||
       this.data.posters.find((p: any) => p.id === id) ||
-      null
+      // 当日风格的纯背景不进 posters（避免污染横滑条），但必须在这里能找到，
+      // 否则 bgId 有值、画布却取不到图 → 白底 + 日期压姓名。
+      (this.data.dailyBg && this.data.dailyBg.id === id ? this.data.dailyBg : null)
     )
   },
 
@@ -683,7 +708,9 @@ Page({
     if (id === this.data.bgId) return
     // 手挑背景 = 明确退出跟随：否则下次进来又被当日风格覆盖，用户会以为
     // 自己的选择没生效。这是零报错的静默失败，必须显式关掉。
-    this.setData({ bgId: id, bgAuto: false, followDaily: false, dailyLabel: '', loading: true, error: false, tempFilePath: '' })
+    // dailyBg 一并清掉：手挑后当前图不再是当日海报，留着它虽因 id 不匹配取不到，
+    // 但会让状态语义变脏（followDaily 已 false 却还挂着当日候选）。
+    this.setData({ bgId: id, bgAuto: false, followDaily: false, dailyLabel: '', dailyBg: null, loading: true, error: false, tempFilePath: '' })
     this.saveBg(id)
     this.saveSnap()
     this.syncPrefs()
@@ -712,14 +739,17 @@ Page({
       },
     }
     const state = this.buildState(postersResp, prefsResp, (this as any)._cardResp)
+    // 不设 loading:true——开关节点本身是 wx:if="{{!loading...}}"，置 true 会把它
+    // 销毁、重绘完再重建，页面重排把滚动位置冲回顶部（实测切一次就跳一次）。
+    // 开关只是本地重算候选背景，素材/画布都现成，无需「生成中」遮罩。
+    // draw() 内部导出失败仍会自行置 error，错误提示不受影响。
     this.setData({
       followDaily: next,
-      loading: true,
-      error: false,
       tempFilePath: '',
       bgId: state.bgId,
       bgAuto: state.bgAuto,
       dailyLabel: state.dailyLabel,
+      dailyBg: state.dailyBg,
       todayId: state.todayId,
       todayName: state.todayName,
       todayKind: state.todayKind,
@@ -727,6 +757,19 @@ Page({
     this.syncPrefs()
     this.draw()
   },
+  // 日期预设：点开关右侧的「简洁 / 居中 / 醒目」即改版式里的三档枚举。
+  // 用 applyLayout 而不是自己 setData：归一、本地落盘、防抖同步后端、重画
+  // 都已经有统一入口，再写一遍就会漏掉其中一环。
+  setDailyDateStyle(e: any) {
+    if (!this.data.canEdit) return
+    const style = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.style) || ''
+    if (DAILY_DATE_KEYS.indexOf(style) < 0) return
+    if (style === this.data.layout.dailyDateStyle) return
+    this.applyLayout({ dailyDateStyle: style })
+  },
+  // 预设条整体吞掉冒泡，否则点选项的间隙会落到父节点的开关上，
+  // 表现为「我只想改日期样式，结果每日换一张被关了」这种静默误操作。
+  stopDailyPresetTap() {},
   // 上传自定义背景：选图 → 传对象存储 → 加进「我的背景」并选中。
   // 复用 /api/employee/upload（员工鉴权，与员工改头像同一条链路、同一存储层）。
   //
@@ -830,6 +873,7 @@ Page({
         if (that.data.bgId === id) {
           patch.bgId = resolveBgId(null, that.data.posters, customs)
           patch.bgAuto = false
+          patch.dailyBg = null
           patch.loading = true
           patch.error = false
           patch.tempFilePath = ''
@@ -1600,7 +1644,9 @@ Page({
         that.drawContent(ctx, W, H, geo)
         // 当日风格：在顶部标题区现写日期（纯背景没有烧字，150px 留白正好）。
         // 节日/节气日不写——那些素材顶部已有标题，再叠会糊成一团。
-        if (that.data.dailyLabel) drawDailyLabel(ctx, that.data.dailyLabel, W)
+        if (that.data.dailyLabel) {
+          drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle)
+        }
         if (avatarImg && geo.avatar) drawAvatar(ctx, avatarImg, geo.avatar)
 
         // 码被关掉时 size 为 0：不画、不占位、不提示
@@ -1999,6 +2045,10 @@ export function normalizeLayout(input: any): Layout {
   // 77 这类值没有对应档位可高亮，吸附到最近的档位，界面才不会「选中态消失」
   const qs = parseInt(input.qrSize, 10)
   if (!isNaN(qs)) out.qrSize = nearestQrSize(qs)
+  // 日期预设同样走白名单：脏值落默认，不能把没有绘制规则的 key 带进画布
+  if (DAILY_DATE_KEYS.indexOf(input.dailyDateStyle) >= 0) {
+    out.dailyDateStyle = input.dailyDateStyle
+  }
   return out
 }
 
@@ -2162,19 +2212,43 @@ function drawScrim(ctx: any, W: number, H: number, fromY: number) {
   ctx.fillRect(0, fromY, W, h)
 }
 
-// 当日风格的日期：写在顶部烧字区（纯背景留白 150px），白字 + 投影，
-// 因为背景池里既有深色（深空/暗夜）也有浅色（珠光/亚麻），不加投影在浅底上
-// 会看不清。只写一行，字号克制，不喧宾夺主盖过名片主体。
-function drawDailyLabel(ctx: any, label: string, W: number) {
+// 当日风格的日期：写在顶部烧字区（纯背景留白 150px）。
+//
+// 旧实现是「15px 居中 + 白字黑投影」：字号和姓名(20px)太接近、占据顶部第一
+// 视觉焦点，浅底上投影还会发脏。现在只开放三档预设，且统一加半透明胶囊底衬，
+// 深浅底都能读，不必靠投影。坐标/颜色/字体都不给用户自由调——那是把产品
+// 该做对的默认值甩给用户，也最容易把日期压到姓名上。
+export function dailyDateSpec(style: string, W: number) {
+  const s: DailyDateStyle = DAILY_DATE_KEYS.indexOf(style as DailyDateStyle) >= 0
+    ? (style as DailyDateStyle)
+    : 'quiet'
+  if (s === 'center') return { size: 12, x: W / 2, y: 44, align: 'center' as const }
+  if (s === 'bold') return { size: 14, x: 20, y: 46, align: 'left' as const }
+  return { size: 12, x: 20, y: 44, align: 'left' as const }
+}
+
+function drawDailyLabel(ctx: any, label: string, W: number, style: string) {
   if (!label) return
+  const s = dailyDateSpec(style, W)
   ctx.save()
-  ctx.textAlign = 'center'
-  ctx.font = '15px sans-serif'
+  // 胶囊底衬靠半透明黑统一明暗，不再用文字投影——投影在浅底上是一圈脏边
+  ctx.shadowColor = 'rgba(0, 0, 0, 0)'
+  ctx.shadowBlur = 0
+  ctx.shadowOffsetY = 0
+  ctx.textAlign = s.align
+  ctx.font = s.size + 'px sans-serif'
+  const tw = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * s.size
+  const padX = 10
+  const boxH = s.size + 12
+  const boxW = tw + padX * 2
+  const boxX = s.align === 'center' ? s.x - boxW / 2 : s.x - padX
+  const boxY = s.y - s.size - 6
+  roundRect(ctx, boxX, boxY, boxW, boxH, 10)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.30)'
+  ctx.fill()
+  // 底衬画完再写白字：fill() 会改路径状态，文字另起一次 fillText 不受影响
   ctx.fillStyle = '#ffffff'
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.6)'
-  ctx.shadowBlur = 6
-  ctx.shadowOffsetY = 1
-  ctx.fillText(label, W / 2, 40)
+  ctx.fillText(label, s.x, s.y)
   ctx.restore()
 }
 

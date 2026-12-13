@@ -323,6 +323,9 @@ CREATE TABLE IF NOT EXISTS rate_limit_hits (
   PRIMARY KEY (bucket_key, window_start)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='限流计数（多副本共享，按窗口聚合）';
 
+-- 注意：follow_daily 必须排在 created_at/updated_at 之后（表末列）。
+-- 老库升级走 0078 新增列，MySQL 把新列追加在末尾；
+-- clean_schema_parity_test 会比对两条建表路径的列顺序，挪到中间就会红。
 CREATE TABLE IF NOT EXISTS poster_prefs (
   id          BIGINT       NOT NULL AUTO_INCREMENT,
   staff_id    BIGINT       NOT NULL COMMENT '员工编号（employee.staff_id）',
@@ -330,9 +333,9 @@ CREATE TABLE IF NOT EXISTS poster_prefs (
   bg_id       VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '当前背景：空=白底 / poster-*=内置 / c-*=自定义',
   backgrounds TEXT         NULL COMMENT '自定义背景 JSON 数组 [{id,name,file}]',
   layout      TEXT         NULL COMMENT '版式 JSON（模板/显隐/配色/位移/头像大小）',
-  follow_daily TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景',
   created_at  DATETIME     NULL,
   updated_at  DATETIME     NULL,
+  follow_daily TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景',
   PRIMARY KEY (id),
   UNIQUE KEY uk_poster_prefs_staff (staff_id),
   KEY idx_poster_prefs_company (company_id)

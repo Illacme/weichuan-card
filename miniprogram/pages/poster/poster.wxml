@@ -51,6 +51,20 @@
       <text class="daily-bar-title">每日换一张</text>
       <text class="daily-bar-sub">{{followDaily ? (dailyLabel ? '今日 ' + dailyLabel : '节日 / 节气优先') : '已按你选的背景固定'}}</text>
     </view>
+    <!-- 日期预设只占开关右侧的剩余空间，不另起一行、不撑高画布上方的条。
+         三档是「建议选项」而不是编辑器：点一下立即重画并记住，关掉跟随时
+         本来就不画日期，此时不渲染，免得用户以为改了还会生效。
+         整块 catchtap 吞掉冒泡；空白处的点击不能落到父节点把开关关掉。 -->
+    <view class="daily-presets" wx:if="{{followDaily && dailyLabel}}" catchtap="stopDailyPresetTap">
+      <view
+        wx:for="{{dailyDateOptions}}"
+        wx:key="key"
+        wx:for-item="opt"
+        class="daily-preset {{layout.dailyDateStyle === opt.key ? 'on' : ''}}"
+        data-style="{{opt.key}}"
+        catchtap="setDailyDateStyle"
+      >{{opt.name}}</view>
+    </view>
   </view>
 
   <!-- 常驻提示：拖动这件事没有任何视觉线索，藏进工具里没人会发现。
@@ -85,7 +99,8 @@
   </view>
 
   <view class="poster-panel" wx:if="{{canEdit}}">
-    <!-- 背景：横滑一排缩略图。首项「原样」= 白底，其后是「上传」入口、
+    <!-- 背景：横滑一排缩略图。首项「简洁白」= 白底（保留：打印/深色 logo/正式
+         文件有真实需求，叫「原样」会被当成没加载出来），其后是「上传」入口、
          我的背景（自定义）、内置素材（24 节气 + 20 场景）。
          当天是节气时，该节气的素材会被排到内置素材最前并自动选中
          （见 utils/solarTerm.ts），非节气日顺序与素材清单一致。 -->
@@ -93,7 +108,7 @@
       <scroll-view class="bg-strip" scroll-x enable-flex bindscroll="onBgScroll">
         <view class="bg-row">
           <view class="bg-item {{bgId === '' ? 'on' : ''}}" data-id="" bindtap="pickBg">
-            <view class="bg-thumb bg-plain">原样</view>
+            <view class="bg-thumb bg-plain">简洁白</view>
           </view>
 
           <view class="bg-item" bindtap="uploadBg">

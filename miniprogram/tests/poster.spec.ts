@@ -128,8 +128,17 @@ const POSTER_LIST = [
 function stubCanvasNode() {
   // 海报底版式会把头像裁成圆形（save/beginPath/arc/clip/restore），
   // 桩里没有这些方法会在真机上正常、在单测里直接抛错——补齐。
+  // fillText 记下当时的 font/align/坐标：日期预设只改这三处，
+  // 不把绘制细节记下来就只能测「状态变了」，测不到「画出来对不对」。
+  const textCalls: Array<{ text: string; x: number; y: number; font: string; align: string; fill: string; shadow: string }> = []
   const ctx: any = {
-    scale: () => {}, fillRect: () => {}, fillText: () => {}, drawImage: () => {},
+    scale: () => {}, fillRect: () => {}, drawImage: () => {},
+    fillText: (text: string, x: number, y: number) => {
+      textCalls.push({
+        text, x, y, font: ctx.font || '', align: ctx.textAlign || '',
+        fill: ctx.fillStyle || '', shadow: ctx.shadowColor || '',
+      })
+    },
     save: () => {}, restore: () => {}, beginPath: () => {}, closePath: () => {},
     arc: () => {}, clip: () => {},
     // card 模板的圆角矩形要 moveTo/lineTo/fill；缺了会在真机上正常、单测里抛错
@@ -159,6 +168,7 @@ function stubCanvasNode() {
   ;(globalThis as any).wx.createSelectorQuery = vi.fn(() => ({
     select: () => ({ fields: () => ({ exec: (cb: any) => cb([{ node: canvas, width: 320, height: 460 }]) }) }),
   }))
+  canvas.textCalls = textCalls
   return canvas
 }
 
@@ -2577,8 +2587,9 @@ describe('poster 页 · 当日风格轮换', () => {
     vi.setSystemTime(DAILY_DATE)
     stubStorage({ empToken: 'tk-daily' })
     mockApis(CARD_SIMPLE, undefined, { code: 0, data: { items: POSTER_LIST, backgrounds: BGS } }, prefs)
-    stubCanvasNode()
+    const canvas = stubCanvasNode()
     const page = instance(opts)
+    ;(page as any)._canvas = canvas
     await page.onLoad({ staffId: '42' })
     await new Promise((r) => setTimeout(r, 0))
     return page
@@ -2593,8 +2604,17 @@ describe('poster 页 · 当日风格轮换', () => {
     expect(page.data.dailyLabel).toBe('12月13日 周日')
     // 背景条仍只有内置海报（+原样+上传），51 张背景不能混进来变长列表
     expect(page.data.posters.map((p: any) => p.id)).toEqual(['poster-brand', 'poster-lichun'])
-    // 当日风格备着供重算，但不在横滑条里
+    // 当日风格不塞进横滑条，但必须能被 currentBg() 取到——
+    // 否则画布铺白底、日期压在姓名上（实测反馈的 bug，曾经只验「选中」没验「取到图」）。
     expect(page.data.posters.some((p: any) => p.id === page.data.bgId)).toBe(false)
+    const bg = page.currentBg()
+    expect(bg).not.toBeNull()
+    expect(bg.id).toBe(page.data.bgId)
+    expect(bg.fileUrl).toContain('/api/assets/file/')
+    expect(bg.custom).toBe(false)
+    // 有背景时几何起点走标题区(150)，姓名不会被顶到日期(y=40)那一行
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.items[0].y).toBeGreaterThan(40)
   })
 
   it('跟随开关默认开：后端没下发 followDaily 也走新行为', async () => {
@@ -2642,6 +2662,75 @@ describe('poster 页 · 当日风格轮换', () => {
     page.toggleFollowDaily() // 关 → 开
     expect(page.data.followDaily).toBe(true)
     expect(page.data.bgId).toBe(first)
+  })
+
+  it('切换开关不置 loading：否则开关节点被 wx:if 销毁重建，页面回顶', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    const setDataSpy = vi.spyOn(page, 'setData')
+    page.toggleFollowDaily()
+    const patches = setDataSpy.mock.calls.map((c: any[]) => c[0])
+    // 任何一次 setData 都不许带 loading:true——每次都会让 daily-bar 节点
+    // （wx:if="{{!loading...}}"）销毁重建，把用户的滚动位置冲回顶部。
+    expect(patches.some((p: any) => p && p.loading === true)).toBe(false)
+  })
+
+  it('日期预设默认「简洁」：12px 左上角，不再居中 + 投影', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    expect(page.data.layout.dailyDateStyle).toBe('quiet')
+    const calls = (page as any)._canvas.textCalls as any[]
+    const day = calls.find((c) => c.text === page.data.dailyLabel)
+    expect(day).toBeTruthy()
+    expect(day.font).toBe('12px sans-serif')
+    expect(day.align).toBe('left')
+    expect(day.x).toBe(20)
+    expect(day.y).toBe(44)
+    expect(day.fill).toBe('#ffffff')
+    // 半透明胶囊底衬替代投影：浅底上不再糊一圈脏边
+    expect(day.shadow).toBe('rgba(0, 0, 0, 0)')
+  })
+
+  it('右侧预设点一下就改绘制参数并同步偏好，不置 loading、不回顶', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    const setDataSpy = vi.spyOn(page, 'setData')
+    // 居中档：字号仍克制，但 x 移到画布中线
+    page.setDailyDateStyle({ currentTarget: { dataset: { style: 'center' } } })
+    expect(page.data.layout.dailyDateStyle).toBe('center')
+    let day = (page as any)._canvas.textCalls.filter((c: any) => c.text === page.data.dailyLabel).pop()
+    expect(day.align).toBe('center')
+    expect(day.x).toBe(160)
+
+    // 醒目档：回到左上角，字号升到 14（不是任意像素输入）
+    page.setDailyDateStyle({ currentTarget: { dataset: { style: 'bold' } } })
+    expect(page.data.layout.dailyDateStyle).toBe('bold')
+    day = (page as any)._canvas.textCalls.filter((c: any) => c.text === page.data.dailyLabel).pop()
+    expect(day.font).toBe('14px sans-serif')
+    expect(day.align).toBe('left')
+    expect(day.x).toBe(20)
+
+    // 和开关一样：选项重画不能置 loading，否则 daily-bar 被 wx:if 销毁重建 → 回顶
+    expect(setDataSpy.mock.calls.some((c: any[]) => c[0] && c[0].loading === true)).toBe(false)
+    // 防抖 600ms 不在测试里等：直接 flush，确认这一档真的进了 PUT body
+    await page.savePrefsNow()
+    const put = mocks.request.mock.calls.find((c) => c[0] === 'PUT')
+    expect(put).toBeTruthy()
+    expect((put as any)[2].layout.dailyDateStyle).toBe('bold')
+  })
+
+  it('日期预设只认三档白名单：脏值落默认，不把无绘制规则的 key 带进画布', async () => {
+    const opts = await loadPage()
+    const mod: any = await import('../pages/poster/poster')
+    expect(mod.normalizeLayout({ dailyDateStyle: 'drag-my-way' }).dailyDateStyle).toBe('quiet')
+    expect(mod.dailyDateSpec('drag-my-way', 320)).toEqual(mod.dailyDateSpec('quiet', 320))
+
+    // 后端已存过一档时，端上要读出来（跨设备一致）
+    const page = await bootDaily(await loadPage(), {
+      code: 0,
+      data: { exists: true, staffId: MY_STAFF, bgId: '', layout: { dailyDateStyle: 'bold' } },
+    })
+    expect(page.data.layout.dailyDateStyle).toBe('bold')
   })
 
   it('节日优先于当日风格：春节当天选春节图，不写日期', async () => {
@@ -2704,6 +2793,25 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(readFileSync(wxssPath, 'utf8')).toContain('.daily-bar {')
   })
 
+  it('日期预设只占每日开关右侧：常驻三档、吞掉冒泡、不撑高独立条', () => {
+    const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    const bar = wxml.slice(wxml.indexOf('<view class="daily-bar"'), wxml.indexOf('<view class="drag-tip"'))
+    expect(bar).toContain('class="daily-presets"')
+    expect(bar).toContain('catchtap="stopDailyPresetTap"')
+    expect(bar).toContain('wx:for="{{dailyDateOptions}}"')
+    expect(bar).toContain('data-style="{{opt.key}}"')
+    expect(bar).toContain('catchtap="setDailyDateStyle"')
+    expect(bar).toContain('wx:if="{{followDaily && dailyLabel}}"')
+    // 选项不能另起一块把独立条撑高（此前开关塞进面板把预览顶上去过）
+    expect(bar).not.toContain('daily-presets-row')
+
+    const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const css = wxss.slice(wxss.indexOf('.daily-presets {'), wxss.indexOf('.poster-drag {'))
+    expect(css).toContain('margin-left: auto')
+    expect(css).toContain('gap: 6rpx')
+    expect(css).toContain('.daily-preset.on')
+  })
+
   it('背景条渲染 stripPosters + 尾部骨架，滚动绑定 onBgScroll', () => {
     const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
     expect(wxml).toContain('bindscroll="onBgScroll"')
@@ -2711,6 +2819,30 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(wxml).not.toContain('wx:for="{{posters}}"')
     expect(wxml).toContain('bg-skeleton')
     expect(wxml).toContain('stripPosters.length < posters.length')
+  })
+
+  it('保存/发送按钮固定悬浮底部，半透明底，页面给悬浮栏留白', () => {
+    const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const block = wxss.slice(wxss.indexOf('.actions {'), wxss.indexOf('.actions button'))
+    expect(block).toContain('position: fixed')
+    expect(block).toContain('bottom: 0')
+    expect(block).toMatch(/z-index:\s*8/)
+    expect(block).toContain('safe-area-inset-bottom')
+    // 纯白不透明栏会整排切掉下面的背景缩略图；必须是半透明 + 阴影
+    expect(block).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\./)
+    expect(block).toContain('box-shadow')
+    // 不用 backdrop-filter：小程序各端支持不一，失败会退回纯透明更难读
+    expect(block).not.toContain('backdrop-filter')
+    // fixed 脱离文档流后必须给页面垫底部空间，否则横滑条末项被压在栏下点不到
+    const page = wxss.slice(wxss.indexOf('.poster-page {'), wxss.indexOf('.poster-canvas'))
+    expect(page).toContain('padding: 24rpx 24rpx calc(')
+    expect(page).toContain('safe-area-inset-bottom')
+  })
+
+  it('白底首项叫「简洁白」而非「原样」——后者像没加载出来', () => {
+    const wxml = readFileSync(wxmlPath, 'utf8')
+    expect(wxml).toContain('class="bg-thumb bg-plain">简洁白')
+    expect(wxml).not.toContain('class="bg-thumb bg-plain">原样')
   })
 
   const MANY = Array.from({ length: 59 }, (_, i) => ({
