@@ -578,6 +578,19 @@ describe('content/MpSettings', () => {
       introTitle: '',
       achievementTitle: '',
       serviceTitle: '',
+      // 0079 十一项：这一处是「父切换栏触发完整 payload」的集成断言，
+      // 少提交任何一项都表现为「后台点了开关、小程序没变」且不报错，故逐项钉住。
+      showCompanyNameOnCard: true,
+      showCaseButton: true,
+      showProfileBlock: true,
+      showServiceBlock: true,
+      showMoreCases: true,
+      showContactPhone: true,
+      showContactLandline: true,
+      showContactEmail: true,
+      showContactAddress: true,
+      introClamp: 0,
+      leadEntryTitle: '',
     })
   })
 

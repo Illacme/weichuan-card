@@ -23,7 +23,7 @@
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
-    <p class="desc">设置小程序首页背景、视频下方公司名称与简介的大小/显示、名片右上角 LOGO 的大小与位置、首页「经典业绩」与「业务服务」的先后顺序及三个板块标题的改名与显示、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称），以及两个详情页是否显示「更新于」。</p>
+    <p class="desc">设置小程序首页背景、视频下方公司名称与简介的大小/显示与简介最多显示几行、名片右上角 LOGO 的大小与位置、名片卡上显示哪些字段（公司名 / 查看案例按钮 / 手机 / 座机 / 邮箱 / 地址）、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、访客留资入口的标题，以及两个详情页是否显示「更新于」。</p>
 
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
@@ -122,6 +122,19 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="简介显示行数">
+        <!-- 用数字档而不是 3/5/8 单选：库里这一列是 0~8 的任意值，
+             单选组遇到 6 这类「不在这几档里」的存量值会一个都不选中，
+             客户看到的就是「配置丢了」——和 LOGO 那两档当初踩的是同一个坑。 -->
+        <el-input-number v-model="introClamp" :min="0" :max="8" :step="1" controls-position="right" />
+        <div class="bg-hint">
+          0 = <b>不限制</b>（全文显示，加这个设置前的样子）；填 1~8 表示最多显示几行。
+          超过所选行数时，小程序上折叠并在末尾显示「<b>展开全文</b>」，访客点一下就能看全文。
+          简介文字档设为「关闭」时本项不起作用（正文都不渲染，也就没有折叠）。
+          8 是上限：再多就等于没截断，还不如直接填 0。
+        </div>
+      </el-form-item>
+
       <el-divider content-position="left">名片 LOGO</el-divider>
 
       <p class="desc desc-tight">
@@ -185,28 +198,112 @@
         </div>
       </el-form-item>
 
+      <el-divider content-position="left">名片卡显示内容</el-divider>
+
+      <p class="desc desc-tight">
+        名片卡上半部分是访客第一眼看到的东西。行业不同、素材不同，有些字段<strong>宁可收掉也不要空着</strong>：
+        纯线上服务的公司没有座机、没有门店地址，留着两行空标签只会把名片拉长；只放设计稿的企业不需要
+        「查看案例」按钮。这些都是<b>关闭即整行移除</b>（不是留一条空白），下方内容会跟着上移。
+        默认全部显示，与加这些开关之前完全一致。
+      </p>
+
+      <el-form-item label="卡片公司名">
+        <el-switch v-model="showCompanyNameOnCard" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          企业全称那一行（<b>不是</b>上面「首页文字展示」里视频下方那行公司名，两者互相独立）。
+          关掉后「查看案例」按钮会自动贴到右缘，不会悬在左边。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="查看案例按钮">
+        <el-switch v-model="showCaseButton" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          名片卡右侧那个小药丸。关掉后访客仍可从「经典业绩」板块进入案例。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="手机号">
+        <el-switch v-model="showContactPhone" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          关掉即整列移除（含<b>副手机号</b>——它是手机那一格的第二行，没有独立开关，
+          单独留一个没有标签的号码更难理解）。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="座机号">
+        <el-switch v-model="showContactLandline" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          员工没填座机时这一行本来就不渲染；这里管的是「有值也强制不显示」。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="邮箱">
+        <el-switch v-model="showContactEmail" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">同上：空值本来就不渲染，这里管「有值也不显示」。</div>
+      </el-form-item>
+
+      <el-form-item label="地址">
+        <el-switch v-model="showContactAddress" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          地址在名片卡里位于联系表<b>上方</b>、分隔线之外，由本开关单独控制：
+          把上面三个联系项都关掉，它仍会照常显示（不会连带消失）。
+        </div>
+      </el-form-item>
+
+      <el-divider content-position="left">板块显示</el-divider>
+
+      <p class="desc desc-tight">
+        三个板块可以<strong>整块</strong>收掉，不只是隐藏标题。收掉的是整块内容，下方板块会自动上移——
+        这和「只隐藏标题」是两件事，别混用。
+      </p>
+
+      <el-form-item label="公司简介">
+        <el-switch v-model="showProfileBlock" active-text="显示" inactive-text="整块不显示" />
+        <div class="bg-hint">
+          封面图 + 视频 + 视频下方文字整块。关掉后页面直接从名片卡进入业绩板块。
+          「简介文字」档设为关闭只是不显示那段文字，本项关掉是连封面和视频一起收——需要哪种用哪种。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="业务服务">
+        <el-switch v-model="showServiceBlock" active-text="显示" inactive-text="整块不显示" />
+        <div class="bg-hint">
+          服务卡片整块。做单一产品、不按「服务项」售卖的企业可以关掉。
+          「板块顺序」里它仍会出现——顺序只决定它和其它板块的先后，不代表一定有内容。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="更多案例入口">
+        <el-switch v-model="showMoreCases" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">
+          业绩板块标题右侧的「更多案例 ▸」。案例很少、或案例本身就是全部内容的行业可以关掉，
+          免得访客点进去只有几条。<!-- 0079 之前这里写的是「始终保留」，现已开放。 -->
+        </div>
+      </el-form-item>
+
       <el-divider content-position="left">板块标题</el-divider>
 
       <p class="desc desc-tight">
         名片首页三个板块的<strong>标题名称</strong>可改名、也可隐藏。改名后该企业的小程序名片页立即显示新名称；
-        留空则恢复默认名。隐藏只收起标题文字和装饰线，板块内容照常显示。
+        留空则恢复默认名。隐藏只收起标题文字和装饰线，板块内容照常显示——
+        想把整块内容一起收掉，用上面「板块显示」。
       </p>
 
-      <el-form-item label="公司简介">
+      <el-form-item label="公司简介标题">
         <el-switch v-model="showIntroTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="introTitle" maxlength="32" placeholder="默认：公司简介"
           clearable style="margin-top:8px" />
         <div class="bg-hint">封面图左上角叠的标题；留空=用「公司简介」，隐藏后封面照常显示只是不叠字。</div>
       </el-form-item>
 
-      <el-form-item label="经典业绩">
+      <el-form-item label="经典业绩标题">
         <el-switch v-model="showAchievementTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="achievementTitle" maxlength="32" placeholder="默认：经典业绩"
           clearable style="margin-top:8px" />
-        <div class="bg-hint">业绩板块顶部标题；「更多案例」入口不受隐藏影响，始终保留。</div>
+        <div class="bg-hint">业绩板块顶部标题；「更多案例」入口是否显示由上面「板块显示」里单独控制。</div>
       </el-form-item>
 
-      <el-form-item label="业务服务">
+      <el-form-item label="业务服务标题">
         <el-switch v-model="showServiceTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="serviceTitle" maxlength="32" placeholder="默认：业务服务"
           clearable style="margin-top:8px" />
@@ -435,6 +532,17 @@
         </div>
       </el-form-item>
 
+      <el-form-item label="入口标题">
+        <!-- 留空而不是预填「留下联系方式」：预填会被当成客户自己起的名字，
+             以后改产品默认文案时这些企业就跟着不更新了。空串 = 用默认名。 -->
+        <el-input v-model="leadEntryTitle" maxlength="32" placeholder="默认：留下联系方式" clearable />
+        <div class="bg-hint">
+          留空 = 用「<b>留下联系方式</b>」（推荐，升级后文案改进会跟着更新）。
+          下面那行小字由「联系承诺」天数自动生成，不开放自由填写——客户写「尽快」而天数填 7 时，
+          两句话会自相矛盾。
+        </div>
+      </el-form-item>
+
       <!-- 承诺天数与内部的 SLA 提醒天数是两件事，这里刻意分开写：
            内部那个答「几天没联系要提醒管理员」，这个答「对访客承诺几天内联系」。
            合成一处，调内部提醒阈值就会悄悄改掉对外话术。 -->
@@ -556,6 +664,22 @@ const showServiceTitle = ref(true)
 const introTitle = ref('')
 const achievementTitle = ref('')
 const serviceTitle = ref('')
+// 0079：名片卡字段显隐（六项） + 板块整块开关（三项）+ 简介行数上限 + 留资入口标题。
+// 九项布尔缺省全部 true = 加这些配置前的实际行为（有值就显示、板块都在），
+// 所以这里必须用 `!== false` 回填而不是 `=== true`：后端还是旧版本时响应里没有这些
+// 字段，`=== true` 会把开关显示成「已关闭」，客户以为内容丢了，一保存就真的关掉了。
+// introClamp 用 ?? 而不是 ||：0 是合法值（= 不截断），|| 会把它和「没配置」混为一谈。
+const showCompanyNameOnCard = ref(true)
+const showCaseButton = ref(true)
+const showProfileBlock = ref(true)
+const showServiceBlock = ref(true)
+const showMoreCases = ref(true)
+const showContactPhone = ref(true)
+const showContactLandline = ref(true)
+const showContactEmail = ref(true)
+const showContactAddress = ref(true)
+const introClamp = ref(0)
+const leadEntryTitle = ref('')
 // 把承诺天数翻成访客真正看到的那句话，比让客户对着数字想象直观。
 const promisePreview = computed(() =>
   leadPromiseDays.value > 0
@@ -650,6 +774,20 @@ async function load() {
     introTitle.value = d?.introTitle || ''
     achievementTitle.value = d?.achievementTitle || ''
     serviceTitle.value = d?.serviceTitle || ''
+    // 0079：九个开关一律 `!== false`（缺省显示），行数 0 与空标题都是合法值。
+    // 这几行的 `!== false` 若写成 `=== true`，旧后端不下发时后台会把客户本来
+    // 正在显示的内容全部显示成「已关闭」——看着像丢数据，一保存就真丢了。
+    showCompanyNameOnCard.value = d?.showCompanyNameOnCard !== false
+    showCaseButton.value = d?.showCaseButton !== false
+    showProfileBlock.value = d?.showProfileBlock !== false
+    showServiceBlock.value = d?.showServiceBlock !== false
+    showMoreCases.value = d?.showMoreCases !== false
+    showContactPhone.value = d?.showContactPhone !== false
+    showContactLandline.value = d?.showContactLandline !== false
+    showContactEmail.value = d?.showContactEmail !== false
+    showContactAddress.value = d?.showContactAddress !== false
+    introClamp.value = d?.introClamp ?? 0
+    leadEntryTitle.value = d?.leadEntryTitle || ''
     styleId.value = d?.styleId || 'default'
     // 全部字段都回填完才置成功：中途抛错会走到 catch，那一轮不能算加载成功。
     // refreshStyle 不置这个标记——它只重读风格用于 LOGO 预览姿态，本页表单没动过。
@@ -709,6 +847,20 @@ async function save() {
       introTitle: introTitle.value,
       achievementTitle: achievementTitle.value,
       serviceTitle: serviceTitle.value,
+      // 0079：十一项全量带上。本页是全量提交（所见即所存），漏掉任何一项，
+      // 后端指针语义会把它当成「本次不提交」保持原值——客户点了开关却发现没生效，
+      // 而且不报错。新增字段时这段必须同步加。
+      showCompanyNameOnCard: showCompanyNameOnCard.value,
+      showCaseButton: showCaseButton.value,
+      showProfileBlock: showProfileBlock.value,
+      showServiceBlock: showServiceBlock.value,
+      showContactPhone: showContactPhone.value,
+      showContactLandline: showContactLandline.value,
+      showContactEmail: showContactEmail.value,
+      showContactAddress: showContactAddress.value,
+      showMoreCases: showMoreCases.value,
+      introClamp: introClamp.value,
+      leadEntryTitle: leadEntryTitle.value,
     })
     ElMessage.success('已保存小程序展示设置')
   } catch {

@@ -120,6 +120,17 @@ const ElInputNumber = defineComponent({
     @input="$emit('update:modelValue', Number($event.target.value))" />`,
   inheritAttrs: true,
 })
+// el-input（0076 三个板块标题改名、0079 留资入口标题）：同样复刻 v-model。
+// 之前只靠源码守门断言「有 v-model="xxx"」，测不到「改完值有没有真的进 payload」；
+// 补上桩以后两类断言都能做，且不影响既有那几个只看源码的用例。
+const ElInput = defineComponent({
+  name: 'ElInput',
+  props: ['modelValue', 'maxlength', 'placeholder', 'clearable'],
+  emits: ['update:modelValue'],
+  template: `<input class="el-input" :value="modelValue" :placeholder="placeholder"
+    :maxlength="maxlength" @input="$emit('update:modelValue', $event.target.value)" />`,
+  inheritAttrs: true,
+})
 // el-switch（0050 两个名称开关）：同样必须复刻 v-model，否则未注册的自定义元素
 // 不发射 update:modelValue——开关点了没反应、保存永远是 false，测试还会「绿」。
 const ElSwitch = defineComponent({
@@ -156,6 +167,7 @@ const mountOpts = {
       'el-radio': ElRadio,
       'el-slider': ElSlider,
       'el-input-number': ElInputNumber,
+      'el-input': ElInput,
       'el-switch': ElSwitch,
       'el-alert': ElAlert,
       UploadField,
@@ -234,15 +246,17 @@ describe('content/HomeLayout', () => {
   // 只挪表单项、把 divider 留在原地，会出现「标题说首页背景，底下是板块顺序」的错位，
   // 所以直接钉死七个分区标题在源码里的相对位置。首页文字展示（公司名/简介档位）
   // 必须夹在「首页背景」与「板块标题」中间——这是产品约定的插入位置；
-  // 名片 LOGO 紧随首页文字展示（两者都是「名片卡长什么样」），
-  // 板块标题紧挨板块顺序上方（先定各板块叫什么、再定谁在前），
-  // 业绩与案例展示紧随板块顺序，且在详情页时间显示之前。
-  it('配置模块顺序：首页背景 → 首页文字展示 → 名片 LOGO → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
+  // 名片 LOGO 与名片卡显示内容紧随首页文字展示（三者都是「名片卡长什么样」），
+  // 板块显示在板块标题正上方（先定这块要不要、再定它叫什么），
+  // 板块标题紧挨板块顺序上方，业绩与案例展示紧随板块顺序，且在详情页时间显示之前。
+  it('配置模块顺序：首页背景 → 首页文字展示 → 名片 LOGO → 名片卡显示内容 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const anchors = [
       '首页背景',
       '首页文字展示',
       '名片 LOGO',
+      '名片卡显示内容',
+      '板块显示',
       '板块标题',
       '板块顺序',
       '业绩与案例展示',
@@ -270,7 +284,7 @@ describe('content/HomeLayout', () => {
   it('顶部说明覆盖所有分区，不只列首页背景与板块顺序', async () => {
     const w = await mountPage()
     const desc = w.find('p.desc').text()
-    for (const kw of ['首页背景', '公司名称与简介', 'LOGO 的大小与位置', '先后顺序', '业绩分类', '精选案例', '封面图名称', '更新于']) {
+    for (const kw of ['首页背景', '公司名称与简介', 'LOGO 的大小与位置', '名片卡上显示哪些字段', '先后顺序', '三个板块是否整块显示', '业绩分类', '精选案例', '封面图名称', '留资入口的标题', '更新于']) {
       expect(desc, `顶部说明漏了「${kw}」`).toContain(kw)
     }
   })
@@ -459,6 +473,20 @@ describe('content/HomeLayout', () => {
       introTitle: '',
       achievementTitle: '',
       serviceTitle: '',
+      // 0079 十一项：mock 没下发 → 按缺省回显（九项显示 / 不截断 / 空标题）。
+      // 这段刻意写成全量而非 objectContaining：漏提交任何一项，后端指针语义会当成
+      // 「本次不提交」保持原值，客户点了开关没生效且不报错——必须逐项钉住。
+      showCompanyNameOnCard: true,
+      showCaseButton: true,
+      showProfileBlock: true,
+      showServiceBlock: true,
+      showMoreCases: true,
+      showContactPhone: true,
+      showContactLandline: true,
+      showContactEmail: true,
+      showContactAddress: true,
+      introClamp: 0,
+      leadEntryTitle: '',
     })
   })
 
@@ -637,6 +665,20 @@ describe('content/HomeLayout', () => {
       introTitle: '',
       achievementTitle: '',
       serviceTitle: '',
+      // 0079 十一项：mock 没下发 → 按缺省回显（九项显示 / 不截断 / 空标题）。
+      // 这段刻意写成全量而非 objectContaining：漏提交任何一项，后端指针语义会当成
+      // 「本次不提交」保持原值，客户点了开关没生效且不报错——必须逐项钉住。
+      showCompanyNameOnCard: true,
+      showCaseButton: true,
+      showProfileBlock: true,
+      showServiceBlock: true,
+      showMoreCases: true,
+      showContactPhone: true,
+      showContactLandline: true,
+      showContactEmail: true,
+      showContactAddress: true,
+      introClamp: 0,
+      leadEntryTitle: '',
     })
   })
 
@@ -994,6 +1036,126 @@ describe('content/HomeLayout', () => {
     expect(src).toContain('默认：经典业绩')
     expect(src).toContain('默认：业务服务')
     expect(src).toContain('maxlength="32"')
+  })
+
+  // ---- 0079 名片卡字段显隐 / 板块整块开关 / 简介行数 / 留资标题 ----
+  //
+  // 这十一项的共同陷阱是「缺省」：九个开关的缺省是「显示」，旧后端不下发时后台
+  // 必须显示成开着的；行数 0 与空标题都是合法值，用 || 兜底会被当成「没配置」。
+  // 两种错法都不报错——前者让客户以为内容丢了，后者让「不限制」被改成别的档。
+  const CARD_SWITCHES: Array<[string, string]> = [
+    ['卡片公司名', 'showCompanyNameOnCard'],
+    ['查看案例按钮', 'showCaseButton'],
+    ['手机号', 'showContactPhone'],
+    ['座机号', 'showContactLandline'],
+    ['邮箱', 'showContactEmail'],
+    ['地址', 'showContactAddress'],
+  ]
+  const BLOCK_SWITCHES: Array<[string, string]> = [
+    ['公司简介', 'showProfileBlock'],
+    ['业务服务', 'showServiceBlock'],
+    ['更多案例入口', 'showMoreCases'],
+  ]
+  const ALL_SWITCHES = [...CARD_SWITCHES, ...BLOCK_SWITCHES]
+
+  function switchOn(w: any, label: string) {
+    return formItemByLabel(w, label).find('.el-switch').attributes('data-on')
+  }
+
+  it('九个开关：旧后端不下发时全部回显为「显示」，不许显示成已关闭', async () => {
+    // 默认 mock 刻意不带 0079 字段，模拟「后端还是旧二进制」
+    const w = await mountPage()
+    for (const [label] of ALL_SWITCHES) {
+      expect(switchOn(w, label), `${label} 缺省回显不是「显示」`).toBe('true')
+    }
+  })
+
+  it('九个开关：逐个关掉后随保存提交 false，且不连带关掉别的项', async () => {
+    for (const [label, key] of ALL_SWITCHES) {
+      const w = await mountPage()
+      await formItemByLabel(w, label).find('.el-switch').trigger('click')
+      await flush()
+      expect(switchOn(w, label), `${label} 点了没切换`).toBe('false')
+
+      await saveButton(w).trigger('click')
+      await flush()
+      const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+      expect(payload[key], `${label} 关掉后没提交 false`).toBe(false)
+      for (const [, other] of ALL_SWITCHES) {
+        if (other === key) continue
+        expect(payload[other], `关掉 ${label} 时 ${other} 被连带关掉`).toBe(true)
+      }
+      mocks.saveHomeLayout.mockClear()
+    }
+  })
+
+  it('九个开关：后端下发 false 时要反过来显示成已关闭（回显不能写死 true）', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'],
+      showProfileBlock: false,
+      showContactAddress: false,
+      showCaseButton: false,
+    })
+    expect(switchOn(w, '公司简介')).toBe('false')
+    expect(switchOn(w, '地址')).toBe('false')
+    expect(switchOn(w, '查看案例按钮')).toBe('false')
+    // 其余仍为开：一次只关一项，别把整个「名片卡显示内容」段误读成共用字段
+    expect(switchOn(w, '卡片公司名')).toBe('true')
+    expect(switchOn(w, '手机号')).toBe('true')
+    expect(switchOn(w, '更多案例入口')).toBe('true')
+  })
+
+  it('简介行数：0 是合法的「不限制」，回显与提交都不能被 || 吞成缺省', async () => {
+    const w0 = await mountPage({ order: ['achievement', 'service'], introClamp: 0 })
+    expect(formItemByLabel(w0, '简介显示行数').find('.el-input-number').element.value).toBe('0')
+
+    const w = await mountPage({ order: ['achievement', 'service'], introClamp: 5 })
+    const num = () => formItemByLabel(w, '简介显示行数').find('.el-input-number')
+    expect(num().element.value).toBe('5')
+    // 上限 8 与后端 model.MaxIntroClamp 同口径：填 9 也存不进去
+    expect(num().attributes('max')).toBe('8')
+    await num().setValue(3)
+    await flush()
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({ introClamp: 3 }))
+  })
+
+  it('留资入口标题：空串回显为空并回落默认名（不预填），改名后随保存提交', async () => {
+    const w = await mountPage({ order: ['achievement', 'service'], leadEntryTitle: '' })
+    const input = () => formItemByLabel(w, '入口标题').find('.el-input')
+    expect(input().element.value).toBe('')
+    // 预填「留下联系方式」会被当成客户自己起的名字：以后改产品默认文案，这些企业
+    // 就还挂着旧文案，而客户从没写过它。空串 = 跟着默认文案走。
+    expect(input().attributes('placeholder')).toContain('留下联系方式')
+    expect(input().attributes('maxlength')).toBe('32')
+
+    await input().setValue('马上联系我')
+    await flush()
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({ leadEntryTitle: '马上联系我' })
+    )
+  })
+
+  it('0079 十一个控件都在模板里；文案里不再有「更多案例始终保留」的旧说法', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    for (const [, key] of ALL_SWITCHES) {
+      expect(src, `${key} 没有控件`).toContain(`v-model="${key}"`)
+    }
+    expect(src).toContain('v-model="introClamp"')
+    expect(src).toContain('v-model="leadEntryTitle"')
+    expect(src).toContain('<el-divider content-position="left">名片卡显示内容</el-divider>')
+    expect(src).toContain('<el-divider content-position="left">板块显示</el-divider>')
+    // 0079 把「更多案例」从「始终保留」改成可关，旧说明必须同步改掉，
+    // 否则客户照着提示会以为关不掉。
+    expect(src).not.toContain('「更多案例」入口不受隐藏影响，始终保留')
+    // 板块显示段与板块标题段不能重名：重名会让按 label 定位静默抓错项，
+    // 运营也会在两处看到同一个词而分不清哪个是「整块」哪个是「标题」。
+    for (const l of ['公司简介标题', '经典业绩标题', '业务服务标题']) {
+      expect(src, `${l} 标签缺失`).toContain(`label="${l}"`)
+    }
   })
 
   it('内嵌在「小程序设置」时，隐藏自身的「保存 / 重新加载」按钮（由父切换栏统一提供）', async () => {
