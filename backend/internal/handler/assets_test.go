@@ -274,6 +274,16 @@ func TestPublicPosterList(t *testing.T) {
 		require.Contains(t, m["id"].(string), "poster-", "海报清单里混进了非海报素材: %v", m["id"])
 	}
 
+	// daily 轮换池：单独的 backgrounds 字段，只含 bg-* 纯背景，不混进 items。
+	// 端上用它按 dayOfYear 选当日风格；全量下发但不在背景条渲染，是刻意的。
+	bgs := data["backgrounds"].([]interface{})
+	require.GreaterOrEqual(t, len(bgs), 40, "日常风格池应覆盖足够多的日子不重样")
+	for _, it := range bgs {
+		m := it.(map[string]interface{})
+		require.Contains(t, m["id"].(string), "bg-", "日常风格池混进了非背景素材: %v", m["id"])
+		require.Contains(t, m["file"].(string), "/api/assets/file/thumbs/backgrounds/")
+	}
+
 	// 原图与缩略图都公开可取（无登录、无 Authorization）
 	for _, p := range []string{file, thumb} {
 		req := httptest.NewRequest("GET", p, nil)

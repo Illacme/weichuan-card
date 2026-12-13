@@ -1149,6 +1149,26 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .bg-upload.busy { opacity: 0.55; }
 .bg-hint { font-size: 22rpx; color: #aaa; margin-top: 10rpx; }
 
+/* 每日换一张开关：一行可点的胶囊，放在背景横滑条上方。
+   开关本体用 CSS 画的滑块而不是原生 switch——原生组件在 scroll-view 附近的
+   层级问题会让点击穿透到背景条，这里用纯 view 最稳。 */
+.daily-row {
+  display: flex; align-items: center; padding: 8rpx 4rpx 14rpx;
+}
+.daily-switch {
+  flex-shrink: 0; width: 72rpx; height: 40rpx; border-radius: 20rpx;
+  background: #d9dde5; position: relative; transition: background .2s;
+}
+.daily-switch.on { background: var(--wc-primary); }
+.daily-knob {
+  position: absolute; top: 4rpx; left: 4rpx; width: 32rpx; height: 32rpx;
+  border-radius: 50%; background: #fff; transition: left .2s;
+}
+.daily-switch.on .daily-knob { left: 36rpx; }
+.daily-txt { display: flex; flex-direction: column; margin-left: 16rpx; line-height: 1.35; }
+.daily-title { font-size: 26rpx; color: var(--wc-ink, #222); }
+.daily-sub { font-size: 20rpx; color: #909399; margin-top: 2rpx; }
+
 /* 拖动层：盖在 canvas 上接收触摸（canvas 本身收不到 bindtouch）。
    透明但仍然占位——不能省掉，否则拖不动。 */
 .poster-drag { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }

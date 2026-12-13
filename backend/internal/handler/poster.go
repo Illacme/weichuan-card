@@ -434,10 +434,10 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		if err := db.Where("staff_id = ?", staffID).First(&p).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				// 没存过（新员工 / 从没调过版式）：回默认而不是 404——
-				// 客户端据此照旧走内置默认款或当天节气素材，两种情况渲染结果
-				// 本来就一样。exists=false 让端上不必区分。
+				// 客户端据此照旧走内置默认款、当天节日/节气或当日风格，几种
+				// 情况渲染结果本来就一样。exists=false 让端上不必区分。
 				c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-					staffID, "", nil, DefaultPosterLayout(), false)})
+					staffID, "", nil, DefaultPosterLayout(), false, true)})
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
@@ -446,7 +446,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		// 只回当前选中那一张自定义背景，不回整份清单（见 publicPosterBackgrounds）
 		bgs := decodePosterBackgrounds(p.Backgrounds)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-			staffID, p.BgID, publicPosterBackgrounds(p.BgID, bgs), decodePosterLayout(p.Layout), true)})
+			staffID, p.BgID, publicPosterBackgrounds(p.BgID, bgs), decodePosterLayout(p.Layout), true, p.FollowDaily)})
 	})
 
 	r.GET("/api/employee/poster-prefs", emp, func(c *gin.Context) {
@@ -462,14 +462,14 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 				// **别人**的海报页，端上要靠它判断「这张是不是我的」才能决定给不给
 				// 编辑入口——否则还得为这个判断单独打一次 /api/employee/me。
 				c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-					staffID, "", nil, DefaultPosterLayout(), false)})
+					staffID, "", nil, DefaultPosterLayout(), false, true)})
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-			staffID, p.BgID, decodePosterBackgrounds(p.Backgrounds), decodePosterLayout(p.Layout), true)})
+			staffID, p.BgID, decodePosterBackgrounds(p.Backgrounds), decodePosterLayout(p.Layout), true, p.FollowDaily)})
 	})
 
 	r.PUT("/api/employee/poster-prefs", emp, func(c *gin.Context) {
@@ -479,6 +479,10 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 			BgID        string             `json:"bgId"`
 			Backgrounds []PosterBackground `json:"backgrounds"`
 			Layout      posterLayoutPatch  `json:"layout"`
+			// *bool：nil = 没表态 = 默认开（遵循项目「没表态 vs 明确不要」约定），
+			// false = 员工手挑了背景、明确退出跟随。老客户端不传这个字段时
+			// 不会被存成 false，升级后自动落到默认开的新行为。
+			FollowDaily *bool `json:"followDaily"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -502,6 +506,15 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		bgJSON, _ := json.Marshal(bgs) // nil → "null"，读取侧 decode 后即空切片
 		layoutJSON, _ := json.Marshal(layout)
 
+		// followDaily 分两种「没表态」，不能一刀切：
+		//  - 新建行：nil = 默认开（产品初始值降低配置成本，老员工升级也走这条）；
+		//  - 已有行：nil = 保持库里的值。老客户端不传这个字段，一次普通保存
+		//    不该把用户已经关掉的跟随重新打开（静默改回用户的显式选择）。
+		followDaily := true
+		if req.FollowDaily != nil {
+			followDaily = *req.FollowDaily
+		}
+
 		var p model.PosterPref
 		err := db.Where("staff_id = ?", staffID).First(&p).Error
 		switch {
@@ -509,6 +522,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 			p = model.PosterPref{
 				StaffID: staffID, CompanyID: companyID,
 				BgID: bgID, Backgrounds: string(bgJSON), Layout: string(layoutJSON),
+				FollowDaily: followDaily,
 			}
 			if err := db.Create(&p).Error; err != nil {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
@@ -519,6 +533,9 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 			return
 		default:
 			p.BgID, p.Backgrounds, p.Layout = bgID, string(bgJSON), string(layoutJSON)
+			if req.FollowDaily != nil {
+				p.FollowDaily = followDaily // 只有明确表态才覆盖，nil 保持原值
+			}
 			if p.CompanyID == 0 {
 				p.CompanyID = companyID // 历史行 / 早期未写租户：顺手补上
 			}
@@ -526,11 +543,12 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
 				return
 			}
+			followDaily = p.FollowDaily // 回传库里的真实值，别回 nil 折算的默认值
 		}
 
 		// 回传归一后的结果：客户端据此纠正自己的本地状态（比如上传了第 10 张被截断、
 		// 或者选中的自定义背景刚好被这次保存丢掉），避免「本地显示有、后端没有」的错位。
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(staffID, bgID, bgs, layout, true)})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(staffID, bgID, bgs, layout, true, followDaily)})
 	})
 }
 
@@ -569,11 +587,15 @@ func isPosterBgAvailable(bgID string, bgs []PosterBackground) bool {
 }
 
 // posterPrefPayload 统一响应形状：员工端与公开快照共用，端上不必分两套解析。
-func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layout PosterLayout, exists bool) gin.H {
+//
+// followDaily 也要下发：访客打开别人分享的海报时要按「员工是否跟随当日」决定
+// 默认选哪张——员工关掉了跟随，访客看到的就是他手挑的那张，而不是被当日风格
+// 覆盖成另一张。两端看到同一张，是海报能当营销物料的前提（见 RegisterPoster 注释）。
+func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layout PosterLayout, exists bool, followDaily bool) gin.H {
 	if bgs == nil {
 		bgs = []PosterBackground{} // 序列化成 []，客户端不必判 null
 	}
-	return gin.H{"staffId": staffID, "bgId": bgID, "backgrounds": bgs, "layout": layout, "exists": exists}
+	return gin.H{"staffId": staffID, "bgId": bgID, "backgrounds": bgs, "layout": layout, "exists": exists, "followDaily": followDaily}
 }
 
 // decodePosterLayout 读库并归一。库里可能有历史脏值（改过白名单 / 手工改库），

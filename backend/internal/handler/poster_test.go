@@ -379,3 +379,62 @@ func TestPosterPrefsPublicSnapshotEdges(t *testing.T) {
 	_, body = c.do("GET", "/api/poster-prefs?staffId="+fmt.Sprint(s2), nil, "")
 	require.EqualValues(t, 2, body["code"])
 }
+
+// 跟随当日风格的开关语义。三件事必须同时成立：
+//  1. 新员工不传 followDaily → 默认开（产品初始值降低配置成本）；
+//  2. 显式 false → 关，且公开快照透传给访客（否则访客看到的不是员工手挑那张）；
+//  3. 关掉之后老客户端再做一次「没表态」的保存，不能把开关静默改回开。
+func TestPosterPrefsFollowDaily(t *testing.T) {
+	r, db := setupStatEngine(t)
+	s1 := mkStatEmployee(t, db, 1, "林每日", "销售", "13800000050")
+	tok := loginStatEmployee(t, r, db, s1, "13800000050", "emp-pass-fd")
+	c := newTestClient(r, t)
+
+	// 1) 新建行、不传字段 → 默认开
+	_, body := c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"bgId":        "poster-brand",
+		"backgrounds": []map[string]interface{}{},
+		"layout":      map[string]interface{}{"template": "classic"},
+	}, tok)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, true, body["data"].(map[string]interface{})["followDaily"])
+
+	_, body = c.do("GET", "/api/employee/poster-prefs", nil, tok)
+	require.EqualValues(t, true, body["data"].(map[string]interface{})["followDaily"])
+
+	// 2) 显式 false → 关，且访客公开快照必须拿到 false
+	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"bgId":        "poster-brand",
+		"backgrounds": []map[string]interface{}{},
+		"layout":      map[string]interface{}{"template": "classic"},
+		"followDaily": false,
+	}, tok)
+	require.EqualValues(t, false, body["data"].(map[string]interface{})["followDaily"])
+
+	_, body = c.do("GET", "/api/poster-prefs?staffId="+fmt.Sprint(s1), nil, "")
+	require.EqualValues(t, false, body["data"].(map[string]interface{})["followDaily"],
+		"员工关掉跟随后，访客必须也拿到 false，否则会把员工手挑的背景覆盖成当日风格")
+
+	// 3) 老客户端的一次普通保存（不传字段）不能把 false 悄悄改回 true
+	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"bgId":        "poster-brand",
+		"backgrounds": []map[string]interface{}{},
+		"layout":      map[string]interface{}{"template": "center"},
+	}, tok)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, false, body["data"].(map[string]interface{})["followDaily"],
+		"nil（没表态）在已有行上必须保持原值，不能静默改回默认开")
+
+	var row model.PosterPref
+	require.NoError(t, db.Where("staff_id = ?", s1).First(&row).Error)
+	require.False(t, row.FollowDaily)
+
+	// 4) 显式 true 可重新打开
+	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"bgId":        "poster-brand",
+		"backgrounds": []map[string]interface{}{},
+		"layout":      map[string]interface{}{"template": "classic"},
+		"followDaily": true,
+	}, tok)
+	require.EqualValues(t, true, body["data"].(map[string]interface{})["followDaily"])
+}

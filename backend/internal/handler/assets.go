@@ -125,9 +125,29 @@ func posterListHandler(c *gin.Context) {
 			"thumb": "/api/assets/file/" + thumb,
 		})
 	}
+
+	// dailyBackgrounds：「跟随当日风格」的轮换池，取纯背景分类（无烧字标题，
+	// 顶部留白正好用来现写日期）。51 张随清单一次下发，但小程序**不把它们塞进
+	// 背景条**——只在跟随开启且今天非节日/非节气时按 dayOfYear 选一张，
+	// 避免 59+51 项的长列表把「快速分享」变成「滑半天找图」。
+	bgRes := assets.List(assets.Query{Type: "background", Page: 1, Size: assets.MaxPageSize})
+	backgrounds := make([]gin.H, 0, len(bgRes.Items))
+	for _, it := range bgRes.Items {
+		file := it.Thumb
+		if file == "" {
+			file = it.File
+		}
+		backgrounds = append(backgrounds, gin.H{
+			"id":    it.ID,
+			"name":  it.Name,
+			"style": it.Style,
+			"file":  "/api/assets/file/" + file,
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
-		"version": m.Version,
-		"items":   items,
+		"version":     m.Version,
+		"items":       items,
+		"backgrounds": backgrounds,
 	}})
 }
 

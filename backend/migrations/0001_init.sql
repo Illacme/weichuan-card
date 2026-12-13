@@ -330,6 +330,7 @@ CREATE TABLE IF NOT EXISTS poster_prefs (
   bg_id       VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '当前背景：空=白底 / poster-*=内置 / c-*=自定义',
   backgrounds TEXT         NULL COMMENT '自定义背景 JSON 数组 [{id,name,file}]',
   layout      TEXT         NULL COMMENT '版式 JSON（模板/显隐/配色/位移/头像大小）',
+  follow_daily TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景',
   created_at  DATETIME     NULL,
   updated_at  DATETIME     NULL,
   PRIMARY KEY (id),

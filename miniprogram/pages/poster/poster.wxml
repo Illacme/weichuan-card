@@ -78,6 +78,15 @@
          当天是节气时，该节气的素材会被排到内置素材最前并自动选中
          （见 utils/solarTerm.ts），非节气日顺序与素材清单一致。 -->
     <block wx:if="{{tool === 'bg'}}">
+      <!-- 跟随当日：开=每天自动换一张当日风格（节日/节气优先）；关=沿用手挑背景。
+           放在横滑条上方而非混进缩略图，避免用户误以为是「第 N 张背景」。 -->
+      <view class="daily-row" bindtap="toggleFollowDaily">
+        <view class="daily-switch {{followDaily ? 'on' : ''}}"><view class="daily-knob" /></view>
+        <view class="daily-txt">
+          <text class="daily-title">每日换一张</text>
+          <text class="daily-sub">{{followDaily ? (dailyLabel ? '今日 ' + dailyLabel : '节日 / 节气优先') : '已按你选的背景固定'}}</text>
+        </view>
+      </view>
       <scroll-view class="bg-strip" scroll-x enable-flex>
         <view class="bg-row">
           <view class="bg-item {{bgId === '' ? 'on' : ''}}" data-id="" bindtap="pickBg">

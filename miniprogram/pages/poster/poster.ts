@@ -2,6 +2,7 @@ import { request, assetUrl, apiBaseUrl } from '../../utils/request'
 import { track } from '../../utils/track'
 import { solarTermOfDate, termFirst, type SolarTerm } from '../../utils/solarTerm'
 import { festivalOfDate, festivalFirst, type Festival } from '../../utils/festival'
+import { pickDailyBackground, type DailyBackground } from '../../utils/dailyPoster'
 import { ensurePrivacy } from '../../utils/privacy'
 import { applyBrandTitle } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
@@ -227,11 +228,18 @@ Page({
     // 角标类型：'festival' 节日 / 'term' 节气 / '' 无。两者配色不同，
     // 用户能看出「这张是因为过节」而不是「上次选的」。
     todayKind: '',
-    // bgAuto：当前这张背景是「当天是节日/节气」自动挑的，不是用户自己选的。
+    // 当日风格（非节日/非节气日按 dayOfYear 从纯背景池轮换）：
+    // todayId/Name/Kind 保持给节日节气用，日常风格的角标走 dailyLabel 单独一条，
+    // 两套互不覆盖——今天既是节日又有当日风格时，只显示节日那张。
+    dailyLabel: '',
+    // bgAuto：当前这张背景是「当天自动挑的」（节日/节气/当日风格），不是用户自己选的。
     // 存偏好时要写回默认款而不是这张当天图——否则用户在节日日顺手调了下版式，
     // 偏好就被固化成「春节」，一个月后进页面还是春节（正是 DEFAULT_BG 注释里
     // 说的「会过时」）。用户一点背景就清零。
     bgAuto: false,
+    // followDaily：是否跟随当日风格。默认开（后端列 default 1，端上初值也 true），
+    // 员工手挑背景时置 false 退出，重开走设置项。老后端不回这个字段时保持 true。
+    followDaily: true,
     // 底部面板：工具条（背景 / 版式 / 元素 / 配色 / 头像 / 位置）+ 只显示
     // 当前工具的那一行选项。默认落在背景上——换背景是最高频的操作。
     tool: 'bg',
@@ -356,6 +364,11 @@ Page({
       // 头像为后端相对路径，canvas 的 img.src 需绝对 URL 才能加载
       const cardAny = card as any
       if (cardAny.employee) cardAny.employee.avatar = assetUrl(cardAny.employee.avatar)
+      // 缓存两份原始响应：跟随开关切换时要重算默认背景（见 toggleFollowDaily），
+      // 不能拿 this.data 里已经被 buildState 加工过的 posters 反推。
+      ;(this as any)._postersResp = posters
+      ;(this as any)._prefsResp = prefs
+      ;(this as any)._cardResp = cardAny
       this.setData({ card, qrUrl, qrError: !qrUrl, qrMsg, ...this.buildState(posters, prefs, cardAny) })
       // setData 之后再存：saveSnap 从 this.data 里取「这一版最终选中的背景」，
       // 放在前面会存到上一版的 bgId。
@@ -409,8 +422,27 @@ Page({
     const raw: any[] = postersResp && postersResp.code === 0 && postersResp.data && postersResp.data.items
       ? postersResp.data.items
       : []
-    const festival: Festival | null = festivalOfDate(new Date())
-    const term: SolarTerm | null = solarTermOfDate(new Date())
+    const now = new Date()
+    const festival: Festival | null = festivalOfDate(now)
+    const term: SolarTerm | null = solarTermOfDate(now)
+    // 当日风格只有「今天既不是节日也不是节气」时才算出来——特殊日子让位给
+    // 节日/节气那张（产品口径：节日 > 节气 > 当日风格 > 默认款）。
+    // 同时受 followDaily 开关控制：员工手挑过背景后不再自动换。
+    const rawDaily: DailyBackground[] = postersResp && postersResp.code === 0 && postersResp.data && postersResp.data.backgrounds
+      ? postersResp.data.backgrounds
+      : []
+    const daily = !festival && !term ? pickDailyBackground(rawDaily, now) : null
+    const dailyPick = daily
+      ? {
+          ...daily.bg,
+          id: daily.bg.id,
+          name: daily.bg.name,
+          thumbUrl: assetUrl(daily.bg.file),
+          fileUrl: assetUrl(daily.bg.file),
+          custom: false,
+          daily: true,
+        }
+      : null
     const posters = festivalFirst(
       termFirst(
         raw
@@ -463,15 +495,23 @@ Page({
     // 说明员工根本没调过，此时默认版式本来就是他要的效果）。
     const layout = normalizeLayout(pd && pd.exists ? pd.layout : owner ? this.readLayout() : null)
     const savedBg = pd && pd.exists ? pd.bgId || BG_NONE : owner ? this.readBg() : null
+    // followDaily：后端有值用后端（含公开快照，保证访客看到的是员工的选择）；
+    // 老后端没下发时保持端上默认 true，不能因为字段缺失就退出新行为。
+    const followDaily = pd && typeof pd.followDaily === 'boolean' ? pd.followDaily : true
     // 「存的正好是默认商务款」也算没自己选过：见 resolveBgId 里同一处的说明。
     // 不这么判的话，第一次在节日日调了下版式就会把偏好固化成默认款，
     // 之后每个节日日都不再自动换了——而当天图的意义就在于「当天」。
-    const noChoice = savedBg === null || savedBg === DEFAULT_BG
-    // 当天图取节日那张，节日没有（或素材不在清单里）时才落到节气
-    const preferId = today ? today.id : undefined
+    // 叠加跟随开关：关掉时即便存的是默认款也算「用户明确要这个」，不再自动换。
+    const noChoice = followDaily && (savedBg === null || savedBg === DEFAULT_BG)
+    // 当天图取节日那张，节日没有（或素材不在清单里）时才落到节气；两者都没有
+    // 且跟随开启时用当日风格。逐级回落，缺图不中断。
+    const preferId = today ? today.id : dailyPick ? dailyPick.id : undefined
+    // 当日风格不进可视横滑条（51 张塞进去会把「快速分享」变成滑半天），
+    // 但要进 resolveBgId 的候选池，否则选中一个不存在的 id 会渲染空背景。
+    const bgPool = dailyPick ? [...posters, dailyPick] : posters
     const bgId = noChoice
-      ? resolveBgId(null, posters, customs, preferId)
-      : resolveBgId(savedBg, posters, customs)
+      ? resolveBgId(null, bgPool, customs, preferId)
+      : resolveBgId(savedBg, bgPool, customs)
 
     return {
       posters,
@@ -479,6 +519,7 @@ Page({
       layout,
       bgId,
       canEdit: owner,
+      followDaily,
       // 只读态的一行说明：访客进来看见的是一整块海报加两个按钮，
       // 不写清楚「这是谁的、我能做什么」，他会以为这是个打不开的页面。
       visitorTip: owner || !cardResp ? '' : visitorTipOf(cardResp),
@@ -489,8 +530,11 @@ Page({
       // 角标文案（节日名优先，与 todayId 同源）
       todayName: today ? today.name : '',
       todayKind: today ? today.kind : '',
+      // 当日风格的日期文案：只有它真被选中时才显示（节日/节气日不写，
+      // 那些素材顶部已经烧了标题，再写字会重叠）。
+      dailyLabel: dailyPick && bgId === dailyPick.id ? daily.label : '',
       // 只有「没选过 + 当天命中 + 当天图真在清单里」才算自动挑的
-      bgAuto: !!(noChoice && today && bgId === today.id),
+      bgAuto: !!(noChoice && bgId === (today ? today.id : dailyPick ? dailyPick.id : '')),
     }
   },
   readBg(): string | null {
@@ -558,9 +602,49 @@ Page({
   pickBg(e: any) {
     const id = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || BG_NONE
     if (id === this.data.bgId) return
-    this.setData({ bgId: id, bgAuto: false, loading: true, error: false, tempFilePath: '' })
+    // 手挑背景 = 明确退出跟随：否则下次进来又被当日风格覆盖，用户会以为
+    // 自己的选择没生效。这是零报错的静默失败，必须显式关掉。
+    this.setData({ bgId: id, bgAuto: false, followDaily: false, dailyLabel: '', loading: true, error: false, tempFilePath: '' })
     this.saveBg(id)
     this.saveSnap()
+    this.syncPrefs()
+    this.draw()
+  },
+  // 跟随开关：开=每天自动换当日风格，关=沿用手挑的背景。
+  //
+  // 关键：切换后必须重算默认背景，否则开关开了画布却不变。重算用 prepare 缓存的
+  // 原始响应——this.data.posters 已被 buildState 加工过（加了 thumbUrl/fileUrl、
+  // 重排过顺序），拿它反推会丢字段。关掉时把 bgId 钉到手选那张；开启时清掉
+  // 本地手选记忆（写 DEFAULT_BG），让 noChoice 重新成立。
+  toggleFollowDaily() {
+    const next = !this.data.followDaily
+    if (next) this.saveBg(DEFAULT_BG)
+    const postersResp = (this as any)._postersResp || {}
+    const basePrefs = (this as any)._prefsResp
+    // 造一份带新开关值的 prefs 交给 buildState：它据此决定 noChoice 与 preferId。
+    // 保留原响应的 backgrounds/layout/staffId，只改 followDaily 与 bgId。
+    const src = basePrefs && basePrefs.code === 0 && basePrefs.data ? basePrefs.data : {}
+    const prefsResp = {
+      code: 0,
+      data: {
+        ...src,
+        followDaily: next,
+        bgId: next ? DEFAULT_BG : this.readBg() || DEFAULT_BG,
+      },
+    }
+    const state = this.buildState(postersResp, prefsResp, (this as any)._cardResp)
+    this.setData({
+      followDaily: next,
+      loading: true,
+      error: false,
+      tempFilePath: '',
+      bgId: state.bgId,
+      bgAuto: state.bgAuto,
+      dailyLabel: state.dailyLabel,
+      todayId: state.todayId,
+      todayName: state.todayName,
+      todayKind: state.todayKind,
+    })
     this.syncPrefs()
     this.draw()
   },
@@ -884,6 +968,7 @@ Page({
       bgId: this.data.bgAuto ? DEFAULT_BG : this.data.bgId,
       backgrounds: this.data.customs.map((b: any) => ({ id: b.id, name: b.name, file: b.raw || b.fileUrl })),
       layout: this.data.layout,
+      followDaily: this.data.followDaily,
     }
     return request('PUT', '/api/employee/poster-prefs', body)
       .then((r: any) => {
@@ -1434,6 +1519,9 @@ Page({
           drawScrim(ctx, W, H, Math.max(0, first - 40))
         }
         that.drawContent(ctx, W, H, geo)
+        // 当日风格：在顶部标题区现写日期（纯背景没有烧字，150px 留白正好）。
+        // 节日/节气日不写——那些素材顶部已有标题，再叠会糊成一团。
+        if (that.data.dailyLabel) drawDailyLabel(ctx, that.data.dailyLabel, W)
         if (avatarImg && geo.avatar) drawAvatar(ctx, avatarImg, geo.avatar)
 
         // 码被关掉时 size 为 0：不画、不占位、不提示
@@ -1988,6 +2076,22 @@ function drawScrim(ctx: any, W: number, H: number, fromY: number) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)'
   }
   ctx.fillRect(0, fromY, W, h)
+}
+
+// 当日风格的日期：写在顶部烧字区（纯背景留白 150px），白字 + 投影，
+// 因为背景池里既有深色（深空/暗夜）也有浅色（珠光/亚麻），不加投影在浅底上
+// 会看不清。只写一行，字号克制，不喧宾夺主盖过名片主体。
+function drawDailyLabel(ctx: any, label: string, W: number) {
+  if (!label) return
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.font = '15px sans-serif'
+  ctx.fillStyle = '#ffffff'
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.6)'
+  ctx.shadowBlur = 6
+  ctx.shadowOffsetY = 1
+  ctx.fillText(label, W / 2, 40)
+  ctx.restore()
 }
 
 // roundRect 手写圆角矩形：老基础库的 ctx.roundRect 不一定有，

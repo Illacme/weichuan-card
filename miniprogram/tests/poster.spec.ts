@@ -2550,3 +2550,133 @@ describe('poster 页 · 图片预热（把两波压成一波）', () => {
     expect(at).toBeLessThan(prep)
   })
 })
+
+// ---- 当日风格（跟随开关默认开） ----
+//
+// 需求：平常日子也给用户一张应景的图直接分享，不用每次挑背景。
+// 口径（用户确认）：1) 跟随开关默认开；2) 素材用现有纯背景池按 dayOfYear 轮换、
+// 日期在 canvas 现写，不预生成 366 张图；3) 节日/节气优先于当日风格。
+describe('poster 页 · 当日风格轮换', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // 2026-12-13 是周日、非节日非节气
+  const DAILY_DATE = new Date(2026, 11, 13)
+  const BGS = [
+    { id: 'bg-deepspace', name: '深空', file: '/api/assets/file/thumbs/backgrounds/bg-deepspace.jpg' },
+    { id: 'bg-mountain', name: '山峦', file: '/api/assets/file/thumbs/backgrounds/bg-mountain.jpg' },
+    { id: 'bg-forest', name: '森林', file: '/api/assets/file/thumbs/backgrounds/bg-forest.jpg' },
+  ]
+  const CARD_SIMPLE = { employee: { name: '张伟', title: '业务经理', phone: '13800000000', avatar: '' } }
+
+  async function bootDaily(opts: any, prefs: any = null) {
+    vi.setSystemTime(DAILY_DATE)
+    stubStorage({ empToken: 'tk-daily' })
+    mockApis(CARD_SIMPLE, undefined, { code: 0, data: { items: POSTER_LIST, backgrounds: BGS } }, prefs)
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    return page
+  }
+
+  it('平常日：从背景池按 dayOfYear 选一张当日风格，写日期，不塞进背景条', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    // 池子不选商务款：当日风格是独立的纯背景，默认就应该是它
+    expect(page.data.bgId).toMatch(/^bg-/)
+    expect(page.data.bgAuto).toBe(true)
+    expect(page.data.dailyLabel).toBe('12月13日 周日')
+    // 背景条仍只有内置海报（+原样+上传），51 张背景不能混进来变长列表
+    expect(page.data.posters.map((p: any) => p.id)).toEqual(['poster-brand', 'poster-lichun'])
+    // 当日风格备着供重算，但不在横滑条里
+    expect(page.data.posters.some((p: any) => p.id === page.data.bgId)).toBe(false)
+  })
+
+  it('跟随开关默认开：后端没下发 followDaily 也走新行为', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts, { code: 0, data: { exists: true, bgId: 'poster-brand', backgrounds: [], layout: {}, staffId: MY_STAFF } })
+    expect(page.data.followDaily).toBe(true)
+    expect(page.data.bgId).toMatch(/^bg-/)
+  })
+
+  it('跟随关闭：沿用手挑背景，不被当日风格覆盖', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts, {
+      code: 0,
+      data: { exists: true, bgId: 'poster-brand', backgrounds: [], layout: {}, staffId: MY_STAFF, followDaily: false },
+    })
+    expect(page.data.followDaily).toBe(false)
+    expect(page.data.bgId).toBe('poster-brand')
+    expect(page.data.dailyLabel).toBe('')
+    expect(page.data.bgAuto).toBe(false)
+  })
+
+  it('手挑背景会关掉跟随：否则下次进来又被当日风格顶掉，用户以为没生效', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    expect(page.data.followDaily).toBe(true)
+    page.pickBg({ currentTarget: { dataset: { id: 'poster-lichun' } } })
+    expect(page.data.followDaily).toBe(false)
+    expect(page.data.bgId).toBe('poster-lichun')
+    // 保存请求必须把 false 写回后端，否则换设备又开了
+    await page.savePrefsNow()
+    const put = mocks.request.mock.calls.find((c) => c[0] === 'PUT')
+    expect(put && put[2] && (put[2] as any).followDaily).toBe(false)
+  })
+
+  it('toggleFollowDaily：关闭后回到手挑背景，重开后恢复当日风格', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    const first = page.data.bgId
+    expect(first).toMatch(/^bg-/)
+
+    page.toggleFollowDaily() // 开 → 关
+    expect(page.data.followDaily).toBe(false)
+    expect(page.data.bgId).not.toMatch(/^bg-/)
+
+    page.toggleFollowDaily() // 关 → 开
+    expect(page.data.followDaily).toBe(true)
+    expect(page.data.bgId).toBe(first)
+  })
+
+  it('节日优先于当日风格：春节当天选春节图，不写日期', async () => {
+    vi.setSystemTime(new Date(2026, 1, 17)) // 春节
+    const opts = await loadPage()
+    stubStorage({ empToken: 'tk-daily' })
+    mockApis(CARD_SIMPLE, undefined, {
+      code: 0,
+      data: {
+        items: [...POSTER_LIST, { id: 'poster-chunjie', name: '春节', file: '/j.jpg', thumb: '/t/j.jpg' }],
+        backgrounds: BGS,
+      },
+    })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(page.data.bgId).toBe('poster-chunjie')
+    expect(page.data.todayKind).toBe('festival')
+    expect(page.data.dailyLabel).toBe('', '节日日不能在烧了标题的素材上再写日期')
+  })
+
+  it('背景池为空（老后端）：回落商务款，不报错', async () => {
+    const opts = await loadPage()
+    vi.setSystemTime(DAILY_DATE)
+    stubStorage({ empToken: 'tk-daily' })
+    mockApis(CARD_SIMPLE, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(page.data.bgId).toBe('poster-brand')
+    expect(page.data.dailyLabel).toBe('')
+    expect(page.data.error).toBe(false)
+  })
+})

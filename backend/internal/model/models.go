@@ -971,8 +971,12 @@ type PosterPref struct {
 	CompanyID int64  `gorm:"column:company_id;index" json:"-"` // 租户冗余：后台按企业清理/统计时不必回表 employee
 	BgID      string `gorm:"column:bg_id;size:64" json:"bgId"` // 当前背景："" = 白底 / poster-* = 内置 / c-* = 自定义
 	// Backgrounds 自定义背景图 JSON 数组：[{"id":"c-1a2b3c4d","name":"我的照片","file":"/uploads/..."}]
-	Backgrounds string    `gorm:"column:backgrounds;type:text" json:"-"`
-	Layout      string    `gorm:"column:layout;type:text" json:"-"` // 版式 JSON（见 handler/poster.go）
+	Backgrounds string `gorm:"column:backgrounds;type:text" json:"-"`
+	Layout      string `gorm:"column:layout;type:text" json:"-"` // 版式 JSON（见 handler/poster.go）
+	// FollowDaily 是否跟随「当日海报」：每天自动换成本日风格（节日/节气优先）。
+	// 列 NOT NULL DEFAULT 1——老员工升级后默认开启，无需迁移脚本回填。
+	// 员工手选背景时由客户端显式写 false 关掉；重新开启走设置项。
+	FollowDaily bool      `gorm:"column:follow_daily;default:1" json:"-"`
 	CreatedAt   time.Time `gorm:"column:created_at" json:"-"`
 	UpdatedAt   time.Time `gorm:"column:updated_at" json:"-"`
 }
