@@ -2763,3 +2763,132 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(page.data.stripPosters[58].id).toBe('p-58')
   })
 })
+
+// ---- 缩略图本地缓存接线 ----
+//
+// 缓存只是加速层：钉住「有本地文件就用本地」「新清单后台同步、不挡首屏」
+// 两件事。删掉任一个不会报错，只会退回到每次切预览都等网络往返。
+describe('poster 页 · 缩略图本地缓存', () => {
+  const MANIFEST_KEY = 'posterAssetManifest:v1'
+  const REMOTE = 'https://cdn.example.com/api/assets/file/thumbs/posters/poster-brand.jpg'
+  const LOCAL = '/userdata/poster-thumbs/cached-brand.jpg'
+
+  function stubLocalFs() {
+    ;(globalThis as any).wx.env = { USER_DATA_PATH: '/userdata' }
+    ;(globalThis as any).wx.getFileSystemManager = () => ({
+      accessSync: () => {},
+      statSync: () => ({}),
+      mkdirSync: () => {},
+      writeFileSync: () => {},
+      writeFile: (o: any) => o.success && o.success({}),
+      unlinkSync: () => {},
+    })
+    ;(globalThis as any).wx.getNetworkType = vi.fn((o: any) => o.success({ networkType: 'wifi' }))
+    ;(globalThis as any).wx.request = vi.fn((o: any) =>
+      o.success({ statusCode: 200, data: new ArrayBuffer(8) })
+    )
+  }
+
+  it('清单里有本地文件就用本地路径；画布原图仍走远端', async () => {
+    const opts = await loadPage()
+    const cache = await import('../utils/posterAssetCache')
+    cache.clearPosterAssetMemory()
+    stubLocalFs()
+    ;(globalThis as any).wx.getStorageSync = vi.fn((k: string) =>
+      k === MANIFEST_KEY ? { rev: 'r1', files: { [REMOTE]: LOCAL } } : ''
+    )
+    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(page.data.posters[0].thumbUrl).toBe(LOCAL)
+    expect(page.data.posters[0].fileUrl).toBe(
+      'https://cdn.example.com/api/assets/file/posters/poster-brand.jpg'
+    )
+  })
+
+  it('出图完成后后台增量下载缩略图，不阻塞首屏', async () => {
+    const opts = await loadPage()
+    const cache = await import('../utils/posterAssetCache')
+    cache.clearPosterAssetMemory()
+    stubLocalFs()
+    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(page.data.error).toBe(false)
+    const dl = (globalThis as any).wx.request
+    expect(dl).toHaveBeenCalled()
+    const urls = dl.mock.calls.map((c: any[]) => c[0].url)
+    expect(urls).toContain(REMOTE)
+  })
+
+  it('静态守门：buildState 解析缩略图，prepare 之后后台同步', () => {
+    const src = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../pages/poster/poster.ts'),
+      'utf8'
+    )
+    const body = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(body).toContain('resolveThumb(assetUrl(')
+    expect(body).toContain('syncPosterAssets(posters,')
+    expect(body.indexOf('syncPosterAssets(posters,')).toBeGreaterThan(body.indexOf('this.draw(() =>'))
+  })
+})
+
+// ---- 首次缓存的一行状态提示 ----
+//
+// 提示不能挡首屏、不能弹窗、不能顶布局：复用背景面板里已有的提示行，
+// 固定高度，热缓存时完全不出现。删掉这些不会报错，只会让用户不知道
+// 「为什么第一次滑背景有点慢、下次又变快了」。
+describe('poster 页 · 首次缓存提示', () => {
+  function stubWifiFs() {
+    ;(globalThis as any).wx.env = { USER_DATA_PATH: '/userdata' }
+    ;(globalThis as any).wx.getFileSystemManager = () => ({
+      accessSync: () => {},
+      statSync: () => ({}),
+      mkdirSync: () => {},
+      writeFileSync: () => {},
+      writeFile: (o: any) => o.success && o.success({}),
+      unlinkSync: () => {},
+    })
+    ;(globalThis as any).wx.getNetworkType = vi.fn((o: any) => o.success({ networkType: 'wifi' }))
+    ;(globalThis as any).wx.request = vi.fn((o: any) =>
+      o.success({ statusCode: 200, data: new ArrayBuffer(8) })
+    )
+  }
+
+  it('首次显示「已优化」，同版本第二次进入不再提示', async () => {
+    const opts = await loadPage()
+    const cache = await import('../utils/posterAssetCache')
+    cache.clearPosterAssetMemory()
+    stubWifiFs()
+    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(page.data.cacheHint).toContain('已优化')
+
+    // 同一份清单第二次进：热缓存，一行提示保持为空
+    const again = instance(opts)
+    await again.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(again.data.cacheHint).toBe('')
+  })
+
+  it('提示行固定渲染、固定高度，不用 wx:if 顶布局', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../pages/poster/poster.wxml'),
+      'utf8'
+    )
+    const line = wxml.split('\n').find((l) => l.includes('class="bg-hint"')) || ''
+    expect(line).toContain('cacheHint')
+    expect(line).not.toContain('wx:if')
+    expect(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../app.wxss'), 'utf8'))
+      .toMatch(/\.bg-hint \{[^}]*min-height: 30rpx/)
+  })
+})

@@ -1157,7 +1157,8 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 }
 .bg-skeleton-txt { font-size: 20rpx; color: #a0a6b0; }
 .bg-skeleton-num { font-size: 18rpx; color: #b4b9c2; margin-top: 4rpx; }
-.bg-hint { font-size: 22rpx; color: #aaa; margin-top: 10rpx; }
+/* 固定高度：缓存状态出现/消失时这一行不变高，下面的按钮不跳。 */
+.bg-hint { font-size: 22rpx; color: #aaa; margin-top: 10rpx; min-height: 30rpx; line-height: 30rpx; }
 
 /* 每日换一张开关：画布与工具条之间的独立条。
    早期放在背景面板里，把有 min-height + 垂直居中的面板撑高，背景页的海报

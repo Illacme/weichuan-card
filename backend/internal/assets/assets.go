@@ -9,10 +9,13 @@
 package assets
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -112,6 +115,42 @@ func Load() (*Manifest, error) {
 	return manifest, loadErr
 }
 
+// PosterAssetRev 海报缩略图缓存的 revision：只由 poster / background 两类素材
+// 的 id + 缩略图路径派生，与 Manifest.Version（全库 974 项）刻意分开。
+// 用全库版本会让「改了一个图标」也把小程序里 110 张海报缓存全部判失效，
+// 下一进海报页就后台重下 1MB——用户什么都没看到，只觉得突然变慢。
+// 读不到清单时返回空串，端上据此走远端，不拿假版本号骗缓存。
+func PosterAssetRev() string {
+	m, err := Load()
+	if err != nil {
+		return ""
+	}
+	return posterAssetRev(m)
+}
+
+func posterAssetRev(m *Manifest) string {
+	rows := make([]string, 0, len(m.Items))
+	for _, it := range m.Items {
+		if it.Category != "poster" && it.Category != "background" {
+			continue
+		}
+		thumb := it.Thumb
+		if thumb == "" {
+			thumb = it.File
+		}
+		rows = append(rows, it.Category+"|"+it.ID+"|"+thumb)
+	}
+	// 排序让 revision 与清单顺序无关：生成脚本调整派生顺序时不应重下缓存。
+	sort.Strings(rows)
+	var b strings.Builder
+	for _, r := range rows {
+		b.WriteString(r)
+		b.WriteByte('\n')
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return hex.EncodeToString(sum[:])[:16]
+}
+
 // Find 按素材 ID 查找（不存在返回 error）
 func Find(id string) (*Item, error) {
 	m, err := Load()
@@ -196,6 +235,24 @@ func List(q Query) Result {
 		Pages:       pages,
 		StyleCounts: counts,
 	}
+}
+
+// All 返回某分类的全部素材，不分页。
+// 公开海报端点专用：海报与背景池已各 77 张，超过 MaxPageSize(60)，
+// 走 List 会静默截断后面 17 张——员工看不到这些图，而且没有任何报错。
+// 管理端列表仍走 List 分页，不受影响。
+func All(category string) []Item {
+	m, err := Load()
+	if err != nil {
+		return []Item{}
+	}
+	out := make([]Item, 0, len(m.Items))
+	for _, it := range m.Items {
+		if it.Category == category {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // styleCounts 统计 base 中各调性的素材数，顺序与 manifest.styles 一致。

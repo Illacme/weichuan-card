@@ -1,5 +1,5 @@
 {
- "version": 9,
+ "version": 10,
  "styles": [
   {
    "key": "clean",
@@ -16094,6 +16094,842 @@
     "分享",
     "背景",
     "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-logistics",
+   "name": "物流",
+   "category": "background",
+   "style": "clean",
+   "file": "backgrounds/bg-logistics.jpg",
+   "thumb": "thumbs/backgrounds/bg-logistics.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "物流",
+    "供应链",
+    "仓储",
+    "背景",
+    "全屏",
+    "grid",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-auto",
+   "name": "汽车",
+   "category": "background",
+   "style": "clean",
+   "file": "backgrounds/bg-auto.jpg",
+   "thumb": "thumbs/backgrounds/bg-auto.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "汽车",
+    "制造",
+    "精密",
+    "背景",
+    "全屏",
+    "ridge",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-finance",
+   "name": "金融",
+   "category": "background",
+   "style": "clean",
+   "file": "backgrounds/bg-finance.jpg",
+   "thumb": "thumbs/backgrounds/bg-finance.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "金融",
+    "银行",
+    "稳健",
+    "背景",
+    "全屏",
+    "arcstripe",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-construct",
+   "name": "工程",
+   "category": "background",
+   "style": "clean",
+   "file": "backgrounds/bg-construct.jpg",
+   "thumb": "thumbs/backgrounds/bg-construct.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "工程",
+    "施工",
+    "基建",
+    "背景",
+    "全屏",
+    "hexcell",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-pharma",
+   "name": "医药",
+   "category": "background",
+   "style": "clean",
+   "file": "backgrounds/bg-pharma.jpg",
+   "thumb": "thumbs/backgrounds/bg-pharma.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "医药",
+    "生物",
+    "实验室",
+    "背景",
+    "全屏",
+    "dotmatrix",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-cloudblue",
+   "name": "云服务",
+   "category": "background",
+   "style": "clean",
+   "file": "backgrounds/bg-cloudblue.jpg",
+   "thumb": "thumbs/backgrounds/bg-cloudblue.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "云服务",
+    "数据",
+    "科技",
+    "背景",
+    "全屏",
+    "waves",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "bg-agriculture",
+   "name": "农业",
+   "category": "background",
+   "style": "nature",
+   "file": "backgrounds/bg-agriculture.jpg",
+   "thumb": "thumbs/backgrounds/bg-agriculture.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "农业",
+    "麦田",
+    "丰收",
+    "背景",
+    "全屏",
+    "sunburst",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "bg-eco",
+   "name": "环保",
+   "category": "background",
+   "style": "nature",
+   "file": "backgrounds/bg-eco.jpg",
+   "thumb": "thumbs/backgrounds/bg-eco.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "环保",
+    "绿色",
+    "可持续",
+    "背景",
+    "全屏",
+    "forest",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "bg-food",
+   "name": "食品",
+   "category": "background",
+   "style": "nature",
+   "file": "backgrounds/bg-food.jpg",
+   "thumb": "thumbs/backgrounds/bg-food.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "食品",
+    "餐饮",
+    "烘焙",
+    "背景",
+    "全屏",
+    "sand",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "bg-furniture",
+   "name": "家居",
+   "category": "background",
+   "style": "nature",
+   "file": "backgrounds/bg-furniture.jpg",
+   "thumb": "thumbs/backgrounds/bg-furniture.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "家居",
+    "家具",
+    "软装",
+    "背景",
+    "全屏",
+    "linen",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "bg-pet",
+   "name": "宠物",
+   "category": "background",
+   "style": "nature",
+   "file": "backgrounds/bg-pet.jpg",
+   "thumb": "thumbs/backgrounds/bg-pet.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "宠物",
+    "萌宠",
+    "温暖",
+    "背景",
+    "全屏",
+    "bokeh",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "bg-travel",
+   "name": "文旅",
+   "category": "background",
+   "style": "nature",
+   "file": "backgrounds/bg-travel.jpg",
+   "thumb": "thumbs/backgrounds/bg-travel.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "文旅",
+    "景区",
+    "旅行",
+    "背景",
+    "全屏",
+    "mountain",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "bg-jewelry",
+   "name": "珠宝",
+   "category": "background",
+   "style": "luxury",
+   "file": "backgrounds/bg-jewelry.jpg",
+   "thumb": "thumbs/backgrounds/bg-jewelry.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "珠宝",
+    "首饰",
+    "高端",
+    "背景",
+    "全屏",
+    "gold",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "bg-hotel",
+   "name": "酒店",
+   "category": "background",
+   "style": "luxury",
+   "file": "backgrounds/bg-hotel.jpg",
+   "thumb": "thumbs/backgrounds/bg-hotel.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "酒店",
+    "住宿",
+    "尊享",
+    "背景",
+    "全屏",
+    "silk",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "bg-estate",
+   "name": "地产",
+   "category": "background",
+   "style": "luxury",
+   "file": "backgrounds/bg-estate.jpg",
+   "thumb": "thumbs/backgrounds/bg-estate.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "地产",
+    "楼盘",
+    "高端",
+    "背景",
+    "全屏",
+    "marble",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "bg-legal",
+   "name": "法务",
+   "category": "background",
+   "style": "luxury",
+   "file": "backgrounds/bg-legal.jpg",
+   "thumb": "thumbs/backgrounds/bg-legal.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "法务",
+    "律所",
+    "专业",
+    "背景",
+    "全屏",
+    "noir",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "bg-wine",
+   "name": "酒庄",
+   "category": "background",
+   "style": "luxury",
+   "file": "backgrounds/bg-wine.jpg",
+   "thumb": "thumbs/backgrounds/bg-wine.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "酒庄",
+    "红酒",
+    "品鉴",
+    "背景",
+    "全屏",
+    "bloom",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "bg-beauty",
+   "name": "美业",
+   "category": "background",
+   "style": "soft",
+   "file": "backgrounds/bg-beauty.jpg",
+   "thumb": "thumbs/backgrounds/bg-beauty.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "美业",
+    "美容",
+    "护肤",
+    "背景",
+    "全屏",
+    "bloom",
+    "柔美清新"
+   ]
+  },
+  {
+   "id": "bg-education",
+   "name": "教育",
+   "category": "background",
+   "style": "soft",
+   "file": "backgrounds/bg-education.jpg",
+   "thumb": "thumbs/backgrounds/bg-education.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "教育",
+    "培训",
+    "校园",
+    "背景",
+    "全屏",
+    "pearl",
+    "柔美清新"
+   ]
+  },
+  {
+   "id": "bg-medical",
+   "name": "医疗",
+   "category": "background",
+   "style": "soft",
+   "file": "backgrounds/bg-medical.jpg",
+   "thumb": "thumbs/backgrounds/bg-medical.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "医疗",
+    "健康",
+    "医院",
+    "背景",
+    "全屏",
+    "ripple",
+    "柔美清新"
+   ]
+  },
+  {
+   "id": "bg-baby",
+   "name": "母婴",
+   "category": "background",
+   "style": "soft",
+   "file": "backgrounds/bg-baby.jpg",
+   "thumb": "thumbs/backgrounds/bg-baby.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "母婴",
+    "育儿",
+    "温柔",
+    "背景",
+    "全屏",
+    "bokeh",
+    "柔美清新"
+   ]
+  },
+  {
+   "id": "bg-art",
+   "name": "文创",
+   "category": "background",
+   "style": "soft",
+   "file": "backgrounds/bg-art.jpg",
+   "thumb": "thumbs/backgrounds/bg-art.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "文创",
+    "艺术",
+    "设计",
+    "背景",
+    "全屏",
+    "ink",
+    "柔美清新"
+   ]
+  },
+  {
+   "id": "bg-fitness",
+   "name": "健身",
+   "category": "background",
+   "style": "vivid",
+   "file": "backgrounds/bg-fitness.jpg",
+   "thumb": "thumbs/backgrounds/bg-fitness.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "健身",
+    "运动",
+    "活力",
+    "背景",
+    "全屏",
+    "sunburst",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "bg-retail",
+   "name": "零售",
+   "category": "background",
+   "style": "vivid",
+   "file": "backgrounds/bg-retail.jpg",
+   "thumb": "thumbs/backgrounds/bg-retail.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "零售",
+    "促销",
+    "热闹",
+    "背景",
+    "全屏",
+    "glow",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "bg-media",
+   "name": "传媒",
+   "category": "background",
+   "style": "vivid",
+   "file": "backgrounds/bg-media.jpg",
+   "thumb": "thumbs/backgrounds/bg-media.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "传媒",
+    "影视",
+    "创意",
+    "背景",
+    "全屏",
+    "nebula",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "bg-iot",
+   "name": "智能科技",
+   "category": "background",
+   "style": "vivid",
+   "file": "backgrounds/bg-iot.jpg",
+   "thumb": "thumbs/backgrounds/bg-iot.jpg",
+   "width": 750,
+   "height": 1334,
+   "tags": [
+    "智能",
+    "物联网",
+    "前沿",
+    "背景",
+    "全屏",
+    "tech",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "poster-limit",
+   "name": "限时优惠",
+   "category": "poster",
+   "style": "vivid",
+   "file": "posters/poster-limit.jpg",
+   "thumb": "thumbs/posters/poster-limit.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "优惠",
+    "促销",
+    "限时",
+    "海报",
+    "分享",
+    "背景",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "poster-team",
+   "name": "团队招募",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-team.jpg",
+   "thumb": "thumbs/posters/poster-team.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "招募",
+    "团队",
+    "招聘",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-case",
+   "name": "客户案例",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-case.jpg",
+   "thumb": "thumbs/posters/poster-case.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "案例",
+    "客户",
+    "见证",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-promise",
+   "name": "服务承诺",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-promise.jpg",
+   "thumb": "thumbs/posters/poster-promise.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "承诺",
+    "服务",
+    "保障",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-annual",
+   "name": "年度回顾",
+   "category": "poster",
+   "style": "vivid",
+   "file": "posters/poster-annual.jpg",
+   "thumb": "thumbs/posters/poster-annual.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "年度",
+    "总结",
+    "回顾",
+    "海报",
+    "分享",
+    "背景",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "poster-solution",
+   "name": "解决方案",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-solution.jpg",
+   "thumb": "thumbs/posters/poster-solution.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "方案",
+    "解决",
+    "服务",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-booking",
+   "name": "预约咨询",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-booking.jpg",
+   "thumb": "thumbs/posters/poster-booking.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "预约",
+    "咨询",
+    "联系",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-anniv",
+   "name": "企业庆典",
+   "category": "poster",
+   "style": "luxury",
+   "file": "posters/poster-anniv.jpg",
+   "thumb": "thumbs/posters/poster-anniv.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "庆典",
+    "周年",
+    "盛典",
+    "海报",
+    "分享",
+    "背景",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "poster-quality",
+   "name": "品质保障",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-quality.jpg",
+   "thumb": "thumbs/posters/poster-quality.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "品质",
+    "保障",
+    "认证",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-custom",
+   "name": "专属定制",
+   "category": "poster",
+   "style": "luxury",
+   "file": "posters/poster-custom.jpg",
+   "thumb": "thumbs/posters/poster-custom.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "定制",
+    "专属",
+    "个性化",
+    "海报",
+    "分享",
+    "背景",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "poster-strategy",
+   "name": "战略合作",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-strategy.jpg",
+   "thumb": "thumbs/posters/poster-strategy.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "战略",
+    "合作",
+    "伙伴",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-service",
+   "name": "专业服务",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-service.jpg",
+   "thumb": "thumbs/posters/poster-service.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "专业",
+    "服务",
+    "团队",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-growth",
+   "name": "共创增长",
+   "category": "poster",
+   "style": "nature",
+   "file": "posters/poster-growth.jpg",
+   "thumb": "thumbs/posters/poster-growth.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "增长",
+    "发展",
+    "共赢",
+    "海报",
+    "分享",
+    "背景",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "poster-featured",
+   "name": "精选好物",
+   "category": "poster",
+   "style": "nature",
+   "file": "posters/poster-featured.jpg",
+   "thumb": "thumbs/posters/poster-featured.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "精选",
+    "产品",
+    "推荐",
+    "海报",
+    "分享",
+    "背景",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "poster-honor",
+   "name": "荣誉资质",
+   "category": "poster",
+   "style": "luxury",
+   "file": "posters/poster-honor.jpg",
+   "thumb": "thumbs/posters/poster-honor.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "荣誉",
+    "资质",
+    "认证",
+    "海报",
+    "分享",
+    "背景",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "poster-agent",
+   "name": "诚招代理",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-agent.jpg",
+   "thumb": "thumbs/posters/poster-agent.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "代理",
+    "加盟",
+    "渠道",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-dinner",
+   "name": "答谢晚宴",
+   "category": "poster",
+   "style": "luxury",
+   "file": "posters/poster-dinner.jpg",
+   "thumb": "thumbs/posters/poster-dinner.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "晚宴",
+    "答谢",
+    "客户",
+    "海报",
+    "分享",
+    "背景",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "poster-launch",
+   "name": "品牌发布",
+   "category": "poster",
+   "style": "vivid",
+   "file": "posters/poster-launch.jpg",
+   "thumb": "thumbs/posters/poster-launch.jpg",
+   "width": 640,
+   "height": 920,
+   "tags": [
+    "发布",
+    "品牌",
+    "新品",
+    "海报",
+    "分享",
+    "背景",
+    "光影流动"
    ]
   }
  ]

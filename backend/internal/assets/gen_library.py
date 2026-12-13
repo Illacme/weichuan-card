@@ -302,6 +302,8 @@ _STYLE_GROUPS = {
         "bg-noir", "bg-ridge", "bg-tech", "bg-charcoal", "bg-royal", "bg-topo",
         "bg-hexcell", "bg-dotmatrix", "bg-dotmatrix-royal", "bg-sparkdust",
         "bg-dusk", "bg-arcstripe", "bg-lines", "bg-geo", "bg-ocean",
+        # 企业常用行业调性：深色几何 / 克制
+        "bg-logistics", "bg-auto", "bg-finance", "bg-construct", "bg-pharma", "bg-cloudblue",
         # 封面：明确几何构图
         "cover-skyline", "cover-dots", "cover-blocks", "cover-shield",
         "cover-motion", "cover-stars", "cover-hex", "cover-hex-steel",
@@ -315,6 +317,7 @@ _STYLE_GROUPS = {
     "nature": (
         "bg-canyon", "bg-forest", "bg-sand", "bg-amber", "bg-sunrise",
         "bg-linen", "bg-weave",
+        "bg-agriculture", "bg-eco", "bg-food", "bg-furniture", "bg-pet", "bg-travel",
         "cover-veins", "cover-skyline-warm", "cover-minimal-sand",
         "cover-stars-dawn", "cover-orbs-amber", "cover-chevrons-emerald",
         # LOGO / 头像：暖色大地系（橙、叶绿、青柠、琥珀、橄榄、咖啡）
@@ -324,6 +327,7 @@ _STYLE_GROUPS = {
     "luxury": (
         "bg-gold", "bg-marble", "bg-marble-white", "bg-silk", "bg-silk-rose",
         "bg-hexcell-copper",
+        "bg-jewelry", "bg-hotel", "bg-estate", "bg-legal", "bg-wine",
         "cover-goldline", "cover-goldline-emerald",
         # LOGO / 头像：金、古铜、深酒红、绛红（尊贵感配色）
         "logo-ringstar", "logo-crown", "logo-gear-gold", "logo-compass",
@@ -340,11 +344,13 @@ _STYLE_GROUPS = {
         "avatar-16", "avatar-17", "avatar-18", "avatar-21",
         # 浅蓝素雅背景（客户原型图风格）与浅底建筑封面
         "bg-skyblue", "bg-cloudmist", "bg-iceblue",
+        "bg-beauty", "bg-education", "bg-medical", "bg-baby", "bg-art",
         "cover-glasstower", "cover-estate", "cover-plaza",
     ),
     "vivid": (
         "bg-bokeh", "bg-glow", "bg-mesh", "bg-aurora", "bg-waves", "bg-nebula",
         "bg-coral", "bg-sunburst",
+        "bg-fitness", "bg-retail", "bg-media", "bg-iot",
         "cover-beams", "cover-arcs", "cover-waves", "cover-waves-deep",
         "cover-bokeh", "cover-bubbles", "cover-ripple", "cover-orbs",
         # LOGO / 头像：高饱和撞色（紫、玫红、正红）
@@ -539,6 +545,35 @@ BACKGROUNDS = [
     ("bg-dotmatrix-royal", "宝蓝点阵", ((12, 35, 128), (29, 78, 216)), "dotmatrix", ["宝蓝", "深邃", "大气"]),
     ("bg-bloom-lavender", "薰衣草", ((237, 233, 254), (196, 181, 253)), "bloom", ["薰衣草", "浅色", "柔和"]),
     ("bg-sunrise", "日出", ((127, 29, 29), (251, 146, 60)), "sunburst", ["日出", "暖调", "希望"]),
+    # ── 企业常用行业调性（无字纯背景，进小程序「每日换一张」轮换池）──
+    # 池长约束：新增后共 77 张，与 365、366 都互质，平年/闰年都能轮遍全部款式。
+    # 若改成 75/78 这类数与年天数有公约数，一年只会轮到少数几张，失去「每天新风格」。
+    ("bg-logistics", "物流", ((18, 32, 48), (44, 72, 96)), "grid", ["物流", "供应链", "仓储"]),
+    ("bg-auto", "汽车", ((22, 26, 34), (58, 66, 78)), "ridge", ["汽车", "制造", "精密"]),
+    ("bg-finance", "金融", ((12, 24, 52), (32, 58, 108)), "arcstripe", ["金融", "银行", "稳健"]),
+    ("bg-construct", "工程", ((38, 42, 46), (92, 86, 72)), "hexcell", ["工程", "施工", "基建"]),
+    ("bg-pharma", "医药", ((14, 44, 58), (36, 96, 120)), "dotmatrix", ["医药", "生物", "实验室"]),
+    ("bg-cloudblue", "云服务", ((10, 36, 62), (28, 84, 136)), "waves", ["云服务", "数据", "科技"]),
+    ("bg-agriculture", "农业", ((96, 78, 18), (196, 162, 52)), "sunburst", ["农业", "麦田", "丰收"]),
+    ("bg-eco", "环保", ((8, 52, 36), (26, 116, 68)), "forest", ["环保", "绿色", "可持续"]),
+    ("bg-food", "食品", ((110, 48, 16), (206, 110, 42)), "sand", ["食品", "餐饮", "烘焙"]),
+    ("bg-furniture", "家居", ((86, 62, 40), (166, 132, 96)), "linen", ["家居", "家具", "软装"]),
+    ("bg-pet", "宠物", ((92, 64, 38), (178, 136, 88)), "bokeh", ["宠物", "萌宠", "温暖"]),
+    ("bg-travel", "文旅", ((16, 66, 84), (52, 146, 168)), "mountain", ["文旅", "景区", "旅行"]),
+    ("bg-jewelry", "珠宝", ((58, 42, 20), (158, 124, 56)), "gold", ["珠宝", "首饰", "高端"]),
+    ("bg-hotel", "酒店", ((40, 30, 22), (112, 86, 52)), "silk", ["酒店", "住宿", "尊享"]),
+    ("bg-estate", "地产", ((24, 38, 44), (84, 112, 116)), "marble", ["地产", "楼盘", "高端"]),
+    ("bg-legal", "法务", ((32, 26, 24), (86, 68, 56)), "noir", ["法务", "律所", "专业"]),
+    ("bg-wine", "酒庄", ((54, 16, 28), (128, 44, 64)), "bloom", ["酒庄", "红酒", "品鉴"]),
+    ("bg-beauty", "美业", ((252, 232, 240), (244, 186, 210)), "bloom", ["美业", "美容", "护肤"]),
+    ("bg-education", "教育", ((232, 242, 254), (178, 208, 246)), "pearl", ["教育", "培训", "校园"]),
+    ("bg-medical", "医疗", ((228, 248, 246), (166, 222, 214)), "ripple", ["医疗", "健康", "医院"]),
+    ("bg-baby", "母婴", ((254, 240, 232), (250, 206, 186)), "bokeh", ["母婴", "育儿", "温柔"]),
+    ("bg-art", "文创", ((240, 232, 250), (204, 186, 236)), "ink", ["文创", "艺术", "设计"]),
+    ("bg-fitness", "健身", ((92, 16, 20), (224, 72, 36)), "sunburst", ["健身", "运动", "活力"]),
+    ("bg-retail", "零售", ((128, 24, 56), (236, 92, 116)), "glow", ["零售", "促销", "热闹"]),
+    ("bg-media", "传媒", ((44, 20, 96), (132, 60, 204)), "nebula", ["传媒", "影视", "创意"]),
+    ("bg-iot", "智能科技", ((6, 40, 72), (16, 152, 190)), "tech", ["智能", "物联网", "前沿"]),
 ]
 
 # 头像：员工暂无照片时的默认头像（渐变圆角方块 + 白色人形剪影）
@@ -672,6 +707,25 @@ POSTERS = [
     ("poster-kaigong", "开工大吉", "开工大吉", "BACK TO WORK", ((118, 52, 20), (216, 128, 56)), "sun", "nature", ["开工", "商务", "开工"]),
     ("poster-xiaoqi", "校企合作", "校企同行", "UNIVERSITY & INDUSTRY", ((24, 48, 88), (72, 108, 168)), "building", "clean", ["校企", "商务", "合作"]),
     ("poster-brand", "匠心品质", "匠心筑造", "CRAFTED WITH CARE", ((20, 30, 46), (76, 100, 128)), "building", "clean", ["品牌", "商务", "品质"]),
+    # ── 企业常用商务场景（员工手挑，不进节日/节气日期表，不盖节庆章）──
+    ("poster-limit", "限时优惠", "限时特惠", "LIMITED TIME OFFER", ((154, 22, 28), (226, 88, 52)), "rays", "vivid", ["优惠", "促销", "限时"]),
+    ("poster-team", "团队招募", "招募伙伴", "GROW WITH US", ((18, 52, 92), (56, 132, 172)), "building", "clean", ["招募", "团队", "招聘"]),
+    ("poster-case", "客户案例", "客户见证", "SUCCESS STORIES", ((22, 60, 52), (72, 136, 116)), "arcs", "clean", ["案例", "客户", "见证"]),
+    ("poster-promise", "服务承诺", "品质承诺", "OUR COMMITMENT", ((18, 46, 78), (52, 108, 158)), "gear", "clean", ["承诺", "服务", "保障"]),
+    ("poster-annual", "年度回顾", "年度回顾", "YEAR IN REVIEW", ((30, 26, 64), (86, 66, 142)), "grid", "vivid", ["年度", "总结", "回顾"]),
+    ("poster-solution", "解决方案", "解决方案", "SOLUTIONS", ((12, 58, 72), (40, 124, 146)), "building", "clean", ["方案", "解决", "服务"]),
+    ("poster-booking", "预约咨询", "预约咨询", "BOOK A CONSULTATION", ((26, 48, 88), (74, 112, 172)), "wave", "clean", ["预约", "咨询", "联系"]),
+    ("poster-anniv", "企业庆典", "欢庆盛典", "ANNIVERSARY", ((138, 84, 14), (232, 168, 56)), "rays", "luxury", ["庆典", "周年", "盛典"]),
+    ("poster-quality", "品质保障", "品质保障", "QUALITY ASSURED", ((20, 62, 52), (72, 142, 110)), "gear", "clean", ["品质", "保障", "认证"]),
+    ("poster-custom", "专属定制", "专属定制", "TAILOR-MADE", ((62, 30, 86), (136, 78, 164)), "wave", "luxury", ["定制", "专属", "个性化"]),
+    ("poster-strategy", "战略合作", "战略合作", "STRATEGIC PARTNERSHIP", ((14, 40, 74), (48, 96, 150)), "arcs", "clean", ["战略", "合作", "伙伴"]),
+    ("poster-service", "专业服务", "专业服务", "PROFESSIONAL SERVICE", ((16, 52, 84), (58, 124, 164)), "grid", "clean", ["专业", "服务", "团队"]),
+    ("poster-growth", "共创增长", "共创增长", "GROW TOGETHER", ((14, 74, 58), (58, 154, 120)), "leaf", "nature", ["增长", "发展", "共赢"]),
+    ("poster-featured", "精选好物", "精选好物", "FEATURED PRODUCTS", ((124, 44, 32), (216, 118, 64)), "sun", "nature", ["精选", "产品", "推荐"]),
+    ("poster-honor", "荣誉资质", "荣誉资质", "CERTIFIED EXCELLENCE", ((92, 66, 18), (196, 152, 58)), "rays", "luxury", ["荣誉", "资质", "认证"]),
+    ("poster-agent", "诚招代理", "诚招代理", "JOIN OUR NETWORK", ((24, 44, 84), (72, 110, 170)), "building", "clean", ["代理", "加盟", "渠道"]),
+    ("poster-dinner", "答谢晚宴", "答谢晚宴", "THANK YOU DINNER", ((52, 20, 44), (138, 60, 104)), "blossom", "luxury", ["晚宴", "答谢", "客户"]),
+    ("poster-launch", "品牌发布", "品牌发布", "BRAND LAUNCH", ((18, 34, 66), (62, 92, 154)), "rays", "vivid", ["发布", "品牌", "新品"]),
 ]
 
 # 盖「節慶」章的海报；其余（节气走副标题判定、商务场景不盖章）都不盖。

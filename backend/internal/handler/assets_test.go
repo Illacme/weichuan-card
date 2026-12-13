@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"weichuan/internal/assets"
 )
 
 // TestAssetLibrary 常用素材库：清单 / 公开预览图 / 采用（复制进上传存储）/
@@ -256,6 +258,11 @@ func TestPublicPosterList(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	data := body["data"].(map[string]interface{})
 	items := data["items"].([]interface{})
+	// assetsRev 给小程序本地缩略图缓存用：必须存在且稳定，不能是全库 version
+	rev, _ := data["assetsRev"].(string)
+	require.Len(t, rev, 16, "海报素材 revision 应随清单一并下发")
+	_, body = anon.do("GET", "/api/assets/posters", nil, "")
+	require.Equal(t, rev, body["data"].(map[string]interface{})["assetsRev"], "同一份清单的 revision 必须稳定")
 	// 24 节气 + 20 场景
 	require.GreaterOrEqual(t, len(items), 44, "海报应覆盖二十四节气与各商务场景")
 
@@ -283,6 +290,23 @@ func TestPublicPosterList(t *testing.T) {
 		require.Contains(t, m["id"].(string), "bg-", "日常风格池混进了非背景素材: %v", m["id"])
 		require.Contains(t, m["file"].(string), "/api/assets/file/thumbs/backgrounds/")
 	}
+
+	// 精确数量守门：List 会把 size 夹到 MaxPageSize(60)，海报/背景各 77 张时
+	// 曾静默少发 17 张，员工看不到却没有任何报错。用清单自身当尺子，
+	// 以后新增素材不必改测试，截断会立刻暴露。
+	mf, err := assets.Load()
+	require.NoError(t, err)
+	wantPosters, wantBgs := 0, 0
+	for _, it := range mf.Items {
+		switch it.Category {
+		case "poster":
+			wantPosters++
+		case "background":
+			wantBgs++
+		}
+	}
+	require.Equal(t, wantPosters, len(items), "公开海报端点必须下发全部海报，不能被分页截断")
+	require.Equal(t, wantBgs, len(bgs), "当日风格池必须下发全部背景，不能被分页截断")
 
 	// 原图与缩略图都公开可取（无登录、无 Authorization）
 	for _, p := range []string{file, thumb} {

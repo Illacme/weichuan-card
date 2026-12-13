@@ -106,11 +106,12 @@ func posterListHandler(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "素材库加载失败"})
 		return
 	}
-	// MaxPageSize(60) 足够覆盖当前 44 张（24 节气 + 20 场景）；海报不分页，
-	// 小程序一次拉全后在本地横滑选择，省掉翻页交互。
-	res := assets.List(assets.Query{Type: "poster", Page: 1, Size: assets.MaxPageSize})
-	items := make([]gin.H, 0, len(res.Items))
-	for _, it := range res.Items {
+	// 海报全量下发，不分页：小程序一次拉全后在本地横滑选择，省掉翻页交互。
+	// 必须走 All 而不是 List——List 把 size 夹到 MaxPageSize(60)，而海报已有 77 张，
+	// 走 List 会静默少发 17 张（员工看不到、也没人报错）。
+	posters := assets.All("poster")
+	items := make([]gin.H, 0, len(posters))
+	for _, it := range posters {
 		thumb := it.Thumb
 		if thumb == "" {
 			thumb = it.File // 清单里 thumb 缺省时退回原图，别给前端一个空 src
@@ -127,12 +128,12 @@ func posterListHandler(c *gin.Context) {
 	}
 
 	// dailyBackgrounds：「跟随当日风格」的轮换池，取纯背景分类（无烧字标题，
-	// 顶部留白正好用来现写日期）。51 张随清单一次下发，但小程序**不把它们塞进
-	// 背景条**——只在跟随开启且今天非节日/非节气时按 dayOfYear 选一张，
-	// 避免 59+51 项的长列表把「快速分享」变成「滑半天找图」。
-	bgRes := assets.List(assets.Query{Type: "background", Page: 1, Size: assets.MaxPageSize})
-	backgrounds := make([]gin.H, 0, len(bgRes.Items))
-	for _, it := range bgRes.Items {
+	// 顶部留白正好用来现写日期）。当前 77 张随清单一次下发，但小程序**不把它们
+	// 塞进背景条**——只在跟随开启且今天非节日/非节气时按 dayOfYear 选一张，
+	// 避免长列表把「快速分享」变成「滑半天找图」。同样走 All 才不会被 60 条截断。
+	backgroundsRaw := assets.All("background")
+	backgrounds := make([]gin.H, 0, len(backgroundsRaw))
+	for _, it := range backgroundsRaw {
 		file := it.Thumb
 		if file == "" {
 			file = it.File
@@ -145,7 +146,10 @@ func posterListHandler(c *gin.Context) {
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
-		"version":     m.Version,
+		"version": m.Version,
+		// assetsRev 只覆盖海报 + 背景池：端上按它做缩略图增量缓存。
+		// 不能用 m.Version——那是全库版本，改个图标就会让海报缓存全量失效。
+		"assetsRev":   assets.PosterAssetRev(),
 		"items":       items,
 		"backgrounds": backgrounds,
 	}})

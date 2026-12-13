@@ -7,6 +7,7 @@ import { ensurePrivacy } from '../../utils/privacy'
 import { applyBrandTitle } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
 import { readPosterSnap, writePosterSnap } from '../../utils/postersnap'
+import { resolveThumb, syncPosterAssets } from '../../utils/posterAssetCache'
 
 // 默认海报背景：节气会过时（立春的图在十月发很怪），商务款才能一直用。
 // 取不到清单或清单里没有这张时退回白底（BG_NONE）。
@@ -217,7 +218,7 @@ Page({
     loading: true,
     error: false,
     errorText: '海报生成失败',
-    // 背景：posters 为内置素材（24 节气 + 20 场景），customs 为员工自己上传的，
+    // 背景：posters 为内置素材（节日 / 节气 / 商务场景，数量以后端清单为准），customs 为员工自己上传的，
     // bgId 为当前选中（BG_NONE = 白底）。清单拉不到时两者为空、bgId 落 BG_NONE，
     // 页面退化成白底海报，不报错。
     posters: [] as any[],
@@ -255,6 +256,9 @@ Page({
     // 底部面板：工具条（背景 / 版式 / 元素 / 配色 / 头像 / 位置）+ 只显示
     // 当前工具的那一行选项。默认落在背景上——换背景是最高频的操作。
     tool: 'bg',
+    // 首次素材缓存的一行状态：固定渲染在背景提示行，不新增块、不顶画布。
+    // 只在真有新图下载时出现，热缓存时始终为空。
+    cacheHint: '',
     tools: TOOLS,
     layout: { ...DEFAULT_LAYOUT } as Layout,
     templates: TEMPLATES,
@@ -389,7 +393,46 @@ Page({
       // 全局标题只有产品名，不覆盖就永远是「微传名片」——多租户下等于没品牌。
       // 放在 setData 之后：企业信息随 card 一起回来，此时才拿得到简称。
       applyBrandTitle(cardAny.company)
-      this.draw()
+      // 缩略图缓存必须等在 canvas 三张图取完、海报导出落定之后再起跑：
+      // 早一步就会和画布真正要用的背景/头像/码抢同一条网络，首尾一起变慢。
+      // 不 await：首屏不能等 110 张图下载完才能看和切预览。
+      // 同步内部已逐张吞掉失败；这里再兜一层，绝不能让它冒泡到 prepare 的
+      // catch 里把整页判成「名片信息加载失败」（缓存只是加速，不是主功能）。
+      const that = this
+      this.draw(() => {
+        // 蜂窝网络下不跑 1MB 全量预热，只补「这次一定看得到」的几张：
+        // 首屏横滑条的前 8 张 + 当前选中的那张（当日风格不在横滑条里）。
+        const visible = (that.data.stripPosters || [])
+          .map((p: any) => p.thumbUrl)
+          .filter((u: string) => !!u)
+        const current = that.currentBg()
+        if (current && current.thumbUrl) visible.push(current.thumbUrl)
+        const essential = Array.from(new Set(visible)) as string[]
+
+        let lastHint = 0
+        syncPosterAssets(posters, {
+          essential,
+          // 提示只占背景面板里已有的那一行，不新增块、不顶画布。
+          // 110 张逐张 setData 会让这一行疯狂跳数，按十分之一粒度节流。
+          onProgress: (done, total) => {
+            const step = Math.max(1, Math.ceil(total / 10))
+            if (done !== total && done - lastHint < step) return
+            lastHint = done
+            that.setData({ cacheHint: '正在优化切换速度 ' + done + '/' + total })
+          },
+        })
+          .then((r) => {
+            if (r.skipped) that.setData({ cacheHint: '仅 Wi-Fi 下自动优化切换速度' })
+            else if (r.failed) that.setData({ cacheHint: '网络恢复后自动优化' })
+            else if (r.downloaded) that.setData({ cacheHint: '已优化，切换更快' })
+            else return // 已是热缓存：别每次进页面都弹一句
+            // 一行状态看完就收，长期占着提示位反而像报错。
+            // 先清上次的定时器：用户 2 秒内退出再进来时，旧定时器不能把新提示抹掉。
+            if ((that as any)._cacheHintTimer) clearTimeout((that as any)._cacheHintTimer)
+            ;(that as any)._cacheHintTimer = setTimeout(() => that.setData({ cacheHint: '' }), 2000)
+          })
+          .catch(() => {})
+      })
     } catch (e) {
       this.setData({ loading: false, error: true, errorText: '名片信息加载失败，请检查网络' })
     }
@@ -449,7 +492,8 @@ Page({
           ...daily.bg,
           id: daily.bg.id,
           name: daily.bg.name,
-          thumbUrl: assetUrl(daily.bg.file),
+          // 当日风格给的就是缩略图路径，可直接用本地缓存；fileUrl 仍保留远端原地址
+          thumbUrl: resolveThumb(assetUrl(daily.bg.file)),
           fileUrl: assetUrl(daily.bg.file),
           custom: false,
           daily: true,
@@ -462,7 +506,8 @@ Page({
           .map((p) => ({
             id: p.id,
             name: p.name || '',
-            thumbUrl: assetUrl(p.thumb || p.file),
+            // 预览缩略图走本地缓存；原图留给画布出图，不能拿缩略图喂 640×920 画布
+            thumbUrl: resolveThumb(assetUrl(p.thumb || p.file)),
             fileUrl: assetUrl(p.file),
             custom: false,
           })),
@@ -1469,8 +1514,8 @@ Page({
   // ---- 绘制 ----
 
   // draw = 画一遍 + 导出图片。改背景 / 改版式走这条（用户要看到成品图）。
-  draw() {
-    this.render(() => this.exportImage())
+  draw(done?: () => void) {
+    this.render(() => this.exportImage(done))
   },
 
   // ensureCanvas 取一次 canvas 节点并缓存。
@@ -1638,20 +1683,25 @@ Page({
   },
 
   // exportImage 把当前画布导成临时文件，供保存 / 分享使用。
-  exportImage() {
+  exportImage(done?: () => void) {
     const that = this
     const canvas = this._canvas
     if (!canvas) {
       this.setData({ loading: false, error: true, errorText: '海报导出失败' })
+      if (done) done()
       return
     }
     wx.canvasToTempFilePath({
       canvas,
-      success: (r: any) => that.setData({ tempFilePath: r.tempFilePath, loading: false }),
+      success: (r: any) => {
+        that.setData({ tempFilePath: r.tempFilePath, loading: false })
+        if (done) done()
+      },
       fail: () => {
         // 导出失败（画布为空 / 系统限制）：拿不到图片，后面保存与分享
         // 都无从下手，必须落到失败态让用户重试，不能只吞掉回调。
         that.setData({ loading: false, error: true, errorText: '海报导出失败' })
+        if (done) done()
       },
     })
   },

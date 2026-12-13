@@ -266,3 +266,59 @@ func TestManifestVersion(t *testing.T) {
 	require.Greater(t, m.Version, 0)
 	require.NotEmpty(t, m.Categories)
 }
+
+// revision 只跟海报 + 背景池有关：改一个图标不该让端上把 110 张海报缓存全判失效。
+// 生成脚本调整条目顺序也不该重下，所以同时钉住「无关项不变」和「顺序无关」。
+func TestPosterAssetRev(t *testing.T) {
+	base := &Manifest{Items: []Item{
+		{ID: "poster-a", Category: "poster", Thumb: "thumbs/posters/a.jpg"},
+		{ID: "bg-a", Category: "background", Thumb: "thumbs/backgrounds/a.jpg"},
+		{ID: "icon-a", Category: "icon", Thumb: "icons/a.png"},
+	}}
+	rev := posterAssetRev(base)
+	require.Len(t, rev, 16)
+	require.NotEmpty(t, rev)
+
+	// 无关分类新增 / 改名 / 全局 Version 变化，都不影响 revision
+	other := &Manifest{Version: base.Version + 1, Items: append([]Item{}, base.Items...)}
+	other.Items[2].ID = "icon-b"
+	other.Items = append(other.Items, Item{ID: "cover-x", Category: "cover", Thumb: "thumbs/covers/x.jpg"})
+	require.Equal(t, rev, posterAssetRev(other), "图标/封面变化不应重下海报缓存")
+
+	// 清单顺序变化也不影响
+	reordered := &Manifest{Items: []Item{base.Items[2], base.Items[1], base.Items[0]}}
+	require.Equal(t, rev, posterAssetRev(reordered), "revision 应与清单顺序无关")
+
+	// 海报缩略图换图 / 背景池增减，必须让 revision 变化
+	changed := &Manifest{Items: append([]Item{}, base.Items...)}
+	changed.Items[0].Thumb = "thumbs/posters/a-v2.jpg"
+	require.NotEqual(t, rev, posterAssetRev(changed), "海报换图必须让缓存失效")
+
+	removed := &Manifest{Items: []Item{base.Items[0], base.Items[2]}}
+	require.NotEqual(t, rev, posterAssetRev(removed), "背景池变化必须让缓存失效")
+}
+
+// 「每日换一张」按 (dayOfYear-1) % 池长 选图。池长若与 365 或 366 有公约数，
+// 一年只能轮到 池长/gcd 张——用户看到同一张反复出现，但不会有任何报错。
+// 新增背景素材时这条守门先把这种静默退化拦下来（75 与 365 公约数 5 → 只轮 15 张）。
+func TestDailyBackgroundPoolCoprimeWithYear(t *testing.T) {
+	m, err := Load()
+	require.NoError(t, err)
+
+	n := 0
+	for _, it := range m.Items {
+		if it.Category == "background" {
+			n++
+		}
+	}
+	require.GreaterOrEqual(t, n, 60, "纯背景池不能退化成小池")
+
+	gcd := func(a, b int) int {
+		for b != 0 {
+			a, b = b, a%b
+		}
+		return a
+	}
+	require.Equal(t, 1, gcd(n, 365), "池长 %d 与平年不互质，一年只能轮到 %d 张", n, n/gcd(n, 365))
+	require.Equal(t, 1, gcd(n, 366), "池长 %d 与闰年不互质，一年只能轮到 %d 张", n, n/gcd(n, 366))
+}

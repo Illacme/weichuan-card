@@ -302,6 +302,10 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/project/list/list.ts":     true,
 		"pages/team/team.ts":             true,
 		"tests/company_video.spec.ts":    true,
+		// 第一百三十轮：缩略图本地缓存把 assetUrl 的结果当缓存键。
+		// 绝对 CDN URL 原样返回，键里带完整 URL，换 base 后自然不再命中旧缓存。
+		"tests/poster.spec.ts":      true,
+		"utils/posterAssetCache.ts": true,
 		// 第六十九轮：直接测真实 assetUrl 的端上契约（不 mock），
 		// 钉住「绝对客户域名 URL 不被二次拼接」。它不是页面消费点，
 		// 但同样引用 assetUrl，必须登记在本清单里。

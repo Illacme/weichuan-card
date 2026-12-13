@@ -172,7 +172,9 @@
           </view>
         </view>
       </scroll-view>
-      <view class="bg-hint" wx:if="{{customs.length}}">长按自己的背景可删除</view>
+      <!-- 固定一行、固定高度：既显示缓存状态，也负责原来的删除提示。
+           不用 wx:if 切换这一行，避免提示出现/消失时把下面的按钮顶上顶下。 -->
+      <view class="bg-hint">{{cacheHint || (customs.length ? '长按自己的背景可删除' : '')}}</view>
     </block>
 
     <!-- 版式模板 -->
