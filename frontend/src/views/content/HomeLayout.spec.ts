@@ -1158,6 +1158,301 @@ describe('content/HomeLayout', () => {
     }
   })
 
+  // ---- 预设快捷条 ----
+  //
+  // 收敛的底线只有一条：**底层字段一个都不删，预设只是「一次填多档」**。
+  // 因此这组守门盯的不是「预设好看不好看」，而是四件会静默出事的事：
+  //   ① 预设把某一档从表单里删掉（648 种组合里有一部分再也配不出来）；
+  //   ② 载入时反过来「应用」了某个预设（客户自己存的组合被改写）；
+  //   ③ 高亮不跟着手动改动掉（客户改了一档，界面还显示「海报标题」）；
+  //   ④ 「自定义」做成按钮（一次误点把客户自己的组合重置掉）。
+  const API_TS = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../api/content.ts'),
+    'utf-8'
+  )
+
+  /** 从 api/content.ts 的联合类型里取出允许值，避免手抄一份白名单跟代码漂开 */
+  function unionValues(name: string): string[] {
+    const m = API_TS.match(new RegExp(`export type ${name} = ([^\\n]+)`))
+    if (!m) throw new Error(`找不到类型 ${name}`)
+    return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
+  }
+
+  function sliceBetween(src: string, from: string, to: string): string {
+    const a = src.indexOf(from)
+    const b = src.indexOf(to, a + 1)
+    expect(a, `锚点缺失：${from}`).toBeGreaterThan(-1)
+    expect(b, `锚点缺失：${to}`).toBeGreaterThan(a)
+    return src.slice(a, b)
+  }
+
+  function chipLabels(w: any, formLabel: string): string[] {
+    return formItemByLabel(w, formLabel)
+      .findAll('.preset-chip')
+      .map((c: any) => c.text())
+  }
+
+  function clickChip(w: any, formLabel: string, label: string) {
+    const chip = formItemByLabel(w, formLabel)
+      .findAll('.preset-chip')
+      .find((c: any) => c.text() === label)
+    if (!chip) throw new Error(`「${formLabel}」里找不到预设：${label}`)
+    return chip.trigger('click')
+  }
+
+  /** 某个预设药丸当前是否高亮 */
+  function chipOn(w: any, formLabel: string, label: string): boolean {
+    const chip = formItemByLabel(w, formLabel)
+      .findAll('.preset-chip')
+      .find((c: any) => c.text() === label)
+    if (!chip) throw new Error(`「${formLabel}」里找不到预设：${label}`)
+    return chip.classes().includes('preset-chip--on')
+  }
+
+  it('四组预设条都渲染出来了，每组都带一个「自定义」状态位', async () => {
+    // 量尺自检：抓不到药丸时下面所有断言都会空转，先证明尺子能量到东西
+    const w = await mountPage()
+    const bars: Array<[string, number]> = [
+      ['LOGO 预设', 4],
+      ['指示条预设', 4],
+      ['名称预设', 4],
+      ['标题预设', 3],
+    ]
+    for (const [label, n] of bars) {
+      const labels = chipLabels(w, label)
+      // n 个预设 + 1 个「自定义」
+      expect(labels.length, `${label} 药丸数量不对`).toBe(n + 1)
+      expect(labels[labels.length - 1], `${label} 缺少自定义状态位`).toBe('自定义')
+    }
+  })
+
+  it('每条「默认」预设都逐字等于后端缺省：存量客户打开时高亮的是它，不是「自定义」', async () => {
+    // mock 刻意不下发这些字段 = 最老的后端。此时若默认预设写错一位，
+    // 所有存量客户一进页面就看到「自定义」，会以为自己配过什么。
+    const w = await mountPage()
+    expect(chipOn(w, 'LOGO 预设', '标准')).toBe(true)
+    expect(chipOn(w, '指示条预设', '经典长条')).toBe(true)
+    expect(chipOn(w, '名称预设', '跟随风格')).toBe(true)
+    expect(chipOn(w, '标题预设', '三个都显示')).toBe(true)
+    // 并且「自定义」不该同时高亮
+    expect(chipOn(w, '名称预设', '自定义')).toBe(false)
+  })
+
+  it('点预设一次写全该组所有字段，保存提交的就是这一套', async () => {
+    const w = await mountPage()
+    await clickChip(w, '名称预设', '海报标题')
+    await flush()
+    const vm = w.vm as any
+    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle, vm.coverNameSize])
+      .toEqual(['center', 'sans', 'bold', 'normal', 'large'])
+
+    await clickChip(w, '指示条预设', '数字页码')
+    await flush()
+    expect([(w.vm as any).featDotStyle, (w.vm as any).featDotColor, (w.vm as any).featDotSize, (w.vm as any).featDotAlign])
+      .toEqual(['number', 'capsule', 'medium', 'right'])
+
+    await clickChip(w, 'LOGO 预设', '醒目')
+    await flush()
+    expect([(w.vm as any).logoSize, (w.vm as any).logoAlign]).toEqual(['large', 'center'])
+
+    await clickChip(w, '标题预设', '三个都隐藏')
+    await flush()
+    expect([(w.vm as any).showIntroTitle, (w.vm as any).showAchievementTitle, (w.vm as any).showServiceTitle])
+      .toEqual([false, false, false])
+
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coverNameAlign: 'center', coverNameFont: 'sans', coverNameWeight: 'bold',
+        coverNameStyle: 'normal', coverNameSize: 'large',
+        featDotStyle: 'number', featDotColor: 'capsule', featDotSize: 'medium', featDotAlign: 'right',
+        logoSize: 'large', logoAlign: 'center',
+        showIntroTitle: false, showAchievementTitle: false, showServiceTitle: false,
+      })
+    )
+  })
+
+  it('点完预设再微调一档：高亮掉回「自定义」，已改的值不被回滚', async () => {
+    const w = await mountPage()
+    await clickChip(w, '名称预设', '海报标题')
+    await flush()
+    expect(chipOn(w, '名称预设', '海报标题')).toBe(true)
+
+    // 只把字号改回「中」：五档里一档不同，就不该再显示「海报标题」
+    await pickRadio(w, '名称字号', '中（默认）')
+    expect(chipOn(w, '名称预设', '海报标题')).toBe(false)
+    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    // 其余四档保持预设写的值——微调不是整组回滚
+    const vm = w.vm as any
+    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle])
+      .toEqual(['center', 'sans', 'bold', 'normal'])
+    expect(vm.coverNameSize).toBe('medium')
+  })
+
+  it('「自定义」没有点击处理：手动配的组合不会被一次误点重置', async () => {
+    // 后端存了一组不在任何预设里的组合
+    const w = await mountPage({
+      order: ['achievement', 'service'],
+      coverNameAlign: 'right', coverNameFont: 'fangsong',
+      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+    })
+    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    // 一个预设都不该被错误高亮
+    for (const l of ['跟随风格', '海报标题', '文雅', '传统']) {
+      expect(chipOn(w, '名称预设', l), `${l} 被错误高亮`).toBe(false)
+    }
+
+    await formItemByLabel(w, '名称预设').findAll('.preset-chip')
+      .find((c: any) => c.text() === '自定义')!.trigger('click')
+    await flush()
+    const vm = w.vm as any
+    // 五个字段一个都没动
+    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle, vm.coverNameSize])
+      .toEqual(['right', 'fangsong', 'bold', 'italic', 'large'])
+  })
+
+  it('载入从不「应用」预设：自定义组合原样保留并原样提交', async () => {
+    // 四组都刻意配成「不命中任何预设」的组合：只要 load 里顺手同步过一次预设，
+    // 就会有某一组被改写，下面的原样断言立刻红。
+    const custom = {
+      order: ['achievement', 'service'],
+      coverNameAlign: 'right', coverNameFont: 'fangsong',
+      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+      featDotStyle: 'bar', featDotColor: 'amber', featDotSize: 'small', featDotAlign: 'left',
+      logoSize: 'small', logoAlign: 'right',
+    }
+    const w = await mountPage(custom)
+    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    expect(chipOn(w, '指示条预设', '自定义')).toBe(true)
+    expect(chipOn(w, 'LOGO 预设', '自定义')).toBe(true)
+
+    await saveButton(w).trigger('click')
+    await flush()
+    // 打开就保存（不改任何东西）必须原样写回，不能被预设改写
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coverNameAlign: 'right', coverNameFont: 'fangsong',
+        coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+        featDotStyle: 'bar', featDotColor: 'amber', featDotSize: 'small', featDotAlign: 'left',
+        logoSize: 'small', logoAlign: 'right',
+      })
+    )
+  })
+
+  it('预设里的每个值都在后端白名单内（写错一位就会永远不命中且把脏值写进库）', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+
+    // 三组的字段名有重叠（align / size / style 在两三个组里都出现），
+    // 所以不能建一张全局「字段名 → 白名单」的映射，必须按元组的字段集合先分组。
+    const UNIONS: Record<string, string[]> = {
+      CoverNameAlign: unionValues('CoverNameAlign'),
+      CoverNameFont: unionValues('CoverNameFont'),
+      CoverNameWeight: unionValues('CoverNameWeight'),
+      CoverNameStyle: unionValues('CoverNameStyle'),
+      CoverNameSize: unionValues('CoverNameSize'),
+      FeatDotStyle: unionValues('FeatDotStyle'),
+      FeatDotColor: unionValues('FeatDotColor'),
+      FeatDotSize: unionValues('FeatDotSize'),
+      FeatDotAlign: unionValues('FeatDotAlign'),
+      LogoSize: unionValues('LogoSize'),
+      LogoAlign: unionValues('LogoAlign'),
+    }
+    // 量尺自检：联合类型解析得出东西，否则下面的循环是空转
+    expect(UNIONS.CoverNameAlign.length).toBe(4)
+    expect(UNIONS.CoverNameFont.length).toBe(6)
+
+    const COVER_MAP: Record<string, string> = {
+      align: 'CoverNameAlign', font: 'CoverNameFont', weight: 'CoverNameWeight',
+      style: 'CoverNameStyle', size: 'CoverNameSize',
+    }
+    const DOT_MAP: Record<string, string> = {
+      style: 'FeatDotStyle', color: 'FeatDotColor', size: 'FeatDotSize', align: 'FeatDotAlign',
+    }
+    const LOGO_MAP: Record<string, string> = { size: 'LogoSize', align: 'LogoAlign' }
+
+    const tuples = [...src.matchAll(/v:\s*\{([^}]*)\}/g)].map((m) => m[1])
+    // 4（封面名称）+ 4（指示条）+ 4（LOGO）+ 3（标题）= 15 个预设元组
+    expect(tuples.length, '预设元组数量和预期不一致').toBe(15)
+
+    let checked = 0
+    let boolTuples = 0
+    for (const body of tuples) {
+      const pairs = [...body.matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => ({ k: m[1], v: m[2] }))
+      if (pairs.length === 0) {
+        // 三个标题开关的预设是布尔元组：不参与字符串白名单校验，但要确认它确实是布尔
+        expect(body, `元组 ${body.trim()} 既没有字符串值也不是布尔值`).toMatch(/:\s*(?:true|false)/)
+        boolTuples++
+        continue
+      }
+      const keys = new Set(pairs.map((p) => p.k))
+      // 分组只看字段集合，不看顺序
+      const map = keys.has('font') ? COVER_MAP : keys.has('color') ? DOT_MAP : LOGO_MAP
+      for (const { k, v } of pairs) {
+        const bucket = map[k]
+        expect(bucket, `元组 ${body.trim()} 里出现了预期外的字段 ${k}`).toBeTruthy()
+        expect(UNIONS[bucket], `预设里 ${k}='${v}' 不在 ${bucket} 白名单里`).toContain(v)
+        checked++
+      }
+    }
+    expect(boolTuples, '标题预设应是 3 个布尔元组').toBe(3)
+    expect(checked, '一个预设取值都没校验到').toBeGreaterThan(30)
+  })
+
+  it('收敛没有删档位：四组底层档位全在，组合数与文档一致（648 / 135 / 9 / 8）', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+
+    // 封面图名称五维：五组 radio 都还在，且每个允许值都能选到
+    const cover = sliceBetween(src, 'label="名称位置"', '<el-divider content-position="left">详情页时间显示</el-divider>')
+    for (const v of unionValues('CoverNameAlign')) expect(cover, `名称位置缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('CoverNameFont')) expect(cover, `名称字体缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('CoverNameWeight')) expect(cover, `名称字重缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('CoverNameStyle')) expect(cover, `名称倾斜缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('CoverNameSize')) expect(cover, `名称字号缺 ${v}`).toContain(`value="${v}"`)
+
+    // 分页指示条四维
+    const dot = sliceBetween(src, 'label="指示条形态"', '<el-divider content-position="left">封面图名称</el-divider>')
+    for (const v of unionValues('FeatDotStyle')) expect(dot, `形态缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('FeatDotColor')) expect(dot, `配色缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('FeatDotSize')) expect(dot, `大小缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('FeatDotAlign')) expect(dot, `对齐缺 ${v}`).toContain(`value="${v}"`)
+
+    // LOGO 2 维（3 × 3 = 9，不是 6 宫格）
+    const logo = sliceBetween(src, 'label="LOGO 大小"', 'label="效果预览"')
+    for (const v of unionValues('LogoSize')) expect(logo, `LOGO 大小缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of unionValues('LogoAlign')) expect(logo, `LOGO 位置缺 ${v}`).toContain(`value="${v}"`)
+
+    // 三个标题开关
+    for (const f of ['showIntroTitle', 'showAchievementTitle', 'showServiceTitle']) {
+      expect(src, `${f} 开关被删了`).toContain(`v-model="${f}"`)
+    }
+
+    // 四组组合数（也是文档里对外承诺的数字，改档位时别忘了同步）
+    expect(
+      unionValues('CoverNameAlign').length * unionValues('CoverNameFont').length *
+      unionValues('CoverNameWeight').length * unionValues('CoverNameStyle').length *
+      unionValues('CoverNameSize').length
+    ).toBe(648)
+    expect(
+      unionValues('FeatDotStyle').length * unionValues('FeatDotColor').length *
+      unionValues('FeatDotSize').length * unionValues('FeatDotAlign').length
+    ).toBe(135)
+    expect(unionValues('LogoSize').length * unionValues('LogoAlign').length).toBe(9)
+    expect(2 ** 3).toBe(8)
+  })
+
+  it('「自定义」在模板里是 span、不带点击处理（做成按钮就有误点重置的风险）', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    const customs = [...src.matchAll(/<span\s+class="preset-chip preset-chip--custom"[\s\S]*?>/g)]
+    expect(customs.length, '自定义状态位不是 span，或数量不对').toBe(4)
+    for (const tag of customs) {
+      expect(tag[0]).not.toContain('@click')
+    }
+    // 预设本身必须是按钮且 type=button：在 form 里默认是 submit，点了会误触发表单提交
+    expect(src.match(/type="button"/g)?.length ?? 0).toBe(4)
+  })
+
+
   it('内嵌在「小程序设置」时，隐藏自身的「保存 / 重新加载」按钮（由父切换栏统一提供）', async () => {
     const w = mount(HomeLayout, { ...mountOpts, props: { embedded: true } })
     await flush()

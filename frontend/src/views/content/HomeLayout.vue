@@ -142,6 +142,30 @@
         左右各留一大块空白，看起来像「浮在偏左的位置」，小尺寸图尤其明显。这两组档位就是用来调它的。
       </p>
 
+      <el-form-item label="LOGO 预设">
+        <div class="preset-bar">
+          <button
+            v-for="p in LOGO_PRESETS"
+            :key="p.id"
+            type="button"
+            class="preset-chip"
+            :class="{ 'preset-chip--on': activeLogoPreset === p.id }"
+            :title="p.hint"
+            @click="applyLogoPreset(p)"
+          >{{ p.label }}</button>
+          <!-- 「自定义」是 span、没有点击处理：客户自己配的组合不会因为多点一下就丢 -->
+          <span
+            class="preset-chip preset-chip--custom"
+            :class="{ 'preset-chip--on': !activeLogoPreset }"
+            title="当前是自定义组合，下面两档照常可调"
+          >自定义</span>
+        </div>
+        <div class="bg-hint">
+          预设只是「一次填好这两档」的快捷方式，点完仍可逐项微调。下面「LOGO 大小 / 位置」照常生效，
+          库里存着的 9 种组合一种都没少——不在这几档里时显示「自定义」，它只是状态，点了不会重置。
+        </div>
+      </el-form-item>
+
       <el-form-item label="LOGO 大小">
         <el-radio-group v-model="logoSize">
           <el-radio value="small">小</el-radio>
@@ -289,6 +313,29 @@
         想把整块内容一起收掉，用上面「板块显示」。
       </p>
 
+      <el-form-item label="标题预设">
+        <div class="preset-bar">
+          <button
+            v-for="p in TITLE_PRESETS"
+            :key="p.id"
+            type="button"
+            class="preset-chip"
+            :class="{ 'preset-chip--on': activeTitlePreset === p.id }"
+            :title="p.hint"
+            @click="applyTitlePreset(p)"
+          >{{ p.label }}</button>
+          <span
+            class="preset-chip preset-chip--custom"
+            :class="{ 'preset-chip--on': !activeTitlePreset }"
+            title="当前是自定义组合，下面三个开关照常可调"
+          >自定义</span>
+        </div>
+        <div class="bg-hint">
+          预设只动下面三个「显示 / 隐藏」开关，不改名称；三个开关的 8 种组合都还能单独调。
+          不在这几档里时显示「自定义」（只是状态，点了不会重置）。
+        </div>
+      </el-form-item>
+
       <el-form-item label="公司简介标题">
         <el-switch v-model="showIntroTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="introTitle" maxlength="32" placeholder="默认：公司简介"
@@ -378,6 +425,29 @@
         精选案例超过每页张数并开启轮播时，案例下方会显示分页指示条。四项缺省都等于改造前的样式，不改不会有任何视觉变化。
       </p>
 
+      <el-form-item label="指示条预设">
+        <div class="preset-bar">
+          <button
+            v-for="p in FEAT_DOT_PRESETS"
+            :key="p.id"
+            type="button"
+            class="preset-chip"
+            :class="{ 'preset-chip--on': activeFeatDotPreset === p.id }"
+            :title="p.hint"
+            @click="applyFeatDotPreset(p)"
+          >{{ p.label }}</button>
+          <span
+            class="preset-chip preset-chip--custom"
+            :class="{ 'preset-chip--on': !activeFeatDotPreset }"
+            title="当前是自定义组合，下面四档照常可调"
+          >自定义</span>
+        </div>
+        <div class="bg-hint">
+          预设只是「一次填好这四档」的快捷方式，下面四组档位照常生效，135 种组合一种都没少。
+          不在这几档里时显示「自定义」（只是状态，点了不会重置）。
+        </div>
+      </el-form-item>
+
       <el-form-item label="指示条形态">
         <el-radio-group v-model="featDotStyle">
           <el-radio value="bar">长条（当前页拉长）</el-radio>
@@ -440,6 +510,31 @@
 
       <!-- 位置 / 字体对上面三处名称统一生效：它们是同一套封面视觉语言，
            分开配三份会让客户在「分类调左、服务调右」里迷路。 -->
+      <el-form-item label="名称预设">
+        <div class="preset-bar">
+          <button
+            v-for="p in COVER_NAME_PRESETS"
+            :key="p.id"
+            type="button"
+            class="preset-chip"
+            :class="{ 'preset-chip--on': activeCoverNamePreset === p.id }"
+            :title="p.hint"
+            @click="applyCoverNamePreset(p)"
+          >{{ p.label }}</button>
+          <span
+            class="preset-chip preset-chip--custom"
+            :class="{ 'preset-chip--on': !activeCoverNamePreset }"
+            title="当前是自定义组合，下面五档照常可调"
+          >自定义</span>
+        </div>
+        <div class="bg-hint">
+          预设只是「一次填好下面五档」的快捷方式：点完仍可逐项微调，五组档位照常生效，
+          648 种组合一种都没少。不在这几档里时显示「自定义」（只是状态，点了不会重置）。
+          <b>上面三个「名称」开关没打开时，这里调的对齐与字体不会显示出来</b>——
+          想看到效果，先把对应的名称开关打开。
+        </div>
+      </el-form-item>
+
       <el-form-item label="名称位置">
         <el-radio-group v-model="coverNameAlign">
           <el-radio value="default">跟随风格（默认）</el-radio>
@@ -680,6 +775,191 @@ const showContactEmail = ref(true)
 const showContactAddress = ref(true)
 const introClamp = ref(0)
 const leadEntryTitle = ref('')
+
+// ---- 预设快捷条 ----------------------------------------------------------
+// 这四组的自由度大到客户不知道从哪下手：封面图名称 5 维 648 种组合、分页指示条
+// 4 维 135 种、LOGO 尺寸×位置 9 种、三个标题开关 8 种。预设把常见意图做成一键。
+//
+// 三条不变式（改这里之前先读）：
+//   1. **底层字段一个都不删**：预设只是「一次写多个 ref」，每一档仍可单独微调，
+//      648 / 135 / 9 / 8 种组合没有任何一种被锁在门外。
+//   2. **载入只反查、不写入**：load() 里绝不调 apply*Preset——库里存的任意组合原样保留，
+//      命中哪个预设只是高亮哪个。
+//   3. **「自定义」是状态指示，不是按钮**：它是 span、没有点击处理。客户自己配的
+//      组合不会因为多点一下就丢；想改只能去下面那些照常存在的档位里改。
+
+interface Preset<T> {
+  id: string
+  label: string
+  hint: string
+  v: T
+}
+
+/** 逐个字段比相等：任何一位不同就不算命中（少比一位会让「改了一档却还显示原预设」） */
+function matchTuple(preset: Record<string, string | boolean>, cur: Record<string, string | boolean>): boolean {
+  for (const k of Object.keys(preset)) {
+    if (preset[k] !== cur[k]) return false
+  }
+  return true
+}
+
+type CoverNameTuple = {
+  align: CoverNameAlign
+  font: CoverNameFont
+  weight: CoverNameWeight
+  style: CoverNameStyle
+  size: CoverNameSize
+}
+// 第一条必须逐字等于后端缺省（default × 4 + medium）：它就是「什么都不改」那一档，
+// 存量客户打开页面看到高亮的是它，才说明升级没动过任何东西。
+const COVER_NAME_PRESETS: Array<Preset<CoverNameTuple>> = [
+  {
+    id: 'follow',
+    label: '跟随风格',
+    hint: '五档全部跟随风格，与加这些设置之前完全一致',
+    v: { align: 'default', font: 'default', weight: 'default', style: 'default', size: 'medium' },
+  },
+  {
+    id: 'poster',
+    label: '海报标题',
+    hint: '居中 + 黑体 + 加粗 + 大：封面是设计稿，名称当标题来读',
+    v: { align: 'center', font: 'sans', weight: 'bold', style: 'normal', size: 'large' },
+  },
+  {
+    id: 'literary',
+    label: '文雅',
+    hint: '靠左 + 宋体 + 常规 + 斜体：文化、设计类行业',
+    v: { align: 'left', font: 'serif', weight: 'normal', style: 'italic', size: 'medium' },
+  },
+  {
+    id: 'classic',
+    label: '传统',
+    hint: '居中 + 楷体 + 常规：制造、工程类的稳重感',
+    v: { align: 'center', font: 'kai', weight: 'normal', style: 'normal', size: 'medium' },
+  },
+]
+const coverNameTuple = computed<CoverNameTuple>(() => ({
+  align: coverNameAlign.value,
+  font: coverNameFont.value,
+  weight: coverNameWeight.value,
+  style: coverNameStyle.value,
+  size: coverNameSize.value,
+}))
+const activeCoverNamePreset = computed(
+  () => COVER_NAME_PRESETS.find((p) => matchTuple(p.v, coverNameTuple.value))?.id || '',
+)
+function applyCoverNamePreset(p: Preset<CoverNameTuple>) {
+  coverNameAlign.value = p.v.align
+  coverNameFont.value = p.v.font
+  coverNameWeight.value = p.v.weight
+  coverNameStyle.value = p.v.style
+  coverNameSize.value = p.v.size
+}
+
+type FeatDotTuple = {
+  style: FeatDotStyle
+  color: FeatDotColor
+  size: FeatDotSize
+  align: FeatDotAlign
+}
+const FEAT_DOT_PRESETS: Array<Preset<FeatDotTuple>> = [
+  {
+    id: 'classic',
+    label: '经典长条',
+    hint: '长条 + 跟随主色 + 中 + 居中，与改造前一致（最不抢眼）',
+    v: { style: 'bar', color: 'theme', size: 'medium', align: 'center' },
+  },
+  {
+    id: 'dot',
+    label: '圆点',
+    hint: '圆点 + 跟随主色 + 中 + 居中：更轻，适合图片本身很花的封面',
+    v: { style: 'dot', color: 'theme', size: 'medium', align: 'center' },
+  },
+  {
+    id: 'pager',
+    label: '数字页码',
+    hint: '数字 + 深色胶囊 + 中 + 靠右：案例多时让人知道总共有几页',
+    v: { style: 'number', color: 'capsule', size: 'medium', align: 'right' },
+  },
+  {
+    id: 'onlight',
+    label: '浅底加强',
+    hint: '圆点 + 深灰 + 大 + 居中：封面偏浅、原指示条看不清时用',
+    v: { style: 'dot', color: 'darkGray', size: 'large', align: 'center' },
+  },
+]
+const featDotTuple = computed<FeatDotTuple>(() => ({
+  style: featDotStyle.value,
+  color: featDotColor.value,
+  size: featDotSize.value,
+  align: featDotAlign.value,
+}))
+const activeFeatDotPreset = computed(
+  () => FEAT_DOT_PRESETS.find((p) => matchTuple(p.v, featDotTuple.value))?.id || '',
+)
+function applyFeatDotPreset(p: Preset<FeatDotTuple>) {
+  featDotStyle.value = p.v.style
+  featDotColor.value = p.v.color
+  featDotSize.value = p.v.size
+  featDotAlign.value = p.v.align
+}
+
+type LogoTuple = { size: LogoSize; align: LogoAlign }
+// 3 × 3 = 9 种，不是 6 宫格：尺寸和位置是两个独立轴，别按「六宫格」去想。
+const LOGO_PRESETS: Array<Preset<LogoTuple>> = [
+  {
+    id: 'standard',
+    label: '标准',
+    hint: '中 + 居中，与加这两档之前完全一致',
+    v: { size: 'medium', align: 'center' },
+  },
+  { id: 'edge', label: '贴右', hint: '中 + 靠右：LOGO 贴住卡片右缘，标题行更宽', v: { size: 'medium', align: 'right' } },
+  { id: 'bold', label: '醒目', hint: '大 + 居中：LOGO 是品牌主体时用', v: { size: 'large', align: 'center' } },
+  { id: 'slim', label: '细巧', hint: '小 + 靠左：LOGO 只是点缀时用', v: { size: 'small', align: 'left' } },
+]
+const logoTuple = computed<LogoTuple>(() => ({ size: logoSize.value, align: logoAlign.value }))
+const activeLogoPreset = computed(
+  () => LOGO_PRESETS.find((p) => matchTuple(p.v, logoTuple.value))?.id || '',
+)
+function applyLogoPreset(p: Preset<LogoTuple>) {
+  logoSize.value = p.v.size
+  logoAlign.value = p.v.align
+}
+
+type TitleTuple = { intro: boolean; ach: boolean; svc: boolean }
+const TITLE_PRESETS: Array<Preset<TitleTuple>> = [
+  {
+    id: 'all',
+    label: '三个都显示',
+    hint: '与加这些开关之前一致（默认）',
+    v: { intro: true, ach: true, svc: true },
+  },
+  {
+    id: 'noIntro',
+    label: '不叠「公司简介」',
+    hint: '封面图里已经画了「公司简介」四个字，叠一层就是重复',
+    v: { intro: false, ach: true, svc: true },
+  },
+  {
+    id: 'minimal',
+    label: '三个都隐藏',
+    hint: '极简：只要内容，不要标题与装饰线',
+    v: { intro: false, ach: false, svc: false },
+  },
+]
+const titleTuple = computed<TitleTuple>(() => ({
+  intro: showIntroTitle.value,
+  ach: showAchievementTitle.value,
+  svc: showServiceTitle.value,
+}))
+const activeTitlePreset = computed(
+  () => TITLE_PRESETS.find((p) => matchTuple(p.v, titleTuple.value))?.id || '',
+)
+function applyTitlePreset(p: Preset<TitleTuple>) {
+  showIntroTitle.value = p.v.intro
+  showAchievementTitle.value = p.v.ach
+  showServiceTitle.value = p.v.svc
+}
 // 把承诺天数翻成访客真正看到的那句话，比让客户对着数字想象直观。
 const promisePreview = computed(() =>
   leadPromiseDays.value > 0
@@ -930,6 +1210,52 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
   color: #909399;
   font-size: 12px;
   line-height: 1.6;
+}
+/* 预设快捷条：一行可换行的小药丸。选中的那个是「当前命中哪个预设」的反查结果，
+   不是单独存的状态——所以客户手动改一档，高亮会自己掉回「自定义」。 */
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.preset-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #dcdfe6;
+  border-radius: 14px;
+  background: #fff;
+  color: #606266;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.preset-chip:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+.preset-chip--on {
+  border-color: #409eff;
+  background: #409eff;
+  color: #fff;
+}
+/* 「自定义」不是按钮：虚线边框 + 默认光标 + 无点击处理。
+   做成可点的按钮就有「点一下把自定义组合重置掉」的风险——那是客户自己调的，不能让一次误点毁掉。 */
+.preset-chip--custom {
+  border-style: dashed;
+  cursor: default;
+}
+.preset-chip--custom:hover {
+  border-color: #dcdfe6;
+  color: #606266;
+}
+.preset-chip--custom.preset-chip--on {
+  border-color: #909399;
+  background: #909399;
+  color: #fff;
 }
 /* 数字框后面的单位：与 el-input-number 同一行，别让「天内联系」掉到下一行去 */
 .lead-unit {
