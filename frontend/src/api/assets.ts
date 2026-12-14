@@ -72,12 +72,25 @@ export function listLibrary(params: LibraryQuery = {}, config?: AxiosRequestConf
   })
 }
 
+// 「本行业常用」推荐素材（企业绑定的行业包给的图标关键词）。
+// 没有行业包 / 包已下线 / 关键词为空时后端回空数组，不是错误——前端据此整条不渲染。
+export interface RecommendedAssets {
+  category: string // 当前只有 icon
+  keywords: string[] // 本行业关键词（工程 / 配电…），界面上展示便于解释「为什么推荐这些」
+  items: LibraryItem[]
+}
+
 // 采用素材：返回可直接填入表单的 URL
 export function adoptAsset(id: string) {
   return http.post<{
     code: number
     data?: { url: string; item?: { id: string; name: string; category: string } }
   }>('/admin/assets/adopt', { id })
+}
+
+// 本行业常用素材（管理员登录态）。失败只影响推荐条，不影响素材库本身。
+export function getRecommendedAssets() {
+  return http.get<{ code: number; data?: RecommendedAssets }>('/admin/assets/recommended')
 }
 
 // 预览图 URL：公开端点（/api/assets/file/...），长缓存，与登录态无关

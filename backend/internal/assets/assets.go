@@ -59,6 +59,12 @@ type Query struct {
 	Type    string // 分类过滤："" 全部；icon / cover / logo / avatar / background / poster
 	Style   string // 调性过滤："" 全部；clean / nature / luxury / soft / vivid
 	Keyword string // 关键字：匹配名称或标签（大小写不敏感，中文直接子串匹配）
+	// Keywords 多关键字**任一命中**即保留（与 Keyword 是 AND 关系：两个都填要同时满足）。
+	//
+	// 为什么单独一个字段而不是让调用方拼成一个 Keyword：行业包给的是几个平级关键词
+	// （「工程」「配电」），拼成字符串就只能当子串用，等于要求名称里出现「工程配电」，
+	// 一条都查不到。这里的语义是并集，正好对应「本行业相关」。
+	Keywords []string
 }
 
 // Result 分页结果
@@ -175,6 +181,19 @@ func List(q Query) Result {
 	kw := strings.ToLower(strings.TrimSpace(q.Keyword))
 	typ := strings.TrimSpace(q.Type)
 	sty := strings.TrimSpace(q.Style)
+	// 多关键字先归一（去空 / 去重 / 小写）：每项都要比一遍，别在循环里反复 Trim+Lower。
+	// 归一后为空 = 不过滤，所以「关键词为空」必须由调用方拦掉，否则会返回全部素材
+	// （推荐位会把整个图标库当成本行业常用）。
+	kws := make([]string, 0, len(q.Keywords))
+	seenKw := make(map[string]bool, len(q.Keywords))
+	for _, k := range q.Keywords {
+		k = strings.ToLower(strings.TrimSpace(k))
+		if k == "" || seenKw[k] {
+			continue
+		}
+		seenKw[k] = true
+		kws = append(kws, k)
+	}
 
 	// 第一遍：按 分类 + 关键字 过滤，得到 styleCounts 的统计基数。
 	// 调性计数必须排除 style 本身的影响，否则前端选中某调性后其余调性全变 0。
@@ -184,6 +203,9 @@ func List(q Query) Result {
 			continue
 		}
 		if kw != "" && !matchKeyword(it, kw) {
+			continue
+		}
+		if len(kws) > 0 && !matchAnyKeyword(it, kws) {
 			continue
 		}
 		base = append(base, it)
@@ -281,6 +303,16 @@ func matchKeyword(it Item, kw string) bool {
 	}
 	for _, t := range it.Tags {
 		if strings.Contains(strings.ToLower(t), kw) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchAnyKeyword 多个关键字任一命中即算相关（kws 已小写、去重、非空）
+func matchAnyKeyword(it Item, kws []string) bool {
+	for _, k := range kws {
+		if matchKeyword(it, k) {
 			return true
 		}
 	}

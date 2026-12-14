@@ -396,12 +396,24 @@ func TestValidateFieldsRejectedInP0(t *testing.T) {
 
 func TestValidateAssets(t *testing.T) {
 	p := basePack()
-	p.Assets = Assets{PosterTags: []string{"工程"}}
+	p.Assets = Assets{IconKeywords: []string{"工程"}}
 	if err := validate(p); err != nil {
-		t.Fatalf("素材库里存在的标签应通过：%v", err)
+		t.Fatalf("图标分类里存在的标签应通过：%v", err)
 	}
 
-	p.Assets = Assets{PosterTags: []string{"这个标签肯定不存在-xyz"}}
+	// 标签在全库**存在**但不在图标分类里：必须报错。
+	// 这是第一版的坑——按全库并集校验时它一路绿灯，而图标里一条都查不到，
+	// 接出去就是永远空的推荐位，且空得静默。
+	p.Assets = Assets{IconKeywords: []string{"skyline"}}
+	err := validate(p)
+	if err == nil {
+		t.Fatal("引用了图标分类里不存在的标签应报错")
+	}
+	if !strings.Contains(err.Error(), "图标分类") {
+		t.Errorf("错误信息应点明是图标分类里没有该标签，实际：%v", err)
+	}
+
+	p.Assets = Assets{IconKeywords: []string{"这个标签肯定不存在-xyz"}}
 	if err := validate(p); err == nil {
 		t.Error("引用不存在的标签应报错")
 	}
@@ -411,12 +423,12 @@ func TestValidateAssets(t *testing.T) {
 		t.Error("空标签应报错")
 	}
 
-	p.Assets = Assets{CoverKeywords: []string{"工程", "工程"}}
+	p.Assets = Assets{IconKeywords: []string{"工程", "工程"}}
 	if err := validate(p); err == nil {
 		t.Error("重复标签应报错")
 	}
 
-	p.Assets = Assets{CoverKeywords: []string{strings.Repeat("字", MaxAssetTagLen+1)}}
+	p.Assets = Assets{IconKeywords: []string{strings.Repeat("字", MaxAssetTagLen+1)}}
 	if err := validate(p); err == nil {
 		t.Error("超长标签应报错")
 	}

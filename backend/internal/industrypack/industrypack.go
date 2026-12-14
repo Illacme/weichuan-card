@@ -118,11 +118,19 @@ type Workflow struct {
 //
 // 为什么不引用素材 ID：素材库会随版本增删（1018 项不是恒定的），把 id 写进包
 // 等于给「包版本」和「素材库版本」绑死；标签是稳定的检索口径，且换一批素材
-// 也不用改包。P0 只校验标签在素材库里存在，真正的推荐在 P1 接。
+// 也不用改包。
+//
+// **只有图标有关键词，这不是漏写**：素材库的行业维度只存在于 icon（交通/安全/
+// 工程/运维/楼宇/仓储/物流/医疗/教育…每类 4 个风格变体）。海报的标签是
+// 「海报/分享/背景/节气/节日/商务」+ 风格名，封面是「封面/背景」+ 风格名 + 抽象
+// 纹样名（skyline/arcs/hex…），两者**没有任何行业标签**。
+//
+// 第一版曾按直觉写了 posterTags / coverKeywords，结果在真实词表上**全库 0 命中**
+// （`工程`/`施工`/`电力` 只出现在图标上），接出去就是两个永远空的推荐位、
+// 而且空得静默。已删除：宁可这个包不给海报/封面推荐，也不留一个永远不命中的键。
+// 注意存在性校验按**分类**做（见 assetTagsIn），跨分类写标签会直接报错。
 type Assets struct {
-	PosterTags    []string `json:"posterTags"`
-	IconKeywords  []string `json:"iconKeywords"`
-	CoverKeywords []string `json:"coverKeywords"`
+	IconKeywords []string `json:"iconKeywords"`
 }
 
 // Dashboard 行业看板的预置展示项。P0 只作为展示说明，不改变任何统计接口；
@@ -358,36 +366,33 @@ func validateContent(c *Content) error {
 	return nil
 }
 
+// validateAssets 校验素材关键词：非空、不超长、不重复，且**必须在本分类真实存在**。
+//
+// 存在性必须按分类查（assetTagsIn("icon")），不能查全库并集——这是第一版的坑：
+// 全库并集里 `工程` 确实存在（图标上有），于是「封面关键词写 工程」也能过校验，
+// 而封面里根本没有这个标签，接出去就是永远空的推荐位。校验通过 ≠ 能查出东西，
+// 这种假通过比不校验更糟：它让人以为已经验过了。
 func validateAssets(a *Assets) error {
-	tags, err := assetTags()
+	tags, err := assetTagsIn("icon")
 	if err != nil {
 		// 素材清单读不出来就不给过：否则标签校验会退化成「什么都不校验」，
 		// 而包照样被应用出去。
 		return fmt.Errorf("无法读取素材库清单，无法校验 assets：%w", err)
 	}
-	for _, f := range []struct {
-		key  string
-		list []string
-	}{
-		{"posterTags", a.PosterTags},
-		{"iconKeywords", a.IconKeywords},
-		{"coverKeywords", a.CoverKeywords},
-	} {
-		seen := make(map[string]bool, len(f.list))
-		for i, t := range f.list {
-			if t == "" {
-				return fmt.Errorf("assets.%s[%d] 为空串", f.key, i)
-			}
-			if n := runeLen(t); n > MaxAssetTagLen {
-				return fmt.Errorf("assets.%s[%d] %q 有 %d 个字，超过上限 %d", f.key, i, t, n, MaxAssetTagLen)
-			}
-			if seen[t] {
-				return fmt.Errorf("assets.%s 里 %q 重复", f.key, t)
-			}
-			seen[t] = true
-			if !tags[t] {
-				return fmt.Errorf("assets.%s 引用了素材库里不存在的标签 %q（可用标签见 internal/assets/library/manifest.json 各项的 tags）", f.key, t)
-			}
+	seen := make(map[string]bool, len(a.IconKeywords))
+	for i, t := range a.IconKeywords {
+		if t == "" {
+			return fmt.Errorf("assets.iconKeywords[%d] 为空串", i)
+		}
+		if n := runeLen(t); n > MaxAssetTagLen {
+			return fmt.Errorf("assets.iconKeywords[%d] %q 有 %d 个字，超过上限 %d", i, t, n, MaxAssetTagLen)
+		}
+		if seen[t] {
+			return fmt.Errorf("assets.iconKeywords 里 %q 重复", t)
+		}
+		seen[t] = true
+		if !tags[t] {
+			return fmt.Errorf("assets.iconKeywords 引用了图标分类里不存在的标签 %q（仅图标有行业标签，可用标签见 manifest 中 category=icon 各项的 tags）", t)
 		}
 	}
 	return nil
@@ -447,27 +452,39 @@ func validateFeatures(p *Pack) error {
 }
 
 // assetTags 素材库里出现过的全部标签（惰性构建一次）。
-func assetTags() (map[string]bool, error) {
+// assetTagsIn 返回某分类下**真实出现过**的标签集合（首次调用建整份分类索引）。
+//
+// 按分类而不是全库并集：素材库的行业标签只长在 icon 上，并集查询会让
+// 「把图标标签写进封面/海报」这种错配全部通过，而运行时一条都查不到。
+func assetTagsIn(category string) (map[string]bool, error) {
 	assetOnce.Do(func() {
 		m, err := assets.Load()
 		if err != nil {
 			assetErr = err
 			return
 		}
-		set := make(map[string]bool, 1024)
+		idx := make(map[string]map[string]bool, len(m.Categories))
 		for _, it := range m.Items {
+			set := idx[it.Category]
+			if set == nil {
+				set = make(map[string]bool, 32)
+				idx[it.Category] = set
+			}
 			for _, t := range it.Tags {
 				set[t] = true
 			}
 		}
-		assetSet = set
+		assetIdx = idx
 	})
-	return assetSet, assetErr
+	if assetErr != nil {
+		return nil, assetErr
+	}
+	return assetIdx[category], nil
 }
 
 var (
 	assetOnce sync.Once
-	assetSet  map[string]bool
+	assetIdx  map[string]map[string]bool
 	assetErr  error
 )
 

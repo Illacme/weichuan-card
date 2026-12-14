@@ -1697,6 +1697,19 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
 	})
 
+	// 本行业常用素材（按行业包推荐）：平台超管没有所属企业，必须回空而不是报错。
+	// 进 runAPIFlow 是为了让三方 parity 一起覆盖「路由确实注册了」——这条端点挂在
+	// RegisterAssets 里，漏注册时只有打开素材弹窗才会发现（且只是少一排图，不报错）。
+	t.Run("本行业常用素材（无企业身份回空）", func(t *testing.T) {
+		_, body := c.do("GET", "/api/admin/assets/recommended", nil, adminToken)
+		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
+		data, ok := body["data"].(map[string]interface{})
+		require.True(t, ok, "应回 data")
+		require.Equal(t, "icon", data["category"])
+		require.Empty(t, data["items"])
+		require.Empty(t, data["keywords"])
+	})
+
 	// 移动端管理员身份通路：放最后，因为它会往 sys_setting 写 wx_appid，
 	// 提前执行会让前面的开通申请误判「凭据已配」而触发内容安全分支。
 	// 进 runAPIFlow 才会被 TestAPIFlowMySQL 的 parity 一并覆盖。

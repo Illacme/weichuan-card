@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"weichuan/internal/assets"
+	"weichuan/internal/industrypack"
 	"weichuan/internal/middleware"
+	"weichuan/internal/model"
 	"weichuan/internal/storage"
 
 	"github.com/gin-gonic/gin"
@@ -34,7 +36,90 @@ func RegisterAssets(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresher 
 	r.GET("/api/assets/file/*path", assetFileHandler)
 	r.GET("/api/assets/posters", posterListHandler)
 	r.GET("/api/admin/assets/library", middleware.AuthMiddleware(db, "admin"), libraryListHandler)
+	r.GET("/api/admin/assets/recommended", middleware.AuthMiddleware(db, "admin"), assetRecommendedHandler(db))
 	r.POST("/api/admin/assets/adopt", middleware.AuthMiddleware(db, "admin"), assetAdoptHandler(db, res, refresher))
+}
+
+// RecommendIconLimit 推荐位一次给几张。
+//
+// 10 = 弹窗网格 5 列 × 2 排，正好填满一屏又不把下面的分类列表挤出去；
+// 也不超过 MaxPageSize。
+const RecommendIconLimit = 10
+
+// assetRecommendedHandler 返回「本行业常用图标」。
+//
+// 关键词来自企业绑定的行业包（`assets.iconKeywords`），所以只有图标有关键词：
+// 素材库的行业标签只长在 icon 上（见 industrypack.Assets 的说明）。
+//
+// 为什么不把推荐塞进 /library 的响应里：推荐与筛选正交——切分类、翻页、搜关键字
+// 都不该重算推荐，混进同一个响应要么重复计算、要么让「翻到第 3 页还有推荐吗」
+// 这种问题变得没有答案。前端并发拉两个接口，失败时只是少一排图。
+//
+// 三种「没有推荐」都是正常态，一律回 code=0 + 空数组，让前端整条不渲染：
+// 平台超管（无企业）、企业没开通行业包、包已随二进制下线或本包没给关键词。
+// 只有「会话指向的企业查不到」回 code=1——那是数据不一致，不该装成正常。
+// packIconKeywords 取某行业包的图标关键词；包不存在 / 已下线 / 没给关键词都返回空。
+//
+// 抽成函数是为了能被用例直接盯住最后一种情况：**关键词为空绝不能走到 assets.List**。
+// List 对空 Keywords 不做过滤，会把整个图标库当成本行业常用——推荐位变成「随便推荐」，
+// 而界面上看起来一切正常（有图、能点、能采用），没人会怀疑。
+func packIconKeywords(code string) []string {
+	if code == "" {
+		return nil
+	}
+	p, err := industrypack.Get(code)
+	if err != nil {
+		// 包已从二进制里移除：老企业仍记着这个 code，这不是故障，只是没有推荐
+		return nil
+	}
+	out := make([]string, 0, len(p.Assets.IconKeywords))
+	for _, k := range p.Assets.IconKeywords {
+		if k = strings.TrimSpace(k); k != "" {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func assetRecommendedHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		data := gin.H{
+			"category": "icon",
+			"keywords": []string{},
+			"items":    []assets.Item{},
+		}
+		cid := middleware.CurrentCompanyID(c)
+		if cid == 0 {
+			// 平台超管没有所属企业，也就没有行业包
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+			return
+		}
+		var comp model.Company
+		// 不用 First：查不到会打 error 日志，而「企业已删、会话还在」是真实可能的三态之一
+		res := db.Select("id", "industry_pack_code").Limit(1).Find(&comp, "id = ?", cid)
+		if res.Error != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "读取企业信息失败"})
+			return
+		}
+		if res.RowsAffected == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
+			return
+		}
+		kws := packIconKeywords(comp.IndustryPackCode)
+		if len(kws) == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+			return
+		}
+		list := assets.List(assets.Query{
+			Page:     1,
+			Size:     RecommendIconLimit,
+			Type:     "icon",
+			Keywords: kws,
+		})
+		data["keywords"] = kws
+		data["items"] = list.Items
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+	}
 }
 
 // assetFileHandler 提供素材预览图（选择器缩略图 + 原图）。

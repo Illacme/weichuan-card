@@ -104,9 +104,7 @@ backend/internal/industrypack/
   },
   "fields": [],
   "assets": {
-    "posterTags": ["工程", "设备", "厂房"],
-    "iconKeywords": ["工程", "机电", "楼宇"],
-    "coverKeywords": ["厂房", "工地", "设备"]
+    "iconKeywords": ["工程", "配电"]
   },
   "workflow": {
     "showLeadEntry": true,
@@ -206,10 +204,20 @@ P0 不做的：
 
 ### P1：推荐素材 + 包预览 + 版本提示
 
-- 包里的 `assets` 标签解析成推荐素材 ID；后台预览显示“推荐海报/背景”。
+- 包里的 `assets.iconKeywords` 解析成**图标**推荐（素材弹窗顶部「本行业常用」一排）；
+  后台包详情页同时展示这组关键词。
 - 企业列表显示“有新版本”提示，但只读，不提供升级按钮。
 - 后台行业包详情页展示：外观、分类、文案、素材、流程、依赖功能。
 - 增加包使用统计：绑定企业数、最近开通时间。
+
+**只做图标推荐，是有数据依据的取舍**：素材库 1018 项里，行业标签只长在 `icon`
+上（交通 / 安全 / 工程 / 运维 / 楼宇 / 仓储 / 物流 / 医疗 / 教育…，每类 4 个风格
+变体）。`poster` 的标签是「海报 / 分享 / 背景 / 节气 / 节日 / 商务」+ 风格名，
+`cover` 是「封面 / 背景」+ 风格名 + 抽象纹样名（skyline / arcs / hex…），**没有
+任何行业维度**。第一版按直觉写的 `posterTags` / `coverKeywords` 在真实词表上
+全库 0 命中（`工程` / `施工` / `电力` 只出现在图标上），接出去就是两个永远空的
+推荐位、而且空得静默，已从 schema 删除。想让封面/海报也能按行业推荐，先给素材库
+补行业标签（改 `gen_library.py` 重新生成 manifest），属内容生产，单列一轮。
 
 ### P2：通用字段 + 动态表单 + 升级 diff
 
@@ -436,7 +444,8 @@ POST /api/admin/companies  + industryPackCode
 - `version` 合法 semver。
 - `styleId` 在 `mptemplate` 中存在；`brandColorId` 合法。
 - `categories` 非空、名称唯一、排序稳定。
-- `assets` 标签在素材清单中存在；不能引用不存在的素材 ID。
+- `assets.iconKeywords` 的每个标签在素材库**图标分类**里真实存在（按分类校验，不是全库并集：
+  并集会让「把图标标签写进封面/海报」这种错配通过校验，而运行时一条都查不到）。
 - `features` 在授权特性白名单中存在。
 - `fields`（P2）只引用已注册字段类型与合法键。
 - 每个包都能 materialize 成合法 `HomeLayout` + 分类清单。

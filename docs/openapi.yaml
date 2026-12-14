@@ -6752,6 +6752,39 @@ paths:
                   code: { $ref: "#/components/schemas/Code" }
                   data: { type: object }
 
+  /api/admin/assets/recommended:
+    get:
+      tags: [超管-内容管理]
+      summary: 本行业常用图标（按企业绑定的行业包推荐）
+      description: |
+        关键词取自企业绑定的行业包 `assets.iconKeywords`（素材库只有图标带行业标签，
+        海报/封面没有行业维度，因此不存在对应的推荐）。一次最多回 10 张。
+
+        没有推荐是**正常态**、不是错误，一律 `code=0` + 空数组：平台超管（无企业）、
+        企业没开通行业包、包已随二进制下线、本包没给关键词。前端据此整条不渲染。
+        只有「会话指向的企业查不到」回 `code=1`，那是数据不一致。
+      responses:
+        "200":
+          description: code=0 成功（可能为空）；code=1 企业不存在或读取失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { $ref: "#/components/schemas/Code" }
+                  data:
+                    type: object
+                    properties:
+                      category: { type: string, description: 当前只有 icon }
+                      keywords:
+                        type: array
+                        items: { type: string }
+                        description: 本行业关键词（工程 / 配电…），前端展示用于解释「为什么推荐这些」
+                      items:
+                        type: array
+                        items: { type: object }
+                        description: 命中的素材条目，形状同 /api/admin/assets/library 的 items
+
   /api/admin/assets/adopt:
     post:
       tags: [超管-内容管理]

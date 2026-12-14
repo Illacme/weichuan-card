@@ -179,6 +179,50 @@ func TestListKeywordMatchesNameAndTags(t *testing.T) {
 	require.Equal(t, 0, none.Total)
 }
 
+// Keywords 是并集语义（任一命中即保留），与 Keyword 的 AND 关系也是契约的一部分。
+//
+// 用两个**互不重叠**的标签量：如果实现退化成「拼成一个字符串查」或「只取第一个」，
+// 并集条数会立刻对不上——而这类退化在界面上只表现为「少了几张图」，没人会报错。
+func TestListKeywordsIsUnion(t *testing.T) {
+	// Load 一次只为确认清单可用（List 内部也会 Load）；不复用它的 items，
+	// 期望值全部从「独立查一次 Keyword」推出，不拿被测的过滤逻辑当尺子。
+	_, err := Load()
+	require.NoError(t, err)
+
+	countWith := func(kw string) int {
+		return List(Query{Page: 1, Size: MaxPageSize, Type: "icon", Keyword: kw}).Total
+	}
+	a, b := "工程", "交通"
+	na, nb := countWith(a), countWith(b)
+	require.Greater(t, na, 0, "量尺自检：%q 在图标里应有命中", a)
+	require.Greater(t, nb, 0, "量尺自检：%q 在图标里应有命中", b)
+
+	both := List(Query{Page: 1, Size: MaxPageSize, Type: "icon", Keywords: []string{a, b}})
+	require.Equal(t, na+nb, both.Total, "两个不重叠标签的并集应等于各自条数之和")
+
+	// 每个结果必须至少命中一个关键词（不是把整个图标库倒出来）
+	for _, it := range both.Items {
+		hit := strings.Contains(it.Name, a) || strings.Contains(it.Name, b)
+		for _, tg := range it.Tags {
+			hit = hit || strings.Contains(tg, a) || strings.Contains(tg, b)
+		}
+		require.True(t, hit, "%q 两个关键词都不沾", it.Name)
+	}
+
+	// 归一：空串不算关键词（否则空串是任意字符串的子串，会把全部素材都放进来）
+	withBlank := List(Query{Page: 1, Size: MaxPageSize, Type: "icon", Keywords: []string{"", "  ", a}})
+	require.Equal(t, na, withBlank.Total, "空串应被丢掉，只剩 %q 的命中数", a)
+
+	// 与 Keyword 是 AND：名称/标签要同时满足两个条件
+	andBoth := List(Query{Page: 1, Size: MaxPageSize, Type: "icon", Keyword: a, Keywords: []string{b}})
+	require.Equal(t, 0, andBoth.Total, "%q 与 %q 在同一素材上不并存，AND 结果应为 0", a, b)
+
+	// Keywords 全为空 = 不过滤（这是 List 的既有语义）。推荐端点必须自己拦住空关键词，
+	// 否则「包没给关键词」会被当成「推荐整个图标库」。
+	noFilter := List(Query{Page: 1, Size: MaxPageSize, Type: "icon", Keywords: []string{"", " "}})
+	require.Equal(t, countWith(""), noFilter.Total, "全空关键词等于不过滤——调用方负责避免这种调用")
+}
+
 // styleCounts 必须先排除 style 自身的影响，否则用户选中「简约」后，
 // 其它调性的计数全变 0，前端会把它们全部隐藏——等于选一次就锁死在一个调性里。
 func TestStyleCountsIgnoreSelectedStyle(t *testing.T) {

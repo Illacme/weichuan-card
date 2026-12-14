@@ -26,9 +26,7 @@
   },
   "fields": [],
   "assets": {
-    "posterTags": ["工程", "施工"],
-    "iconKeywords": ["工程", "配电"],
-    "coverKeywords": ["工程", "电力", "施工"]
+    "iconKeywords": ["工程", "配电"]
   },
   "workflow": {
     "showLeadEntry": true,

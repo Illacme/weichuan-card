@@ -8,8 +8,9 @@ import AssetPicker from './AssetPicker.vue'
 const mocks = vi.hoisted(() => ({
   listLibrary: vi.fn(),
   adoptAsset: vi.fn(),
+  getRecommendedAssets: vi.fn(),
 }))
-const { listLibrary, adoptAsset } = mocks
+const { listLibrary, adoptAsset, getRecommendedAssets } = mocks
 const SIGNAL = expect.objectContaining({
   signal: expect.objectContaining({ aborted: expect.any(Boolean) }),
 })
@@ -17,6 +18,7 @@ const SIGNAL = expect.objectContaining({
 vi.mock('@/api/assets', () => ({
   listLibrary: mocks.listLibrary,
   adoptAsset: mocks.adoptAsset,
+  getRecommendedAssets: mocks.getRecommendedAssets,
   libraryFileUrl: (rel: string) => '/api/assets/file/' + rel,
 }))
 vi.mock('element-plus', () => ({
@@ -187,7 +189,13 @@ describe('AssetPicker', () => {
   beforeEach(() => {
     mocks.listLibrary.mockReset()
     mocks.adoptAsset.mockReset()
+    mocks.getRecommendedAssets.mockReset()
     mocks.listLibrary.mockImplementation(fakeList as any)
+    // 缺省「没有推荐」：绝大多数用例不关心推荐条，也不该被它干扰计数
+    mocks.getRecommendedAssets.mockResolvedValue({
+      code: 0,
+      data: { category: 'icon', keywords: [], items: [] },
+    })
     mocks.adoptAsset.mockResolvedValue({
       code: 0,
       data: { url: 'http://cdn/uploads/library/icon-1.png' },
@@ -351,6 +359,97 @@ describe('AssetPicker', () => {
     await nextTick()
     await nextTick()
     expect(w.find('.picker-styles').exists()).toBe(false)
+  })
+
+  // ── 本行业常用（行业包给的图标关键词） ──
+  // 这里守的是「推荐条该出现时出现、不该出现时整条不渲染」：后端在没行业包、
+  // 包已下线、关键词为空时都回空数组，前端若渲染一个空壳，客户会以为功能坏了。
+  it('有行业推荐时在图标分类顶部渲染一排，并显示本行业关键词', async () => {
+    getRecommendedAssets.mockResolvedValue({
+      code: 0,
+      data: {
+        category: 'icon',
+        keywords: ['工程', '配电'],
+        items: [item('rec-1', '工程施工', 'icon', ['工程']), item('rec-2', '配电工程', 'icon', ['配电'])],
+      },
+    })
+    const w = mount(AssetPicker, {
+      props: { modelValue: true, defaultCategory: 'icon' },
+      ...mountOpts,
+    })
+    await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
+    await nextTick()
+    await nextTick()
+    const rec = w.find('.picker-recommend')
+    expect(rec.exists()).toBe(true)
+    expect(rec.text()).toContain('本行业常用')
+    expect(rec.text()).toContain('工程 / 配电')
+    expect(w.findAll('.rec-card')).toHaveLength(2)
+    expect(rec.text()).toContain('工程施工')
+  })
+
+  it('没有行业推荐时整条不渲染（不留空壳）', async () => {
+    const w = mount(AssetPicker, {
+      props: { modelValue: true, defaultCategory: 'icon' },
+      ...mountOpts,
+    })
+    await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
+    await nextTick()
+    await nextTick()
+    expect(w.find('.picker-recommend').exists()).toBe(false)
+    expect(w.findAll('.rec-card')).toHaveLength(0)
+  })
+
+  it('非图标分类不显示推荐条：行业关键词只对图标有意义', async () => {
+    getRecommendedAssets.mockResolvedValue({
+      code: 0,
+      data: { category: 'icon', keywords: ['工程'], items: [item('rec-1', '工程施工', 'icon', ['工程'])] },
+    })
+    const w = mount(AssetPicker, {
+      props: { modelValue: true, defaultCategory: 'cover' },
+      ...mountOpts,
+    })
+    await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
+    await nextTick()
+    await nextTick()
+    expect(w.find('.picker-recommend').exists()).toBe(false)
+  })
+
+  it('搜索时收起推荐条：搜索结果与「本行业常用」并排会让人分不清哪个是命中的', async () => {
+    getRecommendedAssets.mockResolvedValue({
+      code: 0,
+      data: { category: 'icon', keywords: ['工程'], items: [item('rec-1', '工程施工', 'icon', ['工程'])] },
+    })
+    const w = mount(AssetPicker, {
+      props: { modelValue: true, defaultCategory: 'icon' },
+      ...mountOpts,
+    })
+    await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
+    await nextTick()
+    await nextTick()
+    expect(w.find('.picker-recommend').exists()).toBe(true)
+    await w.find('.el-input').setValue('图标1')
+    await nextTick()
+    expect(w.find('.picker-recommend').exists()).toBe(false)
+  })
+
+  it('点推荐卡片与点网格卡片走同一套采用流程（单选即采用并关闭）', async () => {
+    getRecommendedAssets.mockResolvedValue({
+      code: 0,
+      data: { category: 'icon', keywords: ['工程'], items: [item('rec-9', '配电工程', 'icon', ['工程'])] },
+    })
+    adoptAsset.mockResolvedValue({ code: 0, data: { url: 'http://cdn/uploads/library/rec-9.png' } })
+    const w = mount(AssetPicker, {
+      props: { modelValue: true, defaultCategory: 'icon' },
+      ...mountOpts,
+    })
+    await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
+    await nextTick()
+    await nextTick()
+    await w.find('.rec-card').trigger('click')
+    await vi.waitFor(() => expect(adoptAsset).toHaveBeenCalledWith('rec-9'))
+    expect(w.emitted('picked')![0]).toEqual(['http://cdn/uploads/library/rec-9.png'])
+    expect(w.emitted('update:modelValue')![0]).toEqual([false])
   })
 
   it('已选调性在新条件下无素材时自动回落「全部」，不停在空结果页', async () => {

@@ -40,6 +40,32 @@
         </el-radio-group>
       </div>
 
+      <!-- 本行业常用：关键词来自企业绑定的行业包（assets.iconKeywords），
+           只有图标有行业标签，所以只在图标分类下出现。没有行业包 / 包已下线时
+           后端回空数组，这里整条不渲染——不留一个「本行业常用」的空壳。 -->
+      <div v-if="showRecommended" class="picker-recommend">
+        <div class="rec-head">
+          <span class="rec-title">本行业常用</span>
+          <span class="rec-tags">{{ recommended.keywords.join(' / ') }}</span>
+        </div>
+        <div class="rec-row">
+          <div
+            v-for="it in recommended.items"
+            :key="'rec-' + it.id"
+            class="asset-card rec-card"
+            :class="[it.category, { selected: isSelected(it.id) }]"
+            @click="onCardClick(it)"
+          >
+            <img class="asset-img" :src="libraryFileUrl(it.thumb)" :alt="it.name" loading="lazy" />
+            <div class="asset-name">{{ it.name }}</div>
+            <div v-if="adoptingId === it.id" class="asset-mask">
+              <el-icon class="is-loading"><Loading /></el-icon>
+            </div>
+            <div v-else-if="isSelected(it.id)" class="asset-check"><el-icon><Check /></el-icon></div>
+          </div>
+        </div>
+      </div>
+
       <div v-loading="loading" class="picker-grid">
         <div
           v-for="it in items"
@@ -101,8 +127,10 @@ import {
   listLibrary,
   adoptAsset,
   libraryFileUrl,
+  getRecommendedAssets,
   type LibraryCategory,
   type LibraryItem,
+  type RecommendedAssets,
   type StyleCount,
 } from '@/api/assets'
 
@@ -137,6 +165,28 @@ const total = ref(0)
 const selected = ref<string[]>([])
 const adoptingId = ref('')
 const batchAdopting = ref(false)
+
+// 本行业常用（图标）：关键词由后端按企业绑定的行业包给出。
+// 拉取失败只是少一排图，不弹错、不挡主列表——素材库本身仍然可用。
+const recommended = ref<RecommendedAssets>({ category: 'icon', keywords: [], items: [] })
+const showRecommended = computed(
+  () => tab.value === 'icon' && !keyword.value.trim() && recommended.value.items.length > 0
+)
+
+async function loadRecommended() {
+  try {
+    const resp = await getRecommendedAssets()
+    if (resp.code === 0 && resp.data) {
+      recommended.value = {
+        category: resp.data.category || 'icon',
+        keywords: resp.data.keywords || [],
+        items: resp.data.items || [],
+      }
+    }
+  } catch {
+    // 拦截器已提示；推荐位缺失不影响选择素材
+  }
+}
 
 const visibleStyles = computed(() => styleCounts.value.filter((s) => s.count > 0))
 
@@ -193,6 +243,8 @@ watch(
     page.value = 1
     selected.value = []
     fetchPage()
+    // 推荐与分类/风格/翻页无关，开窗拉一次即可；切 tab 不重拉。
+    loadRecommended()
   },
   { immediate: true }
 )
@@ -315,6 +367,46 @@ function onClosed() {
   font-size: 13px;
   color: #909399;
   flex-shrink: 0;
+}
+/* 本行业常用：一排横滑，不占网格高度。放 10 张按 4 列会挤成三排，
+   把下面的分类列表整个挤出视野；横滑一屏一行、想看再滑。 */
+.picker-recommend {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+  padding: 8px 10px 10px;
+  border: 1px solid #f0f2f5;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.rec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.rec-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.rec-tags {
+  font-size: 12px;
+  color: #909399;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rec-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.rec-card {
+  flex: 0 0 118px;
+}
+.rec-card .asset-img {
+  height: 74px;
 }
 .picker-grid {
   flex: 1 1 auto;
