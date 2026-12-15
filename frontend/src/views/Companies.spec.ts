@@ -1049,17 +1049,19 @@ describe('企业管理 · 登录页白标码', () => {
     const w = await setup()
     expect(rowOf(w, 1).find('.login-code-cell').text()).toContain('?company=jiufang')
     expect(rowOf(w, 2).find('.muted').text()).toBe('未配置')
-    // 未配置的行没有可复制的链接（别让运营复制到一个 ?company= 空码）
-    expect(rowOf(w, 2).find('.copy-login-link').exists()).toBe(false)
+    // 未配置的行没有可点的白标码（别让运营点到空码）
+    expect(rowOf(w, 2).find('.login-code-cell').exists()).toBe(false)
   })
 
-  it('白标码列可一键复制完整登录链接（当前域名 + /login?company=码）', async () => {
+  it('点白标码文字即一键复制完整登录链接（当前域名 + /login?company=码），不另设按钮', async () => {
     const writeText = vi.fn(async () => {})
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     const w = await setup()
-    const btn = rowOf(w, 1).find('.copy-login-link')
-    expect(btn.exists(), '已配置白标码的行应有复制链接按钮').toBe(true)
-    await btn.trigger('click')
+    // 不额外占一列宽度：行里没有「复制链接」按钮
+    expect(rowOf(w, 1).text()).not.toContain('复制链接')
+    const cell = rowOf(w, 1).find('.login-code-cell')
+    expect(cell.exists(), '已配置白标码的行应有可点的白标码文字').toBe(true)
+    await cell.trigger('click')
     await flush()
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/login?company=jiufang`)
     expect(ElMessage.success).toHaveBeenCalledWith('登录链接已复制')
