@@ -48,7 +48,7 @@
               title="点击复制完整登录链接"
               @click="copyLoginLink(row)"
               @keyup.enter="copyLoginLink(row)"
-              >/{{ row.loginCode }}</span
+              >{{ row.loginCode }}</span
             >
             <span v-else class="muted">未配置</span>
           </template>

@@ -1040,14 +1040,14 @@ describe('企业管理 · 授权与存储配额', () => {
 //
 // 失败模式：客户多了以后，登录页「微传名片 · 管理后台」对所有企业一模一样，
 // 客户分不清是不是自己的后台入口；且运营在列表里看不出哪家配了白标码。
-// 钉住三件事：列表能看出谁配了（/<白标码> 是什么）、开通时能填并随请求提交、
+// 钉住三件事：列表能看出谁配了（白标码本身，不带斜杠）、开通时能填并随请求提交、
 // 编辑时能回填并带新值提交。
 describe('企业管理 · 登录页白标码', () => {
   beforeEach(resetAll)
 
-  it('列表白标码列：已配置显示 /<白标码>，未配置显示「未配置」', async () => {
+  it('列表白标码列：已配置显示白标码本身（不带斜杠），未配置显示「未配置」', async () => {
     const w = await setup()
-    expect(rowOf(w, 1).find('.login-code-cell').text()).toContain('/jiufang')
+    expect(rowOf(w, 1).find('.login-code-cell').text()).toBe('jiufang')
     expect(rowOf(w, 2).find('.muted').text()).toBe('未配置')
     // 未配置的行没有可点的白标码（别让运营点到空码）
     expect(rowOf(w, 2).find('.login-code-cell').exists()).toBe(false)
