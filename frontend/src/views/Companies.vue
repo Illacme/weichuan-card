@@ -74,7 +74,7 @@
           <template #default="{ row }">
             <el-tooltip
               v-if="row.industryPackCode"
-              :content="`${row.industryPackCode}（${row.industryPackVersion || '版本未知'}）`"
+              :content="`${packName(row.industryPackCode)}（${row.industryPackCode}，${row.industryPackVersion || '版本未知'}）`"
               placement="top"
             >
               <el-tag type="success" effect="plain" size="small">
@@ -88,7 +88,7 @@
         <el-table-column label="创建时间" width="180" show-overflow-tooltip v-if="!isPhone">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="600" fixed="right" align="center">
+        <el-table-column label="操作" width="400" fixed="right" align="center">
           <template #default="{ row }">
             <el-button type="primary" link @click="openAdmins(row)">管理员</el-button>
             <el-button type="primary" link @click="openWX(row)">凭据</el-button>
@@ -619,7 +619,12 @@ const { rows, keyword, currentPage, size, total, loading, load } = useServerTabl
 )
 const actingId = ref<number | null>(null)
 
-onMounted(load)
+// 列表里「行业包」列要按 code 显示中文名，所以进页面就拉一次包清单，
+// 不能等点开「开通企业」弹窗才加载——否则列表只能回落显示 code（slug）。
+onMounted(() => {
+  void loadPacks()
+  void load()
+})
 
 // ===== 开通企业 =====
 const createVisible = ref(false)

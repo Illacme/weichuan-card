@@ -30,6 +30,7 @@ import (
 	"weichuan/internal/auth"
 	"weichuan/internal/cattemplate"
 	"weichuan/internal/industrypack"
+	"weichuan/internal/license"
 	"weichuan/internal/model"
 	"weichuan/internal/pii"
 	"weichuan/internal/setting"
@@ -124,6 +125,24 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 	}).Error)
 	add("补写白标码", db.Model(&model.Company{}).Where("id = ?", DemoCompanyID).
 		Update("login_code", DemoLoginCode).Error)
+
+	// ---- 演示租户的授权与存储用量（与正常开通口径对齐） ----
+	// 列表「授权 / 存储」两列读的是 tenant_license 与 storage_usage：不落行就恒显示
+	// 「未配置 / 0 B」，看起来像功能坏了，也和真实新开企业不一致。授权走与开通接口
+	// 同一个 CreateTrialLicense（缺省开试用；关掉试用则不写行）；存储按上传口径计入
+	// 27 张演示原图的字节（缩略图不另计），只在缺行时写——重复 Load（devserver 每次
+	// 重启）不能冲掉运营后来设的授权、或真实上传累积的用量。
+	add("创建演示试用授权", license.CreateTrialLicense(db, DemoCompanyID))
+	if ubytes, ufiles := SeedAssetUsage(); ubytes > 0 {
+		var usageCnt int64
+		if err := db.Model(&model.StorageUsage{}).Where("company_id = ?", DemoCompanyID).Count(&usageCnt).Error; err != nil {
+			add("查询演示存储用量", err)
+		} else if usageCnt == 0 {
+			add("写入演示存储用量", db.Create(&model.StorageUsage{
+				CompanyID: DemoCompanyID, Bytes: ubytes, Files: ufiles, UpdatedAt: time.Now(),
+			}).Error)
+		}
+	}
 
 	// ---- 企业信息 / 简介 ----
 	add("创建企业信息", db.Where("company_id = ?", DemoCompanyID).FirstOrCreate(&model.CompanyInfo{
@@ -406,6 +425,36 @@ func randPassword() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
+// isSeedThumbName 文件名是否已带缩略图后缀（不再套娃生成 / 不计入原图用量）。
+func isSeedThumbName(name string) bool {
+	n := strings.ToLower(name)
+	return strings.HasSuffix(n, "_thumb.jpg") ||
+		strings.HasSuffix(n, "_thumb.png") ||
+		strings.HasSuffix(n, "_thumb.jpeg")
+}
+
+// SeedAssetUsage 统计内嵌演示素材的「累计上传量」（字节 + 文件数），供演示租户的
+// 存储用量行使用（口径与真实上传一致：按原图大小计，每张 1 个文件，缩略图不另计）。
+// 统计对象是内嵌的原始文件而不是落盘后的上传目录：UploadDir 为空时也能算出同一组数字。
+func SeedAssetUsage() (totalBytes, files int64) {
+	entries, err := seedAssetFS.ReadDir("seedassets")
+	if err != nil {
+		return 0, 0
+	}
+	for _, e := range entries {
+		if e.IsDir() || isSeedThumbName(e.Name()) {
+			continue
+		}
+		data, err := seedAssetFS.ReadFile("seedassets/" + e.Name())
+		if err != nil {
+			continue
+		}
+		totalBytes += int64(len(data))
+		files++
+	}
+	return totalBytes, files
+}
+
 // WriteAssets 把内嵌素材写入上传目录，返回「文件名 → 相对 URL」映射。
 //
 // 反复调用是安全的：文件名固定，覆盖写即可（这些是占位图，无需保留历史版本；
@@ -440,9 +489,7 @@ func WriteAssets(uploadDir string) (map[string]string, error) {
 		}
 		name := e.Name()
 		// 已是缩略图的不再套娃生成 _thumb_thumb
-		if strings.HasSuffix(strings.ToLower(name), "_thumb.jpg") ||
-			strings.HasSuffix(strings.ToLower(name), "_thumb.png") ||
-			strings.HasSuffix(strings.ToLower(name), "_thumb.jpeg") {
+		if isSeedThumbName(name) {
 			continue
 		}
 		data, err := seedAssetFS.ReadFile("seedassets/" + name)

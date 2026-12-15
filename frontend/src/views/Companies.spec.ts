@@ -1173,6 +1173,30 @@ describe('企业管理 · 开通企业复制分类模板', () => {
   })
 })
 
+// 列表的「行业包」列：进页面就要把包清单拉下来，否则 packName 只能回落显示 code。
+describe('企业管理 · 列表行业包中文名', () => {
+  beforeEach(resetAll)
+
+  it('进页面即加载包清单：行业包列显示中文名，tooltip 带编码与版本', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([
+        { ...companies[0], industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0' },
+      ])
+    )
+    const w = mount(Companies, mountOpts)
+    await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
+    await vi.waitFor(() => expect(rowOf(w, 1).text()).toContain('工程机电'))
+
+    const tip = rowOf(w, 1)
+      .findAll('.el-tooltip')
+      .find((t: any) => String(t.attributes('data-content') || '').includes('engineering-electrical'))
+    expect(tip, '行业包列应带编码+版本的 tooltip').toBeTruthy()
+    expect(tip!.text()).toBe('工程机电')
+    expect(tip!.attributes('data-content')).toContain('工程机电')
+    expect(tip!.attributes('data-content')).toContain('1.0.0')
+  })
+})
+
 // 开通企业 · 行业包（P0）。
 //
 // 这里钉的是「界面上提交了什么」，不是后端怎么套包（那是 handler 包的用例）。

@@ -287,6 +287,60 @@ func TestLoadBindsEngineeringPack(t *testing.T) {
 	}
 }
 
+// 演示租户的授权与存储用量要和正常开通的租户对齐：列表读 tenant_license /
+// storage_usage，两处都不落行就会恒显示「未配置 / 0 B」，看着像功能坏了。
+// 同时重复 Load 不能覆盖已有的授权行或后来真实上传累积的用量。
+func TestLoadSeedsLicenseAndStorageUsage(t *testing.T) {
+	db := openDB(t)
+	if _, err := Load(db, Options{UploadDir: t.TempDir(), Quiet: true}); err != nil {
+		t.Fatalf("写入演示数据失败：%v", err)
+	}
+
+	var lic model.TenantLicense
+	if err := db.Where("company_id = ?", DemoCompanyID).First(&lic).Error; err != nil {
+		t.Fatalf("演示租户应有试用授权行（否则列表恒显示「未配置」）：%v", err)
+	}
+	if lic.Edition != "trial" || lic.Seats <= 0 || lic.ExpiresAt.IsZero() {
+		t.Errorf("演示试用授权不对：%+v", lic)
+	}
+
+	// 存储用量口径 = 27 张演示原图的字节数（缩略图不另计）
+	ub, uf := SeedAssetUsage()
+	if ub <= 0 || uf != 27 {
+		t.Fatalf("量尺异常：SeedAssetUsage=%d 字节 / %d 文件", ub, uf)
+	}
+	var su model.StorageUsage
+	if err := db.Where("company_id = ?", DemoCompanyID).First(&su).Error; err != nil {
+		t.Fatalf("演示租户应有存储用量行（否则列表恒显示 0 B）：%v", err)
+	}
+	if su.Bytes != ub || su.Files != uf {
+		t.Errorf("存储用量应为 %d 字节 / %d 文件，实际 %d / %d", ub, uf, su.Bytes, su.Files)
+	}
+
+	// 已存在的用量（模拟后续真实上传）不被二次 Load 重置
+	if err := db.Model(&model.StorageUsage{}).Where("company_id = ?", DemoCompanyID).
+		Update("bytes", 999999).Error; err != nil {
+		t.Fatalf("改存储用量失败：%v", err)
+	}
+	if _, err := Load(db, Options{UploadDir: t.TempDir(), Quiet: true}); err != nil {
+		t.Fatalf("二次写入失败：%v", err)
+	}
+	var su2 model.StorageUsage
+	if err := db.Where("company_id = ?", DemoCompanyID).First(&su2).Error; err != nil {
+		t.Fatalf("读取存储用量失败：%v", err)
+	}
+	if su2.Bytes != 999999 {
+		t.Errorf("二次 Load 不应覆盖已有用量，got %d", su2.Bytes)
+	}
+	var licCnt int64
+	if err := db.Model(&model.TenantLicense{}).Where("company_id = ?", DemoCompanyID).Count(&licCnt).Error; err != nil {
+		t.Fatalf("统计授权行失败：%v", err)
+	}
+	if licCnt != 1 {
+		t.Errorf("重复 Load 不应重复创建授权行，got %d", licCnt)
+	}
+}
+
 // 重复调用必须幂等：devserver 每次启动都跑它，第二次若再建一遍就会变成 16 个分类。
 // 账号也不该被重建——重建等于把运维改过的口令又改回随机值。
 func TestLoadIsIdempotent(t *testing.T) {
