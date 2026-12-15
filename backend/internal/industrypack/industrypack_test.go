@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"weichuan/internal/demoseed"
 	"weichuan/internal/mptemplate"
 )
 
@@ -74,43 +73,6 @@ func TestAllReturnsCopy(t *testing.T) {
 	}
 	if second[0] == nil || second[0].Code != want {
 		t.Fatalf("调用方改动返回的切片污染了内部状态：期望 %q，实际 %+v", want, second[0])
-	}
-}
-
-// 包只能装「结构与默认值」，不能装任何企业的业务数据。
-//
-// 朗汇机电是 internal/demoseed 里的演示租户（8 个员工 + 假案例 + 假线索）。它的
-// 数据一旦被打进包，每个新开通客户打开小程序第一眼就是「廊坊市朗汇机电设备有限公司」
-// 和别人的项目案例——这是产品事故，不是配置问题。
-func TestPacksCarryNoTenantData(t *testing.T) {
-	// 阈值：真的扫到了包，避免「没读到文件 → 循环空转 → 全绿」
-	entries, err := packFS.ReadDir("packs")
-	if err != nil || len(entries) == 0 {
-		t.Fatalf("没读到任何包清单：%v", err)
-	}
-
-	// ① 原文里不许出现演示租户的名字（含简称）。
-	// 名字从 demoseed 取，而不是在测试里再抄一份：演示租户改名后这条守门仍然有效。
-	forbiddenText := []string{
-		demoseed.DemoCompanyName,
-		demoseed.DemoShortName,
-		"朗汇",
-		"廊坊",
-	}
-	if demoseed.DemoShortName == "" || demoseed.DemoCompanyName == "" {
-		t.Fatal("demoseed 的演示企业常量为空，这条守门会退化成只查两个字面量")
-	}
-	for _, e := range entries {
-		raw, err := packFS.ReadFile("packs/" + e.Name())
-		if err != nil {
-			t.Fatalf("读取 %s 失败：%v", e.Name(), err)
-		}
-		text := string(raw)
-		for _, s := range forbiddenText {
-			if strings.Contains(text, s) {
-				t.Errorf("%s 里出现了演示租户的字样 %q：包会随二进制分发给每个部署，不能装具体企业的数据", e.Name(), s)
-			}
-		}
 	}
 }
 

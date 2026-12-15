@@ -23,11 +23,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
 	"weichuan/internal/auth"
 	"weichuan/internal/cattemplate"
+	"weichuan/internal/industrypack"
 	"weichuan/internal/model"
 	"weichuan/internal/pii"
 	"weichuan/internal/setting"
@@ -50,6 +52,11 @@ const (
 	DemoEmployeePhone       = "13832603521"
 	DemoEmployeeName        = "高立新"
 	DemoAdminUser           = "langhui"
+	// DemoIndustryPackCode 演示租户绑定的行业包：朗汇机电是机电设备公司，
+	// 与首发包「工程机电」对口。绑上之后企业列表显示「工程机电 v1.0.0」，
+	// 素材选择器的「本行业常用图标」也能在演示租户里看到（推荐接口读这列绑定）。
+	// 演示租户不走「开通企业」接口建，但分类骨架与开通同源：都取自这个包的 categories。
+	DemoIndustryPackCode = "engineering-electrical"
 )
 
 // Options 演示数据的写入参数。
@@ -140,12 +147,34 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 		Cover:          assets["cover-company.jpg"],
 	}).Error)
 
+	// ---- 行业包绑定（工程机电） ----
+	// 演示租户不是走「开通企业」接口建的，但分类骨架必须与开通同源：从包读，而不是
+	// 另抄一份。包内清单与 cattemplate.Default() 的逐项一致由 industrypack 的守门
+	// 测试锁住（改一边不改另一边会红）。取不到包（清单损坏）时分类退回 cattemplate，
+	// 同时把错误累计上去，不让演示数据整体缺失。
+	demoPack, packErr := industrypack.Get(DemoIndustryPackCode)
+	if packErr != nil {
+		add("读取演示行业包", packErr)
+	}
+
 	// ---- 经典业绩 8 分类（与设计稿一致，客户已确认锁定） ----
-	// 名称与排序取自 cattemplate——新建企业自动复制的是同一份模板，这里只额外补上
-	// 演示专用的图标（cat-N.png）与 is_locked=true（保设计稿，演示租户不许删分类）。
-	// 两处各写一份名单迟早会漂移：某天演示数据叫「医院、学校」、新企业模板叫「医疗」，
-	// 而客户在这两处看到的本该是同一套东西。
-	for i, t := range cattemplate.Default() {
+	// 名称与排序取自演示租户绑定的行业包；这里只额外补上演示专用的图标（cat-N.png）
+	// 与 is_locked=true（保设计稿，演示租户不许删分类）。
+	type catSeed struct {
+		Name string
+		Sort int
+	}
+	var catSeeds []catSeed
+	if demoPack != nil {
+		for _, c := range demoPack.Categories {
+			catSeeds = append(catSeeds, catSeed{Name: c.Name, Sort: c.Sort})
+		}
+	} else {
+		for _, c := range cattemplate.Default() {
+			catSeeds = append(catSeeds, catSeed{Name: c.Name, Sort: c.Sort})
+		}
+	}
+	for i, t := range catSeeds {
 		cat := model.AchievementCategory{
 			ID:        int64(i + 1),
 			CompanyID: DemoCompanyID,
@@ -157,6 +186,17 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 			Enabled: true,
 		}
 		add("创建分类 "+cat.Name, db.Where("id = ?", cat.ID).FirstOrCreate(&cat).Error)
+	}
+
+	// 三列记账（0080）：补写绑定，企业列表与素材推荐才认得它。
+	// 用 map 写而不是结构体 Updates（避免零值省略的同类坑）；每次 Load 都写等于
+	// 重新套一遍包——分类与布局都是 FirstOrCreate 幂等，applied_at 随之刷新是事实。
+	if demoPack != nil {
+		add("写入演示行业包绑定", db.Model(&model.Company{}).Where("id = ?", DemoCompanyID).Updates(map[string]any{
+			"industry_pack_code":       demoPack.Code,
+			"industry_pack_version":    demoPack.Version,
+			"industry_pack_applied_at": time.Now(),
+		}).Error)
 	}
 
 	// ---- 项目案例：2 个首页精选（设计稿）+ 其余分类各 1 个（点开任意分类都有内容） ----

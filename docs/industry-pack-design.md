@@ -88,7 +88,7 @@ backend/internal/industrypack/
   "name": "工程机电",
   "version": "1.0.0",
   "status": "stable",
-  "description": "住宅、公建、医疗教育、商业酒店、交通、工业厂房、仓储物流、私宅",
+  "description": "住宅、公建、医疗教育、商业酒店、交通、生产制造、仓储物流、私宅",
   "appearance": {
     "styleId": "ink",
     "brandColorId": "brand-ocean"
@@ -487,13 +487,15 @@ POST /api/admin/companies  + industryPackCode
 
 ### 11.1 工程机电（建议第一个）
 
-理由：当前 `cattemplate` 的默认 8 类就是住宅/公建/医疗教育/商业酒店/交通/工业厂房/仓储物流/私宅，和工程机电最接近，改造成本最低，能最快验证“包”的完整链路。
+理由：当前 `cattemplate` 的默认 8 类（居住住宅 / 政务办公 / 医院、学校 / 商业、酒店 / 公共交通 / 生产制造 / 仓储物流 / 私人住宅）就是工程机电项目的主要场景，和工程机电最接近，改造成本最低，能最快验证“包”的完整链路。分类骨架不另起名单，直接沿用这 8 类。
 
 - 外观：`ink` + `brand-ocean`
 - 分类：沿用并微调现有 8 类
 - 文案：公司简介 / 经典业绩 / 业务服务
 - 素材标签：工程、设备、厂房、工地
 - 流程：访客留资开、承诺 3 天
+
+> 已落地（2026-12-15）：首发包 `categories` 与 `cattemplate.Default()` 逐项相同（8 类，名称 + 排序），由 `industrypack/pack_alignment_test.go` 的 `TestEngineeringPackCategoriesMatchTemplate` 守门；演示租户（朗汇机电）绑定该包（`demoseed.DemoIndustryPackCode`）并从包取分类骨架、补写绑定三列，素材选择器的「本行业常用图标」因此在演示租户可见。演示的 8 张分类图标、10 个案例锚点与版式特调不变。
 
 ### 11.2 制造业经销商（第二个）
 

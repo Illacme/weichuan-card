@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"weichuan/internal/auth"
+	"weichuan/internal/industrypack"
 	"weichuan/internal/model"
 	"weichuan/internal/pii"
 )
@@ -242,6 +243,47 @@ func TestLoadKeepsGivenPasswords(t *testing.T) {
 	if accountPass(res, DemoEmployeePhone) != "fixed-emp-pass" ||
 		accountPass(res, DemoAdminUser) != "fixed-adm-pass" {
 		t.Fatalf("应原样使用给定口令：%+v", res.Accounts)
+	}
+}
+
+// 演示租户必须绑定工程机电包：它不走开通接口，但分类骨架从包取、三列记账要补写。
+// 少了绑定，企业列表只显示「自定义」，素材选择器的「本行业常用图标」在演示租户恒为空。
+func TestLoadBindsEngineeringPack(t *testing.T) {
+	db := openDB(t)
+	if _, err := Load(db, Options{UploadDir: t.TempDir(), Quiet: true}); err != nil {
+		t.Fatalf("写入演示数据失败：%v", err)
+	}
+	pack, err := industrypack.Get(DemoIndustryPackCode)
+	if err != nil {
+		t.Fatalf("取行业包失败：%v", err)
+	}
+
+	var comp model.Company
+	if err := db.Where("id = ?", DemoCompanyID).First(&comp).Error; err != nil {
+		t.Fatalf("读取演示企业失败：%v", err)
+	}
+	if comp.IndustryPackCode != DemoIndustryPackCode || comp.IndustryPackVersion != pack.Version {
+		t.Errorf("演示租户应绑定 %s@%s，实际 %q@%q", DemoIndustryPackCode, pack.Version, comp.IndustryPackCode, comp.IndustryPackVersion)
+	}
+	if comp.IndustryPackAppliedAt == nil {
+		t.Error("industry_pack_applied_at 应已写入，不能被当成从未应用")
+	}
+
+	// 分类骨架来自包（名称与排序逐项一致），而不是另一份手抄名单
+	var cats []model.AchievementCategory
+	if err := db.Where("company_id = ?", DemoCompanyID).Order("sort asc").Find(&cats).Error; err != nil {
+		t.Fatalf("读取演示分类失败：%v", err)
+	}
+	if len(cats) != len(pack.Categories) {
+		t.Fatalf("分类 %d 条，包 %d 条，应一致", len(cats), len(pack.Categories))
+	}
+	for i, c := range pack.Categories {
+		if cats[i].Name != c.Name || cats[i].Sort != c.Sort {
+			t.Errorf("第 %d 类与包不一致：库里 %q(sort %d) 包 %q(sort %d)", i+1, cats[i].Name, cats[i].Sort, c.Name, c.Sort)
+		}
+		if !cats[i].Enabled {
+			t.Errorf("演示分类 %q 应默认启用", cats[i].Name)
+		}
 	}
 }
 
