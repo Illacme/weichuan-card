@@ -48,7 +48,7 @@
               title="点击复制完整登录链接"
               @click="copyLoginLink(row)"
               @keyup.enter="copyLoginLink(row)"
-              >?company={{ row.loginCode }}</span
+              >?co={{ row.loginCode }}</span
             >
             <span v-else class="muted">未配置</span>
           </template>
@@ -156,7 +156,7 @@
         <el-form-item label="登录白标码">
           <el-input
             v-model="createForm.loginCode"
-            placeholder="选填；登录页 ?company= 区分显示该企业简称，如 langhui"
+            placeholder="选填；登录页 ?co= 区分显示该企业简称，如 langhui"
             clearable
           />
         </el-form-item>
@@ -248,7 +248,7 @@
         <el-form-item label="登录白标码">
           <el-input
             v-model="editForm.loginCode"
-            placeholder="选填；?company= 区分显示该企业简称，留空清除"
+            placeholder="选填；?co= 区分显示该企业简称，留空清除"
             clearable
           />
         </el-form-item>
@@ -1281,12 +1281,12 @@ function packName(code: string): string {
   return packs.value.find((p) => p.code === code)?.name || code
 }
 
-// 白标码的完整登录链接：?company=<code> 只能改变登录页标题品牌，
+// 白标码的完整登录链接：?co=<code> 只能改变登录页标题品牌，
 // 给客户管理员发这一个链接即可（拼完整 URL 免得运营手工拼域名）。
 // 白标码文字本身就是入口——点一下即复制，不另占一列操作按钮的宽度。
 // 剪贴板权限不可用（非 HTTPS / 被拒）时把链接直接展示出来供手动复制。
 async function copyLoginLink(row: any) {
-  const url = `${window.location.origin}/login?company=${encodeURIComponent(row.loginCode)}`
+  const url = `${window.location.origin}/login?co=${encodeURIComponent(row.loginCode)}`
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(url)

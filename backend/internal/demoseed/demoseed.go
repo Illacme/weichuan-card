@@ -118,7 +118,7 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 
 	// ---- 企业（1 号租户） ----
 	// FirstOrCreate 命中存量行时不会更新其它列，故白标码需显式补写（幂等，反复调用安全）：
-	// 少了它，「?company=langhui」的品牌回落就失效，而这一点不会报任何错。
+	// 少了它，「?co=langhui」的品牌回落就失效，而这一点不会报任何错。
 	add("创建演示企业", db.Where("id = ?", DemoCompanyID).FirstOrCreate(&model.Company{
 		ID: DemoCompanyID, Name: DemoCompanyName, ShortName: DemoShortName,
 		Status: "enabled", LoginCode: DemoLoginCode,

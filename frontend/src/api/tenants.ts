@@ -9,7 +9,7 @@ export interface CompanyItem {
   name: string
   shortName: string
   status: 'enabled' | 'disabled'
-  /** 登录页白标码（?company=）；命中后登录页显示该企业简称。空串 = 未配置 */
+  /** 登录页白标码（?co=）；命中后登录页显示该企业简称。空串 = 未配置 */
   loginCode?: string
   /** 是否开启该租户的「云对象本地镜像备份」（迁移 0056）。默认 false。 */
   localMirrorEnabled?: boolean
@@ -85,7 +85,7 @@ export function listCompanies(params: {
 }
 
 // 开通企业：name 必填，shortName 为企业简称（侧边栏品牌名 + 公司信息简称初始值）；
-// loginCode 为登录页白标码（?company=），可选，小写字母/数字/连字符；
+// loginCode 为登录页白标码（?co=），可选，小写字母/数字/连字符；
 // adminUsername + adminPassword 要么都填（一并建企业管理员），要么都不填；
 // seedCategories 是否复制业绩分类模板（经典业绩 8 类，只带名称、可改名可删）。
 // 后端用指针区分「没传」和「传 false」——没传按复制处理。

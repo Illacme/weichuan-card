@@ -10,7 +10,7 @@ import { clearLoginCompany, rememberLoginCompany } from '@/utils/loginBrand'
 export const useSettingsStore = defineStore('settings', {
   state: () => ({
     brandName: localStorage.getItem('sys_brand_name') || '',
-    // 登录页白标品牌名：仅由带 company 参数的公开接口填充；为空时回落全局品牌
+    // 登录页白标品牌名：仅由带 co 参数的公开接口填充；为空时回落全局品牌
     loginBrandName: '',
     loaded: false,
   }),
@@ -26,21 +26,21 @@ export const useSettingsStore = defineStore('settings', {
   },
   actions: {
     // 拉取公开设置并刷新本地缓存（force=true 用于「系统设置」保存后立刻同步品牌名）。
-    // company 为登录页白标码（?company=）；传入时取 login_brand_name 填充 loginBrandName，
+    // loginCode 为登录页白标码（?co=）；传入时取 login_brand_name 填充 loginBrandName，
     // 未命中回落''→走全局品牌；不传时保持 loginBrandName 不变（不干扰其它页面的全局品牌）。
-    async load(company?: string, force = false) {
-      if (this.loaded && !force && !company) return
+    async load(loginCode?: string, force = false) {
+      if (this.loaded && !force && !loginCode) return
       this.loaded = true
       try {
-        const r = await getPublicSettings(company)
+        const r = await getPublicSettings(loginCode)
         if (r.code === 0 && r.data) {
           this.brandName = r.data.brand_name || ''
           localStorage.setItem('sys_brand_name', this.brandName)
-          if (company) {
+          if (loginCode) {
             this.loginBrandName = r.data.login_brand_name || ''
             // 命中（有简称可展示）就记住，退出/过期回登录页时带走；失配则清掉旧记忆，
             // 避免企业停用或改了白标码后浏览器还一直带着失效的旧码。
-            if (this.loginBrandName) rememberLoginCompany(company)
+            if (this.loginBrandName) rememberLoginCompany(loginCode)
             else clearLoginCompany()
           }
         }

@@ -133,51 +133,51 @@ describe('路由守卫', () => {
   })
 })
 
-// 白标码透传：?company=xxx 是「登录页白标」（只改品牌，不切租户）。
+// 白标码透传：?co=xxx 是「登录页白标」（只改品牌，不切租户）。
 // 运营分享的可能是「根路径+白标码」，也可能在任意链接后拼白标码；无论从哪个入口
 // 进到 /login 都必须保留它，否则刷新/跳转一次品牌就退回总品牌（客户会以为进错后台）。
-describe('白标码 ?company= 透传', () => {
+describe('白标码 ?co= 透传', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
   })
 
-  it('未登录访问根路径 ?company= → 落到登录页且保留 company', async () => {
+  it('未登录访问根路径 ?co= → 落到登录页且保留 co', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/?company=langhui')
+    await r.push('/?co=langhui')
     expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.company).toBe('langhui')
+    expect(r.currentRoute.value.query.co).toBe('langhui')
   })
 
-  it('未登录访问受保护页 ?company= → 登录页保留 company', async () => {
+  it('未登录访问受保护页 ?co= → 登录页保留 co', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/employees?company=langhui')
+    await r.push('/employees?co=langhui')
     expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.company).toBe('langhui')
+    expect(r.currentRoute.value.query.co).toBe('langhui')
   })
 
-  it('未知路径 ?company= → 登录页保留 company（兜底路由也不丢）', async () => {
+  it('未知路径 ?co= → 登录页保留 co（兜底路由也不丢）', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/no/such/page?company=langhui')
+    await r.push('/no/such/page?co=langhui')
     expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.company).toBe('langhui')
+    expect(r.currentRoute.value.query.co).toBe('langhui')
   })
 
-  it('直接访问登录页 ?company= → 原样放行', async () => {
+  it('直接访问登录页 ?co= → 原样放行', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/login?company=langhui')
+    await r.push('/login?co=langhui')
     expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.company).toBe('langhui')
+    expect(r.currentRoute.value.query.co).toBe('langhui')
   })
 
-  it('已登录访问根路径 ?company= → 进默认业务页（company 不影响门禁）', async () => {
+  it('已登录访问根路径 ?co= → 进默认业务页（co 不影响门禁）', async () => {
     setSession({ loggedIn: true, isPlatform: true })
     const r = makeRouter()
-    await r.push('/?company=langhui')
+    await r.push('/?co=langhui')
     expect(r.currentRoute.value.path).toBe('/apply/open')
   })
 
@@ -187,16 +187,16 @@ describe('白标码 ?company= 透传', () => {
     const r = makeRouter()
     await r.push('/employees')
     expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.company).toBe('langhui')
+    expect(r.currentRoute.value.query.co).toBe('langhui')
   })
 
   it('本次 URL 带的码优先于记住的旧码', async () => {
     setSession({ loggedIn: false })
     localStorage.setItem('admin_login_company', 'oldcode')
     const r = makeRouter()
-    await r.push('/employees?company=newcode')
+    await r.push('/employees?co=newcode')
     expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.company).toBe('newcode')
+    expect(r.currentRoute.value.query.co).toBe('newcode')
   })
 })
 

@@ -291,7 +291,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		// 登录白标码（?company=）：填写时才校验格式与唯一性
+		// 登录白标码（?co=）：填写时才校验格式与唯一性
 		if req.LoginCode != "" {
 			if !validLoginCode(req.LoginCode) {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "登录白标码仅限小写字母、数字、连字符"})
@@ -461,7 +461,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		// 登录白标码（?company=）：填写时校验格式与唯一性（排除自身）；
+		// 登录白标码（?co=）：填写时校验格式与唯一性（排除自身）；
 		// 留空表示清除该企业的白标码（登录页回落全局品牌）
 		if req.LoginCode != "" {
 			if !validLoginCode(req.LoginCode) {

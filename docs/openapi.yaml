@@ -4552,7 +4552,7 @@ paths:
         小程序冷启动与 PC 登录页取品牌名都走这个接口，因此**不能要求登录**。
         public_cache_version 是公开接口缓存版本号：端上把它作为 ?cv=N 附加到被缓存的
         公开 GET 上，后台点「立即刷新缓存」递增它后端上换缓存键绕过 CDN 旧副本。
-        支持查询参数 ?company=<白标码>：精确匹配 enabled 企业的 login_code，
+        支持查询参数 ?co=<白标码>：精确匹配 enabled 企业的 login_code，
         命中则 data 额外返回 login_brand_name（该企业 short_name），用于登录页按企业区分显示简称；
         未命中（无参数 / 不匹配 / 企业停用）则不返回该键，前端回落全局 brand_name。
         安全口径：只回传 short_name，绝不泄露企业 ID / 名称 / 管理员等其它字段。
@@ -4560,10 +4560,10 @@ paths:
         真的改变了公开出参 URL**（响应根级的三个 assetOrigin* 诊断字段）。本接口本身
         不下发任何资源 URL；这些字段供运维 curl / 取证核对，不参与端上 URL 拼接。
       parameters:
-        - name: company
+        - name: co
           in: query
           required: false
-          description: 登录页白标码（?company=）。命中 enabled 企业时回传其简称作为登录品牌名
+          description: 登录页白标码（?co=）。命中 enabled 企业时回传其简称作为登录品牌名
           schema:
             type: string
         - name: companyId
@@ -5075,7 +5075,7 @@ paths:
                   type: string
                 loginCode:
                   type: string
-                  description: 登录页白标码（登录页 ?company= 命中后显示该企业简称）。小写字母 / 数字 / 连字符，全局唯一；留空表示不配置
+                  description: 登录页白标码（登录页 ?co= 命中后显示该企业简称）。小写字母 / 数字 / 连字符，全局唯一；留空表示不配置
                 adminUsername:
                   type: string
                   description: 与 adminPassword 必须同时填写或同时留空

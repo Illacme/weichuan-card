@@ -13,12 +13,12 @@ export const routes = [
   {
     path: '/',
     component: () => import('@/layout/AdminLayout.vue'),
-    // 保留白标码：/?company=xxx 命中后仍能以 /login?company=xxx 呈现该企业品牌。
+    // 保留白标码：/?co=xxx 命中后仍能以 /login?co=xxx 呈现该企业品牌。
     // 根路径必须先落 /apply/open（未登录再由守卫踢到 /login）；若 redirect 写成字符串，
     // query 会在这一跳被丢掉，白标链接一分享就"变回总品牌"。
     redirect: (to: RouteLocation) => ({
       path: '/apply/open',
-      query: typeof to.query.company === 'string' ? { company: to.query.company } : {},
+      query: typeof to.query.co === 'string' ? { co: to.query.co } : {},
     }),
     children: [
       {
@@ -191,7 +191,7 @@ export const routes = [
     // 未知路径同样保留白标码，避免分享链接拼错一段就丢掉品牌。
     redirect: (to: RouteLocation) => ({
       path: '/apply/open',
-      query: typeof to.query.company === 'string' ? { company: to.query.company } : {},
+      query: typeof to.query.co === 'string' ? { co: to.query.co } : {},
     }),
   },
 ]
@@ -209,12 +209,12 @@ export function registerGuards(r: Router) {
   r.beforeEach((to) => {
     const auth = useAuthStore()
     if (!to.meta.public && !auth.loggedIn) {
-      // 保留白标码（?company=xxx）：用户从任意入口（根路径 / 未知路径 / 受保护页）进来，
+      // 保留白标码（?co=xxx）：用户从任意入口（根路径 / 未知路径 / 受保护页）进来，
       // 落到登录页时品牌仍应属于该企业；否则白标链接刷新一次就退回总品牌。
       // 本次 URL 没带时回落到浏览器记住的上次命中码：登录后在会话里跳转/过期再回
       // 登录页仍保持该企业品牌（只影响品牌与跳转参数，不改认证与权限）。
-      const company = (typeof to.query.company === 'string' && to.query.company) || savedLoginCompany()
-      return { path: '/login', query: company ? { company } : {} }
+      const code = (typeof to.query.co === 'string' && to.query.co) || savedLoginCompany()
+      return { path: '/login', query: code ? { co: code } : {} }
     }
     if (to.path === '/login' && auth.loggedIn) {
       return { path: '/' }

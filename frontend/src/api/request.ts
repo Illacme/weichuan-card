@@ -163,9 +163,9 @@ http.interceptors.response.use(
       if (router.currentRoute.value.path !== '/login') {
         // 保留白标码：会话过期被打回登录页时，登录页品牌仍应是当前企业的，
         // 否则客户会以为被踢到了别家后台（与路由守卫的白标透传保持一致）。
-        const company = router.currentRoute.value.query?.company
-        if (typeof company === 'string' && company) {
-          router.replace({ path: '/login', query: { company } })
+        const code = router.currentRoute.value.query?.co
+        if (typeof code === 'string' && code) {
+          router.replace({ path: '/login', query: { co: code } })
         } else {
           router.replace('/login')
         }

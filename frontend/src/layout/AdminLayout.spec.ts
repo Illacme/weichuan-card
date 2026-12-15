@@ -606,7 +606,7 @@ describe('layout/AdminLayout', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
-  it('退出：带回记住的白标码（?company=），登录页标题保持该企业简称', async () => {
+  it('退出：带回记住的白标码（?co=），登录页标题保持该企业简称', async () => {
     localStorage.setItem('admin_login_company', 'langhui')
     const { w, router } = await mountLayout()
     const logoutBtn = w.findAll('.el-button').find((b: any) => b.text().includes('退出'))!
@@ -615,7 +615,7 @@ describe('layout/AdminLayout', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.path).toBe('/login')
-    expect(router.currentRoute.value.query.company).toBe('langhui')
+    expect(router.currentRoute.value.query.co).toBe('langhui')
   })
 
   it('退出：没记住白标码时不带 query', async () => {
@@ -626,7 +626,7 @@ describe('layout/AdminLayout', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.path).toBe('/login')
-    expect(router.currentRoute.value.query.company).toBeUndefined()
+    expect(router.currentRoute.value.query.co).toBeUndefined()
   })
 
   it('点「修改密码」打开弹层', async () => {

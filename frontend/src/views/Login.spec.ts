@@ -127,13 +127,13 @@ describe('Login', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
-  it('带 company 白标码命中时，登录页标题显示该企业简称', async () => {
-    vi.mocked(getPublicSettings).mockImplementation(async (company?: string) =>
-      (company === 'langhui'
+  it('带 co 白标码命中时，登录页标题显示该企业简称', async () => {
+    vi.mocked(getPublicSettings).mockImplementation(async (loginCode?: string) =>
+      (loginCode === 'langhui'
         ? { code: 0, data: { brand_name: '微传名片', login_brand_name: '朗汇机电' } }
         : { code: 0, data: { brand_name: '微传名片' } }) as { code: number; data: Record<string, string> }
     )
-    const { w } = await setup('/login?company=langhui')
+    const { w } = await setup('/login?co=langhui')
     await vi.waitFor(() => expect(w.text()).toContain('朗汇机电'))
     expect(w.text()).toContain('朗汇机电 · 管理后台')
   })
@@ -143,18 +143,18 @@ describe('Login', () => {
       code: 0,
       data: { brand_name: '微传名片' },
     }))
-    const { w } = await setup('/login?company=nope')
+    const { w } = await setup('/login?co=nope')
     await vi.waitFor(() => expect(w.text()).toContain('微传名片'))
     expect(w.text()).toContain('微传名片 · 管理后台')
   })
 
-  it('命中白标码后记住它（退出/过期回登录页时带回 ?company=，标题保持该企业名）', async () => {
-    vi.mocked(getPublicSettings).mockImplementation(async (company?: string) =>
-      (company === 'langhui'
+  it('命中白标码后记住它（退出/过期回登录页时带回 ?co=，标题保持该企业名）', async () => {
+    vi.mocked(getPublicSettings).mockImplementation(async (loginCode?: string) =>
+      (loginCode === 'langhui'
         ? { code: 0, data: { brand_name: '微传名片', login_brand_name: '朗汇机电' } }
         : { code: 0, data: { brand_name: '微传名片' } }) as { code: number; data: Record<string, string> }
     )
-    await setup('/login?company=langhui')
+    await setup('/login?co=langhui')
     await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBe('langhui'))
   })
 
@@ -164,7 +164,7 @@ describe('Login', () => {
       data: { brand_name: '微传名片' },
     }))
     localStorage.setItem('admin_login_company', 'oldcode')
-    await setup('/login?company=nope')
+    await setup('/login?co=nope')
     await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBeNull())
   })
 })
