@@ -406,6 +406,8 @@ paths:
       description: >-
         featured 为首页精选，最多 20 条（首页只画得下这些）；只返回 id / categoryId /
         name / summary / cover，不含 detail 富文本。分类列表不受此上限约束。
+        只返回**启用**（enabled=true）的分类；停用分类下的案例同样不进 featured
+        （0081 整组隐藏）。首页分类墙与「更多案例」分类条共用本接口，两处一起消失。
         默认 no-store；显式开启公开接口缓存后带 Cache-Control: public, max-age=<TTL>。
       responses:
         "200":
@@ -435,6 +437,8 @@ paths:
         列表只返回 id / categoryId / name / summary / cover / categoryName——detail 富文本
         与 album 图集不随列表下发，详情请取 /api/projects/{id}。默认 no-store；
         显式开启公开接口缓存后带 Cache-Control: public, max-age=<TTL>（给 CDN / 反代用）。
+        停用分类（0081）下的案例不出现：不传 categoryId 的「全部」会过滤掉它们，
+        传了停用分类的 categoryId 则返回空数组。
       parameters:
         - name: categoryId
           in: query
@@ -477,7 +481,7 @@ paths:
             format: int64
       responses:
         "200":
-          description: code=0 成功；code=1 不存在或已下架
+          description: code=0 成功；code=1 不存在、已下架，或所属分类已停用（0081，与已下架同一出口）
           content:
             application/json:
               schema:
@@ -3210,6 +3214,9 @@ paths:
                   type: integer
                 isLocked:
                   type: boolean
+                enabled:
+                  type: boolean
+                  description: 是否对外启用；不传缺省 true，显式 false = 新建即停用
       responses:
         "200":
           description: code=0 成功
@@ -3251,6 +3258,9 @@ paths:
                   type: integer
                 isLocked:
                   type: boolean
+                enabled:
+                  type: boolean
+                  description: 是否对外启用；不传 = 不改动启用状态（避免老调用方把停用分类悄悄改回启用）
       responses:
         "200":
           description: code=0 成功；code=1 不存在
@@ -7408,6 +7418,9 @@ components:
           type: integer
         isLocked:
           type: boolean
+        enabled:
+          type: boolean
+          description: 是否对外启用（0081）；false = 整组隐藏（分类、其下案例与详情均不对访客出）
 
     ProjectCase:
       type: object

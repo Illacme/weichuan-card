@@ -371,29 +371,51 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": list})
 	})
 	r.POST("/api/admin/categories", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
-		var req model.AchievementCategory
+		// 单独请求结构而不是直接绑 model：Enabled 必须区分「没传」（缺省 true）与
+		// 「明确传 false」（新建即停用）。绑 model 的话客户端不传时就是零值 false，
+		// 新建出来的分类会是停用状态——不报错、首页却不出现。
+		var req struct {
+			Name     string `json:"name"`
+			Icon     string `json:"icon"`
+			Sort     int    `json:"sort"`
+			IsLocked bool   `json:"isLocked"`
+			Enabled  *bool  `json:"enabled"`
+		}
 		if c.ShouldBindJSON(&req) != nil || req.Name == "" {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		req.CompanyID = targetCompanyID(c) // 租户外键以服务端解析为准，不信客户端
-		// 写入侧归一（第五十九轮）。放在 CompanyID 赋值之后：scope 由 cid 推导，
+		cid := targetCompanyID(c) // 租户外键以服务端解析为准，不信客户端
+		// 写入侧归一（第五十九轮）。放在 cid 解析之后：scope 由 cid 推导，
 		// 而 cid 必须以服务端解析的为准，否则客户端传个 companyId 就能把键写到别家名下。
-		if v, err := normalizeResourceRef(cfg, req.CompanyID, "category.icon", req.Icon); err != nil {
+		icon := req.Icon
+		if v, err := normalizeResourceRef(cfg, cid, "category.icon", icon); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "图标地址不合法，请重新上传"})
 			return
 		} else {
-			req.Icon = v
+			icon = v
 		}
-		if err := db.Create(&req).Error; err != nil {
+		reqEnabled := true
+		if req.Enabled != nil {
+			reqEnabled = *req.Enabled
+		}
+		cat := model.AchievementCategory{
+			CompanyID: cid,
+			Name:      req.Name,
+			Icon:      icon,
+			Sort:      req.Sort,
+			IsLocked:  req.IsLocked,
+			Enabled:   reqEnabled,
+		}
+		if err := db.Create(&cat).Error; err != nil {
 			dbWriteFailed(c, "新建业绩分类", "保存失败，请稍后重试", err)
 			return
 		}
-		resp := req
+		resp := cat
 		resp.ResolveRefs(model.PlatformOrigin())
 		audit.Record(db, c, audit.Entry{
-			Action: audit.ActionContentCategory, TargetType: "category", TargetID: strconv.FormatInt(req.ID, 10),
-			Detail: map[string]any{"op": "create", "name": req.Name},
+			Action: audit.ActionContentCategory, TargetType: "category", TargetID: strconv.FormatInt(cat.ID, 10),
+			Detail: map[string]any{"op": "create", "name": cat.Name},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": resp})
 	})
@@ -405,6 +427,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			Icon     string `json:"icon"`
 			Sort     int    `json:"sort"`
 			IsLocked bool   `json:"isLocked"`
+			// 指针：nil = 本次不动启用状态（老调用方 / 没带这个字段的请求不该把停用的
+			// 分类悄悄重新启用）；明确传 false 才停用。后台表单每次都带。
+			Enabled *bool `json:"enabled"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -425,7 +450,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到"})
 			return
 		}
-		if err := db.Model(&cat).Updates(map[string]interface{}{"name": req.Name, "icon": req.Icon, "sort": req.Sort, "is_locked": req.IsLocked}).Error; err != nil {
+		upd := map[string]interface{}{
+			"name": req.Name, "icon": req.Icon, "sort": req.Sort, "is_locked": req.IsLocked,
+		}
+		if req.Enabled != nil {
+			// 必须走 map：结构体 Updates 会把 false 当成「没填」跳过，停用就存不进去。
+			upd["enabled"] = *req.Enabled
+		}
+		if err := db.Model(&cat).Updates(upd).Error; err != nil {
 			dbWriteFailed(c, "更新业绩分类", "保存失败，请稍后重试", err)
 			return
 		}

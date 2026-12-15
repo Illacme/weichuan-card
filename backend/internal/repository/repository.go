@@ -165,14 +165,48 @@ func ListTeamPage(db *gorm.DB, companyID int64, keyword string, page, size int) 
 	return matched[start:end], total, page, nil
 }
 
+// disabledCategoryIDs 已停用分类的 id 子查询（0081「整组隐藏」规则）。
+//
+// 用子查询而不是先把 id 捞出来再拼 IN：分类停用是随时可变的，两条查询之间若有人
+// 切了开关，先捞再拼会拿到过期名单；同一事务里让数据库一次算完没有这个窗口。
+func disabledCategoryIDs(db *gorm.DB, companyID int64) *gorm.DB {
+	return db.Model(&model.AchievementCategory{}).
+		Select("id").
+		Where("company_id = ? AND enabled = ?", companyID, false)
+}
+
+// isCategoryDisabled 该案例所属分类是否已被停用（0 = 未归类，不算停用）。
+//
+// 分类已被删除时返回 false：存量行为里「删了分类、案例还在」时案例仍看得到
+// （只是分类名为空）。本次只为「停用」加规则，不顺手改删除的语义。
+func isCategoryDisabled(db *gorm.DB, companyID, categoryID int64) (bool, error) {
+	if categoryID == 0 {
+		return false, nil
+	}
+	var cat model.AchievementCategory
+	res := db.Select("id", "enabled").Limit(1).Find(&cat, "id = ? AND company_id = ?", categoryID, companyID)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return false, nil
+	}
+	return !cat.Enabled, nil
+}
+
 // GetAchievements 分类（按 sort）+ 首页精选项目（按租户隔离）
+//
+// 0081 起只出**启用**的分类；停用分类下的案例同样不进首页精选——否则客户把分类
+// 停掉后，首页还会看到那张精选图，点进去又是「已下架」，自相矛盾。首页分类墙、
+// 「更多案例」分类条与精选共用本函数，三处一起生效。
 func GetAchievements(db *gorm.DB, companyID int64) ([]model.AchievementCategory, []model.ProjectCase, error) {
 	var cats []model.AchievementCategory
-	if err := db.Where("company_id = ?", companyID).Order("sort asc").Find(&cats).Error; err != nil {
+	if err := db.Where("company_id = ? AND enabled = ?", companyID, true).Order("sort asc").Find(&cats).Error; err != nil {
 		return nil, nil, err
 	}
 	var featured []model.ProjectCase
 	if err := db.Where("company_id = ? AND is_home_featured = ? AND enabled = ?", companyID, true, true).
+		Where("category_id NOT IN (?)", disabledCategoryIDs(db, companyID)).
 		Select(projectBriefCols).
 		Order("sort asc").Limit(MaxFeaturedList).Find(&featured).Error; err != nil {
 		return nil, nil, err
@@ -188,6 +222,9 @@ func ListProjects(db *gorm.DB, companyID int64, categoryID int64, limit int) ([]
 		limit = MaxProjectsList
 	}
 	q := db.Where("company_id = ?", companyID).
+		// 0081：停用分类下的案例不出现（含「全部」与按分类查询——按停用分类查时
+		// 这里天然查空，不必另写一个「分类是否启用」的判断，两个出口口径不会分叉）。
+		Where("category_id NOT IN (?)", disabledCategoryIDs(db, companyID)).
 		Select(projectBriefCols).
 		Order("sort asc").Limit(limit)
 	if categoryID > 0 {
@@ -208,6 +245,13 @@ func GetProject(db *gorm.DB, companyID int64, id int64) (model.ProjectCase, erro
 	err := db.First(&p, "company_id = ? AND id = ? AND enabled = ?", companyID, id, true).Error
 	if err != nil {
 		return p, err
+	}
+	// 0081：所属分类已停用 → 与「已下架」同出口（handler 会回「案例不存在或已下架」）。
+	// 详情直链不该成为停用分类的漏网入口：列表里看不到、点旧链接却还能看。
+	if disabled, derr := isCategoryDisabled(db, companyID, p.CategoryID); derr != nil {
+		return p, derr
+	} else if disabled {
+		return model.ProjectCase{}, gorm.ErrRecordNotFound
 	}
 	// 注意：p 是值，直接传切片再回填改的是切片元素——必须把回填后的元素取回，
 	// 否则 handler 里 p.CategoryName 仍是空值（Go 值语义，非指针接收）。

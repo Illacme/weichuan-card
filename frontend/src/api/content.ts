@@ -112,15 +112,23 @@ export function getVideoCapability(): Promise<VideoCapability> {
 }
 
 // ===== 业绩分类 =====
+// enabled（0081）＝ 是否对外启用。停用后整组隐藏：首页分类墙与「更多案例」分类条
+// 都不出该分类，其下案例不进精选/列表、详情按下架。后台列表始终包含停用项。
 export function listCategories() {
   return http.get('/admin/categories').then((r: any) => (r.data ?? []) as any[])
 }
-export function createCategory(p: { name: string; icon?: string; sort: number; isLocked?: boolean }) {
+export function createCategory(p: {
+  name: string
+  icon?: string
+  sort: number
+  isLocked?: boolean
+  enabled?: boolean
+}) {
   return http.post('/admin/categories', p).then((r: any) => r.data as any)
 }
 export function updateCategory(
   id: number,
-  p: { name: string; icon?: string; sort: number; isLocked?: boolean }
+  p: { name: string; icon?: string; sort: number; isLocked?: boolean; enabled?: boolean }
 ) {
   return http.put(`/admin/categories/${id}`, p)
 }

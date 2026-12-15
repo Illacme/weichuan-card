@@ -58,7 +58,7 @@ func setupPublicEngine(t *testing.T) (*gin.Engine, *gorm.DB) {
 	))
 	// 1 号租户（朗汇）：公开接口缺省落点
 	require.NoError(t, db.Create(&model.Company{ID: 1, Name: "朗汇机电", Status: "enabled"}).Error)
-	require.NoError(t, db.Create(&model.AchievementCategory{ID: 1, CompanyID: 1, Name: "机房工程"}).Error)
+	require.NoError(t, db.Create(&model.AchievementCategory{ID: 1, CompanyID: 1, Name: "机房工程", Enabled: true}).Error)
 	require.NoError(t, db.Create(&model.CompanyInfo{CompanyID: 1, ShortName: "朗汇"}).Error)
 	require.NoError(t, db.Create(&model.CompanyProfile{CompanyID: 1}).Error)
 	require.NoError(t, db.Create(&model.HomeLayout{CompanyID: 1}).Error)

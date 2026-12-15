@@ -132,6 +132,8 @@ func seedCategoryTemplate(tx *gorm.DB, companyID int64) error {
 			CompanyID: companyID,
 			Name:      t.Name,
 			Sort:      t.Sort,
+			// 显式 true：模型没有 default:true tag（要能存 false），零值就是停用
+			Enabled: true,
 		}
 		// 逐条 Create 而不是批量：批量时一条冲突就整批丢失，而这里每条都是独立
 		// 可缺的骨架数据，坏一条不该连累其余七条。

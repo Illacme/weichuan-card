@@ -39,6 +39,18 @@
             </div>
           </template>
         </el-table-column>
+        <el-table-column label="启用" width="90" align="center">
+          <template #default="{ row }">
+            <!-- 行内直接开关（0081）：停用整组对外隐藏，后台仍可操作与重新启用。
+                 绑 v-model 而不是单向 :model-value，开关才能立刻反映点击；请求失败在
+                 toggleEnabled 里翻回去。 -->
+            <el-switch
+              v-model="row.enabled"
+              :disabled="togglingId === row.id"
+              @change="(v) => toggleEnabled(row, !!v)"
+            />
+          </template>
+        </el-table-column>
         <el-table-column label="锁定" width="90" align="center" v-if="!isPhone">
           <template #default="{ row }">
             <el-tag :type="row.isLocked ? 'warning' : 'info'" effect="light">
@@ -81,6 +93,10 @@
         </el-form-item>
         <el-form-item label="排序">
           <el-input-number v-model="form.sort" :min="0" />
+        </el-form-item>
+        <el-form-item label="启用">
+          <el-switch v-model="form.enabled" />
+          <span class="hint">关闭后该分类与其下案例在首页、「更多案例」中都不显示（详情链接也按下架）</span>
         </el-form-item>
         <el-form-item label="锁定">
           <el-switch v-model="form.isLocked" />
@@ -130,7 +146,10 @@ const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
-const form = reactive({ name: '', icon: '', sort: 1, isLocked: false })
+// form.enabled 缺省 true：新建分类默认对外启用（后端没传也按 true 算，两边同口径）
+const form = reactive({ name: '', icon: '', sort: 1, isLocked: false, enabled: true })
+// 行内开关正在提交的分类 id：防止连点发出两次相反的 PUT（后到的覆盖先到的）
+const togglingId = ref<number | null>(null)
 const rules: FormRules = {
   name: [{ required: true, message: '请输入分类名', trigger: 'blur' }],
 }
@@ -151,6 +170,7 @@ function resetForm() {
   form.icon = ''
   form.sort = 1
   form.isLocked = false
+  form.enabled = true
   editingId.value = null
   formRef.value?.clearValidate()
 }
@@ -166,7 +186,33 @@ function openEdit(row: any) {
   form.icon = row.icon
   form.sort = row.sort
   form.isLocked = row.isLocked
+  // 老接口可能不回 enabled：按缺省启用显示，避免打开编辑框就把它显示成停用
+  form.enabled = row.enabled !== false
   dialogVisible.value = true
+}
+
+// 行内启停：整行字段一起回传（PUT 是整份保存，少传 name/icon/sort 会被写空），
+// enabled 显式给出。失败时把开关翻回去——否则界面显示已停用、库里其实没变。
+async function toggleEnabled(row: any, next: boolean) {
+  if (togglingId.value === row.id) return
+  const prev = !next
+  togglingId.value = row.id
+  try {
+    await updateCategory(row.id, {
+      name: row.name,
+      icon: row.icon || '',
+      sort: row.sort,
+      isLocked: !!row.isLocked,
+      enabled: next,
+    })
+    ElMessage.success(next ? '已启用' : '已停用：该分类及其案例在首页与「更多案例」中不再显示')
+    await load()
+  } catch {
+    row.enabled = prev
+    /* 拦截器已提示 */
+  } finally {
+    togglingId.value = null
+  }
 }
 
 async function submit() {

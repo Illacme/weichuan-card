@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS achievement_categories (
   is_locked TINYINT(1) NOT NULL DEFAULT 0,
   deleted_at DATETIME NULL,
   company_id BIGINT NOT NULL DEFAULT 1,
+  enabled    TINYINT(1) NOT NULL DEFAULT 1,
   INDEX idx_category_company (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

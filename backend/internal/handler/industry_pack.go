@@ -127,7 +127,7 @@ func applyPackLayout(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
 // 缺一条都属于「包没套上」，必须回滚重试，而不是记条 WARN 让它过去。
 func insertPackCategories(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
 	for _, c := range p.Categories {
-		cat := model.AchievementCategory{CompanyID: companyID, Name: c.Name, Sort: c.Sort}
+		cat := model.AchievementCategory{CompanyID: companyID, Name: c.Name, Sort: c.Sort, Enabled: true}
 		if err := tx.Create(&cat).Error; err != nil {
 			return fmt.Errorf("行业包 %s 的分类 %q（sort=%d）建失败：%w", p.Code, c.Name, c.Sort, err)
 		}

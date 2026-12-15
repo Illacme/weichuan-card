@@ -120,6 +120,8 @@ export interface Category {
   icon: string
   sort: number
   isLocked: boolean
+  /** 是否对外启用（0081）。false = 整组隐藏；公开接口已过滤掉它与其下案例，端上无需再判 */
+  enabled: boolean
 }
 
 /**

@@ -11,11 +11,11 @@ import Categories from './Categories.vue'
 // vi.mock 工厂会被提升到文件顶部，夹具必须经 vi.hoisted 预先创建（否则 TDZ）。
 const mocks = vi.hoisted(() => ({
   listCategories: vi.fn(async (): Promise<any> => [
-    { id: 1, name: '工程业绩', icon: '', sort: 1, isLocked: true },
-    { id: 2, name: '服务案例', icon: '', sort: 2, isLocked: false },
-    { id: 3, name: '资质荣誉', icon: '', sort: 3, isLocked: false },
+    { id: 1, name: '工程业绩', icon: '', sort: 1, isLocked: true, enabled: true },
+    { id: 2, name: '服务案例', icon: '', sort: 2, isLocked: false, enabled: true },
+    { id: 3, name: '资质荣誉', icon: '', sort: 3, isLocked: false, enabled: true },
   ]),
-  createCategory: vi.fn(async () => ({ id: 9 })),
+  createCategory: vi.fn(async (_payload?: any) => ({ id: 9 })),
   updateCategory: vi.fn(async (_id: number, _payload?: any) => ({ code: 0 })),
   deleteCategory: vi.fn(async (_id: number) => ({ code: 0 })),
   sortCategories: vi.fn(async (_items: { id: number; sort: number }[]) => ({ code: 0 })),
@@ -78,10 +78,11 @@ const ElInputNumber = defineComponent({
 })
 const ElSwitch = defineComponent({
   name: 'ElSwitch',
-  props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: `<input class="el-switch" type="checkbox" :checked="modelValue"
-    @change="$emit('update:modelValue', $event.target.checked)" />`,
+  props: ['modelValue', 'disabled'],
+  // 与 Element Plus 同形：先 update:modelValue 再 change（v-model 与 @change 都要能触发）
+  emits: ['update:modelValue', 'change'],
+  template: `<input class="el-switch" type="checkbox" :checked="modelValue" :disabled="disabled"
+    @change="$emit('update:modelValue', $event.target.checked); $emit('change', $event.target.checked)" />`,
 })
 
 // 表格行上下文：复刻 Element Plus「列槽拿 { row }」的行为
@@ -309,6 +310,66 @@ describe('Categories', () => {
     await flush(w)
     expect(deleteCategory).toHaveBeenCalledWith(3)
     expect(listCategories).toHaveBeenCalledTimes(2)
+  })
+
+  // 启用开关（0081）：整组对外隐藏。这组盯三件容易静默出错的事——
+  //   ① 行内开关只传 {enabled} 会把 name/icon/sort 写空（PUT 是整份保存）；
+  //   ② 请求失败时开关不回弹，界面说停用、库里还是启用；
+  //   ③ 新建时缺省必须启用，否则新分类一建就是停用的。
+  it('行内开关停用：整行字段回传 + enabled:false，并刷新列表', async () => {
+    const w = mountPage()
+    await flush(w)
+    const row = w.findAll('.el-table-row').find((r) => r.text().includes('服务案例'))!
+    await row.find('input.el-switch').setValue(false)
+    await flush(w)
+    expect(updateCategory).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(updateCategory).mock.calls[0]).toEqual([
+      2,
+      { name: '服务案例', icon: '', sort: 2, isLocked: false, enabled: false },
+    ])
+    expect(listCategories).toHaveBeenCalledTimes(2)
+  })
+
+  it('行内开关请求失败：开关翻回原值（不能界面说停用了、库里没变）', async () => {
+    vi.mocked(updateCategory).mockRejectedValueOnce(new Error('boom'))
+    const w = mountPage()
+    await flush(w)
+    const row = w.findAll('.el-table-row').find((r) => r.text().includes('服务案例'))
+    const sw = row!.find('input.el-switch')
+    expect((sw.element as HTMLInputElement).checked).toBe(true)
+    await sw.setValue(false)
+    await flush(w)
+    expect(updateCategory).toHaveBeenCalledTimes(1)
+    // v-model 先把它改成 false，catch 再翻回 true；且失败时不重载列表
+    expect((row!.find('input.el-switch').element as HTMLInputElement).checked).toBe(true)
+    expect(listCategories).toHaveBeenCalledTimes(1)
+  })
+
+  it('新增缺省启用：提交带 enabled:true', async () => {
+    const w = mountPage()
+    await flush(w)
+    await byText(w.findAll('button.el-button'), '新增分类').trigger('click')
+    await nextTick()
+    const form = w.vm as any
+    form.form.name = '新分类'
+    await nextTick()
+    await byText(w.findAll('button.el-button'), '保存').trigger('click')
+    await flush(w)
+    expect(createCategory).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(createCategory).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ name: '新分类', enabled: true })
+    )
+  })
+
+  it('编辑停用分类：打开弹窗时开关处于关闭态', async () => {
+    vi.mocked(listCategories).mockResolvedValueOnce([
+      { id: 5, name: '停用分类', icon: '', sort: 1, isLocked: false, enabled: false },
+    ])
+    const w = mountPage()
+    await flush(w)
+    await byText(rowButtons(w, '停用分类'), '编辑').trigger('click')
+    await nextTick()
+    expect((w.vm as any).form.enabled).toBe(false)
   })
 
   // 后端强校验（锁定分类 / 有关联项目）会返回 code=1，由拦截器提示；

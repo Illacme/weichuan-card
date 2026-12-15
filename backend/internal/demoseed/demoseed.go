@@ -153,6 +153,8 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 			Icon:      assets[fmt.Sprintf("cat-%d.png", t.Sort)],
 			Sort:      t.Sort,
 			IsLocked:  true,
+			// 显式 true：模型没有 default:true tag（要能存 false），零值就是停用
+			Enabled: true,
 		}
 		add("创建分类 "+cat.Name, db.Where("id = ?", cat.ID).FirstOrCreate(&cat).Error)
 	}

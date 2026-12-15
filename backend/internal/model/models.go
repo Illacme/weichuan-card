@@ -306,6 +306,14 @@ type AchievementCategory struct {
 	Icon      string         `gorm:"column:icon" json:"icon"`
 	Sort      int            `gorm:"column:sort" json:"sort"`
 	IsLocked  bool           `gorm:"column:is_locked;default:false" json:"isLocked"`
+	// Enabled 分类是否对外启用（0081）。true = 正常；false = 整组隐藏：分类不出现在
+	// 首页分类墙与「更多案例」分类条，其下案例不进精选/示例/按分类查询，详情按已下架处理。
+	// 后台列表照常包含停用项（否则停掉就找不回来）。
+	//
+	// 刻意不写 gorm default:true tag：GORM 对带 default 的 bool 零值(false)会在 INSERT
+	// 时省略该列、被数据库 DEFAULT 1 覆盖，导致「新建时就停用」存不进去。缺省 true 由
+	// 迁移 DEFAULT 1 + 创建点显式赋值两处保证，写入侧（Updates map）才能如实存 false。
+	Enabled   bool           `gorm:"column:enabled" json:"enabled"`
 	DeletedAt gorm.DeletedAt `gorm:"column:deleted_at" json:"-"`
 }
 
