@@ -75,10 +75,49 @@ func applyIndustryPack(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) e
 	if err := insertPackCategories(tx, comp.ID, p); err != nil {
 		return err
 	}
+	if _, err := materializePackFields(tx, comp.ID, p); err != nil {
+		return err
+	}
 	if err := writePackSnapshot(tx, comp.ID, p); err != nil {
 		return err
 	}
 	return markPackApplied(tx, comp, p)
+}
+
+// materializePackFields 把包里的字段定义按 key 幂等补成租户自己的行。
+// 包只负责「有没有」，不负责「是什么」：同名 key 已存在时一律跳过，客户改过的
+// label / 选项 / 排序和已填的值都不会被包改版覆盖。包字段非法时整批失败，
+// 由调用方事务回滚——不放过半套字段（端上会渲染出客户没见过的表单）。
+func materializePackFields(tx *gorm.DB, companyID int64, p *industrypack.Pack) ([]string, error) {
+	seeds := make([]fieldSeed, 0, len(p.Fields))
+	for _, f := range p.Fields {
+		seeds = append(seeds, fieldSeed{
+			Key: f.Key, Label: f.Label, Type: f.Type, Scope: f.Scope,
+			Options: f.Options, Sort: f.Sort,
+		})
+	}
+	return materializeFieldSeeds(tx, companyID, seeds)
+}
+
+// packAddedFields 只读算出本次会给企业补哪些字段（预览用）。
+// 与 materializePackFields 的判据一致：按 field_key 看租户是否已经有这条定义。
+func packAddedFields(q *gorm.DB, companyID int64, p *industrypack.Pack) ([]string, error) {
+	var existing []string
+	if err := q.Model(&model.CompanyFieldDef{}).Where("company_id = ?", companyID).
+		Pluck("field_key", &existing).Error; err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(existing))
+	for _, key := range existing {
+		seen[key] = true
+	}
+	added := make([]string, 0)
+	for _, f := range p.Fields {
+		if !seen[f.Key] {
+			added = append(added, f.Key)
+		}
+	}
+	return added, nil
 }
 
 // writePackSnapshot 把本次应用的有效默认值记为基线（company.industry_pack_snapshot）。

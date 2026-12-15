@@ -62,6 +62,42 @@ func TestPacksCarryNoTenantData(t *testing.T) {
 	}
 }
 
+// 制造业经销商包携带 P2 字段：它自己的看板维度 dealerLevel 必须有对应的
+// 可选字段，否则后台看板说「按经销等级看」而客户根本没有地方填这个等级。
+// 字段是结构而不是企业数据，因此可以随包分发。
+func TestDealerPackFields(t *testing.T) {
+	p, err := industrypack.Get("manufacturing-dealer")
+	if err != nil {
+		t.Fatalf("制造业经销商包应存在：%v", err)
+	}
+	type want struct {
+		key, label, typ, scope string
+	}
+	wantFields := []want{
+		{"dealerLevel", "经销等级", "single_select", "company"},
+		{"serviceRegion", "服务区域", "multi_select", "company"},
+		{"maintenanceDue", "维保到期日", "date", "employee"},
+	}
+	if len(p.Fields) != len(wantFields) {
+		t.Fatalf("字段应有 %d 条，实际 %d 条", len(wantFields), len(p.Fields))
+	}
+	seen := map[string]bool{}
+	for i, f := range p.Fields {
+		w := wantFields[i]
+		if f.Key != w.key || f.Label != w.label || f.Type != w.typ || f.Scope != w.scope {
+			t.Errorf("fields[%d] 应为 %+v，实际 %+v", i, w, f)
+		}
+		if seen[f.Key] {
+			t.Errorf("字段 key %q 重复", f.Key)
+		}
+		seen[f.Key] = true
+	}
+	dimensions := strings.Join(p.Dashboard.Dimensions, ",")
+	if !strings.Contains(dimensions, "dealerLevel") {
+		t.Errorf("看板维度应包含 dealerLevel，实际 %v", p.Dashboard.Dimensions)
+	}
+}
+
 // 第三个内置包「零售门店」的骨架守门：分类名单/顺序与设计稿一致、有可见差异
 // （标题不全与端上回落同名、有推荐图标关键词），且不是前两个包的复制品。
 func TestRetailPackShape(t *testing.T) {

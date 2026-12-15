@@ -40,6 +40,7 @@ import (
 	"sync"
 
 	"weichuan/internal/assets"
+	"weichuan/internal/customfield"
 	"weichuan/internal/mptemplate"
 )
 
@@ -140,6 +141,21 @@ type Dashboard struct {
 	Cards      []string `json:"cards"`
 }
 
+// Field 行业包自带的自定义字段定义（P2）。
+//
+// 包只描述「结构」：key / 名称 / 类型 / 范围 / 选项 / 排序。开通 / 绑包 / 换包 /
+// 升级时按 key 幂等补成租户自己的行；已存在的同名字段一律不覆盖——那是客户
+// 自己的定义与值，包改版不能改掉它。校验规则复用 internal/customfield，避免
+// 「包里合法、后台存不进去」这种只在客户身上现形的漂移。
+type Field struct {
+	Key     string   `json:"key"`
+	Label   string   `json:"label"`
+	Type    string   `json:"type"`
+	Scope   string   `json:"scope"`
+	Options []string `json:"options"`
+	Sort    int      `json:"sort"`
+}
+
 // Pack 一个行业包的完整清单。
 //
 // 字段顺序即「开通时写入的顺序」：外观 → 分类 → 文案 → 流程，读起来像一次开通。
@@ -152,12 +168,11 @@ type Pack struct {
 	Appearance  Appearance `json:"appearance"`
 	Categories  []Category `json:"categories"`
 	Content     Content    `json:"content"`
-	// Fields 行业专属字段定义，属于 P2。P0/P1 一律为空；非空直接报错，
-	// 而不是默默忽略——否则包作者会以为字段已经生效了。
-	Fields    []json.RawMessage `json:"fields"`
-	Assets    Assets            `json:"assets"`
-	Workflow  Workflow          `json:"workflow"`
-	Dashboard Dashboard         `json:"dashboard"`
+	// Fields 行业专属字段定义：只负责首次补定义，运行期不读包。
+	Fields    []Field   `json:"fields"`
+	Assets    Assets    `json:"assets"`
+	Workflow  Workflow  `json:"workflow"`
+	Dashboard Dashboard `json:"dashboard"`
 	// Features 本包依赖的授权特性键。空 = 只要基础版就能开通。
 	Features []string `json:"features"`
 }
@@ -270,8 +285,8 @@ func validate(p *Pack) error {
 	if err := validateContent(&p.Content); err != nil {
 		return err
 	}
-	if len(p.Fields) > 0 {
-		return fmt.Errorf("fields 有 %d 项：行业专属字段属于 P2，第一期必须为空", len(p.Fields))
+	if err := validateFields(p.Fields); err != nil {
+		return err
 	}
 	if err := validateAssets(&p.Assets); err != nil {
 		return err
@@ -308,6 +323,38 @@ func validateAppearance(p *Pack) error {
 	if !mptemplate.IsValidCombo(p.Appearance.StyleID, p.Appearance.BrandColorID) {
 		return fmt.Errorf("appearance 组合不合法：styleId=%q brandColorId=%v（风格与色系必须在 mptemplate 白名单里）",
 			p.Appearance.StyleID, strOrNil(p.Appearance.BrandColorID))
+	}
+	return nil
+}
+
+// validateFields 校验包里的字段定义。空数组合法（大部分包不需要额外字段）。
+// key 重复按整个包拒绝：两条同 key 的 JSON 条目在幂等补写时会互相覆盖，
+// 结果依赖数组顺序，运营根本解释不清为什么某个字段没生效。
+func validateFields(fields []Field) error {
+	seen := make(map[string]bool, len(fields))
+	for i, f := range fields {
+		if err := customfield.ValidateKey(f.Key); err != nil {
+			return fmt.Errorf("fields[%d]：%w", i, err)
+		}
+		if seen[f.Key] {
+			return fmt.Errorf("fields[%d] key %q 重复", i, f.Key)
+		}
+		seen[f.Key] = true
+		if err := customfield.ValidateLabel(f.Label); err != nil {
+			return fmt.Errorf("fields[%d]：%w", i, err)
+		}
+		if !customfield.ValidType(f.Type) {
+			return fmt.Errorf("fields[%d] 类型 %q 不在白名单里", i, f.Type)
+		}
+		if !customfield.ValidScope(f.Scope) {
+			return fmt.Errorf("fields[%d] 范围 %q 只能是 company / employee", i, f.Scope)
+		}
+		if _, err := customfield.EncodeOptions(customfield.Type(f.Type), f.Options); err != nil {
+			return fmt.Errorf("fields[%d] 选项不合法：%w", i, err)
+		}
+		if f.Sort < 0 {
+			return fmt.Errorf("fields[%d] sort=%d 不能为负", i, f.Sort)
+		}
 	}
 	return nil
 }

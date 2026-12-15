@@ -238,3 +238,28 @@
   text-align: center;
 }
 .intro-toggle-hover { opacity: 0.6; }
+
+/* P2 自定义字段：和简介同一套 section 节奏，但行更紧——它只是补充信息，
+   不该比公司简介 / 业务服务更抢眼。长值由 utils/cardFields 截断，这里用
+   word-break 兜住没有空格的长串（网址 / 编号）把行撑破。 */
+.mp-fields { margin-top: 0; }
+.mp-field-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid var(--wc-line, rgba(0, 0, 0, 0.06));
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+.mp-field-label {
+  flex: 0 0 auto;
+  color: var(--wc-text-weak, #888);
+}
+.mp-field-value {
+  flex: 1;
+  text-align: right;
+  color: var(--wc-text, #222);
+  word-break: break-all;
+}

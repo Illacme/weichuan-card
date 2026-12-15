@@ -430,6 +430,8 @@ const allMenuGroups = [
       { path: '/content/categories', title: '业绩分类' },
       { path: '/content/projects', title: '项目案例' },
       { path: '/content/services', title: '业务服务' },
+      // P2 自定义字段：字段定义与值都在租户自己的行上，与行业包字段同源。
+      { path: '/content/custom-fields', title: '自定义字段' },
       // 小程序设置：访客第一眼看到什么、名片长什么样，合成一页三页签——
       // 访客先看到谁 / 名片页面样式 / 风格模板。三者接口与保存各自独立，
       // 但对客户是同一件事「我的小程序长什么样」。

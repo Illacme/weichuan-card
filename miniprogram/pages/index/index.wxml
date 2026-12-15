@@ -74,6 +74,16 @@
         show-contact-phone="{{showContactPhone}}" show-contact-landline="{{showContactLandline}}"
         show-contact-email="{{showContactEmail}}" show-contact-address="{{showContactAddress}}"
         bind:entercase="onEnterCase" />
+      <!-- P2 自定义字段：后端只下发有值的项，端上归一后按行展示。
+           没有字段时整块不渲染，不给访客留一块空白标题。 -->
+      <view wx:if="{{fields.length}}" class="section mp-fields">
+        <view class="sec-title">补充信息</view>
+        <view class="line-split sec-title-line"></view>
+        <view class="mp-field-row" wx:for="{{fields}}" wx:key="key">
+          <text class="mp-field-label">{{item.label}}</text>
+          <text class="mp-field-value">{{item.value}}</text>
+        </view>
+      </view>
       <!-- 公司简介整块（0079）：showProfileBlock 为 false 时整块移除，不是 display:none——
            那样下方板块不会上移，会留一块空白。写成 `!== false` 而不是直接判断：
            旧后端 / 旧缓存不下发该字段时读到 undefined，直接判断会让整块凭空消失。 -->

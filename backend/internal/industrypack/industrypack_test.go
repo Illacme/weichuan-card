@@ -380,17 +380,44 @@ func TestValidateContentTitleLength(t *testing.T) {
 	}
 }
 
-// fields 属于 P2：P0/P1 必须为空，非空要报错而不是默默忽略——
-// 否则包作者会以为行业专属字段已经生效了。
-func TestValidateFieldsRejectedInP0(t *testing.T) {
-	p := basePack()
-	p.Fields = []json.RawMessage{json.RawMessage(`{"key":"voltage"}`)}
-	err := validate(p)
-	if err == nil {
-		t.Fatal("非空 fields 应报错")
+// P2 字段定义与后台写入共用一套规则：包里写错的 key / 类型 / 选项必须在解析期
+// 整包拒绝，不能等到开通时才在事务里回滚，更不能静默忽略让包作者以为生效了。
+func TestValidateFields(t *testing.T) {
+	good := Field{Key: "dealerLevel", Label: "经销等级", Type: "single_select", Scope: "company", Options: []string{"一级", "二级"}, Sort: 1}
+	if err := validateFields([]Field{good}); err != nil {
+		t.Fatalf("合法字段应通过：%v", err)
 	}
-	if !strings.Contains(err.Error(), "P2") {
-		t.Errorf("错误信息应说明这属于 P2，实际：%v", err)
+
+	cases := []struct {
+		name   string
+		fields []Field
+		want   string
+	}{
+		{"key 大写开头", []Field{{Key: "DealerLevel", Label: "等级", Type: "text", Scope: "company"}}, "key"},
+		{"key 重复", []Field{good, good}, "重复"},
+		{"名称为空", []Field{{Key: "level", Label: " ", Type: "text", Scope: "company"}}, "字段名称"},
+		{"类型不在白名单", []Field{{Key: "level", Label: "等级", Type: "html", Scope: "company"}}, "白名单"},
+		{"范围不在白名单", []Field{{Key: "level", Label: "等级", Type: "text", Scope: "all"}}, "范围"},
+		{"选项重复", []Field{{Key: "level", Label: "等级", Type: "single_select", Scope: "company", Options: []string{"A", "A"}}}, "重复"},
+		{"sort 为负", []Field{{Key: "level", Label: "等级", Type: "text", Scope: "company", Sort: -1}}, "sort"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateFields(tc.fields)
+			if err == nil {
+				t.Fatal("非法字段定义应被拒绝")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("错误信息应含 %q，实际：%v", tc.want, err)
+			}
+		})
+	}
+
+	// 接进 pack 层：整包校验也要走同一套规则
+	p := basePack()
+	p.Fields = []Field{{Key: "DealerLevel", Label: "等级", Type: "text", Scope: "company"}}
+	if err := validate(p); err == nil {
+		t.Fatal("包里字段非法时整包应失败")
 	}
 }
 

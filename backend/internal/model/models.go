@@ -1143,3 +1143,48 @@ type MPRelease struct {
 
 // TableName 显式指定单数表名，与 migrations/0025 对齐。
 func (MPRelease) TableName() string { return "mp_release" }
+
+// ===== P2 自定义字段（行业包 fields 落地） =====
+//
+// 包只提供字段定义的默认值；真正被子公司读写的是这三张租户表。
+// 运行期一律读本租户的行，不读 industrypack 包清单——包改版 / 退役不影响存量客户。
+// 值与定义的关联用 field_id（而不是 field_key）：改名 / 调整 label 不会让已填的值失联；
+// 删除定义时显式删值，不留孤儿行。
+
+// CompanyFieldDef 一个租户的一条字段定义。field_key 在租户内唯一：
+// 包按 key 幂等补字段（已存在就不覆盖），后台编辑只改 label/options/sort。
+type CompanyFieldDef struct {
+	ID        int64  `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID int64  `gorm:"column:company_id;index;uniqueIndex:uk_cfd_company_key" json:"companyId"`
+	FieldKey  string `gorm:"column:field_key;size:48;uniqueIndex:uk_cfd_company_key" json:"fieldKey"`
+	Label     string `gorm:"column:label;size:32" json:"label"`
+	FieldType string `gorm:"column:field_type;size:16" json:"fieldType"`
+	Scope     string `gorm:"column:scope;size:16" json:"scope"`
+	// Options JSON 字符串数组，非选项类型恒为 []。内部列，出参由 handler 转成 []string。
+	Options   *string   `gorm:"column:options;type:text" json:"-"`
+	Sort      int       `gorm:"column:sort;default:0" json:"sort"`
+	CreatedAt time.Time `gorm:"column:created_at" json:"createdAt"`
+}
+
+func (CompanyFieldDef) TableName() string { return "company_field_defs" }
+
+// CompanyFieldValue 企业级字段值（一个企业一个字段一行）。
+type CompanyFieldValue struct {
+	ID        int64  `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID int64  `gorm:"column:company_id;index;uniqueIndex:uk_cfv_company_field" json:"companyId"`
+	FieldID   int64  `gorm:"column:field_id;uniqueIndex:uk_cfv_company_field" json:"fieldId"`
+	Value     string `gorm:"column:value;type:text" json:"value"`
+}
+
+func (CompanyFieldValue) TableName() string { return "company_field_values" }
+
+// EmployeeFieldValue 员工级字段值（一个员工一个字段一行）。
+type EmployeeFieldValue struct {
+	ID        int64  `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID int64  `gorm:"column:company_id;index" json:"companyId"`
+	StaffID   int64  `gorm:"column:staff_id;index;uniqueIndex:uk_efv_staff_field" json:"staffId"`
+	FieldID   int64  `gorm:"column:field_id;uniqueIndex:uk_efv_staff_field" json:"fieldId"`
+	Value     string `gorm:"column:value;type:text" json:"value"`
+}
+
+func (EmployeeFieldValue) TableName() string { return "employee_field_values" }

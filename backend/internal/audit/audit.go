@@ -260,6 +260,14 @@ const (
 	ActionContentLayout   = "content.layout"
 	// ActionContentSort 批量排序（三个资源共用 /sort 路由），TargetID 记完整路由。
 	ActionContentSort = "content.sort"
+
+	// P2 自定义字段（见 handler/field.go）：字段定义决定端上渲染什么，字段值决定
+	// 对外展示什么，两者都必须能回答「谁在什么时候改的」。Detail 只记字段名、
+	// 类型、范围，不记值本身——客户填的可能是经营信息，审计不该多存一份。
+	ActionFieldCreate    = "field.create"
+	ActionFieldUpdate    = "field.update"
+	ActionFieldDelete    = "field.delete"
+	ActionFieldValueSave = "field.value_save"
 )
 
 // ResultSuccess / ResultFail 操作结果。

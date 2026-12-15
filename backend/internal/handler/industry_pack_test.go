@@ -574,3 +574,78 @@ func TestIndustryPacksRejectTenantAdmin(t *testing.T) {
 		require.EqualValues(t, 403, body["code"], "%s 对企业管理员必须 403", path)
 	}
 }
+
+// 行业包字段按 key 幂等补定义：这是 P2 最容易被「看起来成功」掩盖的失败——
+// 包改版把客户改过的 label / 选项 / 已填的值覆盖掉，后台保存成功、界面照常显示，
+// 但客户第二天打开名片看到的是包作者写的新名字。
+func TestOpenCompanyWithPackMaterializesFields(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "字段落地企业", "industryPackCode": "manufacturing-dealer",
+	}))
+	p, err := industrypack.Get("manufacturing-dealer")
+	require.NoError(t, err)
+	require.NotEmpty(t, p.Fields, "量尺：这个包必须真的带字段，否则本用例会退化成空转")
+
+	var defs []model.CompanyFieldDef
+	require.NoError(t, db.Where("company_id = ?", cid).Order("sort asc").Find(&defs).Error)
+	require.Len(t, defs, len(p.Fields))
+	require.Equal(t, "dealerLevel", defs[0].FieldKey)
+	require.Equal(t, "经销等级", defs[0].Label)
+	require.Equal(t, "single_select", defs[0].FieldType)
+	require.Equal(t, "company", defs[0].Scope)
+	require.NotNil(t, defs[0].Options)
+	require.Contains(t, *defs[0].Options, "一级")
+	require.Equal(t, "employee", defs[2].Scope, "员工字段不能被落成企业字段")
+
+	// 未选包的企业不该凭空多出字段（包只在显式选择时落地）
+	plainID := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "未选包企业"}))
+	var plainCount int64
+	require.NoError(t, db.Model(&model.CompanyFieldDef{}).Where("company_id = ?", plainID).Count(&plainCount).Error)
+	require.Zero(t, plainCount)
+
+	// 预览 / 实际补写的判据一致：已有字段不再计入「将新增」
+	added, err := packAddedFields(db, cid, p)
+	require.NoError(t, err)
+	require.Empty(t, added)
+	added, err = packAddedFields(db, plainID, p)
+	require.NoError(t, err)
+	require.Equal(t, []string{"dealerLevel", "serviceRegion", "maintenanceDue"}, added)
+}
+
+// TestPackFieldMaterializationKeepsCustomerEdits：客户改过的字段定义和已填的值，
+// 再次应用同一个包（升级 / 换包都会走）必须原样保留。
+func TestPackFieldMaterializationKeepsCustomerEdits(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "客户改过字段的企业", "industryPackCode": "manufacturing-dealer",
+	}))
+	p, err := industrypack.Get("manufacturing-dealer")
+	require.NoError(t, err)
+
+	var def model.CompanyFieldDef
+	require.NoError(t, db.Where("company_id = ? AND field_key = ?", cid, "dealerLevel").First(&def).Error)
+	require.NoError(t, db.Model(&model.CompanyFieldDef{}).Where("id = ?", def.ID).
+		Updates(map[string]any{"label": "我们内部叫渠道级别", "sort": 99}).Error)
+	require.NoError(t, db.Create(&model.CompanyFieldValue{
+		CompanyID: cid, FieldID: def.ID, Value: "一级",
+	}).Error)
+
+	added, err := materializePackFields(db, cid, p)
+	require.NoError(t, err)
+	require.Empty(t, added, "同 key 已存在时不能再补一遍")
+
+	var after model.CompanyFieldDef
+	require.NoError(t, db.First(&after, "id = ?", def.ID).Error)
+	require.Equal(t, "我们内部叫渠道级别", after.Label, "包的字段名不能覆盖客户改名")
+	require.EqualValues(t, 99, after.Sort)
+	var value model.CompanyFieldValue
+	require.NoError(t, db.Where("company_id = ? AND field_id = ?", cid, def.ID).First(&value).Error)
+	require.Equal(t, "一级", value.Value, "应用包不能清掉客户已填的值")
+}

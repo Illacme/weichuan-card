@@ -73,6 +73,8 @@ type packUpgradeOutcome struct {
 	Kept            []packUpgradeChange `json:"kept"`
 	AddedCategories []string            `json:"addedCategories"`
 	KeptCategories  []string            `json:"keptCategories"`
+	// AddedFields 本次按 key 幂等补进租户的字段定义（已有的一律不覆盖）。
+	AddedFields []string `json:"addedFields"`
 	// DisabledCategories 换包时可选择停用的「旧包独有分类」名称（只停用不删除，可恢复）。
 	// 首次绑定 / 升级恒为空数组；换包未勾选停用时也为空数组。
 	DisabledCategories []string `json:"disabledCategories"`
@@ -89,6 +91,7 @@ type packUpgradePreview struct {
 	Kept            []packUpgradeChange `json:"kept"`
 	AddedCategories []string            `json:"addedCategories"`
 	KeptCategories  []string            `json:"keptCategories"`
+	AddedFields     []string            `json:"addedFields"`
 }
 
 // packUpgradeRejected 业务性拒绝（参数 / 状态问题），调用方翻成 code=1。
@@ -106,6 +109,7 @@ type packUpgradePlan struct {
 	categoriesToAdd []industrypack.SnapshotCategory
 	addedCategories []string
 	keptCategories  []string
+	addedFields     []string
 	// oldOnlyCategories 基线里有、目标包没有的分类名称（旧版本 / 旧包独有）。
 	// 升级不据此改启停；换包在运营勾选停用旧分类时用它收窄范围（只禁同名现存分类）。
 	oldOnlyCategories []string
@@ -201,6 +205,7 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 		kept:              make([]packUpgradeChange, 0),
 		addedCategories:   make([]string, 0),
 		keptCategories:    make([]string, 0),
+		addedFields:       make([]string, 0),
 		oldOnlyCategories: make([]string, 0),
 		adoptTargets:      map[string]packUpgradeAdopt{},
 	}
@@ -413,6 +418,12 @@ func resolvePackUpgrade(ctx context.Context, q *gorm.DB, id int64) (model.Compan
 	if err != nil {
 		return comp, nil, nil, err
 	}
+	// 字段定义不在版式快照里：客户可能改过 label / 选项，升级只补没有的 key，
+	// 不覆盖已有定义。预览读的是同一份判据，不能与实际落库名单漂移。
+	plan.addedFields, err = packAddedFields(q, id, p)
+	if err != nil {
+		return comp, nil, nil, err
+	}
 	return comp, p, plan, nil
 }
 
@@ -442,6 +453,7 @@ func previewCompanyPack(c *gin.Context, db *gorm.DB) {
 		Kept:            plan.kept,
 		AddedCategories: plan.addedCategories,
 		KeptCategories:  plan.keptCategories,
+		AddedFields:     plan.addedFields,
 	}})
 }
 
@@ -491,6 +503,7 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 			"keptCount":       len(plan.kept),
 			"addedCategories": plan.addedCategories,
 			"keptCategories":  plan.keptCategories,
+			"addedFields":     plan.addedFields,
 			"adoptFields":     adopted,
 		}
 		return nil

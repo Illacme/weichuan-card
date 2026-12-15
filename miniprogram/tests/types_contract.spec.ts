@@ -130,7 +130,8 @@ describe('小程序类型契约与 Go 模型对账', () => {
   })
 
   it('四个根级字段信封声明了根级字段（不在 data 里）', () => {
-    expect(tsFields('CardResp')).toEqual(['company', 'employee', 'profile'])
+    // P2 的 fields 也是根级字段，误读成 card.data.fields 会让动态字段恒不显示
+    expect(tsFields('CardResp')).toEqual(['company', 'employee', 'fields', 'profile'])
     expect(tsFields('AchievementsResp')).toEqual(['categories', 'featured'])
     // 顺序必须与 tsFields 的排序结果一致（toEqual 比的是数组），
     // 分组注释只起说明作用，不能改变元素先后。

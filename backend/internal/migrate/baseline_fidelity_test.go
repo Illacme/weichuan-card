@@ -48,7 +48,7 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 	// 正向：必须是若干 CREATE TABLE IF NOT EXISTS，且数量与 history 推演一致。
 	createRe := regexp.MustCompile(`(?i)CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+[a-z_][a-z0-9_]*`)
 	tables := createRe.FindAllString(string(baseline), -1)
-	require.Len(t, tables, 29, "纯净基线应恰好 29 张表（history 建 30 张，0055 删 1 张）")
+	require.Len(t, tables, 32, "纯净基线应恰好 32 张表（history 建 33 张，0055 删 1 张；0083 增 3 张自定义字段表）")
 
 	// 归档目录必须仍在：它既是升级路径的真值源，也是老库逃生门。
 	entries, err := os.ReadDir(filepath.Join(dir, "history"))
@@ -59,5 +59,5 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 			n++
 		}
 	}
-	require.Equal(t, 82, n, "history 应保留全部 82 个历史增量（0082 行业包基线快照）")
+	require.Equal(t, 83, n, "history 应保留全部 83 个历史增量（0083 自定义字段定义与值）")
 }

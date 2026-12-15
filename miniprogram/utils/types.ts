@@ -106,10 +106,21 @@ export interface CompanyProfile {
 }
 
 /** /api/card 整个响应信封 */
+/** /api/card 根级 fields（P2 自定义字段，只下发当前员工可见且有值的项） */
+export interface CardField {
+  key: string
+  label: string
+  type: 'text' | 'single_select' | 'multi_select' | 'date' | 'number'
+  scope: 'company' | 'employee'
+  /** multi_select 为字符串数组，其余为字符串；端上归一见 utils/cardFields.ts */
+  value: string | string[]
+}
+
 export type CardResp = Envelope & {
   employee?: Employee
   company?: CompanyInfo
   profile?: CompanyProfile
+  fields?: CardField[]
 }
 
 /** /api/achievements 的 categories 元素（model.AchievementCategory） */

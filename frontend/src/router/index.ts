@@ -95,6 +95,14 @@ export const routes = [
         meta: { title: '业务服务', group: '企业内容' },
       },
       {
+        // P2 自定义字段：字段定义与值都在租户自己的行上，行业包只负责首次补定义。
+        // 企业管理员也用，所以不标 platformOnly。
+        path: 'content/custom-fields',
+        name: 'custom-fields',
+        component: () => import('@/views/content/CustomFields.vue'),
+        meta: { title: '自定义字段', group: '企业内容' },
+      },
+      {
         // 小程序端的「访客第一眼」：入口（先落到哪一页）+ 首页样式（那一页怎么排）。
         // 两者是不同接口、不同保存动作，但同属一个心智模型——企业管理员配的是
         // 「客户打开小程序看到什么」，拆成两个菜单项时客户要自己去猜哪项影响哪里。

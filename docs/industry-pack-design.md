@@ -263,16 +263,20 @@ P0 不做的：
 > （未绑定显示「暂无企业绑定」）。守门：`TestIndustryPackUsageStats`（初始 null、停用计入、
 > 未绑定不计、跨包不串数、详情与列表同构）与 `IndustryPacks.spec.ts` 使用情况列用例。
 
-### P2：通用字段 + 动态表单 + 升级 diff
+### P2：通用字段 + 动态表单 + 升级 diff（已落地 2026-12-16）
 
-这是行业包真正拉开差距的一步，也是成本最高的一步。
+这是行业包真正拉开差距的一步，也是成本最高的一步。**不引入 `company_pack_overrides`**：
+升级冲突靠基线快照 + 只读 preview 解决，少一张表、少一条容易半接线的链路。
 
-- 新增 `company_field_defs`（企业字段定义）与 `employee_field_values` / `company_field_values`（值）。
-- 字段类型先支持：文本、单选、多选、日期、数字；不支持任意 HTML。
-- 小程序名片页按字段定义动态渲染；管理后台按定义生成表单。
-- 包可以提供字段默认值，但不能绕过字段白名单。
-- 增加 `company_pack_overrides` 与升级 diff 接口。
-- 先只在一个包上验证，不一次性开放给所有包。
+- 新增 `company_field_defs`（字段定义）与 `company_field_values` / `employee_field_values`（值），迁移 0083。
+- 字段类型白名单：文本 / 单选 / 多选 / 日期 / 数字；值是纯文本，不支持任意 HTML。
+  类型、key、label、选项、值的校验统一走 `internal/customfield`，包解析与后台写入同一套规则。
+- 包的 `fields` 是结构化清单（不再拒绝非空），**按 field_key 幂等补定义**：同名 key
+  一律不覆盖，客户改过的 label / 选项 / 排序和已填的值都不会被包改版覆盖。
+  只在制造业经销商包上验证（8 类字段里的 5 类用了 3 类），不一次性开放给所有包。
+- 开通 / 首次绑包 / 换包 / 升级都会补字段；预览与结果新增 `addedFields`，审计同步记录。
+- 管理端「企业内容 → 自定义字段」页管定义、按范围填值；小程序 `/api/card` 下发
+  有值的字段，名片页按行渲染，端上兜空值 / 超长 / 未知类型。
 
 ### P3：行业看板 + 合作伙伴包
 
@@ -464,12 +468,14 @@ POST /api/admin/companies  + industryPackCode
 
 因此 P0/P1 不需要小程序发版，也不需要新的公开接口。
 
-### P2：动态字段才需要小程序配合
+### P2：动态字段才需要小程序配合（已落地 2026-12-16）
 
-- 新增字段定义/值接口。
-- 名片页按字段定义动态渲染；必须做空值、超长、类型错误的兜底。
-- 先在一个包上验证，不要一次开放所有字段类型。
-- 小程序不能读 `industryPackCode`，否则换包/升级会变成端上逻辑分支。
+- `/api/card` 在根级新增 `fields` 数组，只下发有值的字段；旧后端不下发时端上按空数组处理。
+- 名片页新增「补充信息」区块按行渲染；端上把多选数组拼成一行、截断超长值与超长名称、
+  未知类型回落文本；字段数量上限 10，避免零散字段把整张名片撑破。
+- 字段定义与值仍只在后台维护，小程序不读 `industryPackCode`，换包 / 升级不改变端上分支。
+- 守门：`card_fields.spec.ts`（归一 + 接线）、`CustomFields.spec.ts`（按类型生成表单、
+  员工值必须带 staffId）、后端 `field_test.go`（值归一化 / 整单拒绝 / 删除清值）。
 
 ## 9. 版本与升级
 
@@ -501,7 +507,8 @@ POST /api/admin/companies  + industryPackCode
 > 已落地（2026-12-15，最小闭环）：不使用 override 表，改为基线快照比较（见 §3.3
 > 落地注记）；升级幂等（同版本再次调用直接参数错误）；不改分类名称/排序/启停，
 > 只补新版本新增分类；成功后递增 `home_layouts.config_version` 并记审计
-> `company.pack_upgrade`。逐项冲突选择（保留客户值 / 采用新默认）留待 P2 再做。
+> `company.pack_upgrade`。逐项冲突选择（保留客户值 / 采用新默认）也已落地：
+> `adoptFields` 白名单只认本次 `kept` 里的字段，非法字段整单拒绝。
 >
 > 2026-12-15 补充：升级前先调 `POST .../industry-pack/preview` 拉只读差异，
 > 弹窗展示「将更新 / 冲突项（客户已改，默认保留当前值）/ 新增分类 / 客户删改的分类（不复活）」，
@@ -595,7 +602,11 @@ POST /api/admin/companies  + industryPackCode
 > 「企业简介 / 交付案例 / 产品与代理 / 获取经销报价」、留资承诺 2 天、推荐图标
 > 工厂/设备/交付/售后、看板预置 region/dealerLevel 与 shareRate/leadCount；
 > 外观保持 `default + null` 免费组合（`TestShippedPacksUseFreeCombo` 守门），
-> `fields` 仍为空（P2 字段未做）。该包同时用于验证「换包」链路（工程机电 ↔ 制造业经销商）。
+> 2026-12-16 补充：`fields` 已落地三条——`dealerLevel`（单选，企业）、
+> `serviceRegion`（多选，企业）、`maintenanceDue`（日期，员工）；与看板维度 `dealerLevel`
+> 对应。开通 / 绑包 / 换包 / 升级都按 key 幂等补定义，客户改名不会被包覆盖
+> （`TestDealerPackFields`、`TestOpenCompanyWithPackMaterializesFields`、
+> `TestPackFieldMaterializationKeepsCustomerEdits` 守门）。该包同时用于验证「换包」链路。
 
 ### 11.3 零售门店（第三个）
 
@@ -608,7 +619,8 @@ POST /api/admin/companies  + industryPackCode
 > 会员服务）、文案「品牌简介 / 门店与新品 / 门店服务 / 预约到店」、留资承诺 1 天、
 > 推荐图标关键词 门店/零售/购物/活动（均为图标分类里实际存在的标签）、看板预置
 > region/storeType 与 shareRate/posterRate；外观保持 `default + null` 免费组合，
-> `fields` 仍为空（P2 字段未做）。`TestRetailPackShape` 守门（分类名单与顺序、
+> `fields` 仍为空（P2 字段验证集中在制造业经销商包，零售包不重复声明）。
+> `TestRetailPackShape` 守门（分类名单与顺序、
 > 标题与端上回落有差异、有推荐图标、承诺天数 > 0）。
 
 商协会包放后面，因为它依赖会员名录/活动系统，不宜作为第一个验证包。
@@ -622,7 +634,7 @@ POST /api/admin/companies  + industryPackCode
    建议第一期不允许换包，只允许同包升级；换包是数据迁移项目，不是一次 PUT。
 
 3. **自定义字段现在做还是 P2 做？**  
-   建议 P2 做。当前固定字段模型下硬做行业字段，会把模型改成补丁堆。
+   已在 P2 做，结论仍是「不硬塞固定列」：三张独立表 + 类型白名单，行业包只补定义不改值。
 
 4. **包清单放代码还是数据库？**  
    建议代码/嵌入 JSON，数据库只存租户绑定。后台不做包编辑器，避免动态模板带来注入与版本失控。

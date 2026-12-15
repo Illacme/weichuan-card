@@ -68,6 +68,12 @@ func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *pac
 			return fmt.Errorf("新增分类 %q 失败：%w", cat.Name, err)
 		}
 	}
+	// 字段按 key 幂等补：客户已有的定义与值绝不被目标包覆盖。
+	added, err := materializePackFields(tx, companyID, p)
+	if err != nil {
+		return fmt.Errorf("应用行业包 %s 的字段失败：%w", p.Code, err)
+	}
+	plan.addedFields = added
 	snapJSON, err := industrypack.EncodeSnapshot(plan.snapshot)
 	if err != nil {
 		return fmt.Errorf("序列化行业包基线快照失败：%w", err)
@@ -92,6 +98,7 @@ func packOutcome(fromVersion string, plan *packUpgradePlan, now time.Time) packU
 		Kept:               plan.kept,
 		AddedCategories:    plan.addedCategories,
 		KeptCategories:     plan.keptCategories,
+		AddedFields:        plan.addedFields,
 		DisabledCategories: make([]string, 0),
 		AppliedAt:          now.Format(time.RFC3339),
 	}
@@ -211,6 +218,7 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB) {
 			"keptCount":           len(outcome.Kept),
 			"addedCategories":     outcome.AddedCategories,
 			"keptCategories":      outcome.KeptCategories,
+			"addedFields":         outcome.AddedFields,
 		},
 	})
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": outcome})
@@ -330,6 +338,7 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 			"keptCount":            len(plan.kept),
 			"addedCategories":      plan.addedCategories,
 			"keptCategories":       plan.keptCategories,
+			"addedFields":          plan.addedFields,
 			"disabledCategories":   disabled,
 		}
 		return nil

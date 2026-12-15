@@ -31,5 +31,8 @@ func All() []interface{} {
 		&StorageMigrationJob{},   // 一键迁移任务（0054）
 		&StorageMigrationError{}, // 迁移失败对象清单（0054）
 		&Lead{},                  // 访客明示留资线索（0070；PII 加密 + 撤回删除）
+		&CompanyFieldDef{},       // P2 自定义字段定义（0083；行业包 fields 的租户落地）
+		&CompanyFieldValue{},     // P2 企业级字段值（0083）
+		&EmployeeFieldValue{},    // P2 员工级字段值（0083）
 	}
 }

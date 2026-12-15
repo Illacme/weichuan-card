@@ -213,6 +213,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '管业务服务，展示在名片上',
     detail: '服务条目按拖拽顺序展示，数量有界不分页。',
   },
+  '/content/custom-fields': {
+    desc: '配行业专属字段和要展示的值',
+    detail: '字段由行业包首次带入，也可自建。名称随时可改，已填的值不会因改名或包升级丢失。',
+  },
   '/content/mp-settings': {
     desc: '设访客先看到谁、名片长什么样',
     detail: '三个页签依次管「访客默认进入哪个企业、名片页面样式、风格模板」，是客户最常调的一页。',

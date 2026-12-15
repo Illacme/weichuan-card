@@ -139,8 +139,12 @@ func New(db *gorm.DB) *gin.Engine {
 		e.ResolveRefs(origin)
 		ci.ResolveRefs(origin)
 		cp.ResolveRefs(origin)
+		// P2 动态字段：只下发当前员工可见且有值的字段（企业字段所有员工共享，
+		// 员工字段按 staffId 取）。读失败不阻断名片主链路，publicCardFields 内部
+		// 记日志并退回空数组——端上不会为缺失字段渲染一块空白。
+		fields := publicCardFields(db, e.CompanyID, staffID)
 		cdnCache(c)
-		c.JSON(http.StatusOK, gin.H{"code": 0, "employee": e, "company": ci, "profile": cp})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "employee": e, "company": ci, "profile": cp, "fields": fields})
 	})
 
 	// 企业公开信息（多租户分发用）：小程序申请页展示「申请目标企业」、

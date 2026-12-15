@@ -398,6 +398,20 @@ paths:
                     $ref: "#/components/schemas/CompanyInfo"
                   profile:
                     $ref: "#/components/schemas/CompanyProfile"
+                  fields:
+                    type: array
+                    description: |
+                      P2 自定义字段：只下发当前员工可见且有值的字段，按定义 sort 排列。
+                      company=企业字段所有员工共享，employee=员工字段按 staffId 取；
+                      多选项 value 是字符串数组，其余类型是字符串。无字段时是 [] 而不是 null。
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string }
+                        label: { type: string }
+                        type: { type: string, enum: [text, single_select, multi_select, date, number] }
+                        scope: { type: string, enum: [company, employee] }
+                        value: { description: multi_select 为字符串数组，其余为字符串 }
 
   /api/achievements:
     get:
@@ -5606,7 +5620,8 @@ paths:
         只读预览，不写任何表、不记审计。与升级接口共用同一套校验与计划计算：
         `applied` 是将更新（采用新默认）的项，`kept` 是冲突项（客户已改过、将保留
         客户当前值），`addedCategories` 是将补进企业的新分类，`keptCategories` 是
-        客户删改过、不会复活的旧分类。弹窗确认后调 upgrade，实际执行清单与预览一致。
+        客户删改过、不会复活的旧分类，`addedFields` 是本次按 key 幂等补进企业的字段定义
+        （已有同名字段一律不覆盖）。弹窗确认后调 upgrade，实际执行清单与预览一致。
 
         拒绝条件与 upgrade 一致：企业不存在 / 未绑定 / 已是当前版本 / 当前版本不含该包 /
         包已退役 / 缺少或损坏基线快照 / 快照版本不一致 / 依赖功能未授权 → code=1，不改数据。
@@ -5622,7 +5637,7 @@ paths:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
-            keptCategories；applied、kept 每项含 field / label / from / to）；
+            keptCategories / addedFields；applied、kept 每项含 field / label / from / to）；
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 /
             授权不足；code=403 非平台超管
 
@@ -5670,7 +5685,7 @@ paths:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
-            keptCategories / disabledCategories（升级恒为 []）/ appliedAt；applied、kept 每项含
+            keptCategories / addedFields / disabledCategories（升级恒为 []）/ appliedAt；applied、kept 每项含
             field / label / from / to；被采用的冲突项在 applied 里、不再出现在 kept）；
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 / 授权不足 /
             adoptFields 含非法字段 / 升级失败（已回滚）；code=403 独立版企业锁定或非平台超管
@@ -5708,7 +5723,7 @@ paths:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion 为空串 / toVersion / applied / kept /
-            addedCategories / keptCategories / disabledCategories（恒为 []）/ appliedAt）；
+            addedCategories / keptCategories / addedFields / disabledCategories（恒为 []）/ appliedAt）；
             code=1 企业不存在 / 已绑定行业包 /
             包不存在或已退役 / 授权不足 / 缺少首页版式 / 绑定失败（已回滚）；
             code=403 独立版企业锁定或非平台超管
@@ -5755,7 +5770,7 @@ paths:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion / toVersion / applied / kept /
-            addedCategories / keptCategories / disabledCategories（仅换包可能非空）/ appliedAt）；
+            addedCategories / keptCategories / addedFields / disabledCategories（仅换包可能非空）/ appliedAt）；
             code=1 企业不存在 / 未绑定行业包 /
             目标包与当前相同 / 包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 /
             换包失败（已回滚）；code=403 独立版企业锁定或非平台超管
@@ -6926,6 +6941,174 @@ paths:
                   code: { $ref: "#/components/schemas/Code" }
                   data: { type: object }
 
+  # ── P2 自定义字段（租户自己的定义与值，运行期不读行业包）──────────────
+  # 行业包的 fields 只负责首次幂等补定义：已有同 key 一律不覆盖；客户改名只改 label，
+  # 值以 field_id 关联，不会因为改名失联。删定义时显式删值。
+  /api/admin/fields:
+    get:
+      tags: [超管-内容管理]
+      summary: 字段定义列表
+      description: |
+        按 sort/id 升序返回当前企业的字段定义。options 稳定为数组（不是 JSON 字符串 / null）。
+        平台超管用 ?companyId= 指定企业（缺省落默认企业），企业管理员固定本企业、传参无效。
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功，data 为 FieldDef 数组
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { $ref: "#/components/schemas/Code" }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/FieldDef" }
+    post:
+      tags: [超管-内容管理]
+      summary: 新增字段定义
+      description: |
+        key 留空时由服务端分配；传入时须小写字母开头、1~48 位字母数字下划线，
+        租户内唯一且创建后不可改。类型白名单 text / single_select / multi_select /
+        date / number；范围 company / employee。值为纯文本，不支持富文本 / 任意 HTML。
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, type, scope]
+              properties:
+                key: { type: string, maxLength: 48 }
+                label: { type: string, minLength: 1, maxLength: 32 }
+                type: { type: string, enum: [text, single_select, multi_select, date, number] }
+                scope: { type: string, enum: [company, employee] }
+                options:
+                  type: array
+                  description: 仅单选 / 多选有效，最多 20 项；其余类型服务端归一为 []
+                  items: { type: string }
+                sort: { type: integer }
+      responses:
+        "200":
+          description: code=0 成功（data.fieldKey）；code=1 参数非法 / key 重复
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { $ref: "#/components/schemas/Code" }
+                  data: { type: object, properties: { fieldKey: { type: string } } }
+
+  /api/admin/fields/{id}:
+    put:
+      tags: [超管-内容管理]
+      summary: 修改字段定义（只改 label / options / sort）
+      description: |
+        key / type / scope 创建后不可改。选项收窄前会逐值校验：只要有一处已填的值
+        不在新选项里就整单拒绝，避免端上渲染出没有名字的脏标签。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: { type: string, minLength: 1, maxLength: 32 }
+                options:
+                  type: array
+                  items: { type: string }
+                sort: { type: integer }
+      responses:
+        "200":
+          description: code=0 成功；code=1 参数非法 / 字段不存在 / 旧值不在新选项里
+    delete:
+      tags: [超管-内容管理]
+      summary: 删除字段定义并清理该字段的全部值
+      description: 事务内先删企业值 / 员工值再删定义，避免同 key 重建后读到上一次的值。
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功；code=1 字段不存在 / 不属于当前企业
+
+  /api/admin/fields/values:
+    get:
+      tags: [超管-内容管理]
+      summary: "读取字段值（fieldKey → value）"
+      description: |
+        scope=company 读企业值；scope=employee 必须带 staffId，且员工须属于当前企业。
+        多选值还原为数组，其余是字符串；未填字段回空串。
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - name: scope
+          in: query
+          required: true
+          schema: { type: string, enum: [company, employee] }
+        - name: staffId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: "code=0 成功，data 为 fieldKey → value 映射"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { $ref: "#/components/schemas/Code" }
+                  data: { type: object, additionalProperties: true }
+    put:
+      tags: [超管-内容管理]
+      summary: 保存字段值（按 scope + staffId 分流）
+      description: |
+        values 的键必须是该范围已存在的 fieldKey；所有值先全量校验再写库，
+        一处非法整单拒绝，不留下半截已保存的值。空串表示清空。审计只记字段名与数量，
+        不记值本身。
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, values]
+              properties:
+                scope: { type: string, enum: [company, employee] }
+                staffId:
+                  type: integer
+                  format: int64
+                  description: scope=employee 时必填，且必须属于当前企业
+                values:
+                  type: object
+                  description: fieldKey → 值；multi_select 传字符串数组，其余传字符串
+                  additionalProperties: true
+      responses:
+        "200":
+          description: code=0 成功（data.saved）；code=1 字段 / 员工 / 值不合法
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { $ref: "#/components/schemas/Code" }
+                  data: { type: object, properties: { saved: { type: integer } } }
+
   /api/admin/assets/recommended:
     get:
       tags: [超管-内容管理]
@@ -7160,6 +7343,30 @@ components:
       description: PC 管理后台 httpOnly Cookie（浏览器自动携带）
 
   schemas:
+
+    FieldDef:
+      type: object
+      description: P2 自定义字段定义。key / type / scope 创建后不可改，改名只改 label。
+      properties:
+        id: { type: integer, format: int64 }
+        key:
+          type: string
+          description: 租户内唯一，小写字母开头，1~48 位字母数字下划线；行业包按它幂等补定义
+        label: { type: string, minLength: 1, maxLength: 32 }
+        type: { type: string, enum: [text, single_select, multi_select, date, number] }
+        scope:
+          type: string
+          enum: [company, employee]
+          description: company 值落在企业字段表，employee 值按 staffId 落在员工字段表
+        options:
+          type: array
+          description: 单选 / 多选的选项，其余类型恒为 []
+          items: { type: string }
+        sort: { type: integer }
+        createdAt:
+          type: string
+          format: date-time
+          description: RFC3339
     Code:
       type: integer
       description: 0=成功；1=业务失败；2=特殊状态；401=未登录/失效；403=无权限；429=限流

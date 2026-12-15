@@ -184,6 +184,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterStorageQuota(r, db)   // 按租户存储用量与配额（B3）
 	RegisterCompanyWXApp(r, db)
 	RegisterIndustryPacks(r, db) // 行业包只读：清单 / 详情 / 某企业当前包
+	RegisterFields(r, db)        // P2 自定义字段：定义 CRUD + 企业/员工值读写
 	profiles := storageprofile.NewWithLocal(db, cfg.UploadDir)
 	// 测试里关掉指纹节流：用例常常「建完档案立刻发请求断言」，
 	// 生产默认的 700ms 节流会让它读到建档案之前的快照。
@@ -1781,6 +1782,35 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		d = body["data"].(map[string]interface{})
 		require.Equal(t, "manufacturing-dealer", d["code"])
 		require.Equal(t, false, d["outdated"])
+	})
+
+	// P2 自定义字段：定义与值三张表由 0083 增量建，SQLite 侧靠 AutoMigrate。
+	// 放进 runAPIFlow 才能让 MySQL parity 抓住「迁移漏了表」与「漏注册路由」——
+	// SQLite 单测两种漏法都会绿，只有客户升级后才在保存时撞 Unknown table。
+	t.Run("自定义字段路由与表", func(t *testing.T) {
+		_, body := c.do("GET", "/api/admin/fields", nil, adminToken)
+		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
+		list, ok := body["data"].([]interface{})
+		require.True(t, ok, "字段列表应是数组（缺表时接口会 500 / code!=0）")
+
+		_, body = c.do("POST", "/api/admin/fields", map[string]interface{}{
+			"key": "parityField", "label": "对账字段", "type": "text", "scope": "company",
+		}, adminToken)
+		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
+		_, body = c.do("PUT", "/api/admin/fields/values", map[string]interface{}{
+			"scope": "company", "values": map[string]interface{}{"parityField": "对账值"},
+		}, adminToken)
+		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
+		_, body = c.do("GET", "/api/admin/fields/values?scope=company", nil, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		require.Equal(t, "对账值", body["data"].(map[string]interface{})["parityField"])
+
+		// 公开名片多带一个 fields 数组；没有值时也必须给空数组，不能是 null
+		_, body = c.do("GET", fmt.Sprintf("/api/card?staffId=%d", newStaffID), nil, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		_, ok = body["fields"].([]interface{})
+		require.True(t, ok, "公开名片应带 fields 数组（不是 null）")
+		_ = list
 	})
 }
 

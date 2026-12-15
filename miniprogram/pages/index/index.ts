@@ -8,6 +8,8 @@ import { FALLBACK_BRAND, startupBrandName } from '../../utils/brand'
 import { configVersionChanged } from '../../utils/configVersion'
 import { latestGuard, isSuperseded } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
+// P2 自定义字段：公开名片只拿到有值的字段，端上再兜一次旧后端 / 脏数据。
+import { normalizeCardFields } from '../../utils/cardFields'
 // 四个接口的响应信封类型（utils/types.ts）。传进来只是让 IDE / review 能看见字段，
 // 运行期不产生任何代码；不传泛型时 request 默认就是 ApiResult<any>，与旧行为等价。
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
@@ -95,6 +97,8 @@ Page({
     employee: null,
     company: null,
     profile: null,
+    // P2 自定义字段：后端只下发有值的项；端上归一成可直接渲染的 {label, value}。
+    fields: [],
     // 名片卡右上角 LOGO 档位（0053）：先落缺省，拿到 home-layout 后覆盖。
     logoSize: 'medium',
     logoAlign: 'center',
@@ -554,6 +558,7 @@ Page({
         employee: cardData.employee,
         company: cardData.company,
         profile: cardData.profile,
+        fields: normalizeCardFields(cardData.fields),
         logoSize,
         logoAlign,
         categories,

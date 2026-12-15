@@ -147,6 +147,12 @@ export const ACTION_LABELS: Record<string, string> = {
   'lead.withdraw': '访客撤回留资',
   'lead.export': '导出访客线索',
   'employee.lead_notify': '员工开关新线索提醒',
+  // 自定义字段：定义决定端上渲染什么，值决定对外展示什么，都必须可追溯。
+  // 审计只记字段名与范围，值本身不落审计。
+  'field.create': '新增自定义字段',
+  'field.update': '修改自定义字段',
+  'field.delete': '删除自定义字段',
+  'field.value_save': '保存自定义字段值',
 }
 
 // 审计日志只查不写：记录一旦可改就等于没有审计，因此不提供任何写接口。
