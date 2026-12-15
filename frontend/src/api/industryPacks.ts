@@ -40,6 +40,18 @@ export interface IndustryPackDashboard {
   cards: string[]
 }
 
+/**
+ * 包使用情况（平台运营视角，由后端按企业绑定记账实时聚合）：
+ * - boundCompanies 绑定企业数（含已停用企业）；
+ * - outdatedCompanies 其中还停在旧版本、可升级的企业数；
+ * - lastAppliedAt 最近一次应用时间（RFC3339，开通或升级都会刷新）；无企业绑定为 null。
+ */
+export interface IndustryPackUsage {
+  boundCompanies: number
+  outdatedCompanies: number
+  lastAppliedAt: string | null
+}
+
 export interface IndustryPack {
   code: string
   name: string
@@ -61,6 +73,7 @@ export interface IndustryPack {
   workflow: IndustryPackWorkflow
   assets: IndustryPackAssets
   dashboard: IndustryPackDashboard
+  usage: IndustryPackUsage
 }
 
 /** 某企业当前绑定的包与版本。code 为空串表示未绑定（存量企业 / 手动创建未选包）。 */

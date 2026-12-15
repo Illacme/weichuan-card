@@ -12,6 +12,7 @@ package handler
 import (
 	"strconv"
 	"testing"
+	"time"
 
 	"weichuan/internal/audit"
 	"weichuan/internal/cattemplate"
@@ -409,6 +410,105 @@ func TestIndustryPackDetail(t *testing.T) {
 
 	_, body = plat.doWithCookie("GET", "/api/admin/industry-packs/no-such-pack", nil)
 	require.EqualValues(t, 1, body["code"], "未知包是参数问题，不是服务端故障")
+}
+
+// TestIndustryPackUsageStats：行业包列表 / 详情的「使用情况」实时聚合。
+//
+// 口径必须钉死，否则运营看到的数字各有各的算法：
+//   - boundCompanies 统计所有绑定该包的企业，含已停用企业，未绑定企业不计入；
+//   - outdatedCompanies 与列表 / 单企业接口同一 outdated 判据（版本不一致），各包互不串数；
+//   - lastAppliedAt 取该包下企业最近一次应用时间（开通或升级都会刷新），无绑定为 null；
+//   - 详情接口与列表项同构（usage 完全一致）。
+func TestIndustryPackUsageStats(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	findUsage := func(body map[string]interface{}, code string) map[string]interface{} {
+		t.Helper()
+		list, ok := body["data"].([]interface{})
+		require.True(t, ok)
+		for _, raw := range list {
+			m, ok := raw.(map[string]interface{})
+			require.True(t, ok)
+			if m["code"] != code {
+				continue
+			}
+			u, ok := m["usage"].(map[string]interface{})
+			require.True(t, ok, "清单每项都要带 usage")
+			return u
+		}
+		t.Fatalf("清单里找不到 %s", code)
+		return nil
+	}
+
+	// 初始没有任何企业绑定：应是 0 / 0 / null，而不是缺字段
+	_, body := plat.doWithCookie("GET", "/api/admin/industry-packs", nil)
+	require.EqualValues(t, 0, body["code"])
+	u0 := findUsage(body, packCode)
+	require.EqualValues(t, 0, u0["boundCompanies"])
+	require.EqualValues(t, 0, u0["outdatedCompanies"])
+	require.Nil(t, u0["lastAppliedAt"])
+
+	tOld := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
+	tMid := time.Date(2026, 12, 5, 2, 0, 0, 0, time.UTC)
+	tNew := time.Date(2026, 12, 10, 2, 0, 0, 0, time.UTC)
+
+	current := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "当前版企业", "industryPackCode": packCode,
+	}))
+	outdated := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "旧版企业", "industryPackCode": packCode,
+	}))
+	disabled := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "停用企业", "industryPackCode": packCode,
+	}))
+	otherPack := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "零售企业", "industryPackCode": "retail-store",
+	}))
+	openCompany(t, plat, map[string]interface{}{"name": "未绑定企业"})
+	require.NotZero(t, otherPack)
+
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", current).
+		Update("industry_pack_applied_at", tNew).Error)
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", outdated).Updates(map[string]any{
+		"industry_pack_version":    "0.9.0",
+		"industry_pack_applied_at": tOld,
+	}).Error)
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", disabled).Updates(map[string]any{
+		"status":                   "disabled",
+		"industry_pack_applied_at": tMid,
+	}).Error)
+
+	_, body = plat.doWithCookie("GET", "/api/admin/industry-packs", nil)
+	require.EqualValues(t, 0, body["code"])
+	u := findUsage(body, packCode)
+	require.EqualValues(t, 3, u["boundCompanies"], "含已停用企业，未绑定企业不计入")
+	require.EqualValues(t, 1, u["outdatedCompanies"], "只有停在旧版本的那 1 家算可升级")
+	require.NotNil(t, u["lastAppliedAt"])
+	gotLast, err := time.Parse(time.RFC3339, u["lastAppliedAt"].(string))
+	require.NoError(t, err)
+	require.True(t, gotLast.Equal(tNew), "最近应用时间应取该包下最大值，实际 %s", u["lastAppliedAt"])
+
+	// 另一个包各算各的，不能串数
+	uOther := findUsage(body, "retail-store")
+	require.EqualValues(t, 1, uOther["boundCompanies"])
+	require.EqualValues(t, 0, uOther["outdatedCompanies"])
+	require.NotNil(t, uOther["lastAppliedAt"])
+
+	// 未绑定企业不计入任何包：所有包绑定数之和 = 实际绑定企业数
+	var boundSum int64
+	for _, raw := range body["data"].([]interface{}) {
+		m := raw.(map[string]interface{})
+		boundSum += int64(m["usage"].(map[string]interface{})["boundCompanies"].(float64))
+	}
+	require.EqualValues(t, 4, boundSum, "三家工程 + 一家零售，未绑定企业不计入")
+
+	// 详情与列表项同构：usage 完全一致
+	_, body = plat.doWithCookie("GET", "/api/admin/industry-packs/"+packCode, nil)
+	require.EqualValues(t, 0, body["code"])
+	detail := body["data"].(map[string]interface{})
+	require.Equal(t, u, detail["usage"], "详情接口的 usage 必须与列表项一致")
 }
 
 // TestCompanyIndustryPackBinding：企业当前包 + 是否过时。

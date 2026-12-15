@@ -112,6 +112,7 @@ const packs = [
     workflow: { showLeadEntry: true, leadPromiseDays: 3 },
     assets: { iconKeywords: ['工程', '配电'] },
     dashboard: { dimensions: ['region'], cards: ['shareRate'] },
+    usage: { boundCompanies: 5, outdatedCompanies: 2, lastAppliedAt: '2026-12-10T10:00:00+08:00' },
   },
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
@@ -122,6 +123,7 @@ const packs = [
     workflow: { showLeadEntry: null, leadPromiseDays: null },
     assets: { iconKeywords: [] },
     dashboard: { dimensions: [], cards: [] },
+    usage: { boundCompanies: 0, outdatedCompanies: 0, lastAppliedAt: null },
   },
 ]
 
@@ -193,6 +195,22 @@ describe('行业包页 · 只读清单', () => {
     const w = await setup()
     expect(w.text()).toContain('mp_template_advanced')
     expect(w.text()).toContain('基础版即可')
+  })
+
+  it('使用情况列显示绑定数、可升级数与最近应用时间，未绑定的包不显示可升级', async () => {
+    const w = await setup()
+    const rows = w.findAll('.el-table-row')
+    const used = rows.find((r) => r.text().includes('工程机电'))
+    const unused = rows.find((r) => r.text().includes('老包'))
+    expect(used, '工程机电行应存在').toBeTruthy()
+    expect(unused, '老包行应存在').toBeTruthy()
+    expect(used!.text()).toContain('绑定 5 家')
+    expect(used!.text()).toContain('可升级 2 家')
+    expect(used!.text()).toContain('最近应用 2026-12-10')
+    expect(unused!.text()).toContain('绑定 0 家')
+    expect(unused!.text()).toContain('暂无企业绑定')
+    expect(unused!.text()).not.toContain('可升级')
+    expect(unused!.text()).not.toContain('最近应用')
   })
 
   it('清单读取失败时给提示且不白屏', async () => {

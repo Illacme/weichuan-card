@@ -89,6 +89,17 @@
       <el-table-column label="分类数" width="90" align="center">
         <template #default="{ row }">{{ row.categories.length }}</template>
       </el-table-column>
+      <el-table-column label="使用情况" min-width="170">
+        <template #default="{ row }">
+          <div class="usage-bound">绑定 {{ row.usage.boundCompanies }} 家</div>
+          <div v-if="row.usage.outdatedCompanies" class="usage-row">
+            <el-tag type="warning" size="small" effect="plain">
+              可升级 {{ row.usage.outdatedCompanies }} 家
+            </el-tag>
+          </div>
+          <div class="form-hint">{{ lastAppliedText(row.usage) }}</div>
+        </template>
+      </el-table-column>
     </el-table>
 
     <el-empty v-if="!loading && !rows.length" description="本版本没有内置任何行业包" />
@@ -99,7 +110,12 @@
 import { onMounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { listIndustryPacks, type IndustryPack, type IndustryPackContent } from '@/api/industryPacks'
+import {
+  listIndustryPacks,
+  type IndustryPack,
+  type IndustryPackContent,
+  type IndustryPackUsage,
+} from '@/api/industryPacks'
 
 // 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
 const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
@@ -134,6 +150,14 @@ function dashboardText(p: IndustryPack): string {
   if (p.dashboard.dimensions.length) parts.push(`维度：${p.dashboard.dimensions.join('、')}`)
   if (p.dashboard.cards.length) parts.push(`卡片：${p.dashboard.cards.join('、')}`)
   return parts.length ? parts.join('；') : '未配置'
+}
+
+// 最近应用时间只展示日期（后端 RFC3339，直接截年月日，不做时区换算：
+// 跨时区换算出「前一天」会让运营对不上当天操作）。
+function lastAppliedText(usage: IndustryPackUsage): string {
+  if (!usage.boundCompanies) return '暂无企业绑定'
+  if (!usage.lastAppliedAt) return '暂无应用记录'
+  return `最近应用 ${usage.lastAppliedAt.slice(0, 10)}`
 }
 
 // 行业包列表（只读）。
@@ -223,5 +247,13 @@ onMounted(load)
   font-size: 12px;
   color: var(--el-text-color-secondary);
   line-height: 1.6;
+}
+.usage-bound {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  line-height: 1.5;
+}
+.usage-row {
+  margin: 2px 0;
 }
 </style>

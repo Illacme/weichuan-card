@@ -13,6 +13,7 @@ package handler
 // 升级预览 .../industry-pack/preview 同为读路径（与升级共用计划计算，不写库）。
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -53,6 +54,15 @@ type packDashboardView struct {
 	Cards      []string `json:"cards"`
 }
 
+// packUsageView 包使用情况（平台运营视角）：绑定企业数（含已停用企业）、
+// 其中还停在旧版本、可升级的企业数（与列表 / 单企业接口同一个 outdated 判据）、
+// 最近一次应用时间（开通或升级都会刷新 industry_pack_applied_at；无企业绑定为 null）。
+type packUsageView struct {
+	BoundCompanies    int     `json:"boundCompanies"`
+	OutdatedCompanies int     `json:"outdatedCompanies"`
+	LastAppliedAt     *string `json:"lastAppliedAt"`
+}
+
 // packView 一个行业包对外的形状。
 //
 // 分类骨架随列表一起下发，而不是留给前端按需再请求：包是编译内置的、数量个位数，
@@ -80,6 +90,8 @@ type packView struct {
 	Workflow           packWorkflowView  `json:"workflow"`
 	Assets             packAssetsView    `json:"assets"`
 	Dashboard          packDashboardView `json:"dashboard"`
+	// Usage 使用统计由读接口按 company 记账列实时聚合后填入，不来自包清单本身。
+	Usage packUsageView `json:"usage"`
 }
 
 // advancedAppearance 外观是否属于「需要授权」的组合。
@@ -159,6 +171,55 @@ func cloneStrings(in []string) []string {
 	return out
 }
 
+// loadPackUsage 按包聚合使用统计。
+//
+// 口径：
+//   - boundCompanies 统计所有 industry_pack_code 等于该包的企业，含已停用企业
+//     （平台要看的是「有多少客户在用这个包」，停用不等于没开过）；
+//   - outdatedCompanies 复用 packVersionOutdated——与列表 / 单企业接口同一判据，
+//     不在 SQL 里另写一份版本比较；
+//   - lastAppliedAt 取各组 industry_pack_applied_at 最大值（开通与升级都会刷新）。
+//
+// 在 Go 里聚合而不是 SQL MAX(datetime)：两种库（SQLite / MySQL）对聚合时间列的
+// 返回类型不一致，而企业数量级很小，读这三列足够。
+func loadPackUsage(db *gorm.DB) (map[string]packUsageView, error) {
+	var comps []model.Company
+	if err := db.Select("industry_pack_code", "industry_pack_version", "industry_pack_applied_at").
+		Where("industry_pack_code <> ?", "").Find(&comps).Error; err != nil {
+		return nil, err
+	}
+	type acc struct {
+		bound    int
+		outdated int
+		last     *time.Time
+	}
+	byCode := make(map[string]*acc)
+	for _, c := range comps {
+		a := byCode[c.IndustryPackCode]
+		if a == nil {
+			a = &acc{}
+			byCode[c.IndustryPackCode] = a
+		}
+		a.bound++
+		if packVersionOutdated(c.IndustryPackCode, c.IndustryPackVersion) {
+			a.outdated++
+		}
+		if c.IndustryPackAppliedAt != nil && (a.last == nil || c.IndustryPackAppliedAt.After(*a.last)) {
+			a.last = c.IndustryPackAppliedAt
+		}
+	}
+	out := make(map[string]packUsageView, len(byCode))
+	for code, a := range byCode {
+		v := packUsageView{BoundCompanies: a.bound, OutdatedCompanies: a.outdated}
+		if a.last != nil {
+			s := a.last.Format(time.RFC3339)
+			v.LastAppliedAt = &s
+		}
+		out[code] = v
+	}
+	return out, nil
+}
+
 // RegisterIndustryPacks 注册行业包接口（读 + 绑包 / 换包 / 升级）。
 //
 // 三个端点都在平台超管之下：行业包描述的是「平台能给客户开成什么样」，
@@ -176,9 +237,18 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包清单不可用：" + err.Error()})
 			return
 		}
+		// 使用统计：读库失败不能静默回落成「0 家绑定」——那会让运营以为包没人用。
+		usage, err := loadPackUsage(db)
+		if err != nil {
+			log.Printf("[INDUSTRYPACK][ERROR] 读取行业包使用统计失败 err=%v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包使用统计读取失败，请稍后重试"})
+			return
+		}
 		out := make([]packView, 0, len(list))
 		for _, p := range list {
-			out = append(out, toPackView(p))
+			v := toPackView(p)
+			v.Usage = usage[p.Code]
+			out = append(out, v)
 		}
 		// 只有 stable 的包能用于开通，但列表要把退役的一并列出：后台要能回答
 		// 「这个包为什么不见了」——藏起来会让运营以为是自己记错了名字。
@@ -192,7 +262,15 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "行业包不存在"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": toPackView(p)})
+		usage, err := loadPackUsage(db)
+		if err != nil {
+			log.Printf("[INDUSTRYPACK][ERROR] 读取行业包使用统计失败 code=%s err=%v", p.Code, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包使用统计读取失败，请稍后重试"})
+			return
+		}
+		v := toPackView(p)
+		v.Usage = usage[p.Code]
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": v})
 	})
 
 	// 某企业当前绑定的包与版本

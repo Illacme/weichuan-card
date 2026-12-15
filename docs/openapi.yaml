@@ -5527,10 +5527,13 @@ paths:
 
         `advancedAppearance=true` 表示外观属于需要 `mp_template_advanced` 授权的组合，
         界面据此提示运营；判断依据与开通准入、清单校验是同一个函数，不自造第二套。
+
+        每项 `usage` 为实时使用情况：绑定企业数（含已停用）、可升级企业数、最近应用时间；
+        读库失败回 500 而不是回落成 0 家绑定（避免运营误以为包没人用）。
       tags: [平台管理]
       responses:
         "200":
-          description: code=0（data 为包数组）；code=403 非平台超管
+          description: code=0（data 为包数组，每项含 usage）；code=403 非平台超管
           content:
             application/json:
               schema:
@@ -5548,7 +5551,7 @@ paths:
   /api/admin/industry-packs/{code}:
     get:
       summary: 行业包详情（平台超管）
-      description: 与列表项同构，供刷新单个包时使用，避免整表重拉。
+      description: 与列表项同构（含实时 usage 使用情况），供刷新单个包时使用，避免整表重拉。
       tags: [平台管理]
       parameters:
         - name: code
@@ -7380,6 +7383,21 @@ components:
               type: array
               items:
                 type: string
+        usage:
+          type: object
+          description: |
+            使用情况（读接口按 company 绑定记账实时聚合，不来自包清单本身）。
+            boundCompanies 绑定企业数（含已停用企业，未绑定企业不计入）；
+            outdatedCompanies 其中还停在旧版本、可升级的企业数（与列表 / 单企业接口同一 outdated 判据）；
+            lastAppliedAt 该包下企业最近一次应用时间（RFC3339，开通或升级都会刷新），无企业绑定为 null。
+          properties:
+            boundCompanies:
+              type: integer
+            outdatedCompanies:
+              type: integer
+            lastAppliedAt:
+              type: string
+              nullable: true
 
     Employee:
       type: object
