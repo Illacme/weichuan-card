@@ -37,9 +37,10 @@ vi.mock('@element-plus/icons-vue', () => ({
   ArrowUp: {},
   ArrowDown: {},
 }))
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
 vi.mock('@/composables/useBreakpoint', async () => {
   const { ref } = await import('vue')
-  return { useBreakpoint: () => ({ isPhone: ref(false) }) }
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
 })
 
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -245,6 +246,7 @@ function nameInput(w: any) {
 describe('content/Projects', () => {
   beforeEach(() => {
     valid = true
+    isPhoneRef.value = false
     mocks.listProjects.mockClear()
     mocks.listCategories.mockClear()
     mocks.createProject.mockClear()
@@ -283,6 +285,20 @@ describe('content/Projects', () => {
     expect(columnTexts(w, 0)).toContain('上架')
     expect(columnTexts(w, 1)).toContain('普通')
     expect(columnTexts(w, 1)).toContain('下架')
+  })
+
+  it('手机宽度下精选列仍显示并可点击切换', async () => {
+    isPhoneRef.value = true
+    mocks.updateProject.mockImplementation(async () => ({ code: 0 }))
+    const w = await mountPage()
+    expect(w.text()).toContain('精选')
+    const toggle = w.findAll('.featured-toggle')
+    expect(toggle.length).toBeGreaterThan(0)
+    await toggle[0].trigger('click')
+    await flush()
+    expect(mocks.updateProject).toHaveBeenCalledWith(1, expect.objectContaining({
+      isHomeFeatured: false,
+    }))
   })
 
   // 行内直接切换精选：运营最常见的高频操作，不该每次都开编辑弹窗改开关再保存。

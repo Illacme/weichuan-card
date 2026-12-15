@@ -1086,6 +1086,22 @@ describe('企业管理 · 登录页白标码', () => {
     expect(rowOf(w, 2).find('.login-code-cell').exists()).toBe(false)
   })
 
+  it('手机宽度下白标码列仍显示，可点击复制完整登录链接', async () => {
+    isPhoneRef.value = true
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[0], id: 1, loginCode: 'jiufang' }])
+    )
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 1)).toBeTruthy())
+    const cell = rowOf(w, 1).find('.login-code-cell')
+    expect(cell.exists()).toBe(true)
+    await cell.trigger('click')
+    await flush()
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/jiufang`)
+  })
+
   it('点白标码文字即一键复制完整登录链接（当前域名 + /码），不另设按钮', async () => {
     const writeText = vi.fn(async () => {})
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })

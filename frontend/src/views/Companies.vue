@@ -36,7 +36,8 @@
         <el-table-column label="简称" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.shortName || '微传名片' }}</template>
         </el-table-column>
-        <el-table-column label="白标码" min-width="140" show-overflow-tooltip v-if="!isPhone">
+        <!-- 白标码可点击复制完整登录链接（写/分发动作），手机宽度也保留，不随纯展示次要列隐藏 -->
+        <el-table-column label="白标码" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">
             <!-- 点白标码文字即复制完整登录链接（不另设按钮占宽度）；提示走原生 title，
                  不套 el-tooltip——否则会改变表格行里「第一个 tooltip」的位置 -->

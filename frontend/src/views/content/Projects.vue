@@ -32,7 +32,7 @@
         </el-table-column>
         <!-- 精选列支持行内直接切换：点「精选/普通」即改，不必进编辑弹窗改完再保存。
              可点击标签 + title 提示；切换中禁用防连点，失败回滚到原值。 -->
-        <el-table-column label="精选" width="80" align="center" v-if="!isPhone">
+        <el-table-column label="精选" width="80" align="center">
           <template #default="{ row }">
             <span
               class="featured-toggle"
