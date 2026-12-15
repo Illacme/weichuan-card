@@ -70,19 +70,13 @@ describe('request 响应拦截：鉴权契约（httpOnly Cookie 流）', () => {
     expect(routerReplace).toHaveBeenCalledWith('/login')
   })
 
-  it('code=401 且当前页带白标码：跳登录时保留 co（品牌不丢）', async () => {
+  it('code=401 且记住过白标码：跳回 /<白标码>（品牌不丢）', async () => {
     localStorage.setItem('admin_loggedin', '1')
+    localStorage.setItem('admin_login_company', 'langhui')
     vi.spyOn(http, 'post').mockResolvedValue({ code: 1 } as any)
-    const routerMod = (await import('@/router')).default as any
-    const prev = routerMod.currentRoute.value
-    routerMod.currentRoute.value = { path: '/apply/open', query: { co: 'langhui' } }
-    try {
-      const p = respFulfilled()({ data: { code: 401, msg: 'x' }, config: {} })
-      await expect(p).rejects.toThrow()
-      expect(routerReplace).toHaveBeenCalledWith({ path: '/login', query: { co: 'langhui' } })
-    } finally {
-      routerMod.currentRoute.value = prev
-    }
+    const p = respFulfilled()({ data: { code: 401, msg: 'x' }, config: {} })
+    await expect(p).rejects.toThrow()
+    expect(routerReplace).toHaveBeenCalledWith('/langhui')
   })
 
   it('code=401 且刷新成功：静默重试原请求并返回其结果，不跳登录', async () => {

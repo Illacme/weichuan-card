@@ -59,10 +59,11 @@ const rules: FormRules = {
 }
 
 // 登录页标题品牌名取自后台「系统设置 → brand_name」（公开接口，无需登录）；
-// 若 URL 带 ?co=<白标码> 且命中某 enabled 企业，则显示该企业简称（白标），
+// 登录页有两种入口：/login（全局品牌）与根路径 /<白标码>（如 /langhui）。
+// 若带白标码且命中某 enabled 企业，则显示该企业简称（白标），
 // 否则回落全局品牌名 / 内置默认「微传名片」。
 onMounted(() => {
-  const q = route.query.co
+  const q = route.params.code
   const loginCode = (typeof q === 'string' && q.trim()) || undefined
   settings.load(loginCode)
 })

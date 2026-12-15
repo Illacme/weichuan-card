@@ -8,6 +8,7 @@ import { ElMessage } from 'element-plus'
 import { setLastRequestId } from './clientError'
 import { getCompanyScope } from '@/store/companyScope'
 import { useAuthStore } from '@/store/auth'
+import { isValidWhitelabelCode, savedLoginCompany } from '@/utils/loginBrand'
 
 /**
  * 统一响应体约定（见《三端联调与接口总表》§2）：
@@ -160,15 +161,11 @@ http.interceptors.response.use(
       // 不用后端的 msg：401 的文案在服务端是「未登录」「刷新令牌无效」这类内部说法，
       // 而此刻用户刚刚还在用，说「未登录」只会让人怀疑系统坏了。
       ElMessage.error('登录已失效，请重新登录')
-      if (router.currentRoute.value.path !== '/login') {
-        // 保留白标码：会话过期被打回登录页时，登录页品牌仍应是当前企业的，
-        // 否则客户会以为被踢到了别家后台（与路由守卫的白标透传保持一致）。
-        const code = router.currentRoute.value.query?.co
-        if (typeof code === 'string' && code) {
-          router.replace({ path: '/login', query: { co: code } })
-        } else {
-          router.replace('/login')
-        }
+      if (router.currentRoute.value.path !== '/login' && router.currentRoute.value.name !== 'whitelabel-login') {
+        // 曾命中过白标码就回根路径 /<白标码>：会话过期被打回登录页时品牌仍应是当前企业的，
+        // 否则客户会以为被踢到了别家后台（与路由守卫的白标回落保持一致）。
+        const code = savedLoginCompany()
+        router.replace(code && isValidWhitelabelCode(code) ? `/${code}` : '/login')
       }
       return Promise.reject(new Error(data.msg || '未登录'))
     }

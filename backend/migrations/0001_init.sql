@@ -297,7 +297,7 @@ CREATE TABLE IF NOT EXISTS company (
   status     VARCHAR(16)  NOT NULL DEFAULT 'enabled',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   short_name VARCHAR(64) NOT NULL DEFAULT '',
-  login_code VARCHAR(64) NULL COMMENT '登录页白标码（?co=），仅精确匹配',
+  login_code VARCHAR(64) NULL COMMENT '登录页白标码（登录页根路径 /<白标码>），仅精确匹配',
   local_mirror_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '该企业是否开启对象本地镜像备份（0=关闭，1=开启）',
   industry_pack_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '开通企业时选用的行业包 code（空=未绑定：存量企业或手动创建未选包）。仅记账，运行时读各业务表的实际行',
   industry_pack_version VARCHAR(16) NOT NULL DEFAULT '' COMMENT '当初应用的包版本，如 1.0.0（空=未绑定）。用于升级时与当前版本比对做 diff',

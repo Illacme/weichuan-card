@@ -1040,20 +1040,20 @@ describe('企业管理 · 授权与存储配额', () => {
 //
 // 失败模式：客户多了以后，登录页「微传名片 · 管理后台」对所有企业一模一样，
 // 客户分不清是不是自己的后台入口；且运营在列表里看不出哪家配了白标码。
-// 钉住三件事：列表能看出谁配了（?co= 是什么）、开通时能填并随请求提交、
+// 钉住三件事：列表能看出谁配了（/<白标码> 是什么）、开通时能填并随请求提交、
 // 编辑时能回填并带新值提交。
 describe('企业管理 · 登录页白标码', () => {
   beforeEach(resetAll)
 
-  it('列表白标码列：已配置显示 ?co= 码，未配置显示「未配置」', async () => {
+  it('列表白标码列：已配置显示 /<白标码>，未配置显示「未配置」', async () => {
     const w = await setup()
-    expect(rowOf(w, 1).find('.login-code-cell').text()).toContain('?co=jiufang')
+    expect(rowOf(w, 1).find('.login-code-cell').text()).toContain('/jiufang')
     expect(rowOf(w, 2).find('.muted').text()).toBe('未配置')
     // 未配置的行没有可点的白标码（别让运营点到空码）
     expect(rowOf(w, 2).find('.login-code-cell').exists()).toBe(false)
   })
 
-  it('点白标码文字即一键复制完整登录链接（当前域名 + /login?co=码），不另设按钮', async () => {
+  it('点白标码文字即一键复制完整登录链接（当前域名 + /码），不另设按钮', async () => {
     const writeText = vi.fn(async () => {})
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     const w = await setup()
@@ -1063,7 +1063,7 @@ describe('企业管理 · 登录页白标码', () => {
     expect(cell.exists(), '已配置白标码的行应有可点的白标码文字').toBe(true)
     await cell.trigger('click')
     await flush()
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/login?co=jiufang`)
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/jiufang`)
     expect(ElMessage.success).toHaveBeenCalledWith('登录链接已复制')
   })
 

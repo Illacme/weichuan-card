@@ -194,7 +194,7 @@ import { UserFilled, Key, SwitchButton, Document, Van, DataLine, OfficeBuilding,
 import { useAuthStore } from '@/store/auth'
 import { useSettingsStore } from '@/store/settings'
 import { useTenantStore } from '@/store/tenant'
-import { savedLoginCompany } from '@/utils/loginBrand'
+import { isValidWhitelabelCode, savedLoginCompany } from '@/utils/loginBrand'
 import { adminLogout, getMe } from '@/api/auth'
 import { getLicense, type LicenseView } from '@/api/license'
 import { buildLicenseBanner } from '@/utils/licenseBanner'
@@ -511,9 +511,9 @@ async function onLogout() {
   auth.logout()
   // 清掉「当前管理的企业」：换人登录不该继承上一个人的视角（尤其平台超管切到企业管理员时）
   tenant.clear()
-  // 曾命中过白标码就带回 ?co=：退出后登录页标题仍是该企业简称，不退回总品牌
+  // 曾命中过白标码就回根路径 /<白标码>：退出后登录页标题仍是该企业简称，不退回总品牌
   const code = savedLoginCompany()
-  router.replace({ path: '/login', query: code ? { co: code } : {} })
+  router.replace(code && isValidWhitelabelCode(code) ? `/${code}` : '/login')
 }
 
 // 手机端头像下拉指令：修改密码 / 退出 / 切换企业（与桌面端行为一致）

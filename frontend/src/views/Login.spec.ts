@@ -67,7 +67,17 @@ const mountOpts = {
 async function setup(initialPath = '/login') {
   localStorage.clear()
   setActivePinia(createPinia())
-  const router = createRouter({ history: createMemoryHistory(), routes: [] })
+  // 真实路由形状：/login 与白标根路径 /:code 都要能被解析出 params.code
+  const Blank = defineComponent({ template: `<div />` })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/login', component: Blank },
+      { path: '/:code', component: Blank },
+      { path: '/apply/open', component: Blank },
+      { path: '/employees', component: Blank },
+    ],
+  })
   router.replace(initialPath)
   await router.isReady()
   const w = mount(Login, { ...mountOpts, global: { ...mountOpts.global, plugins: [router] } })
@@ -127,13 +137,13 @@ describe('Login', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
-  it('带 co 白标码命中时，登录页标题显示该企业简称', async () => {
+  it('带 /<白标码> 命中时，登录页标题显示该企业简称', async () => {
     vi.mocked(getPublicSettings).mockImplementation(async (loginCode?: string) =>
       (loginCode === 'langhui'
         ? { code: 0, data: { brand_name: '微传名片', login_brand_name: '朗汇机电' } }
         : { code: 0, data: { brand_name: '微传名片' } }) as { code: number; data: Record<string, string> }
     )
-    const { w } = await setup('/login?co=langhui')
+    const { w } = await setup('/langhui')
     await vi.waitFor(() => expect(w.text()).toContain('朗汇机电'))
     expect(w.text()).toContain('朗汇机电 · 管理后台')
   })
@@ -143,18 +153,18 @@ describe('Login', () => {
       code: 0,
       data: { brand_name: '微传名片' },
     }))
-    const { w } = await setup('/login?co=nope')
+    const { w } = await setup('/nope')
     await vi.waitFor(() => expect(w.text()).toContain('微传名片'))
     expect(w.text()).toContain('微传名片 · 管理后台')
   })
 
-  it('命中白标码后记住它（退出/过期回登录页时带回 ?co=，标题保持该企业名）', async () => {
+  it('命中白标码后记住它（退出/过期回登录页时带回 /<白标码>，标题保持该企业名）', async () => {
     vi.mocked(getPublicSettings).mockImplementation(async (loginCode?: string) =>
       (loginCode === 'langhui'
         ? { code: 0, data: { brand_name: '微传名片', login_brand_name: '朗汇机电' } }
         : { code: 0, data: { brand_name: '微传名片' } }) as { code: number; data: Record<string, string> }
     )
-    await setup('/login?co=langhui')
+    await setup('/langhui')
     await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBe('langhui'))
   })
 
@@ -164,7 +174,7 @@ describe('Login', () => {
       data: { brand_name: '微传名片' },
     }))
     localStorage.setItem('admin_login_company', 'oldcode')
-    await setup('/login?co=nope')
+    await setup('/nope')
     await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBeNull())
   })
 })

@@ -26,7 +26,7 @@ export const useSettingsStore = defineStore('settings', {
   },
   actions: {
     // 拉取公开设置并刷新本地缓存（force=true 用于「系统设置」保存后立刻同步品牌名）。
-    // loginCode 为登录页白标码（?co=）；传入时取 login_brand_name 填充 loginBrandName，
+    // loginCode 为登录页白标码（登录页根路径 /<白标码>）；传入时取 login_brand_name 填充 loginBrandName，
     // 未命中回落''→走全局品牌；不传时保持 loginBrandName 不变（不干扰其它页面的全局品牌）。
     async load(loginCode?: string, force = false) {
       if (this.loaded && !force && !loginCode) return

@@ -110,7 +110,7 @@ export function refreshPublicCache() {
 
 // 公开配置（GET /api/public/settings）：仅返回非敏感项（品牌名 / 小程序基址 / 锁定租户），
 // 无需登录——小程序冷启动与后台品牌展示都走这个接口。
-// co：登录页白标码（?co=），命中 enabled 企业时回传 login_brand_name（该企业简称）；
+// co：接口查询参数名，值为登录页白标码（登录页根路径 /<白标码>）；命中 enabled 企业时回传 login_brand_name（该企业简称）；
 // 未命中（不传 / 不匹配 / 企业停用）则不回传该键，前端据此回落全局品牌名。
 export function getPublicSettings(loginCode?: string) {
   const params: Record<string, string> = {}

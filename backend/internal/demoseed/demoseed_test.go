@@ -98,7 +98,7 @@ func TestLoadWritesFullPackage(t *testing.T) {
 		}
 	}
 
-	// 企业必须带白标码：少了它「?co=langhui」的品牌回落静默失效
+	// 企业必须带白标码：少了它「/langhui」的白标登录链接静默失效
 	var comp model.Company
 	if err := db.Where("id = ?", DemoCompanyID).First(&comp).Error; err != nil {
 		t.Fatalf("读取企业失败：%v", err)

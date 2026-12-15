@@ -106,7 +106,7 @@ server {
 
 ### 排障：刷新或直接访问 `/login`、`/companies` 等页面返回 nginx 404
 
-**现象**：登录后站内跳转一切正常；但「刷新页面」或在地址栏直接输入某个路由（如 `/login`、`/companies`、`/login?co=xxx`）就得到 nginx 的 `404 Not Found`。
+**现象**：登录后站内跳转一切正常；但「刷新页面」或在地址栏直接输入某个路由（如 `/login`、`/companies`、`/langhui`）就得到 nginx 的 `404 Not Found`。
 
 **原因**：Vue 用 history 路由，这些路径在服务端并没有对应文件。线上宝塔站点**漏了 SPA 兜底** `location / { try_files $uri $uri/ /index.html; }`——站内跳转是浏览器端路由（不发 HTTP 请求），所以看不出问题；刷新/直连才会真正向 nginx 要 `/login` 这个文件，找不到就是 404。用 `curl` 一眼可辨：
 

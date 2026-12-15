@@ -5,6 +5,7 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 import { routes, registerGuards } from '@/router/index'
+import { isValidWhitelabelCode } from '@/utils/loginBrand'
 
 // 路由守卫是后台的第一道门：未登录不得进、企业管理员不得进平台级页面。
 // 后端还有中间件兜底，但「能点进去再被 403」和「压根进不去」是两种体验，
@@ -133,70 +134,61 @@ describe('路由守卫', () => {
   })
 })
 
-// 白标码透传：?co=xxx 是「登录页白标」（只改品牌，不切租户）。
-// 运营分享的可能是「根路径+白标码」，也可能在任意链接后拼白标码；无论从哪个入口
-// 进到 /login 都必须保留它，否则刷新/跳转一次品牌就退回总品牌（客户会以为进错后台）。
-describe('白标码 ?co= 透传', () => {
+// 白标登录 /<白标码> 是「登录页白标」（只改品牌，不切租户）。
+// 运营分享的是根路径短链（如 https://域名/langhui）：地址始终保持短链；
+// 保留名/非法格式不能当白标码；未登录门禁与全局登录页照旧。
+describe('白标登录 /<白标码>', () => {
   beforeEach(() => {
     localStorage.clear()
     setActivePinia(createPinia())
   })
 
-  it('未登录访问根路径 ?co= → 落到登录页且保留 co', async () => {
+  it('未登录访问 /langhui → 直接进入白标登录页（地址保持短链）', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/?co=langhui')
-    expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.co).toBe('langhui')
+    await r.push('/langhui')
+    expect(r.currentRoute.value.path).toBe('/langhui')
+    expect(r.currentRoute.value.name).toBe('whitelabel-login')
+    expect(r.currentRoute.value.params.code).toBe('langhui')
   })
 
-  it('未登录访问受保护页 ?co= → 登录页保留 co', async () => {
+  it('静态路由优先：/stats、/employees 不被白标段吞掉', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/employees?co=langhui')
-    expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.co).toBe('langhui')
+    expect(await goto(r, '/stats')).toBe('/login')
+    expect(await goto(r, '/employees')).toBe('/login')
   })
 
-  it('未知路径 ?co= → 登录页保留 co（兜底路由也不丢）', async () => {
+  it('保留名 /platform 与非法格式 /no_such 不当作白标码（不渲染白标登录页）', async () => {
     setSession({ loggedIn: false })
     const r = makeRouter()
-    await r.push('/no/such/page?co=langhui')
-    expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.co).toBe('langhui')
+    expect(await goto(r, '/platform')).toBe('/login')
+    expect(await goto(r, '/no_such')).toBe('/login')
   })
 
-  it('直接访问登录页 ?co= → 原样放行', async () => {
-    setSession({ loggedIn: false })
-    const r = makeRouter()
-    await r.push('/login?co=langhui')
-    expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.co).toBe('langhui')
-  })
-
-  it('已登录访问根路径 ?co= → 进默认业务页（co 不影响门禁）', async () => {
+  it('已登录访问 /langhui → 回后台默认页', async () => {
     setSession({ loggedIn: true, isPlatform: true })
     const r = makeRouter()
-    await r.push('/?co=langhui')
-    expect(r.currentRoute.value.path).toBe('/apply/open')
+    expect(await goto(r, '/langhui')).toBe('/apply/open')
   })
 
-  it('未登录访问受保护页且本次 URL 没带码：回落浏览器记住的白标码', async () => {
+  it('未登录访问受保护页：记住过白标码则回 /<白标码>', async () => {
     setSession({ loggedIn: false })
     localStorage.setItem('admin_login_company', 'langhui')
     const r = makeRouter()
     await r.push('/employees')
-    expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.co).toBe('langhui')
+    expect(r.currentRoute.value.path).toBe('/langhui')
+    expect(r.currentRoute.value.params.code).toBe('langhui')
   })
 
-  it('本次 URL 带的码优先于记住的旧码', async () => {
+  it('记住的白标码是保留名/非法时忽略，回普通登录页', async () => {
     setSession({ loggedIn: false })
-    localStorage.setItem('admin_login_company', 'oldcode')
-    const r = makeRouter()
-    await r.push('/employees?co=newcode')
-    expect(r.currentRoute.value.path).toBe('/login')
-    expect(r.currentRoute.value.query.co).toBe('newcode')
+    for (const bad of ['stats', 'no_such']) {
+      localStorage.setItem('admin_login_company', bad)
+      const r = makeRouter()
+      await r.push('/employees')
+      expect(r.currentRoute.value.path, bad).toBe('/login')
+    }
   })
 })
 
@@ -223,7 +215,7 @@ describe('路由表 meta', () => {
     }
   })
 
-  it('登录页标记为公开，其余页面都不公开', () => {
+  it('登录页与白标登录页标记为公开，其余页面都不公开', () => {
     const flat: RouteRecordRaw[] = []
     const walk = (list: any[]) => {
       for (const r of list) {
@@ -233,7 +225,27 @@ describe('路由表 meta', () => {
     }
     walk(routes as any[])
     const withPath = flat.filter((r) => typeof r.path === 'string' && r.path)
-    expect(withPath.filter((r) => r.meta?.public).map((r) => r.path)).toEqual(['/login'])
+    expect(withPath.filter((r) => r.meta?.public).map((r) => r.path)).toEqual(['/login', '/:code'])
+  })
+
+  it('路由表里所有顶级静态路径段都不可用作白标码（新增页面不许被白标吞掉）', () => {
+    const segs = new Set<string>()
+    const walk = (list: any[]) => {
+      for (const r of list) {
+        const p = String(r.path || '')
+        if (p && !p.includes('pathMatch') && !p.startsWith(':')) {
+          const seg = p.split('/').filter(Boolean)[0]
+          if (seg && !seg.includes(':')) segs.add(seg)
+        }
+        if (r.children) walk(r.children)
+      }
+    }
+    walk(routes as any[])
+    // 量尺非空：至少包含 login / companies / platform 等顶级段
+    expect(segs.size).toBeGreaterThan(5)
+    for (const seg of segs) {
+      expect(isValidWhitelabelCode(seg), `顶级路径 ${seg} 未列入白标保留名`).toBe(false)
+    }
   })
 
   it('审核管理组的两处菜单名用现行口径，旧名不许回贴', () => {

@@ -50,6 +50,18 @@ func validLoginCode(s string) bool {
 	return true
 }
 
+// reservedLoginCodes 白标码不能占用的路径名：登录链接是根路径 /<白标码>，
+// 与后台页面或 nginx 服务前缀同名时链接会被静态路由 / nginx 先接走，品牌不生效。
+// 与 frontend/src/utils/loginBrand.ts 的 RESERVED_LOGIN_CODES 保持同一份清单。
+var reservedLoginCodes = map[string]bool{
+	// SPA 顶级路径段（含只有子路由的前缀）
+	"login": true, "apply": true, "employees": true, "wechat-bindings": true,
+	"content-sec": true, "stats": true, "leads": true, "content": true,
+	"companies": true, "platform": true,
+	// nginx 直接处理的前缀（到不了 SPA）
+	"api": true, "uploads": true, "assets": true, "theme-previews": true, "healthz": true,
+}
+
 // independentLocked 是否开启「独立版企业锁定」（后台「系统设置 → 功能开关 → independent_lock」）。
 // 开启后企业管理整体只读：列表 / 管理员列表照常可查，
 // 但新建企业、编辑企业、启停企业、新建企业管理员一律拒绝。
@@ -291,10 +303,14 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		// 登录白标码（?co=）：填写时才校验格式与唯一性
+		// 登录白标码（登录页根路径 /<白标码>）：填写时才校验格式、保留名与唯一性
 		if req.LoginCode != "" {
 			if !validLoginCode(req.LoginCode) {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "登录白标码仅限小写字母、数字、连字符"})
+				return
+			}
+			if reservedLoginCodes[req.LoginCode] {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "登录白标码不能与后台路径同名（如 login、companies、api）"})
 				return
 			}
 			var cnt int64
@@ -461,11 +477,15 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		// 登录白标码（?co=）：填写时校验格式与唯一性（排除自身）；
+		// 登录白标码（登录页根路径 /<白标码>）：填写时校验格式、保留名与唯一性（排除自身）；
 		// 留空表示清除该企业的白标码（登录页回落全局品牌）
 		if req.LoginCode != "" {
 			if !validLoginCode(req.LoginCode) {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "登录白标码仅限小写字母、数字、连字符"})
+				return
+			}
+			if reservedLoginCodes[req.LoginCode] {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "登录白标码不能与后台路径同名（如 login、companies、api）"})
 				return
 			}
 			var cnt int64

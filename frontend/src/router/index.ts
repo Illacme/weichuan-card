@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { Router, RouteLocation } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
-import { savedLoginCompany } from '@/utils/loginBrand'
+import { isValidWhitelabelCode, savedLoginCompany } from '@/utils/loginBrand'
 
 export const routes = [
   {
@@ -13,13 +13,8 @@ export const routes = [
   {
     path: '/',
     component: () => import('@/layout/AdminLayout.vue'),
-    // 保留白标码：/?co=xxx 命中后仍能以 /login?co=xxx 呈现该企业品牌。
-    // 根路径必须先落 /apply/open（未登录再由守卫踢到 /login）；若 redirect 写成字符串，
-    // query 会在这一跳被丢掉，白标链接一分享就"变回总品牌"。
-    redirect: (to: RouteLocation) => ({
-      path: '/apply/open',
-      query: typeof to.query.co === 'string' ? { co: to.query.co } : {},
-    }),
+    // 根路径落默认业务页；白标入口是根路径第一段 /<白标码>（独立路由，不经过这里）。
+    redirect: '/apply/open',
     children: [
       {
         path: 'apply/open',
@@ -187,12 +182,23 @@ export const routes = [
     ],
   },
   {
+    // 白标登录：根路径 /<白标码>（如 /langhui）直接渲染登录页并带上该企业品牌，
+    // 地址始终是短链（不跳到 /login?xxx）。静态路由（/login、/employees…）优先匹配，
+    // 这里只兜住其余单段路径，且 beforeEnter 只放行格式合法、非保留名的码；
+    // 其余（/platform 前缀、乱输的单段路径）与旧兜底一致落 /apply/open。
+    path: '/:code',
+    name: 'whitelabel-login',
+    component: () => import('@/views/Login.vue'),
+    meta: { public: true },
+    beforeEnter: (to: RouteLocation) => {
+      const code = typeof to.params.code === 'string' ? to.params.code : ''
+      return isValidWhitelabelCode(code) ? true : { path: '/apply/open' }
+    },
+  },
+  {
     path: '/:pathMatch(.*)*',
-    // 未知路径同样保留白标码，避免分享链接拼错一段就丢掉品牌。
-    redirect: (to: RouteLocation) => ({
-      path: '/apply/open',
-      query: typeof to.query.co === 'string' ? { co: to.query.co } : {},
-    }),
+    // 未知路径落默认页（不再需要保留参数：白标入口已是根路径第一段）。
+    redirect: '/apply/open',
   },
 ]
 
@@ -209,14 +215,13 @@ export function registerGuards(r: Router) {
   r.beforeEach((to) => {
     const auth = useAuthStore()
     if (!to.meta.public && !auth.loggedIn) {
-      // 保留白标码（?co=xxx）：用户从任意入口（根路径 / 未知路径 / 受保护页）进来，
-      // 落到登录页时品牌仍应属于该企业；否则白标链接刷新一次就退回总品牌。
-      // 本次 URL 没带时回落到浏览器记住的上次命中码：登录后在会话里跳转/过期再回
-      // 登录页仍保持该企业品牌（只影响品牌与跳转参数，不改认证与权限）。
-      const code = (typeof to.query.co === 'string' && to.query.co) || savedLoginCompany()
-      return { path: '/login', query: code ? { co: code } : {} }
+      // 曾命中过白标码就回 /<白标码>：登录后过期/退出再回登录页仍保持该企业品牌，
+      // 只影响品牌与跳转路径，不改认证与权限。记忆里的码若已不可用（保留名/非法格式）
+      // 或从没命中过，则回普通登录页（全局品牌）。
+      const code = savedLoginCompany()
+      return { path: code && isValidWhitelabelCode(code) ? `/${code}` : '/login' }
     }
-    if (to.path === '/login' && auth.loggedIn) {
+    if (auth.loggedIn && (to.path === '/login' || to.name === 'whitelabel-login')) {
       return { path: '/' }
     }
     if (to.meta.platformOnly && !auth.isPlatform) {

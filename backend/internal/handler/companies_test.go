@@ -78,6 +78,21 @@ func TestCompanyLoginCode(t *testing.T) {
 		"name": "甲公司", "loginCode": "",
 	})
 	require.EqualValues(t, 0, body["code"], "清除白标码应成功")
+
+	// 7) 白标链接是根路径 /<白标码>：与后台页面或服务前缀同名会被静态路由/nginx 接走 → 拒绝
+	for _, reserved := range []string{"login", "stats", "api"} {
+		_, body = c.doWithCookie("POST", "/api/admin/companies", map[string]interface{}{
+			"name": "戊公司", "loginCode": reserved,
+		})
+		require.EqualValues(t, 1, body["code"], "保留路径名 %s 不应允许作为白标码", reserved)
+		require.Contains(t, body["msg"], "后台路径")
+	}
+	// 编辑路径同样拦截
+	_, body = c.doWithCookie("PUT", "/api/admin/companies/"+aid, map[string]interface{}{
+		"name": "甲公司", "loginCode": "companies",
+	})
+	require.EqualValues(t, 1, body["code"], "编辑时保留路径名同样应拒绝")
+	require.Contains(t, body["msg"], "后台路径")
 }
 
 // TestCreateCompanySeedsCategoryTemplate 开通企业时自动复制业绩分类模板。
