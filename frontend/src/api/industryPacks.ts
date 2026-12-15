@@ -88,3 +88,35 @@ export function getIndustryPack(code: string) {
 export function getCompanyIndustryPack(id: number) {
   return http.get<{ code: number; data?: CompanyIndustryPack }>(`/admin/companies/${id}/industry-pack`)
 }
+
+/** 升级时一项被采用 / 被保留（客户改过）的配置差异 */
+export interface IndustryPackUpgradeChange {
+  field: string
+  label: string
+  from: string
+  to: string
+}
+
+/** 企业行业包升级结果：只改客户没动过的项，客户改过的保留在 kept 里 */
+export interface IndustryPackUpgradeResult {
+  fromVersion: string
+  toVersion: string
+  applied: IndustryPackUpgradeChange[]
+  kept: IndustryPackUpgradeChange[]
+  /** 新版本才有的分类，已补进企业分类骨架 */
+  addedCategories: string[]
+  /** 上次包有、现网已不见的分类：视为客户删除/改名，不复活 */
+  keptCategories: string[]
+  appliedAt: string
+}
+
+/**
+ * 把企业已绑定的行业包升级到当前版本（平台超管）。
+ * 服务端按上次应用快照判断：客户改过的项保留、未改过的采用新默认值；任意一步失败整体回滚。
+ */
+export function upgradeCompanyIndustryPack(id: number) {
+  return http.post<{ code: number; msg?: string; data?: IndustryPackUpgradeResult }>(
+    `/admin/companies/${id}/industry-pack/upgrade`,
+    {}
+  )
+}

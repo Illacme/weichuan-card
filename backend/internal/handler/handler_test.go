@@ -252,6 +252,14 @@ func seedDefaultCompany(t *testing.T, db *gorm.DB) {
 		ID: 1, Name: "廊坊市朗汇机电设备有限公司", ShortName: "朗汇机电",
 		Status: "enabled", LoginCode: "langhui",
 	}).Error)
+	// PostgreSQL 显式写入 id=1 不会推进序列（MySQL / SQLite 会）：后续经接口
+	// 新建企业时会撞 company_pkey。测试里同步一次序列，让三方行为一致。
+	// 只在 PG 上执行：其他驱动的 pg_get_serial_sequence 不存在。
+	if db.Dialector.Name() == "postgres" {
+		require.NoError(t, db.Exec(
+			"SELECT setval(pg_get_serial_sequence('company', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM company), 1))",
+		).Error)
+	}
 }
 
 // setupSQLiteEngine 创建临时 SQLite 库 + AutoMigrate + 本地存储，返回引擎。
@@ -1715,6 +1723,44 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 	// 进 runAPIFlow 才会被 TestAPIFlowMySQL 的 parity 一并覆盖。
 	t.Run("移动端管理员登录与审核", func(t *testing.T) {
 		runAdminMobileFlow(t, c, adminToken)
+	})
+
+	// 行业包快照 + 升级路由：按包开通会写 company.industry_pack_snapshot（0082），
+	// 升级路由挂在 RegisterIndustryPacks 里。进 runAPIFlow 才能让 MySQL parity
+	// 一起验证「0082 列真的加上了」与「升级端点确实注册了」——单测 SQLite 靠
+	// AutoMigrate 建列，漏写迁移/schema 时 SQLite 照样绿。
+	t.Run("行业包开通写快照与升级路由", func(t *testing.T) {
+		_, body := c.do("POST", "/api/admin/companies", map[string]interface{}{
+			"name": "pack parity 企业", "industryPackCode": packCode,
+		}, adminToken)
+		require.EqualValues(t, 0, body["code"], "按包开通应成功：%v", body["msg"])
+		data := body["data"].(map[string]interface{})
+		cid := int64(data["id"].(float64))
+
+		_, body = c.do("GET", fmt.Sprintf("/api/admin/companies/%d/industry-pack", cid), nil, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		d := body["data"].(map[string]interface{})
+		require.Equal(t, false, d["outdated"])
+
+		// 刚按当前版本开通，再点升级应被拒（证明路由存在且业务判断生效）
+		_, body = c.do("POST", fmt.Sprintf("/api/admin/companies/%d/industry-pack/upgrade", cid), nil, adminToken)
+		require.EqualValues(t, 1, body["code"])
+		require.Contains(t, body["msg"], "已是当前版本")
+
+		// 企业列表项带 industryPackOutdated（未过时为 false）
+		_, body = c.do("GET", "/api/admin/companies?keyword=parity", nil, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		list := body["data"].([]interface{})
+		require.NotEmpty(t, list)
+		found := false
+		for _, item := range list {
+			m := item.(map[string]interface{})
+			if int64(m["id"].(float64)) == cid {
+				found = true
+				require.Equal(t, false, m["industryPackOutdated"])
+			}
+		}
+		require.True(t, found, "列表应包含刚开通的按包企业")
 	})
 }
 

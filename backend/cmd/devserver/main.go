@@ -212,7 +212,7 @@ func main() {
 	handler.RegisterCompanyLicense(r, db) // 按企业查看/设置授权（席位 / 到期 / 功能开关）
 	handler.RegisterStorageQuota(r, db)   // 按租户存储用量与配额
 	handler.RegisterCompanyWXApp(r, db)   // 租户小程序凭据：GET/PUT /api/admin/companies/:id/wechat
-	handler.RegisterIndustryPacks(r, db)  // 行业包只读：清单 / 详情 / 某企业当前包（平台超管）
+	handler.RegisterIndustryPacks(r, db)  // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
 	// 每个部署都必须有一套不可删除的本地兜底档案：云桶欠费 / 凭据配错 / 网络不通时，
 	// 管理员至少还能把默认切回本地，而不是连上传都救不回来。
 	if _, err := storageprofile.EnsureBuiltinLocal(db, cfg.UploadDir, cfg.UploadBaseURL); err != nil {

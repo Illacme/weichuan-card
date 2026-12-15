@@ -66,6 +66,7 @@ vi.mock('@/api/industryPacks', () => ({
   })),
   getIndustryPack: vi.fn(),
   getCompanyIndustryPack: vi.fn(),
+  upgradeCompanyIndustryPack: vi.fn(),
 }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -79,6 +80,7 @@ vi.mock('@/composables/useBreakpoint', async () => {
 })
 
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { upgradeCompanyIndustryPack } from '@/api/industryPacks'
 
 // 四家租户：已配置 / 完全没配 / 只填了 AppID 而 Secret 被清空（后端算未配置）/ 授权已过期
 // 授权状态用四种：正式、试用中、未配置、已过期——列表标签要能一眼分清这四种
@@ -1221,6 +1223,95 @@ describe('企业管理 · 列表行业包中文名', () => {
     expect(tip!.text()).toBe('工程机电')
     expect(tip!.attributes('data-content')).toContain('工程机电')
     expect(tip!.attributes('data-content')).toContain('1.0.0')
+  })
+})
+
+// 行业包版本升级（最小闭环）：列表标出 outdated、点「可升级」先确认再调升级接口。
+// 不做的两件危险事：不确认就直接改客户配置、以及升级请求把「保留客户改项」当没发生。
+describe('企业管理 · 行业包版本升级', () => {
+  beforeEach(() => {
+    resetAll()
+    vi.mocked(upgradeCompanyIndustryPack).mockReset()
+  })
+
+  function outdatedRow(id = 1, extra: Record<string, any> = {}) {
+    return {
+      ...companies[0],
+      id,
+      industryPackCode: 'engineering-electrical',
+      industryPackVersion: '0.9.0',
+      industryPackOutdated: true,
+      ...extra,
+    }
+  }
+
+  it('过时企业标出「可升级」，最新版本不显示', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([
+        outdatedRow(1),
+        {
+          ...companies[1], id: 2,
+          industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0', industryPackOutdated: false,
+        },
+      ])
+    )
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 2)).toBeTruthy())
+    expect(rowOf(w, 1).text()).toContain('可升级')
+    expect(rowOf(w, 2).text()).not.toContain('可升级')
+  })
+
+  it('点可升级先确认：文案说明只改未改项、分类不删不改；成功后提示结果并刷新列表', async () => {
+    mocks.listCompanies.mockImplementation(async () => paged([outdatedRow(1)]))
+    vi.mocked(upgradeCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: {
+        fromVersion: '0.9.0',
+        toVersion: '1.0.0',
+        applied: [{ field: 'introTitle', label: '简介标题', from: '旧简介', to: '企业简介' }],
+        kept: [{ field: 'achievementTitle', label: '业绩标题', from: '客户自订业绩', to: '工程业绩' }],
+        addedCategories: ['私人住宅'],
+        keptCategories: ['仓储物流'],
+        appliedAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const w = await setup()
+    const btn = rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('可升级'))
+    expect(btn, '过时行应有「可升级」入口').toBeTruthy()
+
+    ;(mocks.listCompanies as any).mockClear()
+    await btn!.trigger('click')
+    await vi.waitFor(() => expect(upgradeCompanyIndustryPack).toHaveBeenCalledWith(1))
+    await flush()
+
+    const confirmMsg = String(vi.mocked(ElMessageBox.confirm).mock.calls[0][0])
+    expect(confirmMsg).toContain('只采用客户没改过的项')
+    expect(confirmMsg).toContain('客户已改过的项保留')
+    expect(confirmMsg).toContain('不删除、不改名')
+    expect(confirmMsg).toContain('整体回滚')
+
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('v1.0.0')
+    expect(successMsg).toContain('更新 1 项')
+    expect(successMsg).toContain('保留客户已改 1 项')
+    expect(successMsg).toContain('保留客户删改分类 1 个')
+
+    // 升级成功必须重新拉列表（让 outdated 标记消失）
+    await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
+  })
+
+  it('确认框点取消：不调用升级接口', async () => {
+    mocks.listCompanies.mockImplementation(async () => paged([outdatedRow(1)]))
+    vi.mocked(ElMessageBox.confirm).mockImplementationOnce(async () => {
+      throw new Error('cancel')
+    })
+    const w = await setup()
+    const btn = rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('可升级'))!
+    await btn.trigger('click')
+    await flush()
+
+    expect(ElMessageBox.confirm).toHaveBeenCalled()
+    expect(upgradeCompanyIndustryPack).not.toHaveBeenCalled()
   })
 })
 

@@ -6,8 +6,9 @@ package handler
 // 权限口径（仅平台超管）与生命周期（随二进制走）都和租户内容不同，单独一组
 // 路由更容易在契约里看清它们属于哪一层。
 //
-// 本文件全部是读路径，不写任何业务表。写路径只有一处：开通企业时套包
-// （见 industry_pack.go 与 companies.go 的 POST /api/admin/companies）。
+// 本文件主要是读路径；写路径有两条：开通企业时套包（见 industry_pack.go 与
+// companies.go 的 POST /api/admin/companies）与企业按当前版本升级行业包
+// （见 industry_pack_upgrade.go 与下方 POST .../industry-pack/upgrade）。
 
 import (
 	"net/http"
@@ -227,10 +228,16 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 		}
 		if p, err := industrypack.Get(comp.IndustryPackCode); err == nil {
 			data["currentVersion"] = p.Version
-			data["outdated"] = p.Version != comp.IndustryPackVersion
 		}
+		data["outdated"] = packVersionOutdated(comp.IndustryPackCode, comp.IndustryPackVersion)
 		// 包已从二进制里移除时 currentVersion 留空、outdated=false：这不是「过时」，
 		// 而是「这个版本不再认识这个包」。前端据此显示「包已下线」而不是催升级。
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+	})
+
+	// 升级企业行业包：按当前二进制里的包版本，只改客户没动过的项。
+	// 写路径单独函数实现（industry_pack_upgrade.go），这里只挂路由。
+	r.POST("/api/admin/companies/:id/industry-pack/upgrade", plat, func(c *gin.Context) {
+		upgradeCompanyPack(c, db)
 	})
 }

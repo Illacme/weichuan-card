@@ -97,6 +97,11 @@ type Company struct {
 	// 用指针是为了让「从未应用」可表达：零值 time.Time 写进 MySQL DATETIME 会变成
 	// '0000-00-00'（严格模式下插不进去）或 '1970-01-01'（看着像真有这回事）。
 	IndustryPackAppliedAt *time.Time `gorm:"column:industry_pack_applied_at" json:"industryPackAppliedAt"`
+	// IndustryPackSnapshot 上次成功应用行业包时的基线快照 JSON（迁移 0082）。
+	// 记录「按当时版本应用后应有值」；升级时与现网行比较，客户改过的项不覆盖。
+	// nil = 该企业是在加这列之前开通 / 未绑定：没有基线就拒绝自动升级，宁可不改。
+	// 不进任何出参（含客户配置摘要），json:"-"。
+	IndustryPackSnapshot *string `gorm:"column:industry_pack_snapshot;type:text" json:"-"`
 }
 
 // TableName 显式指定单数表名：GORM 默认会把 Company 复数化为 companies，
@@ -300,12 +305,12 @@ func IsValidVideoSource(s string) bool {
 
 // AchievementCategory 经典业绩分类（种子 8 类，按租户隔离）
 type AchievementCategory struct {
-	ID        int64          `gorm:"primaryKey;column:id" json:"id"`
-	CompanyID int64          `gorm:"column:company_id;index" json:"companyId"`
-	Name      string         `gorm:"column:name" json:"name"`
-	Icon      string         `gorm:"column:icon" json:"icon"`
-	Sort      int            `gorm:"column:sort" json:"sort"`
-	IsLocked  bool           `gorm:"column:is_locked;default:false" json:"isLocked"`
+	ID        int64  `gorm:"primaryKey;column:id" json:"id"`
+	CompanyID int64  `gorm:"column:company_id;index" json:"companyId"`
+	Name      string `gorm:"column:name" json:"name"`
+	Icon      string `gorm:"column:icon" json:"icon"`
+	Sort      int    `gorm:"column:sort" json:"sort"`
+	IsLocked  bool   `gorm:"column:is_locked;default:false" json:"isLocked"`
 	// Enabled 分类是否对外启用（0081）。true = 正常；false = 整组隐藏：分类不出现在
 	// 首页分类墙与「更多案例」分类条，其下案例不进精选/示例/按分类查询，详情按已下架处理。
 	// 后台列表照常包含停用项（否则停掉就找不回来）。

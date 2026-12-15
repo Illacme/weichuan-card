@@ -75,7 +75,44 @@ func applyIndustryPack(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) e
 	if err := insertPackCategories(tx, comp.ID, p); err != nil {
 		return err
 	}
+	if err := writePackSnapshot(tx, comp.ID, p); err != nil {
+		return err
+	}
 	return markPackApplied(tx, comp, p)
+}
+
+// writePackSnapshot 把本次应用的有效默认值记为基线（company.industry_pack_snapshot）。
+//
+// 放在包内容写完、记账盖戳之前：升级只信这份基线来判断「客户改过没有」，
+// 不能出现「版本盖了 1.0.0、基线却还是空」的行——那会让下次升级被拒。
+// 快照生成是纯函数（industrypack.BuildSnapshot），与库里的行无关：应用成功时
+// 行上的受管字段就等于该有效默认值（见 defaultHomeLayout 与 applyPackLayout）。
+func writePackSnapshot(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
+	raw, err := industrypack.EncodeSnapshot(industrypack.BuildSnapshot(p))
+	if err != nil {
+		return fmt.Errorf("序列化行业包 %s 基线快照失败：%w", p.Code, err)
+	}
+	if err := tx.Model(&model.Company{}).Where("id = ?", companyID).
+		Update("industry_pack_snapshot", raw).Error; err != nil {
+		return fmt.Errorf("写行业包 %s 基线快照失败：%w", p.Code, err)
+	}
+	return nil
+}
+
+// packVersionOutdated 记录版本与当前二进制里该包的版本是否不一致。
+//
+// 判断只在这一处实现（列表、企业当前包接口、升级入口都调它或同口径）：
+// 未绑定 / 包已从二进制移除 → false。包不在了不是「该升级」，是「这个版本
+// 不认识这个包」——两者对运营的含义完全不同（前者点升级，后者要同步部署包）。
+func packVersionOutdated(code, appliedVersion string) bool {
+	if code == "" {
+		return false
+	}
+	p, err := industrypack.Get(code)
+	if err != nil {
+		return false
+	}
+	return p.Version != appliedVersion
 }
 
 // applyPackLayout 把外观、文案、流程开关写进该企业的 home_layouts 行。

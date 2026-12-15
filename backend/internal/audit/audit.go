@@ -70,6 +70,13 @@ const (
 	// 就是「这家当初套的是哪个包、哪个版本」，混进 company.create 里查不出来。
 	// Detail 记包 code 与版本，不记包内容（内容是编译内置的，按 code+version 可查）。
 	ActionCompanyCreateWithPack = "company.create_with_pack"
+	// ActionCompanyPackUpgrade 把已绑定行业包的企业升级到当前二进制里的版本。
+	//
+	// 这是会改客户现网展示配置的写动作（外观 / 标题 / 留资承诺 / 分类），
+	// 且它刻意跳过「客户已改」的项——事后必须能回答「谁在什么时候把哪家从
+	// 哪个版本升到哪个版本、改了几项、保留了几项」，不能混在 company.update 里。
+	// Detail 记版本号与计数，不记客户内容原文。
+	ActionCompanyPackUpgrade = "company.pack_upgrade"
 	// ActionCompanyLicense 改某企业的授权（席位 / 到期 / 功能开关）。
 	// 「改授权」直接决定客户能不能继续用：延长是收钱、缩短/过期是停服，
 	// 两边都会引起客诉，必须留痕（谁在什么时候把谁的到期日改成了哪天）。

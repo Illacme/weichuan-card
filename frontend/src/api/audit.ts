@@ -58,6 +58,8 @@ export const ACTION_LABELS: Record<string, string> = {
   // 按行业包开通：与普通开通分开记，因为它是「这家企业开箱长什么样」的来源
   // （风格 / 色系 / 分类骨架都来自包），查客诉时先看这一条
   'company.create_with_pack': '按行业包开通企业',
+  // 把已绑定行业包的企业升到二进制内当前版本（只改客户没动过的项，保留已改项）
+  'company.pack_upgrade': '升级企业行业包',
   'company.update': '编辑企业',
   'company.status': '启停企业',
   'company.admin.create': '新增企业管理员',

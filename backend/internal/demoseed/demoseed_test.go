@@ -268,6 +268,13 @@ func TestLoadBindsEngineeringPack(t *testing.T) {
 	if comp.IndustryPackAppliedAt == nil {
 		t.Error("industry_pack_applied_at 应已写入，不能被当成从未应用")
 	}
+	if comp.IndustryPackSnapshot == nil {
+		t.Error("industry_pack_snapshot 应写入包基线快照，否则演示租户日后升级会被拒绝")
+	} else if snap, derr := industrypack.DecodeSnapshot(*comp.IndustryPackSnapshot); derr != nil {
+		t.Errorf("演示租户基线快照无法解析：%v", derr)
+	} else if snap.Version != pack.Version {
+		t.Errorf("演示租户基线快照版本应等于 %s，实际 %s", pack.Version, snap.Version)
+	}
 
 	// 分类骨架来自包（名称与排序逐项一致），而不是另一份手抄名单
 	var cats []model.AchievementCategory

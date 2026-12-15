@@ -81,7 +81,7 @@
         <el-table-column label="存储" width="100" align="center" v-if="!isPhone">
           <template #default="{ row }">{{ fmtBytes(row.storageBytes) }}</template>
         </el-table-column>
-        <el-table-column label="行业包" width="140" align="center" v-if="!isPhone">
+        <el-table-column label="行业包" width="190" align="center" v-if="!isPhone">
           <template #default="{ row }">
             <el-tooltip
               v-if="row.industryPackCode"
@@ -92,8 +92,19 @@
                 {{ packName(row.industryPackCode) }}
               </el-tag>
             </el-tooltip>
+            <!-- 过时：点击确认后按当前版本升级；只改客户没动过的项，已改过的保留 -->
+            <el-button
+              v-if="row.industryPackOutdated"
+              type="warning"
+              link
+              size="small"
+              class="pack-upgrade-link"
+              :loading="upgradingId === row.id"
+              @click="confirmUpgradePack(row)"
+              >可升级</el-button
+            >
             <!-- 空 = 未绑定，是存量企业与手动创建未选包的正常状态，不该标成异常 -->
-            <span v-else class="muted">—</span>
+            <span v-if="!row.industryPackCode" class="muted">—</span>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="180" show-overflow-tooltip v-if="!isPhone">
@@ -627,7 +638,11 @@ import {
   type CompanyItem,
   type CompanyLicense,
 } from '@/api/tenants'
-import { listIndustryPacks, type IndustryPack } from '@/api/industryPacks'
+import {
+  listIndustryPacks,
+  upgradeCompanyIndustryPack,
+  type IndustryPack,
+} from '@/api/industryPacks'
 import {
   listStorageProfiles, listDeliveryProfiles, listStorageBindings,
   saveCompanyBinding, resetCompanyBinding,
@@ -679,6 +694,8 @@ const createForm = reactive({
 // 可选行业包清单（平台超管才能读；企业管理员进不了这个页面）
 const packs = ref<IndustryPack[]>([])
 const selectedPack = computed(() => packs.value.find((p) => p.code === createForm.industryPackCode))
+// 行业包升级中（防连点）：只锁当前行按钮，成功后重新拉列表让「可升级」消失
+const upgradingId = ref<number | null>(null)
 // 预览用的板块标题：空（null / 空串）= 端上沿用写死的默认名，与行业包页同一口径。
 const selectedPackTitles = computed(() => {
   const p = selectedPack.value
@@ -1328,6 +1345,41 @@ function packName(code: string): string {
   return packs.value.find((p) => p.code === code)?.name || code
 }
 
+// 升级行业包：必须显式确认（不做自动升级，也不因部署新版本改客户数据）。
+// 服务端只改客户没动过的项，客户改过的保留；失败整体回滚。确认框要把这层
+// 语义讲清楚——运营最怕的是「点一下把客户改过的标题冲回默认」。
+async function confirmUpgradePack(row: any) {
+  if (locked.value || upgradingId.value !== null) return
+  const target = packs.value.find((p) => p.code === row.industryPackCode)
+  const versionHint = target?.version ? `到 v${target.version}` : '到最新版本'
+  try {
+    await ElMessageBox.confirm(
+      `将把「${row.name}」的行业包升级${versionHint}：只采用客户没改过的项，客户已改过的项保留；` +
+        '分类只补新版本新增的，不删除、不改名、不调整已有分类。升级失败会整体回滚，不影响现网。',
+      '升级行业包',
+      { confirmButtonText: '升级', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  upgradingId.value = row.id
+  try {
+    const res = await upgradeCompanyIndustryPack(row.id)
+    const d = res.data
+    const parts: string[] = []
+    if (d?.applied.length) parts.push(`更新 ${d.applied.length} 项`)
+    if (d?.addedCategories.length) parts.push(`新增分类 ${d.addedCategories.length} 个`)
+    if (d?.kept.length) parts.push(`保留客户已改 ${d.kept.length} 项`)
+    if (d?.keptCategories.length) parts.push(`保留客户删改分类 ${d.keptCategories.length} 个`)
+    ElMessage.success(`行业包已升级${d?.toVersion ? `到 v${d.toVersion}` : ''}${parts.length ? '：' + parts.join('，') : ''}`)
+    await load()
+  } catch {
+    // 拦截器已提示（如缺少基线快照 / 授权不足 / 已是当前版本）
+  } finally {
+    upgradingId.value = null
+  }
+}
+
 // 白标码的完整登录链接：根路径 /<code>（如 /langhui）只能改变登录页标题品牌，
 // 给客户管理员发这一个链接即可（拼完整 URL 免得运营手工拼域名）。
 // 白标码文字本身就是入口——点一下即复制，不另占一列操作按钮的宽度。
@@ -1540,6 +1592,9 @@ function todayStr(): string {
 }
 .login-code-cell:hover {
   text-decoration: underline;
+}
+.pack-upgrade-link {
+  margin-left: 6px;
 }
 .muted {
   color: #c0c4cc;

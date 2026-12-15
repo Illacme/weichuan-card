@@ -74,6 +74,10 @@ func TestOpenCompanyWithPackAppliesEverything(t *testing.T) {
 	require.Equal(t, packCode, comp.IndustryPackCode)
 	require.Equal(t, pack.Version, comp.IndustryPackVersion)
 	require.NotNil(t, comp.IndustryPackAppliedAt, "应用时间必须落库，否则日后无法判断「这项配置是不是本次开通带出的」")
+	require.NotNil(t, comp.IndustryPackSnapshot, "开通必须写基线快照，否则日后升级无法判断客户是否改过")
+	snap, snapErr := industrypack.DecodeSnapshot(*comp.IndustryPackSnapshot)
+	require.NoError(t, snapErr)
+	require.Equal(t, industrypack.BuildSnapshot(pack), *snap, "基线快照应等于当前包的有效默认值")
 
 	// 外观：风格与色系
 	var hl model.HomeLayout

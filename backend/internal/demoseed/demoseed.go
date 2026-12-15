@@ -211,11 +211,17 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 	// 用 map 写而不是结构体 Updates（避免零值省略的同类坑）；每次 Load 都写等于
 	// 重新套一遍包——分类与布局都是 FirstOrCreate 幂等，applied_at 随之刷新是事实。
 	if demoPack != nil {
-		add("写入演示行业包绑定", db.Model(&model.Company{}).Where("id = ?", DemoCompanyID).Updates(map[string]any{
-			"industry_pack_code":       demoPack.Code,
-			"industry_pack_version":    demoPack.Version,
-			"industry_pack_applied_at": time.Now(),
-		}).Error)
+		snap, snapErr := industrypack.EncodeSnapshot(industrypack.BuildSnapshot(demoPack))
+		if snapErr != nil {
+			add("生成演示行业包基线快照", snapErr)
+		} else {
+			add("写入演示行业包绑定", db.Model(&model.Company{}).Where("id = ?", DemoCompanyID).Updates(map[string]any{
+				"industry_pack_code":       demoPack.Code,
+				"industry_pack_version":    demoPack.Version,
+				"industry_pack_applied_at": time.Now(),
+				"industry_pack_snapshot":   snap,
+			}).Error)
+		}
 	}
 
 	// ---- 项目案例：2 个首页精选（设计稿）+ 其余分类各 1 个（点开任意分类都有内容） ----

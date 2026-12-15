@@ -5596,6 +5596,35 @@ paths:
         "200":
           description: code=0（data.companyId / code / version / appliedAt / currentVersion / outdated）；code=1 企业不存在
 
+  /api/admin/companies/{id}/industry-pack/upgrade:
+    post:
+      summary: 升级企业行业包到当前版本（平台超管）
+      description: |
+        把企业已绑定的行业包按当前二进制里的版本升级，**只改客户没动过的项**：
+        以开通 / 上次升级时写入的基线快照（company.industry_pack_snapshot）判断——
+        现网值等于基线则采用新默认值，已被客户改过则保留并记入 `kept`。分类只补
+        新版本新增的名称；客户已存在的分类不动，客户删掉/改名的旧分类不复活。
+
+        硬约束：不做自动升级（必须显式调用）；版本相同 / 未绑定 / 当前版本不含该包 /
+        包已退役 / 缺少或损坏基线快照 / 依赖功能未授权时直接 code=1，不改任何数据；
+        任一写入失败整体回滚，现网保持原版本与旧配置；成功后递增首页版式
+        `configVersion` 并记审计 `company.pack_upgrade`。
+      tags: [平台管理]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: |
+            code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
+            keptCategories / appliedAt；applied、kept 每项含 field / label / from / to）；
+            code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 / 授权不足 /
+            升级失败（已回滚）；code=403 独立版企业锁定或非平台超管
+
   /api/admin/storage-bindings/companies/{id}:
     put:
       summary: 设置某企业的文件存储绑定（平台超管）
@@ -7119,7 +7148,13 @@ components:
           description: 开通时套用的行业包 code；空串 = 未绑定（存量企业或手动创建未选包）
         industryPackVersion:
           type: string
-          description: 当初应用的包版本（如 1.0.0）；空串 = 未绑定。与当前版本是否一致由 GET /api/admin/companies/{id}/industry-pack 判断
+          description: 当初应用的包版本（如 1.0.0）；空串 = 未绑定
+        industryPackOutdated:
+          type: boolean
+          description: |
+            记录的包版本落后于当前二进制里的包版本（该升级了）。
+            未绑定或包已从二进制移除时为 false——后者是「不再认识这个包」，不是过时。
+            判据与 GET /api/admin/companies/{id}/industry-pack 的 outdated 同源。
 
     IndustryPack:
       type: object

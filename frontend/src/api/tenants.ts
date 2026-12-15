@@ -34,8 +34,13 @@ export interface CompanyItem {
   licenseExpired?: boolean
   /** 开通时套用的行业包 code；空串 = 未绑定（存量企业 / 手动创建未选包） */
   industryPackCode?: string
-  /** 当初应用的包版本；空串 = 未绑定。是否过时由后端 /companies/:id/industry-pack 判断 */
+  /** 当初应用的包版本；空串 = 未绑定 */
   industryPackVersion?: string
+  /**
+   * 记录的包版本落后于当前二进制里的包版本（该升级了）。
+   * 未绑定 / 包已从二进制移除时为 false（后者是「不再认识这个包」，不是过时）。
+   */
+  industryPackOutdated?: boolean
 }
 
 export interface CompanyWXApp {
