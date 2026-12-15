@@ -240,6 +240,44 @@ const ElInputNumber = defineComponent({
   emits: ['update:modelValue'],
   template: `<input class="el-input-number" type="number" :value="modelValue" @input="$emit('update:modelValue', Number($event.target.value))" />`,
 })
+// 升级冲突项逐项选择用的单选组：桩把当前选中值传给子项、点子项即回传新值，
+// 这样「默认保留 → 点采用新版本 → 确认升级」在测试里真的走一遍 v-model 链路。
+const ElRadioGroup = defineComponent({
+  name: 'ElRadioGroup',
+  props: ['modelValue', 'size'],
+  emits: ['update:modelValue'],
+  setup(props, { slots, emit }) {
+    provide(
+      'elRadioGroup',
+      computed(() => ({
+        value: props.modelValue,
+        select: (v: any) => emit('update:modelValue', v),
+      }))
+    )
+    return () => h('div', { class: 'el-radio-group' }, slots.default ? slots.default() : [])
+  },
+})
+const ElRadio = defineComponent({
+  name: 'ElRadio',
+  props: ['value', 'label'],
+  setup(props, { slots }) {
+    const grp = inject('elRadioGroup', null) as any
+    return () => {
+      const val = props.value ?? props.label
+      const g = grp ? grp.value : null
+      return h(
+        'label',
+        {
+          class: 'el-radio',
+          'data-value': val,
+          'data-checked': String(!!g && g.value === val),
+          onClick: () => g?.select(val),
+        },
+        slots.default ? slots.default() : [val]
+      )
+    }
+  },
+})
 // value-format="YYYY-MM-DD" 在桩里恒为字符串，正是被测代码假设的形状
 const ElDatePicker = defineComponent({
   name: 'ElDatePicker',
@@ -320,6 +358,8 @@ const mountOpts = {
       'el-form-item': ElFormItem,
       'el-switch': ElSwitch,
       'el-checkbox': ElCheckbox,
+      'el-radio-group': ElRadioGroup,
+      'el-radio': ElRadio,
       'el-select': ElSelect,
       'el-option': ElOption,
       'el-input-number': ElInputNumber,
@@ -1468,8 +1508,9 @@ describe('企业管理 · 行业包绑定与换包', () => {
 })
 
 // 行业包版本升级：列表标出 outdated；点「可升级」先拉只读预览弹窗（将更新 / 冲突项 /
-// 新增分类），确认后才真正调升级接口。不做的两件危险事：不确认就直接改客户配置、
-// 以及升级请求把「保留客户改项」当没发生。
+// 新增分类），冲突项默认保留客户当前值、可逐项选择「采用新版本」；确认后才真正调
+// 升级接口并把选中的字段作为 adoptFields 提交。不做的两件危险事：不确认就直接改
+// 客户配置、以及默认不勾选时把「保留客户改项」当没发生。
 describe('企业管理 · 行业包版本升级', () => {
   beforeEach(() => {
     resetAll()
@@ -1542,11 +1583,15 @@ describe('企业管理 · 行业包版本升级', () => {
     expect(text).toContain('简介标题')
     expect(text).toContain('旧简介')
     expect(text).toContain('企业简介')
-    // 冲突项：客户已改 → 保留当前值，同时展示新版本默认值供对比
-    expect(text).toContain('冲突项（客户已改，将保留当前值）')
+    // 冲突项：展示客户当前值与新版本默认值，默认选中「保留当前值」，可逐项切到「采用新版本」
+    expect(text).toContain('冲突项（客户已改，默认保留当前值；可逐项选择）')
     expect(text).toContain('业绩标题')
-    expect(text).toContain('保留「客户自订业绩」')
+    expect(text).toContain('当前值「客户自订业绩」')
     expect(text).toContain('新版本默认「工程业绩」')
+    const radios = dlg.findAll('.el-radio')
+    expect(radios.map((r: any) => r.attributes('data-value'))).toEqual(['keep', 'adopt'])
+    expect(radios[0].attributes('data-checked')).toBe('true')
+    expect(radios[1].attributes('data-checked')).toBe('false')
     // 分类
     expect(text).toContain('新增分类（将补进企业分类）')
     expect(text).toContain('私人住宅')
@@ -1555,6 +1600,7 @@ describe('企业管理 · 行业包版本升级', () => {
     // 风险提示
     expect(text).toContain('不删除、不改名')
     expect(text).toContain('整体回滚')
+    expect(text).toContain('冲突项不选时保留客户当前值')
   })
 
   it('弹窗点确认升级：调升级接口，提示结果、关闭弹窗并刷新列表', async () => {
@@ -1577,7 +1623,8 @@ describe('企业管理 · 行业包版本升级', () => {
 
     ;(mocks.listCompanies as any).mockClear()
     await dlg.findAll('button.el-button').find((b: any) => b.text() === '确认升级')!.trigger('click')
-    await vi.waitFor(() => expect(upgradeCompanyIndustryPack).toHaveBeenCalledWith(1))
+    // 默认不动任何冲突项：不提交 adoptFields（空数组），服务端全部保留客户值
+    await vi.waitFor(() => expect(upgradeCompanyIndustryPack).toHaveBeenCalledWith(1, []))
     await flush()
 
     const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
@@ -1624,6 +1671,68 @@ describe('企业管理 · 行业包版本升级', () => {
     expect(dlg.text()).toContain('没有新增分类')
     // keptCategories 为空时整段不渲染（没有可说的信息就不占一行）
     expect(dlg.text()).not.toContain('客户删改的分类（不复活）')
+  })
+
+  it('冲突项选「采用新版本」：确认升级时把该字段作为 adoptFields 提交', async () => {
+    vi.mocked(upgradeCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: {
+        fromVersion: '0.9.0',
+        toVersion: '1.0.0',
+        applied: [
+          { field: 'introTitle', label: '简介标题', from: '旧简介', to: '企业简介' },
+          { field: 'achievementTitle', label: '业绩标题', from: '客户自订业绩', to: '工程业绩' },
+        ],
+        kept: [],
+        addedCategories: ['私人住宅'],
+        keptCategories: ['仓储物流'],
+        disabledCategories: [],
+        appliedAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const w = await openUpgradeDialog()
+    const radioOf = (value: string) =>
+      dialogByTitle(w, '升级行业包')
+        .findAll('.el-radio')
+        .find((r: any) => r.attributes('data-value') === value)!
+    await radioOf('adopt').trigger('click')
+    await flush()
+    expect(radioOf('adopt').attributes('data-checked')).toBe('true')
+    await dialogByTitle(w, '升级行业包')
+      .findAll('button.el-button')
+      .find((b: any) => b.text() === '确认升级')!
+      .trigger('click')
+    await vi.waitFor(() => expect(upgradeCompanyIndustryPack).toHaveBeenCalledWith(1, ['achievementTitle']))
+    await flush()
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('更新 2 项')
+    expect(successMsg).not.toContain('保留客户已改')
+  })
+
+  it('关闭弹窗再打开：冲突项选择复位为「保留当前值」', async () => {
+    const w = await openUpgradeDialog()
+    const radioOf = (value: string) =>
+      dialogByTitle(w, '升级行业包')
+        .findAll('.el-radio')
+        .find((r: any) => r.attributes('data-value') === value)!
+    await radioOf('adopt').trigger('click')
+    await flush()
+    expect(radioOf('adopt').attributes('data-checked')).toBe('true')
+
+    await dialogByTitle(w, '升级行业包')
+      .findAll('button.el-button')
+      .find((b: any) => b.text() === '取消')!
+      .trigger('click')
+    await flush()
+    expect(dialogByTitle(w, '升级行业包')).toBeFalsy()
+
+    // 再次点「可升级」重新打开同一家：上一轮的选择不能残留
+    await rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('可升级'))!.trigger('click')
+    await vi.waitFor(() => expect(previewCompanyIndustryPack).toHaveBeenCalledTimes(2))
+    await flush()
+    expect(radioOf('keep').attributes('data-checked')).toBe('true')
+    expect(radioOf('adopt').attributes('data-checked')).toBe('false')
+    expect(upgradeCompanyIndustryPack).not.toHaveBeenCalled()
   })
 })
 

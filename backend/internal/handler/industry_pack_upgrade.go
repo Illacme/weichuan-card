@@ -28,11 +28,20 @@ package handler
 // 会补哪些分类」。预览与升级**共用同一套校验与计划计算**（resolvePackUpgrade →
 // planPackUpgrade）：如果两处各写一份，界面看到的清单和实际执行的结果迟早漂移，
 // 而这种漂移只会在客户身上发生。预览是纯读：不开事务、不写任何表、不记审计。
+//
+// # 冲突项逐项选择（adoptFields）
+//
+// 冲突项默认保留客户当前值；运营也可以在确认前逐项改成「采用新版本默认」，
+// 请求体 `{"adoptFields":["achievementTitle", ...]}`。白名单只认本次计划 kept 里的
+// 字段（不在冲突项里 / 未知字段直接拒绝，不静默忽略）；被采用的冲突项从 kept 挪到
+// applied 并按目标默认值落库，审计记 adoptFields。校验与落库仍在同一事务里按
+// 最新计划执行——预览之后客户又改过字段，选中的项会因不再冲突而被拒绝，不会悄悄覆盖。
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -100,6 +109,68 @@ type packUpgradePlan struct {
 	// oldOnlyCategories 基线里有、目标包没有的分类名称（旧版本 / 旧包独有）。
 	// 升级不据此改启停；换包在运营勾选停用旧分类时用它收窄范围（只禁同名现存分类）。
 	oldOnlyCategories []string
+	// adoptTargets 冲突项采用新版本时该写的列与目标值（按 field 索引）。
+	// 只有 kept 里的字段在这里有入口；adoptConflicts 据此做白名单校验与落库。
+	adoptTargets map[string]packUpgradeAdopt
+}
+
+// packUpgradeAdopt 一个冲突项采用新版本默认值所需的落库信息。
+type packUpgradeAdopt struct {
+	col   string
+	value any
+}
+
+// recordConflict 记一条冲突项（保留客户当前值），同时登记它被选中采用新版本时的写入口。
+func (p *packUpgradePlan) recordConflict(c packUpgradeChange, col string, val any) {
+	p.kept = append(p.kept, c)
+	p.adoptTargets[c.Field] = packUpgradeAdopt{col: col, value: val}
+}
+
+// adoptConflicts 按运营勾选的字段，把冲突项从「保留客户值」改为「采用新版本默认」。
+// 先整体校验再改动：有任何一个字段不在本次冲突项里就整单拒绝，不做半截采用。
+// 返回实际被采用的字段名（按计划里 kept 的顺序，便于审计）。
+func (p *packUpgradePlan) adoptConflicts(fields []string) ([]string, error) {
+	adopted := make([]string, 0)
+	if len(fields) == 0 {
+		return adopted, nil
+	}
+	want := make(map[string]bool, len(fields))
+	for _, raw := range fields {
+		f := strings.TrimSpace(raw)
+		if f == "" {
+			return nil, &packUpgradeRejected{msg: "adoptFields 含空字段名，无法选择采用新版本"}
+		}
+		if want[f] {
+			continue
+		}
+		if _, ok := p.adoptTargets[f]; !ok {
+			return nil, &packUpgradeRejected{msg: fmt.Sprintf(
+				"字段 %q 不在本次升级的冲突项中，无法选择采用新版本", f)}
+		}
+		want[f] = true
+	}
+	if len(want) == 0 {
+		return adopted, nil
+	}
+	kept := make([]packUpgradeChange, 0, len(p.kept))
+	for _, c := range p.kept {
+		if !want[c.Field] {
+			kept = append(kept, c)
+			continue
+		}
+		target := p.adoptTargets[c.Field]
+		p.layoutUpdates[target.col] = target.value
+		p.applied = append(p.applied, c)
+		adopted = append(adopted, c.Field)
+	}
+	p.kept = kept
+	// 仅有冲突项被采用时 layoutUpdates 才可能从空变非空：同样要递增展示配置版本。
+	if len(p.layoutUpdates) > 0 {
+		if _, ok := p.layoutUpdates["config_version"]; !ok {
+			p.layoutUpdates["config_version"] = gorm.Expr("config_version + 1")
+		}
+	}
+	return adopted, nil
 }
 
 // planPackUpgrade 生成「已绑定企业按当前版本升级 / 换包」的计划：基线来自
@@ -131,6 +202,7 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 		addedCategories:   make([]string, 0),
 		keptCategories:    make([]string, 0),
 		oldOnlyCategories: make([]string, 0),
+		adoptTargets:      map[string]packUpgradeAdopt{},
 	}
 
 	// 字符串字段：current == 基线视为没改过；否则视为客户改过。
@@ -144,7 +216,7 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 			return
 		}
 		if next != current {
-			plan.kept = append(plan.kept, packUpgradeChange{Field: field, Label: label, From: show(current), To: show(next)})
+			plan.recordConflict(packUpgradeChange{Field: field, Label: label, From: show(current), To: show(next)}, col, next)
 		}
 	}
 	titleText := func(v string) string {
@@ -197,10 +269,14 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 			})
 		}
 	} else if !sameBrand(hl.BrandColorID, target.Layout.BrandColorID) {
-		plan.kept = append(plan.kept, packUpgradeChange{
+		var next any
+		if target.Layout.BrandColorID != nil {
+			next = *target.Layout.BrandColorID
+		}
+		plan.recordConflict(packUpgradeChange{
 			Field: "brandColorId", Label: "品牌色系",
 			From: brandText(hl.BrandColorID), To: brandText(target.Layout.BrandColorID),
-		})
+		}, "brand_color_id", next)
 	}
 
 	// 流程开关
@@ -219,10 +295,10 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 			})
 		}
 	} else if target.Layout.ShowLeadEntry != hl.ShowLeadEntry {
-		plan.kept = append(plan.kept, packUpgradeChange{
+		plan.recordConflict(packUpgradeChange{
 			Field: "showLeadEntry", Label: "留资入口",
 			From: boolText(hl.ShowLeadEntry), To: boolText(target.Layout.ShowLeadEntry),
-		})
+		}, "show_lead_entry", target.Layout.ShowLeadEntry)
 	}
 
 	daysText := func(v int) string {
@@ -240,10 +316,10 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 			})
 		}
 	} else if target.Layout.LeadPromiseDays != hl.LeadPromiseDays {
-		plan.kept = append(plan.kept, packUpgradeChange{
+		plan.recordConflict(packUpgradeChange{
 			Field: "leadPromiseDays", Label: "承诺联系天数",
 			From: daysText(hl.LeadPromiseDays), To: daysText(target.Layout.LeadPromiseDays),
-		})
+		}, "lead_promise_days", target.Layout.LeadPromiseDays)
 	}
 
 	// 版式有任何变更就递增展示配置版本（0067），端上才会自动重拉。
@@ -370,6 +446,8 @@ func previewCompanyPack(c *gin.Context, db *gorm.DB) {
 }
 
 // upgradeCompanyPack POST /api/admin/companies/:id/industry-pack/upgrade
+// 请求体可省略（等价于 {}）；adoptFields 为冲突项里选择「采用新版本默认值」的字段名，
+// 不传 / 空数组 = 所有冲突项保留客户当前值。
 func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 	if writeLocked(c) {
 		return
@@ -379,6 +457,14 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
 		return
 	}
+	var req struct {
+		AdoptFields []string `json:"adoptFields"`
+	}
+	// 无请求体的调用（旧客户端 / 默认保留全部冲突项）按空选择处理：只把 io.EOF 当没传。
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请求参数不合法"})
+		return
+	}
 
 	var outcome packUpgradeOutcome
 	var auditDetail map[string]any
@@ -386,6 +472,10 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 		// 校验与计划都放在事务内读最新状态：预览之后企业可能刚被换包 / 客户又改了
 		// 字段，拿事务外的旧计划落库会覆盖掉并发改动。
 		fresh, p, plan, err := resolvePackUpgrade(c.Request.Context(), tx, id)
+		if err != nil {
+			return err
+		}
+		adopted, err := plan.adoptConflicts(req.AdoptFields)
 		if err != nil {
 			return err
 		}
@@ -401,6 +491,7 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 			"keptCount":       len(plan.kept),
 			"addedCategories": plan.addedCategories,
 			"keptCategories":  plan.keptCategories,
+			"adoptFields":     adopted,
 		}
 		return nil
 	})

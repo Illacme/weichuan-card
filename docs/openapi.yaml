@@ -5629,8 +5629,13 @@ paths:
       description: |
         把企业已绑定的行业包按当前二进制里的版本升级，**只改客户没动过的项**：
         以开通 / 上次升级时写入的基线快照（company.industry_pack_snapshot）判断——
-        现网值等于基线则采用新默认值，已被客户改过则保留并记入 `kept`。分类只补
-        新版本新增的名称；客户已存在的分类不动，客户删掉/改名的旧分类不复活。
+        现网值等于基线则采用新默认值，已被客户改过则记入 `kept`，默认保留客户当前值。
+        运营可在确认前逐项选择「采用新版本默认」：请求体 `adoptFields` 列出字段名，
+        白名单只认本次计划 `kept` 里的 field（未知字段 / 非冲突字段 / 空字段名整单拒绝
+        code=1，不改任何数据、不记审计）；被采用的冲突项从 `kept` 挪到 `applied` 并按
+        新版本默认值落库（仅冲突项被采用时同样递增 `configVersion`），审计 Detail 记
+        `adoptFields`。不传 / 空数组等价于全部保留客户当前值。分类只补新版本新增的
+        名称；客户已存在的分类不动，客户删掉/改名的旧分类不复活。
 
         硬约束：不做自动升级（必须显式调用）；版本相同 / 未绑定 / 当前版本不含该包 /
         包已退役 / 缺少或损坏基线快照 / 依赖功能未授权时直接 code=1，不改任何数据；
@@ -5644,14 +5649,28 @@ paths:
           schema:
             type: integer
             format: int64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                adoptFields:
+                  type: array
+                  description: |
+                    冲突项里选择「采用新版本默认值」的字段名数组（只认本次预览 kept 里的 field）；
+                    请求体可省略，省略或空数组 = 所有冲突项保留客户当前值。
+                  items:
+                    type: string
       responses:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
             keptCategories / disabledCategories（升级恒为 []）/ appliedAt；applied、kept 每项含
-            field / label / from / to）；
+            field / label / from / to；被采用的冲突项在 applied 里、不再出现在 kept）；
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 / 授权不足 /
-            升级失败（已回滚）；code=403 独立版企业锁定或非平台超管
+            adoptFields 含非法字段 / 升级失败（已回滚）；code=403 独立版企业锁定或非平台超管
 
   /api/admin/companies/{id}/industry-pack/bind:
     post:

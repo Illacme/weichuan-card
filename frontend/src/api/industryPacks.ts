@@ -139,12 +139,14 @@ export function previewCompanyIndustryPack(id: number) {
 
 /**
  * 把企业已绑定的行业包升级到当前版本（平台超管）。
- * 服务端按上次应用快照判断：客户改过的项保留、未改过的采用新默认值；任意一步失败整体回滚。
+ * 服务端按上次应用快照判断：客户改过的项默认保留、未改过的采用新默认值。
+ * adoptFields 为冲突项里选「采用新版本」的字段名（只能是预览 kept 里的 field），
+ * 不传 / 空数组 = 所有冲突项保留客户当前值；任意一步失败整体回滚。
  */
-export function upgradeCompanyIndustryPack(id: number) {
+export function upgradeCompanyIndustryPack(id: number, adoptFields: string[] = []) {
   return http.post<{ code: number; msg?: string; data?: IndustryPackApplyResult }>(
     `/admin/companies/${id}/industry-pack/upgrade`,
-    {}
+    { adoptFields }
   )
 }
 

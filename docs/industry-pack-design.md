@@ -195,6 +195,15 @@ company_pack_overrides
 > 两者都写基线快照与记账列，记审计 `company.pack_bind` / `company.pack_switch`，
 > 缺/坏/版本不一致快照时拒绝并整体回滚（含停用动作）。
 > 为了让换包链路实际可跑，随二进制补了第二个内置包 `manufacturing-dealer` v1.0.0（见 §11.2）。
+>
+> 2026-12-15 再补（冲突项逐项选择）：仍不建 `company_pack_overrides` 表。升级请求体可带
+> `{"adoptFields":["achievementTitle", ...]}`，只允许本次计划 `kept` 里的 field（未知字段 /
+> 非冲突字段 / 空字段名整单拒绝，code=1 不改任何数据、不记审计）；被选中的冲突项从 `kept`
+> 挪到 `applied`，按新版本默认值落库（`styleId` / `brandColorId`（含 nil 风格默认色）/
+> 各标题 / `showLeadEntry` / `leadPromiseDays`），仅冲突项被采用时同样递增 `config_version`；
+> 审计 `company.pack_upgrade` Detail 增 `adoptFields`（实际采用的字段名数组）。不传 / 空数组 =
+> 所有冲突项保留客户当前值（向后兼容旧调用）。校验与落库仍在同一事务里按最新计划执行：
+> 预览之后客户又改过的字段已不在 `kept`，选中它会被拒绝而不是悄悄覆盖。
 
 ### 3.4 包版本保留策略
 
@@ -378,8 +387,9 @@ P0 不做的：
 - 换包后停用的旧分类在企业「业绩分类」页以灰名 +「已停用」标签显示，页顶提示已停用数量
   与可重新启用（换包旧分类与客户自己停用的分类同口径处理）
 - 有新版本点「可升级」先拉只读预览并打开「升级行业包」弹窗：分「将更新（采用新版本默认值）」
-  「冲突项（客户已改，将保留当前值，同时标出新版本默认值）」「新增分类」「客户删改的分类（不复活）」
-  展示，确认后才调升级接口；预览与实际升级共用后端同一套计划计算（`resolvePackUpgrade`）
+  「冲突项（客户已改，默认保留当前值；每项展示当前值与新版本默认值，并可逐项选「保留当前值 /
+  采用新版本」）」「新增分类」「客户删改的分类（不复活）」展示，确认后把选「采用新版本」的字段
+  作为 `adoptFields` 调升级接口；预览与实际升级共用后端同一套计划计算（`resolvePackUpgrade`）
 
 ## 7. API 与契约
 
@@ -389,8 +399,12 @@ P0 不做的：
 > `POST .../industry-pack/preview`（只读，不写库不记审计）与 `.../upgrade`（应用），
 > 另加首次绑定 `.../bind` 与换包 `.../switch`。预览返回 `fromVersion / toVersion /
 > applied / kept / addedCategories / keptCategories`，与 upgrade 共用 `resolvePackUpgrade`
-> 做校验与计划计算；弹窗先展示冲突项（客户已改、保留当前值，并标出新版本默认值），
-> 逐项选择「保留客户值 / 采用新默认」仍留待 P2 之后（本轮只展示不提供动作）。
+> 做校验与计划计算。
+>
+> 2026-12-15 再补：`.../upgrade` 请求体接受 `{"adoptFields":[...]}`（可选，字段名须在本次
+> 预览 `kept` 里；不传 / 空数组 = 全部保留客户当前值），弹窗冲突项逐项选择「保留当前值 /
+> 采用新版本」已在 0.1 内落地，不再是 P2 遗留。`.../switch` 的冲突仍全部保留（换包不做
+> 逐项选择）。
 
 ```text
 GET  /api/admin/industry-packs              行业包列表
@@ -479,10 +493,20 @@ POST /api/admin/companies  + industryPackCode
 > `company.pack_upgrade`。逐项冲突选择（保留客户值 / 采用新默认）留待 P2 再做。
 >
 > 2026-12-15 补充：升级前先调 `POST .../industry-pack/preview` 拉只读差异，
-> 弹窗展示「将更新 / 冲突项（客户已改，保留当前值）/ 新增分类 / 客户删改的分类（不复活）」，
+> 弹窗展示「将更新 / 冲突项（客户已改，默认保留当前值）/ 新增分类 / 客户删改的分类（不复活）」，
 > 确认后才调 `.../upgrade`；预览与升级共用 `resolvePackUpgrade`，两边清单一致由
-> `TestPreviewIndustryPackUpgradeKeepsPlanInSyncWithApply` 守门。逐项选择暂未提供，
-> 冲突项当前口径固定为「保留客户值」。
+> `TestPreviewIndustryPackUpgradeKeepsPlanInSyncWithApply` 守门。
+>
+> 2026-12-15 再补（逐项冲突选择落地）：弹窗冲突项每行提供「保留当前值（默认）/ 采用新版本」
+> 单选，确认升级时把选「采用新版本」的字段作为 `adoptFields` 提交；后端 `adoptConflicts`
+> 只认本次计划 `kept` 里的字段（未知 / 非冲突 / 空字段名整单拒绝，不做半截采用），被采用的
+> 项从 `kept` 挪到 `applied` 并按新默认值落库（含 `brandColorId` 采用 nil → 落库 NULL，
+> 仅冲突项被采用时同样 `config_version + 1`），审计 Detail 记 `adoptFields`。守门：
+> `TestUpgradeIndustryPackAdoptsChosenConflicts`（全选四类类型 + 审计 + config_version）、
+> `TestUpgradeIndustryPackAdoptsPartialConflicts`（部分采用其余保留）、
+> `TestUpgradeIndustryPackRejectsBadAdoptFields`（非法字段整单拒绝且拒绝后仍可正常升级）；
+> 前端 `Companies.spec.ts` 钉住默认 `adoptFields=[]`、选「采用新版本」提交 `['achievementTitle']`、
+> 关闭再打开选择复位。
 
 ## 10. 守门与验收
 

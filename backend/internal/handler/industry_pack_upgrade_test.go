@@ -19,6 +19,7 @@ import (
 	"weichuan/internal/mptemplate"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // oldPackSnapshot 构造一份「旧版本」基线：版本号改成 oldVersion，可选地调旧默认值。
@@ -89,6 +90,185 @@ func TestListAndGetIndustryPackOutdated(t *testing.T) {
 	_, body = plat.doWithCookie("GET", path, nil)
 	d, _ = body["data"].(map[string]interface{})
 	require.Equal(t, false, d["outdated"])
+}
+
+// seedOutdatedPackTenant 造一家 0.9.0 旧租户（夹具与升级主路径一致）：
+// 旧基线 + 现网客户改过四项冲突（外观风格 / 品牌色 / 业绩标题 / 留资入口），
+// 其余标题与承诺天数仍是旧基线（升级时会采用新默认）；分类缺「私人住宅」、
+// 删了「仓储物流」、把「公共交通」改名为「客户交通」。
+func seedOutdatedPackTenant(t *testing.T, db *gorm.DB, plat *testClient, name string) (int64, *industrypack.Pack) {
+	t.Helper()
+	pack, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": name, "industryPackCode": packCode,
+	}))
+	oldSnap := oldPackSnapshot(t, pack, "0.9.0", func(s *industrypack.Snapshot) {
+		s.Layout.IntroTitle = "旧简介"
+		s.Layout.AchievementTitle = "旧业绩"
+		s.Layout.ServiceTitle = "旧服务"
+		s.Layout.LeadEntryTitle = "旧留资"
+		s.Layout.ShowLeadEntry = true
+		s.Layout.LeadPromiseDays = 0
+		s.Layout.StyleID = mptemplate.DefaultID
+		s.Layout.BrandColorID = nil
+		kept := make([]industrypack.SnapshotCategory, 0, len(s.Categories)-1)
+		for _, c := range s.Categories {
+			if c.Name == "私人住宅" {
+				continue
+			}
+			kept = append(kept, c)
+		}
+		s.Categories = kept
+	})
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", cid).Updates(map[string]any{
+		"industry_pack_version":  "0.9.0",
+		"industry_pack_snapshot": mustSnapshotJSON(t, oldSnap),
+	}).Error)
+	require.NoError(t, db.Model(&model.HomeLayout{}).Where("company_id = ?", cid).Updates(map[string]any{
+		"style_id": "warm", "brand_color_id": "brand-royal",
+		"intro_title": "旧简介", "achievement_title": "客户自订业绩",
+		"service_title": "旧服务", "lead_entry_title": "旧留资",
+		"show_lead_entry": false, "lead_promise_days": 0, "config_version": 7,
+	}).Error)
+	require.NoError(t, db.Unscoped().Where("company_id = ? AND name IN ?", cid, []string{"私人住宅", "仓储物流"}).
+		Delete(&model.AchievementCategory{}).Error)
+	require.NoError(t, db.Model(&model.AchievementCategory{}).
+		Where("company_id = ? AND name = ?", cid, "公共交通").
+		Update("name", "客户交通").Error)
+	return cid, pack
+}
+
+func appliedFieldsOf(t *testing.T, d map[string]interface{}, key string) []string {
+	t.Helper()
+	out := []string{}
+	for _, a := range d[key].([]interface{}) {
+		out = append(out, a.(map[string]interface{})["field"].(string))
+	}
+	return out
+}
+
+// TestUpgradeIndustryPackAdoptsChosenConflicts：冲突项逐项选择——把四个冲突项全选
+// 「采用新版本」，类型覆盖字符串、*string（采用 nil 风格默认色）、bool，且只有冲突项
+// 被采用时 config_version 也必须递增；审计记 adoptFields。
+func TestUpgradeIndustryPackAdoptsChosenConflicts(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cid, _ := seedOutdatedPackTenant(t, db, plat, "采纳冲突企业")
+	path := "/api/admin/companies/" + strconv.FormatInt(cid, 10) + "/industry-pack/upgrade"
+	_, body := plat.doWithCookie("POST", path, map[string]interface{}{
+		"adoptFields": []string{"styleId", "brandColorId", "achievementTitle", "showLeadEntry"},
+	})
+	require.EqualValues(t, 0, body["code"], "升级应成功：%v", body["msg"])
+	d, ok := body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.ElementsMatch(t, []string{
+		"introTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays",
+		"styleId", "brandColorId", "achievementTitle", "showLeadEntry",
+	}, appliedFieldsOf(t, d, "applied"), "未改项 + 选中的冲突项都应在 applied 里")
+	require.Empty(t, d["kept"], "选中的冲突项不再留在 kept")
+
+	var hl model.HomeLayout
+	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+	require.Equal(t, mptemplate.DefaultID, hl.StyleID, "选中的风格应采用新默认")
+	require.Nil(t, hl.BrandColorID, "选中的品牌色系（风格默认色）应落库为 NULL")
+	require.Equal(t, "工程业绩", hl.AchievementTitle, "选中的业绩标题应采用新默认")
+	require.True(t, hl.ShowLeadEntry, "选中的留资入口应采用新默认")
+	require.Equal(t, "企业简介", hl.IntroTitle)
+	require.EqualValues(t, 8, hl.ConfigVersion, "冲突项被采用也算版式变更，config_version 必须 +1")
+
+	var logs []model.AuditLog
+	require.NoError(t, db.Where("action = ? AND target_type = ? AND target_id = ?",
+		audit.ActionCompanyPackUpgrade, "company", strconv.FormatInt(cid, 10)).Find(&logs).Error)
+	require.Len(t, logs, 1)
+	require.Contains(t, logs[0].Detail, `"keptCount":0`)
+	require.Contains(t, logs[0].Detail, `"appliedCount":8`)
+	for _, f := range []string{"styleId", "brandColorId", "achievementTitle", "showLeadEntry"} {
+		require.Contains(t, logs[0].Detail, f, "审计要记下采用了哪些冲突项")
+	}
+}
+
+// TestUpgradeIndustryPackAdoptsPartialConflicts：只选部分冲突项采用新版本，其余保留。
+func TestUpgradeIndustryPackAdoptsPartialConflicts(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cid, _ := seedOutdatedPackTenant(t, db, plat, "部分采纳企业")
+	path := "/api/admin/companies/" + strconv.FormatInt(cid, 10) + "/industry-pack/upgrade"
+	_, body := plat.doWithCookie("POST", path, map[string]interface{}{
+		"adoptFields": []string{"achievementTitle"},
+	})
+	require.EqualValues(t, 0, body["code"], "升级应成功：%v", body["msg"])
+	d, ok := body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.ElementsMatch(t, []string{
+		"introTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "achievementTitle",
+	}, appliedFieldsOf(t, d, "applied"))
+	require.ElementsMatch(t, []string{"styleId", "brandColorId", "showLeadEntry"}, appliedFieldsOf(t, d, "kept"))
+
+	var hl model.HomeLayout
+	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+	require.Equal(t, "工程业绩", hl.AchievementTitle, "选中的项应采用新默认")
+	require.Equal(t, "warm", hl.StyleID, "没选的冲突项保持客户值")
+	require.NotNil(t, hl.BrandColorID)
+	require.Equal(t, "brand-royal", *hl.BrandColorID, "没选的冲突项保持客户值")
+	require.False(t, hl.ShowLeadEntry, "没选的冲突项保持客户值")
+	require.EqualValues(t, 8, hl.ConfigVersion)
+}
+
+// TestUpgradeIndustryPackRejectsBadAdoptFields：adoptFields 只认本次冲突项里的字段；
+// 未知字段 / 不在冲突项里的字段 / 空字段名整单拒绝，不落任何改动、不记审计，
+// 拒绝后合法请求仍可正常升级（不留下半截计划）。
+func TestUpgradeIndustryPackRejectsBadAdoptFields(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cid, _ := seedOutdatedPackTenant(t, db, plat, "非法选择企业")
+	path := "/api/admin/companies/" + strconv.FormatInt(cid, 10) + "/industry-pack/upgrade"
+	cases := []struct {
+		name    string
+		fields  []string
+		wantMsg string
+	}{
+		{"未知字段", []string{"noSuchField"}, "不在本次升级的冲突项中"},
+		{"非冲突字段", []string{"introTitle"}, "不在本次升级的冲突项中"},
+		{"混入非法字段整单拒绝", []string{"achievementTitle", "introTitle"}, "不在本次升级的冲突项中"},
+		{"空字段名", []string{" "}, "空字段名"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, body := plat.doWithCookie("POST", path, map[string]interface{}{"adoptFields": tc.fields})
+			require.EqualValues(t, 1, body["code"])
+			require.Contains(t, body["msg"], tc.wantMsg)
+
+			var comp model.Company
+			require.NoError(t, db.First(&comp, "id = ?", cid).Error)
+			require.Equal(t, "0.9.0", comp.IndustryPackVersion, "拒绝后不改版本")
+			var hl model.HomeLayout
+			require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+			require.Equal(t, "客户自订业绩", hl.AchievementTitle, "拒绝后不改版式")
+			require.EqualValues(t, 7, hl.ConfigVersion, "拒绝后不改 config_version")
+			var logCount int64
+			require.NoError(t, db.Model(&model.AuditLog{}).
+				Where("action = ? AND target_type = ? AND target_id = ?",
+					audit.ActionCompanyPackUpgrade, "company", strconv.FormatInt(cid, 10)).Count(&logCount).Error)
+			require.EqualValues(t, 0, logCount, "拒绝不能记升级审计")
+		})
+	}
+
+	// 非法请求后仍能正常升级（未被半截采用的状态污染）
+	_, body := plat.doWithCookie("POST", path, map[string]interface{}{
+		"adoptFields": []string{"showLeadEntry"},
+	})
+	require.EqualValues(t, 0, body["code"], "合法请求应成功：%v", body["msg"])
+	var hl model.HomeLayout
+	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+	require.True(t, hl.ShowLeadEntry, "选中的留资入口采用新默认")
+	require.Equal(t, "客户自订业绩", hl.AchievementTitle, "未选的业绩标题仍保留客户值")
 }
 
 // TestPreviewIndustryPackUpgradeKeepsPlanInSyncWithApply 升级预览：

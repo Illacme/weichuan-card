@@ -421,7 +421,7 @@
     </el-dialog>
 
     <!-- 升级行业包：先展示升级预览（将更新 / 冲突项 / 新增分类），确认后才写库。
-         预览与升级共用后端同一套计划，冲突项先展示「客户已改、将保留当前值」。 -->
+         预览与升级共用后端同一套计划；冲突项默认保留客户当前值，可逐项选择「采用新版本」。 -->
     <el-dialog
       v-model="upgradeDialogVisible"
       title="升级行业包"
@@ -448,12 +448,16 @@
           <div v-else class="upgrade-empty">没有需要更新的项</div>
         </div>
         <div class="upgrade-section">
-          <div class="upgrade-title">冲突项（客户已改，将保留当前值）</div>
+          <div class="upgrade-title">冲突项（客户已改，默认保留当前值；可逐项选择）</div>
           <div v-if="upgradePreview.kept.length" class="upgrade-list">
-            <div v-for="c in upgradePreview.kept" :key="c.field" class="upgrade-item">
+            <div v-for="c in upgradePreview.kept" :key="c.field" class="upgrade-item upgrade-conflict">
               <span class="upgrade-label">{{ c.label }}</span>
-              <span class="upgrade-kept">保留「{{ c.from }}」</span>
+              <span class="upgrade-kept">当前值「{{ c.from }}」</span>
               <span class="upgrade-muted">新版本默认「{{ c.to }}」</span>
+              <el-radio-group v-model="upgradeChoices[c.field]" size="small" class="upgrade-choice">
+                <el-radio value="keep">保留当前值</el-radio>
+                <el-radio value="adopt">采用新版本</el-radio>
+              </el-radio-group>
             </div>
           </div>
           <div v-else class="upgrade-empty">没有冲突项</div>
@@ -482,7 +486,7 @@
           </div>
         </div>
         <p class="upgrade-foot">
-          分类只补新版本新增的，不删除、不改名、不调整已有分类；升级失败会整体回滚，不影响现网。
+          冲突项不选时保留客户当前值，选「采用新版本」的项会改成新版本默认值；分类只补新版本新增的，不删除、不改名、不调整已有分类；升级失败会整体回滚，不影响现网。
         </p>
       </template>
       <template #footer>
@@ -899,6 +903,8 @@ const upgradingId = ref<number | null>(null)
 const upgradeDialogVisible = ref(false)
 const upgradeCompanyRow = ref<any>(null)
 const upgradePreview = ref<IndustryPackUpgradePreview | null>(null)
+// 冲突项逐项选择：field → 'keep'（默认，保留客户当前值）| 'adopt'（采用新版本默认）
+const upgradeChoices = ref<Record<string, 'keep' | 'adopt'>>({})
 // ===== 绑定 / 更换行业包 =====
 // 未绑定企业首次绑包、已绑定企业换包共用同一个弹窗；两者都只改客户没动过的项，
 // 失败整体回滚。换包额外强调「不删旧分类与案例」，避免运营以为换包会清空业绩。
@@ -1580,6 +1586,8 @@ async function confirmUpgradePack(row: any) {
     if (!res.data) return
     upgradeCompanyRow.value = row
     upgradePreview.value = res.data
+    // 冲突项默认全部保留客户当前值，必须由运营逐项显式改成「采用新版本」
+    upgradeChoices.value = Object.fromEntries(res.data.kept.map((k) => [k.field, 'keep']))
     upgradeDialogVisible.value = true
   } catch {
     // 拦截器已提示（如缺少基线快照 / 授权不足 / 已是当前版本）
@@ -1591,16 +1599,20 @@ async function confirmUpgradePack(row: any) {
 function resetUpgradeDialog() {
   upgradeCompanyRow.value = null
   upgradePreview.value = null
+  upgradeChoices.value = {}
 }
 
-// 升级行业包第二步：确认后真正写库。服务端只改客户没动过的项，客户改过的保留；
-// 预览里展示的清单与实际升级同一个后端计划；失败整体回滚。
+// 升级行业包第二步：确认后真正写库。服务端只改客户没动过的项，客户改过的默认保留；
+// upgradeChoices 里选「采用新版本」的冲突项作为 adoptFields 一并提交；失败整体回滚。
 async function submitUpgradePack() {
   const row = upgradeCompanyRow.value
   if (locked.value || upgradingId.value !== null || !row) return
+  const adoptFields = Object.entries(upgradeChoices.value)
+    .filter(([, v]) => v === 'adopt')
+    .map(([field]) => field)
   upgradingId.value = row.id
   try {
-    const res = await upgradeCompanyIndustryPack(row.id)
+    const res = await upgradeCompanyIndustryPack(row.id, adoptFields)
     const d = res.data
     const parts: string[] = []
     if (d?.applied.length) parts.push(`更新 ${d.applied.length} 项`)
@@ -1929,6 +1941,12 @@ function todayStr(): string {
   gap: 6px;
   font-size: 13px;
   line-height: 20px;
+}
+.upgrade-conflict {
+  align-items: center;
+}
+.upgrade-choice {
+  margin-left: auto;
 }
 .upgrade-label {
   color: #606266;
