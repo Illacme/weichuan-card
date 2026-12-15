@@ -6,10 +6,11 @@ package handler
 // 权限口径（仅平台超管）与生命周期（随二进制走）都和租户内容不同，单独一组
 // 路由更容易在契约里看清它们属于哪一层。
 //
-// 本文件主要是读路径；写路径有四条：开通企业时套包（见 industry_pack.go 与
+// 本文件主要是读路径；写路径有三条：开通企业时套包（见 industry_pack.go 与
 // companies.go 的 POST /api/admin/companies）、未绑定企业首次绑包 / 已绑定企业换包
 // （见 industry_pack_bind.go 与下方 .../industry-pack/bind、.../switch）、
-// 按当前版本升级（见 industry_pack_upgrade.go 与下方 .../upgrade）。
+// 按当前版本升级（见 industry_pack_upgrade.go 与下方 .../upgrade）；
+// 升级预览 .../industry-pack/preview 同为读路径（与升级共用计划计算，不写库）。
 
 import (
 	"net/http"
@@ -234,6 +235,12 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 		// 包已从二进制里移除时 currentVersion 留空、outdated=false：这不是「过时」，
 		// 而是「这个版本不再认识这个包」。前端据此显示「包已下线」而不是催升级。
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+	})
+
+	// 升级预览（只读）：返回与升级接口同一套计划——将更新 / 冲突项（客户已改保留）/
+	// 新增分类。不改任何数据，升级前让运营看清再确认（见 industry_pack_upgrade.go）。
+	r.POST("/api/admin/companies/:id/industry-pack/preview", plat, func(c *gin.Context) {
+		previewCompanyPack(c, db)
 	})
 
 	// 升级企业行业包：按当前二进制里的包版本，只改客户没动过的项。

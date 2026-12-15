@@ -1,0 +1,36 @@
+{
+  "code": "retail-store",
+  "name": "零售门店",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "门店、新品、活动、会员服务。适用于连锁零售、品牌专卖、生活服务门店等线下零售类企业。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null
+  },
+  "categories": [
+    { "name": "门店", "sort": 1 },
+    { "name": "新品", "sort": 2 },
+    { "name": "活动", "sort": 3 },
+    { "name": "会员服务", "sort": 4 }
+  ],
+  "content": {
+    "introTitle": "品牌简介",
+    "achievementTitle": "门店与新品",
+    "serviceTitle": "门店服务",
+    "leadEntryTitle": "预约到店"
+  },
+  "fields": [],
+  "assets": {
+    "iconKeywords": ["门店", "零售", "购物", "活动"]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": ["region", "storeType"],
+    "cards": ["shareRate", "posterRate"]
+  },
+  "features": []
+}

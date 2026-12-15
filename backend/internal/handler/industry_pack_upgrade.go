@@ -21,8 +21,16 @@ package handler
 //     宁可让它停在旧版本，也不能把全部字段当「没改过」覆盖掉。）
 //   - 任何一步失败整体回滚（首页版式、分类、记账三列、版本号、快照）。
 //   - 成功后递增 home_layouts.config_version，端上才能感知展示配置变了。
+//
+// # 升级预览（preview）
+//
+// 升级前先给运营看「将更新哪些项、哪些项是冲突（客户已改，将保留当前值）、
+// 会补哪些分类」。预览与升级**共用同一套校验与计划计算**（resolvePackUpgrade →
+// planPackUpgrade）：如果两处各写一份，界面看到的清单和实际执行的结果迟早漂移，
+// 而这种漂移只会在客户身上发生。预览是纯读：不开事务、不写任何表、不记审计。
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -60,6 +68,18 @@ type packUpgradeOutcome struct {
 	// 首次绑定 / 升级恒为空数组；换包未勾选停用时也为空数组。
 	DisabledCategories []string `json:"disabledCategories"`
 	AppliedAt          string   `json:"appliedAt"`
+}
+
+// packUpgradePreview 升级预览：只读、不改任何数据。字段与升级结果同源：
+// applied = 将更新（客户未改过、采用新默认）；kept = 冲突项（客户已改、保留客户当前值）；
+// addedCategories = 将补的新分类；keptCategories = 客户删改过、不会复活的旧分类。
+type packUpgradePreview struct {
+	FromVersion     string              `json:"fromVersion"`
+	ToVersion       string              `json:"toVersion"`
+	Applied         []packUpgradeChange `json:"applied"`
+	Kept            []packUpgradeChange `json:"kept"`
+	AddedCategories []string            `json:"addedCategories"`
+	KeptCategories  []string            `json:"keptCategories"`
 }
 
 // packUpgradeRejected 业务性拒绝（参数 / 状态问题），调用方翻成 code=1。
@@ -265,6 +285,90 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 	return plan
 }
 
+// resolvePackUpgrade 校验企业 / 包 / 授权 / 快照并算出升级计划。
+// 预览与真正升级共用它：校验顺序与计划计算只有这一份，避免「预览说改两项、
+// 实际改了另外两项」这种只在客户身上才暴露的漂移。
+// 返回的 error 为 *packUpgradeRejected 表示业务拒绝（可直接展示给运营），
+// 其它错误为读库失败。
+func resolvePackUpgrade(ctx context.Context, q *gorm.DB, id int64) (model.Company, *industrypack.Pack, *packUpgradePlan, error) {
+	var comp model.Company
+	if err := q.First(&comp, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return comp, nil, nil, &packUpgradeRejected{msg: "企业不存在"}
+		}
+		return comp, nil, nil, err
+	}
+	if comp.IndustryPackCode == "" {
+		return comp, nil, nil, &packUpgradeRejected{msg: "该企业未绑定行业包，没有可升级的包"}
+	}
+	p, err := industrypack.Get(comp.IndustryPackCode)
+	if err != nil {
+		return comp, nil, nil, &packUpgradeRejected{msg: fmt.Sprintf(
+			"当前版本不包含行业包 %q，无法升级（请检查部署包是否同步）", comp.IndustryPackCode)}
+	}
+	if comp.IndustryPackVersion == p.Version {
+		return comp, nil, nil, &packUpgradeRejected{msg: fmt.Sprintf("已是当前版本 %s，无需升级", p.Version)}
+	}
+	if p.Status != industrypack.StatusStable {
+		return comp, nil, nil, &packUpgradeRejected{msg: fmt.Sprintf(
+			"行业包 %q 已退役，不能升级到该版本", p.Code)}
+	}
+	// 升级会套用新版本的外观 / 依赖功能：准入判断按该企业当前生效授权。
+	// 未授权却套上高级外观，端上随后回落成默认风格——客户看到和后台以为的不是一回事。
+	ent := license.ResolveFor(ctx, comp.ID)
+	for _, f := range p.Features {
+		if !ent.HasFeature(f) {
+			return comp, nil, nil, &packUpgradeRejected{msg: fmt.Sprintf(
+				"行业包 %q 需要功能授权 %q，该企业当前授权未开通，不能升级", p.Code, f)}
+		}
+	}
+	var hl model.HomeLayout
+	if err := q.Where("company_id = ?", id).First(&hl).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return comp, nil, nil, &packUpgradeRejected{msg: "该企业缺少首页版式配置，无法升级"}
+		}
+		return comp, nil, nil, err
+	}
+	var cats []model.AchievementCategory
+	if err := q.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
+		return comp, nil, nil, err
+	}
+	plan, err := planPackUpgrade(&comp, p, hl, cats)
+	if err != nil {
+		return comp, nil, nil, err
+	}
+	return comp, p, plan, nil
+}
+
+// previewCompanyPack POST /api/admin/companies/:id/industry-pack/preview
+// 升级预览（只读）：返回与升级接口同一套计划结果，不写任何表、不记审计。
+func previewCompanyPack(c *gin.Context, db *gorm.DB) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
+		return
+	}
+	comp, _, plan, err := resolvePackUpgrade(c.Request.Context(), db, id)
+	if err != nil {
+		var rej *packUpgradeRejected
+		if errors.As(err, &rej) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": rej.msg})
+			return
+		}
+		log.Printf("[COMPANY][ERROR] 预览行业包升级失败 company=%d err=%v", id, err)
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "获取升级预览失败，请稍后重试"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": packUpgradePreview{
+		FromVersion:     comp.IndustryPackVersion,
+		ToVersion:       plan.snapshot.Version,
+		Applied:         plan.applied,
+		Kept:            plan.kept,
+		AddedCategories: plan.addedCategories,
+		KeptCategories:  plan.keptCategories,
+	}})
+}
+
 // upgradeCompanyPack POST /api/admin/companies/:id/industry-pack/upgrade
 func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 	if writeLocked(c) {
@@ -275,73 +379,13 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
 		return
 	}
-	var comp model.Company
-	if err := db.First(&comp, "id = ?", id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
-			return
-		}
-		dbWriteFailed(c, "升级行业包（查企业）", "升级失败，请稍后重试", err)
-		return
-	}
-	if comp.IndustryPackCode == "" {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该企业未绑定行业包，没有可升级的包"})
-		return
-	}
-	p, err := industrypack.Get(comp.IndustryPackCode)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
-			"当前版本不包含行业包 %q，无法升级（请检查部署包是否同步）", comp.IndustryPackCode)})
-		return
-	}
-	if comp.IndustryPackVersion == p.Version {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf("已是当前版本 %s，无需升级", p.Version)})
-		return
-	}
-	if p.Status != industrypack.StatusStable {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
-			"行业包 %q 已退役，不能升级到该版本", p.Code)})
-		return
-	}
-	// 升级会套用新版本的外观 / 依赖功能：准入判断按该企业当前生效授权。
-	// 未授权却套上高级外观，端上随后回落成默认风格——客户看到和后台以为的不是一回事。
-	ent := license.ResolveFor(c.Request.Context(), comp.ID)
-	for _, f := range p.Features {
-		if !ent.HasFeature(f) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
-				"行业包 %q 需要功能授权 %q，该企业当前授权未开通，不能升级", p.Code, f)})
-			return
-		}
-	}
 
 	var outcome packUpgradeOutcome
 	var auditDetail map[string]any
 	err = db.Transaction(func(tx *gorm.DB) error {
-		var fresh model.Company
-		if err := tx.First(&fresh, "id = ?", id).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return &packUpgradeRejected{msg: "企业不存在"}
-			}
-			return err
-		}
-		if fresh.IndustryPackCode != p.Code {
-			return &packUpgradeRejected{msg: "企业绑定的行业包已变化，请刷新后重试"}
-		}
-		if fresh.IndustryPackVersion == p.Version {
-			return &packUpgradeRejected{msg: fmt.Sprintf("已是当前版本 %s，无需升级", p.Version)}
-		}
-		var hl model.HomeLayout
-		if err := tx.Where("company_id = ?", id).First(&hl).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return &packUpgradeRejected{msg: "该企业缺少首页版式配置，无法升级"}
-			}
-			return err
-		}
-		var cats []model.AchievementCategory
-		if err := tx.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
-			return err
-		}
-		plan, err := planPackUpgrade(&fresh, p, hl, cats)
+		// 校验与计划都放在事务内读最新状态：预览之后企业可能刚被换包 / 客户又改了
+		// 字段，拿事务外的旧计划落库会覆盖掉并发改动。
+		fresh, p, plan, err := resolvePackUpgrade(c.Request.Context(), tx, id)
 		if err != nil {
 			return err
 		}

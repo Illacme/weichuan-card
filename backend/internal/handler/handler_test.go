@@ -1742,7 +1742,10 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		d := body["data"].(map[string]interface{})
 		require.Equal(t, false, d["outdated"])
 
-		// 刚按当前版本开通，再点升级应被拒（证明路由存在且业务判断生效）
+		// 刚按当前版本开通，再点预览 / 升级应被拒（证明路由存在且业务判断生效）
+		_, body = c.do("POST", fmt.Sprintf("/api/admin/companies/%d/industry-pack/preview", cid), nil, adminToken)
+		require.EqualValues(t, 1, body["code"])
+		require.Contains(t, body["msg"], "已是当前版本")
 		_, body = c.do("POST", fmt.Sprintf("/api/admin/companies/%d/industry-pack/upgrade", cid), nil, adminToken)
 		require.EqualValues(t, 1, body["code"])
 		require.Contains(t, body["msg"], "已是当前版本")

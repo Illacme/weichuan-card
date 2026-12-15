@@ -82,6 +82,7 @@ vi.mock('@/api/industryPacks', () => ({
   })),
   getIndustryPack: vi.fn(),
   getCompanyIndustryPack: vi.fn(),
+  previewCompanyIndustryPack: vi.fn(),
   upgradeCompanyIndustryPack: vi.fn(),
   bindCompanyIndustryPack: vi.fn(),
   switchCompanyIndustryPack: vi.fn(),
@@ -99,7 +100,12 @@ vi.mock('@/composables/useBreakpoint', async () => {
 })
 
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { bindCompanyIndustryPack, switchCompanyIndustryPack, upgradeCompanyIndustryPack } from '@/api/industryPacks'
+import {
+  bindCompanyIndustryPack,
+  previewCompanyIndustryPack,
+  switchCompanyIndustryPack,
+  upgradeCompanyIndustryPack,
+} from '@/api/industryPacks'
 
 // 四家租户：已配置 / 完全没配 / 只填了 AppID 而 Secret 被清空（后端算未配置）/ 授权已过期
 // 授权状态用四种：正式、试用中、未配置、已过期——列表标签要能一眼分清这四种
@@ -1461,13 +1467,28 @@ describe('企业管理 · 行业包绑定与换包', () => {
   })
 })
 
-// 行业包版本升级（最小闭环）：列表标出 outdated、点「可升级」先确认再调升级接口。
-// 不做的两件危险事：不确认就直接改客户配置、以及升级请求把「保留客户改项」当没发生。
+// 行业包版本升级：列表标出 outdated；点「可升级」先拉只读预览弹窗（将更新 / 冲突项 /
+// 新增分类），确认后才真正调升级接口。不做的两件危险事：不确认就直接改客户配置、
+// 以及升级请求把「保留客户改项」当没发生。
 describe('企业管理 · 行业包版本升级', () => {
   beforeEach(() => {
     resetAll()
+    vi.mocked(previewCompanyIndustryPack).mockReset()
     vi.mocked(upgradeCompanyIndustryPack).mockReset()
+    vi.mocked(previewCompanyIndustryPack).mockResolvedValue({ code: 0, data: previewData() })
   })
+
+  function previewData(extra: Record<string, any> = {}) {
+    return {
+      fromVersion: '0.9.0',
+      toVersion: '1.0.0',
+      applied: [{ field: 'introTitle', label: '简介标题', from: '旧简介', to: '企业简介' }],
+      kept: [{ field: 'achievementTitle', label: '业绩标题', from: '客户自订业绩', to: '工程业绩' }],
+      addedCategories: ['私人住宅'],
+      keptCategories: ['仓储物流'],
+      ...extra,
+    }
+  }
 
   function outdatedRow(id = 1, extra: Record<string, any> = {}) {
     return {
@@ -1478,6 +1499,17 @@ describe('企业管理 · 行业包版本升级', () => {
       industryPackOutdated: true,
       ...extra,
     }
+  }
+
+  async function openUpgradeDialog() {
+    mocks.listCompanies.mockImplementation(async () => paged([outdatedRow(1)]))
+    const w = await setup()
+    const btn = rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('可升级'))
+    expect(btn, '过时行应有「可升级」入口').toBeTruthy()
+    await btn!.trigger('click')
+    await vi.waitFor(() => expect(previewCompanyIndustryPack).toHaveBeenCalledWith(1))
+    await flush()
+    return w
   }
 
   it('过时企业标出「可升级」，最新版本不显示', async () => {
@@ -1496,8 +1528,36 @@ describe('企业管理 · 行业包版本升级', () => {
     expect(rowOf(w, 2).text()).not.toContain('可升级')
   })
 
-  it('点可升级先确认：文案说明只改未改项、分类不删不改；成功后提示结果并刷新列表', async () => {
-    mocks.listCompanies.mockImplementation(async () => paged([outdatedRow(1)]))
+  it('点可升级先拉预览弹窗：展示将更新 / 冲突项 / 新增分类 / 不复活分类，此时不调升级接口', async () => {
+    const w = await openUpgradeDialog()
+    // 只是预览：还没写库
+    expect(upgradeCompanyIndustryPack).not.toHaveBeenCalled()
+
+    const dlg = dialogByTitle(w, '升级行业包')
+    expect(dlg, '应打开「升级行业包」预览弹窗').toBeTruthy()
+    const text = dlg.text()
+    expect(text).toContain('将把「甲方公司」的行业包从 v0.9.0 升级到 v1.0.0')
+    // 将更新
+    expect(text).toContain('将更新（采用新版本默认值）')
+    expect(text).toContain('简介标题')
+    expect(text).toContain('旧简介')
+    expect(text).toContain('企业简介')
+    // 冲突项：客户已改 → 保留当前值，同时展示新版本默认值供对比
+    expect(text).toContain('冲突项（客户已改，将保留当前值）')
+    expect(text).toContain('业绩标题')
+    expect(text).toContain('保留「客户自订业绩」')
+    expect(text).toContain('新版本默认「工程业绩」')
+    // 分类
+    expect(text).toContain('新增分类（将补进企业分类）')
+    expect(text).toContain('私人住宅')
+    expect(text).toContain('客户删改的分类（不复活）')
+    expect(text).toContain('仓储物流')
+    // 风险提示
+    expect(text).toContain('不删除、不改名')
+    expect(text).toContain('整体回滚')
+  })
+
+  it('弹窗点确认升级：调升级接口，提示结果、关闭弹窗并刷新列表', async () => {
     vi.mocked(upgradeCompanyIndustryPack).mockResolvedValue({
       code: 0,
       data: {
@@ -1511,20 +1571,14 @@ describe('企业管理 · 行业包版本升级', () => {
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
-    const w = await setup()
-    const btn = rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('可升级'))
-    expect(btn, '过时行应有「可升级」入口').toBeTruthy()
+    const w = await openUpgradeDialog()
+    const dlg = dialogByTitle(w, '升级行业包')
+    expect(dlg).toBeTruthy()
 
     ;(mocks.listCompanies as any).mockClear()
-    await btn!.trigger('click')
+    await dlg.findAll('button.el-button').find((b: any) => b.text() === '确认升级')!.trigger('click')
     await vi.waitFor(() => expect(upgradeCompanyIndustryPack).toHaveBeenCalledWith(1))
     await flush()
-
-    const confirmMsg = String(vi.mocked(ElMessageBox.confirm).mock.calls[0][0])
-    expect(confirmMsg).toContain('只采用客户没改过的项')
-    expect(confirmMsg).toContain('客户已改过的项保留')
-    expect(confirmMsg).toContain('不删除、不改名')
-    expect(confirmMsg).toContain('整体回滚')
 
     const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
     expect(successMsg).toContain('v1.0.0')
@@ -1532,22 +1586,44 @@ describe('企业管理 · 行业包版本升级', () => {
     expect(successMsg).toContain('保留客户已改 1 项')
     expect(successMsg).toContain('保留客户删改分类 1 个')
 
-    // 升级成功必须重新拉列表（让 outdated 标记消失）
+    // 成功后关闭弹窗并重新拉列表（让 outdated 标记消失）
+    expect(dialogByTitle(w, '升级行业包')).toBeFalsy()
     await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
   })
 
-  it('确认框点取消：不调用升级接口', async () => {
+  it('弹窗点取消：不调用升级接口', async () => {
+    const w = await openUpgradeDialog()
+    const dlg = dialogByTitle(w, '升级行业包')
+    await dlg.findAll('button.el-button').find((b: any) => b.text() === '取消')!.trigger('click')
+    await flush()
+    expect(dialogByTitle(w, '升级行业包')).toBeFalsy()
+    expect(upgradeCompanyIndustryPack).not.toHaveBeenCalled()
+  })
+
+  it('预览失败：不打开升级弹窗，也不调用升级接口', async () => {
+    vi.mocked(previewCompanyIndustryPack).mockRejectedValueOnce(new Error('该企业缺少上次应用行业包的基线快照'))
     mocks.listCompanies.mockImplementation(async () => paged([outdatedRow(1)]))
-    vi.mocked(ElMessageBox.confirm).mockImplementationOnce(async () => {
-      throw new Error('cancel')
-    })
     const w = await setup()
     const btn = rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('可升级'))!
     await btn.trigger('click')
     await flush()
-
-    expect(ElMessageBox.confirm).toHaveBeenCalled()
+    expect(previewCompanyIndustryPack).toHaveBeenCalledWith(1)
+    expect(dialogByTitle(w, '升级行业包')).toBeFalsy()
     expect(upgradeCompanyIndustryPack).not.toHaveBeenCalled()
+  })
+
+  it('预览没有变更时明确显示空态，不残留上一家企业的预览', async () => {
+    vi.mocked(previewCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: previewData({ applied: [], kept: [], addedCategories: [], keptCategories: [] }),
+    })
+    const w = await openUpgradeDialog()
+    const dlg = dialogByTitle(w, '升级行业包')
+    expect(dlg.text()).toContain('没有需要更新的项')
+    expect(dlg.text()).toContain('没有冲突项')
+    expect(dlg.text()).toContain('没有新增分类')
+    // keptCategories 为空时整段不渲染（没有可说的信息就不占一行）
+    expect(dlg.text()).not.toContain('客户删改的分类（不复活）')
   })
 })
 

@@ -377,17 +377,27 @@ P0 不做的：
   手机宽度也不隐藏（表格横滚可达）
 - 换包后停用的旧分类在企业「业绩分类」页以灰名 +「已停用」标签显示，页顶提示已停用数量
   与可重新启用（换包旧分类与客户自己停用的分类同口径处理）
+- 有新版本点「可升级」先拉只读预览并打开「升级行业包」弹窗：分「将更新（采用新版本默认值）」
+  「冲突项（客户已改，将保留当前值，同时标出新版本默认值）」「新增分类」「客户删改的分类（不复活）」
+  展示，确认后才调升级接口；预览与实际升级共用后端同一套计划计算（`resolvePackUpgrade`）
 
 ## 7. API 与契约
 
 建议新增：
 
+> 2026-12-15 补充（升级预览 + 冲突项展示）：实际落地的路由名是
+> `POST .../industry-pack/preview`（只读，不写库不记审计）与 `.../upgrade`（应用），
+> 另加首次绑定 `.../bind` 与换包 `.../switch`。预览返回 `fromVersion / toVersion /
+> applied / kept / addedCategories / keptCategories`，与 upgrade 共用 `resolvePackUpgrade`
+> 做校验与计划计算；弹窗先展示冲突项（客户已改、保留当前值，并标出新版本默认值），
+> 逐项选择「保留客户值 / 采用新默认」仍留待 P2 之后（本轮只展示不提供动作）。
+
 ```text
 GET  /api/admin/industry-packs              行业包列表
 GET  /api/admin/industry-packs/:code        行业包详情
 GET  /api/admin/companies/:id/industry-pack 企业当前包与版本
-POST /api/admin/companies/:id/industry-pack/preview   升级预览（P2）
-POST /api/admin/companies/:id/industry-pack/apply     应用升级（P2）
+POST /api/admin/companies/:id/industry-pack/preview   升级预览（只读，已落地）
+POST /api/admin/companies/:id/industry-pack/upgrade   应用升级（已落地）
 ```
 
 修改：
@@ -467,6 +477,12 @@ POST /api/admin/companies  + industryPackCode
 > 落地注记）；升级幂等（同版本再次调用直接参数错误）；不改分类名称/排序/启停，
 > 只补新版本新增分类；成功后递增 `home_layouts.config_version` 并记审计
 > `company.pack_upgrade`。逐项冲突选择（保留客户值 / 采用新默认）留待 P2 再做。
+>
+> 2026-12-15 补充：升级前先调 `POST .../industry-pack/preview` 拉只读差异，
+> 弹窗展示「将更新 / 冲突项（客户已改，保留当前值）/ 新增分类 / 客户删改的分类（不复活）」，
+> 确认后才调 `.../upgrade`；预览与升级共用 `resolvePackUpgrade`，两边清单一致由
+> `TestPreviewIndustryPackUpgradeKeepsPlanInSyncWithApply` 守门。逐项选择暂未提供，
+> 冲突项当前口径固定为「保留客户值」。
 
 ## 10. 守门与验收
 
@@ -552,6 +568,13 @@ POST /api/admin/companies  + industryPackCode
 - 字段（P2）：门店名称、商圈、店长、营业时间
 - 素材标签：新品、促销、节日、门店活动
 - 看板（P3）：门店分享排行、活动海报使用率
+
+> 2026-12-15 已落地为第三个内置包 `retail-store` v1.0.0：分类 4 条（门店/新品/活动/
+> 会员服务）、文案「品牌简介 / 门店与新品 / 门店服务 / 预约到店」、留资承诺 1 天、
+> 推荐图标关键词 门店/零售/购物/活动（均为图标分类里实际存在的标签）、看板预置
+> region/storeType 与 shareRate/posterRate；外观保持 `default + null` 免费组合，
+> `fields` 仍为空（P2 字段未做）。`TestRetailPackShape` 守门（分类名单与顺序、
+> 标题与端上回落有差异、有推荐图标、承诺天数 > 0）。
 
 商协会包放后面，因为它依赖会员名录/活动系统，不宜作为第一个验证包。
 

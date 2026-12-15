@@ -94,7 +94,7 @@
                 {{ packName(row.industryPackCode) }}
               </el-tag>
             </el-tooltip>
-            <!-- 过时：点击确认后按当前版本升级；只改客户没动过的项，已改过的保留 -->
+            <!-- 过时：点击先拉升级预览（将更新 / 冲突保留 / 新增分类），确认后才按当前版本升级 -->
             <el-button
               v-if="row.industryPackOutdated"
               type="warning"
@@ -417,6 +417,83 @@
         >
           {{ packBindMode === 'bind' ? '绑定' : '确认更换' }}
         </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 升级行业包：先展示升级预览（将更新 / 冲突项 / 新增分类），确认后才写库。
+         预览与升级共用后端同一套计划，冲突项先展示「客户已改、将保留当前值」。 -->
+    <el-dialog
+      v-model="upgradeDialogVisible"
+      title="升级行业包"
+      width="560px"
+      class="resp-dialog"
+      @closed="resetUpgradeDialog"
+    >
+      <template v-if="upgradePreview && upgradeCompanyRow">
+        <p class="upgrade-head">
+          将把「{{ upgradeCompanyRow.name }}」的行业包从 v{{ upgradePreview.fromVersion }} 升级到 v{{
+            upgradePreview.toVersion
+          }}：
+        </p>
+        <div class="upgrade-section">
+          <div class="upgrade-title">将更新（采用新版本默认值）</div>
+          <div v-if="upgradePreview.applied.length" class="upgrade-list">
+            <div v-for="c in upgradePreview.applied" :key="c.field" class="upgrade-item">
+              <span class="upgrade-label">{{ c.label }}</span>
+              <span class="upgrade-from">{{ c.from }}</span>
+              <span class="upgrade-arrow">→</span>
+              <span class="upgrade-to">{{ c.to }}</span>
+            </div>
+          </div>
+          <div v-else class="upgrade-empty">没有需要更新的项</div>
+        </div>
+        <div class="upgrade-section">
+          <div class="upgrade-title">冲突项（客户已改，将保留当前值）</div>
+          <div v-if="upgradePreview.kept.length" class="upgrade-list">
+            <div v-for="c in upgradePreview.kept" :key="c.field" class="upgrade-item">
+              <span class="upgrade-label">{{ c.label }}</span>
+              <span class="upgrade-kept">保留「{{ c.from }}」</span>
+              <span class="upgrade-muted">新版本默认「{{ c.to }}」</span>
+            </div>
+          </div>
+          <div v-else class="upgrade-empty">没有冲突项</div>
+        </div>
+        <div class="upgrade-section">
+          <div class="upgrade-title">新增分类（将补进企业分类）</div>
+          <div v-if="upgradePreview.addedCategories.length" class="cat-tags">
+            <el-tag v-for="name in upgradePreview.addedCategories" :key="name" size="small" effect="plain">
+              {{ name }}
+            </el-tag>
+          </div>
+          <div v-else class="upgrade-empty">没有新增分类</div>
+        </div>
+        <div v-if="upgradePreview.keptCategories.length" class="upgrade-section">
+          <div class="upgrade-title">客户删改的分类（不复活）</div>
+          <div class="cat-tags">
+            <el-tag
+              v-for="name in upgradePreview.keptCategories"
+              :key="name"
+              size="small"
+              type="info"
+              effect="plain"
+            >
+              {{ name }}
+            </el-tag>
+          </div>
+        </div>
+        <p class="upgrade-foot">
+          分类只补新版本新增的，不删除、不改名、不调整已有分类；升级失败会整体回滚，不影响现网。
+        </p>
+      </template>
+      <template #footer>
+        <el-button @click="upgradeDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="upgradingId === upgradeCompanyRow?.id"
+          :disabled="locked"
+          @click="submitUpgradePack"
+          >确认升级</el-button
+        >
       </template>
     </el-dialog>
 
@@ -758,10 +835,12 @@ import {
 import {
   bindCompanyIndustryPack,
   listIndustryPacks,
+  previewCompanyIndustryPack,
   switchCompanyIndustryPack,
   upgradeCompanyIndustryPack,
   type IndustryPack,
   type IndustryPackApplyResult,
+  type IndustryPackUpgradePreview,
 } from '@/api/industryPacks'
 import {
   listStorageProfiles, listDeliveryProfiles, listStorageBindings,
@@ -816,6 +895,10 @@ const packs = ref<IndustryPack[]>([])
 const selectedPack = computed(() => packs.value.find((p) => p.code === createForm.industryPackCode))
 // 行业包升级中（防连点）：只锁当前行按钮，成功后重新拉列表让「可升级」消失
 const upgradingId = ref<number | null>(null)
+// 升级预览弹窗：先拉只读预览（将更新 / 冲突项 / 新增分类），运营确认后才写库
+const upgradeDialogVisible = ref(false)
+const upgradeCompanyRow = ref<any>(null)
+const upgradePreview = ref<IndustryPackUpgradePreview | null>(null)
 // ===== 绑定 / 更换行业包 =====
 // 未绑定企业首次绑包、已绑定企业换包共用同一个弹窗；两者都只改客户没动过的项，
 // 失败整体回滚。换包额外强调「不删旧分类与案例」，避免运营以为换包会清空业绩。
@@ -1486,23 +1569,35 @@ function packName(code: string): string {
   return packs.value.find((p) => p.code === code)?.name || code
 }
 
-// 升级行业包：必须显式确认（不做自动升级，也不因部署新版本改客户数据）。
-// 服务端只改客户没动过的项，客户改过的保留；失败整体回滚。确认框要把这层
-// 语义讲清楚——运营最怕的是「点一下把客户改过的标题冲回默认」。
+// 升级行业包第一步：拉升级预览并打开确认弹窗（只读，不改任何数据）。
+// 不做自动升级，也不因部署新版本改客户数据；预览不通过（缺快照 / 授权不足 /
+// 已是当前版本）时接口层已提示原因，不打开弹窗。
 async function confirmUpgradePack(row: any) {
   if (locked.value || upgradingId.value !== null) return
-  const target = packs.value.find((p) => p.code === row.industryPackCode)
-  const versionHint = target?.version ? `到 v${target.version}` : '到最新版本'
+  upgradingId.value = row.id
   try {
-    await ElMessageBox.confirm(
-      `将把「${row.name}」的行业包升级${versionHint}：只采用客户没改过的项，客户已改过的项保留；` +
-        '分类只补新版本新增的，不删除、不改名、不调整已有分类。升级失败会整体回滚，不影响现网。',
-      '升级行业包',
-      { confirmButtonText: '升级', cancelButtonText: '取消', type: 'warning' }
-    )
+    const res = await previewCompanyIndustryPack(row.id)
+    if (!res.data) return
+    upgradeCompanyRow.value = row
+    upgradePreview.value = res.data
+    upgradeDialogVisible.value = true
   } catch {
-    return
+    // 拦截器已提示（如缺少基线快照 / 授权不足 / 已是当前版本）
+  } finally {
+    upgradingId.value = null
   }
+}
+
+function resetUpgradeDialog() {
+  upgradeCompanyRow.value = null
+  upgradePreview.value = null
+}
+
+// 升级行业包第二步：确认后真正写库。服务端只改客户没动过的项，客户改过的保留；
+// 预览里展示的清单与实际升级同一个后端计划；失败整体回滚。
+async function submitUpgradePack() {
+  const row = upgradeCompanyRow.value
+  if (locked.value || upgradingId.value !== null || !row) return
   upgradingId.value = row.id
   try {
     const res = await upgradeCompanyIndustryPack(row.id)
@@ -1513,6 +1608,7 @@ async function confirmUpgradePack(row: any) {
     if (d?.kept.length) parts.push(`保留客户已改 ${d.kept.length} 项`)
     if (d?.keptCategories.length) parts.push(`保留客户删改分类 ${d.keptCategories.length} 个`)
     ElMessage.success(`行业包已升级${d?.toVersion ? `到 v${d.toVersion}` : ''}${parts.length ? '：' + parts.join('，') : ''}`)
+    upgradeDialogVisible.value = false
     await load()
   } catch {
     // 拦截器已提示（如缺少基线快照 / 授权不足 / 已是当前版本）
@@ -1806,6 +1902,65 @@ function todayStr(): string {
 }
 .pack-bind-tip {
   margin-bottom: 14px;
+}
+/* 升级预览弹窗：分「将更新 / 冲突项 / 新增分类」三段展示 */
+.upgrade-head {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.upgrade-section {
+  margin-bottom: 12px;
+}
+.upgrade-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 6px;
+}
+.upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.upgrade-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.upgrade-label {
+  color: #606266;
+  min-width: 84px;
+}
+.upgrade-from {
+  color: #909399;
+}
+.upgrade-arrow {
+  color: #c0c4cc;
+}
+.upgrade-to {
+  color: #303133;
+  font-weight: 500;
+}
+.upgrade-kept {
+  color: #b88230;
+}
+.upgrade-muted {
+  color: #909399;
+  font-size: 12px;
+}
+.upgrade-empty {
+  font-size: 13px;
+  color: #909399;
+  padding: 2px 0;
+}
+.upgrade-foot {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.6;
 }
 .muted {
   color: #c0c4cc;

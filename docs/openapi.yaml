@@ -5596,6 +5596,33 @@ paths:
         "200":
           description: code=0（data.companyId / code / version / appliedAt / currentVersion / outdated）；code=1 企业不存在
 
+  /api/admin/companies/{id}/industry-pack/preview:
+    post:
+      summary: 预览企业行业包升级差异（平台超管）
+      description: |
+        只读预览，不写任何表、不记审计。与升级接口共用同一套校验与计划计算：
+        `applied` 是将更新（采用新默认）的项，`kept` 是冲突项（客户已改过、将保留
+        客户当前值），`addedCategories` 是将补进企业的新分类，`keptCategories` 是
+        客户删改过、不会复活的旧分类。弹窗确认后调 upgrade，实际执行清单与预览一致。
+
+        拒绝条件与 upgrade 一致：企业不存在 / 未绑定 / 已是当前版本 / 当前版本不含该包 /
+        包已退役 / 缺少或损坏基线快照 / 快照版本不一致 / 依赖功能未授权 → code=1，不改数据。
+      tags: [平台管理]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: |
+            code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
+            keptCategories；applied、kept 每项含 field / label / from / to）；
+            code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 /
+            授权不足；code=403 非平台超管
+
   /api/admin/companies/{id}/industry-pack/upgrade:
     post:
       summary: 升级企业行业包到当前版本（平台超管）

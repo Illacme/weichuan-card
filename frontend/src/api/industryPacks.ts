@@ -112,6 +112,31 @@ export interface IndustryPackApplyResult {
   appliedAt: string
 }
 
+/** 升级预览（只读）：与升级接口共用同一套校验与计划，确认前给运营看清差异 */
+export interface IndustryPackUpgradePreview {
+  fromVersion: string
+  toVersion: string
+  /** 将更新（采用新版本默认值）的项 */
+  applied: IndustryPackApplyChange[]
+  /** 冲突项：客户已改过、升级会保留客户当前值的项（to 是新版本默认值） */
+  kept: IndustryPackApplyChange[]
+  /** 新版本新增、将补进企业的分类 */
+  addedCategories: string[]
+  /** 客户删改过、不会复活的旧分类 */
+  keptCategories: string[]
+}
+
+/**
+ * 预览企业已绑定行业包的升级差异（平台超管，只读）。
+ * 弹窗确认前的清单来自这里；实际升级调 upgradeCompanyIndustryPack，两者同一个后端计划。
+ */
+export function previewCompanyIndustryPack(id: number) {
+  return http.post<{ code: number; msg?: string; data?: IndustryPackUpgradePreview }>(
+    `/admin/companies/${id}/industry-pack/preview`,
+    {}
+  )
+}
+
 /**
  * 把企业已绑定的行业包升级到当前版本（平台超管）。
  * 服务端按上次应用快照判断：客户改过的项保留、未改过的采用新默认值；任意一步失败整体回滚。

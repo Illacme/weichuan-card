@@ -62,6 +62,55 @@ func TestPacksCarryNoTenantData(t *testing.T) {
 	}
 }
 
+// 第三个内置包「零售门店」的骨架守门：分类名单/顺序与设计稿一致、有可见差异
+// （标题不全与端上回落同名、有推荐图标关键词），且不是前两个包的复制品。
+func TestRetailPackShape(t *testing.T) {
+	p, err := industrypack.Get("retail-store")
+	if err != nil {
+		t.Fatalf("零售门店包应存在：%v", err)
+	}
+	if p.Status != industrypack.StatusStable {
+		t.Errorf("零售门店包必须 stable（要能用于开通与换包），实际 %q", p.Status)
+	}
+	if p.Name != "零售门店" {
+		t.Errorf("包名应为 零售门店，实际 %q", p.Name)
+	}
+	wantCats := []string{"门店", "新品", "活动", "会员服务"}
+	if len(p.Categories) != len(wantCats) {
+		t.Fatalf("分类应有 %d 条，实际 %d 条", len(wantCats), len(p.Categories))
+	}
+	for i, name := range wantCats {
+		if p.Categories[i].Name != name || p.Categories[i].Sort != i+1 {
+			t.Errorf("第 %d 个分类应为 %q(sort %d)，实际 %q(sort %d)", i+1, name, i+1, p.Categories[i].Name, p.Categories[i].Sort)
+		}
+	}
+	// 端上对空标题的回落文案：全部同名等于「写了但客户看到的和没选包一样」
+	fallbacks := []struct {
+		key, text string
+		v         *string
+	}{
+		{"introTitle", "公司简介", p.Content.IntroTitle},
+		{"achievementTitle", "经典业绩", p.Content.AchievementTitle},
+		{"serviceTitle", "业务服务", p.Content.ServiceTitle},
+		{"leadEntryTitle", "留下联系方式", p.Content.LeadEntryTitle},
+	}
+	diffTitles := 0
+	for _, f := range fallbacks {
+		if f.v != nil && *f.v != f.text {
+			diffTitles++
+		}
+	}
+	if diffTitles == 0 {
+		t.Error("零售门店包的板块标题与端上回落完全相同，选包后首页看不出差异")
+	}
+	if len(p.Assets.IconKeywords) == 0 {
+		t.Error("没有推荐图标关键词：素材选择器的「本行业常用」永远不会出现")
+	}
+	if p.Workflow.LeadPromiseDays == nil || *p.Workflow.LeadPromiseDays <= 0 {
+		t.Error("留资承诺天数未设定或为 0：与不选包的缺省（不承诺）相同")
+	}
+}
+
 // 工程机电包的分类骨架必须与 cattemplate.Default() 逐项相同（名称 + 排序）。
 //
 // 两处各写一份名单迟早漂移：演示租户从行业包取骨架、不选包的新企业走 cattemplate，

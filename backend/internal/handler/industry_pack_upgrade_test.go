@@ -91,6 +91,108 @@ func TestListAndGetIndustryPackOutdated(t *testing.T) {
 	require.Equal(t, false, d["outdated"])
 }
 
+// TestPreviewIndustryPackUpgradeKeepsPlanInSyncWithApply 升级预览：
+//   - 只读：调用后版本、快照、版式、分类、审计全都未变；
+//   - 与升级同源：预览给出的「将更新 / 冲突保留 / 新增分类 / 保留分类」
+//     必须与随后真正升级接口返回的完全一致——预览看到的清单就是实际执行的清单。
+func TestPreviewIndustryPackUpgradeKeepsPlanInSyncWithApply(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	pack, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "升级预览企业", "industryPackCode": packCode,
+	}))
+
+	oldSnap := oldPackSnapshot(t, pack, "0.9.0", func(s *industrypack.Snapshot) {
+		s.Layout.IntroTitle = "旧简介"
+		s.Layout.AchievementTitle = "旧业绩"
+		s.Layout.ServiceTitle = "旧服务"
+		s.Layout.LeadEntryTitle = "旧留资"
+		s.Layout.ShowLeadEntry = true
+		s.Layout.LeadPromiseDays = 0
+		s.Layout.StyleID = mptemplate.DefaultID
+		s.Layout.BrandColorID = nil
+		kept := make([]industrypack.SnapshotCategory, 0, len(s.Categories)-1)
+		for _, c := range s.Categories {
+			if c.Name == "私人住宅" {
+				continue
+			}
+			kept = append(kept, c)
+		}
+		s.Categories = kept
+	})
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", cid).Updates(map[string]any{
+		"industry_pack_version":  "0.9.0",
+		"industry_pack_snapshot": mustSnapshotJSON(t, oldSnap),
+	}).Error)
+	require.NoError(t, db.Model(&model.HomeLayout{}).Where("company_id = ?", cid).Updates(map[string]any{
+		"style_id": "warm", "brand_color_id": "brand-royal",
+		"intro_title": "旧简介", "achievement_title": "客户自订业绩",
+		"service_title": "旧服务", "lead_entry_title": "旧留资",
+		"show_lead_entry": false, "lead_promise_days": 0, "config_version": 7,
+	}).Error)
+	require.NoError(t, db.Unscoped().Where("company_id = ? AND name IN ?", cid, []string{"私人住宅", "仓储物流"}).
+		Delete(&model.AchievementCategory{}).Error)
+	require.NoError(t, db.Model(&model.AchievementCategory{}).
+		Where("company_id = ? AND name = ?", cid, "公共交通").
+		Update("name", "客户交通").Error)
+	require.NoError(t, db.Create(&model.AchievementCategory{
+		CompanyID: cid, Name: "客户自定义分类", Sort: 99, Enabled: true,
+	}).Error)
+
+	base := "/api/admin/companies/" + strconv.FormatInt(cid, 10) + "/industry-pack"
+	_, body := plat.doWithCookie("POST", base+"/preview", nil)
+	require.EqualValues(t, 0, body["code"], "预览应成功：%v", body["msg"])
+	pd, ok := body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, "0.9.0", pd["fromVersion"])
+	require.Equal(t, pack.Version, pd["toVersion"])
+
+	var previewApplied, previewKept []string
+	for _, a := range pd["applied"].([]interface{}) {
+		previewApplied = append(previewApplied, a.(map[string]interface{})["field"].(string))
+	}
+	for _, k := range pd["kept"].([]interface{}) {
+		previewKept = append(previewKept, k.(map[string]interface{})["field"].(string))
+	}
+	require.ElementsMatch(t, []string{"introTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays"}, previewApplied)
+	require.ElementsMatch(t, []string{"styleId", "brandColorId", "achievementTitle", "showLeadEntry"}, previewKept)
+	require.Equal(t, []interface{}{"私人住宅"}, pd["addedCategories"])
+	require.ElementsMatch(t, []interface{}{"公共交通", "仓储物流"}, pd["keptCategories"])
+
+	// 预览必须只读：版本、快照、版式、分类、审计都没有任何变化
+	var compBefore model.Company
+	require.NoError(t, db.First(&compBefore, "id = ?", cid).Error)
+	require.Equal(t, "0.9.0", compBefore.IndustryPackVersion)
+	require.Equal(t, mustSnapshotJSON(t, oldSnap), derefString(compBefore.IndustryPackSnapshot))
+	var hlBefore model.HomeLayout
+	require.NoError(t, db.First(&hlBefore, "company_id = ?", cid).Error)
+	require.Equal(t, "旧简介", hlBefore.IntroTitle)
+	require.EqualValues(t, 7, hlBefore.ConfigVersion)
+	var previewPrivate int64
+	require.NoError(t, db.Model(&model.AchievementCategory{}).
+		Where("company_id = ? AND name = ?", cid, "私人住宅").Count(&previewPrivate).Error)
+	require.EqualValues(t, 0, previewPrivate, "预览不能补分类")
+	var logsBefore int64
+	require.NoError(t, db.Model(&model.AuditLog{}).
+		Where("action = ? AND target_type = ? AND target_id = ?",
+			audit.ActionCompanyPackUpgrade, "company", strconv.FormatInt(cid, 10)).Count(&logsBefore).Error)
+	require.EqualValues(t, 0, logsBefore, "预览不能记升级审计")
+
+	// 确认升级：返回的清单必须与预览完全一致
+	_, body = plat.doWithCookie("POST", base+"/upgrade", nil)
+	require.EqualValues(t, 0, body["code"], "升级应成功：%v", body["msg"])
+	ud, ok := body["data"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, pd["applied"], ud["applied"], "预览的「将更新」必须与升级实际一致")
+	require.Equal(t, pd["kept"], ud["kept"], "预览的冲突项必须与升级实际保留一致")
+	require.Equal(t, pd["addedCategories"], ud["addedCategories"])
+	require.Equal(t, pd["keptCategories"], ud["keptCategories"])
+}
+
 // TestUpgradeIndustryPackKeepsCustomerChangesAndAddsNewDefaults：最小闭环主路径。
 func TestUpgradeIndustryPackKeepsCustomerChangesAndAddsNewDefaults(t *testing.T) {
 	r, db := setupSQLiteEngineWithDB(t)
@@ -298,23 +400,26 @@ func TestUpgradeIndustryPackRejects(t *testing.T) {
 		{"快照版本与记账不一致", versionMismatch, "不一致"},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			path := "/api/admin/companies/" + strconv.FormatInt(tc.id, 10) + "/industry-pack/upgrade"
-			_, body := plat.doWithCookie("POST", path, nil)
-			require.EqualValues(t, 1, body["code"])
-			require.Contains(t, body["msg"], tc.wantMsg)
+		// 预览与升级必须同一套拒绝口径：预览能过的状态升级也能过，反之亦然。
+		for _, endpoint := range []string{"preview", "upgrade"} {
+			t.Run(tc.name+"/"+endpoint, func(t *testing.T) {
+				path := "/api/admin/companies/" + strconv.FormatInt(tc.id, 10) + "/industry-pack/" + endpoint
+				_, body := plat.doWithCookie("POST", path, nil)
+				require.EqualValues(t, 1, body["code"])
+				require.Contains(t, body["msg"], tc.wantMsg)
 
-			// 拒绝后企业版本不变（不能半升级）
-			if tc.id != 999999 {
-				var comp model.Company
-				require.NoError(t, db.First(&comp, "id = ?", tc.id).Error)
-				if tc.name == "已是当前版本" {
-					require.Equal(t, pack.Version, comp.IndustryPackVersion)
-				} else {
-					require.NotEqual(t, pack.Version, comp.IndustryPackVersion, "拒绝后不该改版本")
+				// 拒绝后企业版本不变（不能半升级）
+				if tc.id != 999999 {
+					var comp model.Company
+					require.NoError(t, db.First(&comp, "id = ?", tc.id).Error)
+					if tc.name == "已是当前版本" {
+						require.Equal(t, pack.Version, comp.IndustryPackVersion)
+					} else {
+						require.NotEqual(t, pack.Version, comp.IndustryPackVersion, "拒绝后不该改版本")
+					}
 				}
-			}
-		})
+			})
+		}
 	}
 }
 
@@ -336,9 +441,12 @@ func TestUpgradeIndustryPackRejectsTenantAdmin(t *testing.T) {
 	}, "")
 	require.EqualValues(t, 0, body["code"])
 
-	path := "/api/admin/companies/" + strconv.FormatInt(comp.ID, 10) + "/industry-pack/upgrade"
-	_, body = tenant.doWithCookie("POST", path, nil)
-	require.EqualValues(t, 403, body["code"])
+	base := "/api/admin/companies/" + strconv.FormatInt(comp.ID, 10) + "/industry-pack"
+	for _, endpoint := range []string{"preview", "upgrade"} {
+		path := base + "/" + endpoint
+		_, body = tenant.doWithCookie("POST", path, nil)
+		require.EqualValues(t, 403, body["code"], "%s 也必须是平台超管专属", endpoint)
+	}
 }
 
 // TestUpgradeIndustryPackRollsBackOnFailure：事务中途失败整体回滚。
