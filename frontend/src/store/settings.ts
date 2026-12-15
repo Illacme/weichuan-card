@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { getPublicSettings } from '@/api/settings'
+import { clearLoginCompany, rememberLoginCompany } from '@/utils/loginBrand'
 
 // 系统设置的「公开子集」缓存：品牌名等展示位从后端取，避免把品牌名写死在前端。
 //
@@ -37,6 +38,10 @@ export const useSettingsStore = defineStore('settings', {
           localStorage.setItem('sys_brand_name', this.brandName)
           if (company) {
             this.loginBrandName = r.data.login_brand_name || ''
+            // 命中（有简称可展示）就记住，退出/过期回登录页时带走；失配则清掉旧记忆，
+            // 避免企业停用或改了白标码后浏览器还一直带着失效的旧码。
+            if (this.loginBrandName) rememberLoginCompany(company)
+            else clearLoginCompany()
           }
         }
       } catch {

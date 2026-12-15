@@ -180,6 +180,24 @@ describe('白标码 ?company= 透传', () => {
     await r.push('/?company=langhui')
     expect(r.currentRoute.value.path).toBe('/apply/open')
   })
+
+  it('未登录访问受保护页且本次 URL 没带码：回落浏览器记住的白标码', async () => {
+    setSession({ loggedIn: false })
+    localStorage.setItem('admin_login_company', 'langhui')
+    const r = makeRouter()
+    await r.push('/employees')
+    expect(r.currentRoute.value.path).toBe('/login')
+    expect(r.currentRoute.value.query.company).toBe('langhui')
+  })
+
+  it('本次 URL 带的码优先于记住的旧码', async () => {
+    setSession({ loggedIn: false })
+    localStorage.setItem('admin_login_company', 'oldcode')
+    const r = makeRouter()
+    await r.push('/employees?company=newcode')
+    expect(r.currentRoute.value.path).toBe('/login')
+    expect(r.currentRoute.value.query.company).toBe('newcode')
+  })
 })
 
 // 路由表本身也要守：新增平台级页面时忘了标 platformOnly，

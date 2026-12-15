@@ -1049,6 +1049,20 @@ describe('企业管理 · 登录页白标码', () => {
     const w = await setup()
     expect(rowOf(w, 1).find('.login-code-cell').text()).toContain('?company=jiufang')
     expect(rowOf(w, 2).find('.muted').text()).toBe('未配置')
+    // 未配置的行没有可复制的链接（别让运营复制到一个 ?company= 空码）
+    expect(rowOf(w, 2).find('.copy-login-link').exists()).toBe(false)
+  })
+
+  it('白标码列可一键复制完整登录链接（当前域名 + /login?company=码）', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const w = await setup()
+    const btn = rowOf(w, 1).find('.copy-login-link')
+    expect(btn.exists(), '已配置白标码的行应有复制链接按钮').toBe(true)
+    await btn.trigger('click')
+    await flush()
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/login?company=jiufang`)
+    expect(ElMessage.success).toHaveBeenCalledWith('登录链接已复制')
   })
 
   it('开通企业：填写白标码后随创建请求一起提交', async () => {

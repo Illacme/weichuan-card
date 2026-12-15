@@ -316,6 +316,7 @@ describe('layout/AdminLayout', () => {
     mocks.isPhone = false
     sessionStorage.clear()
     localStorage.removeItem('admin_aside_collapsed')
+    localStorage.removeItem('admin_login_company')
     tenant.currentId = 0
     tenant.currentName = ''
     tenant.companyLogo = ''
@@ -605,6 +606,29 @@ describe('layout/AdminLayout', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
+  it('退出：带回记住的白标码（?company=），登录页标题保持该企业简称', async () => {
+    localStorage.setItem('admin_login_company', 'langhui')
+    const { w, router } = await mountLayout()
+    const logoutBtn = w.findAll('.el-button').find((b: any) => b.text().includes('退出'))!
+
+    await logoutBtn.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.company).toBe('langhui')
+  })
+
+  it('退出：没记住白标码时不带 query', async () => {
+    const { w, router } = await mountLayout()
+    const logoutBtn = w.findAll('.el-button').find((b: any) => b.text().includes('退出'))!
+
+    await logoutBtn.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.company).toBeUndefined()
+  })
+
   it('点「修改密码」打开弹层', async () => {
     const { w } = await mountLayout()
     const btn = w.findAll('.el-button').find((b: any) => b.text().includes('修改密码'))!
@@ -665,6 +689,7 @@ describe('layout/AdminLayout 企业作用域', () => {
     mocks.isPhone = false
     sessionStorage.clear()
     localStorage.removeItem('admin_aside_collapsed')
+    localStorage.removeItem('admin_login_company')
     tenant.currentId = 0
     tenant.currentName = ''
     tenant.companyLogo = ''

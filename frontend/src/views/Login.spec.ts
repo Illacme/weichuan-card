@@ -147,4 +147,24 @@ describe('Login', () => {
     await vi.waitFor(() => expect(w.text()).toContain('微传名片'))
     expect(w.text()).toContain('微传名片 · 管理后台')
   })
+
+  it('命中白标码后记住它（退出/过期回登录页时带回 ?company=，标题保持该企业名）', async () => {
+    vi.mocked(getPublicSettings).mockImplementation(async (company?: string) =>
+      (company === 'langhui'
+        ? { code: 0, data: { brand_name: '微传名片', login_brand_name: '朗汇机电' } }
+        : { code: 0, data: { brand_name: '微传名片' } }) as { code: number; data: Record<string, string> }
+    )
+    await setup('/login?company=langhui')
+    await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBe('langhui'))
+  })
+
+  it('白标码失配时清掉旧记忆（企业停用/改码后不一直带着失效旧码）', async () => {
+    vi.mocked(getPublicSettings).mockImplementation(async () => ({
+      code: 0,
+      data: { brand_name: '微传名片' },
+    }))
+    localStorage.setItem('admin_login_company', 'oldcode')
+    await setup('/login?company=nope')
+    await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBeNull())
+  })
 })

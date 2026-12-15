@@ -36,9 +36,19 @@
         <el-table-column label="简称" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.shortName || '微传名片' }}</template>
         </el-table-column>
-        <el-table-column label="白标码" min-width="140" show-overflow-tooltip v-if="!isPhone">
+        <el-table-column label="白标码" min-width="200" v-if="!isPhone">
           <template #default="{ row }">
-            <span v-if="row.loginCode" class="login-code-cell">?company={{ row.loginCode }}</span>
+            <template v-if="row.loginCode">
+              <span class="login-code-cell">?company={{ row.loginCode }}</span>
+              <el-button
+                type="primary"
+                link
+                size="small"
+                class="copy-login-link"
+                @click="copyLoginLink(row)"
+                >复制链接</el-button
+              >
+            </template>
             <span v-else class="muted">未配置</span>
           </template>
         </el-table-column>
@@ -1270,6 +1280,23 @@ function packName(code: string): string {
   return packs.value.find((p) => p.code === code)?.name || code
 }
 
+// 登录白标码的完整登录链接：?company=<code> 只能改变登录页标题品牌，
+// 给客户管理员发这一个链接即可（拼完整 URL 免得运营手工拼域名）。
+// 剪贴板权限不可用（非 HTTPS / 被拒）时把链接直接展示出来供手动复制。
+async function copyLoginLink(row: any) {
+  const url = `${window.location.origin}/login?company=${encodeURIComponent(row.loginCode)}`
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(url)
+      ElMessage.success('登录链接已复制')
+      return
+    } catch {
+      // 权限被拒等情况走下面的手动复制提示
+    }
+  }
+  ElMessage.info(`请手动复制登录链接：${url}`)
+}
+
 function licText(row: any): string {
   if (!row.licenseExists) return '未配置'
   if (row.licenseExpired) return '已过期'
@@ -1460,6 +1487,10 @@ function todayStr(): string {
   font-family: monospace;
   font-size: 12px;
   color: #409eff;
+}
+.copy-login-link {
+  margin-left: 8px;
+  padding: 0;
 }
 .muted {
   color: #c0c4cc;
