@@ -175,6 +175,44 @@ func TestShippedPackShape(t *testing.T) {
 	}
 }
 
+// 工程机电包必须真的「与不选包不同」：否则开通链路验得再全，客户开出来还是同一套
+// 默认值，行业包就只剩记账。差异只判不依赖授权的可见项（板块标题 / 留资承诺 / 推荐图标）：
+// 外观若改用 ink 等非默认风格或品牌色系都要 mp_template_advanced，会挡掉未授权开通
+// （见 TestShippedPacksUseFreeCombo），不能拿来当首发包的差异。
+func TestEngineeringPackDiffersFromBuiltinDefaults(t *testing.T) {
+	p, err := Get("engineering-electrical")
+	if err != nil {
+		t.Fatalf("工程机电包应存在：%v", err)
+	}
+	// 端上对空标题写死的回落文案（miniprogram 首页/名片页）。写入与回落同文案时
+	// 数据上「写了」，客户看到的却一模一样，不算差异。
+	fallbacks := []struct {
+		key  string
+		v    *string
+		text string
+	}{
+		{"introTitle", p.Content.IntroTitle, "公司简介"},
+		{"achievementTitle", p.Content.AchievementTitle, "经典业绩"},
+		{"serviceTitle", p.Content.ServiceTitle, "业务服务"},
+		{"leadEntryTitle", p.Content.LeadEntryTitle, "留下联系方式"},
+	}
+	diffTitles := 0
+	for _, f := range fallbacks {
+		if f.v != nil && *f.v != f.text {
+			diffTitles++
+		}
+	}
+	if diffTitles == 0 {
+		t.Error("包没有给出任何与端上回落不同的板块标题：客户看到的首页与不选包完全一致")
+	}
+	if p.Workflow.LeadPromiseDays == nil || *p.Workflow.LeadPromiseDays <= 0 {
+		t.Error("留资承诺天数未设定或为 0：和不选包的缺省（不承诺）相同，算可见差异")
+	}
+	if len(p.Assets.IconKeywords) == 0 {
+		t.Error("没有推荐图标关键词：素材弹窗的「本行业常用」永远不会出现")
+	}
+}
+
 // ---- 严格解码 ----
 
 func TestDecodeRejectsUnknownKey(t *testing.T) {

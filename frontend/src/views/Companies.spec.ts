@@ -42,14 +42,25 @@ vi.mock('@/api/industryPacks', () => ({
         description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
         features: [],
         categories: [
-          { name: '居住住宅', sort: 1 }, { name: '政务办公', sort: 2 }, { name: '工业厂房', sort: 3 },
+          { name: '居住住宅', sort: 1 }, { name: '政务办公', sort: 2 }, { name: '医院、学校', sort: 3 },
         ],
+        content: {
+          introTitle: '企业简介', achievementTitle: '工程业绩',
+          serviceTitle: '业务范围', leadEntryTitle: '获取工程报价',
+        },
+        workflow: { showLeadEntry: true, leadPromiseDays: 3 },
+        assets: { iconKeywords: ['工程', '配电'] },
+        dashboard: { dimensions: ['region'], cards: ['shareRate'] },
       },
       {
         code: 'old-pack', name: '已退役包', version: '0.9.0', status: 'deprecated',
         description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
         features: [],
         categories: [],
+        content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
+        workflow: { showLeadEntry: null, leadPromiseDays: null },
+        assets: { iconKeywords: [] },
+        dashboard: { dimensions: [], cards: [] },
       },
     ],
   })),
@@ -1246,7 +1257,12 @@ describe('企业管理 · 开通企业选行业包', () => {
     expect(dlg.find('.el-checkbox').exists()).toBe(false)
     // 预览要能看出包里的分类（数组顺序 = 小程序 Tab 顺序）
     expect(dlg.text()).toContain('居住住宅')
-    expect(dlg.text()).toContain('工业厂房')
+    expect(dlg.text()).toContain('医院、学校')
+    // 预览要能看清包改了什么：板块标题 / 留资承诺 / 推荐图标（与行业包页同一份清单）
+    expect(dlg.text()).toContain('工程业绩')
+    expect(dlg.text()).toContain('获取工程报价')
+    expect(dlg.text()).toContain('承诺联系：3 天内')
+    expect(dlg.text()).toContain('配电')
 
     await dlg.findAll('input.el-input')[0].setValue('新公司')
     await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')

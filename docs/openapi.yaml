@@ -7166,6 +7166,53 @@ components:
               sort:
                 type: integer
           description: 分类骨架（数组顺序即小程序 Tab 顺序，sort 严格递增）
+        content:
+          type: object
+          description: 默认板块标题。null = 本包不设定（端上沿用写死的默认名）；空串 = 明确回落默认名
+          properties:
+            introTitle:
+              type: string
+              nullable: true
+            achievementTitle:
+              type: string
+              nullable: true
+            serviceTitle:
+              type: string
+              nullable: true
+            leadEntryTitle:
+              type: string
+              nullable: true
+        workflow:
+          type: object
+          description: 流程开关默认值（开通时写入企业自己的 home_layouts）。null = 本包不设定（沿用建企业缺省）
+          properties:
+            showLeadEntry:
+              type: boolean
+              nullable: true
+            leadPromiseDays:
+              type: integer
+              nullable: true
+              description: 留资承诺联系天数；0 = 不承诺
+        assets:
+          type: object
+          description: 推荐素材关键词；素材库只有图标带行业标签，所以只有 iconKeywords
+          properties:
+            iconKeywords:
+              type: array
+              items:
+                type: string
+        dashboard:
+          type: object
+          description: P3 看板预置说明；当前只展示给运营看，不影响任何统计接口与端上
+          properties:
+            dimensions:
+              type: array
+              items:
+                type: string
+            cards:
+              type: array
+              items:
+                type: string
 
     Employee:
       type: object

@@ -103,14 +103,25 @@ const packs = [
     advancedAppearance: false, features: [],
     categories: [
       { name: '居住住宅', sort: 1 },
-      { name: '工业厂房', sort: 2 },
+      { name: '医院、学校', sort: 2 },
     ],
+    content: {
+      introTitle: '企业简介', achievementTitle: '工程业绩',
+      serviceTitle: '业务范围', leadEntryTitle: '获取工程报价',
+    },
+    workflow: { showLeadEntry: true, leadPromiseDays: 3 },
+    assets: { iconKeywords: ['工程', '配电'] },
+    dashboard: { dimensions: ['region'], cards: ['shareRate'] },
   },
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
     description: '', styleId: 'ink', brandColorId: 'brand-blue', advancedAppearance: true,
     features: ['mp_template_advanced'],
     categories: [{ name: '旧分类', sort: 1 }],
+    content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
+    workflow: { showLeadEntry: null, leadPromiseDays: null },
+    assets: { iconKeywords: [] },
+    dashboard: { dimensions: [], cards: [] },
   },
 ]
 
@@ -134,9 +145,34 @@ describe('行业包页 · 只读清单', () => {
     expect(text).toContain('1.0.0')
     // 分类按 sort 顺序展示（数组顺序 = 小程序 Tab 顺序）
     const first = text.indexOf('居住住宅')
-    const second = text.indexOf('工业厂房')
+    const second = text.indexOf('医院、学校')
     expect(first).toBeGreaterThan(-1)
     expect(second).toBeGreaterThan(first)
+  })
+
+  it('展开显示完整清单：板块标题 / 流程开关 / 推荐素材 / 看板预置（注明仅说明）', async () => {
+    const w = await setup()
+    const text = w.text()
+    expect(text).toContain('简介：企业简介')
+    expect(text).toContain('业绩：工程业绩')
+    expect(text).toContain('留资：获取工程报价')
+    expect(text).toContain('留资入口：显示')
+    expect(text).toContain('承诺联系：3 天内')
+    expect(text).toContain('配电')
+    expect(text).toContain('看板预置（仅展示说明，暂不影响任何统计接口）')
+    expect(text).toContain('维度：region')
+    expect(text).toContain('卡片：shareRate')
+  })
+
+  it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {
+    const w = await setup()
+    const rows = w.findAll('.el-table-row')
+    const retired = rows.find((r) => r.text().includes('老包'))
+    expect(retired, '退役包行应存在').toBeTruthy()
+    expect(retired!.text()).toContain('简介：默认（公司简介）')
+    expect(retired!.text()).toContain('留资入口：默认（显示）')
+    expect(retired!.text()).toContain('承诺联系：默认（不承诺）')
+    expect(retired!.text()).toContain('未配置')
   })
 
   it('退役包显示为「已退役」，仍在列表里（藏起来等于让人以为记错了名字）', async () => {

@@ -181,10 +181,11 @@
           <div class="form-hint">
             选了包就按行业一步到位：外观、{{
               selectedPack ? selectedPack.categories.length : 0
-            }}条分类骨架、板块标题、留资入口开关一次性套上。<strong>失败会整体回滚</strong>，不会留下半套配置。
+            }}条分类骨架、板块标题、留资入口与承诺天数一次性套上。<strong>失败会整体回滚</strong>，不会留下半套配置。
           </div>
           <!-- 预览：包里的分类是「数组顺序 = 小程序 Tab 顺序」，必须按 sort 展示，
-               否则运营以为可以随便调顺序，实际以数组为准 -->
+               否则运营以为可以随便调顺序，实际以数组为准。文案/流程/素材与清单同源，
+               运营不用打开行业包页也能看清「这一包到底改了什么」 -->
           <div v-if="selectedPack" class="pack-preview">
             <div class="preview-row">
               <span class="preview-label">外观</span>
@@ -194,6 +195,26 @@
               <el-tag v-if="selectedPack.advancedAppearance" type="warning" size="small" effect="plain">
                 需要高级版授权
               </el-tag>
+            </div>
+            <div class="preview-row">
+              <span class="preview-label">板块标题</span>
+              <div class="cat-tags">
+                <el-tag v-for="t in selectedPackTitles" :key="t.label" size="small" effect="plain">
+                  {{ t.label }}：{{ t.value }}
+                </el-tag>
+              </div>
+            </div>
+            <div class="preview-row">
+              <span class="preview-label">流程</span>
+              <span class="preview-val">{{ selectedPackWorkflow }}</span>
+            </div>
+            <div class="preview-row" v-if="selectedPack.assets.iconKeywords.length">
+              <span class="preview-label">推荐图标</span>
+              <div class="cat-tags">
+                <el-tag v-for="k in selectedPack.assets.iconKeywords" :key="k" size="small" effect="plain">
+                  {{ k }}
+                </el-tag>
+              </div>
             </div>
             <div class="preview-row">
               <span class="preview-label">分类</span>
@@ -658,6 +679,32 @@ const createForm = reactive({
 // 可选行业包清单（平台超管才能读；企业管理员进不了这个页面）
 const packs = ref<IndustryPack[]>([])
 const selectedPack = computed(() => packs.value.find((p) => p.code === createForm.industryPackCode))
+// 预览用的板块标题：空（null / 空串）= 端上沿用写死的默认名，与行业包页同一口径。
+const selectedPackTitles = computed(() => {
+  const p = selectedPack.value
+  if (!p) return []
+  return [
+    { label: '简介', value: p.content.introTitle || '公司简介（默认）' },
+    { label: '业绩', value: p.content.achievementTitle || '经典业绩（默认）' },
+    { label: '服务', value: p.content.serviceTitle || '业务服务（默认）' },
+    { label: '留资', value: p.content.leadEntryTitle || '留下联系方式（默认）' },
+  ]
+})
+// 预览用的流程开关：null = 不设定（沿用建企业缺省）。
+const selectedPackWorkflow = computed(() => {
+  const p = selectedPack.value
+  if (!p) return ''
+  const w = p.workflow
+  const show =
+    w.showLeadEntry === null ? '留资入口：默认（显示）' : w.showLeadEntry ? '留资入口：显示' : '留资入口：隐藏'
+  const days =
+    w.leadPromiseDays === null
+      ? '承诺联系：默认（不承诺）'
+      : w.leadPromiseDays === 0
+        ? '承诺联系：不承诺天数'
+        : `承诺联系：${w.leadPromiseDays} 天内`
+  return `${show} · ${days}`
+})
 
 async function loadPacks() {
   try {
@@ -1373,7 +1420,7 @@ function todayStr(): string {
 }
 .preview-label {
   color: var(--el-text-color-secondary);
-  min-width: 32px;
+  min-width: 56px;
 }
 .preview-muted {
   color: var(--el-text-color-secondary);

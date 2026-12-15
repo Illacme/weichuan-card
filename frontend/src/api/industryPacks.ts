@@ -11,6 +11,35 @@ export interface IndustryPackCategory {
   sort: number
 }
 
+/**
+ * 默认板块标题。null = 本包不设定（端上沿用写死的默认名），空串 = 明确回落默认名；
+ * 两者在端上呈现相同，保留区别是为了后续升级 diff 能分辨「客户清空过」与「包没给过」。
+ */
+export interface IndustryPackContent {
+  introTitle: string | null
+  achievementTitle: string | null
+  serviceTitle: string | null
+  leadEntryTitle: string | null
+}
+
+/** 流程开关默认值。null = 本包不设定（沿用建企业缺省）。 */
+export interface IndustryPackWorkflow {
+  showLeadEntry: boolean | null
+  /** 留资承诺联系天数；0 = 不承诺 */
+  leadPromiseDays: number | null
+}
+
+/** 推荐素材关键词（素材库只有图标带行业标签） */
+export interface IndustryPackAssets {
+  iconKeywords: string[]
+}
+
+/** P3 看板预置说明：当前仅后台展示，不影响任何统计接口与端上 */
+export interface IndustryPackDashboard {
+  dimensions: string[]
+  cards: string[]
+}
+
 export interface IndustryPack {
   code: string
   name: string
@@ -28,6 +57,10 @@ export interface IndustryPack {
   features: string[]
   /** 分类骨架：数组顺序即小程序 Tab 顺序 */
   categories: IndustryPackCategory[]
+  content: IndustryPackContent
+  workflow: IndustryPackWorkflow
+  assets: IndustryPackAssets
+  dashboard: IndustryPackDashboard
 }
 
 /** 某企业当前绑定的包与版本。code 为空串表示未绑定（存量企业 / 手动创建未选包）。 */

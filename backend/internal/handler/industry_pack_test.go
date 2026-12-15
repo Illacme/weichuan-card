@@ -346,6 +346,40 @@ func TestListIndustryPacksForPlatform(t *testing.T) {
 		require.Equal(t, want.Appearance.StyleID, p["styleId"])
 		// 首发包是免费组合：界面不该给它标「需要授权」
 		require.Equal(t, false, p["advancedAppearance"])
+		// 文案 / 流程 / 素材 / 看板：清单必须全量下发，否则后台看不到包改了什么。
+		// 指针为 nil 的字段应序列化成 null（不是省略），前端才能区分「不设定」。
+		content, ok := p["content"].(map[string]interface{})
+		require.True(t, ok, "content 必须随清单下发")
+		require.Equal(t, *want.Content.IntroTitle, content["introTitle"])
+		require.Equal(t, *want.Content.AchievementTitle, content["achievementTitle"])
+		require.Equal(t, *want.Content.ServiceTitle, content["serviceTitle"])
+		require.Equal(t, *want.Content.LeadEntryTitle, content["leadEntryTitle"])
+		workflow, ok := p["workflow"].(map[string]interface{})
+		require.True(t, ok, "workflow 必须随清单下发")
+		require.Equal(t, *want.Workflow.ShowLeadEntry, workflow["showLeadEntry"])
+		require.EqualValues(t, *want.Workflow.LeadPromiseDays, workflow["leadPromiseDays"])
+		assets, ok := p["assets"].(map[string]interface{})
+		require.True(t, ok, "assets 必须随清单下发")
+		kws, ok := assets["iconKeywords"].([]interface{})
+		require.True(t, ok, "iconKeywords 应是数组")
+		require.Len(t, kws, len(want.Assets.IconKeywords))
+		for i, k := range want.Assets.IconKeywords {
+			require.Equal(t, k, kws[i])
+		}
+		dashboard, ok := p["dashboard"].(map[string]interface{})
+		require.True(t, ok, "dashboard 必须随清单下发（P3 预置说明）")
+		dims, ok := dashboard["dimensions"].([]interface{})
+		require.True(t, ok)
+		require.Len(t, dims, len(want.Dashboard.Dimensions))
+		for i, d := range want.Dashboard.Dimensions {
+			require.Equal(t, d, dims[i])
+		}
+		cards, ok := dashboard["cards"].([]interface{})
+		require.True(t, ok)
+		require.Len(t, cards, len(want.Dashboard.Cards))
+		for i, c := range want.Dashboard.Cards {
+			require.Equal(t, c, cards[i])
+		}
 		cats, ok := p["categories"].([]interface{})
 		require.True(t, ok, "分类骨架必须随清单下发，否则弹窗预览还要再请求一次")
 		require.Len(t, cats, len(want.Categories))

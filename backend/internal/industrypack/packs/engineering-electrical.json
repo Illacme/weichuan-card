@@ -19,9 +19,10 @@
     { "name": "私人住宅", "sort": 8 }
   ],
   "content": {
-    "introTitle": "公司简介",
-    "achievementTitle": "经典业绩",
-    "serviceTitle": "业务服务"
+    "introTitle": "企业简介",
+    "achievementTitle": "工程业绩",
+    "serviceTitle": "业务范围",
+    "leadEntryTitle": "获取工程报价"
   },
   "fields": [],
   "assets": {
@@ -29,7 +30,7 @@
   },
   "workflow": {
     "showLeadEntry": true,
-    "leadPromiseDays": 0
+    "leadPromiseDays": 3
   },
   "dashboard": {
     "dimensions": ["region", "projectType"],

@@ -496,6 +496,8 @@ POST /api/admin/companies  + industryPackCode
 - 流程：访客留资开、承诺 3 天
 
 > 已落地（2026-12-15）：首发包 `categories` 与 `cattemplate.Default()` 逐项相同（8 类，名称 + 排序），由 `industrypack/pack_alignment_test.go` 的 `TestEngineeringPackCategoriesMatchTemplate` 守门；演示租户（朗汇机电）绑定该包（`demoseed.DemoIndustryPackCode`）并从包取分类骨架、补写绑定三列，素材选择器的「本行业常用图标」因此在演示租户可见。演示的 8 张分类图标、10 个案例锚点与版式特调不变。
+>
+> 2026-12-15 补充：包内容（文案 / 流程 / 素材 / 看板预置）随清单全量下发并在行业包页、开通预览展示；工程机电包给出与端上回落不同的文案（企业简介 / 工程业绩 / 业务范围 / 获取工程报价）与留资承诺 3 天，让「选包」与「不选包」首次产生可见差异（`TestEngineeringPackDiffersFromBuiltinDefaults` 守门）。外观仍保持 `default` 免费组合：非默认风格与品牌色系都需 `mp_template_advanced`，首发包不能把未授权租户挡在门外。
 
 ### 11.2 制造业经销商（第二个）
 

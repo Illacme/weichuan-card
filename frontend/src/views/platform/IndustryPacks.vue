@@ -21,11 +21,38 @@
       <el-table-column type="expand">
         <template #default="{ row }">
           <div class="pack-expand">
-            <div class="expand-title">分类骨架（数组顺序即小程序 Tab 顺序）</div>
-            <div class="cat-list">
-              <el-tag v-for="c in row.categories" :key="c.sort" size="small" effect="plain">
-                {{ c.sort }}. {{ c.name }}
-              </el-tag>
+            <div class="expand-row">
+              <div class="expand-title">板块标题（显示「默认」= 本包不设定，沿用端上写死名）</div>
+              <div class="expand-vals">
+                <el-tag v-for="t in contentRows(row as IndustryPack)" :key="t.label" size="small" effect="plain">
+                  {{ t.label }}：{{ t.value }}
+                </el-tag>
+              </div>
+            </div>
+            <div class="expand-row">
+              <div class="expand-title">流程开关（开通时写入企业自己的配置）</div>
+              <div class="expand-text">{{ workflowText(row as IndustryPack) }}</div>
+            </div>
+            <div class="expand-row">
+              <div class="expand-title">推荐素材 · 本行业常用图标</div>
+              <div class="cat-list">
+                <el-tag v-for="k in row.assets.iconKeywords" :key="k" size="small" effect="plain">
+                  {{ k }}
+                </el-tag>
+                <span v-if="!row.assets.iconKeywords.length" class="muted">未配置</span>
+              </div>
+            </div>
+            <div class="expand-row">
+              <div class="expand-title">看板预置（仅展示说明，暂不影响任何统计接口）</div>
+              <div class="expand-text">{{ dashboardText(row as IndustryPack) }}</div>
+            </div>
+            <div class="expand-row">
+              <div class="expand-title">分类骨架（数组顺序即小程序 Tab 顺序）</div>
+              <div class="cat-list">
+                <el-tag v-for="c in row.categories" :key="c.sort" size="small" effect="plain">
+                  {{ c.sort }}. {{ c.name }}
+                </el-tag>
+              </div>
             </div>
             <div v-if="row.description" class="expand-desc">{{ row.description }}</div>
           </div>
@@ -72,7 +99,42 @@
 import { onMounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { listIndustryPacks, type IndustryPack } from '@/api/industryPacks'
+import { listIndustryPacks, type IndustryPack, type IndustryPackContent } from '@/api/industryPacks'
+
+// 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
+const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
+  { key: 'introTitle', label: '简介', fallback: '公司简介' },
+  { key: 'achievementTitle', label: '业绩', fallback: '经典业绩' },
+  { key: 'serviceTitle', label: '服务', fallback: '业务服务' },
+  { key: 'leadEntryTitle', label: '留资', fallback: '留下联系方式' },
+]
+
+function contentRows(p: IndustryPack) {
+  return TITLE_ROWS.map(({ key, label, fallback }) => ({
+    label,
+    value: p.content[key] ? p.content[key] : `默认（${fallback}）`,
+  }))
+}
+
+function workflowText(p: IndustryPack): string {
+  const show = p.workflow.showLeadEntry
+  const days = p.workflow.leadPromiseDays
+  const showText = show === null ? '留资入口：默认（显示）' : show ? '留资入口：显示' : '留资入口：隐藏'
+  const daysText =
+    days === null
+      ? '承诺联系：默认（不承诺）'
+      : days === 0
+        ? '承诺联系：不承诺天数'
+        : `承诺联系：${days} 天内`
+  return `${showText} · ${daysText}`
+}
+
+function dashboardText(p: IndustryPack): string {
+  const parts: string[] = []
+  if (p.dashboard.dimensions.length) parts.push(`维度：${p.dashboard.dimensions.join('、')}`)
+  if (p.dashboard.cards.length) parts.push(`卡片：${p.dashboard.cards.join('、')}`)
+  return parts.length ? parts.join('；') : '未配置'
+}
 
 // 行业包列表（只读）。
 //
@@ -133,10 +195,23 @@ onMounted(load)
 .pack-expand {
   padding: 4px 16px 12px 48px;
 }
+.expand-row {
+  margin-bottom: 10px;
+}
 .expand-title {
   font-size: 13px;
   color: var(--el-text-color-secondary);
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+}
+.expand-vals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.expand-text {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  line-height: 1.6;
 }
 .cat-list {
   display: flex;

@@ -23,11 +23,41 @@ import (
 	"gorm.io/gorm"
 )
 
+// packContentView 默认板块标题。null = 本包不设定（端上沿用写死的默认名），
+// 空串 = 明确回落默认名——两者端上呈现相同，保留区别是为了以后升级 diff 能分辨
+// 「客户清空过」和「包没给过」（见 industrypack.Content）。
+type packContentView struct {
+	IntroTitle       *string `json:"introTitle"`
+	AchievementTitle *string `json:"achievementTitle"`
+	ServiceTitle     *string `json:"serviceTitle"`
+	LeadEntryTitle   *string `json:"leadEntryTitle"`
+}
+
+// packWorkflowView 流程开关默认值。null = 本包不设定（沿用建企业的缺省值）。
+type packWorkflowView struct {
+	ShowLeadEntry   *bool `json:"showLeadEntry"`
+	LeadPromiseDays *int  `json:"leadPromiseDays"`
+}
+
+// packAssetsView 推荐素材关键词（素材库只有图标带行业标签，见 industrypack.Assets）。
+type packAssetsView struct {
+	IconKeywords []string `json:"iconKeywords"`
+}
+
+// packDashboardView P3 看板预置说明：当前只给运营看，不影响任何统计接口与端上。
+type packDashboardView struct {
+	Dimensions []string `json:"dimensions"`
+	Cards      []string `json:"cards"`
+}
+
 // packView 一个行业包对外的形状。
 //
 // 分类骨架随列表一起下发，而不是留给前端按需再请求：包是编译内置的、数量个位数，
 // 多带九条名称的代价远小于「选了包再拉一次预览」——后者会引入一个可见的中间态
 // （选择框已变、预览还是上一个包的内容），而这种错位在弹窗里最难被发现。
+//
+// 文案 / 流程 / 素材 / 看板也必须随清单下发：只校验、只在开通时写库而不给人看，
+// 运营在后台就回答不了「选这个包到底改了哪些默认值」，预览只能靠猜。
 type packView struct {
 	Code        string                  `json:"code"`
 	Name        string                  `json:"name"`
@@ -42,7 +72,11 @@ type packView struct {
 	//
 	// 下发这个布尔而不是让前端自己拼：判断依据在 mptemplate 里（风格与色系的白名单），
 	// 前端复刻一份必然漂移；而后台要用它提示运营「这个包需要授权」。
-	AdvancedAppearance bool `json:"advancedAppearance"`
+	AdvancedAppearance bool              `json:"advancedAppearance"`
+	Content            packContentView   `json:"content"`
+	Workflow           packWorkflowView  `json:"workflow"`
+	Assets             packAssetsView    `json:"assets"`
+	Dashboard          packDashboardView `json:"dashboard"`
 }
 
 // advancedAppearance 外观是否属于「需要授权」的组合。
@@ -70,7 +104,56 @@ func toPackView(p *industrypack.Pack) packView {
 	// 与 industrypack 的校验同一判据：一处判「必须声明依赖」，一处判「界面要提示」，
 	// 用的必须是同一个函数，否则会出现「校验说不需要授权、界面却标红」的矛盾。
 	v.AdvancedAppearance = advancedAppearance(p)
+	// 指针字段逐个复制：p 是包级缓存，调用方拿到视图后若解引用改写会污染下一次开通。
+	v.Content = packContentView{
+		IntroTitle:       cloneStrPtr(p.Content.IntroTitle),
+		AchievementTitle: cloneStrPtr(p.Content.AchievementTitle),
+		ServiceTitle:     cloneStrPtr(p.Content.ServiceTitle),
+		LeadEntryTitle:   cloneStrPtr(p.Content.LeadEntryTitle),
+	}
+	v.Workflow = packWorkflowView{
+		ShowLeadEntry:   cloneBoolPtr(p.Workflow.ShowLeadEntry),
+		LeadPromiseDays: cloneIntPtr(p.Workflow.LeadPromiseDays),
+	}
+	// 切片同样复制，并保证空也是 [] 而不是 null（见 cloneStrings 注释）。
+	v.Assets = packAssetsView{IconKeywords: cloneStrings(p.Assets.IconKeywords)}
+	v.Dashboard = packDashboardView{
+		Dimensions: cloneStrings(p.Dashboard.Dimensions),
+		Cards:      cloneStrings(p.Dashboard.Cards),
+	}
 	return v
+}
+
+func cloneStrPtr(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	return &c
+}
+
+func cloneBoolPtr(v *bool) *bool {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	return &c
+}
+
+func cloneIntPtr(v *int) *int {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	return &c
+}
+
+// cloneStrings 复制切片并保证结果非 nil：既避免与包级缓存共享底层数组，
+// 也让 JSON 稳定输出 [] 而不是 null，前端不必为「字段可能为 null」写分支。
+func cloneStrings(in []string) []string {
+	out := make([]string, len(in))
+	copy(out, in)
+	return out
 }
 
 // RegisterIndustryPacks 注册行业包只读接口。
