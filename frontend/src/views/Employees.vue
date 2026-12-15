@@ -154,6 +154,8 @@
               @click="reset(row)"
               >重置密码</el-button
             >
+            <!-- 与桌面操作列同口径：单个员工的个人信息导出（PIPL 查阅复制权协助义务）不能只在桌面提供 -->
+            <el-button size="small" type="info" plain @click="exportInfo(row)">导出</el-button>
           </div>
         </div>
       </div>

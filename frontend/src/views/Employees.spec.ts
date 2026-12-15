@@ -31,8 +31,11 @@ const mocks = vi.hoisted(() => ({
   disableEmployee: vi.fn(async () => ({ code: 0 })),
   enableEmployee: vi.fn(async () => ({ code: 0 })),
   resetPassword: vi.fn(async () => 'reset123'),
+  exportEmployee: vi.fn(async () => {}),
   exportEmployees: vi.fn(async () => {}),
 }))
+// 手机断点开关：useBreakpoint 的 isPhone 由用例按需置 true，验证窄屏卡片视图路径
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
 const {
   listEmployees,
   createEmployee,
@@ -41,12 +44,17 @@ const {
   disableEmployee,
   enableEmployee,
   resetPassword,
+  exportEmployee,
   exportEmployees,
 } = mocks
 import { getWxacode } from '@/api/wechat'
 
 vi.mock('@/api/employees', () => mocks)
 vi.mock('@/api/wechat', () => ({ getWxacode: mocks.getWxacode }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
+})
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
   ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
@@ -188,6 +196,7 @@ async function flushLoad(_w: ReturnType<typeof mountEmployees>) {
 
 describe('Employees', () => {
   beforeEach(() => {
+    isPhoneRef.value = false
     vi.mocked(listEmployees).mockClear()
     vi.mocked(createEmployee).mockClear()
     vi.mocked(updateEmployee).mockClear()
@@ -195,6 +204,8 @@ describe('Employees', () => {
     vi.mocked(disableEmployee).mockClear()
     vi.mocked(enableEmployee).mockClear()
     vi.mocked(resetPassword).mockClear()
+    vi.mocked(exportEmployee).mockClear()
+    vi.mocked(exportEmployees).mockClear()
     vi.mocked(getWxacode).mockClear()
     vi.mocked(getWxacode).mockResolvedValue('') // 默认拉不到小程序码（未配微信凭据的降级路径）
     vi.mocked(ElMessageBox.confirm).mockClear()
@@ -459,6 +470,23 @@ describe('Employees', () => {
     await vi.waitFor(() => expect(vi.mocked(exportEmployees)).toHaveBeenCalledTimes(1))
     // 缺省无关键字 → 以空串下发（与列表页同口径，导出「当前看到的筛选结果」）
     expect(vi.mocked(exportEmployees)).toHaveBeenCalledWith({ keyword: '' })
+  })
+
+  it('手机宽度下卡片保留「导出」按钮，点击下载该员工个人信息', async () => {
+    isPhoneRef.value = true
+    const w = mountEmployees()
+    await flushLoad(w)
+
+    // 走了手机卡片布局（没有桌面表格），且每张卡片操作区都带「导出」
+    expect(w.find('.el-table').exists()).toBe(false)
+    const cards = w.findAll('.emp-card')
+    expect(cards).toHaveLength(3)
+    const exportBtn = cards[0].findAll('button.el-button').find((b) => b.text() === '导出')
+    expect(exportBtn).toBeTruthy()
+
+    await exportBtn!.trigger('click')
+    await vi.waitFor(() => expect(vi.mocked(exportEmployee)).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(exportEmployee)).toHaveBeenCalledWith(1)
   })
 })
 
