@@ -316,6 +316,25 @@ describe('Categories', () => {
   //   ① 行内开关只传 {enabled} 会把 name/icon/sort 写空（PUT 是整份保存）；
   //   ② 请求失败时开关不回弹，界面说停用、库里还是启用；
   //   ③ 新建时缺省必须启用，否则新分类一建就是停用的。
+  it('有停用分类时提示数量并标出已停用；全部启用时不显示提示', async () => {
+    vi.mocked(listCategories).mockResolvedValueOnce([
+      { id: 1, name: '工程业绩', icon: '', sort: 1, isLocked: false, enabled: false },
+      { id: 2, name: '服务案例', icon: '', sort: 2, isLocked: false, enabled: true },
+    ])
+    const w = mountPage()
+    await flush(w)
+    expect(w.text()).toContain('当前有 1 个已停用分类')
+    expect(w.text()).toContain('可随时用行内「启用」开关重新启用')
+    const disabledRow = w.findAll('.el-table-row').find((r) => r.text().includes('工程业绩'))!
+    expect(disabledRow.text()).toContain('已停用')
+    const activeRow = w.findAll('.el-table-row').find((r) => r.text().includes('服务案例'))!
+    expect(activeRow.text()).not.toContain('已停用')
+
+    const w2 = mountPage()
+    await flush(w2)
+    expect(w2.text()).not.toContain('个已停用分类')
+  })
+
   it('行内开关停用：整行字段回传 + enabled:false，并刷新列表', async () => {
     const w = mountPage()
     await flush(w)

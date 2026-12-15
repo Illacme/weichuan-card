@@ -81,7 +81,8 @@
         <el-table-column label="存储" width="100" align="center" v-if="!isPhone">
           <template #default="{ row }">{{ fmtBytes(row.storageBytes) }}</template>
         </el-table-column>
-        <el-table-column label="行业包" width="240" align="center" v-if="!isPhone">
+        <!-- 手机宽度也保留：这一列带「绑定行业包 / 换包 / 可升级」写操作，不能随次要列一起收掉 -->
+        <el-table-column label="行业包" width="240" align="center">
           <template #default="{ row }">
             <el-tooltip
               v-if="row.industryPackCode"

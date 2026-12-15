@@ -16,8 +16,19 @@
         </div>
       </div>
 
+      <div v-if="disabledCount > 0" class="disabled-tip">
+        当前有 {{ disabledCount }} 个已停用分类：停用后不在首页、小程序与「更多案例」展示；换包时停用的旧包分类也保留在这里，可随时用行内「启用」开关重新启用。
+      </div>
+
       <el-table ref="tableRef" :data="paged" v-loading="loading" border stripe>
-        <el-table-column prop="name" label="名称" min-width="140" />
+        <el-table-column prop="name" label="名称" min-width="140">
+          <template #default="{ row }">
+            <span :class="{ 'disabled-name': row.enabled === false }">{{ row.name }}</span>
+            <el-tag v-if="row.enabled === false" type="info" size="small" effect="plain" class="disabled-tag">
+              已停用
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="图标" width="90" align="center" v-if="!isPhone">
           <template #default="{ row }">
             <ImageThumb v-if="row.icon" :src="row.icon" :width="36" :height="36" />
@@ -113,7 +124,7 @@
 
 <script setup lang="ts">
 const { isPhone } = useBreakpoint()
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { Refresh, Plus, Search, Rank, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -131,6 +142,8 @@ import { useSortableRows } from '@/composables/useSortableRows'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 
 const rows = ref<any[]>([])
+// 已停用分类数量：上方提示「为什么有灰掉的分类 / 可重新启用」，避免换包后一串停用项让人以为出错
+const disabledCount = computed(() => rows.value.filter((r) => r.enabled === false).length)
 const { keyword, currentPage, size, total, paged } = useTable(
   rows,
   (r, kw) => (r.name || '').toLowerCase().includes(kw)
@@ -262,6 +275,21 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
+}
+.disabled-tip {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #b88230;
+  background: #fdf6ec;
+  border: 1px solid #f5dab1;
+  border-radius: 4px;
+}
+.disabled-name {
+  color: #a8abb2;
+}
+.disabled-tag {
+  margin-left: 6px;
 }
 .page-bar h3 {
   margin: 0;

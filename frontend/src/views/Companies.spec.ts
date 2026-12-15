@@ -92,9 +92,10 @@ vi.mock('element-plus', () => ({
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, Plus: {}, Search: {} }))
 // 固定桌面端：手机端会裁掉编号/员工数等列，断言按桌面列来
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
 vi.mock('@/composables/useBreakpoint', async () => {
   const { ref } = await import('vue')
-  return { useBreakpoint: () => ({ isPhone: ref(false) }) }
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
 })
 
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -363,6 +364,7 @@ function dialogByTitle(w: any, kw: string) {
  *  会让另一个 describe 的残留实现漏进来（比如某条用例把套餐改成已过期）。 */
 function resetAll() {
   setActivePinia(createPinia())
+  isPhoneRef.value = false
   mocks.listCompanies.mockReset()
   mocks.getCompanyWXApp.mockReset()
   mocks.saveCompanyWXApp.mockReset()
@@ -1422,6 +1424,24 @@ describe('企业管理 · 行业包绑定与换包', () => {
     await dlg.findAll('button').find((b: any) => b.text().trim() === '绑定')!.trigger('click')
     await flush()
     expect(bindCompanyIndustryPack).not.toHaveBeenCalled()
+  })
+  it('手机宽度下行业包列仍可见：未绑定可绑包、已绑定可换包', async () => {
+    isPhoneRef.value = true
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([
+        { ...companies[0], id: 1, industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0' },
+        { ...companies[1], id: 2, industryPackCode: '', industryPackVersion: '' },
+      ])
+    )
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 2)).toBeTruthy())
+    expect(w.text()).toContain('行业包')
+    expect(rowOf(w, 1).text()).toContain('换包')
+    expect(rowOf(w, 2).text()).toContain('绑定行业包')
+    // 入口可点：手机宽度也能打开换包弹窗
+    await btnIn(rowOf(w, 1), '换包').trigger('click')
+    await flush()
+    expect(dialogByTitle(w, '更换行业包')).toBeTruthy()
   })
 })
 
