@@ -77,6 +77,16 @@ const (
 	// 哪个版本升到哪个版本、改了几项、保留了几项」，不能混在 company.update 里。
 	// Detail 记版本号与计数，不记客户内容原文。
 	ActionCompanyPackUpgrade = "company.pack_upgrade"
+	// ActionCompanyPackBind 未绑定企业首次绑定行业包。
+	//
+	// 这是会把一批默认配置（外观 / 标题 / 留资承诺 / 分类骨架）落到客户现网的写动作，
+	// 必须能回答「谁在什么时候给哪家绑了哪个包、改了几项、保留了几项」。
+	ActionCompanyPackBind = "company.pack_bind"
+	// ActionCompanyPackSwitch 已绑定企业换到另一个行业包。
+	//
+	// 换包不改历史业务数据（不删分类与案例），但会改现网展示默认与新增分类，
+	// 必须记清从哪个包换到哪个包、版本与保留项计数。
+	ActionCompanyPackSwitch = "company.pack_switch"
 	// ActionCompanyLicense 改某企业的授权（席位 / 到期 / 功能开关）。
 	// 「改授权」直接决定客户能不能继续用：延长是收钱、缩短/过期是停服，
 	// 两边都会引起客诉，必须留痕（谁在什么时候把谁的到期日改成了哪天）。

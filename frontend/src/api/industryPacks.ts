@@ -89,21 +89,21 @@ export function getCompanyIndustryPack(id: number) {
   return http.get<{ code: number; data?: CompanyIndustryPack }>(`/admin/companies/${id}/industry-pack`)
 }
 
-/** 升级时一项被采用 / 被保留（客户改过）的配置差异 */
-export interface IndustryPackUpgradeChange {
+/** 应用行业包（升级 / 首次绑定 / 换包）时一项被采用 / 被保留（客户改过）的配置差异 */
+export interface IndustryPackApplyChange {
   field: string
   label: string
   from: string
   to: string
 }
 
-/** 企业行业包升级结果：只改客户没动过的项，客户改过的保留在 kept 里 */
-export interface IndustryPackUpgradeResult {
+/** 应用行业包结果：只改客户没动过的项，客户改过的保留在 kept 里 */
+export interface IndustryPackApplyResult {
   fromVersion: string
   toVersion: string
-  applied: IndustryPackUpgradeChange[]
-  kept: IndustryPackUpgradeChange[]
-  /** 新版本才有的分类，已补进企业分类骨架 */
+  applied: IndustryPackApplyChange[]
+  kept: IndustryPackApplyChange[]
+  /** 新版本 / 新包才有的分类，已补进企业分类骨架 */
   addedCategories: string[]
   /** 上次包有、现网已不见的分类：视为客户删除/改名，不复活 */
   keptCategories: string[]
@@ -115,8 +115,30 @@ export interface IndustryPackUpgradeResult {
  * 服务端按上次应用快照判断：客户改过的项保留、未改过的采用新默认值；任意一步失败整体回滚。
  */
 export function upgradeCompanyIndustryPack(id: number) {
-  return http.post<{ code: number; msg?: string; data?: IndustryPackUpgradeResult }>(
+  return http.post<{ code: number; msg?: string; data?: IndustryPackApplyResult }>(
     `/admin/companies/${id}/industry-pack/upgrade`,
     {}
+  )
+}
+
+/**
+ * 未绑定行业包的企业首次绑定（平台超管）。
+ * 以建企业缺省为基线：客户改过的项保留、其余采用包默认；分类只补新增不重复；失败整体回滚。
+ */
+export function bindCompanyIndustryPack(id: number, industryPackCode: string) {
+  return http.post<{ code: number; msg?: string; data?: IndustryPackApplyResult }>(
+    `/admin/companies/${id}/industry-pack/bind`,
+    { industryPackCode }
+  )
+}
+
+/**
+ * 已绑定行业包的企业换到另一个包（平台超管）。
+ * 不删除已有分类与案例，只补新包新增分类；客户改过的项保留、其余采用新包默认；失败整体回滚。
+ */
+export function switchCompanyIndustryPack(id: number, industryPackCode: string) {
+  return http.post<{ code: number; msg?: string; data?: IndustryPackApplyResult }>(
+    `/admin/companies/${id}/industry-pack/switch`,
+    { industryPackCode }
   )
 }

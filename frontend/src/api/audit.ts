@@ -60,6 +60,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'company.create_with_pack': '按行业包开通企业',
   // 把已绑定行业包的企业升到二进制内当前版本（只改客户没动过的项，保留已改项）
   'company.pack_upgrade': '升级企业行业包',
+  // 未绑定企业首次绑定行业包（套用默认值与分类骨架，保留客户已改项）
+  'company.pack_bind': '绑定企业行业包',
+  // 已绑定企业换到另一个行业包（不删旧分类与案例，只补新包新增分类）
+  'company.pack_switch': '更换企业行业包',
   'company.update': '编辑企业',
   'company.status': '启停企业',
   'company.admin.create': '新增企业管理员',

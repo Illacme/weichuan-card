@@ -1,0 +1,327 @@
+package handler
+
+// 行业包首次绑定与换包（平台超管）。
+//
+// # 首次绑定（未绑定 → 绑定某个包）
+//
+// 未绑定企业没有历史基线快照，基线取「建企业缺省」（factoryPackBaseline，口径与
+// defaultHomeLayout 一致）：现网值仍是缺省 → 采用包默认值；客户改过的字段保留。
+// 分类只补包里新增的、按名称不重复；已有分类（含客户自建）一律不动。
+// 绑定成功后写入基线快照与记账三列，之后同包升级走 upgrade 接口。
+//
+// # 换包（已绑定 A → 换到 B）
+//
+// 复用同一套基线比较：基线是 A 上次应用后的有效默认值（company.industry_pack_snapshot），
+// 目标 B 的有效默认值由 BuildSnapshot 给出。客户没改过的项采用 B 的默认值，改过的保留。
+// 换包**不删除任何已有分类**（旧包带来的分类下可能有客户案例，删分类会丢业务数据）：
+// 旧基线里有、现网没有的（客户删/改过）不复活；B 新增的名称补上；已存在的同名分类不动。
+// 缺少 / 损坏基线快照或有版本不一致时拒绝换包——理由同升级：不能把所有字段当「没改过」覆盖。
+//
+// 两条路径都在单个事务内完成版式、分类、快照与记账列写入；任何一步失败整体回滚。
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"weichuan/internal/audit"
+	"weichuan/internal/industrypack"
+	"weichuan/internal/license"
+	"weichuan/internal/model"
+	"weichuan/internal/mptemplate"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// factoryPackBaseline 未绑定企业首次绑包的基线：建企业缺省值（没有历史包）。
+// 口径必须与 defaultHomeLayout 一致：外观 default + 无品牌色、标题空串（端上回落
+// 默认名）、留资入口开、不承诺联系天数、没有分类；由 TestPackSnapshotDefaultsMatchNewCompanyLayout 对账。
+func factoryPackBaseline() industrypack.Snapshot {
+	return industrypack.BuildSnapshot(&industrypack.Pack{
+		Appearance: industrypack.Appearance{StyleID: mptemplate.DefaultID},
+	})
+}
+
+// planPackBind 首次绑包计划：拿建企业缺省当基线，客户改过的项保留，包只补默认与新增分类。
+func planPackBind(p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory) *packUpgradePlan {
+	return buildPackPlan(hl, cats, factoryPackBaseline(), industrypack.BuildSnapshot(p))
+}
+
+// applyPackPlan 在已开启的事务 tx 内执行计划：版式更新、新增分类、写基线快照与记账列。
+// 升级 / 换包 / 首次绑定共享同一写入顺序，避免某条路径漏写快照或漏递增 config_version。
+func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *packUpgradePlan, now time.Time) error {
+	if len(plan.layoutUpdates) > 0 {
+		if err := tx.Model(&model.HomeLayout{}).Where("company_id = ?", companyID).
+			Updates(plan.layoutUpdates).Error; err != nil {
+			return fmt.Errorf("更新首页版式失败：%w", err)
+		}
+	}
+	for _, cat := range plan.categoriesToAdd {
+		row := model.AchievementCategory{CompanyID: companyID, Name: cat.Name, Sort: cat.Sort, Enabled: true}
+		if err := tx.Create(&row).Error; err != nil {
+			return fmt.Errorf("新增分类 %q 失败：%w", cat.Name, err)
+		}
+	}
+	snapJSON, err := industrypack.EncodeSnapshot(plan.snapshot)
+	if err != nil {
+		return fmt.Errorf("序列化行业包基线快照失败：%w", err)
+	}
+	if err := tx.Model(&model.Company{}).Where("id = ?", companyID).Updates(map[string]any{
+		"industry_pack_code":       p.Code,
+		"industry_pack_version":    p.Version,
+		"industry_pack_applied_at": now,
+		"industry_pack_snapshot":   snapJSON,
+	}).Error; err != nil {
+		return fmt.Errorf("更新行业包记账失败：%w", err)
+	}
+	return nil
+}
+
+// packOutcome 把计划与时间拼成回显出参（升级 / 首次绑定 / 换包共用同一形状）。
+func packOutcome(fromVersion string, plan *packUpgradePlan, now time.Time) packUpgradeOutcome {
+	return packUpgradeOutcome{
+		FromVersion:     fromVersion,
+		ToVersion:       plan.snapshot.Version,
+		Applied:         plan.applied,
+		Kept:            plan.kept,
+		AddedCategories: plan.addedCategories,
+		KeptCategories:  plan.keptCategories,
+		AppliedAt:       now.Format(time.RFC3339),
+	}
+}
+
+// resolveTargetPack 校验目标包可用于绑定 / 换包：存在、未退役、依赖功能已授权。
+// 失败返回可直接给运营看的中文原因。
+func resolveTargetPack(ctx context.Context, companyID int64, rawCode, verb string) (*industrypack.Pack, string) {
+	code := strings.TrimSpace(rawCode)
+	if code == "" {
+		return nil, "请选择行业包"
+	}
+	p, err := industrypack.Get(code)
+	if err != nil {
+		return nil, fmt.Sprintf("行业包 %q 不存在", code)
+	}
+	if p.Status != industrypack.StatusStable {
+		return nil, fmt.Sprintf("行业包 %q 已退役（status=%s），不能%s", p.Code, p.Status, verb)
+	}
+	ent := license.ResolveFor(ctx, companyID)
+	for _, f := range p.Features {
+		if !ent.HasFeature(f) {
+			return nil, fmt.Sprintf("行业包 %q 需要功能授权 %q，该企业当前授权未开通，不能%s", p.Code, f, verb)
+		}
+	}
+	return p, ""
+}
+
+// bindCompanyPack POST /api/admin/companies/:id/industry-pack/bind
+func bindCompanyPack(c *gin.Context, db *gorm.DB) {
+	if writeLocked(c) {
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
+		return
+	}
+	var comp model.Company
+	if err := db.First(&comp, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
+			return
+		}
+		dbWriteFailed(c, "绑定行业包（查企业）", "绑定失败，请稍后重试", err)
+		return
+	}
+	if comp.IndustryPackCode != "" {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
+			"该企业已绑定行业包 %q，如需更换请使用换包", comp.IndustryPackCode)})
+		return
+	}
+	var req struct {
+		IndustryPackCode string `json:"industryPackCode"`
+	}
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+		return
+	}
+	p, msg := resolveTargetPack(c.Request.Context(), id, req.IndustryPackCode, "绑定")
+	if msg != "" {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+		return
+	}
+
+	var outcome packUpgradeOutcome
+	err = db.Transaction(func(tx *gorm.DB) error {
+		var fresh model.Company
+		if err := tx.First(&fresh, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &packUpgradeRejected{msg: "企业不存在"}
+			}
+			return err
+		}
+		if fresh.IndustryPackCode != "" {
+			return &packUpgradeRejected{msg: "企业绑定的行业包已变化，请刷新后重试"}
+		}
+		var hl model.HomeLayout
+		if err := tx.Where("company_id = ?", id).First(&hl).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &packUpgradeRejected{msg: "该企业缺少首页版式配置，无法绑定行业包"}
+			}
+			return err
+		}
+		var cats []model.AchievementCategory
+		if err := tx.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
+			return err
+		}
+		plan := planPackBind(p, hl, cats)
+		now := time.Now()
+		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
+			return err
+		}
+		outcome = packOutcome("", plan, now)
+		return nil
+	})
+	if err != nil {
+		var rej *packUpgradeRejected
+		if errors.As(err, &rej) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": rej.msg})
+			return
+		}
+		log.Printf("[COMPANY][ERROR] 绑定行业包失败（已回滚）company=%d err=%v", id, err)
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "绑定行业包失败，已回滚未改动任何配置"})
+		return
+	}
+	audit.Record(db, c, audit.Entry{
+		Action:     audit.ActionCompanyPackBind,
+		TargetType: "company",
+		TargetID:   strconv.FormatInt(id, 10),
+		Detail: map[string]any{
+			"industryPackCode":    p.Code,
+			"industryPackVersion": p.Version,
+			"fromVersion":         "",
+			"toVersion":           p.Version,
+			"appliedCount":        len(outcome.Applied),
+			"keptCount":           len(outcome.Kept),
+			"addedCategories":     outcome.AddedCategories,
+			"keptCategories":      outcome.KeptCategories,
+		},
+	})
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": outcome})
+}
+
+// switchCompanyPack POST /api/admin/companies/:id/industry-pack/switch
+func switchCompanyPack(c *gin.Context, db *gorm.DB) {
+	if writeLocked(c) {
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
+		return
+	}
+	var comp model.Company
+	if err := db.First(&comp, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
+			return
+		}
+		dbWriteFailed(c, "更换行业包（查企业）", "换包失败，请稍后重试", err)
+		return
+	}
+	if comp.IndustryPackCode == "" {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该企业未绑定行业包，请先使用绑定行业包"})
+		return
+	}
+	var req struct {
+		IndustryPackCode string `json:"industryPackCode"`
+	}
+	if c.ShouldBindJSON(&req) != nil {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+		return
+	}
+	targetCode := strings.TrimSpace(req.IndustryPackCode)
+	if targetCode == "" {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请选择要更换到的行业包"})
+		return
+	}
+	if targetCode == comp.IndustryPackCode {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
+			"目标行业包与当前相同（%s）；如需升级版本请使用升级行业包", comp.IndustryPackCode)})
+		return
+	}
+	p, msg := resolveTargetPack(c.Request.Context(), id, targetCode, "换包")
+	if msg != "" {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+		return
+	}
+
+	var outcome packUpgradeOutcome
+	var auditDetail map[string]any
+	oldCode := comp.IndustryPackCode
+	err = db.Transaction(func(tx *gorm.DB) error {
+		var fresh model.Company
+		if err := tx.First(&fresh, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &packUpgradeRejected{msg: "企业不存在"}
+			}
+			return err
+		}
+		if fresh.IndustryPackCode != oldCode {
+			return &packUpgradeRejected{msg: "企业绑定的行业包已变化，请刷新后重试"}
+		}
+		var hl model.HomeLayout
+		if err := tx.Where("company_id = ?", id).First(&hl).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &packUpgradeRejected{msg: "该企业缺少首页版式配置，无法更换行业包"}
+			}
+			return err
+		}
+		var cats []model.AchievementCategory
+		if err := tx.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
+			return err
+		}
+		plan, err := planPackUpgrade(&fresh, p, hl, cats)
+		if err != nil {
+			return err
+		}
+		now := time.Now()
+		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
+			return err
+		}
+		outcome = packOutcome(fresh.IndustryPackVersion, plan, now)
+		auditDetail = map[string]any{
+			"fromIndustryPackCode": oldCode,
+			"toIndustryPackCode":   p.Code,
+			"fromVersion":          fresh.IndustryPackVersion,
+			"toVersion":            p.Version,
+			"appliedCount":         len(plan.applied),
+			"keptCount":            len(plan.kept),
+			"addedCategories":      plan.addedCategories,
+			"keptCategories":       plan.keptCategories,
+		}
+		return nil
+	})
+	if err != nil {
+		var rej *packUpgradeRejected
+		if errors.As(err, &rej) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": rej.msg})
+			return
+		}
+		log.Printf("[COMPANY][ERROR] 更换行业包失败（已回滚）company=%d err=%v", id, err)
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "更换行业包失败，已回滚未改动任何配置"})
+		return
+	}
+	audit.Record(db, c, audit.Entry{
+		Action:     audit.ActionCompanyPackSwitch,
+		TargetType: "company",
+		TargetID:   strconv.FormatInt(id, 10),
+		Detail:     auditDetail,
+	})
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": outcome})
+}

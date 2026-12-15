@@ -6,9 +6,10 @@ package handler
 // 权限口径（仅平台超管）与生命周期（随二进制走）都和租户内容不同，单独一组
 // 路由更容易在契约里看清它们属于哪一层。
 //
-// 本文件主要是读路径；写路径有两条：开通企业时套包（见 industry_pack.go 与
-// companies.go 的 POST /api/admin/companies）与企业按当前版本升级行业包
-// （见 industry_pack_upgrade.go 与下方 POST .../industry-pack/upgrade）。
+// 本文件主要是读路径；写路径有四条：开通企业时套包（见 industry_pack.go 与
+// companies.go 的 POST /api/admin/companies）、未绑定企业首次绑包 / 已绑定企业换包
+// （见 industry_pack_bind.go 与下方 .../industry-pack/bind、.../switch）、
+// 按当前版本升级（见 industry_pack_upgrade.go 与下方 .../upgrade）。
 
 import (
 	"net/http"
@@ -157,7 +158,7 @@ func cloneStrings(in []string) []string {
 	return out
 }
 
-// RegisterIndustryPacks 注册行业包只读接口。
+// RegisterIndustryPacks 注册行业包接口（读 + 绑包 / 换包 / 升级）。
 //
 // 三个端点都在平台超管之下：行业包描述的是「平台能给客户开成什么样」，
 // 企业管理员看到别家行业的骨架没有任何用处，只会多一个越权面。
@@ -239,5 +240,17 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 	// 写路径单独函数实现（industry_pack_upgrade.go），这里只挂路由。
 	r.POST("/api/admin/companies/:id/industry-pack/upgrade", plat, func(c *gin.Context) {
 		upgradeCompanyPack(c, db)
+	})
+
+	// 首次绑定行业包（仅未绑定企业）：客户改过的项保留，其余采用包默认。
+	// 写路径见 industry_pack_bind.go，这里只挂路由。
+	r.POST("/api/admin/companies/:id/industry-pack/bind", plat, func(c *gin.Context) {
+		bindCompanyPack(c, db)
+	})
+
+	// 更换行业包（已绑定企业改绑另一个包）：同样按基线比较保留客户改过的项，
+	// 不删除已有分类与案例，只补新包新增分类。写路径见 industry_pack_bind.go。
+	r.POST("/api/admin/companies/:id/industry-pack/switch", plat, func(c *gin.Context) {
+		switchCompanyPack(c, db)
 	})
 }

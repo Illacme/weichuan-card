@@ -1761,6 +1761,23 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 			}
 		}
 		require.True(t, found, "列表应包含刚开通的按包企业")
+
+		// 首次绑包与换包路由：未绑定企业先绑工程机电，再换到制造业经销商；
+		// 两个端点挂在 RegisterIndustryPacks，仅平台超管可调。
+		_, body = c.do("POST", "/api/admin/companies", map[string]interface{}{"name": "pack parity 未绑定"}, adminToken)
+		require.EqualValues(t, 0, body["code"], "未绑定企业开通应成功：%v", body["msg"])
+		unboundID := int64(body["data"].(map[string]interface{})["id"].(float64))
+		_, body = c.do("POST", fmt.Sprintf("/api/admin/companies/%d/industry-pack/bind", unboundID),
+			map[string]interface{}{"industryPackCode": packCode}, adminToken)
+		require.EqualValues(t, 0, body["code"], "首次绑包应成功：%v", body["msg"])
+		_, body = c.do("POST", fmt.Sprintf("/api/admin/companies/%d/industry-pack/switch", unboundID),
+			map[string]interface{}{"industryPackCode": "manufacturing-dealer"}, adminToken)
+		require.EqualValues(t, 0, body["code"], "换包应成功：%v", body["msg"])
+		_, body = c.do("GET", fmt.Sprintf("/api/admin/companies/%d/industry-pack", unboundID), nil, adminToken)
+		require.EqualValues(t, 0, body["code"])
+		d = body["data"].(map[string]interface{})
+		require.Equal(t, "manufacturing-dealer", d["code"])
+		require.Equal(t, false, d["outdated"])
 	})
 }
 

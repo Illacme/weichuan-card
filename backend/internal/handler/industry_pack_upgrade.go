@@ -76,21 +76,27 @@ type packUpgradePlan struct {
 	keptCategories  []string
 }
 
-// packUpgradeLayout 升级计划生成（纯计算，不碰库，便于单测与全量校验）。
+// planPackUpgrade 生成「已绑定企业按当前版本升级 / 换包」的计划：基线来自
+// company.industry_pack_snapshot（上次应用时的有效默认值），版本必须与记账一致。
 func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory) (*packUpgradePlan, error) {
 	if comp.IndustryPackSnapshot == nil || strings.TrimSpace(*comp.IndustryPackSnapshot) == "" {
-		return nil, &packUpgradeRejected{msg: "该企业缺少上次应用行业包的基线快照，无法判断哪些项被客户改过，本次未升级"}
+		return nil, &packUpgradeRejected{msg: "该企业缺少上次应用行业包的基线快照，无法判断哪些项被客户改过，本次未应用"}
 	}
 	base, err := industrypack.DecodeSnapshot(*comp.IndustryPackSnapshot)
 	if err != nil {
-		return nil, &packUpgradeRejected{msg: "行业包基线快照损坏，无法安全升级：" + err.Error()}
+		return nil, &packUpgradeRejected{msg: "行业包基线快照损坏，无法安全应用：" + err.Error()}
 	}
 	if base.Version != comp.IndustryPackVersion {
 		return nil, &packUpgradeRejected{msg: fmt.Sprintf(
-			"行业包基线快照版本（%s）与记账版本（%s）不一致，无法安全升级", base.Version, comp.IndustryPackVersion)}
+			"行业包基线快照版本（%s）与记账版本（%s）不一致，无法安全应用", base.Version, comp.IndustryPackVersion)}
 	}
+	return buildPackPlan(hl, cats, *base, industrypack.BuildSnapshot(p)), nil
+}
 
-	target := industrypack.BuildSnapshot(p)
+// buildPackPlan 纯计算：base 是「上次应用后的有效默认值」，target 是本次要应用的包默认值。
+// 现网值 == base 视为客户没动过 → 采用 target；否则保留并把差异记入 kept。
+// 分类只补「target 有、现网没有、base 也没有」的名称（已存在的不改名/排序/启停，base 有而现网没了视为客户删改不复活）。
+func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, target industrypack.Snapshot) *packUpgradePlan {
 	plan := &packUpgradePlan{
 		layoutUpdates:   map[string]any{},
 		snapshot:        target,
@@ -228,19 +234,19 @@ func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLay
 	baseNames := make(map[string]bool, len(base.Categories))
 	for _, c := range base.Categories {
 		baseNames[c.Name] = true
+		// 基线里有、现网已不见 → 客户删掉或改名了，不复活（升级与换包都要报告这笔保留）
+		if !currentNames[c.Name] {
+			plan.keptCategories = append(plan.keptCategories, c.Name)
+		}
 	}
 	for _, c := range target.Categories {
-		if currentNames[c.Name] {
-			continue
-		}
-		if baseNames[c.Name] {
-			plan.keptCategories = append(plan.keptCategories, c.Name)
+		if currentNames[c.Name] || baseNames[c.Name] {
 			continue
 		}
 		plan.categoriesToAdd = append(plan.categoriesToAdd, c)
 		plan.addedCategories = append(plan.addedCategories, c.Name)
 	}
-	return plan, nil
+	return plan
 }
 
 // upgradeCompanyPack POST /api/admin/companies/:id/industry-pack/upgrade
@@ -323,39 +329,11 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 		if err != nil {
 			return err
 		}
-		if len(plan.layoutUpdates) > 0 {
-			if err := tx.Model(&model.HomeLayout{}).Where("company_id = ?", id).
-				Updates(plan.layoutUpdates).Error; err != nil {
-				return fmt.Errorf("更新首页版式失败：%w", err)
-			}
-		}
-		for _, cat := range plan.categoriesToAdd {
-			row := model.AchievementCategory{CompanyID: id, Name: cat.Name, Sort: cat.Sort, Enabled: true}
-			if err := tx.Create(&row).Error; err != nil {
-				return fmt.Errorf("新增分类 %q 失败：%w", cat.Name, err)
-			}
-		}
-		snapJSON, err := industrypack.EncodeSnapshot(plan.snapshot)
-		if err != nil {
-			return fmt.Errorf("序列化行业包基线快照失败：%w", err)
-		}
 		now := time.Now()
-		if err := tx.Model(&model.Company{}).Where("id = ?", id).Updates(map[string]any{
-			"industry_pack_version":    p.Version,
-			"industry_pack_applied_at": now,
-			"industry_pack_snapshot":   snapJSON,
-		}).Error; err != nil {
-			return fmt.Errorf("更新行业包记账失败：%w", err)
+		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
+			return err
 		}
-		outcome = packUpgradeOutcome{
-			FromVersion:     fresh.IndustryPackVersion,
-			ToVersion:       p.Version,
-			Applied:         plan.applied,
-			Kept:            plan.kept,
-			AddedCategories: plan.addedCategories,
-			KeptCategories:  plan.keptCategories,
-			AppliedAt:       now.Format(time.RFC3339),
-		}
+		outcome = packOutcome(fresh.IndustryPackVersion, plan, now)
 		auditDetail = map[string]any{
 			"fromVersion":     fresh.IndustryPackVersion,
 			"toVersion":       p.Version,

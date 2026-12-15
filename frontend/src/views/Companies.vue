@@ -81,7 +81,7 @@
         <el-table-column label="存储" width="100" align="center" v-if="!isPhone">
           <template #default="{ row }">{{ fmtBytes(row.storageBytes) }}</template>
         </el-table-column>
-        <el-table-column label="行业包" width="190" align="center" v-if="!isPhone">
+        <el-table-column label="行业包" width="240" align="center" v-if="!isPhone">
           <template #default="{ row }">
             <el-tooltip
               v-if="row.industryPackCode"
@@ -99,12 +99,34 @@
               link
               size="small"
               class="pack-upgrade-link"
+              :disabled="locked"
               :loading="upgradingId === row.id"
               @click="confirmUpgradePack(row)"
               >可升级</el-button
             >
-            <!-- 空 = 未绑定，是存量企业与手动创建未选包的正常状态，不该标成异常 -->
-            <span v-if="!row.industryPackCode" class="muted">—</span>
+            <!-- 已绑定 → 换包；未绑定（存量/手动创建未选包）→ 首次绑包 -->
+            <el-button
+              v-if="row.industryPackCode"
+              type="primary"
+              link
+              size="small"
+              class="pack-action-link"
+              :disabled="locked"
+              @click="openSwitchPack(row)"
+              >换包</el-button
+            >
+            <template v-else>
+              <span class="muted">—</span>
+              <el-button
+                type="primary"
+                link
+                size="small"
+                class="pack-action-link"
+                :disabled="locked"
+                @click="openBindPack(row)"
+                >绑定行业包</el-button
+              >
+            </template>
           </template>
         </el-table-column>
         <el-table-column label="创建时间" width="180" show-overflow-tooltip v-if="!isPhone">
@@ -300,6 +322,94 @@
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
         <el-button type="primary" :loading="editing" @click="submitEdit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 绑定 / 更换行业包（仅平台超管；未绑 → 首次绑包，已绑 → 换包） -->
+    <el-dialog
+      v-model="packBindVisible"
+      :title="packBindMode === 'bind' ? '绑定行业包' : '更换行业包'"
+      width="520px"
+      @closed="resetPackBind"
+    >
+      <el-alert
+        v-if="packBindMode === 'bind'"
+        type="info"
+        :closable="false"
+        show-icon
+        class="pack-bind-tip"
+        title="只补默认，不覆盖客户改过的项"
+        description="只补默认，不覆盖客户改过的项：当前仍是默认值的字段采用行业包默认；客户改过的字段保留；分类只补包里新增的名称，不删除、不改名、不改动已有分类。失败会整体回滚。"
+      />
+      <el-alert
+        v-else
+        type="warning"
+        :closable="false"
+        show-icon
+        class="pack-bind-tip"
+        title="换包不删除已有分类与案例"
+        description="换包不删除已有分类与案例：客户没改过的项采用新包默认，改过的保留；旧分类与案例全部保留，只补新包新增分类。失败会整体回滚。"
+      />
+      <el-form label-width="90px">
+        <el-form-item label="目标行业包">
+          <el-select v-model="packBindCode" placeholder="选择行业包" clearable style="width: 100%">
+            <el-option
+              v-for="p in bindPackOptions"
+              :key="p.code"
+              :label="`${p.name}（v${p.version}）`"
+              :value="p.code"
+            />
+          </el-select>
+          <div class="form-hint">
+            {{
+              packBindMode === 'bind'
+                ? `为「${packBindCompany?.name || ''}」首次绑定行业包，绑定后可在列表看到包与版本`
+                : `「${packBindCompany?.name || ''}」当前：${packName(packBindCompany?.industryPackCode || '')}（${packBindCompany?.industryPackCode || ''}，${packBindCompany?.industryPackVersion || '版本未知'}）`
+            }}
+          </div>
+        </el-form-item>
+      </el-form>
+      <div v-if="bindSelectedPack" class="pack-preview">
+        <div class="preview-row">
+          <span class="preview-label">外观</span>
+          <span class="mono">{{ bindSelectedPack.styleId }}</span>
+          <span v-if="bindSelectedPack.brandColorId" class="mono">/ {{ bindSelectedPack.brandColorId }}</span>
+          <span v-else class="preview-muted">用该风格默认色</span>
+          <el-tag v-if="bindSelectedPack.advancedAppearance" type="warning" size="small" effect="plain">
+            需要高级版授权
+          </el-tag>
+        </div>
+        <div class="preview-row">
+          <span class="preview-label">板块标题</span>
+          <div class="cat-tags">
+            <el-tag v-for="t in bindPackTitles" :key="t.label" size="small" effect="plain">
+              {{ t.label }}：{{ t.value }}
+            </el-tag>
+          </div>
+        </div>
+        <div class="preview-row">
+          <span class="preview-label">流程</span>
+          <span class="preview-val">{{ bindPackWorkflow }}</span>
+        </div>
+        <div class="preview-row">
+          <span class="preview-label">分类</span>
+          <div class="cat-tags">
+            <el-tag v-for="c in bindSelectedPack.categories" :key="c.sort" size="small" effect="plain">
+              {{ c.name }}
+            </el-tag>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="packBindVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="packBinding"
+          :disabled="locked || !bindSelectedPack"
+          @click="submitPackBind"
+        >
+          {{ packBindMode === 'bind' ? '绑定' : '确认更换' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -639,9 +749,12 @@ import {
   type CompanyLicense,
 } from '@/api/tenants'
 import {
+  bindCompanyIndustryPack,
   listIndustryPacks,
+  switchCompanyIndustryPack,
   upgradeCompanyIndustryPack,
   type IndustryPack,
+  type IndustryPackApplyResult,
 } from '@/api/industryPacks'
 import {
   listStorageProfiles, listDeliveryProfiles, listStorageBindings,
@@ -696,9 +809,25 @@ const packs = ref<IndustryPack[]>([])
 const selectedPack = computed(() => packs.value.find((p) => p.code === createForm.industryPackCode))
 // 行业包升级中（防连点）：只锁当前行按钮，成功后重新拉列表让「可升级」消失
 const upgradingId = ref<number | null>(null)
+// ===== 绑定 / 更换行业包 =====
+// 未绑定企业首次绑包、已绑定企业换包共用同一个弹窗；两者都只改客户没动过的项，
+// 失败整体回滚。换包额外强调「不删旧分类与案例」，避免运营以为换包会清空业绩。
+const packBindVisible = ref(false)
+const packBindMode = ref<'bind' | 'switch'>('bind')
+const packBindCompany = ref<any>(null)
+const packBindCode = ref('')
+const packBinding = ref(false)
+// 只能绑定/换到 stable 包；换包时排除当前已绑定的那个（同包要走升级接口）
+const bindPackOptions = computed(() =>
+  packs.value.filter(
+    (p) =>
+      p.status === 'stable' &&
+      (packBindMode.value === 'bind' || p.code !== packBindCompany.value?.industryPackCode)
+  )
+)
+const bindSelectedPack = computed(() => packs.value.find((p) => p.code === packBindCode.value))
 // 预览用的板块标题：空（null / 空串）= 端上沿用写死的默认名，与行业包页同一口径。
-const selectedPackTitles = computed(() => {
-  const p = selectedPack.value
+function packTitlesOf(p?: IndustryPack) {
   if (!p) return []
   return [
     { label: '简介', value: p.content.introTitle || '公司简介（默认）' },
@@ -706,10 +835,9 @@ const selectedPackTitles = computed(() => {
     { label: '服务', value: p.content.serviceTitle || '业务服务（默认）' },
     { label: '留资', value: p.content.leadEntryTitle || '留下联系方式（默认）' },
   ]
-})
+}
 // 预览用的流程开关：null = 不设定（沿用建企业缺省）。
-const selectedPackWorkflow = computed(() => {
-  const p = selectedPack.value
+function packWorkflowOf(p?: IndustryPack) {
   if (!p) return ''
   const w = p.workflow
   const show =
@@ -721,7 +849,11 @@ const selectedPackWorkflow = computed(() => {
         ? '承诺联系：不承诺天数'
         : `承诺联系：${w.leadPromiseDays} 天内`
   return `${show} · ${days}`
-})
+}
+const selectedPackTitles = computed(() => packTitlesOf(selectedPack.value))
+const selectedPackWorkflow = computed(() => packWorkflowOf(selectedPack.value))
+const bindPackTitles = computed(() => packTitlesOf(bindSelectedPack.value))
+const bindPackWorkflow = computed(() => packWorkflowOf(bindSelectedPack.value))
 
 async function loadPacks() {
   try {
@@ -1380,6 +1512,67 @@ async function confirmUpgradePack(row: any) {
   }
 }
 
+// 应用结果文案：按计数拼「更新 / 新增分类 / 保留客户已改 / 保留客户删改分类」。
+function packApplySummary(d: IndustryPackApplyResult | undefined, includeKeptCategories: boolean): string {
+  const parts: string[] = []
+  if (d?.applied.length) parts.push(`更新 ${d.applied.length} 项`)
+  if (d?.addedCategories.length) parts.push(`新增分类 ${d.addedCategories.length} 个`)
+  if (d?.kept.length) parts.push(`保留客户已改 ${d.kept.length} 项`)
+  if (includeKeptCategories && d?.keptCategories.length) {
+    parts.push(`保留客户删改分类 ${d.keptCategories.length} 个`)
+  }
+  return parts.length ? '：' + parts.join('，') : ''
+}
+
+// 打开「绑定行业包」（未绑定企业）或「更换行业包」（已绑定企业）弹窗。
+// 都只改客户没动过的项，失败整体回滚；换包不删除已有分类与案例。
+function openPackBind(row: any, mode: 'bind' | 'switch') {
+  if (locked.value) return
+  packBindMode.value = mode
+  packBindCompany.value = row
+  packBindCode.value = ''
+  packBindVisible.value = true
+  if (!packs.value.length) void loadPacks()
+}
+function openBindPack(row: any) {
+  openPackBind(row, 'bind')
+}
+function openSwitchPack(row: any) {
+  openPackBind(row, 'switch')
+}
+function resetPackBind() {
+  packBindCode.value = ''
+  packBindCompany.value = null
+  packBindMode.value = 'bind'
+}
+async function submitPackBind() {
+  const row = packBindCompany.value
+  const code = packBindCode.value
+  if (locked.value || packBinding.value || !row || !code) return
+  const target = packs.value.find((p) => p.code === code)
+  const mode = packBindMode.value
+  packBinding.value = true
+  try {
+    const res =
+      mode === 'bind'
+        ? await bindCompanyIndustryPack(row.id, code)
+        : await switchCompanyIndustryPack(row.id, code)
+    const d = res.data
+    const name = target?.name || code
+    const prefix =
+      mode === 'bind'
+        ? `行业包已绑定为「${name}」v${d?.toVersion || target?.version || ''}`
+        : `行业包已更换为「${name}」v${d?.toVersion || target?.version || ''}`
+    ElMessage.success(prefix + packApplySummary(d, mode === 'switch'))
+    packBindVisible.value = false
+    await load()
+  } catch {
+    // 拦截器已提示（如缺基线快照 / 目标包不存在 / 已绑定等）
+  } finally {
+    packBinding.value = false
+  }
+}
+
 // 白标码的完整登录链接：根路径 /<code>（如 /langhui）只能改变登录页标题品牌，
 // 给客户管理员发这一个链接即可（拼完整 URL 免得运营手工拼域名）。
 // 白标码文字本身就是入口——点一下即复制，不另占一列操作按钮的宽度。
@@ -1593,8 +1786,12 @@ function todayStr(): string {
 .login-code-cell:hover {
   text-decoration: underline;
 }
-.pack-upgrade-link {
+.pack-upgrade-link,
+.pack-action-link {
   margin-left: 6px;
+}
+.pack-bind-tip {
+  margin-bottom: 14px;
 }
 .muted {
   color: #c0c4cc;

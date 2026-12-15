@@ -53,6 +53,22 @@ vi.mock('@/api/industryPacks', () => ({
         dashboard: { dimensions: ['region'], cards: ['shareRate'] },
       },
       {
+        code: 'manufacturing-dealer', name: '制造业经销商', version: '1.0.0', status: 'stable',
+        description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
+        features: [],
+        categories: [
+          { name: '经销商', sort: 1 }, { name: '工程项目', sort: 2 },
+          { name: '售后网点', sort: 3 }, { name: '设备维保', sort: 4 },
+        ],
+        content: {
+          introTitle: '企业简介', achievementTitle: '交付案例',
+          serviceTitle: '产品与代理', leadEntryTitle: '获取经销报价',
+        },
+        workflow: { showLeadEntry: true, leadPromiseDays: 2 },
+        assets: { iconKeywords: ['工厂', '设备', '交付', '售后'] },
+        dashboard: { dimensions: ['region', 'dealerLevel'], cards: ['shareRate', 'leadCount'] },
+      },
+      {
         code: 'old-pack', name: '已退役包', version: '0.9.0', status: 'deprecated',
         description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
         features: [],
@@ -67,6 +83,8 @@ vi.mock('@/api/industryPacks', () => ({
   getIndustryPack: vi.fn(),
   getCompanyIndustryPack: vi.fn(),
   upgradeCompanyIndustryPack: vi.fn(),
+  bindCompanyIndustryPack: vi.fn(),
+  switchCompanyIndustryPack: vi.fn(),
 }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -80,7 +98,7 @@ vi.mock('@/composables/useBreakpoint', async () => {
 })
 
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { upgradeCompanyIndustryPack } from '@/api/industryPacks'
+import { bindCompanyIndustryPack, switchCompanyIndustryPack, upgradeCompanyIndustryPack } from '@/api/industryPacks'
 
 // 四家租户：已配置 / 完全没配 / 只填了 AppID 而 Secret 被清空（后端算未配置）/ 授权已过期
 // 授权状态用四种：正式、试用中、未配置、已过期——列表标签要能一眼分清这四种
@@ -1223,6 +1241,142 @@ describe('企业管理 · 列表行业包中文名', () => {
     expect(tip!.text()).toBe('工程机电')
     expect(tip!.attributes('data-content')).toContain('工程机电')
     expect(tip!.attributes('data-content')).toContain('1.0.0')
+  })
+})
+
+// 行业包首次绑定与换包：列表入口、弹窗预览与规则说明、调用参数与成功文案。
+// 两个动作都只改客户没动过的项；换包明确不删除已有分类与案例。
+describe('企业管理 · 行业包绑定与换包', () => {
+  beforeEach(() => {
+    resetAll()
+    vi.mocked(bindCompanyIndustryPack).mockReset()
+    vi.mocked(switchCompanyIndustryPack).mockReset()
+  })
+
+  it('未绑定行显示「绑定行业包」，已绑定行显示「换包」；退役包不进可选清单', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([
+        { ...companies[0], id: 1, industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0' },
+        { ...companies[1], id: 2, industryPackCode: '', industryPackVersion: '' },
+      ])
+    )
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 2)).toBeTruthy())
+    expect(rowOf(w, 1).text()).toContain('换包')
+    expect(rowOf(w, 1).text()).not.toContain('绑定行业包')
+    expect(rowOf(w, 2).text()).toContain('绑定行业包')
+
+    // 打开换包弹窗：只列 stable 且排除当前包（工程机电），退役包不出现
+    await rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('换包'))!.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '更换行业包')!
+    expect(dlg).toBeTruthy()
+    const values = dlg.findAll('option').map((o: any) => o.attributes('value'))
+    expect(values).toEqual(['manufacturing-dealer'])
+    expect(dlg.text()).toContain('制造业经销商')
+  })
+
+  it('首次绑定：弹窗预览目标包并调 bind，成功文案带计数并刷新列表', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[1], id: 2, industryPackCode: '', industryPackVersion: '' }])
+    )
+    vi.mocked(bindCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: {
+        fromVersion: '',
+        toVersion: '1.0.0',
+        applied: [
+          { field: 'achievementTitle', label: '业绩标题', from: '默认名（端上回落）', to: '工程业绩' },
+          { field: 'serviceTitle', label: '服务标题', from: '默认名（端上回落）', to: '业务范围' },
+        ],
+        kept: [{ field: 'introTitle', label: '简介标题', from: '客户简介', to: '企业简介' }],
+        addedCategories: ['政务办公', '医院、学校', '私人办公'],
+        keptCategories: [],
+        appliedAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const w = await setup()
+    const btn = rowOf(w, 2).findAll('button').find((b: any) => b.text().includes('绑定行业包'))!
+    await btn.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '绑定行业包')!
+    expect(dlg.text()).toContain('不覆盖客户改过的项')
+    expect(dlg.text()).toContain('不删除、不改名')
+
+    await dlg.find('select.el-select').setValue('engineering-electrical')
+    await flush()
+    // 预览：包内容与流程、分类名都要可见，避免运营盲选
+    expect(dlg.text()).toContain('工程业绩')
+    expect(dlg.text()).toContain('承诺联系：3 天内')
+    expect(dlg.text()).toContain('居住住宅')
+
+    await dlg.findAll('button').find((b: any) => b.text().trim() === '绑定')!.trigger('click')
+    await vi.waitFor(() => expect(bindCompanyIndustryPack).toHaveBeenCalledWith(2, 'engineering-electrical'))
+    await flush()
+
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('行业包已绑定为「工程机电」v1.0.0')
+    expect(successMsg).toContain('更新 2 项')
+    expect(successMsg).toContain('新增分类 3 个')
+    expect(successMsg).toContain('保留客户已改 1 项')
+    await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
+  })
+
+  it('换包：弹窗说明不删旧分类与案例，调 switch 并按计数提示', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([
+        { ...companies[0], id: 1, industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0' },
+      ])
+    )
+    vi.mocked(switchCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: {
+        fromVersion: '1.0.0',
+        toVersion: '1.0.0',
+        applied: [{ field: 'achievementTitle', label: '业绩标题', from: '工程业绩', to: '交付案例' }],
+        kept: [{ field: 'introTitle', label: '简介标题', from: '客户简介', to: '企业简介' }],
+        addedCategories: ['经销商', '工程项目', '售后网点', '设备维保'],
+        keptCategories: ['私人住宅'],
+        appliedAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const w = await setup()
+    await rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('换包'))!.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '更换行业包')!
+    expect(dlg.text()).toContain('不删除已有分类与案例')
+    expect(dlg.text()).toContain('旧分类与案例全部保留')
+    expect(dlg.text()).toContain('当前：工程机电（engineering-electrical，1.0.0）')
+
+    await dlg.find('select.el-select').setValue('manufacturing-dealer')
+    await flush()
+    expect(dlg.text()).toContain('交付案例')
+    expect(dlg.text()).toContain('经销商')
+
+    await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
+    await vi.waitFor(() => expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer'))
+    await flush()
+
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('行业包已更换为「制造业经销商」v1.0.0')
+    expect(successMsg).toContain('更新 1 项')
+    expect(successMsg).toContain('新增分类 4 个')
+    expect(successMsg).toContain('保留客户已改 1 项')
+    expect(successMsg).toContain('保留客户删改分类 1 个')
+    await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
+  })
+
+  it('未选择目标包直接点确认：不调用接口', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[1], id: 2, industryPackCode: '', industryPackVersion: '' }])
+    )
+    const w = await setup()
+    await rowOf(w, 2).findAll('button').find((b: any) => b.text().includes('绑定行业包'))!.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '绑定行业包')!
+    await dlg.findAll('button').find((b: any) => b.text().trim() === '绑定')!.trigger('click')
+    await flush()
+    expect(bindCompanyIndustryPack).not.toHaveBeenCalled()
   })
 })
 

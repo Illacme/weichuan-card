@@ -1,0 +1,36 @@
+{
+  "code": "manufacturing-dealer",
+  "name": "制造业经销商",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "按经销商、工程项目、售后网点、设备维保组织业绩；适用于设备代理、工业品经销、制造企业区域渠道。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null
+  },
+  "categories": [
+    { "name": "经销商", "sort": 1 },
+    { "name": "工程项目", "sort": 2 },
+    { "name": "售后网点", "sort": 3 },
+    { "name": "设备维保", "sort": 4 }
+  ],
+  "content": {
+    "introTitle": "企业简介",
+    "achievementTitle": "交付案例",
+    "serviceTitle": "产品与代理",
+    "leadEntryTitle": "获取经销报价"
+  },
+  "fields": [],
+  "assets": {
+    "iconKeywords": ["工厂", "设备", "交付", "售后"]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 2
+  },
+  "dashboard": {
+    "dimensions": ["region", "dealerLevel"],
+    "cards": ["shareRate", "leadCount"]
+  },
+  "features": []
+}

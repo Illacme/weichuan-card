@@ -146,6 +146,10 @@ ALTER TABLE company
 > 实现拆成三条独立 `ALTER TABLE`（与 0079 同款写法），与上面的合并写法结构等价；
 > 三列的注释写得更长，是为了在 `SHOW CREATE TABLE` 里就能看出「这是记账、不是真值源」。
 > 本轮只加列，不接线任何读写——`industry_pack_code` 目前恒为空串。
+>
+> 2026-12-15 补充：已接线首次绑定与换包入口（`POST .../industry-pack/bind`、`.../switch`），
+> 写 `industry_pack_code` / `industry_pack_version` / `industry_pack_applied_at` 与基线快照；
+> 换包只改 code 与配置，不删除已有分类与案例。
 
 ### 3.3 升级 diff 与 override（第二阶段）
 
@@ -179,6 +183,14 @@ company_pack_overrides
 > 启停一律不动）。企业列表与单企业接口共用 `outdated` 判据，平台后台点「可升级」
 > 显式确认后调 `POST /api/admin/companies/{id}/industry-pack/upgrade`；缺快照/快照
 > 损坏/版本不一致/同版本一律拒绝，事务任一步失败整体回滚并保留旧版本与旧配置。
+>
+> 2026-12-15 补充（首次绑定 / 换包）：未绑定企业走 `POST .../industry-pack/bind`，
+> 以建企业缺省（外观 default、标题空串、留资入口开、不承诺、无分类）为基线——现网仍是
+> 缺省的采用包默认，客户改过的保留；分类只补包里新增且不重名。已绑定企业换到另一个
+> stable 包走 `POST .../industry-pack/switch`：基线仍是旧包快照，客户没改过的采用新包默认，
+> **不删除已有分类与案例**，只补新包新增分类。两者都写基线快照与记账列，记审计
+> `company.pack_bind` / `company.pack_switch`，缺/坏/版本不一致快照时拒绝并整体回滚。
+> 为了让换包链路实际可跑，随二进制补了第二个内置包 `manufacturing-dealer` v1.0.0（见 §11.2）。
 
 ### 3.4 包版本保留策略
 
@@ -355,8 +367,8 @@ P0 不做的：
 增加列/标签：
 
 - 行业包：`工程机电 v1.0.0`
-- 未使用包：`自定义`
-- 有新版本：`可升级` 标签（P1 只提示，P2 才可操作）
+- 未使用包：`自定义`（列表显示 `—` + 「绑定行业包」入口）
+- 有新版本：`可升级` 标签；已绑定行另有「换包」入口（仅平台超管，换包不删除已有分类与案例）
 
 ## 7. API 与契约
 
@@ -519,6 +531,12 @@ POST /api/admin/companies  + industryPackCode
 - 字段（P2）：所属区域、代理级别、服务半径、售后电话
 - 素材标签：工厂、设备、交付、售后
 - 看板（P3）：区域覆盖、经销商分享率
+
+> 2026-12-15 已落地为第二个内置包 `manufacturing-dealer` v1.0.0：分类 4 条、文案
+> 「企业简介 / 交付案例 / 产品与代理 / 获取经销报价」、留资承诺 2 天、推荐图标
+> 工厂/设备/交付/售后、看板预置 region/dealerLevel 与 shareRate/leadCount；
+> 外观保持 `default + null` 免费组合（`TestShippedPacksUseFreeCombo` 守门），
+> `fields` 仍为空（P2 字段未做）。该包同时用于验证「换包」链路（工程机电 ↔ 制造业经销商）。
 
 ### 11.3 零售门店（第三个）
 
