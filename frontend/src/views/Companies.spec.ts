@@ -1292,6 +1292,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
         kept: [{ field: 'introTitle', label: '简介标题', from: '客户简介', to: '企业简介' }],
         addedCategories: ['政务办公', '医院、学校', '私人办公'],
         keptCategories: [],
+        disabledCategories: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
@@ -1337,6 +1338,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
         kept: [{ field: 'introTitle', label: '简介标题', from: '客户简介', to: '企业简介' }],
         addedCategories: ['经销商', '工程项目', '售后网点', '设备维保'],
         keptCategories: ['私人住宅'],
+        disabledCategories: ['居住住宅', '政务办公'],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
@@ -1346,7 +1348,12 @@ describe('企业管理 · 行业包绑定与换包', () => {
     const dlg = dialogByTitle(w, '更换行业包')!
     expect(dlg.text()).toContain('不删除已有分类与案例')
     expect(dlg.text()).toContain('旧分类与案例全部保留')
+    expect(dlg.text()).toContain('默认停用旧包独有分类')
     expect(dlg.text()).toContain('当前：工程机电（engineering-electrical，1.0.0）')
+    // 停用旧分类勾选默认开；专属选项只在换包出现
+    const disableBox = dlg.find('.el-checkbox')
+    expect(disableBox.exists()).toBe(true)
+    expect(disableBox.attributes('data-checked')).toBe('true')
 
     await dlg.find('select.el-select').setValue('manufacturing-dealer')
     await flush()
@@ -1354,7 +1361,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
     expect(dlg.text()).toContain('经销商')
 
     await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
-    await vi.waitFor(() => expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer'))
+    await vi.waitFor(() => expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', true))
     await flush()
 
     const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
@@ -1363,7 +1370,45 @@ describe('企业管理 · 行业包绑定与换包', () => {
     expect(successMsg).toContain('新增分类 4 个')
     expect(successMsg).toContain('保留客户已改 1 项')
     expect(successMsg).toContain('保留客户删改分类 1 个')
+    expect(successMsg).toContain('停用旧分类 2 个')
     await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
+  })
+
+  it('换包：取消勾选「停用旧包独有分类」时传 false，文案不提示停用', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([
+        { ...companies[0], id: 1, industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0' },
+      ])
+    )
+    vi.mocked(switchCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: {
+        fromVersion: '1.0.0',
+        toVersion: '1.0.0',
+        applied: [],
+        kept: [],
+        addedCategories: ['经销商'],
+        keptCategories: [],
+        disabledCategories: [],
+        appliedAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const w = await setup()
+    await rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('换包'))!.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '更换行业包')!
+    await dlg.find('.el-checkbox').trigger('click')
+    expect(dlg.find('.el-checkbox').attributes('data-checked')).toBe('false')
+    await dlg.find('select.el-select').setValue('manufacturing-dealer')
+    await flush()
+    await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
+    await vi.waitFor(() =>
+      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', false)
+    )
+    await flush()
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('行业包已更换为「制造业经销商」v1.0.0')
+    expect(successMsg).not.toContain('停用旧分类')
   })
 
   it('未选择目标包直接点确认：不调用接口', async () => {
@@ -1426,6 +1471,7 @@ describe('企业管理 · 行业包版本升级', () => {
         kept: [{ field: 'achievementTitle', label: '业绩标题', from: '客户自订业绩', to: '工程业绩' }],
         addedCategories: ['私人住宅'],
         keptCategories: ['仓储物流'],
+        disabledCategories: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })

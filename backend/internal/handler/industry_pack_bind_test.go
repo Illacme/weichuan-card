@@ -6,6 +6,8 @@ package handler
 //   - 首次绑定：以建企业缺省为基线，客户改过的字段保留、其余采用包默认；
 //     分类按名称补缺不重复，已有分类（含客户自建）不动；写快照与记账列，记审计 company.pack_bind；
 //   - 换包：以旧包基线判断客户是否改过，不删旧分类/案例只补新包新增分类；
+//     默认停用仍启用且同名的旧包独有分类（只改 enabled 不删，改名/自建/目标包同名分类不动），
+//     传 disableOldPackCategories=false 可不停用；首次绑定 / 升级恒返回 disabledCategories=[]；
 //     拒绝条件与升级一致（缺快照 / 损坏 / 版本不一致等都不改数据）；
 //   - 两条路径失败都整体回滚（版式 / 分类 / 记账 / 快照 / 审计全恢复）；
 //   - 仅平台超管可调，企业管理员 403。
@@ -85,6 +87,9 @@ func TestBindIndustryPackKeepsCustomerEditsAndAddsMissingCategories(t *testing.T
 	keptCats, ok := d["keptCategories"].([]interface{})
 	require.True(t, ok)
 	require.Empty(t, keptCats)
+	disabledCats, ok := d["disabledCategories"].([]interface{})
+	require.True(t, ok, "首次绑定也必须回显 disabledCategories 数组")
+	require.Empty(t, disabledCats, "首次绑定没有旧包分类可停用")
 
 	// 版式落库
 	var hl model.HomeLayout
@@ -302,6 +307,10 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	// 新包 4 个分类都不在旧基线/现网 → 全部新增；旧基线里有而现网没了的（私人住宅 / 仓储物流）不复活
 	require.ElementsMatch(t, []string{"经销商", "工程项目", "售后网点", "设备维保"}, d["addedCategories"])
 	require.ElementsMatch(t, []interface{}{"私人住宅", "仓储物流"}, d["keptCategories"])
+	// 仍启用且仍是旧包名的分类：旧包独有 6 项（删除的私人住宅、改名的仓储物流、自建不匹配）被停用
+	require.ElementsMatch(t, []string{
+		"居住住宅", "政务办公", "医院、学校", "商业、酒店", "公共交通", "生产制造",
+	}, d["disabledCategories"], "默认停用旧包独有且仍同名的分类")
 
 	// 版式落库
 	var hl model.HomeLayout
@@ -318,14 +327,27 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	var cats []model.AchievementCategory
 	require.NoError(t, db.Where("company_id = ?", cid).Order("sort asc, id asc").Find(&cats).Error)
 	names := make([]string, 0, len(cats))
+	disabled := make([]string, 0, len(cats))
+	enabled := make([]string, 0, len(cats))
 	for _, c := range cats {
 		names = append(names, c.Name)
+		if c.Enabled {
+			enabled = append(enabled, c.Name)
+		} else {
+			disabled = append(disabled, c.Name)
+		}
 	}
 	require.Len(t, names, 12)
 	require.ElementsMatch(t, []string{
 		"居住住宅", "政务办公", "医院、学校", "商业、酒店", "公共交通", "生产制造", "客户物流", "客户自建",
 		"经销商", "工程项目", "售后网点", "设备维保",
 	}, names, "换包不删除已有分类，只补新包新增分类")
+	require.ElementsMatch(t, []string{
+		"居住住宅", "政务办公", "医院、学校", "商业、酒店", "公共交通", "生产制造",
+	}, disabled, "旧包独有且仍同名的分类应被停用（不删除）")
+	require.ElementsMatch(t, []string{
+		"客户物流", "客户自建", "经销商", "工程项目", "售后网点", "设备维保",
+	}, enabled, "改名分类、自建分类与新包分类保持启用")
 
 	// 记账与快照
 	var comp model.Company
@@ -345,6 +367,8 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	require.Len(t, logs, 1, "换包必须记审计 company.pack_switch")
 	require.Contains(t, logs[0].Detail, packCode)
 	require.Contains(t, logs[0].Detail, dealerPackCode)
+	require.Contains(t, logs[0].Detail, "disabledCategories")
+	require.Contains(t, logs[0].Detail, "居住住宅")
 
 	// 列表：新包、最新、不过时
 	_, body = plat.doWithCookie("GET", "/api/admin/companies", nil)
@@ -352,6 +376,39 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	require.Equal(t, dealerPackCode, row["industryPackCode"])
 	require.Equal(t, newPack.Version, row["industryPackVersion"])
 	require.Equal(t, false, row["industryPackOutdated"])
+}
+
+// TestSwitchIndustryPackCanKeepOldCategoriesEnabled：显式传 disableOldPackCategories=false 时不停用旧包分类。
+func TestSwitchIndustryPackCanKeepOldCategoriesEnabled(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	oldPack, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "换包不停用分类企业", "industryPackCode": packCode,
+	}))
+
+	_, body := plat.doWithCookie("POST", switchPath(cid), map[string]interface{}{
+		"industryPackCode":         dealerPackCode,
+		"disableOldPackCategories": false,
+	})
+	require.EqualValues(t, 0, body["code"], "换包应成功：%v", body["msg"])
+	d := body["data"].(map[string]interface{})
+	require.Empty(t, d["disabledCategories"], "显式关闭后不得停用旧分类")
+	require.ElementsMatch(t, []string{"经销商", "工程项目", "售后网点", "设备维保"}, d["addedCategories"])
+
+	var cats []model.AchievementCategory
+	require.NoError(t, db.Where("company_id = ?", cid).Find(&cats).Error)
+	require.Len(t, cats, len(oldPack.Categories)+4)
+	for _, c := range cats {
+		require.True(t, c.Enabled, "关闭停用旧分类后 %q 应保持启用", c.Name)
+	}
+	var logCount int64
+	require.NoError(t, db.Model(&model.AuditLog{}).Where("action = ? AND target_id = ?",
+		audit.ActionCompanyPackSwitch, strconv.FormatInt(cid, 10)).Count(&logCount).Error)
+	require.EqualValues(t, 1, logCount)
 }
 
 // TestSwitchIndustryPackRejects：不该换包的状态全部拒绝且不改数据。
@@ -466,6 +523,10 @@ func TestSwitchIndustryPackRollsBackOnFailure(t *testing.T) {
 	var catCount int64
 	require.NoError(t, db.Model(&model.AchievementCategory{}).Where("company_id = ?", cid).Count(&catCount).Error)
 	require.EqualValues(t, len(oldPack.Categories), catCount, "新包新增分类必须随事务回滚")
+	var stillEnabled int64
+	require.NoError(t, db.Model(&model.AchievementCategory{}).
+		Where("company_id = ? AND enabled = ?", cid, true).Count(&stillEnabled).Error)
+	require.EqualValues(t, len(oldPack.Categories), stillEnabled, "停用旧包分类必须随事务回滚")
 	var comp model.Company
 	require.NoError(t, db.First(&comp, "id = ?", cid).Error)
 	require.Equal(t, packCode, comp.IndustryPackCode, "失败后仍是旧包")

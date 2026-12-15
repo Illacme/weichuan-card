@@ -5621,7 +5621,8 @@ paths:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
-            keptCategories / appliedAt；applied、kept 每项含 field / label / from / to）；
+            keptCategories / disabledCategories（升级恒为 []）/ appliedAt；applied、kept 每项含
+            field / label / from / to）；
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 / 授权不足 /
             升级失败（已回滚）；code=403 独立版企业锁定或非平台超管
 
@@ -5658,7 +5659,8 @@ paths:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion 为空串 / toVersion / applied / kept /
-            addedCategories / keptCategories / appliedAt）；code=1 企业不存在 / 已绑定行业包 /
+            addedCategories / keptCategories / disabledCategories（恒为 []）/ appliedAt）；
+            code=1 企业不存在 / 已绑定行业包 /
             包不存在或已退役 / 授权不足 / 缺少首页版式 / 绑定失败（已回滚）；
             code=403 独立版企业锁定或非平台超管
 
@@ -5667,10 +5669,14 @@ paths:
       summary: 已绑定企业更换行业包（平台超管）
       description: |
         只允许已绑定行业包的企业换到**另一个** stable 包，请求体
-        `{"industryPackCode": "..."}`。复用基线快照比较：现网值等于旧包基线（客户没动过）
-        的项采用新包默认值，改过的保留；**不删除任何已有分类与案例**，旧基线里有但现网
-        已不见的分类不复活，只补新包新增分类；成功后更新包 code、版本、应用时间与基线快照，
-        递增 `configVersion` 并记审计 `company.pack_switch`。
+        `{"industryPackCode": "...", "disableOldPackCategories": true}`（第二项可省略，默认 true）。
+        复用基线快照比较：现网值等于旧包基线（客户没动过）的项采用新包默认值，改过的保留；
+        **不删除任何已有分类与案例**，旧基线里有但现网已不见的分类不复活，只补新包新增分类。
+        `disableOldPackCategories=true` 时额外把「仍启用且名称仍是旧包独有分类」的分类
+        `enabled` 置 false（只停用不删除、不动案例，企业管理员可在业绩分类页重新启用；
+        客户改名 / 自建 / 目标包同名的分类不动），名称回显在 `disabledCategories`；
+        传 false 则不停用、`disabledCategories` 为 `[]`。成功后更新包 code、版本、应用时间与
+        基线快照，递增 `configVersion` 并记审计 `company.pack_switch`（Detail 含 disabledCategories）。
         目标与当前相同 / 未绑定 / 包不存在或已退役 / 缺快照或损坏或版本不一致 / 授权不足时
         code=1 不改数据；任一步失败整体回滚。
       tags: [平台管理]
@@ -5692,11 +5698,16 @@ paths:
                 industryPackCode:
                   type: string
                   description: 要更换到的目标行业包 code（不能与当前相同）
+                disableOldPackCategories:
+                  type: boolean
+                  default: true
+                  description: 是否停用旧包独有分类（只改 enabled 不删除，可在业绩分类页重新启用）
       responses:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion / toVersion / applied / kept /
-            addedCategories / keptCategories / appliedAt）；code=1 企业不存在 / 未绑定行业包 /
+            addedCategories / keptCategories / disabledCategories（仅换包可能非空）/ appliedAt）；
+            code=1 企业不存在 / 未绑定行业包 /
             目标包与当前相同 / 包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 /
             换包失败（已回滚）；code=403 独立版企业锁定或非平台超管
 

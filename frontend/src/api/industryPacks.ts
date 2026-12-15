@@ -107,6 +107,8 @@ export interface IndustryPackApplyResult {
   addedCategories: string[]
   /** 上次包有、现网已不见的分类：视为客户删除/改名，不复活 */
   keptCategories: string[]
+  /** 换包时停用的旧包独有分类（只关 enabled 不删，可在业绩分类页重新启用）；首次绑定 / 升级恒空 */
+  disabledCategories: string[]
   appliedAt: string
 }
 
@@ -134,11 +136,16 @@ export function bindCompanyIndustryPack(id: number, industryPackCode: string) {
 
 /**
  * 已绑定行业包的企业换到另一个包（平台超管）。
- * 不删除已有分类与案例，只补新包新增分类；客户改过的项保留、其余采用新包默认；失败整体回滚。
+ * 不删除已有分类与案例，只补新包新增分类；客户改过的项保留、其余采用新包默认；
+ * disableOldPackCategories 默认 true：停用仍启用且同名的旧包独有分类（只改开关不删除）；失败整体回滚。
  */
-export function switchCompanyIndustryPack(id: number, industryPackCode: string) {
+export function switchCompanyIndustryPack(
+  id: number,
+  industryPackCode: string,
+  disableOldPackCategories = true
+) {
   return http.post<{ code: number; msg?: string; data?: IndustryPackApplyResult }>(
     `/admin/companies/${id}/industry-pack/switch`,
-    { industryPackCode }
+    { industryPackCode, disableOldPackCategories }
   )
 }

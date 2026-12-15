@@ -348,7 +348,7 @@
         show-icon
         class="pack-bind-tip"
         title="换包不删除已有分类与案例"
-        description="换包不删除已有分类与案例：客户没改过的项采用新包默认，改过的保留；旧分类与案例全部保留，只补新包新增分类。失败会整体回滚。"
+        description="换包不删除已有分类与案例：客户没改过的项采用新包默认，改过的保留；旧分类与案例全部保留，只补新包新增分类。默认停用旧包独有分类（只关开关不删除，可在「业绩分类」页重新启用），改名/自建与目标包同名分类不动。失败会整体回滚。"
       />
       <el-form label-width="90px">
         <el-form-item label="目标行业包">
@@ -367,6 +367,11 @@
                 : `「${packBindCompany?.name || ''}」当前：${packName(packBindCompany?.industryPackCode || '')}（${packBindCompany?.industryPackCode || ''}，${packBindCompany?.industryPackVersion || '版本未知'}）`
             }}
           </div>
+        </el-form-item>
+        <el-form-item v-if="packBindMode === 'switch'" label="旧分类">
+          <el-checkbox v-model="disableOldPackCategories">
+            停用旧包独有分类（不删除，可在「业绩分类」页重新启用）
+          </el-checkbox>
         </el-form-item>
       </el-form>
       <div v-if="bindSelectedPack" class="pack-preview">
@@ -816,6 +821,8 @@ const packBindVisible = ref(false)
 const packBindMode = ref<'bind' | 'switch'>('bind')
 const packBindCompany = ref<any>(null)
 const packBindCode = ref('')
+// 换包默认停用旧包独有分类（只改 enabled，不删分类与案例，企业管理员可重新启用）
+const disableOldPackCategories = ref(true)
 const packBinding = ref(false)
 // 只能绑定/换到 stable 包；换包时排除当前已绑定的那个（同包要走升级接口）
 const bindPackOptions = computed(() =>
@@ -1521,6 +1528,9 @@ function packApplySummary(d: IndustryPackApplyResult | undefined, includeKeptCat
   if (includeKeptCategories && d?.keptCategories.length) {
     parts.push(`保留客户删改分类 ${d.keptCategories.length} 个`)
   }
+  if (includeKeptCategories && d?.disabledCategories?.length) {
+    parts.push(`停用旧分类 ${d.disabledCategories.length} 个`)
+  }
   return parts.length ? '：' + parts.join('，') : ''
 }
 
@@ -1531,6 +1541,7 @@ function openPackBind(row: any, mode: 'bind' | 'switch') {
   packBindMode.value = mode
   packBindCompany.value = row
   packBindCode.value = ''
+  disableOldPackCategories.value = true
   packBindVisible.value = true
   if (!packs.value.length) void loadPacks()
 }
@@ -1542,6 +1553,7 @@ function openSwitchPack(row: any) {
 }
 function resetPackBind() {
   packBindCode.value = ''
+  disableOldPackCategories.value = true
   packBindCompany.value = null
   packBindMode.value = 'bind'
 }
@@ -1556,7 +1568,7 @@ async function submitPackBind() {
     const res =
       mode === 'bind'
         ? await bindCompanyIndustryPack(row.id, code)
-        : await switchCompanyIndustryPack(row.id, code)
+        : await switchCompanyIndustryPack(row.id, code, disableOldPackCategories.value)
     const d = res.data
     const name = target?.name || code
     const prefix =

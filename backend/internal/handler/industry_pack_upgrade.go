@@ -56,7 +56,10 @@ type packUpgradeOutcome struct {
 	Kept            []packUpgradeChange `json:"kept"`
 	AddedCategories []string            `json:"addedCategories"`
 	KeptCategories  []string            `json:"keptCategories"`
-	AppliedAt       string              `json:"appliedAt"`
+	// DisabledCategories 换包时可选择停用的「旧包独有分类」名称（只停用不删除，可恢复）。
+	// 首次绑定 / 升级恒为空数组；换包未勾选停用时也为空数组。
+	DisabledCategories []string `json:"disabledCategories"`
+	AppliedAt          string   `json:"appliedAt"`
 }
 
 // packUpgradeRejected 业务性拒绝（参数 / 状态问题），调用方翻成 code=1。
@@ -74,6 +77,9 @@ type packUpgradePlan struct {
 	categoriesToAdd []industrypack.SnapshotCategory
 	addedCategories []string
 	keptCategories  []string
+	// oldOnlyCategories 基线里有、目标包没有的分类名称（旧版本 / 旧包独有）。
+	// 升级不据此改启停；换包在运营勾选停用旧分类时用它收窄范围（只禁同名现存分类）。
+	oldOnlyCategories []string
 }
 
 // planPackUpgrade 生成「已绑定企业按当前版本升级 / 换包」的计划：基线来自
@@ -98,12 +104,13 @@ func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLay
 // 分类只补「target 有、现网没有、base 也没有」的名称（已存在的不改名/排序/启停，base 有而现网没了视为客户删改不复活）。
 func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, target industrypack.Snapshot) *packUpgradePlan {
 	plan := &packUpgradePlan{
-		layoutUpdates:   map[string]any{},
-		snapshot:        target,
-		applied:         make([]packUpgradeChange, 0),
-		kept:            make([]packUpgradeChange, 0),
-		addedCategories: make([]string, 0),
-		keptCategories:  make([]string, 0),
+		layoutUpdates:     map[string]any{},
+		snapshot:          target,
+		applied:           make([]packUpgradeChange, 0),
+		kept:              make([]packUpgradeChange, 0),
+		addedCategories:   make([]string, 0),
+		keptCategories:    make([]string, 0),
+		oldOnlyCategories: make([]string, 0),
 	}
 
 	// 字符串字段：current == 基线视为没改过；否则视为客户改过。
@@ -237,6 +244,15 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 		// 基线里有、现网已不见 → 客户删掉或改名了，不复活（升级与换包都要报告这笔保留）
 		if !currentNames[c.Name] {
 			plan.keptCategories = append(plan.keptCategories, c.Name)
+		}
+	}
+	targetNames := make(map[string]bool, len(target.Categories))
+	for _, c := range target.Categories {
+		targetNames[c.Name] = true
+	}
+	for _, c := range base.Categories {
+		if !targetNames[c.Name] {
+			plan.oldOnlyCategories = append(plan.oldOnlyCategories, c.Name)
 		}
 	}
 	for _, c := range target.Categories {

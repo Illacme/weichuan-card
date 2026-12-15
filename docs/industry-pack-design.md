@@ -149,7 +149,7 @@ ALTER TABLE company
 >
 > 2026-12-15 补充：已接线首次绑定与换包入口（`POST .../industry-pack/bind`、`.../switch`），
 > 写 `industry_pack_code` / `industry_pack_version` / `industry_pack_applied_at` 与基线快照；
-> 换包只改 code 与配置，不删除已有分类与案例。
+> 换包只改 code 与配置，不删除已有分类与案例；默认停用旧包独有分类（只关 `enabled`，可恢复）。
 
 ### 3.3 升级 diff 与 override（第二阶段）
 
@@ -188,8 +188,12 @@ company_pack_overrides
 > 以建企业缺省（外观 default、标题空串、留资入口开、不承诺、无分类）为基线——现网仍是
 > 缺省的采用包默认，客户改过的保留；分类只补包里新增且不重名。已绑定企业换到另一个
 > stable 包走 `POST .../industry-pack/switch`：基线仍是旧包快照，客户没改过的采用新包默认，
-> **不删除已有分类与案例**，只补新包新增分类。两者都写基线快照与记账列，记审计
-> `company.pack_bind` / `company.pack_switch`，缺/坏/版本不一致快照时拒绝并整体回滚。
+> **不删除已有分类与案例**，只补新包新增分类；请求体 `disableOldPackCategories` 默认 true，
+> 换包时顺手把「仍启用且仍叫旧包独有名称」的分类 `enabled=false`（只停用不删、案例不变，
+> 企业管理员可在「业绩分类」页重新启用；改名 / 自建 / 目标包同名分类不动），停用名称回显在
+> `disabledCategories` 并写进审计 Detail；首次绑定与升级恒回显 `disabledCategories: []`。
+> 两者都写基线快照与记账列，记审计 `company.pack_bind` / `company.pack_switch`，
+> 缺/坏/版本不一致快照时拒绝并整体回滚（含停用动作）。
 > 为了让换包链路实际可跑，随二进制补了第二个内置包 `manufacturing-dealer` v1.0.0（见 §11.2）。
 
 ### 3.4 包版本保留策略
@@ -368,7 +372,8 @@ P0 不做的：
 
 - 行业包：`工程机电 v1.0.0`
 - 未使用包：`自定义`（列表显示 `—` + 「绑定行业包」入口）
-- 有新版本：`可升级` 标签；已绑定行另有「换包」入口（仅平台超管，换包不删除已有分类与案例）
+- 有新版本：`可升级` 标签；已绑定行另有「换包」入口（仅平台超管，换包不删除已有分类与案例；
+  弹窗可勾选「停用旧包独有分类」，默认开，停用只关 `enabled` 可恢复）
 
 ## 7. API 与契约
 

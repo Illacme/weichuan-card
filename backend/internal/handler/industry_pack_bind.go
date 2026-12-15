@@ -86,13 +86,14 @@ func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *pac
 // packOutcome 把计划与时间拼成回显出参（升级 / 首次绑定 / 换包共用同一形状）。
 func packOutcome(fromVersion string, plan *packUpgradePlan, now time.Time) packUpgradeOutcome {
 	return packUpgradeOutcome{
-		FromVersion:     fromVersion,
-		ToVersion:       plan.snapshot.Version,
-		Applied:         plan.applied,
-		Kept:            plan.kept,
-		AddedCategories: plan.addedCategories,
-		KeptCategories:  plan.keptCategories,
-		AppliedAt:       now.Format(time.RFC3339),
+		FromVersion:        fromVersion,
+		ToVersion:          plan.snapshot.Version,
+		Applied:            plan.applied,
+		Kept:               plan.kept,
+		AddedCategories:    plan.addedCategories,
+		KeptCategories:     plan.keptCategories,
+		DisabledCategories: make([]string, 0),
+		AppliedAt:          now.Format(time.RFC3339),
 	}
 }
 
@@ -240,11 +241,16 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 	}
 	var req struct {
 		IndustryPackCode string `json:"industryPackCode"`
+		// DisableOldPackCategories 换包后是否停用旧包独有分类：nil 默认 true。
+		// 只改 enabled 开关不删分类与案例，企业管理员可在「业绩分类」页重新启用；
+		// 目标包也有的同名分类、客户改名/自建的分类一律不动。
+		DisableOldPackCategories *bool `json:"disableOldPackCategories"`
 	}
 	if c.ShouldBindJSON(&req) != nil {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 		return
 	}
+	disableOldCategories := req.DisableOldPackCategories == nil || *req.DisableOldPackCategories
 	targetCode := strings.TrimSpace(req.IndustryPackCode)
 	if targetCode == "" {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请选择要更换到的行业包"})
@@ -290,11 +296,31 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 		if err != nil {
 			return err
 		}
+		disabled := make([]string, 0)
+		if disableOldCategories && len(plan.oldOnlyCategories) > 0 {
+			// 只匹配「现网仍启用且名称仍等于旧包骨架名」的分类：客户改过名或删掉的不动，
+			// 目标包同样包含的同名分类不在 oldOnlyCategories 里。
+			var matched []string
+			if err := tx.Model(&model.AchievementCategory{}).
+				Where("company_id = ? AND enabled = ? AND name IN ?", id, true, plan.oldOnlyCategories).
+				Pluck("name", &matched).Error; err != nil {
+				return fmt.Errorf("查找旧包独有分类失败：%w", err)
+			}
+			if len(matched) > 0 {
+				if err := tx.Model(&model.AchievementCategory{}).
+					Where("company_id = ? AND enabled = ? AND name IN ?", id, true, matched).
+					Update("enabled", false).Error; err != nil {
+					return fmt.Errorf("停用旧包独有分类失败：%w", err)
+				}
+				disabled = append(disabled, matched...)
+			}
+		}
 		now := time.Now()
 		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
 			return err
 		}
 		outcome = packOutcome(fresh.IndustryPackVersion, plan, now)
+		outcome.DisabledCategories = disabled
 		auditDetail = map[string]any{
 			"fromIndustryPackCode": oldCode,
 			"toIndustryPackCode":   p.Code,
@@ -304,6 +330,7 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 			"keptCount":            len(plan.kept),
 			"addedCategories":      plan.addedCategories,
 			"keptCategories":       plan.keptCategories,
+			"disabledCategories":   disabled,
 		}
 		return nil
 	})
