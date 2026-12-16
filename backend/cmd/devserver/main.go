@@ -214,6 +214,7 @@ func main() {
 	handler.RegisterCompanyWXApp(r, db)      // 租户小程序凭据：GET/PUT /api/admin/companies/:id/wechat
 	handler.RegisterIndustryPacks(r, db)     // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
 	handler.RegisterIndustryDashboard(r, db) // 平台跨企业行业看板（只读，按行业字段分组）
+	handler.RegisterStylePresets(r, db)      // 风格系统 v2 预设清单（只读合同层，端上未渲染）
 	handler.RegisterFields(r, db)            // P2 自定义字段：定义 CRUD + 企业/员工值读写
 	// 每个部署都必须有一套不可删除的本地兜底档案：云桶欠费 / 凭据配错 / 网络不通时，
 	// 管理员至少还能把默认切回本地，而不是连上传都救不回来。

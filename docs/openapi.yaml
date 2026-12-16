@@ -5918,6 +5918,30 @@ paths:
             目标包与当前相同 / 包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 /
             adoptFields 含非法字段 / 换包失败（已回滚）；code=403 独立版企业锁定或非平台超管
 
+  /api/admin/mp-style-presets:
+    get:
+      summary: 风格系统 v2 预设组合清单（只读，第 0 期合同层）
+      description: |
+        风格系统 v2 的「合同层」：返回模块变体枚举（hero/profile/achievements/services/lead
+        各自的合法变体白名单）与预设组合清单。当前是第 0 期——**端上尚未渲染这些变体**，
+        响应 `data.enabled` 恒为 false，管理端只做只读展示（标「规划中、暂不可选」），
+        不提供选择或保存。第 1 期端上落地后才把 enabled 打开并接选择控件。
+
+        预设里 4 个 compat-* 是旧 4 套布局族（default/ink/warm/teal）的兼容映射，
+        `legacyStyleId` 非空、`variants` 为空表示「沿用现有版式、零视觉变化」。
+        接口只读、不收 companyId——这份清单是全局合同，不按租户变化；企业管理员可读
+        （与 /api/admin/home-layout 下发 templates 同一批用户），未登录 401。
+
+        本接口不改变现有 44 组风格（4 布局族 × 11 色系）的任何行为，真值仍在
+        backend/internal/mptemplate；变体/预设的唯一白名单在 backend/internal/stylepreset。
+      tags: [平台管理]
+      responses:
+        "200":
+          description: |
+            code=0（data.enabled 恒 false；data.variants = [{module, variants[]}] 共 5 模块；
+            data.presets = [{id, name, description, legacyStyleId?, variants{}}]，compat 预设在前）；
+            code=401 未登录
+
   /api/admin/my-industry-pack:
     get:
       summary: 企业管理员查看本企业绑定的行业包（只读）

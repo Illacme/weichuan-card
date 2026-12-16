@@ -16,12 +16,26 @@ vi.mock('@/api/industryPacks', () => ({
   getIndustryPack: vi.fn(),
   getCompanyIndustryPack: vi.fn(),
 }))
+vi.mock('@/api/stylePresets', () => ({ getStylePresets: vi.fn() }))
+
+const stylePresetsPayload = {
+  enabled: false,
+  presets: [
+    { id: 'compat-default', name: '标准均衡（兼容）', description: '', legacyStyleId: 'default', variants: {} },
+    { id: 'compat-ink', name: '紧凑信息（兼容）', description: '', legacyStyleId: 'ink', variants: {} },
+  ],
+  variants: [
+    { module: 'hero', variants: ['default', 'sidebar'] },
+    { module: 'achievements', variants: ['default', 'horizontal'] },
+  ],
+}
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
 
 import { listIndustryPacks } from '@/api/industryPacks'
+import { getStylePresets } from '@/api/stylePresets'
 import IndustryPacks from './IndustryPacks.vue'
 
 const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
@@ -86,6 +100,12 @@ const ElTableColumn = defineComponent({
   },
 })
 
+// 折叠区桩：把默认插槽和 title 插槽都渲染出来，这样「规划中」区块的文案可被断言。
+const ElCollapse = defineComponent({ name: 'ElCollapse', template: `<div class="el-collapse"><slot /></div>` })
+const ElCollapseItem = defineComponent({
+  name: 'ElCollapseItem',
+  template: `<div class="el-collapse-item"><div class="el-collapse-title"><slot name="title" /></div><slot /></div>`,
+})
 const stubs = {
   'el-card': ElCard,
   'el-alert': ElAlert,
@@ -94,6 +114,8 @@ const stubs = {
   'el-empty': ElEmpty,
   'el-table': ElTable,
   'el-table-column': ElTableColumn,
+  'el-collapse': ElCollapse,
+  'el-collapse-item': ElCollapseItem,
 }
 
 const packs = [
@@ -137,6 +159,7 @@ describe('行业包页 · 只读清单', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: packs })
+    ;(getStylePresets as any).mockResolvedValue({ code: 0, data: stylePresetsPayload })
   })
 
   it('按后端清单渲染，分类骨架顺序与包一致', async () => {
@@ -189,6 +212,32 @@ describe('行业包页 · 只读清单', () => {
     expect(stable!.text()).not.toContain('已退役')
     expect(retired!.text()).toContain('已退役')
     expect(retired!.text()).not.toContain('可用于开通')
+  })
+
+  it('风格预设组合只读展示：标「规划中、暂不可选」，列出模块变体与兼容预设', async () => {
+    const w = await setup()
+    expect(getStylePresets).toHaveBeenCalled()
+    const collapse = w.find('.style-preset-collapse')
+    expect(collapse.exists()).toBe(true) // 预设区块应渲染
+    const text = collapse.text()
+    expect(text).toContain('规划中，暂不可选')
+    expect(text).toContain('端上尚未支持') // enabled=false 要如实标注，不能让人以为现在能选
+    expect(text).not.toContain('已启用')
+    // 模块变体来自接口，不在前端写死
+    expect(text).toContain('hero')
+    expect(text).toContain('sidebar')
+    expect(text).toContain('horizontal')
+    // 4 个兼容预设里至少出现前两个（名字 + 对应旧风格）
+    expect(text).toContain('标准均衡（兼容）')
+    expect(text).toContain('兼容现有风格 default')
+  })
+
+  it('预设接口失败时静默降级：不渲染预设区块，主包清单不受影响', async () => {
+    ;(getStylePresets as any).mockRejectedValue(new Error('boom'))
+    const w = await setup()
+    expect(w.find('.style-preset-collapse').exists()).toBe(false)
+    // 主清单仍要正常渲染——预设是附加信息，失败不能拖垮整页
+    expect(w.text()).toContain('工程机电')
   })
 
   it('需要授权的包标出授权依赖，并提示外观需要高级版', async () => {

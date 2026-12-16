@@ -17,6 +17,39 @@
       style="margin-bottom: 14px"
     />
 
+    <!-- 风格系统 v2 合同层（第 0 期，只读）：端上尚未渲染这些变体，
+         明确标「规划中、暂不可选」，避免运营误以为现在能改。第 1 期把这里升级成可选控件。 -->
+    <el-collapse v-if="stylePresets" class="style-preset-collapse">
+      <el-collapse-item name="presets">
+        <template #title>
+          <span>风格预设组合（规划中，暂不可选）</span>
+          <el-tag v-if="stylePresets.enabled" type="success" size="small" effect="plain" style="margin-left: 8px">
+            已启用
+          </el-tag>
+          <el-tag v-else type="info" size="small" effect="plain" style="margin-left: 8px">
+            端上尚未支持
+          </el-tag>
+        </template>
+        <div class="preset-note">
+          未来支持把首页各模块单独换版（如名片卡侧栏、业绩横滑、服务图标网格），用预设组合一次套用。
+          以下是当前定义了的模块变体与预设，端上渲染将在后续版本随小程序发版上线；现在选择风格请用「内容管理 → 风格模板」页。
+        </div>
+        <div class="preset-modules">
+          <div v-for="v in stylePresets.variants" :key="v.module" class="preset-module">
+            <span class="preset-module-name">{{ v.module }}</span>
+            <span class="preset-module-values">{{ v.variants.join(' / ') }}</span>
+          </div>
+        </div>
+        <div class="preset-note preset-presets-title">预设组合</div>
+        <div class="preset-modules">
+          <div v-for="p in stylePresets.presets" :key="p.id" class="preset-module">
+            <span class="preset-module-name">{{ p.name }}</span>
+            <span class="preset-module-values">{{ p.legacyStyleId ? `兼容现有风格 ${p.legacyStyleId}` : '新预设' }}</span>
+          </div>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
+
     <el-table :data="rows" v-loading="loading" border stripe>
       <el-table-column type="expand">
         <template #default="{ row }">
@@ -116,6 +149,7 @@ import {
   type IndustryPackContent,
   type IndustryPackUsage,
 } from '@/api/industryPacks'
+import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
 
 // 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
 const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
@@ -169,6 +203,9 @@ function lastAppliedText(usage: IndustryPackUsage): string {
 
 const rows = ref<IndustryPack[]>([])
 const loading = ref(false)
+// 风格系统 v2 合同层（只读）。拉取失败时保持 null —— 折叠区整块不渲染，
+// 不为了一个「规划中」的区块弹错误打扰运营；主包清单不受影响。
+const stylePresets = ref<StylePresetsData | null>(null)
 
 async function load() {
   loading.value = true
@@ -180,6 +217,13 @@ async function load() {
     ElMessage.error('行业包清单读取失败')
   } finally {
     loading.value = false
+  }
+  // 与包清单并行加载：预设只读展示，失败静默降级（拦截器已提示）
+  try {
+    const res = await getStylePresets()
+    if (res.code === 0) stylePresets.value = res.data ?? null
+  } catch {
+    stylePresets.value = null
   }
 }
 
@@ -206,6 +250,40 @@ onMounted(load)
   font-size: 12px;
 }
 .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.style-preset-collapse {
+  margin-bottom: 14px;
+}
+.preset-note {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+.preset-presets-title {
+  margin-top: 12px;
+  font-weight: 500;
+}
+.preset-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preset-module {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  font-size: 12px;
+}
+.preset-module-name {
+  font-weight: 500;
+}
+.preset-module-values {
+  color: var(--el-text-color-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .muted {

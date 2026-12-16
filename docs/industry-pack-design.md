@@ -709,6 +709,25 @@ POST /api/admin/companies  + industryPackCode
 
 所以方向不是把 4 套变成 40 套，而是把“整页模板”拆成“令牌 + 模块变体 + 预设组合”。
 
+> **第 0 期落地注记（2026-12-16）**：先落「合同层」，端上零改动、现有 44 组风格观感逐字不变。
+> `backend/internal/stylepreset/` 定义模块变体枚举（hero/profile/achievements/services/lead）、
+> 变体白名单与 4 个兼容预设（compat-default/ink/warm/teal，靠 `legacyStyleId` 映射旧风格，
+> `variants` 为空 = 沿用旧版式）；全是纯数据 + 校验，不碰数据库、不改公开接口。
+> `GET /api/admin/mp-style-presets` 只读下发变体枚举与预设清单，`data.enabled` 恒 false；
+> 管理端行业包页做只读展示并标「规划中、暂不可选」，不提供选择/保存——避免接口变摆设，
+> 又不制造「以为现在能选」的误导。守门：`stylepreset` 包白名单/兼容映射测试 +
+> handler 只读测试 + runAPIFlow 三方 parity；反向验证（兼容映射漏一项 / enabled=true）均变红后还原。
+>
+> **刻意留到后续期次**（当前不做，避免半接线）：
+> - 第 1 期：`HomeLayout.layout_variants` 列 + 公开接口下发已解析变体 + `app.wxss` 的 `.mv-*`
+>   规则 + 真机验收。必须发小程序版，本环境无法闭环。
+> - 第 2 期：行业包绑定 preset 与允许的 override，升级/换包按基线快照落地变体；第二期才开放
+>   后台单模块选择。设计令牌（tokens）层在第 1 期端上能真正消费时才立，取代而非并存于
+>   `mptemplate` 色系——当前不引入第二套色值真值，避免预设写一套色、WXSS 另一套色的漂移。
+>
+> 注意与 `mptemplate` 的边界：那个包答「整页布局族 + 品牌色系」，是**当前真正驱动小程序**的存储真值；
+> `stylepreset` 答「每模块用哪个变体 + 一组令牌」，是**第 1 期才落地**的目标模型，二者不合并。
+
 ### 14.2 目标模型
 
 ```text

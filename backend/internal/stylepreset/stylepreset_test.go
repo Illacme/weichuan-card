@@ -1,0 +1,113 @@
+package stylepreset
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// 这份测试守的是「合同层的形状」：模块/变体枚举是什么、兼容预设映射到哪些旧 styleId、
+// 组合校验能不能挡住脏值。它不测任何视觉——第 0 期端上零改动，没有视觉可测。
+// 等第 1 期端上消费这些 id 时，测试要补「枚举 ↔ WXSS 类存在性」的对账。
+
+func TestModulesAreKnownAndUnique(t *testing.T) {
+	require.Len(t, Modules, 5, "模块数量变化需同步更新本断言与文档")
+	seen := map[string]bool{}
+	for _, m := range Modules {
+		require.False(t, seen[m], "模块 id 重复：%s", m)
+		seen[m] = true
+		require.NotEmpty(t, VariantList(m), "模块 %s 没有变体白名单", m)
+	}
+	// 铁律：每个模块都必须有 default 变体，那是兼容预设的落点。
+	for _, m := range Modules {
+		require.True(t, IsValidVariant(m, "default"), "模块 %s 缺 default 变体", m)
+	}
+}
+
+func TestVariantWhitelist(t *testing.T) {
+	cases := []struct {
+		module, variant string
+		want            bool
+	}{
+		{ModuleHero, "sidebar", true},
+		{ModuleHero, "bogus", false},
+		{ModuleAchievements, "horizontal", true},
+		{ModuleAchievements, "portrait", false}, // 那是 hero 的变体，不能串模块
+		{ModuleLead, "bottom", true},
+		{"no-such-module", "default", false},
+		{ModuleHero, "", false},
+		{ModuleHero, " default ", false}, // 不做 trim，脏值就是脏值
+	}
+	for _, tc := range cases {
+		require.Equal(t, tc.want, IsValidVariant(tc.module, tc.variant),
+			"IsValidVariant(%q, %q)", tc.module, tc.variant)
+	}
+}
+
+func TestVariantListReturnsCopy(t *testing.T) {
+	list := VariantList(ModuleHero)
+	list[0] = "tampered"
+	require.NotEqual(t, "tampered", VariantList(ModuleHero)[0], "调用方不得改到包内白名单")
+	require.Nil(t, VariantList("unknown"), "未知模块应返回 nil")
+}
+
+func TestValidVariantMap(t *testing.T) {
+	require.True(t, ValidVariantMap(VariantMap{}), "空组合合法：表示没有覆盖")
+	require.True(t, ValidVariantMap(VariantMap{
+		ModuleHero:         "sidebar",
+		ModuleAchievements: "horizontal",
+	}), "合法组合应通过")
+	require.False(t, ValidVariantMap(VariantMap{ModuleHero: "bogus"}), "非法变体应拒绝")
+	require.False(t, ValidVariantMap(VariantMap{"ghost": "default"}), "未知模块应拒绝")
+	require.False(t, ValidVariantMap(VariantMap{ModuleLead: ""}), "空值应拒绝")
+}
+
+func TestCompatPresetsCoverAllLegacyStyles(t *testing.T) {
+	// 旧 4 套布局族必须各有一个兼容预设，且指向 default 组合（零突变）。
+	want := map[string]string{
+		"default": "compat-default",
+		"ink":     "compat-ink",
+		"warm":    "compat-warm",
+		"teal":    "compat-teal",
+	}
+	for styleID, presetID := range want {
+		require.Equal(t, presetID, CompatPresetForStyle(styleID), "旧风格 %s 的兼容预设", styleID)
+	}
+	require.Empty(t, CompatPresetForStyle("bogus"), "未知风格不静默兜底")
+	require.Empty(t, CompatPresetForStyle(""), "空风格不兜底")
+}
+
+func TestPresetsAreWellFormed(t *testing.T) {
+	all := AllPresets()
+	require.NotEmpty(t, all, "至少要有兼容预设")
+
+	seenID := map[string]bool{}
+	seenLegacy := map[string]bool{}
+	for _, p := range all {
+		require.False(t, seenID[p.ID], "预设 id 重复：%s", p.ID)
+		seenID[p.ID] = true
+		require.NotEmpty(t, p.Name, "预设 %s 缺名字", p.ID)
+		require.True(t, ValidVariantMap(p.Variants), "预设 %s 的组合非法", p.ID)
+		if p.LegacyStyleID != "" {
+			require.False(t, seenLegacy[p.LegacyStyleID], "旧风格 %s 有两个兼容预设", p.LegacyStyleID)
+			seenLegacy[p.LegacyStyleID] = true
+			require.Empty(t, p.Variants, "兼容预设 %s 必须是空组合（沿用旧版式）", p.ID)
+		}
+	}
+
+	// 反向：AllPresets 返回副本，改它不能污染包内清单。
+	all[0].ID = "tampered"
+	all[0].Variants[ModuleHero] = "tampered"
+	got, ok := PresetByID("compat-default")
+	require.True(t, ok)
+	require.Equal(t, "compat-default", got.ID)
+	require.Empty(t, got.Variants)
+}
+
+func TestPresetByID(t *testing.T) {
+	p, ok := PresetByID("compat-ink")
+	require.True(t, ok)
+	require.Equal(t, "ink", p.LegacyStyleID)
+	_, ok = PresetByID("no-such-preset")
+	require.False(t, ok)
+}

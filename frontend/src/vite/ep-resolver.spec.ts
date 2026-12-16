@@ -93,9 +93,10 @@ describe('Element Plus 深路径解析：组件与样式', () => {
       const child = ep.kebabName(name)
       return child !== dirs[name] && ep.hasStyle(child)
     })
-    // 14 个：aside/header/main、descriptions-item、dropdown-item/menu、
-    // form-item、menu-item/sub-menu、option、radio-button/group、tab-pane、table-column
-    expect(composite.length).toBe(14)
+    // 15 个：aside/header/main、collapse-item、descriptions-item、dropdown-item/menu、
+    // form-item、menu-item/sub-menu、option、radio-button/group、tab-pane、table-column。
+    // collapse-item 来自行业包页的「风格预设组合（规划中）」只读折叠区。
+    expect(composite.length).toBe(15)
     for (const name of composite) {
       const styles = ep.styleDirectories(name, dirs)
       expect(styles, `${name} 漏了组件目录样式`).toContain(dirs[name])
