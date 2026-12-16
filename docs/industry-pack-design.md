@@ -557,6 +557,20 @@ POST /api/admin/companies  + industryPackCode
 - 修改已有默认值：minor 或 patch，但必须可 diff。
 - 删除/重命名：major；旧版本清单保留，旧租户不受影响。
 
+> **包版本历史落地（2026-12-16）**：每个已发布版本把当时的完整包 JSON 原样归档到
+> `backend/internal/industrypack/packs/history/<code>--<version>.json`（当前版本也要留一份）。
+> `industrypack.History` 从相邻两版的实际清单算出新增 / 修改 / 删除，**没有手写变更说明**——
+> 说明会和真实包漂移，而本节要求每个版本可 diff。当前版本缺快照、快照与 `packs/<code>.json`
+> 不一致、文件名版本与清单不符，一律报错，不回落成空历史。升版本流程固定为：
+> 归档旧版 → 改当前 JSON 的 `version` 与内容（必要时再归档当前版）。
+> 平台行业包页版本列提供只读「版本历史」弹窗；它与企业侧
+> `/api/admin/my-industry-pack/history` 严格分开：后者读审计日志回答「这家企业何时绑 / 升 / 换」，
+> 前者读归档快照回答「包本身改了什么」。
+>
+> 守门：`industrypack/history_test.go`（三方真实包初始基线、两版结构化 diff、快照漂移 /
+> 版本倒挂 / 无内容变化三种边界）与 `handler/industry_pack_version_history_test.go`
+> （平台路由与 JSON 信封）；新接口进 `runAPIFlow`，OpenAPI 同步到 168 paths。
+
 ### 9.2 升级流程（P2）
 
 ```text

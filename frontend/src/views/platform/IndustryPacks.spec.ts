@@ -15,6 +15,7 @@ vi.mock('@/api/industryPacks', () => ({
   listIndustryPacks: vi.fn(),
   getIndustryPack: vi.fn(),
   getCompanyIndustryPack: vi.fn(),
+  getIndustryPackHistory: vi.fn(),
 }))
 vi.mock('@/api/stylePresets', () => ({ getStylePresets: vi.fn() }))
 
@@ -34,7 +35,7 @@ vi.mock('element-plus', () => ({
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
 
-import { listIndustryPacks } from '@/api/industryPacks'
+import { listIndustryPacks, getIndustryPackHistory } from '@/api/industryPacks'
 import { getStylePresets } from '@/api/stylePresets'
 import IndustryPacks from './IndustryPacks.vue'
 
@@ -47,7 +48,7 @@ const ElAlert = defineComponent({
 const ElButton = defineComponent({
   name: 'ElButton',
   props: ['loading', 'type', 'icon'],
-  template: `<button class="el-button"><slot /></button>`,
+  template: `<button class="el-button" v-bind="$attrs"><slot /></button>`,
 })
 const ElTag = defineComponent({
   name: 'ElTag',
@@ -106,6 +107,16 @@ const ElCollapseItem = defineComponent({
   name: 'ElCollapseItem',
   template: `<div class="el-collapse-item"><div class="el-collapse-title"><slot name="title" /></div><slot /></div>`,
 })
+const ElDialog = defineComponent({
+  name: 'ElDialog',
+  props: ['modelValue', 'title', 'width'],
+  setup(props, { slots }) {
+    return () =>
+      props.modelValue
+        ? h('div', { class: 'el-dialog', 'data-title': props.title }, slots.default ? slots.default() : [])
+        : null
+  },
+})
 const stubs = {
   'el-card': ElCard,
   'el-alert': ElAlert,
@@ -114,6 +125,7 @@ const stubs = {
   'el-empty': ElEmpty,
   'el-table': ElTable,
   'el-table-column': ElTableColumn,
+  'el-dialog': ElDialog,
   'el-collapse': ElCollapse,
   'el-collapse-item': ElCollapseItem,
 }
@@ -161,6 +173,35 @@ describe('行业包页 · 只读清单', () => {
     vi.clearAllMocks()
     ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: packs })
     ;(getStylePresets as any).mockResolvedValue({ code: 0, data: stylePresetsPayload })
+    ;(getIndustryPackHistory as any).mockResolvedValue({
+      code: 0,
+      data: [
+        {
+          version: '1.0.0', current: true,
+          changes: [{ kind: 'changed', section: '板块标题', target: '业绩标题', text: '板块标题「业绩标题」：项目业绩 → 工程业绩' }],
+        },
+        {
+          version: '0.9.0', current: false,
+          changes: [{ kind: 'added', section: '版本', target: '0.9.0', text: '初始版本' }],
+        },
+      ],
+    })
+  })
+
+  it('版本历史只读弹窗：按包拉归档 diff，且与企业应用历史分开', async () => {
+    const w = await setup()
+    const btn = w.findAll('button').find((b) => b.text() === '版本历史')!
+    expect(btn, '版本行应有只读入口').toBeTruthy()
+    await btn.trigger('click')
+    await flushPromises()
+    expect(getIndustryPackHistory).toHaveBeenCalledWith('engineering-electrical')
+    const dialog = w.find('.el-dialog')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.attributes('data-title')).toContain('版本历史 · 工程机电')
+    expect(dialog.text()).toContain('板块标题「业绩标题」：项目业绩 → 工程业绩')
+    expect(dialog.text()).toContain('当前版本')
+    expect(dialog.text()).toContain('历史版本')
+    expect(dialog.text()).toContain('初始版本')
   })
 
   it('按后端清单渲染，分类骨架顺序与包一致', async () => {

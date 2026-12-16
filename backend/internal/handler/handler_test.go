@@ -1803,6 +1803,14 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		_, body = c.do("GET", fmt.Sprintf("/api/admin/my-industry-pack/history?companyId=%d", cid), nil, adminToken)
 		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
 		require.NotNil(t, body["data"])
+
+		// 包自身的版本历史是另一条只读路由（读归档快照，不是 audit_log）。
+		// 放进 runAPIFlow 让三方 parity 一起守住路由装配与 JSON 信封。
+		_, body = c.do("GET", "/api/admin/industry-packs/"+packCode+"/history", nil, adminToken)
+		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
+		versions := body["data"].([]interface{})
+		require.NotEmpty(t, versions)
+		require.Equal(t, true, versions[0].(map[string]interface{})["current"])
 	})
 
 	// P2 自定义字段：定义与值三张表由 0083 增量建，SQLite 侧靠 AutoMigrate。

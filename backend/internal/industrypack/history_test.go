@@ -1,0 +1,124 @@
+package industrypack
+
+import (
+	"encoding/json"
+	"testing"
+	"testing/fstest"
+
+	"github.com/stretchr/testify/require"
+)
+
+// 版本历史守的是「历史说的和包里真改的对得上」。手写变更说明会漂移，
+// 所以这里从相邻两版的实际 JSON 算 diff，并钉住归档流程的三条硬约束：
+// 当前版必须有快照、快照不能和当前清单不一致、文件名版本必须和清单一致。
+
+func TestHistoryEmbeddedBaseline(t *testing.T) {
+	packs, err := All()
+	require.NoError(t, err)
+	require.NotEmpty(t, packs)
+	for _, p := range packs {
+		h, err := History(p.Code)
+		require.NoError(t, err, p.Code)
+		require.Len(t, h, 1, "当前三个包都只有初始版本")
+		require.Equal(t, p.Version, h[0].Version)
+		require.True(t, h[0].Current)
+		require.Equal(t, "初始版本", h[0].Changes[0].Text)
+	}
+}
+
+func historyTestFS(t *testing.T) (fstest.MapFS, *Pack) {
+	t.Helper()
+	cur, err := Get("engineering-electrical")
+	require.NoError(t, err)
+	old := *cur
+	old.Version = "0.9.0"
+	old.Content.AchievementTitle = stringPtr("项目业绩")
+	old.Categories = append([]Category{}, cur.Categories...)
+	old.Categories = append(old.Categories, Category{Name: "新增分类", Sort: 9})
+	old.Fields = append([]Field{}, cur.Fields...)
+	old.Fields = append(old.Fields, Field{Key: "newField", Label: "新字段", Type: "text", Scope: "company", Sort: 3})
+	old.Dashboard.Cards = []string{CardShareRate}
+	old.Assets.IconKeywords = []string{"工程"}
+	days := 1
+	old.Workflow.LeadPromiseDays = &days
+
+	curJSON, err := json.Marshal(cur)
+	require.NoError(t, err)
+	oldJSON, err := json.Marshal(&old)
+	require.NoError(t, err)
+	return fstest.MapFS{
+		"packs/history/engineering-electrical--0.9.0.json": &fstest.MapFile{Data: oldJSON},
+		"packs/history/engineering-electrical--1.0.0.json": &fstest.MapFile{Data: curJSON},
+	}, cur
+}
+
+func stringPtr(s string) *string { return &s }
+
+func TestHistoryDiffFromRealSnapshots(t *testing.T) {
+	fsys, cur := historyTestFS(t)
+	h, err := historyFromFS(fsys, cur.Code)
+	require.NoError(t, err)
+	require.Len(t, h, 2)
+	require.Equal(t, "1.0.0", h[0].Version)
+	require.True(t, h[0].Current)
+	require.Equal(t, "0.9.0", h[1].Version)
+	require.False(t, h[1].Current)
+	require.Equal(t, "初始版本", h[1].Changes[0].Text)
+
+	texts := make([]string, 0, len(h[0].Changes))
+	for _, c := range h[0].Changes {
+		texts = append(texts, c.Text)
+	}
+	require.Contains(t, texts, "板块标题「业绩标题」：项目业绩 → 工程业绩")
+	require.Contains(t, texts, "移除分类「新增分类」（原：9）")
+	require.Contains(t, texts, "移除字段「newField」（原：新字段）")
+	require.Contains(t, texts, "新增看板卡片「leadCount」")
+	require.Contains(t, texts, "新增推荐图标「配电」")
+	require.Contains(t, texts, "流程开关「留资承诺天数」：1 → 3")
+}
+
+func TestHistoryRejectsStaleOrWrongSnapshots(t *testing.T) {
+	fsys, cur := historyTestFS(t)
+
+	// 当前版快照和 packs/<code>.json 不一致：改了清单没归档，历史不可信。
+	stale := fstest.MapFS{}
+	for k, v := range fsys {
+		stale[k] = v
+	}
+	bad := *cur
+	bad.Name = "被偷偷改过的包"
+	badJSON, err := json.Marshal(&bad)
+	require.NoError(t, err)
+	stale["packs/history/engineering-electrical--1.0.0.json"] = &fstest.MapFile{Data: badJSON}
+	_, err = historyFromFS(stale, cur.Code)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "不一致")
+
+	// 文件名版本高于当前包：不可能存在的历史。
+	future := fstest.MapFS{}
+	for k, v := range fsys {
+		future[k] = v
+	}
+	tooNew := *cur
+	tooNew.Version = "2.0.0"
+	tooNewJSON, err := json.Marshal(&tooNew)
+	require.NoError(t, err)
+	future["packs/history/engineering-electrical--2.0.0.json"] = &fstest.MapFile{Data: tooNewJSON}
+	_, err = historyFromFS(future, cur.Code)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "高于当前版本")
+}
+
+func TestHistoryOnlyOneVersionWithNoContentChange(t *testing.T) {
+	fsys, cur := historyTestFS(t)
+	// 0.9.0 与 1.0.0 内容完全相同：不能给出一份空白变更列表让人以为漏了。
+	sameOld := *cur
+	sameOld.Version = "0.9.0"
+	sameJSON, err := json.Marshal(&sameOld)
+	require.NoError(t, err)
+	fsys["packs/history/engineering-electrical--0.9.0.json"] = &fstest.MapFile{Data: sameJSON}
+	h, err := historyFromFS(fsys, cur.Code)
+	require.NoError(t, err)
+	require.Len(t, h, 2)
+	require.Equal(t, "仅版本号变更，清单内容未变", h[0].Changes[0].Text)
+}

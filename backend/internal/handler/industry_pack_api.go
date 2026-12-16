@@ -283,6 +283,12 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": v})
 	})
 
+	// 包自身的版本历史（只读）。与下面企业侧的应用历史分开：这里回答「包改了什么」，
+	// 那个回答「这家企业什么时候绑 / 升 / 换过」。平台超管专属，不收企业 id。
+	r.GET("/api/admin/industry-packs/:code/history", plat, func(c *gin.Context) {
+		industryPackHistory(c)
+	})
+
 	// 某企业当前绑定的包与版本
 	//
 	// 除记账三列外还回 currentVersion 与 outdated：包是编译内置的，随版本演进。

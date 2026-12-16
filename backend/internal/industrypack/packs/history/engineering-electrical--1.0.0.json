@@ -1,0 +1,43 @@
+{
+  "code": "engineering-electrical",
+  "name": "工程机电",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "住宅、公建、医疗教育、商业酒店、交通枢纽、生产制造、仓储物流、私宅。适用于机电安装、配电施工、设备工程类企业。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null
+  },
+  "categories": [
+    { "name": "居住住宅", "sort": 1 },
+    { "name": "政务办公", "sort": 2 },
+    { "name": "医院、学校", "sort": 3 },
+    { "name": "商业、酒店", "sort": 4 },
+    { "name": "公共交通", "sort": 5 },
+    { "name": "生产制造", "sort": 6 },
+    { "name": "仓储物流", "sort": 7 },
+    { "name": "私人住宅", "sort": 8 }
+  ],
+  "content": {
+    "introTitle": "企业简介",
+    "achievementTitle": "工程业绩",
+    "serviceTitle": "业务范围",
+    "leadEntryTitle": "获取工程报价"
+  },
+  "fields": [
+    { "key": "region", "label": "所在区域", "type": "single_select", "scope": "company", "options": ["华北", "华东", "华南", "华中", "西部"], "sort": 1 },
+    { "key": "projectType", "label": "工程类型", "type": "single_select", "scope": "company", "options": ["住宅", "公建", "医疗教育", "商业酒店", "交通", "生产制造", "仓储物流", "私宅"], "sort": 2 }
+  ],
+  "assets": {
+    "iconKeywords": ["工程", "配电"]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 3
+  },
+  "dashboard": {
+    "dimensions": ["region", "projectType"],
+    "cards": ["shareRate", "leadCount"]
+  },
+  "features": []
+}

@@ -101,6 +101,31 @@ export function getIndustryPack(code: string) {
   return http.get<{ code: number; data?: IndustryPack }>(`/admin/industry-packs/${code}`)
 }
 
+/** 包自身版本历史的一条变更：由相邻两版实际清单算出，不是手写说明。 */
+export interface IndustryPackHistoryChange {
+  kind: 'added' | 'changed' | 'removed'
+  section: string
+  target: string
+  text: string
+}
+
+/** 包的一个已归档版本；current=true 表示当前二进制里的版本。 */
+export interface IndustryPackVersion {
+  version: string
+  current: boolean
+  changes: IndustryPackHistoryChange[]
+}
+
+/**
+ * 包维度的版本历史（只读）。与企业侧 my-industry-pack/history 不同：
+ * 那个读审计回答「这家企业何时绑/升/换」，这里回答「包本身改了什么」。
+ */
+export function getIndustryPackHistory(code: string) {
+  return http.get<{ code: number; data?: IndustryPackVersion[] }>(
+    `/admin/industry-packs/${encodeURIComponent(code)}/history`,
+  )
+}
+
 /** 某企业当前包。注意它回答的是「当初开了什么」，不是「界面上现在长什么样」。 */
 export function getCompanyIndustryPack(id: number) {
   return http.get<{ code: number; data?: CompanyIndustryPack }>(`/admin/companies/${id}/industry-pack`)

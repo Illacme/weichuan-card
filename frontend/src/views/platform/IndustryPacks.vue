@@ -95,8 +95,11 @@
       <el-table-column prop="code" label="编码" min-width="200" show-overflow-tooltip>
         <template #default="{ row }"><code class="mono">{{ row.code }}</code></template>
       </el-table-column>
-      <el-table-column prop="version" label="版本" width="110" align="center">
-        <template #default="{ row }"><span class="mono">{{ row.version }}</span></template>
+      <el-table-column prop="version" label="版本" width="120" align="center">
+        <template #default="{ row }">
+          <div class="mono">{{ row.version }}</div>
+          <el-button link type="primary" @click="openHistory(row as IndustryPack)">版本历史</el-button>
+        </template>
       </el-table-column>
       <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
@@ -136,6 +139,27 @@
     </el-table>
 
     <el-empty v-if="!loading && !rows.length" description="本版本没有内置任何行业包" />
+
+    <!-- 包自身的版本历史：读归档快照算出的结构化 diff，与企业应用历史不是一回事。 -->
+    <el-dialog v-model="historyVisible" :title="`版本历史 · ${historyPackName}`" width="640px" class="resp-dialog">
+      <div v-if="historyLoading" class="muted">正在加载版本历史…</div>
+      <template v-else>
+        <div v-for="v in historyRows" :key="v.version" class="history-version">
+          <div class="history-title">
+            <span class="mono">{{ v.version }}</span>
+            <el-tag v-if="v.current" type="success" size="small" effect="plain">当前版本</el-tag>
+            <el-tag v-else size="small" effect="plain">历史版本</el-tag>
+          </div>
+          <ul class="history-changes">
+            <li v-for="(c, i) in v.changes" :key="i">
+              <el-tag :type="changeTag(c.kind)" size="small" effect="plain">{{ changeLabel(c.kind) }}</el-tag>
+              <span>{{ c.text }}</span>
+            </li>
+          </ul>
+        </div>
+        <el-empty v-if="!historyRows.length" description="暂无版本历史" />
+      </template>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -145,9 +169,12 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
   listIndustryPacks,
+  getIndustryPackHistory,
   type IndustryPack,
   type IndustryPackContent,
   type IndustryPackUsage,
+  type IndustryPackHistoryChange,
+  type IndustryPackVersion,
 } from '@/api/industryPacks'
 import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
 
@@ -206,6 +233,40 @@ const loading = ref(false)
 // 风格系统 v2 合同层（只读）。拉取失败时保持 null —— 折叠区整块不渲染，
 // 不为了一个「规划中」的区块弹错误打扰运营；主包清单不受影响。
 const stylePresets = ref<StylePresetsData | null>(null)
+
+// 包版本历史（只读）。弹窗打开时现拉：历史条目很少，但归档快照属于发版资产，
+// 跟着包清单一起拉会让每次进入页面都多背一份用不到的变更列表。
+const historyVisible = ref(false)
+const historyLoading = ref(false)
+const historyRows = ref<IndustryPackVersion[]>([])
+const historyPackName = ref('')
+
+function changeLabel(kind: IndustryPackHistoryChange['kind']): string {
+  if (kind === 'added') return '新增'
+  if (kind === 'removed') return '移除'
+  return '修改'
+}
+
+function changeTag(kind: IndustryPackHistoryChange['kind']): 'success' | 'warning' | 'info' {
+  if (kind === 'added') return 'success'
+  if (kind === 'removed') return 'warning'
+  return 'info'
+}
+
+async function openHistory(pack: IndustryPack) {
+  historyPackName.value = pack.name
+  historyRows.value = []
+  historyLoading.value = true
+  historyVisible.value = true
+  try {
+    const res = await getIndustryPackHistory(pack.code)
+    if (res.code === 0) historyRows.value = res.data ?? []
+  } catch {
+    // 拦截器已提示；弹窗内保持空态，不叠第二条错误
+  } finally {
+    historyLoading.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -333,5 +394,30 @@ onMounted(load)
 }
 .usage-row {
   margin: 2px 0;
+}
+.history-version {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.history-version:last-child {
+  border-bottom: none;
+}
+.history-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.history-changes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--el-text-color-regular);
+}
+.history-changes li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 </style>

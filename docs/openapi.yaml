@@ -5704,6 +5704,42 @@ paths:
                   data:
                     $ref: "#/components/schemas/IndustryPack"
 
+  /api/admin/industry-packs/{code}/history:
+    get:
+      summary: 行业包版本历史（平台超管，只读）
+      description: |
+        按版本从新到旧列出已归档的包清单。变更项由相邻两版的实际 JSON 结构化算出
+        （新增 / 修改 / 删除），不读手写说明——说明会和真实清单漂移，而设计文档要求
+        每个版本「必须可 diff」。当前版本必须有同名归档快照且与 packs/<code>.json
+        一致，否则回 500；回落成空数组会让运营以为这个包只有一版。
+
+        与企业侧 `/api/admin/my-industry-pack/history` 不是一个接口：那个读审计日志，
+        回答「这家企业什么时候绑包 / 升级 / 换包」；这里读编译内置的归档快照，
+        回答「这个包的 1.0.0 → 1.1.0 到底改了什么」。
+      tags: [平台管理]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: code=0（data 为版本数组）；code=1 包不存在；code=403 非平台超管
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IndustryPackVersion"
+        "500":
+          description: 归档快照缺失或与当前清单不一致（发版漏归档，不是参数问题）
+
   /api/admin/companies/{id}/industry-pack:
     get:
       summary: 某企业当前绑定的行业包（平台超管）
@@ -7745,6 +7781,37 @@ components:
             记录的包版本落后于当前二进制里的包版本（该升级了）。
             未绑定或包已从二进制移除时为 false——后者是「不再认识这个包」，不是过时。
             判据与 GET /api/admin/companies/{id}/industry-pack 的 outdated 同源。
+
+    IndustryPackVersion:
+      type: object
+      description: 包的一个已归档版本；changes 由相邻两版实际清单算出，不是手写说明。
+      properties:
+        version:
+          type: string
+          description: MAJOR.MINOR.PATCH
+        current:
+          type: boolean
+          description: true = 当前二进制里的包版本
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndustryPackHistoryChange"
+
+    IndustryPackHistoryChange:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [added, changed, removed]
+        section:
+          type: string
+          description: 变更所在部分，如板块标题 / 分类 / 字段 / 看板维度
+        target:
+          type: string
+          description: 变更对象的 key 或名称
+        text:
+          type: string
+          description: 可直接展示的中文摘要
 
     IndustryPack:
       type: object
