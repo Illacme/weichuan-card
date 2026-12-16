@@ -44,9 +44,11 @@ type packWorkflowView struct {
 	LeadPromiseDays *int  `json:"leadPromiseDays"`
 }
 
-// packAssetsView 推荐素材关键词（素材库只有图标带行业标签，见 industrypack.Assets）。
+// packAssetsView 推荐素材关键词：图标带行业标签，封面/海报带通用行业标签（见 industrypack.Assets）。
 type packAssetsView struct {
-	IconKeywords []string `json:"iconKeywords"`
+	IconKeywords   []string `json:"iconKeywords"`
+	CoverKeywords  []string `json:"coverKeywords,omitempty"`
+	PosterKeywords []string `json:"posterKeywords,omitempty"`
 }
 
 // packDashboardView 看板预置：维度字段与卡片指标；实际分布见 /api/admin/stats/industry。
@@ -141,7 +143,11 @@ func toPackView(p *industrypack.Pack) packView {
 		LeadPromiseDays: cloneIntPtr(p.Workflow.LeadPromiseDays),
 	}
 	// 切片同样复制，并保证空也是 [] 而不是 null（见 cloneStrings 注释）。
-	v.Assets = packAssetsView{IconKeywords: cloneStrings(p.Assets.IconKeywords)}
+	v.Assets = packAssetsView{
+		IconKeywords:   cloneStrings(p.Assets.IconKeywords),
+		CoverKeywords:  cloneStrings(p.Assets.CoverKeywords),
+		PosterKeywords: cloneStrings(p.Assets.PosterKeywords),
+	}
 	v.Dashboard = packDashboardView{
 		Dimensions: cloneStrings(p.Dashboard.Dimensions),
 		Cards:      cloneStrings(p.Dashboard.Cards),

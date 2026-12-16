@@ -29,9 +29,11 @@ export interface IndustryPackWorkflow {
   leadPromiseDays: number | null
 }
 
-/** 推荐素材关键词（素材库只有图标带行业标签） */
+/** 推荐素材关键词：图标用行业词，封面/海报用调性风格词（见 gen_library.py 的 STYLE_SCENE_TAGS） */
 export interface IndustryPackAssets {
   iconKeywords: string[]
+  coverKeywords?: string[]
+  posterKeywords?: string[]
 }
 
 /** 平台跨企业行业看板预置：维度字段与卡片指标；实际分布由 /admin/stats/industry 返回 */

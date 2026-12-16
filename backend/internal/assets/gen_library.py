@@ -362,10 +362,36 @@ _STYLE_GROUPS = {
 STYLE_MAP = {i: s for s, ids in _STYLE_GROUPS.items() for i in ids}
 STYLE_NAMES = dict(STYLES)
 
+# 封面 / 海报是抽象构图（天际线 / 点阵 / 立春 / 雨水…），本身没有行业语义：
+# 任何行业的名片都能用。素材打两类标签，给行业包两种粒度的推荐备选：
+#   ① 通用行业词：全库 cover/poster 都打，包配它 = 推荐全部（任何行业都能用）；
+#   ② 风格场景词：按素材调性（style）分组打，包配它 = 只推荐该调性的封面/海报，
+#      让「简约商务」「高端尊贵」「亲民民生」等不同气质的企业各取所需。
+#
+# 每个词只出现在一个调性组（下面有守门自检），这样「包配某组词 → 推荐出对应调性」
+# 才成立；若两档调性共用一词，推荐会串味、区分度归零。词是按视觉气质归的场景词，
+# 不是逐图臆断的行业（abstract 图本无行业），运营按企业 VI 气质选词组即可。
+GENERIC_INDUSTRY_TAGS = ["商务", "企业", "服务"]
+
+# 五档调性 → 一组风格场景词。cover / poster 各有侧重，但同一调性的词根一致，
+# 便于运营理解「简约」在封面和海报里是同一档气质。
+STYLE_SCENE_TAGS = {
+    "clean":  ["专业", "科技"],     # 简约清晰：天际线/矩阵/电路/格线，商务合作/招聘
+    "nature": ["民生", "健康"],     # 温暖自然：叶脉/暖阳/山形，节气/感恩/教师节
+    "luxury": ["高端", "尊贵"],     # 轻奢尊贵：金绶/翡翠，庆典/答谢/荣誉资质
+    "soft":   ["生活", "美学"],     # 柔美清新：薄荷/玫红，生日/祝福/女神节
+    "vivid":  ["营销", "活力"],     # 光影流动：光束/波浪，新品/促销/品牌发布
+}
+
 
 def style_of(item_id):
     """素材调性：查表，未登记缺省 clean。同时把调性中文名并入搜索标签。"""
     return STYLE_MAP.get(item_id, "clean")
+
+
+def scene_tags(style_key):
+    """某调性的风格场景词（未登记调性回落 clean）。"""
+    return STYLE_SCENE_TAGS.get(style_key, STYLE_SCENE_TAGS["clean"])
 
 # 封面：渐变 + 几何 motif，无文字。
 # 四元组 (id, 名称, 上下渐变色, motif 名)：motif 与 id 解耦，
@@ -1408,7 +1434,8 @@ def make_cover(item_id, name, colors, motif):
     return {"id": item_id, "name": name, "category": "cover", "style": style_of(item_id),
             "file": "covers/%s.jpg" % item_id, "thumb": "thumbs/covers/%s.jpg" % item_id,
             "width": COVER_W, "height": COVER_H,
-            "tags": [name, "封面", "背景", motif, STYLE_NAMES[style_of(item_id)]]}
+            "tags": [name, "封面", "背景", motif, STYLE_NAMES[style_of(item_id)]]
+                    + GENERIC_INDUSTRY_TAGS + scene_tags(style_of(item_id))}
 
 
 # ── LOGO 标记 ─────────────────────────────────────────────────────────
@@ -2948,7 +2975,8 @@ def make_poster(item_id, name, title, subtitle, colors, motif, style, tags):
             "file": "posters/%s.jpg" % item_id,
             "thumb": "thumbs/posters/%s.jpg" % item_id,
             "width": POSTER_W, "height": POSTER_H,
-            "tags": tags + ["海报", "分享", "背景", STYLE_NAMES[style]]}
+            "tags": tags + ["海报", "分享", "背景", STYLE_NAMES[style]]
+                    + GENERIC_INDUSTRY_TAGS + scene_tags(style)}
 
 
 def poster_seal(d, cx, cy, text):
@@ -3040,8 +3068,28 @@ def main():
         if n == 0:
             raise RuntimeError("调性 %s 没有任何素材，检查 _STYLE_GROUPS 的 id" % sk)
 
+    # 风格场景词自检：每个词只能落在一个调性组的 cover/poster 上，否则
+    # 「包配某组词 → 只推荐该调性」会串味、区分度归零。同时查它不与通用词重叠。
+    all_scene = [w for words in STYLE_SCENE_TAGS.values() for w in words]
+    dup = sorted({w for w in all_scene if all_scene.count(w) > 1})
+    if dup:
+        raise RuntimeError("风格场景词跨调性重复定义: %s" % dup)
+    overlap = sorted(set(all_scene) & set(GENERIC_INDUSTRY_TAGS))
+    if overlap:
+        raise RuntimeError("风格场景词与通用行业词重叠: %s" % overlap)
+    for sk, words in STYLE_SCENE_TAGS.items():
+        for w in words:
+            owners = {it.get("style") for it in items
+                      if it.get("category") in ("cover", "poster") and w in it.get("tags", [])}
+            stray = sorted(owners - {sk})
+            if stray:
+                raise RuntimeError("场景词 %s 泄漏到调性 %s（应只在 %s）" % (w, stray, sk))
+
     manifest = {
-        "version": 9,
+        # 与 manifest 基线对齐：1d3cfbe 扩充素材时把版本升到 10，却漏改这里，
+        # 导致重跑脚本会把产物版本打回 9（脚本与产物漂移，版本号无端倒退）。
+        # 海报缩略图缓存另走 PosterAssetRev，不受本字段影响。
+        "version": 10,
         "styles": [{"key": k, "name": n} for k, n in STYLES],
         "categories": [
             {"key": "icon", "name": "图标"},

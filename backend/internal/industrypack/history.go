@@ -239,6 +239,8 @@ func diffPack(prev, next *Pack) []HistoryChange {
 	diffCategories(&out, prev.Categories, next.Categories)
 	diffFields(&out, prev.Fields, next.Fields)
 	diffSet(&out, "推荐图标", prev.Assets.IconKeywords, next.Assets.IconKeywords)
+	diffSet(&out, "推荐封面", prev.Assets.CoverKeywords, next.Assets.CoverKeywords)
+	diffSet(&out, "推荐海报", prev.Assets.PosterKeywords, next.Assets.PosterKeywords)
 	diffSet(&out, "看板维度", prev.Dashboard.Dimensions, next.Dashboard.Dimensions)
 	diffSet(&out, "看板卡片", prev.Dashboard.Cards, next.Dashboard.Cards)
 	diffSet(&out, "授权依赖", prev.Features, next.Features)

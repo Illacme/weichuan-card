@@ -1,17 +1,19 @@
 package handler
 
-// 「本行业常用图标」推荐端点（GET /api/admin/assets/recommended）。
+// 「本行业常用」推荐端点（GET /api/admin/assets/recommended），按分类分三组：
+// icon（行业词）+ cover / poster（通用行业词，素材库 2026-12-16 起统一打了标签）。
 //
 // 这组用例守的是一个很容易「看起来正常」的失败：推荐位**静默为空**。
 // 关键词来自企业绑定的行业包，而包是编译内置的、企业可能没开包、包可能已下线、
 // 关键词可能在素材库里一条都命中不到（第一版的 posterTags/coverKeywords 就是全军覆没）。
 // 这些情况前端只能整条不渲染，界面上看不出任何异常，所以必须在这里钉住每一条分支：
-// 该出推荐的时候确实出了、并且出的确实是「本行业」的，而不是把整个图标库倒出来。
+// 该出推荐的时候确实出了、并且出的确实是「本行业 / 本分类」的，而不是把整个库倒出来。
 
 import (
 	"strings"
 	"testing"
 
+	"weichuan/internal/assets"
 	"weichuan/internal/auth"
 	"weichuan/internal/industrypack"
 	"weichuan/internal/model"
@@ -37,15 +39,15 @@ func loginCompanyAdmin(t *testing.T, c *testClient, db *gorm.DB, cid int64, user
 	require.EqualValues(t, 0, body["code"], "企业管理员登录失败：%v", body["msg"])
 }
 
-// requireIconHitsAny 断言每个素材的名称或标签命中至少一个关键词。
+// requireHitsAny 断言每个素材来自指定分类，且名称或标签命中至少一个关键词。
 //
 // 独立算一遍（不复用 assets.matchKeyword）：要抓的正是「过滤条件没生效」，
 // 用被测方的匹配函数来验，等于让它自己证明自己。
-func requireIconHitsAny(t *testing.T, items []interface{}, keywords []string) {
+func requireHitsAny(t *testing.T, items []interface{}, category string, keywords []string) {
 	t.Helper()
 	for _, raw := range items {
 		it := raw.(map[string]interface{})
-		require.Equal(t, "icon", it["category"], "推荐项必须来自图标分类")
+		require.Equal(t, category, it["category"], "推荐项必须来自 %s 分类", category)
 		hay := strings.ToLower(it["name"].(string))
 		for _, tg := range it["tags"].([]interface{}) {
 			hay += "|" + strings.ToLower(tg.(string))
@@ -61,19 +63,30 @@ func requireIconHitsAny(t *testing.T, items []interface{}, keywords []string) {
 	}
 }
 
-// TestPackIconKeywords 守住「关键词为空不能走到 List」这条线的前半段。
+// TestPackAssetKeywords 守住「关键词为空不能走到 List」这条线的前半段。
 //
-// 包里没有关键词的包当前不存在（首发包有），所以最后一种情况只能在函数层验：
 // 空串 / 全空白 / 不存在的包 code 都必须回空，调用方据此整条不渲染。
-func TestPackIconKeywords(t *testing.T) {
-	require.Empty(t, packIconKeywords(""), "没有行业包就没有关键词")
-	require.Empty(t, packIconKeywords("no-such-pack"), "包已下线不是故障，但也没有推荐")
+// 三组关键词按分类分别取，互不串味。
+func TestPackAssetKeywords(t *testing.T) {
+	for _, field := range []string{"icon", "cover", "poster"} {
+		require.Empty(t, packAssetKeywords("", field), "没有行业包就没有关键词")
+		require.Empty(t, packAssetKeywords("no-such-pack", field), "包已下线不是故障，但也没有推荐")
+	}
 
 	pack, err := industrypack.Get(packCode)
 	require.NoError(t, err)
-	got := packIconKeywords(packCode)
-	require.Equal(t, pack.Assets.IconKeywords, got, "有包时原样给出包里的关键词")
-	require.NotEmpty(t, got, "量尺自检：首发包必须有关键词，否则后面的断言恒真")
+	for _, tc := range []struct {
+		field string
+		want  []string
+	}{
+		{"icon", pack.Assets.IconKeywords},
+		{"cover", pack.Assets.CoverKeywords},
+		{"poster", pack.Assets.PosterKeywords},
+	} {
+		got := packAssetKeywords(packCode, tc.field)
+		require.Equal(t, tc.want, got, "有包时原样给出包里 %s 的关键词", tc.field)
+		require.NotEmpty(t, got, "量尺自检：首发包 %s 必须有关键词，否则后面的断言恒真", tc.field)
+	}
 }
 
 func TestAssetRecommendedForCompanyWithPack(t *testing.T) {
@@ -84,6 +97,8 @@ func TestAssetRecommendedForCompanyWithPack(t *testing.T) {
 	pack, err := industrypack.Get(packCode)
 	require.NoError(t, err)
 	require.NotEmpty(t, pack.Assets.IconKeywords, "首发包必须给图标关键词，否则推荐位永远是空的")
+	require.NotEmpty(t, pack.Assets.CoverKeywords, "首发包必须给封面关键词")
+	require.NotEmpty(t, pack.Assets.PosterKeywords, "首发包必须给海报关键词")
 
 	data := openCompany(t, plat, map[string]interface{}{
 		"name": "廊坊市推荐位机电有限公司", "industryPackCode": packCode,
@@ -101,18 +116,35 @@ func TestAssetRecommendedForCompanyWithPack(t *testing.T) {
 	_, body = tenant.doWithCookie("GET", "/api/admin/assets/recommended", nil)
 	require.EqualValues(t, 0, body["code"])
 	rec := body["data"].(map[string]interface{})
-	require.Equal(t, "icon", rec["category"], "当前只有图标有行业关键词")
+	require.Equal(t, "icon", rec["category"], "顶层兼容字段仍指向 icon 组（旧前端只读单组）")
 
-	kws := rec["keywords"].([]interface{})
-	require.Len(t, kws, len(pack.Assets.IconKeywords), "关键词要原样回给前端（便于提示「按 工程/配电 推荐」）")
-	for i, kw := range pack.Assets.IconKeywords {
-		require.Equal(t, kw, kws[i])
+	// groups 恒三组，按分类逐组校验：关键词原样回、素材命中本分类关键词。
+	groupByCat := map[string]map[string]interface{}{}
+	for _, raw := range rec["groups"].([]interface{}) {
+		g := raw.(map[string]interface{})
+		groupByCat[g["category"].(string)] = g
 	}
-
-	items := rec["items"].([]interface{})
-	require.NotEmpty(t, items, "首发包的关键词在素材库里有真实命中，推荐位不能是空的")
-	require.LessOrEqual(t, len(items), RecommendIconLimit, "推荐位一次不超过一屏两排")
-	requireIconHitsAny(t, items, pack.Assets.IconKeywords)
+	require.Len(t, groupByCat, 3, "必须回 icon/cover/poster 三组")
+	for _, tc := range []struct {
+		category string
+		want     []string
+	}{
+		{"icon", pack.Assets.IconKeywords},
+		{"cover", pack.Assets.CoverKeywords},
+		{"poster", pack.Assets.PosterKeywords},
+	} {
+		g, ok := groupByCat[tc.category]
+		require.True(t, ok, "缺 %s 组", tc.category)
+		kws := g["keywords"].([]interface{})
+		require.Len(t, kws, len(tc.want), "%s 关键词要原样回给前端", tc.category)
+		for i, kw := range tc.want {
+			require.Equal(t, kw, kws[i])
+		}
+		items := g["items"].([]interface{})
+		require.NotEmpty(t, items, "%s 的关键词在素材库里有真实命中，推荐位不能是空的", tc.category)
+		require.LessOrEqual(t, len(items), RecommendIconLimit, "%s 推荐一次不超过一屏两排", tc.category)
+		requireHitsAny(t, items, tc.category, tc.want)
+	}
 
 	// 量尺自检：图标库总量远大于推荐条数，否则「<= 上限」这条断言恒真
 	_, body = tenant.doWithCookie("GET", "/api/admin/assets/library?type=icon&size=60", nil)
@@ -144,6 +176,63 @@ func TestAssetRecommendedWithoutPackIsEmpty(t *testing.T) {
 	data = body["data"].(map[string]interface{})
 	require.Empty(t, data["items"])
 	require.Empty(t, data["keywords"])
+}
+
+// TestFirstPacksRecommendDistinctStyles 守住「包配风格词 → 推荐区分度真正拉开」。
+//
+// 三个首发包的封面/海报关键词若都退回通用词（商务/服务），推荐出的素材集合会
+// 完全一样——界面有图、能点、能采用，没人报错，但行业包在素材推荐上等于没接线。
+// 这里断言：每个包的关键词命中面都非空，且至少两个包之间的命中集合不同
+// （区分度），同时每个包命中的素材确实带自己的关键词（不串味）。
+func TestFirstPacksRecommendDistinctStyles(t *testing.T) {
+	codes := []string{"retail-store", "manufacturing-dealer", "engineering-electrical"}
+	// 命中集合按素材 id 记，同时累计「封面+海报」整体集合。
+	// 制造与工程的封面词相同（都是专业/科技），区分度落在海报上，
+	// 所以要比较组合集合，不能只比封面。
+	comboSets := map[string]map[string]bool{}
+	for _, code := range codes {
+		comboSets[code] = map[string]bool{}
+		p, err := industrypack.Get(code)
+		require.NoError(t, err, "首发包 %s 必须能加载", code)
+
+		for _, tc := range []struct {
+			category string
+			keywords []string
+		}{
+			{"cover", p.Assets.CoverKeywords},
+			{"poster", p.Assets.PosterKeywords},
+		} {
+			require.NotEmpty(t, tc.keywords, "%s 的 %s 关键词不能为空（否则推荐位恒空）", code, tc.category)
+			set := map[string]bool{}
+			for _, it := range assets.All(tc.category) {
+				for _, kw := range tc.keywords {
+					if strings.Contains(strings.ToLower(it.Name), strings.ToLower(kw)) {
+						set[it.ID] = true
+						break
+					}
+					for _, tag := range it.Tags {
+						if strings.Contains(strings.ToLower(tag), strings.ToLower(kw)) {
+							set[it.ID] = true
+							break
+						}
+					}
+				}
+			}
+			require.NotEmpty(t, set, "%s 的 %s 关键词 %v 在素材库零命中", code, tc.category, tc.keywords)
+			for id := range set {
+				comboSets[code][id] = true
+			}
+		}
+	}
+
+	// 量尺自检 + 区分度：三包的「封面+海报」命中集合两两不同。
+	// 若都退回通用词（商务/服务），三者集合完全相同——这就是要抓的半接线。
+	require.NotEqual(t, comboSets["retail-store"], comboSets["manufacturing-dealer"],
+		"零售与制造的推荐素材必须拉开风格区分")
+	require.NotEqual(t, comboSets["manufacturing-dealer"], comboSets["engineering-electrical"],
+		"制造与工程的推荐素材必须拉开风格区分（工程海报用民生/高端）")
+	require.NotEqual(t, comboSets["retail-store"], comboSets["engineering-electrical"],
+		"零售与工程的推荐素材必须拉开风格区分")
 }
 
 // TestAssetRecommendedRetiredPackIsEmpty：包从二进制里下线后，老企业仍记着这个 code。

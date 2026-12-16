@@ -144,7 +144,7 @@ const packs = [
       serviceTitle: '业务范围', leadEntryTitle: '获取工程报价',
     },
     workflow: { showLeadEntry: true, leadPromiseDays: 3 },
-    assets: { iconKeywords: ['工程', '配电'] },
+    assets: { iconKeywords: ['工程', '配电'], coverKeywords: ['专业', '科技'], posterKeywords: ['民生', '高端'] },
     dashboard: { dimensions: ['region'], cards: ['shareRate'] },
     usage: { boundCompanies: 5, outdatedCompanies: 2, lastAppliedAt: '2026-12-10T10:00:00+08:00' },
   },
@@ -226,6 +226,10 @@ describe('行业包页 · 只读清单', () => {
     expect(text).toContain('留资入口：显示')
     expect(text).toContain('承诺联系：3 天内')
     expect(text).toContain('配电')
+    expect(text).toContain('封面 专业')
+    expect(text).toContain('封面 科技')
+    expect(text).toContain('海报 民生')
+    expect(text).toContain('海报 高端')
     expect(text).toContain('看板预置（维度字段与卡片；实际分布见「行业看板」）')
     expect(text).toContain('维度：region')
     expect(text).toContain('卡片：shareRate')

@@ -67,12 +67,24 @@
               <div class="expand-text">{{ workflowText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">
-              <div class="expand-title">推荐素材 · 本行业常用图标</div>
+              <div class="expand-title">推荐素材 · 图标（行业词）</div>
               <div class="cat-list">
                 <el-tag v-for="k in row.assets.iconKeywords" :key="k" size="small" effect="plain">
                   {{ k }}
                 </el-tag>
                 <span v-if="!row.assets.iconKeywords.length" class="muted">未配置</span>
+              </div>
+            </div>
+            <div class="expand-row">
+              <div class="expand-title">推荐素材 · 封面 / 海报（按调性风格词，推荐会随词组切换风格）</div>
+              <div class="cat-list">
+                <el-tag v-for="k in row.assets.coverKeywords" :key="'c-' + k" size="small" effect="plain" type="success">
+                  封面 {{ k }}
+                </el-tag>
+                <el-tag v-for="k in row.assets.posterKeywords" :key="'p-' + k" size="small" effect="plain" type="warning">
+                  海报 {{ k }}
+                </el-tag>
+                <span v-if="!row.assets.coverKeywords?.length && !row.assets.posterKeywords?.length" class="muted">未配置</span>
               </div>
             </div>
             <div class="expand-row">

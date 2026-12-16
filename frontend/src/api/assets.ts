@@ -72,12 +72,21 @@ export function listLibrary(params: LibraryQuery = {}, config?: AxiosRequestConf
   })
 }
 
-// 「本行业常用」推荐素材（企业绑定的行业包给的图标关键词）。
-// 没有行业包 / 包已下线 / 关键词为空时后端回空数组，不是错误——前端据此整条不渲染。
-export interface RecommendedAssets {
-  category: string // 当前只有 icon
-  keywords: string[] // 本行业关键词（工程 / 配电…），界面上展示便于解释「为什么推荐这些」
+// 「本行业常用」推荐素材，按分类分三组：图标用行业词，封面/海报用通用行业词。
+// 每组的 category 恒有（icon/cover/poster），keywords 与 items 可能为空——
+// 没有行业包 / 包已下线 / 该组关键词为空时后端回空数组，不是错误，前端整条不渲染。
+export interface RecommendedGroup {
+  category: string // icon / cover / poster
+  keywords: string[] // 本组关键词，界面上展示便于解释「为什么推荐这些」
   items: LibraryItem[]
+}
+
+export interface RecommendedAssets {
+  groups: RecommendedGroup[] // 三组（icon/cover/poster），恒存在
+  // 顶层三字段是 icon 组，兼容旧后端（只回单组时读取）
+  category?: string
+  keywords?: string[]
+  items?: LibraryItem[]
 }
 
 // 采用素材：返回可直接填入表单的 URL

@@ -167,16 +167,18 @@ type Workflow struct {
 // 也不用改包。
 //
 // **只有图标有关键词，这不是漏写**：素材库的行业维度只存在于 icon（交通/安全/
-// 工程/运维/楼宇/仓储/物流/医疗/教育…每类 4 个风格变体）。海报的标签是
-// 「海报/分享/背景/节气/节日/商务」+ 风格名，封面是「封面/背景」+ 风格名 + 抽象
-// 纹样名（skyline/arcs/hex…），两者**没有任何行业标签**。
+// 工程/运维/楼宇/仓储/物流/医疗/教育…每类 4 个风格变体）。
 //
-// 第一版曾按直觉写了 posterTags / coverKeywords，结果在真实词表上**全库 0 命中**
-// （`工程`/`施工`/`电力` 只出现在图标上），接出去就是两个永远空的推荐位、
-// 而且空得静默。已删除：宁可这个包不给海报/封面推荐，也不留一个永远不命中的键。
-// 注意存在性校验按**分类**做（见 assetTagsIn），跨分类写标签会直接报错。
+// 封面 / 海报是抽象构图（skyline/arcs/hex、立春/雨水…），本身无行业语义。2026-12-16
+// 起素材库给这两类统一打上**通用行业词**（商务 / 企业 / 服务，见 gen_library.py 的
+// GENERIC_INDUSTRY_TAGS），于是 coverKeywords / posterKeywords 也能命中了。此前第一版
+// 按直觉写的这两组关键词在旧词表上全库 0 命中（工程/施工/电力只在图标上），是永远空的
+// 静默推荐位，已删除；现在词表补齐，按分类存在性校验（见 assetTagsIn）重新接回。
+// 三组关键词都按**分类**校验存在性，跨分类写标签直接报错，避免「校验过却查不到」。
 type Assets struct {
-	IconKeywords []string `json:"iconKeywords"`
+	IconKeywords   []string `json:"iconKeywords"`
+	CoverKeywords  []string `json:"coverKeywords,omitempty"`
+	PosterKeywords []string `json:"posterKeywords,omitempty"`
 }
 
 // Dashboard 行业看板预置：维度字段名与卡片指标名。
@@ -505,26 +507,52 @@ func validateContent(c *Content) error {
 // 而封面里根本没有这个标签，接出去就是永远空的推荐位。校验通过 ≠ 能查出东西，
 // 这种假通过比不校验更糟：它让人以为已经验过了。
 func validateAssets(a *Assets) error {
-	tags, err := assetTagsIn("icon")
+	// 三组关键词各自按**本分类**校验：icon 的行业词、cover/poster 的通用行业词
+	// 不能互串（assetTagsIn 按分类建索引）。空切片 = 该分类不提供推荐，合法。
+	for _, group := range []struct {
+		field    string
+		category string
+		label    string
+		keywords []string
+	}{
+		{"iconKeywords", "icon", "图标", a.IconKeywords},
+		{"coverKeywords", "cover", "封面", a.CoverKeywords},
+		{"posterKeywords", "poster", "海报", a.PosterKeywords},
+	} {
+		if err := validateKeywords(group.field, group.category, group.label, group.keywords); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateKeywords 校验一组关键词：非空、不超长、不重复，且必须在本分类真实存在。
+//
+// 存在性按分类查（assetTagsIn(category)），不能查全库并集——这是第一版的坑：
+// 全库并集里 `工程` 确实存在（图标上有），于是「封面关键词写 工程」也能过校验，
+// 而封面里根本没有这个标签，接出去就是永远空的推荐位。校验通过 ≠ 能查出东西，
+// 这种假通过比不校验更糟：它让人以为已经验过了。
+func validateKeywords(field, category, label string, keywords []string) error {
+	tags, err := assetTagsIn(category)
 	if err != nil {
 		// 素材清单读不出来就不给过：否则标签校验会退化成「什么都不校验」，
 		// 而包照样被应用出去。
 		return fmt.Errorf("无法读取素材库清单，无法校验 assets：%w", err)
 	}
-	seen := make(map[string]bool, len(a.IconKeywords))
-	for i, t := range a.IconKeywords {
+	seen := make(map[string]bool, len(keywords))
+	for i, t := range keywords {
 		if t == "" {
-			return fmt.Errorf("assets.iconKeywords[%d] 为空串", i)
+			return fmt.Errorf("assets.%s[%d] 为空串", field, i)
 		}
 		if n := runeLen(t); n > MaxAssetTagLen {
-			return fmt.Errorf("assets.iconKeywords[%d] %q 有 %d 个字，超过上限 %d", i, t, n, MaxAssetTagLen)
+			return fmt.Errorf("assets.%s[%d] %q 有 %d 个字，超过上限 %d", field, i, t, n, MaxAssetTagLen)
 		}
 		if seen[t] {
-			return fmt.Errorf("assets.iconKeywords 里 %q 重复", t)
+			return fmt.Errorf("assets.%s 里 %q 重复", field, t)
 		}
 		seen[t] = true
 		if !tags[t] {
-			return fmt.Errorf("assets.iconKeywords 引用了图标分类里不存在的标签 %q（仅图标有行业标签，可用标签见 manifest 中 category=icon 各项的 tags）", t)
+			return fmt.Errorf("assets.%s 引用了%s分类里不存在的标签 %q（可用标签见 manifest 中 category=%s 各项的 tags）", field, label, t, category)
 		}
 	}
 	return nil
@@ -616,8 +644,8 @@ func validateFeatures(p *Pack) error {
 // assetTags 素材库里出现过的全部标签（惰性构建一次）。
 // assetTagsIn 返回某分类下**真实出现过**的标签集合（首次调用建整份分类索引）。
 //
-// 按分类而不是全库并集：素材库的行业标签只长在 icon 上，并集查询会让
-// 「把图标标签写进封面/海报」这种错配全部通过，而运行时一条都查不到。
+// 按分类而不是全库并集：icon 的行业词与 cover/poster 的通用行业词是不同词表，
+// 并集查询会让「把图标标签写进封面/海报」这种错配全部通过，而运行时一条都查不到。
 func assetTagsIn(category string) (map[string]bool, error) {
 	assetOnce.Do(func() {
 		m, err := assets.Load()

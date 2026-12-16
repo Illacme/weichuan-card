@@ -46,10 +46,18 @@ func RegisterAssets(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresher 
 // 也不超过 MaxPageSize。
 const RecommendIconLimit = 10
 
-// assetRecommendedHandler 返回「本行业常用图标」。
+// recommendGroup 某一分类的推荐结果。三组（图标 / 封面 / 海报）结构相同。
+type recommendGroup struct {
+	Category string        `json:"category"`
+	Keywords []string      `json:"keywords"`
+	Items    []assets.Item `json:"items"`
+}
+
+// assetRecommendedHandler 返回「本行业常用」素材，按分类分组。
 //
-// 关键词来自企业绑定的行业包（`assets.iconKeywords`），所以只有图标有关键词：
-// 素材库的行业标签只长在 icon 上（见 industrypack.Assets 的说明）。
+// 关键词来自企业绑定的行业包：图标用 iconKeywords（行业词），封面 / 海报用
+// coverKeywords / posterKeywords（通用行业词，素材库 2026-12-16 起给这两类统一打了
+// 商务/企业/服务标签）。三组各自按本分类关键词查，互不串味。
 //
 // 为什么不把推荐塞进 /library 的响应里：推荐与筛选正交——切分类、翻页、搜关键字
 // 都不该重算推荐，混进同一个响应要么重复计算、要么让「翻到第 3 页还有推荐吗」
@@ -58,12 +66,12 @@ const RecommendIconLimit = 10
 // 三种「没有推荐」都是正常态，一律回 code=0 + 空数组，让前端整条不渲染：
 // 平台超管（无企业）、企业没开通行业包、包已随二进制下线或本包没给关键词。
 // 只有「会话指向的企业查不到」回 code=1——那是数据不一致，不该装成正常。
-// packIconKeywords 取某行业包的图标关键词；包不存在 / 已下线 / 没给关键词都返回空。
+// packAssetKeywords 取某行业包某一分类的关键词；包不存在 / 没给关键词都返回空。
 //
 // 抽成函数是为了能被用例直接盯住最后一种情况：**关键词为空绝不能走到 assets.List**。
-// List 对空 Keywords 不做过滤，会把整个图标库当成本行业常用——推荐位变成「随便推荐」，
+// List 对空 Keywords 不做过滤，会把整个素材库当成本行业常用——推荐位变成「随便推荐」，
 // 而界面上看起来一切正常（有图、能点、能采用），没人会怀疑。
-func packIconKeywords(code string) []string {
+func packAssetKeywords(code string, field string) []string {
 	if code == "" {
 		return nil
 	}
@@ -72,8 +80,17 @@ func packIconKeywords(code string) []string {
 		// 包已从二进制里移除：老企业仍记着这个 code，这不是故障，只是没有推荐
 		return nil
 	}
-	out := make([]string, 0, len(p.Assets.IconKeywords))
-	for _, k := range p.Assets.IconKeywords {
+	var raw []string
+	switch field {
+	case "icon":
+		raw = p.Assets.IconKeywords
+	case "cover":
+		raw = p.Assets.CoverKeywords
+	case "poster":
+		raw = p.Assets.PosterKeywords
+	}
+	out := make([]string, 0, len(raw))
+	for _, k := range raw {
 		if k = strings.TrimSpace(k); k != "" {
 			out = append(out, k)
 		}
@@ -83,15 +100,25 @@ func packIconKeywords(code string) []string {
 
 func assetRecommendedHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		data := gin.H{
-			"category": "icon",
-			"keywords": []string{},
-			"items":    []assets.Item{},
+		// groups 恒为三组（icon/cover/poster），每组即使空也带分类名，前端据此按 tab 取。
+		// 顶层 category/keywords/items 保留为 icon 组，兼容旧版前端（只读单组）。
+		groups := []recommendGroup{
+			{Category: "icon", Keywords: []string{}, Items: []assets.Item{}},
+			{Category: "cover", Keywords: []string{}, Items: []assets.Item{}},
+			{Category: "poster", Keywords: []string{}, Items: []assets.Item{}},
+		}
+		respond := func() {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+				"groups":   groups,
+				"category": groups[0].Category,
+				"keywords": groups[0].Keywords,
+				"items":    groups[0].Items,
+			}})
 		}
 		cid := middleware.CurrentCompanyID(c)
 		if cid == 0 {
 			// 平台超管没有所属企业，也就没有行业包
-			c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+			respond()
 			return
 		}
 		var comp model.Company
@@ -105,20 +132,22 @@ func assetRecommendedHandler(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
 			return
 		}
-		kws := packIconKeywords(comp.IndustryPackCode)
-		if len(kws) == 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
-			return
+		// 三组各自按本分类关键词查；某组关键词为空就保持空数组，不碰 assets.List
+		for i, field := range []string{"icon", "cover", "poster"} {
+			kws := packAssetKeywords(comp.IndustryPackCode, field)
+			if len(kws) == 0 {
+				continue
+			}
+			list := assets.List(assets.Query{
+				Page:     1,
+				Size:     RecommendIconLimit,
+				Type:     field,
+				Keywords: kws,
+			})
+			groups[i].Keywords = kws
+			groups[i].Items = list.Items
 		}
-		list := assets.List(assets.Query{
-			Page:     1,
-			Size:     RecommendIconLimit,
-			Type:     "icon",
-			Keywords: kws,
-		})
-		data["keywords"] = kws
-		data["items"] = list.Items
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+		respond()
 	}
 }
 

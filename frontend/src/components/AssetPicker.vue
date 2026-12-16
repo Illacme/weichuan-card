@@ -40,17 +40,17 @@
         </el-radio-group>
       </div>
 
-      <!-- 本行业常用：关键词来自企业绑定的行业包（assets.iconKeywords），
-           只有图标有行业标签，所以只在图标分类下出现。没有行业包 / 包已下线时
+      <!-- 本行业常用：按当前分类取推荐组——图标用行业词，封面/海报用通用行业词。
+           切到对应 tab 才显示那组。没有行业包 / 包已下线 / 该组无关键词时
            后端回空数组，这里整条不渲染——不留一个「本行业常用」的空壳。 -->
       <div v-if="showRecommended" class="picker-recommend">
         <div class="rec-head">
           <span class="rec-title">本行业常用</span>
-          <span class="rec-tags">{{ recommended.keywords.join(' / ') }}</span>
+          <span class="rec-tags">{{ currentRecommended.keywords.join(' / ') }}</span>
         </div>
         <div class="rec-row">
           <div
-            v-for="it in recommended.items"
+            v-for="it in currentRecommended.items"
             :key="'rec-' + it.id"
             class="asset-card rec-card"
             :class="[it.category, { selected: isSelected(it.id) }]"
@@ -130,7 +130,7 @@ import {
   getRecommendedAssets,
   type LibraryCategory,
   type LibraryItem,
-  type RecommendedAssets,
+  type RecommendedGroup,
   type StyleCount,
 } from '@/api/assets'
 
@@ -166,21 +166,31 @@ const selected = ref<string[]>([])
 const adoptingId = ref('')
 const batchAdopting = ref(false)
 
-// 本行业常用（图标）：关键词由后端按企业绑定的行业包给出。
+// 本行业常用：三组（图标行业词 / 封面海报通用行业词）由后端按企业绑定的行业包给出。
 // 拉取失败只是少一排图，不弹错、不挡主列表——素材库本身仍然可用。
-const recommended = ref<RecommendedAssets>({ category: 'icon', keywords: [], items: [] })
+const recommended = ref<RecommendedGroup[]>([])
+const emptyGroup: RecommendedGroup = { category: '', keywords: [], items: [] }
+// 当前 tab 对应的推荐组：切到 icon/cover/poster 显示各自那组；all/其它分类不显示。
+const currentRecommended = computed(() =>
+  recommended.value.find((g) => g.category === tab.value) || emptyGroup
+)
 const showRecommended = computed(
-  () => tab.value === 'icon' && !keyword.value.trim() && recommended.value.items.length > 0
+  () => recommended.value.length > 0 && !!currentRecommended.value.category && !keyword.value.trim() && currentRecommended.value.items.length > 0
 )
 
 async function loadRecommended() {
   try {
     const resp = await getRecommendedAssets()
     if (resp.code === 0 && resp.data) {
-      recommended.value = {
-        category: resp.data.category || 'icon',
-        keywords: resp.data.keywords || [],
-        items: resp.data.items || [],
+      // 优先用 groups（三组）；旧后端只回单组时，用顶层兼容字段兜底成 icon 组。
+      if (resp.data.groups && resp.data.groups.length) {
+        recommended.value = resp.data.groups
+      } else {
+        recommended.value = [{
+          category: resp.data.category || 'icon',
+          keywords: resp.data.keywords || [],
+          items: resp.data.items || [],
+        }]
       }
     }
   } catch {

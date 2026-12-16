@@ -135,6 +135,7 @@ const CATEGORIES = [
   { key: 'logo', name: 'LOGO' },
   { key: 'avatar', name: '头像' },
   { key: 'background', name: '背景' },
+  { key: 'poster', name: '海报' },
 ]
 
 const STYLES = [
@@ -361,16 +362,21 @@ describe('AssetPicker', () => {
     expect(w.find('.picker-styles').exists()).toBe(false)
   })
 
-  // ── 本行业常用（行业包给的图标关键词） ──
+  // ── 本行业常用（行业包给的关键词，按分类分三组） ──
   // 这里守的是「推荐条该出现时出现、不该出现时整条不渲染」：后端在没行业包、
   // 包已下线、关键词为空时都回空数组，前端若渲染一个空壳，客户会以为功能坏了。
   it('有行业推荐时在图标分类顶部渲染一排，并显示本行业关键词', async () => {
     getRecommendedAssets.mockResolvedValue({
       code: 0,
       data: {
-        category: 'icon',
-        keywords: ['工程', '配电'],
-        items: [item('rec-1', '工程施工', 'icon', ['工程']), item('rec-2', '配电工程', 'icon', ['配电'])],
+        groups: [
+          {
+            category: 'icon', keywords: ['工程', '配电'],
+            items: [item('rec-1', '工程施工', 'icon', ['工程']), item('rec-2', '配电工程', 'icon', ['配电'])],
+          },
+          { category: 'cover', keywords: [], items: [] },
+          { category: 'poster', keywords: [], items: [] },
+        ],
       },
     })
     const w = mount(AssetPicker, {
@@ -400,16 +406,40 @@ describe('AssetPicker', () => {
     expect(w.findAll('.rec-card')).toHaveLength(0)
   })
 
-  it('非图标分类不显示推荐条：行业关键词只对图标有意义', async () => {
+  it('三组推荐按分类 tab 切换：封面/海报显示各自的通用行业词推荐，logo 无推荐不显示', async () => {
     getRecommendedAssets.mockResolvedValue({
       code: 0,
-      data: { category: 'icon', keywords: ['工程'], items: [item('rec-1', '工程施工', 'icon', ['工程'])] },
+      data: {
+        groups: [
+          { category: 'icon', keywords: ['工程'], items: [item('rec-i', '工程施工', 'icon', ['工程'])] },
+          { category: 'cover', keywords: ['商务'], items: [item('rec-c', '商务封面', 'cover', ['商务'])] },
+          { category: 'poster', keywords: ['服务'], items: [item('rec-p', '服务海报', 'poster', ['服务'])] },
+        ],
+      },
     })
     const w = mount(AssetPicker, {
       props: { modelValue: true, defaultCategory: 'cover' },
       ...mountOpts,
     })
     await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
+    await nextTick()
+    await nextTick()
+    // 默认落到封面分类：显示封面的通用行业词推荐
+    expect(w.find('.picker-recommend').exists()).toBe(true)
+    expect(w.find('.rec-tags').text()).toBe('商务')
+    expect(w.find('.rec-card').text()).toContain('商务封面')
+
+    // 切到海报：换成海报组（服务），不是封面组
+    const posterBtn = w.findAll('.el-radio-button').find((b) => b.text().trim() === '海报')!
+    await posterBtn.trigger('click')
+    await nextTick()
+    await nextTick()
+    expect(w.find('.rec-tags').text()).toBe('服务')
+    expect(w.find('.rec-card').text()).toContain('服务海报')
+
+    // 切到 LOGO：三组里没有 logo，整条推荐不渲染（不留空壳）
+    const logoBtn = w.findAll('.el-radio-button').find((b) => b.text().trim() === 'LOGO')!
+    await logoBtn.trigger('click')
     await nextTick()
     await nextTick()
     expect(w.find('.picker-recommend').exists()).toBe(false)
