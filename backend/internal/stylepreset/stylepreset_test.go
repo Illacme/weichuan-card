@@ -62,6 +62,29 @@ func TestValidVariantMap(t *testing.T) {
 	require.False(t, ValidVariantMap(VariantMap{ModuleLead: ""}), "空值应拒绝")
 }
 
+func TestParseVariantMap(t *testing.T) {
+	// 空 / 缺列 / null 一律回落空 map（非 nil），端上拿到 {} 不挂任何 .mv-*，零突变。
+	for _, raw := range []string{"", "   ", "null", "{}"} {
+		got := ParseVariantMap(raw)
+		require.NotNil(t, got, "ParseVariantMap(%q) 不得返回 nil", raw)
+		require.Empty(t, got, "ParseVariantMap(%q) 应为空组合", raw)
+	}
+	// 合法组合原样解析。
+	got := ParseVariantMap(`{"hero":"sidebar","services":"icon-grid"}`)
+	require.Equal(t, VariantMap{ModuleHero: "sidebar", ModuleServices: "icon-grid"}, got)
+	// 脏值一律回落空 map，绝不把未知模块 / 变体透传给端上拼出脏 class。
+	for _, raw := range []string{
+		`{"hero":"bogus"}`,    // 非法变体
+		`{"ghost":"default"}`, // 未知模块
+		`{"hero":""}`,         // 空变体
+		`not-json`,            // 非 JSON
+		`[]`,                  // 类型不对
+		`{"hero":"sidebar",`,  // 截断 JSON
+	} {
+		require.Empty(t, ParseVariantMap(raw), "脏值 %q 应回落空组合", raw)
+	}
+}
+
 func TestCompatPresetsCoverAllLegacyStyles(t *testing.T) {
 	// 旧 4 套布局族必须各有一个兼容预设，且指向 default 组合（零突变）。
 	want := map[string]string{

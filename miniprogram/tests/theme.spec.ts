@@ -17,6 +17,10 @@ import {
   applyTheme,
   bindTheme,
   themeStorageKey,
+  VARIANT_MODULES,
+  VARIANTS,
+  normalizeVariants,
+  variantClass,
 } from '../utils/theme'
 
 // 小程序主题（两轴：风格 × 色系）的跨端契约守门。
@@ -30,6 +34,7 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(HERE, '../..')
 const MP = resolve(REPO, 'miniprogram')
 const GO_TPL = resolve(REPO, 'backend/internal/mptemplate/mptemplate.go')
+const GO_STYLEPRESET = resolve(REPO, 'backend/internal/stylepreset/stylepreset.go')
 const APP_WXSS = resolve(MP, 'app.wxss')
 
 // 两个系列的约束是**相反**的：style 款必须有真实版式差异（P2 起还要有 4 风格 ×
@@ -1667,5 +1672,74 @@ describe('发版脚本与 manifest 新位置对齐', () => {
     expect(DEPLOY).toContain('连续 3 次 curl exit=')
     expect(DEPLOY).toContain('网络 / CDN 回源抖动')
     expect(DEPLOY, '不能再把所有失败都塞成一句 curl 失败').not.toContain('PROBE="curl 失败"')
+  })
+})
+
+// ===== 风格系统 v2 第 1 期：模块变体「只解析、不渲染」的管道守门 =====
+//
+// 本期边界（设计文档 §14.5）：端上生成 .mv-* class，但 app.wxss 里刻意没有对应
+// 规则，视觉零突变；后台写入口第 2 期才开。所以守门盯三件事：
+//  1. 端上白名单与后端 stylepreset 逐项对账，避免两端漂移出永远落空的 class；
+//  2. 纯函数行为（空 → 空串、合法 → 稳定 class、脏值 → 丢弃）；
+//  3. 根节点确实挂了 class、且 app.wxss 本期确实没有 .mv-* 规则（零突变承诺）。
+describe('模块变体 class（第 1 期：端上先行，视觉后补）', () => {
+  /** 读 Go stylepreset.go：ModuleXxx = "yyy" 常量映射 + variants map 的字面量 */
+  function goVariants(): Record<string, string[]> {
+    const src = readFileSync(GO_STYLEPRESET, 'utf-8')
+    const constOf: Record<string, string> = {}
+    for (const m of src.matchAll(/Module([A-Za-z]+)\s*=\s*"([a-z0-9_-]+)"/g)) {
+      constOf[m[1]] = m[2]
+    }
+    const out: Record<string, string[]> = {}
+    const block = /var variants = map\[string\]\[\]string\{([\s\S]*?)\n\}/.exec(src)?.[1] || ''
+    for (const m of block.matchAll(/Module([A-Za-z]+):\s*\{([^}]*)\}/g)) {
+      const module = constOf[m[1]]
+      if (!module) throw new Error('variants 里的常量未在 const 块定义：Module' + m[1])
+      out[module] = Array.from(m[2].matchAll(/"([a-z0-9_-]+)"/g)).map((v) => v[1])
+    }
+    return out
+  }
+
+  it('端上白名单与后端 stylepreset 逐项对账（模块集合 + 每模块变体集合）', () => {
+    const go = goVariants()
+    expect(Object.keys(go).sort()).toEqual([...VARIANT_MODULES].sort())
+    for (const module of VARIANT_MODULES) {
+      expect([...(VARIANTS[module] as readonly string[])].sort(), module + ' 变体白名单漂移').toEqual(
+        [...(go[module] || [])].sort()
+      )
+      expect(VARIANTS[module]).toContain('default', module + ' 必须有 default 兼容变体')
+    }
+  })
+
+  it('空 / 缺字段 / 脏值 → 空 class（零突变）', () => {
+    expect(variantClass()).toBe('')
+    expect(variantClass(null)).toBe('')
+    expect(variantClass({})).toBe('')
+    expect(variantClass({ hero: 'bogus' })).toBe('')
+    expect(variantClass({ ghost: 'sidebar' } as any)).toBe('')
+    expect(variantClass({ hero: 42 } as any)).toBe('')
+    expect(normalizeVariants({ hero: 'sidebar', services: 'bogus' })).toEqual({ hero: 'sidebar' })
+  })
+
+  it('合法组合按模块顺序稳定生成 .mv-* class', () => {
+    const got = variantClass({
+      services: 'icon-grid',
+      hero: 'sidebar',
+      achievements: 'horizontal',
+    })
+    // 顺序固定为 VARIANT_MODULES，不随入参对象键顺序变化
+    expect(got).toBe('mv-hero--sidebar mv-achievements--horizontal mv-services--icon-grid')
+    // default 也生成 class（第 2 期补规则后由 app.wxss 决定它是否等于旧版式）
+    expect(variantClass({ hero: 'default' })).toBe('mv-hero--default')
+  })
+
+  it('首页根节点挂 {{variantClass}}，且本期 app.wxss 无 .mv-* 规则（零突变承诺）', () => {
+    const wxml = readFileSync(resolve(MP, 'pages/index/index.wxml'), 'utf-8')
+    expect(wxml).toContain('wc-theme {{themeClass}} {{variantClass}}')
+    const index = readFileSync(resolve(MP, 'pages/index/index.ts'), 'utf-8')
+    expect(index).toContain('variantClass(layout.layoutVariants)')
+    expect(index).toContain('variantClass: vfClass')
+    const wxss = readFileSync(APP_WXSS, 'utf-8')
+    expect(wxss, '第 1 期只解析不渲染，app.wxss 不得提前出现 .mv-* 视觉规则').not.toMatch(/\.mv-[a-z]/)
   })
 })

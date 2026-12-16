@@ -253,4 +253,10 @@ export type HomeLayoutResp = Envelope & {
   styleId?: string
   /** 品牌色系（纯颜色层）id；null / 缺省 = 用风格默认色 */
   brandColorId?: string | null
+  /**
+   * 风格系统 v2 模块变体组合（已由后端按白名单解析）。
+   * 第 1 期只有管道：空对象 / 缺省 = 沿用 styleId 兼容版式，端上不挂 .mv-*，零突变；
+   * app.wxss 本期无对应规则，写入口第 2 期才开放。
+   */
+  layoutVariants?: Record<string, string>
 }

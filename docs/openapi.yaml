@@ -857,6 +857,16 @@ paths:
                     nullable: true
                     enum: [brand-crimson, brand-coral, brand-amber, brand-forest, brand-ocean, brand-indigo, brand-violet, brand-magenta, brand-royal, brand-scarlet]
                     description: 两轴第二轴「品牌色系（纯颜色层）」；null（缺省）= 用该风格默认色。P5 起可叠加在任意风格之上，10 款色系在 4 风格上取值一致。
+                  layoutVariants:
+                    type: object
+                    additionalProperties:
+                      type: string
+                    description: >-
+                      风格系统 v2 第 1 期：已按白名单解析的模块变体组合，键为模块
+                      （hero/profile/achievements/services/lead），值为该模块的变体 id。
+                      空对象 = 没有覆盖，端上沿用 styleId 的兼容版式，视觉零突变。
+                      本期后台写入口未开放（第 2 期才开放单模块选择），故恒为空对象；
+                      app.wxss 本期无 .mv-* 规则，端上只解析不渲染。
 
   /api/home-layout/version:
     get:
@@ -3814,6 +3824,14 @@ paths:
                         nullable: true
                         enum: [brand-crimson, brand-coral, brand-amber, brand-forest, brand-ocean, brand-indigo, brand-violet, brand-magenta, brand-royal, brand-scarlet]
                         description: 两轴第二轴「品牌色系（纯颜色层）」；null = 用该风格默认色。当前 4 风格 × (10 品牌色 + 默认色) = 44 组合全部合法（P5 首版为 9 色档 36 组合，2026-11-16 扩到 10 品牌色）。
+                      layoutVariants:
+                        type: object
+                        additionalProperties:
+                          type: string
+                        description: >-
+                          风格系统 v2 第 1 期只读回显：已解析的模块变体组合，空对象 = 沿用
+                          styleId 兼容版式。本期后台只读展示、写入口第 2 期才开放
+                          （PUT /api/admin/home-layout 不接受本字段）。
                       templates:
                         type: array
                         description: 后台模板页的可选清单，随二进制内置（端上不硬编码）；按 `series` 分成两轴，后台自行叉乘出 44 个组合。

@@ -203,7 +203,9 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   intro_clamp INT NOT NULL DEFAULT 0
   COMMENT '公司简介最多显示行数 0~8，0=不截断（缺省），超出折叠为「展开」',
   lead_entry_title VARCHAR(32) NOT NULL DEFAULT ''
-  COMMENT '名片页留资入口标题，空串=用默认名「留下联系方式」'
+  COMMENT '名片页留资入口标题，空串=用默认名「留下联系方式」',
+  layout_variants TEXT NOT NULL DEFAULT ''
+  COMMENT '模块变体组合 JSON，空串=沿用 style_id 兼容版式零突变，第2期开放写入'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

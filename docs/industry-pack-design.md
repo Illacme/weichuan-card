@@ -740,12 +740,24 @@ POST /api/admin/companies  + industryPackCode
 > 又不制造「以为现在能选」的误导。守门：`stylepreset` 包白名单/兼容映射测试 +
 > handler 只读测试 + runAPIFlow 三方 parity；反向验证（兼容映射漏一项 / enabled=true）均变红后还原。
 >
-> **刻意留到后续期次**（当前不做，避免半接线）：
-> - 第 1 期：`HomeLayout.layout_variants` 列 + 公开接口下发已解析变体 + `app.wxss` 的 `.mv-*`
->   规则 + 真机验收。必须发小程序版，本环境无法闭环。
-> - 第 2 期：行业包绑定 preset 与允许的 override，升级/换包按基线快照落地变体；第二期才开放
->   后台单模块选择。设计令牌（tokens）层在第 1 期端上能真正消费时才立，取代而非并存于
->   `mptemplate` 色系——当前不引入第二套色值真值，避免预设写一套色、WXSS 另一套色的漂移。
+> **第 1 期落地注记（2026-12-16）**：只落「读/下发管道 + 端上解析」，**不落视觉规则**，
+> 端上 44 组风格观感逐字不变。迁移 `0084` 给 `home_layouts` 加 `layout_variants TEXT NOT NULL
+> DEFAULT ''`（空串=沿用 style_id 兼容版式）；`stylepreset.ParseVariantMap` 是空/脏值统一回落
+> 空 map 的唯一解析口，写库侧（第 2 期）与读库侧共用；公开 `GET /api/home-layout` 与后台 GET
+> 下发已解析组合（`layoutVariants` 对象），后台 PUT 本期不接该字段。端上 `utils/theme.ts` 加
+> `VARIANTS` 白名单 + `variantClass()`，首页把 `mv-hero--sidebar` 这类 class 挂到根节点并写入
+> data，但 `app.wxss` 本期**刻意没有** `.mv-*` 规则——挂了也不改变视觉，是「端上先行、视觉后补」。
+> 守门：`stylepreset` 解析单测 + 两条 GET 的管道测试（空/合法/脏/PUT 不冲掉）+ 端上白名单与
+> Go 源码逐项对账 + 「app.wxss 无 .mv-*」零突变断言；反向验证（解析去掉白名单校验 /
+> 端上白名单改一项 / app.wxss 注入 .mv-* / GET 漏解析）均变红后还原。
+>
+> **刻意留到第 2 期**（当前不做，避免半接线与编造无设计稿的视觉）：
+> - `app.wxss` 的 `.mv-*` 视觉规则 + 真机验收。没有设计稿前不自创版式；必须发小程序版，
+>   本环境无法闭环。
+> - 行业包绑定 preset 与允许的 override，升级/换包按基线快照落地变体；第二期才开放
+>   后台单模块选择（`layoutVariants` 写入口）。设计令牌（tokens）层在第 1 期端上能真正
+>   消费时才立，取代而非并存于 `mptemplate` 色系——当前不引入第二套色值真值，避免预设
+>   写一套色、WXSS 另一套色的漂移。
 >
 > 注意与 `mptemplate` 的边界：那个包答「整页布局族 + 品牌色系」，是**当前真正驱动小程序**的存储真值；
 > `stylepreset` 答「每模块用哪个变体 + 一组令牌」，是**第 1 期才落地**的目标模型，二者不合并。

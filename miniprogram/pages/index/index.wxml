@@ -23,7 +23,7 @@
 <block wx:elif="{{!loading}}">
   <!-- 顶部主色浓度由后台滑杆控制：topAlpha=浓度/100，fadeAlpha=topAlpha×0.9（单调递减）。
        bgGradientAlpha 缺省 1（原色），兼容旧缓存/未下发字段的后端。 -->
-  <view class="page {{bgImage && bgFail !== bgImage ? 'has-bg' : ''}} wc-theme {{themeClass}}" style="--top-alpha: {{bgGradientAlpha}}; --fade-alpha: {{bgGradientFadeAlpha}};">
+  <view class="page {{bgImage && bgFail !== bgImage ? 'has-bg' : ''}} wc-theme {{themeClass}} {{variantClass}}" style="--top-alpha: {{bgGradientAlpha}}; --fade-alpha: {{bgGradientFadeAlpha}};">
     <!-- 首页背景图（可选，后台「首页布局」设置）：全屏铺底 + 遮罩压暗，
          白色内容卡片浮于其上，形成高端名片的层次感。
          背景图挂了 binderror：它是纯装饰，图没了就整块收掉（连遮罩与 has-bg 一起），

@@ -59,5 +59,5 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 			n++
 		}
 	}
-	require.Equal(t, 83, n, "history 应保留全部 83 个历史增量（0083 自定义字段定义与值）")
+	require.Equal(t, 84, n, "history 应保留全部 84 个历史增量（0084 首页布局模块变体列）")
 }

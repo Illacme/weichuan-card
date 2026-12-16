@@ -174,3 +174,59 @@ export function bindTheme(
 ): void {
   page.setData({ themeClass: currentThemeClass(companyId) })
 }
+
+// ===== 风格系统 v2 · 模块变体（第 1 期：只生成 class，不落视觉规则）=====
+//
+// 与两轴主题严格分离：两轴是「整页风格 + 品牌色」，变体是「单个模块的版式」。
+// 公开接口下发的是**已解析的变体 map**（后端 stylepreset.ParseVariantMap 已按
+// 白名单过滤一次），端上再按同一份白名单归一一次——双闸门，挡住绕过后台改库的
+// 脏值拼出未知 class。白名单真值在后端 stylepreset.go，theme.spec.ts 逐项对账。
+//
+// 第 1 期 app.wxss 里没有 .mv-* 规则，所以即便 class 挂到根节点也不会有任何视觉
+// 变化（零突变）。这是刻意的「端上先行、视觉后补」：第 2 期补上 .mv-* 规则与写入
+// 口即可生效，不用再改端上解析、不用再发一次版。
+
+export const VARIANT_MODULES = ['hero', 'profile', 'achievements', 'services', 'lead'] as const
+export type VariantModule = (typeof VARIANT_MODULES)[number]
+
+/** 每个模块允许的变体白名单；键顺序即生成 class 时的稳定顺序。 */
+export const VARIANTS: Record<VariantModule, readonly string[]> = {
+  hero: ['default', 'badge', 'portrait', 'sidebar', 'minimal'],
+  profile: ['default', 'stacked', 'split', 'cover', 'compact'],
+  achievements: ['default', 'grid', 'horizontal', 'featured', 'list'],
+  services: ['default', 'grid', 'icon-grid', 'list', 'cards'],
+  lead: ['default', 'inline', 'floating', 'bottom'],
+}
+
+/** 公开接口下发的变体组合形状。 */
+export type VariantMap = Partial<Record<VariantModule, string>>
+
+/**
+ * 变体组合归一：只保留已知模块 + 该模块白名单内的取值，其余整项丢弃。
+ * 空 map（缺省 / 后端未下发 / 脏值）→ 空对象，调用方据此不挂任何 class，零突变。
+ * 返回新对象，不改动入参。
+ */
+export function normalizeVariants(raw?: VariantMap | Record<string, string> | null): VariantMap {
+  const out: VariantMap = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const module of VARIANT_MODULES) {
+    const v = (raw as Record<string, unknown>)[module]
+    if (typeof v === 'string' && (VARIANTS[module] as readonly string[]).includes(v)) {
+      out[module] = v
+    }
+  }
+  return out
+}
+
+/**
+ * 变体组合 → 根节点 class 串，按 VARIANT_MODULES 顺序稳定输出，形如
+ * `mv-hero--sidebar mv-services--icon-grid`。空组合返回空串（不挂任何 class）。
+ * 第 1 期没有对应 .mv-* 规则，挂了也不改变任何视觉。
+ */
+export function variantClass(raw?: VariantMap | Record<string, string> | null): string {
+  const m = normalizeVariants(raw)
+  return VARIANT_MODULES
+    .filter((module) => m[module] !== undefined)
+    .map((module) => 'mv-' + module + '--' + m[module])
+    .join(' ')
+}

@@ -13,7 +13,7 @@ import { normalizeCardFields } from '../../utils/cardFields'
 // 四个接口的响应信封类型（utils/types.ts）。传进来只是让 IDE / review 能看见字段，
 // 运行期不产生任何代码；不传泛型时 request 默认就是 ApiResult<any>，与旧行为等价。
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
-import { applyTheme, bindTheme, resolveTheme } from '../../utils/theme'
+import { applyTheme, bindTheme, resolveTheme, variantClass } from '../../utils/theme'
 
 // 精选案例循环效果的端上白名单，与后端 model.FeaturedEffect* 一一对应。
 // 旧后端 / 脏数据下发未知值时必须回落 static，否则组件既不是静态也不进轮播，
@@ -90,6 +90,9 @@ const FEAT_DOT_ALIGNS = ['left', 'center', 'right']
 Page({
   data: {
     themeClass: '',
+    // 风格系统 v2 模块变体 class：第 1 期恒为空（app.wxss 无 .mv-* 规则），零突变；
+    // 解析能力已就位，第 2 期补规则 + 写入口即生效。
+    variantClass: '',
     staffId: 0,
     // 微信隐私授权弹窗是否显示（由 ensurePrivacy 控制）：
     // 「存入通讯录」调的是隐私接口 addPhoneContact，未同意时微信会直接 fail
@@ -499,6 +502,9 @@ Page({
       // 已渲染的页面栈，否则从名片墙点进名片时那一页还停在默认蓝（下次冷启动才统一）。
       const sel = resolveTheme(layout)
       applyTheme(sel.styleId, sel.brandColorId, getCompanyId())
+      // 风格系统 v2：把后端已解析的变体组合归一成 .mv-* class。第 1 期 app.wxss
+      // 无对应规则，挂到根节点也不改变视觉；空组合返回空串，零突变。
+      const vfClass = variantClass(layout.layoutVariants)
       const order = layout.order && layout.order.length ? layout.order : ['achievement', 'service']
       // 顶部主色浓度：缺省 100（原色，存量零突变）；0 是合法值，故用 ?? 不用 ||。
       // 端上再钳一次 0~100，防旧后端/脏数据下发越界值让 alpha > 1 或 < 0（CSS 会忽略）。
@@ -615,6 +621,7 @@ Page({
         showContactAddress,
         introClamp,
         introClamped,
+        variantClass: vfClass,
         // 每次重新拉配置都回到「收起」：访客刚看到的是截断态，
         // 保留上一次的展开态会让同一个页码在两次刷新后高度不同。
         introExpanded: false,

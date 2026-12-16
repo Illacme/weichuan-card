@@ -14,6 +14,7 @@ import (
 	"weichuan/internal/model"
 	"weichuan/internal/mptemplate"
 	"weichuan/internal/setting"
+	"weichuan/internal/stylepreset"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -710,6 +711,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 前端 radio 拿到空串会一个都不选中，看起来像配置丢了。
 		projectMode, serviceMode := model.DefaultTimeMode, model.DefaultTimeMode
 		styleID, brandColorID := mptemplate.DefaultID, (*string)(nil)
+		// 风格系统 v2 第 1 期：模块变体组合，空/脏回落空 map（零突变）。
+		// 后台本期只读回显，写入口第 2 期才开放。
+		layoutVariants := stylepreset.VariantMap{}
 		// 名片卡右上角 LOGO 的尺寸 / 位置档位（0053）。缺省 medium / center =
 		// 加配置前写死的 150×44 + aspectFit 居中，存量租户回显也不会突变。
 		logoSize, logoAlign := model.DefaultLogoSize, model.DefaultLogoAlign
@@ -796,6 +800,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// style_id 在 MySQL 端与 SQLite AutoMigrate 均有 DEFAULT 'default'，
 			// 空串兜底见 effectiveStyleBrand。
 			styleID, brandColorID = effectiveStyleBrand(hl)
+			layoutVariants = stylepreset.ParseVariantMap(hl.LayoutVariants)
 		}
 		// 清单与授权态一并下发：后台不必自己硬编码模板，且能直接把「未开通」
 		// 的高级款置灰并说明原因，而不是等保存时才被拒。
@@ -828,6 +833,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showServiceTitle": showServiceTitle,
 			"introTitle":       introTitle, "achievementTitle": achievementTitle, "serviceTitle": serviceTitle,
 			"styleId": styleID, "brandColorId": brandColorID,
+			"layoutVariants":   layoutVariants,
 			"companyNameScale": nameScale, "introFontScale": introScale,
 			// 0079：模块级开关 / 名片卡字段显隐 / 简介截断 / 留资入口标题
 			"showCompanyNameOnCard": showCompanyNameOnCard, "showCaseButton": showCaseButton,

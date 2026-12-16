@@ -12,6 +12,7 @@ import (
 	"weichuan/internal/mptemplate"
 	"weichuan/internal/pii"
 	"weichuan/internal/repository"
+	"weichuan/internal/stylepreset"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -448,6 +449,9 @@ func New(db *gorm.DB) *gin.Engine {
 		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
 		introClamp := 0
 		var leadEntryTitle string
+		// 风格系统 v2 第 1 期：模块变体组合。空/脏值一律回落空 map（零突变），
+		// 端上拿到 {} 不挂任何 .mv-*，沿用 style_id 的兼容版式。
+		layoutVariants := stylepreset.VariantMap{}
 		if l, err := repository.GetHomeLayout(db, cid); err == nil {
 			if l.Order != "" {
 				// 脏 JSON 会让整个名片页模块顺序静默清空。保留既有降级（按默认顺序出参），
@@ -495,6 +499,9 @@ func New(db *gorm.DB) *gin.Engine {
 			styleID, brandColorID = effectiveStyleBrand(l)
 			// 授权到期 / 未开通高级款时访客回落默认配色，但不抹库里的值。
 			styleID, brandColorID = publicStyleBrand(c, cid, styleID, brandColorID)
+			// 变体组合走同一份白名单解析：库里为空（存量行 / 第 2 期未写入）时是空 map，
+			// 端上零突变。脏值也回落空 map，不让装饰性坏数据打不开名片页。
+			layoutVariants = stylepreset.ParseVariantMap(l.LayoutVariants)
 		}
 		// 同上，公开只读且只按 companyId 决定内容（styleId 的授权回落也在服务端算完），
 		// 可以交给边缘短缓存。这条是名片页 4 个并发请求之一，且每次切风格都会重新取。
@@ -540,6 +547,7 @@ func New(db *gorm.DB) *gin.Engine {
 			"leadEntryTitle":        leadEntryTitle,
 			"serviceTitle":          serviceTitle,
 			"styleId":               styleID, "brandColorId": brandColorID,
+			"layoutVariants": layoutVariants,
 		})
 	})
 

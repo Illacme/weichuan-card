@@ -20,7 +20,10 @@
 // 这里的白名单就是那道「不允许任意值」的闸门。
 package stylepreset
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // Module 是首页可被单独换版的模块。顺序即管理端展示顺序。
 // 只列真正有版式差异的模块：留资入口在 v2 里仍是内联/悬浮两档，
@@ -92,6 +95,35 @@ func ValidVariantMap(m VariantMap) bool {
 		}
 	}
 	return true
+}
+
+// ParseVariantMap 把 HomeLayout.layout_variants 里存的 JSON 串解析成已校验的组合。
+//
+// 这是「公开接口下发已解析变体」的唯一解析口：写库侧（第 2 期才开放）与读库侧都过
+// 同一份白名单，避免两处各写一套解析后一边认一边不认。
+//
+// 关键取舍——脏值一律回落空 map，**不返回 error**：
+//   - 这一列在 0084 之前不存在，存量行读到的是空串；
+//   - 第 2 期才有后台写入口，但绕过后台直接改库的脏值仍可能出现；
+//   - 若解析失败就报错中断，访客会看到一个打不开的名片页——为一个装饰性变体
+//     牺牲整页可用性不划算。空 map 的语义是「没有覆盖，沿用旧版式」，正好是
+//     最安全的降级。是否留痕由调用方决定（本函数不碰全局 logger）。
+//
+// 返回值保证非 nil，调用方可以直接 marshal 成 {} 下发，端上拿到空对象不挂任何 .mv-*。
+func ParseVariantMap(raw string) VariantMap {
+	out := VariantMap{}
+	v := strings.TrimSpace(raw)
+	if v == "" || v == "null" {
+		return out
+	}
+	var m VariantMap
+	if err := json.Unmarshal([]byte(v), &m); err != nil {
+		return out
+	}
+	if m == nil || !ValidVariantMap(m) {
+		return out
+	}
+	return m
 }
 
 // Preset 是一个风格预设：一组模块变体组合 + 可读名。
