@@ -902,6 +902,17 @@ layout_variants TEXT NULL
 - 静态图只作为预设封面；用户改动变体后，预览走实时渲染。
 - 预览守门从“图片像素快照”改成“组合 JSON + CSS 类存在性 + 关键布局断言”。
 
+> **实时预览落地（2026-12-16）**：`scripts/gen_theme_previews.py` 除静态出图外，还导出
+> `frontend/src/assets/theme-previews/live-preview.json`（与静态图共用同一份 HTML 模板骨架）
+> 与 `frontend/public/theme-previews/assets/`（15 个通用素材），并提供 `--live-only` 只导资源、
+> `--check` 校验一致性。变体 CSS 从 `app.wxss` 的 `.mv-*` 原文转 px 导出，不另写第二套版式。
+> 前端 `utils/themeLivePreview.ts` 在 iframe 里用同一套 token / 布局 / 变体规则拼 HTML：
+> token 与布局读 `manifest`（`comboTokens` / `layouts`），变体规则读导出物，运行时只替换 6 个哨兵标记。
+> 「风格模板」页预览区加「静态封面 / 实时变体」两档，选了非 default 变体自动切实时、切回 default
+> 自动回封面，可手动切换对比。守门：`theme.spec.ts` 逐字对账导出 CSS 与 `app.wxss`、`--check`
+> 判资源漂移、`themeLivePreview.spec.ts` 钉纯函数（标记替换干净 / 变体 class 稳定 / 无变体零突变）、
+> `MpTheme.spec.ts` 钉两档切换与保存口径。仍是**同规则复刻示意，不是真机截图**，真机观感以 T61–T66 验收为准。
+
 ### 14.7 分期位置
 
 建议把风格系统 v2 放在：

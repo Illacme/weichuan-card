@@ -174,8 +174,29 @@ BRAND_BLOCK_RE = re.compile(r"\.wc-brand-([a-z0-9_-]+)\s*\{([^{}]*)\}")
 STYLE_RULE_RE = re.compile(
     r"^\.wc-style-([a-z0-9_-]+)\s+([^{}]+?)\s*\{([^{}]*)\}", re.M | re.S
 )
+# 模块变体规则：行首 .mv-<module>--<variant> + 选择器 + { ... }。与 STYLE_RULE_RE
+# 同构（选择器可能逗号换行），提取后整条保留 .mv- 前缀——前端把它原样注入 iframe，
+# 根节点挂对应 class 即生效，与端上 variantClass() 同源。
+VARIANT_RULE_RE = re.compile(
+    r"^\.mv-([a-z]+)--([a-z-]+)\s+([^{}]+?)\s*\{([^{}]*)\}", re.M | re.S
+)
 GO_ID_RE = re.compile(r'ID:\s*(DefaultID|"([a-z0-9_-]+)")')
 GO_DEFAULT_RE = re.compile(r'DefaultID\s*=\s*"([a-z0-9_-]+)"')
+
+# 实时预览资源（风格系统 v2 第 2 期 · 设计 §14.6）：静态 PNG 只作封面，
+# 模块变体不叉乘出图，改走浏览器实时渲染。骨架与变体 CSS 由本脚本从同一份
+# HTML 模板 / app.wxss 导出，前端运行时只替换下面几个标记（不另写第二套版式）。
+LIVE_JSON = ROOT / "frontend/src/assets/theme-previews/live-preview.json"
+LIVE_ASSETS = ROOT / "frontend/public/theme-previews/assets"
+MARK_TOKENS = "__WC_TOKENS__"
+MARK_HEIGHT = "__WC_HEIGHT__"
+MARK_LAYOUT = "__WC_LAYOUT__"
+MARK_VARIANTS = "__WC_VARIANTS__"
+MARK_ROOT_CLASS = "__WC_ROOT_CLASS__"
+MARK_ASSET = "__WC_ASSET__"
+LIVE_MARKS = (
+    MARK_TOKENS, MARK_HEIGHT, MARK_LAYOUT, MARK_VARIANTS, MARK_ROOT_CLASS, MARK_ASSET,
+)
 
 
 def is_layout_token(key: str) -> bool:
@@ -268,6 +289,26 @@ def read_layout_rules() -> dict[str, list[str]]:
     return out
 
 
+def read_variant_rules() -> dict[str, str]:
+    """从 app.wxss 取全部 `.mv-<module>--<variant>` 规则，转成 px 后按 class 归组。
+
+    键是根节点要挂的完整 class（`mv-hero--badge`），值是可直接注入 iframe <style>
+    的规则原文（选择器保留完整 .mv- 前缀，rpx 已换算成 px，与静态出图同口径）。
+    前端 layoutVariants 里每个非 default 模块拼出同名 class，规则即命中。
+    """
+    src = APP_WXSS.read_text(encoding="utf-8")
+    out: dict[str, str] = {}
+    for m in VARIANT_RULE_RE.finditer(src):
+        module, variant = m.group(1), m.group(2)
+        cls = f"mv-{module}--{variant}"
+        # 用整条原文（group 0）而非重构选择器：.mv-* 有跨行逗号组
+        # （`.mv-hero--badge ... .ec-col,\n.mv-hero--badge ... .ec-col-r{...}`），
+        # 重构会把第一条选择器的前缀丢掉、污染全页。整条原文只做 rpx→px 最忠实。
+        rule = to_css_value(m.group(0).strip())
+        out[cls] = out.get(cls, "") + ("\n  " if cls in out else "") + rule
+    return out
+
+
 def layout_css(rules: list[str]) -> str:
     return "\n  ".join(rules)
 
@@ -323,6 +364,79 @@ def write_manifest(
         ) + "\n",
         encoding="utf-8",
     )
+
+
+def build_live_template() -> str:
+    """实时预览 HTML 骨架：固定部分由本模板代入，运行时变化处留哨兵标记。
+
+    与静态出图共用 ${HTML} 同一份模板，DOM / 基础 CSS / 占位文案 / 素材都在这里
+    定死，前端只替换 5 个运行时标记（token、高度、风格布局、变体 CSS、根节点
+    class），不另写第二套版式。素材路径换成哨兵，前端按 BASE_URL 拼 CDN 前缀。
+    """
+    cat_cards = "\n".join(
+        f'<div class="cat-item"><img class="cat-icon" src="assets/cat-{i}.png" alt=""></div>'
+        for i in range(1, 9)
+    )
+    svc_cards = "\n".join(
+        f'<div class="svc-item"><img class="svc-icon" src="assets/svc-{i}.png" alt=""></div>'
+        for i in range(1, 5)
+    )
+    tpl = HTML.substitute(
+        w=WIDTH, h=MARK_HEIGHT, bar_h=BAR_HEIGHT, tail_gap=TAIL_GAP,
+        tokens=MARK_TOKENS, style_css=MARK_LAYOUT, mask_mode_css="",
+        cat_cards=cat_cards, svc_cards=svc_cards, **PLACEHOLDER_TEXT,
+    )
+    # 变体 CSS 单独插在 </style> 前（覆盖顺序最后）；不能贴在 MARK_LAYOUT 后，
+    # 因为模板注释里也写了 ${style_css}（会被 substitute 成 MARK_LAYOUT），
+    # 跟着替换会把变体规则塞进注释、甚至用规则里的字符破坏注释。
+    tpl = tpl.replace("</style>", "  " + MARK_VARIANTS + "\n</style>")
+    # 根节点挂变体 class（default / 空组合时前端替换为空串，视觉零突变）。
+    tpl = tpl.replace('<div class="phone">', f'<div class="phone {MARK_ROOT_CLASS}">')
+    # 素材路径统一走哨兵，前端按 BASE_URL 拼成可访问 URL。
+    return tpl.replace('src="assets/', f'src="{MARK_ASSET}/')
+
+
+def write_live(variant_rules: dict[str, str]) -> None:
+    """导出实时预览资源到前端，并拷通用素材到 public（浏览器按 URL 取图）。"""
+    LIVE_JSON.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "source": "miniprogram/app.wxss",
+        "template": build_live_template(),
+        "variantCss": variant_rules,
+        "assets": SEED_FILES,
+    }
+    LIVE_JSON.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    LIVE_ASSETS.mkdir(parents=True, exist_ok=True)
+    for name in SEED_FILES:
+        src = SEED_DIR / name
+        if not src.is_file():
+            raise SystemExit(f"缺实时预览素材：{src.relative_to(ROOT)}")
+        shutil.copy2(src, LIVE_ASSETS / name)
+
+
+def check_live(variant_rules: dict[str, str]) -> list[str]:
+    """校验实时预览资源没漂移：改了 app.wxss 变体规则却没重导出会判红。"""
+    if not LIVE_JSON.is_file():
+        return ["缺 live-preview.json（模块变体实时预览无骨架 / 无变体 CSS）"]
+    try:
+        data = json.loads(LIVE_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"live-preview.json 不是合法 JSON：{e}"]
+    problems: list[str] = []
+    if data.get("source") != "miniprogram/app.wxss":
+        problems.append("live-preview.json 的来源被改掉了")
+    if data.get("template") != build_live_template():
+        problems.append("实时预览骨架与 HTML 模板不一致：改了模板 / 占位文案却没重导出")
+    if data.get("variantCss") != variant_rules:
+        problems.append("变体 CSS 快照与 app.wxss 的 .mv-* 不一致：改了变体规则却没重导出")
+    if data.get("assets") != SEED_FILES:
+        problems.append("实时预览素材清单与脚本不一致")
+    absent = [n for n in SEED_FILES if not (LIVE_ASSETS / n).is_file()]
+    if absent:
+        problems.append(f"public 缺实时预览素材（浏览器会裂图）：{absent}")
+    return problems
 
 
 def check_sources() -> list[str]:
@@ -529,7 +643,7 @@ ${tokens}
 
   /* ---- 名片卡：头像 / 姓名职位 / 企业 LOGO / 公司全称 / 查看案例 / 地址 / 两列联系表 ----
      类名与 app.wxss 的 .emp-card 规则对齐（.ec-avatar / .ec-rows / .ec-line / .case-btn），
-     尺寸由 ${style_css} 注入的布局规则覆盖，这里只给形状与颜色。 */
+     尺寸由本风格布局规则（style_css）注入覆盖，这里只给形状与颜色。 */
   /* 姓名上方留白 16rpx（=8px @0.5）与手机号列左缩进 16rpx，与 app.wxss 的
      .ec-head{margin-top:16rpx} / .ec-col:not(.ec-col-r){padding-left:16rpx} 同值。
      右列（座机 / 邮箱）不缩进：box-sizing 让缩进算进 50% / 40% 的列宽，起点不动。 */
@@ -597,7 +711,7 @@ ${tokens}
 
   /* ---- 公司简介：真实封面图 + 视频控件 + 黑色粗体公司名 + 4 行简介 ----
      .cv / .cv-video / .company-name / .intro 的高度与行距由布局规则注入。 */
-  /* 真机的阴影分割条挂在最外层 .company-video::after（由 ${style_css} 注入），
+  /* 真机的阴影分割条挂在最外层 .company-video::after（由布局规则注入），
      五种播放档都在这个容器里。这里必须同构，否则预览图看不到那条阴影。
      早先挂在 .cv-wrap 上漏掉了视频档，导致「模拟全绿、真机没有」。 */
   .company-video { position: relative; }
@@ -913,6 +1027,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="只校验产物，不需要浏览器")
     ap.add_argument("--measure", action="store_true", help="只实测四风格内容高度，不出图")
+    ap.add_argument("--live-only", action="store_true", help="只导出实时预览资源与素材，不跑浏览器重出 PNG")
     args = ap.parse_args()
 
     tokens = read_tokens()
@@ -953,6 +1068,19 @@ def main() -> int:
         for p in problems:
             print(f"✗ {p}", file=sys.stderr)
         return 1
+
+    # 实时预览骨架同样代入了占位文案 / 素材，必须与静态图一样过身份干净检查，
+    # 否则后台实时预览会出现真实客户信息（通用平台绝不允许）。
+    live_problems = check_no_identity(build_live_template())
+    if live_problems:
+        for p in live_problems:
+            print(f"✗ 实时预览：{p}", file=sys.stderr)
+        return 1
+
+    if args.live_only:
+        write_live(read_variant_rules())
+        print("✓ 实时预览资源已单独导出（live-preview.json + 通用素材），未重出 PNG")
+        return 0
 
     if args.check:
         fulls: dict[str, Path] = {}
@@ -1015,6 +1143,7 @@ def main() -> int:
         problems = check_manifest(
             tokens, layouts, data.get("contentBottoms", {}), heights, combos, combo_tok
         )
+        problems += check_live(read_variant_rules())
         if absent:
             problems.append(f"缺图：{absent}")
         if absent_thumb:
@@ -1105,6 +1234,8 @@ def main() -> int:
         if cid not in combos:
             p.unlink()
     write_manifest(tokens, layouts, bottoms, heights, combos, combo_tok)
+    write_live(read_variant_rules())
+    print("✓ 实时预览资源 live-preview.json + 通用素材已导出（模块变体走浏览器实时渲染，不叉乘出图）")
     print(f"完成：{len(combos)} 张预览图（{len(STYLE_IDS)} 风格 × {1 + len(go_brands)} 色档）"
           f"+ {len(combos)} 张 {THUMB_WIDTH}px 缩略图"
           f"（原图合计 {full_total / 1024 / 1024:.1f}MB → 缩略图合计 {thumb_total / 1024:.0f}KB，"

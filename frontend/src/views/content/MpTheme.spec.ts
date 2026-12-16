@@ -706,4 +706,84 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(w.text()).toContain('固定在一个位置')
     expect(w.text()).toContain('44 种组合')
   })
+
+  // ===== 实时预览（设计 §14.6）：静态封面 + 变体实时渲染，同一套 token / .mv-* 规则 =====
+  const modeBtns = (w: any) => w.findAll('.preview-mode .mode-btn')
+  const liveFrame = (w: any) => w.find('iframe.live-frame')
+
+  it('默认静态封面：有封面/实时两档切换，未选变体时提示两视图一致', async () => {
+    const w = await mountPage()
+    expect(modeBtns(w)).toHaveLength(2)
+    expect(modeBtns(w)[0].text()).toContain('静态封面')
+    expect(modeBtns(w)[1].text()).toContain('实时变体')
+    expect(modeBtns(w)[0].classes()).toContain('active')
+    expect(previewShot(w).exists()).toBe(true)
+    expect(liveFrame(w).exists()).toBe(false)
+    expect(w.text()).toContain('未选变体，两视图一致')
+  })
+
+  it('选了非默认变体：自动切实时预览，iframe 装了对应 .mv-* 规则与根节点 class', async () => {
+    const w = await mountPage()
+    await variantSelects(w)[0].setValue('badge')
+    await flush()
+
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    expect(previewShot(w).exists()).toBe(false)
+    expect(liveFrame(w).exists()).toBe(true)
+    const src = liveFrame(w).attributes('srcdoc') || ''
+    expect(src).toContain('class="phone mv-hero--badge"')
+    expect(src).toContain('.mv-hero--badge .emp-card')
+    expect(src).not.toContain('__WC_')
+    expect(w.text()).toContain('变体实时预览 · 非真机截图')
+  })
+
+  it('变体切回 default：自动回到静态封面', async () => {
+    const w = await mountPage()
+    await variantSelects(w)[0].setValue('sidebar')
+    await flush()
+    expect(liveFrame(w).exists()).toBe(true)
+
+    await variantSelects(w)[0].setValue('default')
+    await flush()
+    expect(modeBtns(w)[0].classes()).toContain('active')
+    expect(liveFrame(w).exists()).toBe(false)
+    expect(previewShot(w).exists()).toBe(true)
+  })
+
+  it('手动切换：静态封面可点进实时看（即使没选变体），再点回封面', async () => {
+    const w = await mountPage()
+    await modeBtns(w)[1].trigger('click')
+    await flush()
+    expect(liveFrame(w).exists()).toBe(true)
+    // 无变体 → 根节点空 class、无 .mv-* 规则（视觉零突变）
+    const src = liveFrame(w).attributes('srcdoc') || ''
+    expect(src).toContain('class="phone "')
+    expect(src).not.toContain('.mv-')
+
+    await modeBtns(w)[0].trigger('click')
+    await flush()
+    expect(liveFrame(w).exists()).toBe(false)
+    expect(previewShot(w).exists()).toBe(true)
+  })
+
+  it('load 读回存量变体：直接落在实时预览，不等用户再点', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT, layoutVariants: { hero: 'portrait' } })
+    await flush()
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    expect(liveFrame(w).exists()).toBe(true)
+    expect(liveFrame(w).attributes('srcdoc') || '').toContain('class="phone mv-hero--portrait"')
+  })
+
+  it('实时/封面切换不影响保存 payload（仍只提交四步的组合）', async () => {
+    const w = await mountPage()
+    await variantSelects(w)[0].setValue('badge')
+    await modeBtns(w)[0].trigger('click') // 切回封面再保存
+    await flush()
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: { hero: 'badge' },
+    })
+  })
 })

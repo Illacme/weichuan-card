@@ -1807,4 +1807,52 @@ describe('模块变体 class 与视觉复用（第 2 期）', () => {
     const mvBlock = readFileSync(APP_WXSS, 'utf-8').split('风格系统 v2 第 2 期')[1] || ''
     expect(mvBlock, '变体规则不得定义新 token（可 var(--wc-*) 引用现有）').not.toMatch(/--wc-[\w-]+\s*:/)
   })
+
+  // 实时预览（设计 §14.6）：后台 iframe 用的变体 CSS 由 gen_theme_previews.py
+  // 从同一份 app.wxss 导出。这里对账「导出物 == app.wxss 当前规则」，改了 .mv-*
+  // 却没重导出（后台预览停在旧版式、没人报错）会被这段判红。
+  it('实时预览导出的 variantCss 与 app.wxss 的 .mv-* 逐字同源（px 口径）', () => {
+    const live = JSON.parse(readFileSync(
+      resolve(REPO, 'frontend/src/assets/theme-previews/live-preview.json'), 'utf-8'
+    ))
+    expect(live.source).toBe('miniprogram/app.wxss')
+    const toPx = (s: string) => s.replace(/(\d+(?:\.\d+)?)rpx/g, (_m, n) => `${parseFloat(n) * 0.5}px`)
+    const norm = (body: string) => body.split(';').map((d) => d.trim()).filter(Boolean).sort().join(';')
+    // 导出物每个 class 的声明（取所有规则的声明体合并、规范化）
+    const HOOKS = ['.emp-card', '.mp-profile', '.mp-achievements', '.mp-services']
+    const exported: Record<string, string> = {}
+    for (const [cls, css] of Object.entries(live.variantCss as Record<string, string>)) {
+      let decls = ''
+      for (const m of (css as string).matchAll(/\{([^{}]*)\}/g)) decls += norm(m[1]) + ';'
+      exported[cls] = norm(decls)
+    }
+    // app.wxss 原文同口径（rpx→px 后按 class 归组）
+    const wxss = readFileSync(APP_WXSS, 'utf-8')
+    const expected: Record<string, string> = {}
+    for (const m of wxss.matchAll(/^\.mv-([a-z]+)--([a-z-]+)\s+([^{}\n]+)\{([^{}]*?)\}/gm)) {
+      if (!HOOKS.some((h) => m[3].includes(h))) continue // 只对比模块钩子规则
+      const cls = `mv-${m[1]}--${m[2]}`
+      expected[cls] = (expected[cls] || '') + norm(toPx(m[4])) + ';'
+    }
+    for (const cls of Object.keys(expected)) {
+      expect(exported[cls], `${cls} 导出 CSS 与 app.wxss 漂移，请重跑 gen_theme_previews.py --live-only`).toBe(norm(expected[cls]))
+    }
+    expect(Object.keys(exported).length, '导出至少 12 个变体 class').toBeGreaterThanOrEqual(12)
+  })
+
+  it('实时预览骨架含全部模块钩子与运行时标记，素材清单同源', () => {
+    const live = JSON.parse(readFileSync(
+      resolve(REPO, 'frontend/src/assets/theme-previews/live-preview.json'), 'utf-8'
+    ))
+    for (const hook of ['emp-card', 'mp-profile', 'mp-achievements', 'mp-services']) {
+      expect(live.template, `骨架缺模块 class ${hook}`).toContain(hook)
+    }
+    for (const mark of ['__WC_TOKENS__', '__WC_HEIGHT__', '__WC_LAYOUT__', '__WC_VARIANTS__', '__WC_ROOT_CLASS__', '__WC_ASSET__']) {
+      expect(live.template, `骨架缺运行时标记 ${mark}`).toContain(mark)
+    }
+    expect(live.assets.length, '素材 8 分类 + 4 服务 + 3 照片').toBe(15)
+    for (const name of live.assets) {
+      expect(existsSync(resolve(REPO, 'frontend/public/theme-previews/assets', name)), `缺实时预览素材 ${name}`).toBe(true)
+    }
+  })
 })

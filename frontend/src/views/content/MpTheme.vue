@@ -10,6 +10,8 @@
       风格与色系都随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，
       不需要重新上传代码或提交微信审核。
       左侧预览区<strong>固定在一个位置</strong>，随风格与配色实时切换，不必在十几张卡片间来回找图。
+      预览有「<strong>静态封面</strong>」与「<strong>实时变体</strong>」两档：封面是逐像素复刻的预设图；
+      第 4 步选了模块变体会自动切到实时预览，用与封面同一套样式规则即时画出变体版式，可随时切回封面对比。
       下方是<strong>按真机首页复刻版式的完整首页风格示意，不是真机截图</strong>：
       区块与按钮都和小程序一致；<strong>本产品是通用平台，示意图全部使用中性占位信息，
       不含任何真实企业客户资料</strong>（企业名、LOGO、头像、联系方式与简介均为占位）。
@@ -41,6 +43,23 @@
           <span class="pane-title">首页预览</span>
           <span class="pane-combo">{{ styleName }}</span>
         </div>
+        <!-- 封面 / 实时切换：静态 PNG 逐像素复刻风格×色系，作封面最稳；模块变体
+             静态图画不出来，选了变体走实时渲染。两种都保留，方便客户切着对比。 -->
+        <div class="preview-mode">
+          <button
+            type="button"
+            class="mode-btn"
+            :class="{ active: previewMode === 'cover' }"
+            @click="previewMode = 'cover'"
+          >静态封面</button>
+          <button
+            type="button"
+            class="mode-btn"
+            :class="{ active: previewMode === 'live' }"
+            @click="previewMode = 'live'"
+          >实时变体</button>
+          <span v-if="!hasVariants" class="mode-hint">未选变体，两视图一致</span>
+        </div>
         <!-- 真实预览图由 scripts/gen_theme_previews.py 从 app.wxss 的 token + 风格布局
              规则生成，和访客端共用同一套配色 / 圆角 / 模块排布，不是手画的第二套样式。
              底层 CSS 示意常驻：图片加载中、404、或新增组合忘了补图时都不会留空白；
@@ -48,6 +67,7 @@
              .layout-<id> 只给「整体风格」款画版式差异；品牌配色不另给版式规则，
              示意自然跟着当前风格走，不会出现「换色顺手换掉圆角」。 -->
         <div class="theme-preview" :class="'layout-' + styleId">
+          <template v-if="previewMode === 'cover'">
           <div class="preview-fallback" :style="{ background: currentPreviewSoft }">
             <div class="preview-nav" :style="{ background: currentPreviewPrimary }" />
             <div class="preview-card">
@@ -119,6 +139,21 @@
             class="preview-zoom-btn"
             @click.stop="openZoom(currentId)"
           >查看大图</button>
+          </template>
+          <!-- 实时变体：iframe 隔离同源 HTML（token / 布局 / .mv-* 全来自出图脚本导出物）。
+               srcdoc 只在本模式计算；滚动窗口与静态图一致，角标说明它也不是真机截图。 -->
+          <template v-else>
+            <div class="preview-scroll">
+              <iframe
+                class="live-frame"
+                :srcdoc="liveHtml"
+                :style="liveFrameStyle"
+                title="模块变体实时预览"
+                sandbox="allow-same-origin"
+              />
+            </div>
+            <span class="preview-badge">变体实时预览 · 非真机截图</span>
+          </template>
         </div>
         <div class="pane-foot">
           <div class="pane-combo-line">
@@ -249,7 +284,8 @@
             </div>
           </div>
           <div class="strength-hint">
-            变体只换模块版式、不换颜色；左侧预览按整体风格出图，模块变体的最终观感请以真机验收为准。
+            变体只换模块版式、不换颜色；选了变体会自动切到左侧「实时变体」预览即时看版式变化，
+            但它是同规则复刻的示意，最终观感请以真机验收为准。
           </div>
         </div>
       </section>
@@ -304,6 +340,9 @@ import { ElMessage } from 'element-plus'
 import { ref, computed, onMounted } from 'vue'
 import { getHomeLayout, saveHomeLayout, type ThemeTemplate } from '@/api/content'
 import { getStylePresets } from '@/api/stylePresets'
+// 模块变体实时预览：静态 PNG 只作封面，改动变体后在 iframe 里用同一套
+// token / 布局 / .mv-* 规则实时拼装，不叉乘出图（设计 §14.6）。
+import { buildLivePreviewHtml, liveCanvasHeight } from '@/utils/themeLivePreview'
 // 画布高度直接读生成脚本的产物：换素材 / 改布局后 manifest 会重写，
 // 组件跟着变，不必再手工同步一份硬编码常量（2026-11-18 换服务图时踩过）。
 import previewManifest from '@/assets/theme-previews/manifest.json'
@@ -355,7 +394,37 @@ function setVariant(module: string, variant: string): void {
   if (variant === 'default' || !variant) delete next[module]
   else next[module] = variant
   layoutVariants.value = next
+  // 选到非默认变体时自动切到实时预览：静态封面画不出变体，不切会让客户
+  // 以为「选了没反应」（静默失败）。切回全部 default 时回到静态封面。
+  if (Object.keys(next).length) previewMode.value = 'live'
+  else previewMode.value = 'cover'
 }
+
+// ===== 预览模式：静态封面（风格×色系 PNG） / 实时变体（iframe 同源渲染） =====
+// cover 是默认，保证未选变体的客户看到的仍是逐像素复刻的静态图；
+// 只有真正选了变体才走 live，且可随时切回封面做对比。
+type PreviewMode = 'cover' | 'live'
+const previewMode = ref<PreviewMode>('cover')
+const hasVariants = computed(() => Object.keys(layoutVariants.value).length > 0)
+// srcdoc 只在 live 模式下算：静态图模式下不生成，避免无谓的 iframe 解析。
+const liveHtml = computed(() =>
+  previewMode.value === 'live'
+    ? buildLivePreviewHtml({
+        styleId: styleId.value,
+        brandColorId: brandColorId.value,
+        variants: layoutVariants.value,
+        baseUrl: import.meta.env.BASE_URL,
+      })
+    : ''
+)
+// 画布按 375px 设计，预览窗口约 278px 宽：用 zoom 等比缩小整张 iframe，
+// 保持绝对定位底栏 / 固定画布高度的比例不变；高度按当前风格收口。
+const LIVE_ZOOM = 278 / 375
+const liveFrameStyle = computed(() => ({
+  width: '375px',
+  height: `${liveCanvasHeight(styleId.value)}px`,
+  zoom: String(LIVE_ZOOM),
+}))
 
 // 预览遮罩：静态 PNG 是 100% 原色出图，按「背景遮罩图」叠白色 alpha=(1-浓度) 混淡。
 // 遮罩图由 scripts/gen_theme_previews.py 与预览图同尺寸出图：白 = 受浓度影响的背景，
@@ -547,6 +616,9 @@ async function load() {
       if (v && v !== 'default') cleaned[k] = v
     }
     layoutVariants.value = cleaned
+    // 存量已存变体的企业打开页面应直接看到实时效果，而不是过期封面；
+    // 无变体则回到静态封面（逐像素复刻，观感最稳）。
+    previewMode.value = Object.keys(cleaned).length ? 'live' : 'cover'
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
@@ -668,6 +740,41 @@ onMounted(load)
   margin-top: 4px;
   font-size: 11px;
   color: #909399;
+}
+/* 静态封面 / 实时变体切换 */
+.preview-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mode-btn {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #606266;
+  background: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.mode-btn.active {
+  color: #1a8cff;
+  border-color: #1a8cff;
+  background: #ecf5ff;
+}
+.mode-hint {
+  font-size: 10px;
+  color: #c0c4cc;
+}
+/* 实时变体 iframe：375px 画布由 inline zoom 等比缩到窗口宽；无边框，
+   外层 .preview-scroll 负责滚动，和静态长图同一套滚动窗口。 */
+.live-frame {
+  display: block;
+  border: 0;
+  background: #fff;
+  transform-origin: top left;
 }
 .current {
   font-size: 12px;
