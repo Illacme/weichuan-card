@@ -64,6 +64,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'company.pack_bind': '绑定企业行业包',
   // 已绑定企业换到另一个行业包（不删旧分类与案例，只补新包新增分类）
   'company.pack_switch': '更换企业行业包',
+  // 命令行补齐存量企业缺失的包字段定义（只补定义不写值，系统动作）
+  'company.pack_field_backfill': '补齐企业行业包字段',
   'company.update': '编辑企业',
   'company.status': '启停企业',
   'company.admin.create': '新增企业管理员',

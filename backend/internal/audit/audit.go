@@ -87,6 +87,13 @@ const (
 	// 换包不改历史业务数据（不删分类与案例），但会改现网展示默认与新增分类，
 	// 必须记清从哪个包换到哪个包、版本与保留项计数。
 	ActionCompanyPackSwitch = "company.pack_switch"
+	// ActionCompanyPackFieldBackfill 给已开通企业补齐行业包后来新增的字段定义。
+	//
+	// 这是命令行运维动作（没有登录用户上下文），只补定义不写值，但仍会改变
+	// 企业后台将来显示哪些字段、端上名片将来显示哪些行，必须能回答「什么时候
+	// 给哪家补了哪些字段、依据哪个包」。Detail 记包 code / 版本 / 字段 key 列表，
+	// 不记任何字段值。
+	ActionCompanyPackFieldBackfill = "company.pack_field_backfill"
 	// ActionCompanyLicense 改某企业的授权（席位 / 到期 / 功能开关）。
 	// 「改授权」直接决定客户能不能继续用：延长是收钱、缩短/过期是停服，
 	// 两边都会引起客诉，必须留痕（谁在什么时候把谁的到期日改成了哪天）。

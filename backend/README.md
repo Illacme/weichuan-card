@@ -173,6 +173,29 @@ go build -o licensectl ./cmd/license
 - 这两个子命令是 `scripts/backup.sh` / `restore.sh` / `restore_drill.sh` 的底层，
   容器部署时由脚本 `docker exec` 调用，原生部署可设 `SERVER_BIN` 直接跑。
 
+### 存量回填：cmd/packfieldbackfill（行业包字段定义）
+
+包的 `fields` 只在开通 / 首绑 / 换包 / 升级时写进企业自己的 `company_field_defs`。
+后来给包补的字段（行业看板维度等）不会自动出现在已开通企业里，后台「自定义字段」
+页就一直空着。这个命令把**当前包有、租户没有**的字段定义补齐，不写任何值：
+
+```bash
+# 只读盘点：哪些企业待补 / 已齐 / 跳过
+go run ./cmd/packfieldbackfill plan --dsn "$DSN"
+go run ./cmd/packfieldbackfill plan --dsn "$DSN" --company 7 --json
+
+# 预检（零写入，不需要 --yes）
+go run ./cmd/packfieldbackfill apply --dsn "$DSN" --dry-run
+
+# 真正补齐：必须显式 --yes，按当前包补齐，幂等可重跑
+go run ./cmd/packfieldbackfill apply --dsn "$DSN" --yes
+```
+
+`apply` 不消费 `plan` 文件，而是重新盘点后再写；同名 key 一律跳过，客户改过的
+label / 选项 / 排序和已填的值都不动；未绑定、或包已不在当前版本的企业跳过并说明。
+每家一个事务，写成败记 `company.pack_field_backfill` 系统审计。边界见
+`docs/industry-pack-design.md` §8 的落地注记。
+
 ### 存量回填：cmd/storage-backfill（P3 盘点 + 执行）
 
 多租户自有存储（`docs/tenant-storage-design.md`）上线前，必须知道**库里还有多少条

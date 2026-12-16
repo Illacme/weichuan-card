@@ -538,6 +538,16 @@ POST /api/admin/companies  + industryPackCode
 - 守门：`card_fields.spec.ts`（归一 + 接线）、`CustomFields.spec.ts`（按类型生成表单、
   员工值必须带 staffId）、后端 `field_test.go`（值归一化 / 整单拒绝 / 删除清值）。
 
+> **存量字段回填（2026-12-16）**：包的 `fields` 只在开通 / 首绑 / 换包 / 升级时落到租户自己的
+> `company_field_defs`，后来给包补的字段（行业看板维度等）不会自动出现在已开通企业里。
+> 一次性命令 `go run ./cmd/packfieldbackfill plan --dsn DSN [--company N] [--json]` 只读盘点，
+> `... apply --dsn DSN [--company N] [--dry-run] [--yes]` 按**当前包**补齐缺失定义；apply 重新
+> 盘点、不消费 plan 文件，幂等可重跑。边界：只补定义不写任何值；同名 key 一律跳过，客户改过的
+> label / 选项 / 排序不被覆盖；未绑定或包已不在当前版本的企业跳过并说明原因。每家一个事务，
+> 写成败记 `company.pack_field_backfill` 系统审计（Detail 只记包 code / 版本 / 字段 key）。
+> 守门：`pack_field_backfill_test.go`（幂等 / 不冲客户定义与值 / 跳过口径 / 系统审计）与
+> `cmd/packfieldbackfill/main_test.go`（apply 必须显式 `--yes`，`--dry-run` 不受限）。
+
 ## 9. 版本与升级
 
 ### 9.1 版本规则
