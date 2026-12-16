@@ -354,7 +354,13 @@
       />
       <el-form label-width="90px">
         <el-form-item label="目标行业包">
-          <el-select v-model="packBindCode" placeholder="选择行业包" clearable style="width: 100%">
+          <el-select
+            v-model="packBindCode"
+            placeholder="选择行业包"
+            clearable
+            style="width: 100%"
+            @change="onSwitchPackChange"
+          >
             <el-option
               v-for="p in bindPackOptions"
               :key="p.code"
@@ -406,6 +412,52 @@
             </el-tag>
           </div>
         </div>
+      </div>
+
+      <!-- 换包预览：客户改过的冲突项可逐项选「保留当前值 / 采用新包默认」，与升级同款。
+           预览只读且与换包共用后端计划，看到的清单就是实际会执行的。 -->
+      <div v-if="packBindMode === 'switch' && switchPreview" class="switch-conflicts">
+        <div class="upgrade-head">
+          从 v{{ switchPreview.fromVersion }} 换到 v{{ switchPreview.toVersion }} 的影响：
+        </div>
+        <div class="upgrade-section">
+          <div class="upgrade-title">将更新（客户没改过，采用新包默认）</div>
+          <div v-if="switchPreview.applied.length" class="upgrade-list">
+            <div v-for="c in switchPreview.applied" :key="c.field" class="upgrade-item">
+              <span class="upgrade-label">{{ c.label }}</span>
+              <span class="upgrade-from">{{ c.from }}</span>
+              <span class="upgrade-arrow">→</span>
+              <span class="upgrade-to">{{ c.to }}</span>
+            </div>
+          </div>
+          <div v-else class="upgrade-empty">没有需要更新的项</div>
+        </div>
+        <div class="upgrade-section">
+          <div class="upgrade-title">冲突项（客户已改，默认保留；可逐项采用新包）</div>
+          <div v-if="switchPreview.kept.length" class="upgrade-list">
+            <div v-for="c in switchPreview.kept" :key="c.field" class="upgrade-item upgrade-conflict">
+              <span class="upgrade-label">{{ c.label }}</span>
+              <span class="upgrade-kept">当前值「{{ c.from }}」</span>
+              <span class="upgrade-muted">新包默认「{{ c.to }}」</span>
+              <el-radio-group v-model="switchChoices[c.field]" size="small" class="upgrade-choice">
+                <el-radio value="keep">保留当前值</el-radio>
+                <el-radio value="adopt">采用新包</el-radio>
+              </el-radio-group>
+            </div>
+          </div>
+          <div v-else class="upgrade-empty">没有冲突项</div>
+        </div>
+        <div v-if="switchPreview.addedCategories.length" class="upgrade-section">
+          <div class="upgrade-title">新增分类（将补进企业分类）</div>
+          <div class="cat-tags">
+            <el-tag v-for="name in switchPreview.addedCategories" :key="name" size="small" effect="plain">
+              {{ name }}
+            </el-tag>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="packBindMode === 'switch' && switchPreviewLoading" class="upgrade-empty">
+        正在加载换包预览…
       </div>
       <template #footer>
         <el-button @click="packBindVisible = false">取消</el-button>
@@ -840,6 +892,7 @@ import {
   bindCompanyIndustryPack,
   listIndustryPacks,
   previewCompanyIndustryPack,
+  previewCompanyPackSwitch,
   switchCompanyIndustryPack,
   upgradeCompanyIndustryPack,
   type IndustryPack,
@@ -915,6 +968,10 @@ const packBindCode = ref('')
 // 换包默认停用旧包独有分类（只改 enabled，不删分类与案例，企业管理员可重新启用）
 const disableOldPackCategories = ref(true)
 const packBinding = ref(false)
+// 换包预览：选好目标包后拉只读预览，展示客户改过的冲突项；逐项决定保留 / 采用新包默认。
+const switchPreview = ref<IndustryPackUpgradePreview | null>(null)
+const switchPreviewLoading = ref(false)
+const switchChoices = ref<Record<string, 'keep' | 'adopt'>>({})
 // 只能绑定/换到 stable 包；换包时排除当前已绑定的那个（同包要走升级接口）
 const bindPackOptions = computed(() =>
   packs.value.filter(
@@ -1652,6 +1709,8 @@ function openPackBind(row: any, mode: 'bind' | 'switch') {
   packBindCompany.value = row
   packBindCode.value = ''
   disableOldPackCategories.value = true
+  switchPreview.value = null
+  switchChoices.value = {}
   packBindVisible.value = true
   if (!packs.value.length) void loadPacks()
 }
@@ -1666,6 +1725,26 @@ function resetPackBind() {
   disableOldPackCategories.value = true
   packBindCompany.value = null
   packBindMode.value = 'bind'
+  switchPreview.value = null
+  switchChoices.value = {}
+}
+// 换包：选好目标包后拉只读预览，展示客户改过的冲突项。预览与换包共用后端计划，
+// 所以这里看到的「将更新 / 冲突项」与实际执行一致；冲突项默认保留客户当前值。
+async function onSwitchPackChange() {
+  switchPreview.value = null
+  switchChoices.value = {}
+  if (packBindMode.value !== 'switch' || !packBindCode.value || !packBindCompany.value) return
+  switchPreviewLoading.value = true
+  try {
+    const res = await previewCompanyPackSwitch(packBindCompany.value.id, packBindCode.value)
+    if (!res.data) return
+    switchPreview.value = res.data
+    switchChoices.value = Object.fromEntries(res.data.kept.map((k) => [k.field, 'keep']))
+  } catch {
+    // 拦截器已提示（如目标包不存在 / 缺基线快照）
+  } finally {
+    switchPreviewLoading.value = false
+  }
 }
 async function submitPackBind() {
   const row = packBindCompany.value
@@ -1675,10 +1754,13 @@ async function submitPackBind() {
   const mode = packBindMode.value
   packBinding.value = true
   try {
+    const adoptFields = Object.entries(switchChoices.value)
+      .filter(([, choice]) => choice === 'adopt')
+      .map(([field]) => field)
     const res =
       mode === 'bind'
         ? await bindCompanyIndustryPack(row.id, code)
-        : await switchCompanyIndustryPack(row.id, code, disableOldPackCategories.value)
+        : await switchCompanyIndustryPack(row.id, code, disableOldPackCategories.value, adoptFields)
     const d = res.data
     const name = target?.name || code
     const prefix =
@@ -1776,6 +1858,11 @@ function todayStr(): string {
   background: var(--el-fill-color-lighter);
   border-radius: 4px;
   width: 100%;
+}
+.switch-conflicts {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 .preview-row {
   display: flex;

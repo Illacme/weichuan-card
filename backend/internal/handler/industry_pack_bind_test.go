@@ -21,6 +21,7 @@ import (
 	"weichuan/internal/model"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 const dealerPackCode = "manufacturing-dealer"
@@ -535,4 +536,149 @@ func TestSwitchIndustryPackRollsBackOnFailure(t *testing.T) {
 	require.NoError(t, db.Model(&model.AuditLog{}).Where("action = ? AND target_id = ?",
 		audit.ActionCompanyPackSwitch, strconv.FormatInt(cid, 10)).Count(&logCount).Error)
 	require.EqualValues(t, 0, logCount, "回滚不得留下换包审计")
+}
+
+// seedSwitchWithConflicts 造一家工程包企业：旧包记 0.9.0、客户改过业绩标题与留资开关，
+// 用于验证换包冲突项逐项采纳。返回企业 id。
+func seedSwitchWithConflicts(t *testing.T, db *gorm.DB, plat *testClient, name string) int64 {
+	t.Helper()
+	oldPack, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": name, "industryPackCode": packCode,
+	}))
+	oldSnap := oldPackSnapshot(t, oldPack, "0.9.0", nil)
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", cid).Updates(map[string]any{
+		"industry_pack_version":  "0.9.0",
+		"industry_pack_snapshot": mustSnapshotJSON(t, oldSnap),
+	}).Error)
+	require.NoError(t, db.Model(&model.HomeLayout{}).Where("company_id = ?", cid).Updates(map[string]any{
+		"achievement_title": "客户业绩", "intro_title": "客户简介",
+		"show_lead_entry": false, "config_version": 6,
+	}).Error)
+	return cid
+}
+
+func switchPreviewPath(id int64) string {
+	return "/api/admin/companies/" + strconv.FormatInt(id, 10) + "/industry-pack/switch-preview"
+}
+
+// TestSwitchPackAdoptsChosenConflicts：换包冲突项可逐项选「采用新包默认」。
+// 客户改过 achievementTitle / introTitle / showLeadEntry；只采用 achievementTitle，
+// 其余保留。审计记 adoptFields，config_version +1。
+func TestSwitchPackAdoptsChosenConflicts(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+	cid := seedSwitchWithConflicts(t, db, plat, "换包采纳企业")
+
+	_, body := plat.doWithCookie("POST", switchPath(cid), map[string]interface{}{
+		"industryPackCode":         dealerPackCode,
+		"adoptFields":              []string{"achievementTitle"},
+		"disableOldPackCategories": false,
+	})
+	require.EqualValues(t, 0, body["code"], "换包应成功：%v", body["msg"])
+	d := body["data"].(map[string]interface{})
+	require.Contains(t, outcomeFields(t, d, "applied"), "achievementTitle", "被选中的冲突项从 kept 移到 applied")
+	require.ElementsMatch(t, []string{"introTitle", "showLeadEntry"}, outcomeFields(t, d, "kept"),
+		"未选中的冲突项仍保留客户值")
+
+	var hl model.HomeLayout
+	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
+	require.Equal(t, "交付案例", hl.AchievementTitle, "被采纳项应落新包默认值")
+	require.Equal(t, "客户简介", hl.IntroTitle, "未采纳项保留客户值")
+	require.False(t, hl.ShowLeadEntry, "未采纳的留资开关保留客户关闭状态")
+	require.EqualValues(t, 7, hl.ConfigVersion)
+
+	var logs []model.AuditLog
+	require.NoError(t, db.Where("action = ? AND target_id = ?",
+		audit.ActionCompanyPackSwitch, strconv.FormatInt(cid, 10)).Find(&logs).Error)
+	require.Len(t, logs, 1)
+	require.Contains(t, logs[0].Detail, "adoptFields")
+	require.Contains(t, logs[0].Detail, "achievementTitle")
+}
+
+// TestSwitchPackRejectsBadAdoptFields：非法 adoptFields（未改过的字段 / 未知字段）整单拒绝，
+// 不改任何数据、不记审计；拒绝后合法请求仍可成功。
+func TestSwitchPackRejectsBadAdoptFields(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+	cid := seedSwitchWithConflicts(t, db, plat, "换包非法采纳企业")
+
+	for _, bad := range [][]string{
+		{"serviceTitle"},          // 客户没改过，不在冲突项里
+		{"notAField"},             // 未知字段
+		{"achievementTitle", "x"}, // 混一个非法
+		{""},                      // 空字段名
+	} {
+		_, body := plat.doWithCookie("POST", switchPath(cid), map[string]interface{}{
+			"industryPackCode": dealerPackCode, "adoptFields": bad,
+		})
+		require.EqualValues(t, 1, body["code"], "adoptFields=%v 应整单拒绝", bad)
+	}
+	// 拒绝后仍是旧包、配置未动、无审计
+	var comp model.Company
+	require.NoError(t, db.First(&comp, "id = ?", cid).Error)
+	require.Equal(t, packCode, comp.IndustryPackCode)
+	var logs int64
+	require.NoError(t, db.Model(&model.AuditLog{}).Where("action = ? AND target_id = ?",
+		audit.ActionCompanyPackSwitch, strconv.FormatInt(cid, 10)).Count(&logs).Error)
+	require.Zero(t, logs)
+
+	// 之后合法请求仍成功
+	_, body := plat.doWithCookie("POST", switchPath(cid), map[string]interface{}{
+		"industryPackCode": dealerPackCode, "adoptFields": []string{"achievementTitle"},
+	})
+	require.EqualValues(t, 0, body["code"])
+}
+
+// TestSwitchPackPreviewReadOnlyAndInSync：换包预览是只读的，且与换包接口共用计划——
+// 预览的 kept/applied 名单必须与实际换包一致；预览不改任何表、不记审计。
+func TestSwitchPackPreviewReadOnlyAndInSync(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+	cid := seedSwitchWithConflicts(t, db, plat, "换包预览企业")
+
+	// 预览前记录状态
+	var beforeCompany model.Company
+	require.NoError(t, db.First(&beforeCompany, "id = ?", cid).Error)
+	var beforeHL model.HomeLayout
+	require.NoError(t, db.Where("company_id = ?", cid).First(&beforeHL).Error)
+
+	_, body := plat.doWithCookie("POST", switchPreviewPath(cid), map[string]interface{}{
+		"industryPackCode": dealerPackCode,
+	})
+	require.EqualValues(t, 0, body["code"], "预览应成功：%v", body["msg"])
+	prev := body["data"].(map[string]interface{})
+	require.Equal(t, "0.9.0", prev["fromVersion"])
+	require.Equal(t, "1.0.0", prev["toVersion"])
+	prevKept := outcomeFields(t, prev, "kept")
+	prevApplied := outcomeFields(t, prev, "applied")
+	require.ElementsMatch(t, []string{"achievementTitle", "introTitle", "showLeadEntry"}, prevKept)
+
+	// 预览是纯读：企业包、配置、审计都没变
+	var afterCompany model.Company
+	require.NoError(t, db.First(&afterCompany, "id = ?", cid).Error)
+	require.Equal(t, beforeCompany.IndustryPackCode, afterCompany.IndustryPackCode)
+	require.Equal(t, beforeCompany.IndustryPackVersion, afterCompany.IndustryPackVersion)
+	require.Equal(t, beforeCompany.IndustryPackSnapshot, afterCompany.IndustryPackSnapshot)
+	var afterHL model.HomeLayout
+	require.NoError(t, db.Where("company_id = ?", cid).First(&afterHL).Error)
+	require.Equal(t, beforeHL.AchievementTitle, afterHL.AchievementTitle)
+	require.Equal(t, beforeHL.ConfigVersion, afterHL.ConfigVersion)
+	var logs int64
+	require.NoError(t, db.Model(&model.AuditLog{}).Where("action = ? AND target_id = ?",
+		audit.ActionCompanyPackSwitch, strconv.FormatInt(cid, 10)).Count(&logs).Error)
+	require.Zero(t, logs, "预览是只读的，不该记换包审计")
+
+	// 实际换包（不采纳）后 applied/kept 与预览同源
+	_, body = plat.doWithCookie("POST", switchPath(cid), map[string]interface{}{
+		"industryPackCode": dealerPackCode,
+	})
+	require.EqualValues(t, 0, body["code"])
+	d := body["data"].(map[string]interface{})
+	require.ElementsMatch(t, prevKept, outcomeFields(t, d, "kept"))
+	require.ElementsMatch(t, prevApplied, outcomeFields(t, d, "applied"))
 }

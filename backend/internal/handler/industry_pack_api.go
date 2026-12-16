@@ -13,6 +13,7 @@ package handler
 // 升级预览 .../industry-pack/preview 同为读路径（与升级共用计划计算，不写库）。
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -333,9 +334,112 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 		bindCompanyPack(c, db)
 	})
 
+	// 换包预览（只读）：目标包 code 由请求体给出，返回与换包接口同一套计划
+	// （将更新 / 冲突项 / 新增分类），确认前让运营看清，不改任何数据。
+	r.POST("/api/admin/companies/:id/industry-pack/switch-preview", plat, func(c *gin.Context) {
+		switchPackPreview(c, db)
+	})
+
 	// 更换行业包（已绑定企业改绑另一个包）：同样按基线比较保留客户改过的项，
 	// 不删除已有分类与案例，只补新包新增分类。写路径见 industry_pack_bind.go。
 	r.POST("/api/admin/companies/:id/industry-pack/switch", plat, func(c *gin.Context) {
 		switchCompanyPack(c, db)
 	})
+
+	// 企业管理员看「本企业」绑定的行业包（只读）。不收 id 参数、不经过 plat，
+	// 企业 id 一律从登录态取——让企业管理员传 id 查别家包是典型的越权面。
+	// 平台超管走上面的平台行业包页，这里显式拒绝，避免 targetCompanyID 把它
+	// 回落到 1 号租户、让人误以为「朗汇的包就是我的包」。
+	r.GET("/api/admin/my-industry-pack", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
+		myIndustryPack(c, db)
+	})
+}
+
+// tenantPackView 企业侧的包视图：与 packView 同字段，但不含 Usage。
+// Usage 是平台聚合口径（多少家企业绑了这个包），与企业管理员无关；若直接复用
+// packView，JSON 会带一个全 0 的 usage（结构体字段无 omitempty），让企业看到
+// 一个无意义的统计块。这里用一个独立结构显式列出字段，避免两处视图漂移的办法
+// 是内容全部由 toPackView 填好后逐字段拷过来。
+type tenantPackView struct {
+	Code               string                  `json:"code"`
+	Name               string                  `json:"name"`
+	Version            string                  `json:"version"`
+	Description        string                  `json:"description"`
+	StyleID            string                  `json:"styleId"`
+	BrandColor         string                  `json:"brandColorId"`
+	Features           []string                `json:"features"`
+	Categories         []industrypack.Category `json:"categories"`
+	AdvancedAppearance bool                    `json:"advancedAppearance"`
+	Content            packContentView         `json:"content"`
+	Workflow           packWorkflowView        `json:"workflow"`
+	Assets             packAssetsView          `json:"assets"`
+	Dashboard          packDashboardView       `json:"dashboard"`
+}
+
+func toTenantPackView(p *industrypack.Pack) tenantPackView {
+	v := toPackView(p)
+	return tenantPackView{
+		Code: v.Code, Name: v.Name, Version: v.Version,
+		Description: v.Description, StyleID: v.StyleID, BrandColor: v.BrandColor,
+		Features: v.Features, Categories: v.Categories,
+		AdvancedAppearance: v.AdvancedAppearance,
+		Content:            v.Content, Workflow: v.Workflow, Assets: v.Assets, Dashboard: v.Dashboard,
+	}
+}
+
+// myIndustryPack 企业管理员只读本企业绑定的行业包详情。
+//
+// 与平台单企业接口（.../companies/:id/industry-pack）的区别：那个按 id 查、仅平台
+// 超管；这个从登录态取本企业、仅企业管理员。两者共用 toPackView，保证「同一个包
+// 在平台侧和企业侧看到的内容逐字一致」——两处各拼一份视图迟早漂移。
+//
+// 不暴露 Usage（别家企业的数据与企业管理员无关）；包已从二进制移除时不报错，
+// 只回记账里的 code/version 和「已下线」标记——那是部署问题，不该让企业管理员
+// 看到一个 500，也不能编造一份包内容给它。
+func myIndustryPack(c *gin.Context, db *gorm.DB) {
+	if middleware.IsPlatformAdmin(c) {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "平台超管请到「平台管理 → 行业包」查看"})
+		return
+	}
+	cid := middleware.CurrentCompanyID(c)
+	if cid <= 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到当前企业"})
+		return
+	}
+	var comp model.Company
+	if err := db.First(&comp, "id = ?", cid).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
+			return
+		}
+		dbWriteFailed(c, "读取本企业行业包", "读取失败，请稍后重试", err)
+		return
+	}
+	data := gin.H{
+		"companyId":   comp.ID,
+		"code":        comp.IndustryPackCode,
+		"version":     comp.IndustryPackVersion,
+		"appliedAt":   nil,
+		"outdated":    false,
+		"pack":        nil,
+		"offlinePack": false,
+	}
+	if comp.IndustryPackAppliedAt != nil {
+		data["appliedAt"] = comp.IndustryPackAppliedAt.Format(time.RFC3339)
+	}
+	if comp.IndustryPackCode == "" {
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+		return
+	}
+	data["outdated"] = packVersionOutdated(comp.IndustryPackCode, comp.IndustryPackVersion)
+	p, err := industrypack.Get(comp.IndustryPackCode)
+	if err != nil {
+		// 包已从二进制移除：记账信息仍要给（企业确实绑过它），内容留空并标记下线。
+		data["offlinePack"] = true
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
+		return
+	}
+	// Usage 是平台聚合口径，企业管理员只需要「本企业绑了什么、默认值是什么」。
+	data["pack"] = toTenantPackView(p)
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
 }

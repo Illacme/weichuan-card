@@ -575,6 +575,59 @@ func TestIndustryPacksRejectTenantAdmin(t *testing.T) {
 	}
 }
 
+// TestMyIndustryPack：企业管理员只读本企业行业包。核心是「从登录态取企业、不收 id」——
+// 任何让企业管理员传 id 查别家的口子都是越权面，这里用两家不同包的企业交叉验证。
+func TestMyIndustryPack(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	cidA := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "甲企业", "industryPackCode": "manufacturing-dealer",
+	}))
+	cidB := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{
+		"name": "乙企业", "industryPackCode": "retail-store",
+	}))
+
+	adminA := newTestClient(r, t)
+	loginCompanyAdmin(t, adminA, db, cidA, "my-pack-a")
+	_, body := adminA.doWithCookie("GET", "/api/admin/my-industry-pack", nil)
+	require.EqualValues(t, 0, body["code"], "企业管理员应能看到本企业包：%v", body["msg"])
+	d := body["data"].(map[string]interface{})
+	require.Equal(t, "manufacturing-dealer", d["code"])
+	require.Equal(t, "1.0.0", d["version"])
+	require.Equal(t, false, d["offlinePack"])
+	require.Equal(t, false, d["outdated"])
+	require.NotNil(t, d["appliedAt"])
+	p := d["pack"].(map[string]interface{})
+	require.Equal(t, "制造业经销商", p["name"])
+	// 不暴露 Usage（别家企业数据与企业管理员无关）
+	_, hasUsage := p["usage"]
+	require.False(t, hasUsage, "企业侧视图不该带 usage")
+
+	// 另一家企业管理员看到的是自己的包，不是甲企业的
+	adminB := newTestClient(r, t)
+	loginCompanyAdmin(t, adminB, db, cidB, "my-pack-b")
+	_, body = adminB.doWithCookie("GET", "/api/admin/my-industry-pack", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, "retail-store", body["data"].(map[string]interface{})["code"])
+
+	// 平台超管被拒：请走平台行业包页，不回落到 1 号租户
+	_, body = plat.doWithCookie("GET", "/api/admin/my-industry-pack", nil)
+	require.EqualValues(t, 1, body["code"])
+	require.Contains(t, body["msg"], "平台超管")
+
+	// 未绑定企业：code=0 + pack=null，不报错
+	plainID := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "未绑包企业"}))
+	adminPlain := newTestClient(r, t)
+	loginCompanyAdmin(t, adminPlain, db, plainID, "my-pack-plain")
+	_, body = adminPlain.doWithCookie("GET", "/api/admin/my-industry-pack", nil)
+	require.EqualValues(t, 0, body["code"])
+	d = body["data"].(map[string]interface{})
+	require.Equal(t, "", d["code"])
+	require.Nil(t, d["pack"])
+}
+
 // 行业包字段按 key 幂等补定义：这是 P2 最容易被「看起来成功」掩盖的失败——
 // 包改版把客户改过的 label / 选项 / 已填的值覆盖掉，后台保存成功、界面照常显示，
 // 但客户第二天打开名片看到的是包作者写的新名字。

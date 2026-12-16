@@ -102,6 +102,26 @@ export function getCompanyIndustryPack(id: number) {
   return http.get<{ code: number; data?: CompanyIndustryPack }>(`/admin/companies/${id}/industry-pack`)
 }
 
+/**
+ * 企业管理员看「本企业」绑定的行业包（只读）。企业 id 从登录态取，不收参数。
+ * pack 与平台包视图同字段，但不含 usage（那家企业数与企业管理员无关）与 status
+ * （退役是平台运营口径：企业绑着的包即使退役也照常展示预设内容）。
+ * 包已从二进制移除时 code/version 仍有值、pack=null、offlinePack=true。
+ */
+export interface MyIndustryPack {
+  companyId: number
+  code: string
+  version: string
+  appliedAt: string | null
+  outdated: boolean
+  offlinePack: boolean
+  pack: (Omit<IndustryPack, 'usage' | 'status'> & { usage?: never; status?: never }) | null
+}
+
+export function getMyIndustryPack() {
+  return http.get<{ code: number; msg?: string; data?: MyIndustryPack }>('/admin/my-industry-pack')
+}
+
 /** 应用行业包（升级 / 首次绑定 / 换包）时一项被采用 / 被保留（客户改过）的配置差异 */
 export interface IndustryPackApplyChange {
   field: string
@@ -182,10 +202,22 @@ export function bindCompanyIndustryPack(id: number, industryPackCode: string) {
 export function switchCompanyIndustryPack(
   id: number,
   industryPackCode: string,
-  disableOldPackCategories = true
+  disableOldPackCategories = true,
+  adoptFields: string[] = []
 ) {
   return http.post<{ code: number; msg?: string; data?: IndustryPackApplyResult }>(
     `/admin/companies/${id}/industry-pack/switch`,
-    { industryPackCode, disableOldPackCategories }
+    { industryPackCode, disableOldPackCategories, adoptFields }
+  )
+}
+
+/**
+ * 换包预览（只读）：目标包 code 由参数给出，返回与换包接口同一套计划。
+ * 选完目标包后拉它展示冲突项，让运营确认前逐项决定「保留当前值 / 采用新包」。
+ */
+export function previewCompanyPackSwitch(id: number, industryPackCode: string) {
+  return http.post<{ code: number; msg?: string; data?: IndustryPackUpgradePreview }>(
+    `/admin/companies/${id}/industry-pack/switch-preview`,
+    { industryPackCode }
   )
 }

@@ -86,6 +86,7 @@ vi.mock('@/api/industryPacks', () => ({
   upgradeCompanyIndustryPack: vi.fn(),
   bindCompanyIndustryPack: vi.fn(),
   switchCompanyIndustryPack: vi.fn(),
+  previewCompanyPackSwitch: vi.fn(),
 }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -103,6 +104,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   bindCompanyIndustryPack,
   previewCompanyIndustryPack,
+  previewCompanyPackSwitch,
   switchCompanyIndustryPack,
   upgradeCompanyIndustryPack,
 } from '@/api/industryPacks'
@@ -218,8 +220,10 @@ const ElSwitch = defineComponent({
 const ElSelect = defineComponent({
   name: 'ElSelect',
   props: ['modelValue'],
-  emits: ['update:modelValue'],
-  template: `<select class="el-select" :value="modelValue" @change="$emit('update:modelValue', $event.target.value)"><slot /></select>`,
+  emits: ['update:modelValue', 'change'],
+  // 真 emit change：换包目标包靠 @change 拉只读预览。桩不 emit 这条，
+  // 「选包 → 拉预览 → 逐项选冲突」整条链路在测试里根本不会走一遍。
+  template: `<select class="el-select" :value="modelValue" @change="$emit('update:modelValue', $event.target.value); $emit('change', $event.target.value)"><slot /></select>`,
 })
 const ElOption = defineComponent({
   name: 'ElOption',
@@ -442,6 +446,20 @@ function resetAll() {
     data: {
       companyId: 3, bytes: 0, files: 0, quotaBytes: 0, quotaMb: 0, percent: 0,
       humanBytes: '0.0 MB', humanQuota: '0.0 MB', unlimited: true, quotaGlobal: 0,
+    },
+  }))
+  // 换包目标包的 @change 会拉只读预览。给空态默认，免得别的用例选包时
+  // 因 mock 返回 undefined 抛 TypeError（被 catch 吞掉，却掩盖真实缺口）。
+  vi.mocked(previewCompanyPackSwitch).mockReset()
+  vi.mocked(previewCompanyPackSwitch).mockImplementation(async () => ({
+    code: 0,
+    data: {
+      fromVersion: '1.0.0',
+      toVersion: '1.0.0',
+      applied: [],
+      kept: [],
+      addedCategories: [],
+      keptCategories: [],
     },
   }))
   vi.mocked(ElMessageBox.confirm).mockClear()
@@ -1425,7 +1443,9 @@ describe('企业管理 · 行业包绑定与换包', () => {
     expect(dlg.text()).toContain('经销商')
 
     await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
-    await vi.waitFor(() => expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', true))
+    await vi.waitFor(() =>
+      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', true, [])
+    )
     await flush()
 
     const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
@@ -1467,7 +1487,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
     await flush()
     await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
     await vi.waitFor(() =>
-      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', false)
+      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', false, [])
     )
     await flush()
     const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
@@ -1504,6 +1524,141 @@ describe('企业管理 · 行业包绑定与换包', () => {
     await btnIn(rowOf(w, 1), '换包').trigger('click')
     await flush()
     expect(dialogByTitle(w, '更换行业包')).toBeTruthy()
+  })
+})
+
+// 换包逐项冲突选择：目标包由下拉给出，选完先拉只读预览（switch-preview），把客户
+// 改过的冲突项逐项摆出来、默认保留；确认时只把选了「采用新包」的字段作为 adoptFields
+// 提交。钉住三件事：选包真拉预览、默认全保留、adopt 只带选中字段（后端还会再校验一次）。
+describe('企业管理 · 换包冲突项逐项选择', () => {
+  beforeEach(() => {
+    resetAll()
+    vi.mocked(previewCompanyPackSwitch).mockReset()
+    vi.mocked(previewCompanyPackSwitch).mockResolvedValue({ code: 0, data: switchPreviewData() })
+    vi.mocked(switchCompanyIndustryPack).mockReset()
+    vi.mocked(switchCompanyIndustryPack).mockResolvedValue({ code: 0, data: applyResult() })
+  })
+
+  function switchPreviewData(extra: Record<string, any> = {}) {
+    return {
+      fromVersion: '1.0.0',
+      toVersion: '1.0.0',
+      applied: [{ field: 'achievementTitle', label: '业绩标题', from: '工程业绩', to: '交付案例' }],
+      kept: [
+        { field: 'introTitle', label: '简介标题', from: '客户自订简介', to: '企业简介' },
+        { field: 'serviceTitle', label: '服务标题', from: '客户自订服务', to: '产品与代理' },
+      ],
+      addedCategories: ['经销商', '工程项目'],
+      keptCategories: ['私人住宅'],
+      ...extra,
+    }
+  }
+
+  function applyResult() {
+    return {
+      fromVersion: '1.0.0',
+      toVersion: '1.0.0',
+      applied: [],
+      kept: [],
+      addedCategories: ['经销商'],
+      keptCategories: [],
+      disabledCategories: [],
+      appliedAt: '2026-12-15T10:00:00Z',
+    }
+  }
+
+  async function openSwitchWithPreview() {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[0], id: 1, industryPackCode: 'engineering-electrical', industryPackVersion: '1.0.0' }])
+    )
+    const w = await setup()
+    await rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('换包'))!.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '更换行业包')!
+    await dlg.find('select.el-select').setValue('manufacturing-dealer')
+    await vi.waitFor(() => expect(previewCompanyPackSwitch).toHaveBeenCalledWith(1, 'manufacturing-dealer'))
+    await flush()
+    return { w, dlg }
+  }
+
+  it('选目标包后拉只读预览：将更新 / 冲突项 / 新增分类都可见，此时不写库', async () => {
+    const { dlg } = await openSwitchWithPreview()
+    expect(switchCompanyIndustryPack).not.toHaveBeenCalled()
+    const text = dlg.text()
+    expect(text).toContain('从 v1.0.0 换到 v1.0.0 的影响')
+    expect(text).toContain('将更新（客户没改过，采用新包默认）')
+    expect(text).toContain('交付案例')
+    expect(text).toContain('冲突项（客户已改，默认保留；可逐项采用新包）')
+    expect(text).toContain('当前值「客户自订简介」')
+    expect(text).toContain('新包默认「企业简介」')
+    expect(text).toContain('新增分类（将补进企业分类）')
+    expect(text).toContain('经销商')
+    // 两条冲突项各两个单选，默认全部「保留当前值」
+    const radios = dlg.findAll('.el-radio')
+    expect(radios.map((r: any) => r.attributes('data-value'))).toEqual(['keep', 'adopt', 'keep', 'adopt'])
+    expect(radios[0].attributes('data-checked')).toBe('true')
+    expect(radios[1].attributes('data-checked')).toBe('false')
+    expect(radios[2].attributes('data-checked')).toBe('true')
+    expect(radios[3].attributes('data-checked')).toBe('false')
+  })
+
+  it('默认全保留：确认换包时 adoptFields 为空，服务端保留全部冲突项', async () => {
+    const { dlg } = await openSwitchWithPreview()
+    await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
+    await vi.waitFor(() =>
+      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', true, [])
+    )
+  })
+
+  it('冲突项逐项选「采用新包」：只把选中的字段作为 adoptFields 提交', async () => {
+    const { dlg } = await openSwitchWithPreview()
+    // 点第二条冲突项的「采用新包」，第一条保持保留
+    const adopts = () => dlg.findAll('.el-radio').filter((r: any) => r.attributes('data-value') === 'adopt')
+    await adopts()[1].trigger('click')
+    await flush()
+    expect(adopts()[1].attributes('data-checked')).toBe('true')
+    expect(adopts()[0].attributes('data-checked')).toBe('false')
+
+    await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
+    await vi.waitFor(() =>
+      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', true, ['serviceTitle'])
+    )
+  })
+
+  it('关闭弹窗再换包：冲突项选择复位，不残留上一次的 adopt', async () => {
+    const { w } = await openSwitchWithPreview()
+    const firstAdopt = () =>
+      dialogByTitle(w, '更换行业包')!
+        .findAll('.el-radio')
+        .filter((r: any) => r.attributes('data-value') === 'adopt')[0]
+    await firstAdopt().trigger('click')
+    await flush()
+    expect(firstAdopt().attributes('data-checked')).toBe('true')
+
+    await dialogByTitle(w, '更换行业包')!
+      .findAll('.el-button')
+      .find((b: any) => b.text() === '取消')!
+      .trigger('click')
+    await flush()
+    expect(dialogByTitle(w, '更换行业包')).toBeFalsy()
+
+    await rowOf(w, 1).findAll('button').find((b: any) => b.text().includes('换包'))!.trigger('click')
+    await flush()
+    const dlg2 = dialogByTitle(w, '更换行业包')!
+    await dlg2.find('select.el-select').setValue('manufacturing-dealer')
+    await vi.waitFor(() => expect(previewCompanyPackSwitch).toHaveBeenCalledTimes(2))
+    await flush()
+    const radios2 = dlg2.findAll('.el-radio')
+    expect(radios2[0].attributes('data-checked')).toBe('true')
+    expect(radios2[1].attributes('data-checked')).toBe('false')
+    expect(switchCompanyIndustryPack).not.toHaveBeenCalled()
+  })
+
+  it('预览失败：不渲染冲突区块（后端已提示原因），不误导运营以为没有差异', async () => {
+    vi.mocked(previewCompanyPackSwitch).mockRejectedValueOnce(new Error('目标包缺基线快照'))
+    const { dlg } = await openSwitchWithPreview()
+    expect(dlg.find('.switch-conflicts').exists()).toBe(false)
+    expect(dlg.text()).not.toContain('冲突项（客户已改')
   })
 })
 

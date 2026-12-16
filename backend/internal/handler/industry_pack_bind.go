@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -127,6 +128,96 @@ func resolveTargetPack(ctx context.Context, companyID int64, rawCode, verb strin
 	return p, ""
 }
 
+// resolvePackSwitch 换包的校验 + 计划计算：目标包校验、企业当前包一致性、
+// 版式/分类读取、planPackUpgrade 全收进来。预览（只读）与换包（事务写）共用它，
+// 保证「运营看到的冲突项清单」与「实际落库的决定」出自同一段代码，不会漂移。
+//
+// q 可以是只读 db（预览）或事务 tx（写路径）：写路径传 tx 以拿到最新状态，
+// 防止预览之后客户又改过配置时按旧数据落库。
+func resolvePackSwitch(ctx context.Context, q *gorm.DB, id int64, targetCode string) (model.Company, *industrypack.Pack, *packUpgradePlan, string) {
+	var comp model.Company
+	if err := q.First(&comp, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return comp, nil, nil, "企业不存在"
+		}
+		return comp, nil, nil, "__DB_ERROR__"
+	}
+	if comp.IndustryPackCode == "" {
+		return comp, nil, nil, "该企业未绑定行业包，请先使用绑定行业包"
+	}
+	if targetCode == "" {
+		return comp, nil, nil, "请选择要更换到的行业包"
+	}
+	if targetCode == comp.IndustryPackCode {
+		return comp, nil, nil, fmt.Sprintf("目标行业包与当前相同（%s）；如需升级版本请使用升级行业包", comp.IndustryPackCode)
+	}
+	p, msg := resolveTargetPack(ctx, id, targetCode, "换包")
+	if msg != "" {
+		return comp, nil, nil, msg
+	}
+	var hl model.HomeLayout
+	if err := q.Where("company_id = ?", id).First(&hl).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return comp, nil, nil, "该企业缺少首页版式配置，无法更换行业包"
+		}
+		return comp, nil, nil, "__DB_ERROR__"
+	}
+	var cats []model.AchievementCategory
+	if err := q.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
+		return comp, nil, nil, "__DB_ERROR__"
+	}
+	plan, err := planPackUpgrade(&comp, p, hl, cats)
+	if err != nil {
+		var rej *packUpgradeRejected
+		if errors.As(err, &rej) {
+			return comp, nil, nil, rej.msg
+		}
+		return comp, nil, nil, "__DB_ERROR__"
+	}
+	plan.addedFields, err = packAddedFields(q, id, p)
+	if err != nil {
+		return comp, nil, nil, "__DB_ERROR__"
+	}
+	return comp, p, plan, ""
+}
+
+// switchPackPreview POST /api/admin/companies/:id/industry-pack/switch-preview
+// 换包预览（只读）：目标包 code 由请求体给出。返回与换包接口同一套计划，
+// 让运营在确认前看清「客户改过的冲突项」（可逐项选择采用新包），不写任何表。
+func switchPackPreview(c *gin.Context, db *gorm.DB) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
+		return
+	}
+	var req struct {
+		IndustryPackCode string `json:"industryPackCode"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请求参数不合法"})
+		return
+	}
+	comp, _, plan, msg := resolvePackSwitch(c.Request.Context(), db, id, strings.TrimSpace(req.IndustryPackCode))
+	if msg == "__DB_ERROR__" {
+		log.Printf("[COMPANY][ERROR] 预览换包失败 company=%d", id)
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "获取换包预览失败，请稍后重试"})
+		return
+	}
+	if msg != "" {
+		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": packUpgradePreview{
+		FromVersion:     comp.IndustryPackVersion,
+		ToVersion:       plan.snapshot.Version,
+		Applied:         plan.applied,
+		Kept:            plan.kept,
+		AddedCategories: plan.addedCategories,
+		KeptCategories:  plan.keptCategories,
+		AddedFields:     plan.addedFields,
+	}})
+}
+
 // bindCompanyPack POST /api/admin/companies/:id/industry-pack/bind
 func bindCompanyPack(c *gin.Context, db *gorm.DB) {
 	if writeLocked(c) {
@@ -225,6 +316,8 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB) {
 }
 
 // switchCompanyPack POST /api/admin/companies/:id/industry-pack/switch
+// 请求体 adoptFields 为冲突项里选择「采用新包默认值」的字段名（与升级同款）：
+// 不传 / 空数组 = 全部冲突项保留客户当前值；非法字段整单拒绝。
 func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 	if writeLocked(c) {
 		return
@@ -234,73 +327,37 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业 id 不合法"})
 		return
 	}
-	var comp model.Company
-	if err := db.First(&comp, "id = ?", id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
-			return
-		}
-		dbWriteFailed(c, "更换行业包（查企业）", "换包失败，请稍后重试", err)
-		return
-	}
-	if comp.IndustryPackCode == "" {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该企业未绑定行业包，请先使用绑定行业包"})
-		return
-	}
 	var req struct {
 		IndustryPackCode string `json:"industryPackCode"`
 		// DisableOldPackCategories 换包后是否停用旧包独有分类：nil 默认 true。
 		// 只改 enabled 开关不删分类与案例，企业管理员可在「业绩分类」页重新启用；
 		// 目标包也有的同名分类、客户改名/自建的分类一律不动。
-		DisableOldPackCategories *bool `json:"disableOldPackCategories"`
+		DisableOldPackCategories *bool    `json:"disableOldPackCategories"`
+		AdoptFields              []string `json:"adoptFields"`
 	}
+	// 换包必须带 body（至少 industryPackCode），空体按参数错误拒绝——与升级不同，
+	// 升级可无 body（升到当前二进制版本），换包没有目标包就无从执行。
 	if c.ShouldBindJSON(&req) != nil {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 		return
 	}
 	disableOldCategories := req.DisableOldPackCategories == nil || *req.DisableOldPackCategories
 	targetCode := strings.TrimSpace(req.IndustryPackCode)
-	if targetCode == "" {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请选择要更换到的行业包"})
-		return
-	}
-	if targetCode == comp.IndustryPackCode {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": fmt.Sprintf(
-			"目标行业包与当前相同（%s）；如需升级版本请使用升级行业包", comp.IndustryPackCode)})
-		return
-	}
-	p, msg := resolveTargetPack(c.Request.Context(), id, targetCode, "换包")
-	if msg != "" {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
-		return
-	}
 
 	var outcome packUpgradeOutcome
 	var auditDetail map[string]any
-	oldCode := comp.IndustryPackCode
 	err = db.Transaction(func(tx *gorm.DB) error {
-		var fresh model.Company
-		if err := tx.First(&fresh, "id = ?", id).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return &packUpgradeRejected{msg: "企业不存在"}
-			}
-			return err
+		fresh, p, plan, msg := resolvePackSwitch(c.Request.Context(), tx, id, targetCode)
+		if msg == "__DB_ERROR__" {
+			return errors.New("换包计划计算失败")
 		}
-		if fresh.IndustryPackCode != oldCode {
-			return &packUpgradeRejected{msg: "企业绑定的行业包已变化，请刷新后重试"}
+		if msg != "" {
+			return &packUpgradeRejected{msg: msg}
 		}
-		var hl model.HomeLayout
-		if err := tx.Where("company_id = ?", id).First(&hl).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return &packUpgradeRejected{msg: "该企业缺少首页版式配置，无法更换行业包"}
-			}
-			return err
-		}
-		var cats []model.AchievementCategory
-		if err := tx.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
-			return err
-		}
-		plan, err := planPackUpgrade(&fresh, p, hl, cats)
+		// resolvePackSwitch 在事务内读最新企业状态重算计划：预览之后客户又改过
+		// 字段、或企业绑的包又变了，都会反映到这份计划里，选中项若不再是冲突项
+		// 会被 adoptConflicts 拒绝，不会按过期状态静默覆盖。
+		adopted, err := plan.adoptConflicts(req.AdoptFields)
 		if err != nil {
 			return err
 		}
@@ -330,7 +387,7 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 		outcome = packOutcome(fresh.IndustryPackVersion, plan, now)
 		outcome.DisabledCategories = disabled
 		auditDetail = map[string]any{
-			"fromIndustryPackCode": oldCode,
+			"fromIndustryPackCode": fresh.IndustryPackCode,
 			"toIndustryPackCode":   p.Code,
 			"fromVersion":          fresh.IndustryPackVersion,
 			"toVersion":            p.Version,
@@ -340,6 +397,7 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 			"keptCategories":       plan.keptCategories,
 			"addedFields":          plan.addedFields,
 			"disabledCategories":   disabled,
+			"adoptFields":          adopted,
 		}
 		return nil
 	})

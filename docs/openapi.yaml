@@ -5731,6 +5731,45 @@ paths:
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 /
             授权不足；code=403 非平台超管
 
+  /api/admin/companies/{id}/industry-pack/switch-preview:
+    post:
+      summary: 预览换包差异（平台超管）
+      description: |
+        只读预览，不写任何表、不记审计。目标包 code 由请求体给出；与换包写路径共用
+        同一套计划计算（resolvePackSwitch）：`applied` 是将更新（客户没改过、采用新包
+        默认）的项，`kept` 是冲突项（客户已改过、默认保留当前值，换包时可逐项选择
+        采用新包），`addedCategories` / `keptCategories` 是分类差异。换包弹窗确认前
+        展示这份清单，看到的计划就是实际会执行的。
+
+        拒绝条件与换包一致：企业不存在 / 未绑定 / 未给目标包 / 目标包与当前相同 /
+        包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 → code=1，不改数据。
+      tags: [平台管理]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [industryPackCode]
+              properties:
+                industryPackCode:
+                  type: string
+                  description: 要预览的目标行业包 code（不能与当前相同）
+      responses:
+        "200":
+          description: |
+            code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
+            keptCategories；applied、kept 每项含 field / label / from / to）；
+            code=1 企业不存在 / 未绑定 / 目标包不合法 / 包不可用 / 缺少或损坏快照 /
+            授权不足；code=403 非平台超管
+
   /api/admin/companies/{id}/industry-pack/upgrade:
     post:
       summary: 升级企业行业包到当前版本（平台超管）
@@ -5823,16 +5862,22 @@ paths:
       summary: 已绑定企业更换行业包（平台超管）
       description: |
         只允许已绑定行业包的企业换到**另一个** stable 包，请求体
-        `{"industryPackCode": "...", "disableOldPackCategories": true}`（第二项可省略，默认 true）。
-        复用基线快照比较：现网值等于旧包基线（客户没动过）的项采用新包默认值，改过的保留；
+        `{"industryPackCode": "...", "disableOldPackCategories": true, "adoptFields": []}`
+        （后两项可省略）。复用基线快照比较：现网值等于旧包基线（客户没动过）的项采用
+        新包默认值，改过的保留并记入 `kept`；运营可在确认前用 switch-preview 逐项选择
+        「采用新包默认」，请求体 `adoptFields` 列出字段名，白名单只认本次计划 `kept` 里的
+        field（未知字段 / 非冲突字段 / 空字段名整单拒绝 code=1，不改任何数据、不记审计），
+        被采用的冲突项从 `kept` 挪到 `applied` 并按新包默认值落库；不传 / 空数组 = 所有
+        冲突项保留客户当前值。
         **不删除任何已有分类与案例**，旧基线里有但现网已不见的分类不复活，只补新包新增分类。
         `disableOldPackCategories=true` 时额外把「仍启用且名称仍是旧包独有分类」的分类
         `enabled` 置 false（只停用不删除、不动案例，企业管理员可在业绩分类页重新启用；
         客户改名 / 自建 / 目标包同名的分类不动），名称回显在 `disabledCategories`；
         传 false 则不停用、`disabledCategories` 为 `[]`。成功后更新包 code、版本、应用时间与
-        基线快照，递增 `configVersion` 并记审计 `company.pack_switch`（Detail 含 disabledCategories）。
-        目标与当前相同 / 未绑定 / 包不存在或已退役 / 缺快照或损坏或版本不一致 / 授权不足时
-        code=1 不改数据；任一步失败整体回滚。
+        基线快照，递增 `configVersion` 并记审计 `company.pack_switch`
+        （Detail 含 disabledCategories / adoptFields）。目标与当前相同 / 未绑定 /
+        包不存在或已退役 / 缺快照或损坏或版本不一致 / 授权不足时 code=1 不改数据；
+        任一步失败整体回滚。
       tags: [平台管理]
       parameters:
         - name: id
@@ -5856,14 +5901,44 @@ paths:
                   type: boolean
                   default: true
                   description: 是否停用旧包独有分类（只改 enabled 不删除，可在业绩分类页重新启用）
+                adoptFields:
+                  type: array
+                  description: |
+                    冲突项里选择「采用新包默认值」的字段名数组（只认本次 switch-preview 的 kept 里的 field）；
+                    请求体可省略，省略或空数组 = 所有冲突项保留客户当前值。
+                  items:
+                    type: string
       responses:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion / toVersion / applied / kept /
-            addedCategories / keptCategories / addedFields / disabledCategories（仅换包可能非空）/ appliedAt）；
+            addedCategories / keptCategories / addedFields / disabledCategories（仅换包可能非空）/ appliedAt；
+            被采用的冲突项在 applied 里、不再出现在 kept）；
             code=1 企业不存在 / 未绑定行业包 /
             目标包与当前相同 / 包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 /
-            换包失败（已回滚）；code=403 独立版企业锁定或非平台超管
+            adoptFields 含非法字段 / 换包失败（已回滚）；code=403 独立版企业锁定或非平台超管
+
+  /api/admin/my-industry-pack:
+    get:
+      summary: 企业管理员查看本企业绑定的行业包（只读）
+      description: |
+        企业管理员的只读入口。企业 id 一律从登录态取，不接收任何 id 参数——让企业
+        管理员传 id 查别家包是典型越权面；平台超管调用返回 code=1 并提示改用平台
+        行业包页，避免回落 1 号租户后误把别家包当成自己的。
+
+        返回本企业记账里的 code / version / appliedAt / outdated，以及该包预设内容
+        （外观档位、板块标题、流程开关、分类骨架、推荐图标），供企业管理员确认
+        「当初开通了什么」。不含 usage：那是平台聚合口径，与企业管理员无关。
+        未绑定企业返回空 code + pack=null，不报错——那是存量企业的正常状态。
+        包已从二进制移除时 pack=null 且 offlinePack=true，只回记账信息、不编造包内容；
+        这种情况下 outdated=false（「不认识这个包」不是「过时」）。
+      tags: [企业内容]
+      responses:
+        "200":
+          description: |
+            code=0（data.companyId / code / version / appliedAt / outdated / offlinePack / pack；
+            pack 与 IndustryPack 同字段但不含 usage / status；未绑定或包已下线时 pack=null）；
+            code=1 平台超管调用 / 未找到当前企业 / 企业不存在
 
   /api/admin/storage-bindings/companies/{id}:
     put:

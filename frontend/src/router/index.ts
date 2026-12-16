@@ -111,6 +111,14 @@ export const routes = [
         component: () => import('@/views/content/MpSettings.vue'),
         meta: { title: '小程序设置', group: '企业内容' },
       },
+      {
+        // 我的行业包：企业管理员只读本企业开通时套用的行业默认值（不收 id、不改）。
+        // 与平台「行业包 / 行业看板」不同——那两个是平台超管的配置与数据视角。
+        path: 'content/my-industry-pack',
+        name: 'my-industry-pack',
+        component: () => import('@/views/content/MyIndustryPack.vue'),
+        meta: { title: '我的行业包', group: '企业内容' },
+      },
       // 旧路径保留重定向：文档、收藏、聊天记录里的链接不能失效。
       // 不带 meta.group —— 它们不在侧边栏，加了会让「路由↔菜单」守门用例误判。
       {

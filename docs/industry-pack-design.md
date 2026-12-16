@@ -420,8 +420,12 @@ P0 不做的：
 - 有新版本：`可升级` 标签；已绑定行另有「换包」入口（仅平台超管，换包不删除已有分类与案例；
   弹窗可勾选「停用旧包独有分类」，默认开，停用只关 `enabled` 可恢复）；行业包列带写操作，
   手机宽度也不隐藏（表格横滚可达）
+- 换包弹窗选完目标包先拉只读预览（`switch-preview`），展示「将更新 / 冲突项 / 新增分类」；
+  冲突项默认「保留当前值」，可逐项切到「采用新包」，确认时作为 `adoptFields` 提交
 - 换包后停用的旧分类在企业「业绩分类」页以灰名 +「已停用」标签显示，页顶提示已停用数量
   与可重新启用（换包旧分类与客户自己停用的分类同口径处理）
+- 企业管理员侧「企业内容 → 我的行业包」只读页：看本企业当初开通的包与预设内容，
+  不提供换包 / 升级 / 编辑入口；包已下线时给出警告，不编造包内容
 - 行业包页每包展示「使用情况」列：绑定企业数（含停用）、可升级企业数、最近应用时间
 - 有新版本点「可升级」先拉只读预览并打开「升级行业包」弹窗：分「将更新（采用新版本默认值）」
   「冲突项（客户已改，默认保留当前值；每项展示当前值与新版本默认值，并可逐项选「保留当前值 /
@@ -440,8 +444,16 @@ P0 不做的：
 >
 > 2026-12-15 再补：`.../upgrade` 请求体接受 `{"adoptFields":[...]}`（可选，字段名须在本次
 > 预览 `kept` 里；不传 / 空数组 = 全部保留客户当前值），弹窗冲突项逐项选择「保留当前值 /
-> 采用新版本」已在 0.1 内落地，不再是 P2 遗留。`.../switch` 的冲突仍全部保留（换包不做
-> 逐项选择）。
+> 采用新版本」已在 0.1 内落地，不再是 P2 遗留。
+>
+> 2026-12-16 收尾（两个半接线缺口，均已落地）：
+> ① `.../switch` 不再把冲突静默全部保留——新增只读 `POST .../industry-pack/switch-preview`，
+>    与写路径共用 `resolvePackSwitch` 算同一份计划；`.../switch` 请求体同样接受 `adoptFields`
+>    （只认本次 `kept` 里的 field，非法字段整单拒绝、不写库不记审计），弹窗逐项选
+>    「保留当前值 / 采用新包」，审计 `company.pack_switch` 的 Detail 记 `adoptFields`；
+> ② 企业管理员新增只读 `GET /api/admin/my-industry-pack`（前端「企业内容 → 我的行业包」），
+>    企业 id 从登录态取、不收参数，平台超管显式拒绝；企业侧视图不含 usage，包从二进制
+>    移除时 `pack=null` + `offlinePack=true`，不编造包内容。
 
 ```text
 GET  /api/admin/industry-packs              行业包列表
@@ -449,6 +461,11 @@ GET  /api/admin/industry-packs/:code        行业包详情
 GET  /api/admin/companies/:id/industry-pack 企业当前包与版本
 POST /api/admin/companies/:id/industry-pack/preview   升级预览（只读，已落地）
 POST /api/admin/companies/:id/industry-pack/upgrade   应用升级（已落地）
+POST /api/admin/companies/:id/industry-pack/bind      首次绑定（已落地）
+POST /api/admin/companies/:id/industry-pack/switch-preview   换包预览（只读，已落地）
+POST /api/admin/companies/:id/industry-pack/switch    换包（已落地）
+GET  /api/admin/my-industry-pack            企业管理员看本企业包（只读，已落地）
+GET  /api/admin/stats/industry              平台跨企业行业看板（已落地）
 ```
 
 修改：

@@ -221,6 +221,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '设访客先看到谁、名片长什么样',
     detail: '三个页签依次管「访客默认进入哪个企业、名片页面样式、风格模板」，是客户最常调的一页。',
   },
+  '/content/my-industry-pack': {
+    desc: '看本企业开通时套用的行业默认值',
+    detail: '只读：显示开通 / 换包时选用的行业包及其预设的外观、标题、分类。它是当时的默认值，你后来改过的配置以各设置页为准。',
+  },
   // 平台管理
   '/companies': {
     desc: '开通停用企业、管企业管理员',

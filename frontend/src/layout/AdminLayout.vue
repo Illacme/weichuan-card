@@ -436,6 +436,8 @@ const allMenuGroups = [
       // 访客先看到谁 / 名片页面样式 / 风格模板。三者接口与保存各自独立，
       // 但对客户是同一件事「我的小程序长什么样」。
       { path: '/content/mp-settings', title: '小程序设置' },
+      // 我的行业包：企业管理员只读本企业开通时套用的行业默认值。
+      { path: '/content/my-industry-pack', title: '我的行业包' },
     ],
   },
   {
