@@ -768,10 +768,15 @@ type HomeLayout struct {
 	BrandColorID *string `gorm:"column:brand_color_id;size:32" json:"brandColorId"`
 	// LayoutVariants 模块变体组合 JSON（风格系统 v2 第 1 期，0084）。
 	// 空串 = 没有覆盖，端上沿用 style_id 的兼容版式，视觉零突变；非空时是
-	// {module: variant} 的 map，写入口第 2 期才开放（行业包绑定 + 后台单模块选择），
-	// 第 1 期只有读/下发管道。用 string 而非 map：与 Order 列同构，脏值原样留在库里
-	// 由 stylepreset.ParseVariantMap 在读取侧兜底，不让一条脏 JSON 打不开名片页。
-	LayoutVariants string `gorm:"column:layout_variants;type:json" json:"layoutVariants"`
+	// {module: variant} 的 map。用 string 而非 map：脏值原样留在库里，由
+	// stylepreset.ParseVariantMap 在读取侧兜底，不让一条脏 JSON 打不开名片页。
+	//
+	// 列类型必须是 text，不是 json：本列缺省写空串，而 PG 的 json 列只接受合法
+	// JSON / NULL，空串会报 22P02（AutoMigrate 建表时 type:json 会真建成 json）。
+	// MySQL 侧迁移本就是 TEXT，SQLite 不区分；项目里 IndustryPackSnapshot /
+	// Backgrounds / Layout 等「string 存 JSON 文本」的列也一律 type:text。
+	// 对比 Order / Album 用 type:json 是因为它们始终写合法 JSON 数组，从不写空串。
+	LayoutVariants string `gorm:"column:layout_variants;type:text" json:"layoutVariants"`
 	// ConfigVersion 小程序展示配置版本号（0067）。每次成功保存展示配置都 +1。
 	//
 	// 为什么单独一列：公开 /api/home-layout 在显式开启缓存后带 HTTP 缓存（默认关闭、TTL 后台可调），
