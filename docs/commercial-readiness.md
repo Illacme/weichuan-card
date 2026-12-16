@@ -12,13 +12,14 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **166 paths**，最后同步 2026-12-16。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **167 paths**，最后同步 2026-12-16。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
-> 166 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
+> 167 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
 > `/api/admin/fields/values`），平台跨企业行业看板 `/api/admin/stats/industry`，行业包缺口
 > 收尾新增的 `/api/admin/my-industry-pack`（企业管理员只读）与
-> `/api/admin/companies/{id}/industry-pack/switch-preview`（换包预览），以及风格系统 v2
-> 第 0 期合同层的 `/api/admin/mp-style-presets`（只读，端上未渲染）；换包写路径新增
+> `/api/admin/companies/{id}/industry-pack/switch-preview`（换包预览），风格系统 v2
+> 第 0 期合同层的 `/api/admin/mp-style-presets`（只读，端上未渲染），以及企业包应用历史
+> `/api/admin/my-industry-pack/history`（只读，审计四类动作）；换包写路径新增
 > `adoptFields` 请求字段不增加路径数。公开名片 `/api/card` 新增根级 `fields` 数组同样不增加路径数。
 > 下文各历史轮次里的「106 paths」「108 paths」是**当时**的实测值，属留档事实，不参与当前契约对账。
 > 2026-11-20 起守门还做**代码注册路由 ⊆ 契约 paths** 的正向对账：

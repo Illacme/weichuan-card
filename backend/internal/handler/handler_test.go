@@ -1792,6 +1792,12 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		d = body["data"].(map[string]interface{})
 		require.Equal(t, "manufacturing-dealer", d["code"])
 		require.Equal(t, false, d["outdated"])
+
+		// 企业侧包历史路由也挂在这里。进 runAPIFlow 让三方 parity 一起验证路由存在：
+		// 平台超管被拒是预期业务结果，不能靠 404 蒙混过去（漏注册时这里是 404/非 JSON）。
+		_, body = c.do("GET", "/api/admin/my-industry-pack/history", nil, adminToken)
+		require.EqualValues(t, 1, body["code"])
+		require.Contains(t, body["msg"], "平台超管", "必须命中拒绝分支，不能是路由缺失或回落 1 号租户")
 	})
 
 	// P2 自定义字段：定义与值三张表由 0083 增量建，SQLite 侧靠 AutoMigrate。

@@ -72,6 +72,28 @@
             </div>
           </div>
         </div>
+
+        <div class="history-section">
+          <div class="section-title">
+            应用历史 <span class="muted">（最近 {{ history.length }} / {{ historyTotal }} 条）</span>
+          </div>
+          <div v-if="historyLoading" class="empty-hint">应用历史加载中…</div>
+          <div v-else-if="historyError" class="empty-hint">应用历史加载失败，请点刷新重试。</div>
+          <div v-else-if="!history.length" class="empty-hint">暂无应用记录。</div>
+          <div v-else class="history-list">
+            <div v-for="h in history" :key="h.id" class="history-row">
+              <div class="history-head">
+                <el-tag size="small" effect="plain">{{ actionLabel(h.action) }}</el-tag>
+                <span class="muted">{{ formatTime(h.createdAt) }}</span>
+                <span v-if="h.actorName" class="muted">操作人 {{ h.actorName }}</span>
+              </div>
+              <div class="history-detail">{{ historyText(h) }}</div>
+            </div>
+          </div>
+          <div v-if="historyTotal > history.length" class="history-more">
+            仅显示最近 {{ history.length }} 条，完整记录共 {{ historyTotal }} 条
+          </div>
+        </div>
       </template>
     </template>
     <div v-else class="empty-hint">
@@ -84,10 +106,46 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { getMyIndustryPack, type MyIndustryPack } from '@/api/industryPacks'
+import {
+  getMyIndustryPack,
+  getMyIndustryPackHistory,
+  type MyIndustryPack,
+  type IndustryPackHistoryEntry,
+} from '@/api/industryPacks'
+import { ACTION_LABELS } from '@/api/audit'
+
+const HISTORY_SIZE = 10
 
 const data = ref<MyIndustryPack | null>(null)
 const loading = ref(false)
+const history = ref<IndustryPackHistoryEntry[]>([])
+const historyTotal = ref(0)
+const historyLoading = ref(false)
+const historyError = ref(false)
+
+function actionLabel(action: string) {
+  return ACTION_LABELS[action] || action
+}
+
+function formatTime(value: string) {
+  if (!value) return '—'
+  return value.replace('T', ' ').slice(0, 19)
+}
+
+function ver(value: string) {
+  return value ? `v${value}` : '—'
+}
+
+function historyText(h: IndustryPackHistoryEntry) {
+  const target = h.packCode || h.fromCode || '—'
+  if (h.action === 'company.pack_switch') {
+    return `${h.fromCode || '—'} → ${target} · ${ver(h.fromVersion)} → ${ver(h.toVersion)}`
+  }
+  if (h.action === 'company.pack_upgrade') {
+    return `${target} · ${ver(h.fromVersion)} → ${ver(h.toVersion)}`
+  }
+  return `${target} · ${ver(h.toVersion)}`
+}
 
 const titleRows = computed(() => {
   const c = data.value?.pack?.content
@@ -111,8 +169,7 @@ const workflowText = computed(() => {
   return `留资入口：${entry} · 承诺联系：${days}`
 })
 
-async function load() {
-  loading.value = true
+async function loadPack() {
   try {
     const res = await getMyIndustryPack()
     if (res.code === 0 && res.data) {
@@ -124,6 +181,35 @@ async function load() {
   } catch {
     ElMessage.error('加载失败')
     data.value = null
+  }
+}
+
+async function loadHistory() {
+  historyLoading.value = true
+  historyError.value = false
+  try {
+    const res = await getMyIndustryPackHistory({ page: 1, size: HISTORY_SIZE })
+    if (res.code === 0 && Array.isArray(res.data)) {
+      history.value = res.data
+      historyTotal.value = Number(res.total ?? res.data.length) || res.data.length
+    } else {
+      history.value = []
+      historyTotal.value = 0
+      historyError.value = true
+    }
+  } catch {
+    history.value = []
+    historyTotal.value = 0
+    historyError.value = true
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+async function load() {
+  loading.value = true
+  try {
+    await Promise.all([loadPack(), loadHistory()])
   } finally {
     loading.value = false
   }
@@ -152,4 +238,11 @@ onMounted(load)
 .mono { font-family: var(--el-font-family-mono, monospace); }
 .muted { color: var(--el-text-color-secondary); }
 .empty-hint { padding: 24px 0; color: var(--el-text-color-secondary); text-align: center; }
+.history-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--el-border-color-lighter); }
+.section-title { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.history-list { display: flex; flex-direction: column; gap: 8px; }
+.history-row { padding: 10px 12px; border-radius: 4px; background: var(--el-fill-color-lighter); font-size: 12px; }
+.history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.history-detail { font-family: var(--el-font-family-mono, monospace); }
+.history-more { margin-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

@@ -34,7 +34,7 @@ export interface IndustryPackAssets {
   iconKeywords: string[]
 }
 
-/** P3 看板预置说明：当前仅后台展示，不影响任何统计接口与端上 */
+/** 平台跨企业行业看板预置：维度字段与卡片指标；实际分布由 /admin/stats/industry 返回 */
 export interface IndustryPackDashboard {
   dimensions: string[]
   cards: string[]
@@ -120,6 +120,34 @@ export interface MyIndustryPack {
 
 export function getMyIndustryPack() {
   return http.get<{ code: number; msg?: string; data?: MyIndustryPack }>('/admin/my-industry-pack')
+}
+
+/**
+ * 企业行业包应用历史（只读，企业管理员看本企业）。
+ * 来源不是新表，而是审计日志里的按包开通 / 绑定 / 升级 / 换包四类记录；
+ * 后端按审计 target_id 查（company_id 记的是操作者，平台代操作时为 0）。
+ */
+export interface IndustryPackHistoryEntry {
+  id: number
+  action: string
+  createdAt: string
+  actorName: string
+  /** 变更后的包 code；升级为空表示同包 */
+  packCode: string
+  fromCode: string
+  fromVersion: string
+  toVersion: string
+}
+
+export function getMyIndustryPackHistory(params: { page?: number; size?: number } = {}) {
+  return http.get<{
+    code: number
+    msg?: string
+    data?: IndustryPackHistoryEntry[]
+    total?: number
+    page?: number
+    size?: number
+  }>('/admin/my-industry-pack/history', { params })
 }
 
 /** 应用行业包（升级 / 首次绑定 / 换包）时一项被采用 / 被保留（客户改过）的配置差异 */

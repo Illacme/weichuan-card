@@ -454,6 +454,15 @@ P0 不做的：
 > ② 企业管理员新增只读 `GET /api/admin/my-industry-pack`（前端「企业内容 → 我的行业包」），
 >    企业 id 从登录态取、不收参数，平台超管显式拒绝；企业侧视图不含 usage，包从二进制
 >    移除时 `pack=null` + `offlinePack=true`，不编造包内容。
+>
+> 2026-12-16 再补「我的行业包」应用历史：`GET /api/admin/my-industry-pack/history`
+> 只读返回本企业的四类包应用——按包开通 `company.create_with_pack`、手动绑定
+> `company.pack_bind`、升级 `company.pack_upgrade`、换包 `company.pack_switch`。
+> 数据直接读审计日志，不另建历史表；查询按 `target_type='company' AND target_id=本企业id`，
+> **不能按 `company_id`**——那一列记的是操作者，平台超管代操作时为 0。按包开通的
+> 版本写在 Detail 的 `industryPackVersion`（不是 `toVersion`），解析失败留空串由前端显示「—」。
+> 企业 id 从登录态取、平台超管显式拒绝，与 `my-industry-pack` 同一套越权口径。
+> 前端只读展示最近 10 条，失败有可见提示，不连带弄丢当前包信息。
 
 ```text
 GET  /api/admin/industry-packs              行业包列表
@@ -465,6 +474,7 @@ POST /api/admin/companies/:id/industry-pack/bind      首次绑定（已落地�
 POST /api/admin/companies/:id/industry-pack/switch-preview   换包预览（只读，已落地）
 POST /api/admin/companies/:id/industry-pack/switch    换包（已落地）
 GET  /api/admin/my-industry-pack            企业管理员看本企业包（只读，已落地）
+GET  /api/admin/my-industry-pack/history    企业管理员看本企业包应用历史（只读，已落地）
 GET  /api/admin/stats/industry              平台跨企业行业看板（已落地）
 ```
 

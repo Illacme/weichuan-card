@@ -134,8 +134,10 @@ type Assets struct {
 	IconKeywords []string `json:"iconKeywords"`
 }
 
-// Dashboard 行业看板的预置展示项。P0 只作为展示说明，不改变任何统计接口；
-// 真正的维度接入在 P3。保留字段是为了让包作者能一次写全，而不是分两版。
+// Dashboard 行业看板预置：维度字段名与卡片指标名。
+// 已接平台跨企业看板 /api/admin/stats/industry：维度必须是本包 company 级单选/文本字段，
+// 卡片必须在 ValidDashboardCard 白名单内，否则包校验直接拒绝——不是只给运营看的说明文字。
+// 端上小程序不消费这里，只看落地后的企业字段值与统计接口结果。
 type Dashboard struct {
 	Dimensions []string `json:"dimensions"`
 	Cards      []string `json:"cards"`

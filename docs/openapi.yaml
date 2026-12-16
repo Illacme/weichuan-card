@@ -5964,6 +5964,33 @@ paths:
             pack 与 IndustryPack 同字段但不含 usage / status；未绑定或包已下线时 pack=null）；
             code=1 平台超管调用 / 未找到当前企业 / 企业不存在
 
+  /api/admin/my-industry-pack/history:
+    get:
+      summary: 企业管理员查看本企业行业包应用历史（只读）
+      description: |
+        企业管理员看本企业「什么时候套用了哪个包、从哪个版本升上来」的历史。
+        企业 id 一律从登录态取，不接收任何 id 参数；平台超管显式 code=1
+        （请到平台审计日志查看），避免回落 1 号租户后看到别家的历史。
+
+        数据不另建历史表，直接读审计日志的四类动作：按包开通 company.create_with_pack、
+        手动绑定 company.pack_bind、升级 company.pack_upgrade、换包 company.pack_switch。
+        关键口径：审计的 company_id 记的是**操作者**所属租户（平台代操作时为 0），
+        目标企业写在 target_type='company' + target_id=企业id；按 company_id 查会 0 条。
+        只回展示字段，不把 Detail 里的 keptCategories / addedFields 等内部数组透给企业侧。
+
+        分页结果：data 是当前页数组，total/page/size 在顶层。Detail 解析失败时
+        版本字段留空串（前端显示「—」），不编造版本、不 500。
+      tags: [企业内容]
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, default: 20 } }
+      responses:
+        "200":
+          description: |
+            code=0（data 每项含 id / action / createdAt / actorName / packCode /
+            fromCode / fromVersion / toVersion，顶层 total / page / size）；
+            code=1 平台超管调用 / 未找到当前企业
+
   /api/admin/storage-bindings/companies/{id}:
     put:
       summary: 设置某企业的文件存储绑定（平台超管）
@@ -7769,7 +7796,7 @@ components:
                 type: string
         dashboard:
           type: object
-          description: P3 看板预置说明；当前只展示给运营看，不影响任何统计接口与端上
+          description: 平台跨企业行业看板预置：维度字段与卡片指标；实际分布见 /api/admin/stats/industry，端上不消费
           properties:
             dimensions:
               type: array

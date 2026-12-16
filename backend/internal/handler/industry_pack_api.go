@@ -49,7 +49,7 @@ type packAssetsView struct {
 	IconKeywords []string `json:"iconKeywords"`
 }
 
-// packDashboardView P3 看板预置说明：当前只给运营看，不影响任何统计接口与端上。
+// packDashboardView 看板预置：维度字段与卡片指标；实际分布见 /api/admin/stats/industry。
 type packDashboardView struct {
 	Dimensions []string `json:"dimensions"`
 	Cards      []string `json:"cards"`
@@ -352,6 +352,12 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 	// 回落到 1 号租户、让人误以为「朗汇的包就是我的包」。
 	r.GET("/api/admin/my-industry-pack", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
 		myIndustryPack(c, db)
+	})
+
+	// 企业管理员看「本企业」的行业包应用历史（只读）。与上面同一套鉴权口径：
+	// 企业 id 从登录态取、平台超管拒绝。数据来自审计日志的 pack_bind/upgrade/switch。
+	r.GET("/api/admin/my-industry-pack/history", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
+		myIndustryPackHistory(c, db)
 	})
 }
 
