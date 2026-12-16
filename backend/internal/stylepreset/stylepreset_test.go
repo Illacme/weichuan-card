@@ -31,9 +31,11 @@ func TestVariantWhitelist(t *testing.T) {
 	}{
 		{ModuleHero, "sidebar", true},
 		{ModuleHero, "bogus", false},
+		{ModuleHero, "minimal", false}, // 第 2 期收敛：无现成视觉的变体已移除
 		{ModuleAchievements, "horizontal", true},
 		{ModuleAchievements, "portrait", false}, // 那是 hero 的变体，不能串模块
-		{ModuleLead, "bottom", true},
+		{ModuleLead, "default", true},
+		{ModuleLead, "bottom", false}, // lead 无差异化 CSS，只留 default
 		{"no-such-module", "default", false},
 		{ModuleHero, "", false},
 		{ModuleHero, " default ", false}, // 不做 trim，脏值就是脏值
@@ -60,6 +62,35 @@ func TestValidVariantMap(t *testing.T) {
 	require.False(t, ValidVariantMap(VariantMap{ModuleHero: "bogus"}), "非法变体应拒绝")
 	require.False(t, ValidVariantMap(VariantMap{"ghost": "default"}), "未知模块应拒绝")
 	require.False(t, ValidVariantMap(VariantMap{ModuleLead: ""}), "空值应拒绝")
+}
+
+func TestReuseMapping(t *testing.T) {
+	// 每个非 default 变体必须复用一套现有风格，且该风格确实在 mptemplate 白名单内
+	// （这里用硬编码集合对账，不 import mptemplate 避免包耦合；漂移由 theme.spec.ts
+	//  读 Go 源码 + wxss 规则存在性双重对账）。
+	knownStyles := map[string]bool{"default": true, "ink": true, "warm": true, "teal": true}
+	for _, module := range Modules {
+		for _, v := range VariantList(module) {
+			style := ReuseStyle(module, v)
+			if v == "default" {
+				require.Empty(t, style, "default 变体不挂 class、不复用风格")
+				continue
+			}
+			require.True(t, knownStyles[style], "%s.%s 复用的风格 %q 不是现有 4 套之一", module, v, style)
+		}
+		// 每个非 default 变体的复用风格应互不相同——否则两个变体视觉雷同，等于摆设。
+		seen := map[string]bool{}
+		for _, v := range VariantList(module) {
+			if v == "default" {
+				continue
+			}
+			s := ReuseStyle(module, v)
+			require.False(t, seen[s], "%s 有多个变体都复用 %s，视觉会雷同", module, s)
+			seen[s] = true
+		}
+	}
+	require.Empty(t, ReuseStyle(ModuleLead, "bottom"), "已移除的变体无复用风格")
+	require.Empty(t, ReuseStyle("ghost", "sidebar"), "未知模块无复用风格")
 }
 
 func TestParseVariantMap(t *testing.T) {

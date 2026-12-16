@@ -63,6 +63,10 @@ export interface IndustryPack {
   styleId: string
   /** 推荐品牌色系；空串 = 用该风格的默认色 */
   brandColorId: string
+  /** 风格系统 v2：包绑定的预设 id；空串 = 不套预设 */
+  stylePresetId: string
+  /** 风格系统 v2：预设 + 包覆盖后的有效模块变体；空对象 = 沿用 styleId 版式 */
+  variants: Record<string, string>
   /** 该外观组合是否需要 mp_template_advanced 授权 */
   advancedAppearance: boolean
   /** 本包依赖的授权功能键；空 = 只要基础版就能开通 */

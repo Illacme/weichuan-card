@@ -878,6 +878,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// brandColorId 只覆盖颜色（nil = 用该风格默认色）。
 			StyleID      *string `json:"styleId"`
 			BrandColorID *string `json:"brandColorId"`
+			// 风格系统 v2 第 2 期：模块变体组合，与两轴同属「风格模板」页签。
+			// 指针区分「未提供」（不动该列）与「显式空对象」（清空覆盖、回到全局风格）。
+			// 本期开放后台单模块选择，写库前过 stylepreset.ValidVariantMap 白名单。
+			LayoutVariants *stylepreset.VariantMap `json:"layoutVariants"`
 			// 首页视频下方「公司名 / 简介」文字展示档位，控件归本「名片页面样式」页签。
 			// 指针语义：nil 表示本次不提交（不动对应列）。
 			CompanyNameScale *string `json:"companyNameScale"`
@@ -1075,7 +1079,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 任一风格字段，才允许写风格三列。「名片页面样式」页签只提交
 		// order/背景/时间档位，若这里无条件写缺省值，会把客户选好的高级风格
 		// 静默冲回 default——没人报错、后台与访客所见悄悄不一致。
-		themeTouched := req.StyleID != nil || req.BrandColorID != nil
+		themeTouched := req.StyleID != nil || req.BrandColorID != nil || req.LayoutVariants != nil
 		styleID := mptemplate.DefaultID
 		var brandColorID *string
 		if req.StyleID != nil {
@@ -1102,6 +1106,28 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				brandColorID = &bc
 			}
 			// 显式传空串 = 用该风格默认色（brandColorID 保持 nil）。
+		}
+		// 模块变体：写库前过白名单，非法组合整单拒绝——后台是唯一写入方，
+		// 存进一个不认识的 (module, variant) 只会让端上渲染出没有 .mv-* 规则的
+		// 空白版式而没人报错（与 0079 的枚举值同口径）。显式空对象合法 = 清空覆盖。
+		layoutVariantsJSON := ""
+		if req.LayoutVariants != nil {
+			if !stylepreset.ValidVariantMap(*req.LayoutVariants) {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "模块变体组合无效"})
+				return
+			}
+			b, err := json.Marshal(*req.LayoutVariants)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "模块变体组合无效"})
+				return
+			}
+			// 空组合统一落空串，与第 1 期缺省口径一致（基线快照比较、脏值回落都按
+			// 「空串或 {} = 无覆盖」处理；存 {} 会让两种空值在库里长得不一样）。
+			if len(*req.LayoutVariants) == 0 {
+				layoutVariantsJSON = ""
+			} else {
+				layoutVariantsJSON = string(b)
+			}
 		}
 
 		// 授权只卡「新选高级款」这一个动作，不把整个 PUT 挂 RequireFeature：
@@ -1145,9 +1171,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				ServiceTimeMode: model.DefaultTimeMode,
 				StyleID:         styleID,
 				BrandColorID:    brandColorID,
-				CategoryLimit:   model.DefaultCategoryLimit,
-				FeaturedCount:   model.DefaultFeaturedCount,
-				FeaturedEffect:  model.DefaultFeaturedEffect,
+				// 风格系统 v2：新行显式落变体组合（未提交即空串 = 沿用全局风格）。
+				LayoutVariants: layoutVariantsJSON,
+				CategoryLimit:  model.DefaultCategoryLimit,
+				FeaturedCount:  model.DefaultFeaturedCount,
+				FeaturedEffect: model.DefaultFeaturedEffect,
 				// 0053：新行必须显式带上两个缺省档。GORM 的 default tag 只在
 				// 零值字段上生效，但这里显式写出来更抗「有人改了 tag」。
 				LogoSize:  model.DefaultLogoSize,
@@ -1463,6 +1491,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if themeTouched {
 				upd["style_id"] = styleID
 				upd["brand_color_id"] = brandColorID
+			}
+			// 变体与两轴同属风格页签：显式提交（含空对象清空）才写，未提交保持原值。
+			if req.LayoutVariants != nil {
+				upd["layout_variants"] = layoutVariantsJSON
 			}
 			// 0067：任何一次成功保存都递增展示配置版本，端上据此检测变化并自动刷新。
 			// 用 SQL 表达式而非读改写：并发保存时两次 +1 不会互相覆盖（GORM 的 Updates

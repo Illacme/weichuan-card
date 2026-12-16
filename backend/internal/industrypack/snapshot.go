@@ -41,6 +41,10 @@ type SnapshotLayout struct {
 	LeadEntryTitle   string  `json:"leadEntryTitle"`
 	ShowLeadEntry    bool    `json:"showLeadEntry"`
 	LeadPromiseDays  int     `json:"leadPromiseDays"`
+	// LayoutVariants 应用后应落地的模块变体组合，形状与 home_layouts.layout_variants 完全相同；
+	// 空串 = 沿用 styleId 兼容版式。老快照没有这个键，解码后是零值空串，向后兼容：
+	// 老企业若自己改过变体，升级时会判成「客户改过」并保留，不会被静默覆盖。
+	LayoutVariants string `json:"layoutVariants,omitempty"`
 }
 
 // SnapshotCategory 上次应用时包给的一条分类骨架（只记名称与排序）。
@@ -68,6 +72,8 @@ func BuildSnapshot(p *Pack) Snapshot {
 		// 与 defaultHomeLayout 的缺省一致：留资入口开、不承诺联系天数。
 		ShowLeadEntry:   true,
 		LeadPromiseDays: 0,
+		// 预设打底 + 包的模块覆盖，编码形状与落库列一致（比较时不需再序列化）。
+		LayoutVariants: EncodeVariants(EffectiveVariants(p)),
 	}
 	if p.Appearance.BrandColorID != nil {
 		v := *p.Appearance.BrandColorID

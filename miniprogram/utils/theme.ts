@@ -189,13 +189,17 @@ export function bindTheme(
 export const VARIANT_MODULES = ['hero', 'profile', 'achievements', 'services', 'lead'] as const
 export type VariantModule = (typeof VARIANT_MODULES)[number]
 
-/** 每个模块允许的变体白名单；键顺序即生成 class 时的稳定顺序。 */
+/**
+ * 每个模块允许的变体白名单；键顺序即生成 class 时的稳定顺序。
+ * 第 2 期收敛：只保留有现成视觉的变体（每个非 default 变体复用现有 4 套风格之一的
+ * 模块版式），无差异化视觉的变体已移除。与 Go stylepreset.go 的 variants 逐项对账。
+ */
 export const VARIANTS: Record<VariantModule, readonly string[]> = {
-  hero: ['default', 'badge', 'portrait', 'sidebar', 'minimal'],
-  profile: ['default', 'stacked', 'split', 'cover', 'compact'],
-  achievements: ['default', 'grid', 'horizontal', 'featured', 'list'],
-  services: ['default', 'grid', 'icon-grid', 'list', 'cards'],
-  lead: ['default', 'inline', 'floating', 'bottom'],
+  hero: ['default', 'badge', 'portrait', 'sidebar'],
+  profile: ['default', 'split', 'cover', 'compact'],
+  achievements: ['default', 'grid', 'horizontal', 'featured'],
+  services: ['default', 'icon-grid', 'list', 'cards'],
+  lead: ['default'],
 }
 
 /** 公开接口下发的变体组合形状。 */
@@ -221,12 +225,15 @@ export function normalizeVariants(raw?: VariantMap | Record<string, string> | nu
 /**
  * 变体组合 → 根节点 class 串，按 VARIANT_MODULES 顺序稳定输出，形如
  * `mv-hero--sidebar mv-services--icon-grid`。空组合返回空串（不挂任何 class）。
- * 第 1 期没有对应 .mv-* 规则，挂了也不改变任何视觉。
+ *
+ * default 变体**不生成 class**：它的语义是「该模块沿用全局 styleId 版式」，挂一个
+ * 没有 .mv-* 规则的 class 只是摆设，还可能让人误以为该模块被单独设了版式。与 Go
+ * 的 ReuseStyle(default) 返回空串同一口径。
  */
 export function variantClass(raw?: VariantMap | Record<string, string> | null): string {
   const m = normalizeVariants(raw)
   return VARIANT_MODULES
-    .filter((module) => m[module] !== undefined)
+    .filter((module) => m[module] !== undefined && m[module] !== 'default')
     .map((module) => 'mv-' + module + '--' + m[module])
     .join(' ')
 }

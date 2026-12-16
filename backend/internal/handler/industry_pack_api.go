@@ -73,15 +73,20 @@ type packUsageView struct {
 // 文案 / 流程 / 素材 / 看板也必须随清单下发：只校验、只在开通时写库而不给人看，
 // 运营在后台就回答不了「选这个包到底改了哪些默认值」，预览只能靠猜。
 type packView struct {
-	Code        string                  `json:"code"`
-	Name        string                  `json:"name"`
-	Version     string                  `json:"version"`
-	Status      string                  `json:"status"`
-	Description string                  `json:"description"`
-	StyleID     string                  `json:"styleId"`
-	BrandColor  string                  `json:"brandColorId"`
-	Features    []string                `json:"features"`
-	Categories  []industrypack.Category `json:"categories"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Status      string `json:"status"`
+	Description string `json:"description"`
+	StyleID     string `json:"styleId"`
+	BrandColor  string `json:"brandColorId"`
+	// StylePresetID + Variants 是风格系统 v2 包真正落地的版式组合（预设 + 覆盖），
+	// 与开通/升级写进 home_layouts.layout_variants 的值同源（EffectiveVariants）。
+	// 运营要能回答「选这个包到底改了哪些模块版式」，不能只靠猜。
+	StylePresetID string                  `json:"stylePresetId"`
+	Variants      map[string]string       `json:"variants"`
+	Features      []string                `json:"features"`
+	Categories    []industrypack.Category `json:"categories"`
 	// AdvancedAppearance 外观是否属于「需要 mp_template_advanced 授权」的组合。
 	//
 	// 下发这个布尔而不是让前端自己拼：判断依据在 mptemplate 里（风格与色系的白名单），
@@ -107,6 +112,10 @@ func toPackView(p *industrypack.Pack) packView {
 	v := packView{
 		Code: p.Code, Name: p.Name, Version: p.Version, Status: p.Status,
 		Description: p.Description, StyleID: p.Appearance.StyleID,
+		StylePresetID: p.Appearance.StylePresetID,
+		// 有效组合非 nil（空则 {}），与落库形状一致；直接引用包 map 会让
+		// 调用方改出参时污染 industrypack 的包级缓存。
+		Variants:   map[string]string(industrypack.EffectiveVariants(p)),
 		Features:   p.Features,
 		Categories: make([]industrypack.Category, 0, len(p.Categories)),
 	}
@@ -371,6 +380,8 @@ type tenantPackView struct {
 	Description        string                  `json:"description"`
 	StyleID            string                  `json:"styleId"`
 	BrandColor         string                  `json:"brandColorId"`
+	StylePresetID      string                  `json:"stylePresetId"`
+	Variants           map[string]string       `json:"variants"`
 	Features           []string                `json:"features"`
 	Categories         []industrypack.Category `json:"categories"`
 	AdvancedAppearance bool                    `json:"advancedAppearance"`
@@ -385,6 +396,7 @@ func toTenantPackView(p *industrypack.Pack) tenantPackView {
 	return tenantPackView{
 		Code: v.Code, Name: v.Name, Version: v.Version,
 		Description: v.Description, StyleID: v.StyleID, BrandColor: v.BrandColor,
+		StylePresetID: v.StylePresetID, Variants: v.Variants,
 		Features: v.Features, Categories: v.Categories,
 		AdvancedAppearance: v.AdvancedAppearance,
 		Content:            v.Content, Workflow: v.Workflow, Assets: v.Assets, Dashboard: v.Dashboard,

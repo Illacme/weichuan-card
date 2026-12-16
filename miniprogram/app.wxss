@@ -1373,3 +1373,114 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .stat-empty-icon { font-size: 72rpx; }
 .stat-empty-text { margin-top: 16rpx; color: #666; font-size: 30rpx; }
 .stat-empty-hint { margin-top: 12rpx; color: #aaa; font-size: 24rpx; }
+/* ===== 风格系统 v2 第 2 期：模块变体 .mv-*（复用现有 4 套风格的模块版式） =====
+   变体 class 挂根节点，与 .wc-style-* 同构；每条规则的声明逐字复制自对应
+   .wc-style-<style> 在该模块的版式规则，只替换选择器前缀，不碰颜色/圆角 token。
+   颜色仍由 styleId + brandColorId 两轴决定，变体只换版式、不改数据含义。
+   theme.spec.ts 逐条对账 .mv-* 声明 == 对应 .wc-style-* 声明防漂移；映射与
+   Go stylepreset.reuse 同源：badge=ink portrait=warm sidebar=teal 等。 */
+
+/* hero -- badge：复用 ink 的 hero 版式（10 条规则） */
+.mv-hero--badge .emp-card{padding: 20rpx 18rpx 16rpx; border-radius: 0;}
+.mv-hero--badge .emp-card .ec-head{align-items: flex-start;}
+.mv-hero--badge .emp-card .ec-avatar{width: 80rpx; height: 80rpx; border-radius: 8rpx; border-width: 2rpx;}
+.mv-hero--badge .emp-card .ec-info{margin-left: 16rpx;}
+.mv-hero--badge .emp-card .ec-name{font-size: 32rpx;}
+.mv-hero--badge .emp-card .ec-rows{margin-top: 16rpx;}
+.mv-hero--badge .emp-card .ec-contact{flex-direction: column;}
+.mv-hero--badge .emp-card .ec-contact .ec-col,
+.mv-hero--badge .emp-card .ec-contact .ec-col-r{flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0;}
+.mv-hero--badge .emp-card .ec-contact .ec-col-r{padding-left: 16rpx;}
+.mv-hero--badge .emp-card .ec-line{padding: 6rpx 0; border-bottom: 1rpx solid var(--wc-primary-border);}
+
+/* hero -- portrait：复用 warm 的 hero 版式（13 条规则） */
+.mv-hero--portrait .emp-card{padding: 32rpx 26rpx 28rpx;}
+.mv-hero--portrait .emp-card .ec-head{flex-direction: column; align-items: center;}
+.mv-hero--portrait .emp-card .ec-avatar{width: 136rpx; height: 136rpx; margin-bottom: 18rpx;}
+.mv-hero--portrait .emp-card .ec-info{flex: 0 0 auto; width: 100%; margin-left: 0; text-align: center;}
+.mv-hero--portrait .emp-card .ec-line1{flex-direction: column; align-items: center; justify-content: center;}
+.mv-hero--portrait .emp-card .ec-logo-slot{margin-left: 0; margin-top: 12rpx;}
+.mv-hero--portrait .emp-card .ec-line3{flex-direction: column; align-items: center; margin-top: 14rpx;}
+.mv-hero--portrait .emp-card .ec-cname{flex: none;}
+.mv-hero--portrait .emp-card .case-btn{margin-left: 0; margin-top: 14rpx; height: 34rpx; padding: 0 16rpx;}
+.mv-hero--portrait .emp-card .ec-rows{margin-top: 26rpx;}
+.mv-hero--portrait .emp-card .ec-contact{flex-direction: column;}
+.mv-hero--portrait .emp-card .ec-contact .ec-col,
+.mv-hero--portrait .emp-card .ec-contact .ec-col-r{flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0;}
+.mv-hero--portrait .emp-card .ec-line{justify-content: center; padding: 10rpx 0;}
+
+/* hero -- sidebar：复用 teal 的 hero 版式（6 条规则） */
+.mv-hero--sidebar .emp-card{border-left: 12rpx solid var(--wc-primary); padding: 28rpx 22rpx 26rpx 26rpx; background: rgba(255, 255, 255, 0.9);}
+.mv-hero--sidebar .emp-card .ec-head{flex-direction: row-reverse;}
+.mv-hero--sidebar .emp-card .ec-info{margin-left: 0; margin-right: 24rpx;}
+.mv-hero--sidebar .emp-card .ec-avatar{width: 104rpx; height: 104rpx;}
+.mv-hero--sidebar .emp-card .ec-rows{margin-top: 24rpx;}
+.mv-hero--sidebar .emp-card .ec-contact .ec-col-r{border-left: 1rpx solid var(--wc-primary-border); padding-left: 20rpx;}
+
+/* profile -- split：复用 ink 的 profile 版式（5 条规则） */
+.mv-profile--split .mp-profile .cv,
+.mv-profile--split .mp-profile .cv-video{height: 240rpx; border-radius: 0;}
+.mv-profile--split .mp-profile .pf-text{display: grid; grid-template-columns: 34% 1fr; column-gap: 20rpx; align-items: start;}
+.mv-profile--split .mp-profile .company-name{grid-area: 1 / 1 / 2 / 2; font-size: 30rpx; padding-bottom: 12rpx; margin-top: 18rpx;}
+.mv-profile--split .mp-profile .company-name-line{grid-area: 2 / 1 / 3 / 2;}
+.mv-profile--split .mp-profile .intro{grid-area: 1 / 2 / 3 / 3; line-height: 1.6; margin-top: 18rpx;}
+
+/* profile -- cover：复用 warm 的 profile 版式（5 条规则） */
+.mv-profile--cover .mp-profile{text-align: center;}
+.mv-profile--cover .mp-profile .cv,
+.mv-profile--cover .mp-profile .cv-video{height: 500rpx; border-radius: 28rpx;}
+.mv-profile--cover .mp-profile .company-name{padding-bottom: 22rpx;}
+.mv-profile--cover .mp-profile .company-name-line{width: 260rpx; margin: 0 auto;}
+.mv-profile--cover .mp-profile .intro{line-height: 1.9; margin-top: 24rpx;}
+
+/* profile -- compact：复用 teal 的 profile 版式（6 条规则） */
+.mv-profile--compact .mp-profile{display: flex; align-items: flex-start;}
+.mv-profile--compact .mp-profile .company-video{flex: 0 0 42%; width: 42%;}
+.mv-profile--compact .mp-profile .cv,
+.mv-profile--compact .mp-profile .cv-video{height: 320rpx; border-radius: 16rpx;}
+.mv-profile--compact .mp-profile .pf-text{flex: 1; min-width: 0; margin-left: 22rpx;}
+.mv-profile--compact .mp-profile .company-name{font-size: 30rpx; padding-bottom: 18rpx;}
+.mv-profile--compact .mp-profile .intro{line-height: 1.85; margin-top: 18rpx;}
+
+/* achievements -- grid：复用 ink 的 achievements 版式（6 条规则） */
+.mv-achievements--grid .mp-achievements .cat-item{width: 20%; padding: 6rpx 4rpx;}
+.mv-achievements--grid .mp-achievements .cat-icon,
+.mv-achievements--grid .mp-achievements .cat-placeholder{border-radius: 0;}
+.mv-achievements--grid .mp-achievements .cat-grid{padding-bottom: 8rpx; border-bottom: 1rpx solid var(--wc-primary-border);}
+.mv-achievements--grid .mp-achievements .featured{margin-top: 10rpx;}
+.mv-achievements--grid .mp-achievements .feat-item{padding: 4rpx;}
+.mv-achievements--grid .mp-achievements .feat-cover{height: 150rpx; border-radius: 0;}
+
+/* achievements -- horizontal：复用 warm 的 achievements 版式（5 条规则） */
+.mv-achievements--horizontal .mp-achievements .cat-item{width: 50%; padding: 18rpx 14rpx;}
+.mv-achievements--horizontal .mp-achievements .cat-icon,
+.mv-achievements--horizontal .mp-achievements .cat-placeholder{border-radius: 28rpx;}
+.mv-achievements--horizontal .mp-achievements .cat-name{font-size: 26rpx; margin-top: 16rpx;}
+.mv-achievements--horizontal .mp-achievements .feat-item{width: 100%; padding: 10rpx 0;}
+.mv-achievements--horizontal .mp-achievements .feat-cover{height: 260rpx; border-radius: 32rpx;}
+
+/* achievements -- featured：复用 teal 的 achievements 版式（5 条规则） */
+.mv-achievements--featured .mp-achievements .cat-item{width: 33.33%; padding: 18rpx 12rpx;}
+.mv-achievements--featured .mp-achievements .cat-icon,
+.mv-achievements--featured .mp-achievements .cat-placeholder{border-radius: 16rpx;}
+.mv-achievements--featured .mp-achievements .feat-item{padding: 12rpx;}
+.mv-achievements--featured .mp-achievements .feat-cover{height: 190rpx; border-radius: 16rpx; box-shadow: var(--wc-card-shadow-soft);}
+.mv-achievements--featured .mp-achievements .sec-title{font-weight: 500;}
+
+/* services -- icon-grid：复用 ink 的 services 版式（3 条规则） */
+.mv-services--icon-grid .mp-services .svc-item{width: 25%; padding: 8rpx 4rpx;}
+.mv-services--icon-grid .mp-services .svc-icon,
+.mv-services--icon-grid .mp-services .svc-icon-ph{border-radius: 0;}
+.mv-services--icon-grid .mp-services .svc-title{font-size: 24rpx; margin-top: 6rpx;}
+
+/* services -- list：复用 warm 的 services 版式（3 条规则） */
+.mv-services--list .mp-services .svc-item{width: 33.33%; padding: 20rpx 12rpx;}
+.mv-services--list .mp-services .svc-icon,
+.mv-services--list .mp-services .svc-icon-ph{border-radius: 24rpx;}
+.mv-services--list .mp-services .svc-title{font-size: 26rpx; margin-top: 16rpx;}
+
+/* services -- cards：复用 teal 的 services 版式（3 条规则） */
+.mv-services--cards .mp-services .svc-item{width: 33.33%; padding: 22rpx 12rpx;}
+.mv-services--cards .mp-services .svc-icon,
+.mv-services--cards .mp-services .svc-icon-ph{border-radius: 16rpx; box-shadow: var(--wc-card-shadow-soft);}
+.mv-services--cards .mp-services .svc-title{margin-top: 18rpx;}

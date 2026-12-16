@@ -122,7 +122,7 @@ const packs = [
   {
     code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
     description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
-    advancedAppearance: false, features: [],
+    stylePresetId: '', variants: {}, advancedAppearance: false, features: [],
     categories: [
       { name: '居住住宅', sort: 1 },
       { name: '医院、学校', sort: 2 },
@@ -138,7 +138,8 @@ const packs = [
   },
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
-    description: '', styleId: 'ink', brandColorId: 'brand-blue', advancedAppearance: true,
+    description: '', styleId: 'ink', brandColorId: 'brand-blue',
+    stylePresetId: 'compat-ink', variants: {}, advancedAppearance: true,
     features: ['mp_template_advanced'],
     categories: [{ name: '旧分类', sort: 1 }],
     content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },

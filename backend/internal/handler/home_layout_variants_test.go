@@ -80,7 +80,7 @@ func TestHomeLayoutVariantsPipeline(t *testing.T) {
 	})
 
 	t.Run("PUT 不提交该字段时不得冲掉库值", func(t *testing.T) {
-		const raw = `{"hero":"portrait","lead":"bottom"}`
+		const raw = `{"hero":"portrait"}`
 		setRaw(raw)
 		// 只提交板块顺序这一页签的字段，不能把另一页签的变体组合冲成空。
 		_, body := c.do("PUT", "/api/admin/home-layout",
@@ -89,5 +89,52 @@ func TestHomeLayoutVariantsPipeline(t *testing.T) {
 		var hl model.HomeLayout
 		require.NoError(t, db.First(&hl, "company_id = ?", 1).Error)
 		require.Equal(t, raw, hl.LayoutVariants, "PUT 未提交变体时不得改动该列")
+	})
+
+	t.Run("第 2 期：PUT 写入合法变体、公开接口可见、版本递增", func(t *testing.T) {
+		setRaw("")
+		var before model.HomeLayout
+		require.NoError(t, db.First(&before, "company_id = ?", 1).Error)
+		_, body := c.do("PUT", "/api/admin/home-layout",
+			map[string]any{
+				"styleId":        "default",
+				"layoutVariants": map[string]string{"hero": "sidebar", "services": "cards"},
+			}, tok)
+		require.EqualValues(t, 0, body["code"], "保存失败：%v", body)
+		var after model.HomeLayout
+		require.NoError(t, db.First(&after, "company_id = ?", 1).Error)
+		require.JSONEq(t, `{"hero":"sidebar","services":"cards"}`, after.LayoutVariants)
+		require.Greater(t, after.ConfigVersion, before.ConfigVersion, "变体保存须递增版本，端上才会重拉")
+		// 公开接口拿到已解析的组合
+		require.Equal(t, map[string]interface{}{"hero": "sidebar", "services": "cards"},
+			publicGet()["layoutVariants"])
+	})
+
+	t.Run("第 2 期：非法变体整单拒绝，不写库", func(t *testing.T) {
+		setRaw(`{"hero":"portrait"}`)
+		for _, bad := range []map[string]string{
+			{"hero": "bogus"},    // 非法变体
+			{"hero": "minimal"},  // 第 2 期收敛后已移除
+			{"lead": "bottom"},   // lead 只留 default
+			{"ghost": "sidebar"}, // 未知模块
+		} {
+			_, body := c.do("PUT", "/api/admin/home-layout",
+				map[string]any{"layoutVariants": bad}, tok)
+			require.EqualValues(t, 1, body["code"], "非法组合 %v 应拒绝", bad)
+		}
+		var hl model.HomeLayout
+		require.NoError(t, db.First(&hl, "company_id = ?", 1).Error)
+		require.Equal(t, `{"hero":"portrait"}`, hl.LayoutVariants, "非法请求不得改动库值")
+	})
+
+	t.Run("第 2 期：显式空对象清空覆盖", func(t *testing.T) {
+		setRaw(`{"hero":"sidebar"}`)
+		_, body := c.do("PUT", "/api/admin/home-layout",
+			map[string]any{"layoutVariants": map[string]string{}}, tok)
+		require.EqualValues(t, 0, body["code"], "保存失败：%v", body)
+		var hl model.HomeLayout
+		require.NoError(t, db.First(&hl, "company_id = ?", 1).Error)
+		require.Empty(t, hl.LayoutVariants, "显式空对象应清空为空串（与第 1 期缺省口径一致）")
+		require.Empty(t, publicGet()["layoutVariants"], "清空后公开接口回落空组合")
 	})
 }

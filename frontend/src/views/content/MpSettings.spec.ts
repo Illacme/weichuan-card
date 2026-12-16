@@ -612,6 +612,7 @@ describe('content/MpSettings', () => {
     await flush()
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
     })
   })
 

@@ -1,10 +1,12 @@
 import http from './request'
 
-// 风格系统 v2 · 第 0 期合同层（只读）。
+// 风格系统 v2 · 合同层。
 //
-// 这份清单描述「端上将来会支持的模块变体与预设组合」，当前端上尚未渲染
-// （enabled 恒 false）。前端只读展示、不提供选择或保存，等第 1 期端上落地后
-// 才接选择控件。模块/变体/预设的唯一真值在后端 internal/stylepreset 包。
+// 这份清单描述模块变体与预设组合。模块/变体/预设的唯一真值在后端
+// internal/stylepreset 包，前端不硬编码白名单，一律从这里读。
+// 第 1 期端上了 .mv-* 解析、第 2 期落了视觉与后台单模块选择：
+//   - variants 白名单用于「风格模板」页签的单模块变体选择（已可选可存）；
+//   - enabled 针对的是「整套预设一键套用」，仍未开放，恒 false。
 
 export interface StyleVariantDef {
   module: string
@@ -23,7 +25,7 @@ export interface StylePreset {
 export interface StylePresetsData {
   presets: StylePreset[]
   variants: StyleVariantDef[]
-  /** 第 0 期恒 false：端上未渲染，不能让用户以为现在就能选 */
+  /** 整套预设一键套用尚未开放，恒 false；单模块变体选择不受此项控制 */
   enabled: boolean
 }
 

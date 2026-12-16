@@ -282,6 +282,11 @@ export interface HomeLayoutData {
   styleId: string
   /** 品牌色系：叠加在风格之上只换主色；null = 用该风格默认色。P5 起任意风格 × 任意色系都合法（44 组合） */
   brandColorId: string | null
+  /**
+   * 风格系统 v2：已解析的模块变体组合（键=模块、值=变体；空对象=沿用 styleId 版式）。
+   * 后端按白名单解析后下发，缺省即空对象；只提交非 default 的覆盖项。
+   */
+  layoutVariants: Record<string, string>
   /** 首页视频下方「公司名称」展示档位：large(基线) / medium / small / hidden(关闭该行) */
   companyNameScale: string
   /** 首页视频下方「简介文字」展示档位：large(基线) / medium / small / hidden(关闭该行) */

@@ -862,11 +862,11 @@ paths:
                     additionalProperties:
                       type: string
                     description: >-
-                      风格系统 v2 第 1 期：已按白名单解析的模块变体组合，键为模块
+                      风格系统 v2：已按白名单解析的模块变体组合，键为模块
                       （hero/profile/achievements/services/lead），值为该模块的变体 id。
-                      空对象 = 没有覆盖，端上沿用 styleId 的兼容版式，视觉零突变。
-                      本期后台写入口未开放（第 2 期才开放单模块选择），故恒为空对象；
-                      app.wxss 本期无 .mv-* 规则，端上只解析不渲染。
+                      空对象 = 没有覆盖，端上沿用 styleId 的兼容版式。
+                      第 2 期起后台「风格模板」页签可逐模块选择并由 PUT 写入，
+                      app.wxss 已有 .mv-* 规则；端上按 class 渲染，颜色仍由两轴决定。
 
   /api/home-layout/version:
     get:
@@ -3829,9 +3829,9 @@ paths:
                         additionalProperties:
                           type: string
                         description: >-
-                          风格系统 v2 第 1 期只读回显：已解析的模块变体组合，空对象 = 沿用
-                          styleId 兼容版式。本期后台只读展示、写入口第 2 期才开放
-                          （PUT /api/admin/home-layout 不接受本字段）。
+                          风格系统 v2：已解析的模块变体组合，空对象 = 沿用 styleId 兼容版式。
+                          第 2 期起可由本接口的 PUT 提交，也能由行业包的预设 + 覆盖写入；
+                          提交时按白名单校验，非法组合整单拒绝（code=1）且不写库。
                       templates:
                         type: array
                         description: 后台模板页的可选清单，随二进制内置（端上不硬编码）；按 `series` 分成两轴，后台自行叉乘出 44 个组合。
@@ -4124,6 +4124,16 @@ paths:
                   nullable: true
                   enum: [brand-crimson, brand-coral, brand-amber, brand-forest, brand-ocean, brand-indigo, brand-violet, brand-magenta, brand-royal, brand-scarlet]
                   description: 两轴第二轴「品牌色系（纯颜色层）」；省略或 null = 用该风格默认色。P5 起可叠加在任意风格之上，不再要求「属于所选风格」，否则 code=1 只针对未知 id。
+                layoutVariants:
+                  type: object
+                  additionalProperties:
+                    type: string
+                    enum: [default, badge, portrait, sidebar, split, cover, compact, grid, horizontal, featured, icon-grid, list, cards]
+                  description: >-
+                    风格系统 v2 第 2 期单模块变体覆盖（风格模板页第 4 步）。键为模块
+                    （hero/profile/achievements/services/lead），值必须在该模块的白名单内；
+                    省略 = 保持库值不变，传空对象 = 清空全部覆盖、回到 styleId 版式。
+                    default 表示跟随整体风格，落库时不单独收录。非法键 / 值整单拒绝，不写库。
       responses:
         "200":
           description: code=0 成功；code=1 参数错误或枚举取值无效；code=403 未开通高级模板
@@ -7763,6 +7773,19 @@ components:
         brandColorId:
           type: string
           description: 推荐品牌色系；空串 = 用该风格的默认色
+        stylePresetId:
+          type: string
+          description: >-
+            风格系统 v2 第 2 期：包绑定的预设 id（如 compat-default）。空串 = 不套预设。
+            兼容预设的变体组合为空，指定它不会改变现有观感；且与 styleId 不同族的包会被清单校验拒绝。
+        variants:
+          type: object
+          additionalProperties:
+            type: string
+          description: >-
+            风格系统 v2 第 2 期：在预设之上按模块覆盖的变体，键为模块、值必须在白名单内。
+            下发的形状是预设 + 覆盖合并后的有效组合，与开通 / 升级写进 home_layouts.layout_variants 的值同源。
+            空对象 = 沿用 styleId 的兼容版式。
         advancedAppearance:
           type: boolean
           description: 该外观组合是否需要 mp_template_advanced 授权；true 时开通前必须已授权

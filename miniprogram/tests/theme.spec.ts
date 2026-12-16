@@ -1675,71 +1675,136 @@ describe('发版脚本与 manifest 新位置对齐', () => {
   })
 })
 
-// ===== 风格系统 v2 第 1 期：模块变体「只解析、不渲染」的管道守门 =====
+// ===== 风格系统 v2 第 2 期：模块变体视觉复用守门 =====
 //
-// 本期边界（设计文档 §14.5）：端上生成 .mv-* class，但 app.wxss 里刻意没有对应
-// 规则，视觉零突变；后台写入口第 2 期才开。所以守门盯三件事：
-//  1. 端上白名单与后端 stylepreset 逐项对账，避免两端漂移出永远落空的 class；
-//  2. 纯函数行为（空 → 空串、合法 → 稳定 class、脏值 → 丢弃）；
-//  3. 根节点确实挂了 class、且 app.wxss 本期确实没有 .mv-* 规则（零突变承诺）。
-describe('模块变体 class（第 1 期：端上先行，视觉后补）', () => {
-  /** 读 Go stylepreset.go：ModuleXxx = "yyy" 常量映射 + variants map 的字面量 */
-  function goVariants(): Record<string, string[]> {
+// 第 2 期变体从「只解析」升级为「真渲染」：app.wxss 里的 .mv-* 规则逐字复用现有
+// 4 套风格的模块版式声明。守门盯四件事：
+//  1. 端上白名单与后端 stylepreset 逐项对账（收敛后只留有现成视觉的变体）；
+//  2. 复用映射（变体 → 风格）端上/Go 一致，且每个映射都有真实 .wc-style-* 规则；
+//  3. .mv-* 规则声明 == 对应 .wc-style-* 声明——防「复制后改歪」漂移；
+//  4. 纯函数行为（空 → 空串、default 不挂 class、脏值 → 丢弃）。
+describe('模块变体 class 与视觉复用（第 2 期）', () => {
+  /** 读 Go stylepreset.go：ModuleXxx="yyy" 常量 + variants map + reuse map */
+  function goPreset(): { variants: Record<string, string[]>; reuse: Record<string, Record<string, string>> } {
     const src = readFileSync(GO_STYLEPRESET, 'utf-8')
     const constOf: Record<string, string> = {}
-    for (const m of src.matchAll(/Module([A-Za-z]+)\s*=\s*"([a-z0-9_-]+)"/g)) {
-      constOf[m[1]] = m[2]
-    }
-    const out: Record<string, string[]> = {}
-    const block = /var variants = map\[string\]\[\]string\{([\s\S]*?)\n\}/.exec(src)?.[1] || ''
-    for (const m of block.matchAll(/Module([A-Za-z]+):\s*\{([^}]*)\}/g)) {
+    for (const m of src.matchAll(/Module([A-Za-z]+)\s*=\s*"([a-z0-9_-]+)"/g)) constOf[m[1]] = m[2]
+    const variants: Record<string, string[]> = {}
+    const vblock = /var variants = map\[string\]\[\]string\{([\s\S]*?)\n\}/.exec(src)?.[1] || ''
+    for (const m of vblock.matchAll(/Module([A-Za-z]+):\s*\{([^}]*)\}/g)) {
       const module = constOf[m[1]]
       if (!module) throw new Error('variants 里的常量未在 const 块定义：Module' + m[1])
-      out[module] = Array.from(m[2].matchAll(/"([a-z0-9_-]+)"/g)).map((v) => v[1])
+      variants[module] = Array.from(m[2].matchAll(/"([a-z0-9_-]+)"/g)).map((v) => v[1])
     }
-    return out
+    const reuse: Record<string, Record<string, string>> = {}
+    const rblock = /var reuse = map\[string\]map\[string\]string\{([\s\S]*?)\n\}/.exec(src)?.[1] || ''
+    for (const m of rblock.matchAll(/Module([A-Za-z]+):\s*\{([^}]*)\}/g)) {
+      const module = constOf[m[1]]
+      if (!module) throw new Error('reuse 里的常量未在 const 块定义：Module' + m[1])
+      const pairs: Record<string, string> = {}
+      for (const kv of m[2].matchAll(/"([a-z0-9_-]+)":\s*"([a-z0-9_-]+)"/g)) pairs[kv[1]] = kv[2]
+      reuse[module] = pairs
+    }
+    return { variants, reuse }
   }
 
-  it('端上白名单与后端 stylepreset 逐项对账（模块集合 + 每模块变体集合）', () => {
-    const go = goVariants()
-    expect(Object.keys(go).sort()).toEqual([...VARIANT_MODULES].sort())
+  /** 解析 .wc-style-<style> 与 .mv-<module>--<variant> 规则：选择器 → 规范化声明体 */
+  const HOOK2MOD: Record<string, string> = {
+    '.emp-card': 'hero', '.mp-profile': 'profile',
+    '.mp-achievements': 'achievements', '.mp-services': 'services',
+  }
+  function parseRules(wxss: string): { style: Map<string, string>; mv: Map<string, string> } {
+    // 键 = 被选中的模块钩子（.emp-card 等），值 = 该规则所有声明规范化后的串
+    const norm = (body: string) => body.split(';').map((d) => d.trim()).filter(Boolean).sort().join(';')
+    const style = new Map<string, string>()
+    for (const m of wxss.matchAll(/^\.wc-style-(ink|warm|teal)\s+([^{}\n]+)\{([^{}]*?)\}/gm)) {
+      const hook = Object.keys(HOOK2MOD).find((h) => m[2].includes(h))
+      if (!hook) continue
+      const key = m[1] + '|' + hook
+      style.set(key, (style.get(key) || '') + norm(m[3]) + ';')
+    }
+    const mv = new Map<string, string>()
+    for (const m of wxss.matchAll(/^\.mv-([a-z]+)--([a-z-]+)\s+([^{}\n]+)\{([^{}]*?)\}/gm)) {
+      const hook = Object.keys(HOOK2MOD).find((h) => m[3].includes(h))
+      if (!hook) continue
+      const key = m[1] + '--' + m[2] + '|' + hook
+      mv.set(key, (mv.get(key) || '') + norm(m[4]) + ';')
+    }
+    return { style, mv }
+  }
+
+  it('端上白名单与后端 stylepreset 逐项对账（收敛后只留有现成视觉的变体）', () => {
+    const go = goPreset()
+    expect(Object.keys(go.variants).sort()).toEqual([...VARIANT_MODULES].sort())
     for (const module of VARIANT_MODULES) {
       expect([...(VARIANTS[module] as readonly string[])].sort(), module + ' 变体白名单漂移').toEqual(
-        [...(go[module] || [])].sort()
+        [...(go.variants[module] || [])].sort()
       )
       expect(VARIANTS[module]).toContain('default', module + ' 必须有 default 兼容变体')
+      // 收敛守门：lead 之外的模块恰好 4 个变体（default + ink/warm/teal 各一），lead 只有 default
+      expect(VARIANTS[module].length, module + ' 变体数应为收敛后的值').toBe(
+        module === 'lead' ? 1 : 4
+      )
     }
   })
 
-  it('空 / 缺字段 / 脏值 → 空 class（零突变）', () => {
+  it('空 / 缺字段 / 脏值 → 空 class，default 不挂 class', () => {
     expect(variantClass()).toBe('')
     expect(variantClass(null)).toBe('')
     expect(variantClass({})).toBe('')
     expect(variantClass({ hero: 'bogus' })).toBe('')
     expect(variantClass({ ghost: 'sidebar' } as any)).toBe('')
     expect(variantClass({ hero: 42 } as any)).toBe('')
+    // 已移除的变体即使硬塞进来也被归一丢弃
+    expect(variantClass({ hero: 'minimal', lead: 'floating' } as any)).toBe('')
+    // default 是「沿用全局风格」，不生成独立 class
+    expect(variantClass({ hero: 'default' })).toBe('')
     expect(normalizeVariants({ hero: 'sidebar', services: 'bogus' })).toEqual({ hero: 'sidebar' })
   })
 
   it('合法组合按模块顺序稳定生成 .mv-* class', () => {
     const got = variantClass({
-      services: 'icon-grid',
+      services: 'cards',
       hero: 'sidebar',
       achievements: 'horizontal',
     })
-    // 顺序固定为 VARIANT_MODULES，不随入参对象键顺序变化
-    expect(got).toBe('mv-hero--sidebar mv-achievements--horizontal mv-services--icon-grid')
-    // default 也生成 class（第 2 期补规则后由 app.wxss 决定它是否等于旧版式）
-    expect(variantClass({ hero: 'default' })).toBe('mv-hero--default')
+    expect(got).toBe('mv-hero--sidebar mv-achievements--horizontal mv-services--cards')
   })
 
-  it('首页根节点挂 {{variantClass}}，且本期 app.wxss 无 .mv-* 规则（零突变承诺）', () => {
+  it('每个变体的 .mv-* 规则声明逐字复用对应 .wc-style-* 风格（防漂移）', () => {
+    const go = goPreset()
+    const wxss = readFileSync(APP_WXSS, 'utf-8')
+    const { style, mv } = parseRules(wxss)
+    const MOD2HOOK: Record<string, string> = {
+      hero: '.emp-card', profile: '.mp-profile',
+      achievements: '.mp-achievements', services: '.mp-services',
+    }
+    let checked = 0
+    for (const module of VARIANT_MODULES) {
+      const hook = MOD2HOOK[module]
+      if (!hook) continue // lead 无差异化视觉，无 .mv-* 规则
+      for (const [variant, reusedStyle] of Object.entries(go.reuse[module] || {})) {
+        expect(VARIANTS[module], module + '.' + variant + ' 不在白名单').toContain(variant)
+        // 变体只作用于自己的模块钩子：.mv-* 规则声明必须逐字等于对应风格的同模块规则
+        const srcBody = style.get(reusedStyle + '|' + hook)
+        expect(srcBody, `${reusedStyle} 在 ${hook} 应有版式规则`).toBeTruthy()
+        const mvKey = module + '--' + variant + '|' + hook
+        expect(mv.has(mvKey), `缺 .mv-${module}--${variant} 的 ${hook} 规则`).toBe(true)
+        expect(mv.get(mvKey), `.mv-${module}--${variant} 的 ${hook} 声明与 ${reusedStyle} 漂移`).toBe(srcBody)
+        checked++
+      }
+    }
+    expect(checked, '至少要对账 12 个变体').toBeGreaterThanOrEqual(12)
+  })
+
+  it('首页根节点挂 {{variantClass}} 并真正消费变体', () => {
     const wxml = readFileSync(resolve(MP, 'pages/index/index.wxml'), 'utf-8')
     expect(wxml).toContain('wc-theme {{themeClass}} {{variantClass}}')
     const index = readFileSync(resolve(MP, 'pages/index/index.ts'), 'utf-8')
     expect(index).toContain('variantClass(layout.layoutVariants)')
     expect(index).toContain('variantClass: vfClass')
-    const wxss = readFileSync(APP_WXSS, 'utf-8')
-    expect(wxss, '第 1 期只解析不渲染，app.wxss 不得提前出现 .mv-* 视觉规则').not.toMatch(/\.mv-[a-z]/)
+    // 变体规则只碰模块钩子，不得写颜色/圆角 token（第三套色值真值）
+    const mvBlock = readFileSync(APP_WXSS, 'utf-8').split('风格系统 v2 第 2 期')[1] || ''
+    expect(mvBlock, '变体规则不得定义新 token（可 var(--wc-*) 引用现有）').not.toMatch(/--wc-[\w-]+\s*:/)
   })
 })

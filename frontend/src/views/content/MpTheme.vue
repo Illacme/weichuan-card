@@ -1,14 +1,15 @@
 <template>
   <el-card>
     <p class="desc">
-      小程序的外观分两步选：第 1 步「<strong>整体风格</strong>」按布局特色区分，决定首页各模块的布局
+      小程序的外观分四步配置：第 1 步「<strong>整体风格</strong>」按布局特色区分，决定首页各模块的布局
       （分类列数、精选大图排法、服务卡密度、封面高度与圆角），并自带一套默认色；
       第 2 步「<strong>品牌配色</strong>」只在所选风格之上替换主色，版式不变，用于对齐企业自有 VI 主色。
       <strong>4 款风格 × 11 档颜色 = 44 种组合</strong>：每款风格都能叠加全部品牌配色，色板在四款风格上完全一致。
       第 3 步「<strong>顶部主色浓度</strong>」调首页顶部主色的深浅，拖动时左侧预览实时变化。
+      第 4 步「<strong>模块变体</strong>」可单独微调某个模块的版式，其余模块仍沿用整体风格。
       风格与色系都随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，
       不需要重新上传代码或提交微信审核。
-      左侧预览区<strong>固定在一个位置</strong>，随上面两步的选择实时切换，不必在十几张卡片间来回找图。
+      左侧预览区<strong>固定在一个位置</strong>，随风格与配色实时切换，不必在十几张卡片间来回找图。
       下方是<strong>按真机首页复刻版式的完整首页风格示意，不是真机截图</strong>：
       区块与按钮都和小程序一致；<strong>本产品是通用平台，示意图全部使用中性占位信息，
       不含任何真实企业客户资料</strong>（企业名、LOGO、头像、联系方式与简介均为占位）。
@@ -216,6 +217,41 @@
             此处选择随「保存风格」一起生效，与背景设置互不覆盖。
           </div>
         </div>
+
+        <div class="picker-step">
+          <div class="step-head">
+            <span class="step-no">4</span>
+            <div>
+              <h4>模块变体</h4>
+              <p>逐模块微调版式：「跟随整体风格」沿用第 1 步选定的款式；单独选了变体后只改这一个模块，其余模块与品牌配色都不变。</p>
+            </div>
+          </div>
+          <!-- 白名单由后端合同层下发，端上不硬编码；拉不到时留空并说明，
+               不影响前 3 步保存。选中的组合只收录「非 default」覆盖项。 -->
+          <div v-if="!variantDefs.length" class="step-disabled">
+            当前服务端版本未提供模块变体清单，所有模块沿用整体风格；升级服务端后可逐模块选择。
+          </div>
+          <div v-else class="variant-grid">
+            <div v-for="def in variantDefs" :key="def.module" class="variant-row">
+              <span class="variant-module">{{ MODULE_LABELS[def.module] || def.module }}</span>
+              <el-select
+                class="variant-select"
+                :model-value="variantOf(def.module)"
+                @update:model-value="setVariant(def.module, $event)"
+              >
+                <el-option
+                  v-for="v in def.variants"
+                  :key="v"
+                  :label="VARIANT_LABELS[v] || v"
+                  :value="v"
+                />
+              </el-select>
+            </div>
+          </div>
+          <div class="strength-hint">
+            变体只换模块版式、不换颜色；左侧预览按整体风格出图，模块变体的最终观感请以真机验收为准。
+          </div>
+        </div>
       </section>
     </div>
 
@@ -267,6 +303,7 @@
 import { ElMessage } from 'element-plus'
 import { ref, computed, onMounted } from 'vue'
 import { getHomeLayout, saveHomeLayout, type ThemeTemplate } from '@/api/content'
+import { getStylePresets } from '@/api/stylePresets'
 // 画布高度直接读生成脚本的产物：换素材 / 改布局后 manifest 会重写，
 // 组件跟着变，不必再手工同步一份硬编码常量（2026-11-18 换服务图时踩过）。
 import previewManifest from '@/assets/theme-previews/manifest.json'
@@ -291,6 +328,34 @@ const brandColorId = ref<string | null>(null)
 const bgGradientStrength = ref(100)
 // 已保存的浓度：与两轴一样，「未保存时不能显示使用中」把浓度也算进去。
 const savedBgGradientStrength = ref(100)
+
+// ===== 风格系统 v2 第 2 期：单模块变体选择 =====
+// 白名单不硬编码，读后端合同层；中文名只用于展示（不参与校验，校验在后端）。
+const variantDefs = ref<{ module: string; variants: string[] }[]>([])
+const MODULE_LABELS: Record<string, string> = {
+  hero: '顶部名片卡', profile: '公司简介', achievements: '经典业绩', services: '业务服务', lead: '留资入口',
+}
+const VARIANT_LABELS: Record<string, string> = {
+  default: '跟随整体风格',
+  badge: '工牌单栏', portrait: '竖版居中', sidebar: '左色块侧栏',
+  split: '左右分栏', cover: '居中大封面', compact: '左图右文',
+  grid: '紧凑网格', horizontal: '横向大卡', featured: '精选卡片',
+  'icon-grid': '方角图标', list: '宽松排列', cards: '卡片阴影',
+}
+// 当前生效的模块变体组合：缺省空 = 全部跟随整体风格；只收录非 default 的覆盖项。
+const layoutVariants = ref<Record<string, string>>({})
+const savedLayoutVariants = ref<Record<string, string>>({})
+/** 某模块当前选中的变体（未覆盖 = default）。 */
+function variantOf(module: string): string {
+  return layoutVariants.value[module] || 'default'
+}
+/** 切换某模块变体：选 default 即从组合里删掉该项（回到跟随整体风格）。 */
+function setVariant(module: string, variant: string): void {
+  const next = { ...layoutVariants.value }
+  if (variant === 'default' || !variant) delete next[module]
+  else next[module] = variant
+  layoutVariants.value = next
+}
 
 // 预览遮罩：静态 PNG 是 100% 原色出图，按「背景遮罩图」叠白色 alpha=(1-浓度) 混淡。
 // 遮罩图由 scripts/gen_theme_previews.py 与预览图同尺寸出图：白 = 受浓度影响的背景，
@@ -377,7 +442,8 @@ const isCurrentInUse = computed(
   () =>
     styleId.value === savedStyleId.value &&
     brandColorId.value === savedBrandColorId.value &&
-    bgGradientStrength.value === savedBgGradientStrength.value
+    bgGradientStrength.value === savedBgGradientStrength.value &&
+    JSON.stringify(layoutVariants.value) === JSON.stringify(savedLayoutVariants.value)
 )
 
 // 预览图是随前端版本发布的静态资源：加载失败时移除该张 <img>，露出底层示意。
@@ -474,9 +540,25 @@ async function load() {
     styleId.value = d?.styleId || DEFAULT_STYLE
     brandColorId.value = d?.brandColorId || null
     bgGradientStrength.value = d?.bgGradientStrength ?? 100
+    // 模块变体：后端已按白名单解析，端上只留非 default 的覆盖项（default 不单独存）。
+    const rawVariants = d?.layoutVariants || {}
+    const cleaned: Record<string, string> = {}
+    for (const [k, v] of Object.entries(rawVariants)) {
+      if (v && v !== 'default') cleaned[k] = v
+    }
+    layoutVariants.value = cleaned
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
+    savedLayoutVariants.value = { ...cleaned }
+    // 白名单与 home-layout 并行拉：任一失败不拖垮另一半（各自 catch）。
+    getStylePresets()
+      .then((res) => {
+        variantDefs.value = res.data?.variants || []
+      })
+      .catch(() => {
+        /* 拦截器已提示：白名单拉不到时选择区留空，不影响两轴保存 */
+      })
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -494,10 +576,13 @@ async function save() {
       styleId: styleId.value,
       brandColorId: brandColorId.value,
       bgGradientStrength: bgGradientStrength.value,
+      // 模块变体组合（只含非 default 覆盖项）。空对象 = 清空覆盖，回到全局风格。
+      layoutVariants: { ...layoutVariants.value },
     })
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
+    savedLayoutVariants.value = { ...layoutVariants.value }
     ElMessage.success('已保存小程序风格模板')
   } catch {
     /* 拦截器已提示 */
@@ -747,6 +832,30 @@ onMounted(load)
   font-size: 12px;
   color: #909399;
   line-height: 1.6;
+}
+/* 模块变体（第 4 步）：每行一个模块 + 一个下拉，白名单来自后端合同层 */
+.variant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px 16px;
+  margin-top: 12px;
+}
+.variant-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+}
+.variant-module {
+  font-size: 13px;
+  color: #303133;
+}
+.variant-select {
+  width: 170px;
 }
 /* 浓度遮罩（SVG）：铺满整张预览图，但白层按背景遮罩图取区域——白 = 背景（受浓度影响），
    黑 = 卡片 / 照片 / 控件（完全不动）。高度 100% 与图片同高，白层 fill-opacity = 1-浓度，

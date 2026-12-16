@@ -53,12 +53,22 @@ const DEFAULT_LAYOUT = {
   templates: [...STYLE_ITEMS, ...BRAND_ITEMS],
 }
 
+const VARIANT_DEFS = [
+  { module: 'hero', variants: ['default', 'badge', 'portrait', 'sidebar'] },
+  { module: 'profile', variants: ['default', 'split', 'cover', 'compact'] },
+  { module: 'achievements', variants: ['default', 'grid', 'horizontal', 'featured'] },
+  { module: 'services', variants: ['default', 'icon-grid', 'list', 'cards'] },
+  { module: 'lead', variants: ['default'] },
+]
+
 const mocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(async (): Promise<any> => ({})),
   saveHomeLayout: vi.fn(async (_payload: any) => ({ code: 0 })),
+  getStylePresets: vi.fn(async (): Promise<any> => ({})),
 }))
 
 vi.mock('@/api/content', () => mocks)
+vi.mock('@/api/stylePresets', () => mocks)
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -86,6 +96,18 @@ const ElSlider = defineComponent({
   emits: ['update:modelValue'],
   template: `<input type="range" class="el-slider" :value="modelValue" :min="min" :max="max" :step="step" :disabled="disabled" @input="$emit('update:modelValue', Number($event.target.value))" />`,
 })
+// 模块变体下拉 stub：原生 select，setValue 即可驱动 v-model，直接断言选中值。
+const ElSelect = defineComponent({
+  name: 'ElSelect',
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  template: `<select class="el-select" :value="modelValue" @change="$emit('update:modelValue', $event.target.value)"><slot /></select>`,
+})
+const ElOption = defineComponent({
+  name: 'ElOption',
+  props: ['label', 'value'],
+  template: `<option class="el-option" :value="value">{{ label }}</option>`,
+})
 
 const mountOpts = {
   global: {
@@ -95,6 +117,8 @@ const mountOpts = {
       'el-alert': ElAlert,
       'el-tag': ElTag,
       'el-slider': ElSlider,
+      'el-select': ElSelect,
+      'el-option': ElOption,
     },
     directives: { loading: {} },
   },
@@ -118,21 +142,27 @@ const colorOptions = (w: any) => w.findAll('.color-option')
 const previewShot = (w: any) => w.find('img.preview-shot')
 const previewSrc = (w: any) => previewShot(w).attributes('src') || ''
 
-describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶部浓度即时预览）', () => {
+describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶部浓度即时预览 + 模块变体）', () => {
   beforeEach(() => {
     mocks.getHomeLayout.mockReset()
     mocks.saveHomeLayout.mockClear()
+    mocks.getStylePresets.mockReset()
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS, enabled: false } })
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('挂载即拉取清单，按服务端 series 渲染三步选择（含顶部浓度）', async () => {
+  it('挂载即拉取清单，按服务端 series 渲染四步选择（含顶部浓度与模块变体）', async () => {
     const w = await mountPage()
 
     expect(mocks.getHomeLayout).toHaveBeenCalledTimes(1)
-    expect(w.findAll('.picker-step')).toHaveLength(3)
+    expect(mocks.getStylePresets).toHaveBeenCalledTimes(1)
+    expect(w.findAll('.picker-step')).toHaveLength(4)
     expect(w.text()).toContain('整体风格')
     expect(w.text()).toContain('品牌配色')
     expect(w.text()).toContain('顶部主色浓度')
+    expect(w.text()).toContain('模块变体')
+    // 白名单由后端下发：5 个模块各一行下拉，端上不硬编码模块数
+    expect(w.findAll('.variant-row')).toHaveLength(VARIANT_DEFS.length)
     // 4 张风格卡 + 「默认色」+ 10 款品牌色
     expect(styleCards(w)).toHaveLength(4)
     expect(colorOptions(w)).toHaveLength(11)
@@ -206,6 +236,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'teal', brandColorId: 'brand-crimson', bgGradientStrength: 100,
+      layoutVariants: {},
     })
   })
 
@@ -226,6 +257,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'ink', brandColorId: 'brand-crimson', bgGradientStrength: 100,
+      layoutVariants: {},
     })
   })
 
@@ -280,6 +312,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
 
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: 'brand-coral', bgGradientStrength: 100,
+      layoutVariants: {},
     })
     expect(ElMessage.success).toHaveBeenCalledWith('已保存小程序风格模板')
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
@@ -340,6 +373,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 40,
+      layoutVariants: {},
     })
   })
 
@@ -355,6 +389,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 0,
+      layoutVariants: {},
     })
   })
 
@@ -427,7 +462,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     expect(previewSrc(w)).toContain('teal--default.thumb.png')
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'teal', brandColorId: null, bgGradientStrength: 100 })
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'teal', brandColorId: null, bgGradientStrength: 100, layoutVariants: {} })
   })
 
   it('P5：load 读回跨风格组合，预览与保存都不丢两轴中的任何一维', async () => {
@@ -443,6 +478,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'ink', brandColorId: 'brand-ocean', bgGradientStrength: 100,
+      layoutVariants: {},
     })
   })
 
@@ -527,7 +563,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
 
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100 })
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100, layoutVariants: {} })
   })
 
   // 授权到期时后端仍允许「带着同一个组合」保存别的设置，前端不能把已选中的
@@ -545,7 +581,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
     await flush()
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100 })
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100, layoutVariants: {} })
   })
 
   it('清单为空：暴露的 templates 为空，父组件据此禁用保存', async () => {
@@ -573,6 +609,93 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合三步选择 + 顶�
 
     expect(ElMessage.success).not.toHaveBeenCalled()
     expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+  })
+
+  // ===== 模块变体（第 4 步）：白名单来自后端；default 不进 payload；未保存不显「使用中」 =====
+  const variantSelects = (w: any) => w.findAll('.variant-row .el-select')
+
+  it('变体白名单以服务端为准：换一份清单，下拉项与中文名都跟着变', async () => {
+    mocks.getStylePresets.mockResolvedValueOnce({
+      code: 0,
+      data: { presets: [], variants: [{ module: 'hero', variants: ['default', 'badge'] }], enabled: false },
+    })
+    const w = await mountPage()
+    await flush()
+
+    expect(variantSelects(w)).toHaveLength(1)
+    const opts = w.findAll('.variant-row .el-option')
+    expect(opts.map((o: any) => o.attributes('value'))).toEqual(['default', 'badge'])
+    expect(opts[1].text()).toBe('工牌单栏')
+    expect(w.text()).toContain('顶部名片卡')
+  })
+
+  it('选/取消变体：default 从组合里删掉，只有非 default 覆盖项进保存 payload', async () => {
+    const w = await mountPage()
+    await flush()
+
+    expect(variantSelects(w)[0].attributes('value')).toBe('default')
+
+    await variantSelects(w)[0].setValue('badge')
+    await flush()
+    expect(variantSelects(w)[0].attributes('value')).toBe('badge')
+    // 只改变体也进「未保存」态，不能因为两轴没动就继续显示「使用中」
+    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: { hero: 'badge' },
+    })
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+
+    // 切回「跟随整体风格」：覆盖项被删掉，保存时是空对象（清空覆盖）
+    await variantSelects(w)[0].setValue('default')
+    await flush()
+    expect(variantSelects(w)[0].attributes('value')).toBe('default')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenLastCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+    })
+  })
+
+  it('load 读回变体：default 项被清掉，只留非 default 覆盖项', async () => {
+    const w = await mountPage({
+      ...DEFAULT_LAYOUT,
+      layoutVariants: { hero: 'badge', profile: 'default', lead: 'default' },
+    })
+    await flush()
+
+    expect(variantSelects(w)[0].attributes('value')).toBe('badge')
+    expect(variantSelects(w)[1].attributes('value')).toBe('default')
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: { hero: 'badge' },
+    })
+  })
+
+  it('白名单拉不到：变体选择区留空并提示，前 3 步照常保存', async () => {
+    mocks.getStylePresets.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage()
+    await flush()
+
+    expect(variantSelects(w)).toHaveLength(0)
+    expect(w.text()).toContain('当前服务端版本未提供模块变体清单')
+
+    await styleCards(w)[1].trigger('click')
+    await flush()
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'ink', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+    })
   })
 
   it('页面说明写明「通用平台 / 不含真实客户资料 / 非真机截图 / 固定预览区 / 44 组合」', async () => {

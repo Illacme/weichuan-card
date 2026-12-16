@@ -751,13 +751,28 @@ POST /api/admin/companies  + industryPackCode
 > Go 源码逐项对账 + 「app.wxss 无 .mv-*」零突变断言；反向验证（解析去掉白名单校验 /
 > 端上白名单改一项 / app.wxss 注入 .mv-* / GET 漏解析）均变红后还原。
 >
-> **刻意留到第 2 期**（当前不做，避免半接线与编造无设计稿的视觉）：
-> - `app.wxss` 的 `.mv-*` 视觉规则 + 真机验收。没有设计稿前不自创版式；必须发小程序版，
->   本环境无法闭环。
-> - 行业包绑定 preset 与允许的 override，升级/换包按基线快照落地变体；第二期才开放
->   后台单模块选择（`layoutVariants` 写入口）。设计令牌（tokens）层在第 1 期端上能真正
->   消费时才立，取代而非并存于 `mptemplate` 色系——当前不引入第二套色值真值，避免预设
->   写一套色、WXSS 另一套色的漂移。
+> **第 2 期落地注记（2026-12-16）**：视觉来自**复用现有 4 套风格的模块版式**，不是自创版式。
+> 项目里没有变体设计稿，所以把 `.wc-style-<style>` 在对应模块的声明逐字复制成 `.mv-<module>--<variant>`
+> （只换选择器前缀），不写 `--wc-*` token；颜色仍由 `styleId + brandColorId` 两轴决定。
+> 白名单据此收敛为「有现成视觉」的变体：hero=badge/portrait/sidebar、profile=split/cover/compact、
+> achievements=grid/horizontal/featured、services=icon-grid/list/cards，lead 只有 default
+> （4 套风格在留资入口没有差异化 CSS）。`default` 不生成 class，语义为「该模块沿用全局 styleId」。
+> 后台「风格模板」页签新增第 4 步逐模块选择；PUT `/api/admin/home-layout` 本期接受
+> `layoutVariants`，按白名单校验，空对象清空覆盖，非法组合整单拒绝且不写库。
+>
+> 行业包侧：`Appearance` 新增 `stylePresetId` + `variants`（预设打底、覆盖项盖在上面），
+> 合并口只有 `EffectiveVariants` 一处。开通首装 `applyPackLayout` 与快照 `BuildSnapshot`
+> 共用这份有效值；升级 / 换包把变体当作一项参与基线快照比较，客户没改过才套用目标包，
+> 改过的保留并可用 `adoptFields` 逐项改成采用新包。包清单接口同步下发两个字段。
+> **现有 3 个包都没有指定预设 / 变体，新开通企业的观感逐字不变**；能力先接线，
+> 需要行业差异时再在包 JSON 里加覆盖项，不必改代码。
+> 守门：变体↔复用风格映射对账、`.mv-*` 声明与 `.wc-style-*` 逐字相等、PUT 白名单与空值口径、
+> 包校验、开通库值与快照同源、升级计划变体比较。以上反向验证（注入坏实现）均变红后还原。
+>
+> **仍需外部闭环 / 后续期**：
+> - `.mv-*` 的真机验收必须发小程序版，本环境无法闭环（见 `docs/real-device-acceptance.md` T61+）；
+>   静态预览图仍按两轴出图，模块变体不叉乘出图。
+> - 设计令牌（tokens）层仍未引入：不并存第二套色值真值，避免预设写一套色、WXSS 另一套色的漂移。
 >
 > 注意与 `mptemplate` 的边界：那个包答「整页布局族 + 品牌色系」，是**当前真正驱动小程序**的存储真值；
 > `stylepreset` 答「每模块用哪个变体 + 一组令牌」，是**第 1 期才落地**的目标模型，二者不合并。

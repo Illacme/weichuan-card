@@ -41,15 +41,44 @@ var Modules = []string{ModuleHero, ModuleProfile, ModuleAchievements, ModuleServ
 
 // variants 是每个模块允许的变体白名单。
 //
-// 取值来自设计文档 §14.2 的目标模型，但第 0 期**只定义、不渲染**：
-// 端上 app.wxss 里目前还没有 .mv-* 规则，所以这些 id 现在只是合法值清单。
-// default 变体特指「沿用旧 styleId 的现有布局」，是兼容预设的落点。
+// 第 2 期收敛原则（用户 2026-12-16 定）：**只保留有现成视觉的变体**。每个非 default
+// 变体都映射到现有 4 套风格之一的模块版式（见 reuse 映射），视觉来自已真机验收的
+// .wc-style-* 规则，不凭空设计；没有差异化视觉的变体（hero.minimal / profile.stacked /
+// achievements.list / services.grid / lead 的 inline|floating|bottom）一律移除，
+// 避免「选了却没变化」的摆设。lead 模块现有 4 套风格没有差异化 CSS，只留 default。
 var variants = map[string][]string{
-	ModuleHero:         {"default", "badge", "portrait", "sidebar", "minimal"},
-	ModuleProfile:      {"default", "stacked", "split", "cover", "compact"},
-	ModuleAchievements: {"default", "grid", "horizontal", "featured", "list"},
-	ModuleServices:     {"default", "grid", "icon-grid", "list", "cards"},
-	ModuleLead:         {"default", "inline", "floating", "bottom"},
+	ModuleHero:         {"default", "badge", "portrait", "sidebar"},
+	ModuleProfile:      {"default", "split", "cover", "compact"},
+	ModuleAchievements: {"default", "grid", "horizontal", "featured"},
+	ModuleServices:     {"default", "icon-grid", "list", "cards"},
+	ModuleLead:         {"default"},
+}
+
+// reuse 是每个「非 default 变体」复用的现有风格 id（mptemplate 的 styleId）。
+//
+// 这是第 2 期视觉的真实来源：app.wxss 里 .mv-<module>--<variant> 规则的声明逐字复制
+// .wc-style-<style> 在该模块的版式规则（只复制模块选择器，不碰 token 层）。端上不变色值，
+// 颜色仍由 styleId + brandColorId 两轴决定——变体只换版式，符合设计文档 §14.4
+// 「变体只改结构、列数、对齐、密度、圆角、图片比例，不改变数据含义」。
+//
+// 语义对齐：badge=工牌单栏(ink) / portrait=竖版居中(warm) / sidebar=左色块侧栏(teal)；
+// split=两栏(ink) / cover=居中大封面(warm) / compact=左图右文(teal)；
+// grid=5列密(ink) / horizontal=单列横向(warm) / featured=3列阴影(teal)；
+// icon-grid=方角小图标(ink) / list=3列放宽(warm) / cards=阴影卡(teal)。
+var reuse = map[string]map[string]string{
+	ModuleHero:         {"badge": "ink", "portrait": "warm", "sidebar": "teal"},
+	ModuleProfile:      {"split": "ink", "cover": "warm", "compact": "teal"},
+	ModuleAchievements: {"grid": "ink", "horizontal": "warm", "featured": "teal"},
+	ModuleServices:     {"icon-grid": "ink", "list": "warm", "cards": "teal"},
+}
+
+// ReuseStyle 返回某变体复用的现有风格 id。default 变体不挂 class、不复用（返回空串），
+// 该模块沿用全局 styleId 的版式；无效 (module, variant) 也返回空串。
+func ReuseStyle(module, variant string) string {
+	if variant == "default" {
+		return ""
+	}
+	return reuse[module][variant]
 }
 
 // VariantList 返回某模块的变体白名单副本；未知模块返回 nil。

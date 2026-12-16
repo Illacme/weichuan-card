@@ -696,6 +696,7 @@ func TestPackSnapshotDefaultsMatchNewCompanyLayout(t *testing.T) {
 		Appearance: industrypack.Appearance{StyleID: mptemplate.DefaultID},
 	})
 	require.Equal(t, hl.StyleID, snap.Layout.StyleID)
+	require.Equal(t, hl.LayoutVariants, snap.Layout.LayoutVariants, "建企业缺省无变体覆盖，快照也必须是空串")
 	require.Equal(t, hl.BrandColorID == nil, snap.Layout.BrandColorID == nil)
 	require.Equal(t, hl.IntroTitle, snap.Layout.IntroTitle)
 	require.Equal(t, hl.AchievementTitle, snap.Layout.AchievementTitle)

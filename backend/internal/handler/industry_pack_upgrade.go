@@ -52,6 +52,7 @@ import (
 	"weichuan/internal/industrypack"
 	"weichuan/internal/license"
 	"weichuan/internal/model"
+	"weichuan/internal/stylepreset"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -194,6 +195,30 @@ func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLay
 	return buildPackPlan(hl, cats, *base, industrypack.BuildSnapshot(p)), nil
 }
 
+// normalizeVariantJSONForCompare 把现网 / 基线 / 目标的 layout_variants 统一成同一形状：
+// 空组合→空串，非空→encoding/json（map key 有序），与 industrypack.EncodeVariants 同一口径。
+// 不做这一步的话，同一组合仅因 key 顺序不同就会被判成「客户改过」；绕过后台写进来的
+// 脏值也会把一个无效组合当成有效基线参与比较。
+func normalizeVariantJSONForCompare(raw string) string {
+	return industrypack.EncodeVariants(stylepreset.ParseVariantMap(raw))
+}
+
+// variantSummaryText 给审计 / 回显用的一行中文摘要，按 stylepreset.Modules 固定顺序，
+// 免得 map 遍历顺序让同一组合在两次升级里显示成两种样子。
+func variantSummaryText(raw string) string {
+	m := stylepreset.ParseVariantMap(raw)
+	if len(m) == 0 {
+		return "跟随整体风格"
+	}
+	parts := make([]string, 0, len(m))
+	for _, module := range stylepreset.Modules {
+		if v := m[module]; v != "" {
+			parts = append(parts, module+"="+v)
+		}
+	}
+	return strings.Join(parts, "、")
+}
+
 // buildPackPlan 纯计算：base 是「上次应用后的有效默认值」，target 是本次要应用的包默认值。
 // 现网值 == base 视为客户没动过 → 采用 target；否则保留并把差异记入 kept。
 // 分类只补「target 有、现网没有、base 也没有」的名称（已存在的不改名/排序/启停，base 有而现网没了视为客户删改不复活）。
@@ -239,6 +264,13 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 
 	applyString("styleId", "外观风格", "style_id",
 		hl.StyleID, base.Layout.StyleID, target.Layout.StyleID, styleText)
+	// 模块变体作为一整项参与同一套基线比较：客户没动过就套用目标包的预设/覆盖；
+	// 自己改过则保留并进入 kept，运营可用 adoptFields 逐项改成采用新包。
+	applyString("layoutVariants", "模块变体", "layout_variants",
+		normalizeVariantJSONForCompare(hl.LayoutVariants),
+		normalizeVariantJSONForCompare(base.Layout.LayoutVariants),
+		normalizeVariantJSONForCompare(target.Layout.LayoutVariants),
+		variantSummaryText)
 	applyString("introTitle", "简介标题", "intro_title",
 		hl.IntroTitle, base.Layout.IntroTitle, target.Layout.IntroTitle, titleText)
 	applyString("achievementTitle", "业绩标题", "achievement_title",

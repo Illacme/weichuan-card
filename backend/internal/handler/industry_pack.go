@@ -165,6 +165,9 @@ func applyPackLayout(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
 		// BrandColorID 为 nil = 用该风格的默认色。这里必须显式写 NULL，
 		// 否则会留着建行时的值，而包说的是「不指定品牌色」。
 		"brand_color_id": nil,
+		// 模块变体与快照同源：预设打底 + 包的覆盖项。必须显式写空串，
+		// 否则「快照说有变体、库里还是建行缺省」会在下次升级时被判成客户改过。
+		"layout_variants": industrypack.EncodeVariants(industrypack.EffectiveVariants(p)),
 	}
 	if p.Appearance.BrandColorID != nil {
 		vals["brand_color_id"] = *p.Appearance.BrandColorID

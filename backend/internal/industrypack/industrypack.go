@@ -42,6 +42,7 @@ import (
 	"weichuan/internal/assets"
 	"weichuan/internal/customfield"
 	"weichuan/internal/mptemplate"
+	"weichuan/internal/stylepreset"
 )
 
 // 包状态。deprecated 表示已退役：清单保留（已绑定旧版本的企业还要读它做 diff），
@@ -86,6 +87,50 @@ type Appearance struct {
 	// 用指针而不是空串：空串是「明确要一个空色系」这种不存在的状态，
 	// 让它无法表达，比事后到处判空串更省事。
 	BrandColorID *string `json:"brandColorId"`
+	// StylePresetID 风格系统 v2 预设 id（stylepreset.Preset.ID），空 = 不套预设。
+	// 兼容预设的 variants 为空，指定它也不会改变现有观感；只有带变体的行业预设
+	// 才会真正改版式。omit 空值是为了让存量 3 个包的 JSON 一个字都不用改。
+	StylePresetID string `json:"stylePresetId,omitempty"`
+	// Variants 在预设之上按模块覆盖的变体，只写非 default 的覆盖项。
+	// 空 = 完全沿用预设；预设也为空则沿用 styleId 的兼容版式（零视觉变化）。
+	// 这里的键 / 值都过 stylepreset 白名单，不让包写出端上不认识的 class。
+	Variants map[string]string `json:"variants,omitempty"`
+}
+
+// EffectiveVariants 计算包应用后应落地的模块变体组合：预设打底，包的覆盖项盖在上面。
+//
+// 这是「预设 + override」的唯一合并口：开通首装写库、快照构建、后台出参都调它，
+// 三处各写一份迟早会出现「界面说套了预设、库里却是另一套」的静默错位。
+// 兼容预设的 Variants 为空，所以存量包即使指定 compat-* 也保持空组合、零视觉变化。
+func EffectiveVariants(p *Pack) stylepreset.VariantMap {
+	out := stylepreset.VariantMap{}
+	if id := strings.TrimSpace(p.Appearance.StylePresetID); id != "" {
+		if preset, ok := stylepreset.PresetByID(id); ok {
+			for k, v := range preset.Variants {
+				out[k] = v
+			}
+		}
+	}
+	for k, v := range p.Appearance.Variants {
+		out[k] = v
+	}
+	return out
+}
+
+// EncodeVariants 把变体组合编码成 home_layouts.layout_variants 的存储形状：
+// 空组合落空串（与第 1 期缺省一致），非空用 encoding/json 编 map（key 顺序确定）。
+// 比较基线 / 落库 / 出参数都走这里，避免「语义相同、字符串不同」被误判成客户改过。
+func EncodeVariants(m stylepreset.VariantMap) string {
+	if len(m) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		// map[string]string 的 Marshal 没有失败路径；真失败说明数据结构被改坏，
+		// 宁可落空串（= 沿用兼容版式、零视觉突变），也不要把半截 JSON 写进基线。
+		return ""
+	}
+	return string(b)
 }
 
 // Category 分类骨架的一条。与 cattemplate.Category 同形（名称 + 排序），
@@ -342,6 +387,27 @@ func validateAppearance(p *Pack) error {
 	if !mptemplate.IsValidCombo(p.Appearance.StyleID, p.Appearance.BrandColorID) {
 		return fmt.Errorf("appearance 组合不合法：styleId=%q brandColorId=%v（风格与色系必须在 mptemplate 白名单里）",
 			p.Appearance.StyleID, strOrNil(p.Appearance.BrandColorID))
+	}
+	// 预设 id 必须真实存在：写错一个字母不该变成「悄悄没套预设」，
+	// 包是编译期资产，宁可在测试 / 启动时报错。
+	if id := strings.TrimSpace(p.Appearance.StylePresetID); id != "" {
+		preset, ok := stylepreset.PresetByID(id)
+		if !ok {
+			return fmt.Errorf("appearance.stylePresetId %q 不存在（可用预设见 stylepreset 清单）", id)
+		}
+		// 兼容预设是某个旧 styleId 的等价组合：它与 appearance.styleId 不一致时，
+		// 库里会同时出现「风格 A 的色/全局版式」和「风格 B 的兼容语义」，没人会看懂。
+		if preset.LegacyStyleID != "" && preset.LegacyStyleID != p.Appearance.StyleID {
+			return fmt.Errorf("appearance.stylePresetId %q 是 %q 的兼容预设，与 appearance.styleId=%q 不一致",
+				id, preset.LegacyStyleID, p.Appearance.StyleID)
+		}
+	}
+	// 覆盖项逐个过白名单：未知模块 / 不存在的变体写进库，端上只会挂一个没有
+	// CSS 规则的 class——不报错、无变化，正是最难的静默失败。
+	for module, variant := range p.Appearance.Variants {
+		if !stylepreset.IsValidVariant(module, variant) {
+			return fmt.Errorf("appearance.variants[%q]=%q 不在变体白名单内", module, variant)
+		}
 	}
 	return nil
 }
