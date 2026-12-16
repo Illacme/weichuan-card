@@ -141,6 +141,23 @@ type Dashboard struct {
 	Cards      []string `json:"cards"`
 }
 
+// 看板卡片白名单：只有这三种指标有真实统计口径（口径见统计接口 stat.go）。
+// 导出 ValidDashboardCard 给统计接口复用，避免包校验与指标计算各写一份名单而漂移。
+const (
+	CardShareRate  = "shareRate"
+	CardLeadCount  = "leadCount"
+	CardPosterRate = "posterRate"
+)
+
+func ValidDashboardCard(key string) bool {
+	switch key {
+	case CardShareRate, CardLeadCount, CardPosterRate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Field 行业包自带的自定义字段定义（P2）。
 //
 // 包只描述「结构」：key / 名称 / 类型 / 范围 / 选项 / 排序。开通 / 绑包 / 换包 /
@@ -294,7 +311,7 @@ func validate(p *Pack) error {
 	if err := validateWorkflow(&p.Workflow); err != nil {
 		return err
 	}
-	if err := validateDashboard(&p.Dashboard); err != nil {
+	if err := validateDashboard(&p.Dashboard, p.Fields); err != nil {
 		return err
 	}
 	return validateFeatures(p)
@@ -456,20 +473,50 @@ func validateWorkflow(w *Workflow) error {
 	return nil
 }
 
-func validateDashboard(d *Dashboard) error {
-	for _, f := range []struct {
-		key  string
-		list []string
-	}{{"dimensions", d.Dimensions}, {"cards", d.Cards}} {
-		seen := make(map[string]bool, len(f.list))
-		for i, v := range f.list {
-			if strings.TrimSpace(v) == "" {
-				return fmt.Errorf("dashboard.%s[%d] 为空", f.key, i)
-			}
-			if seen[v] {
-				return fmt.Errorf("dashboard.%s 里 %q 重复", f.key, v)
-			}
-			seen[v] = true
+// validateDashboard 校验看板预置。维度有两条硬约束，都是为了不让看板静默空白：
+//  1. dimension 必须引用本包 fields 里的一个 key——否则后台说「按区域看」，
+//     客户填值的字段却根本不存在，图永远是空的；
+//  2. 该字段必须 company 级、单选或文本——多选一个企业会有多个值，分组会
+//     重复计数；员工级字段是「每个员工一个值」，跨企业看分布时用不上。
+//
+// card 必须在白名单里：统计接口只为白名单里的卡片实现了口径，写一个没实现的
+// key 等于答应了运营一个永远不出现的数据。
+func validateDashboard(d *Dashboard, fields []Field) error {
+	byKey := make(map[string]Field, len(fields))
+	for _, f := range fields {
+		byKey[f.Key] = f
+	}
+	dimSeen := make(map[string]bool, len(d.Dimensions))
+	for i, key := range d.Dimensions {
+		if strings.TrimSpace(key) == "" {
+			return fmt.Errorf("dashboard.dimensions[%d] 为空", i)
+		}
+		if dimSeen[key] {
+			return fmt.Errorf("dashboard.dimensions 里 %q 重复", key)
+		}
+		dimSeen[key] = true
+		f, ok := byKey[key]
+		if !ok {
+			return fmt.Errorf("dashboard.dimensions[%d] %q 在本包 fields 里不存在：看板会查不到值而静默空白", i, key)
+		}
+		if f.Scope != string(customfield.ScopeCompany) {
+			return fmt.Errorf("dashboard.dimensions %q 字段 scope=%q，跨企业分组只能用 company 级字段", key, f.Scope)
+		}
+		if f.Type != string(customfield.TypeSingle) && f.Type != string(customfield.TypeText) {
+			return fmt.Errorf("dashboard.dimensions %q 字段 type=%q，只能用单选/文本（多选分组会重复计数）", key, f.Type)
+		}
+	}
+	cardSeen := make(map[string]bool, len(d.Cards))
+	for i, key := range d.Cards {
+		if strings.TrimSpace(key) == "" {
+			return fmt.Errorf("dashboard.cards[%d] 为空", i)
+		}
+		if cardSeen[key] {
+			return fmt.Errorf("dashboard.cards 里 %q 重复", key)
+		}
+		cardSeen[key] = true
+		if !ValidDashboardCard(key) {
+			return fmt.Errorf("dashboard.cards[%d] %q 不在卡片白名单里（shareRate/leadCount/posterRate）", i, key)
 		}
 	}
 	return nil

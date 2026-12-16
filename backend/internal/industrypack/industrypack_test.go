@@ -506,6 +506,58 @@ func TestValidateDashboard(t *testing.T) {
 	}
 }
 
+// 看板维度必须落在真实的 company 级单选/文本字段上。四种错法都要当场拒绝，
+// 否则后台会答应运营一个「按某维度看分布」却永远查不到值的看板。
+func TestValidateDashboardDimensionNeedsRealField(t *testing.T) {
+	withField := func(f Field) *Pack {
+		p := basePack()
+		p.Fields = []Field{f}
+		return p
+	}
+	single := Field{Key: "region", Label: "所在区域", Type: "text", Scope: "company"}
+	multi := Field{Key: "region", Label: "区域", Type: "multi_select", Scope: "company", Options: []string{"华北", "华南"}}
+	employee := Field{Key: "region", Label: "区域", Type: "text", Scope: "employee"}
+
+	cases := []struct {
+		name    string
+		pack    *Pack
+		dim     string
+		want    bool   // 是否期望报错
+		wantMsg string // 报错里必须出现的语义，防止被别的校验兜住而假绿
+	}{
+		{"引用不存在的字段", basePack(), "region", true, "不存在"},
+		{"多选字段", withField(multi), "region", true, "多选分组"},
+		{"员工字段", withField(employee), "region", true, "company"},
+		{"company单选字段", withField(single), "region", false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.pack.Dashboard = Dashboard{Dimensions: []string{tc.dim}}
+			err := validate(tc.pack)
+			if (err != nil) != tc.want {
+				t.Fatalf("want error=%v, got %v", tc.want, err)
+			}
+			if err != nil && tc.wantMsg != "" && !strings.Contains(err.Error(), tc.wantMsg) {
+				t.Errorf("报错应点名 %q，实际：%v", tc.wantMsg, err)
+			}
+		})
+	}
+}
+
+func TestValidateDashboardCardWhitelist(t *testing.T) {
+	p := basePack()
+	p.Dashboard = Dashboard{Cards: []string{"unimplementedMetric"}}
+	if err := validate(p); err == nil {
+		t.Error("非白名单卡片应报错：统计接口没有这个口径")
+	}
+	for _, card := range []string{CardShareRate, CardLeadCount, CardPosterRate} {
+		p.Dashboard = Dashboard{Cards: []string{card}}
+		if err := validate(p); err != nil {
+			t.Errorf("白名单卡片 %q 应合法：%v", card, err)
+		}
+	}
+}
+
 // 最关键的一条校验：用高级外观就必须声明授权依赖。
 // 漏声明会出现「未授权租户也被允许开通这个包」，而小程序端随后回落到默认风格——
 // 客户看到的是一套和他选的完全不同的东西，且没有任何报错。

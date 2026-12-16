@@ -368,11 +368,12 @@ func main() {
 	handler.RegisterContent(r, db, cfg)   // 企业内容管理（公司信息/简介/分类/项目/服务/布局，按租户隔离）
 	handler.RegisterMPEntry(r, db)        // 小程序「默认进入」：名片墙 / 指定员工名片（企业管理员可改）
 	handler.RegisterCompanies(r, db)
-	handler.RegisterCompanyLicense(r, db) // 按企业查看/设置授权（席位 / 到期 / 功能开关）
-	handler.RegisterStorageQuota(r, db)   // 按租户存储用量与配额（GET /api/admin/storage + PUT quota）
-	handler.RegisterCompanyWXApp(r, db)   // 租户小程序凭据：GET/PUT /api/admin/companies/:id/wechat
-	handler.RegisterIndustryPacks(r, db)  // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
-	handler.RegisterFields(r, db)         // P2 自定义字段：定义 CRUD + 企业/员工值读写
+	handler.RegisterCompanyLicense(r, db)    // 按企业查看/设置授权（席位 / 到期 / 功能开关）
+	handler.RegisterStorageQuota(r, db)      // 按租户存储用量与配额（GET /api/admin/storage + PUT quota）
+	handler.RegisterCompanyWXApp(r, db)      // 租户小程序凭据：GET/PUT /api/admin/companies/:id/wechat
+	handler.RegisterIndustryPacks(r, db)     // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
+	handler.RegisterIndustryDashboard(r, db) // 平台跨企业行业看板（只读，按行业字段分组）
+	handler.RegisterFields(r, db)            // P2 自定义字段：定义 CRUD + 企业/员工值读写
 	// 每个部署都必须有一套不可删除的本地兜底档案：云桶欠费 / 凭据配错 / 网络不通时，
 	// 管理员至少还能把默认切回本地，而不是连上传都救不回来。
 	if _, err := storageprofile.EnsureBuiltinLocal(db, cfg.UploadDir, cfg.UploadBaseURL); err != nil {

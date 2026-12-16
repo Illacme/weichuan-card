@@ -161,7 +161,7 @@ describe('行业包页 · 只读清单', () => {
     expect(text).toContain('留资入口：显示')
     expect(text).toContain('承诺联系：3 天内')
     expect(text).toContain('配电')
-    expect(text).toContain('看板预置（仅展示说明，暂不影响任何统计接口）')
+    expect(text).toContain('看板预置（维度字段与卡片；实际分布见「行业看板」）')
     expect(text).toContain('维度：region')
     expect(text).toContain('卡片：shareRate')
   })

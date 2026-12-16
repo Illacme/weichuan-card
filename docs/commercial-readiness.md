@@ -12,10 +12,11 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **162 paths**，最后同步 2026-12-16。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **163 paths**，最后同步 2026-12-16。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
-> 162 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
-> `/api/admin/fields/values`）；公开名片 `/api/card` 新增根级 `fields` 数组不增加路径数。
+> 163 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
+> `/api/admin/fields/values`），以及平台跨企业行业看板 `/api/admin/stats/industry`；
+> 公开名片 `/api/card` 新增根级 `fields` 数组不增加路径数。
 > 下文各历史轮次里的「106 paths」「108 paths」是**当时**的实测值，属留档事实，不参与当前契约对账。
 > 2026-11-20 起守门还做**代码注册路由 ⊆ 契约 paths** 的正向对账：
 > 后端新增接口却没写文档会直接红，不再只靠路径数下限（当时 12 条路由缺失而 CI 全绿）。

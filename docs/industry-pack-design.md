@@ -280,9 +280,31 @@ P0 不做的：
 
 ### P3：行业看板 + 合作伙伴包
 
-- 看板维度接字段值（区域、门店、代理级别）。
-- 包清单支持 `partner` 来源与签名校验；仍走白名单，不允许任意上传。
-- 合作伙伴可提交包，平台审核后编译进版本。
+- ~~看板维度接字段值（区域、门店、代理级别）。~~ **已落地（2026-12-16）**，见下方落地注记。
+- 包清单支持 `partner` 来源与签名校验；仍走白名单，不允许任意上传。（未做）
+- 合作伙伴可提交包，平台审核后编译进版本。（未做）
+
+> **行业看板落地注记（2026-12-16）**：口径为**平台跨企业**——平台超管按行业包 +
+> 维度看多家启用企业的分布（如「一级经销商的分享率是否高于二级」），不是租户看自己。
+> `GET /api/admin/stats/industry?packCode=&dimension=&from=&to=`，仅平台超管（企业管理员
+> 403）。样本 = `status=enabled` 且 `industry_pack_code=packCode` 的企业，停用企业不计。
+>
+> - 维度来自 `company_field_values`：本包 `fields` 里的 company 级**单选/文本**字段；
+>   多选（一个企业多值，分组会重复计数）、员工级字段都不许作维度。包校验器
+>   `validateDashboard` 与接口参数校验同口径，`ValidDashboardCard` 导出白名单共用。
+> - 卡片三种口径全量返回：`shareRate`=转发/访问×100、`posterRate`=海报保存/访问×100
+>   （埋点经 `employees` 的 staff_id→company_id 桥接后按企业聚合）、`leadCount`=`leads`
+>   按企业计数（自带 company_id，不碰 PII 列）。前端按包 `cards` 决定展示。
+> - 无访问时比率回 0（不是除零 NaN）；未填字段的企业归「未填写」组并排最后。
+> - 阶段 A 先补了三个包的维度字段（此前 `region`/`projectType`/`storeType` 在 fields 里
+>   根本没有对应字段，照旧接只会得到三个静默空图）：工程机电补 region/projectType，
+>   零售补 region/storeType，制造业补单选 region（`serviceRegion` 是多选，保留给名片展示）。
+> - 前端独立平台页 `platform/industry-dashboard`（数据视角，与行业包配置页分开），
+>   维度切换即重查，卡片按包声明顺序渲染。小程序零改动（端上不认包）。
+> - 守门：`TestValidateDashboardDimensionNeedsRealField`、`TestEveryPackDimensionResolvesToField`、
+>   `TestIndustryDashboardGroupsByCompanyField`（跨企业 staff_id 不串）、
+>   `...ExcludesDisabledAndOtherPack`、`IndustryDashboard.spec.ts`；反向验证注入坏实现
+>   （埋点不归企业 / 含停用企业 / 卡片不过滤）均变红后还原。
 
 ## 5. 开通流程（P0）
 

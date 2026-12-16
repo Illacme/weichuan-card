@@ -43,7 +43,7 @@
               </div>
             </div>
             <div class="expand-row">
-              <div class="expand-title">看板预置（仅展示说明，暂不影响任何统计接口）</div>
+              <div class="expand-title">看板预置（维度字段与卡片；实际分布见「行业看板」）</div>
               <div class="expand-text">{{ dashboardText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">

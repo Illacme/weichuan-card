@@ -77,6 +77,7 @@ func TestDealerPackFields(t *testing.T) {
 		{"dealerLevel", "经销等级", "single_select", "company"},
 		{"serviceRegion", "服务区域", "multi_select", "company"},
 		{"maintenanceDue", "维保到期日", "date", "employee"},
+		{"region", "所在区域", "single_select", "company"},
 	}
 	if len(p.Fields) != len(wantFields) {
 		t.Fatalf("字段应有 %d 条，实际 %d 条", len(wantFields), len(p.Fields))
@@ -95,6 +96,43 @@ func TestDealerPackFields(t *testing.T) {
 	dimensions := strings.Join(p.Dashboard.Dimensions, ",")
 	if !strings.Contains(dimensions, "dealerLevel") {
 		t.Errorf("看板维度应包含 dealerLevel，实际 %v", p.Dashboard.Dimensions)
+	}
+}
+
+// 每个内置包的看板维度都必须落到本包真实存在的 company 级单选/文本字段上。
+// 这是「维度无字段」静默空白的跨包守门：包校验只在各自加载时生效，这条一次性
+// 遍历所有包，防止后来加包的人抄了旧 JSON 的 region 维度却忘了补字段。
+func TestEveryPackDimensionResolvesToField(t *testing.T) {
+	list, err := industrypack.All()
+	if err != nil {
+		t.Fatalf("加载包失败：%v", err)
+	}
+	if len(list) < 3 {
+		t.Fatalf("量尺不足：只加载了 %d 个包", len(list))
+	}
+	for _, p := range list {
+		byKey := map[string]industrypack.Field{}
+		for _, f := range p.Fields {
+			byKey[f.Key] = f
+		}
+		if len(p.Dashboard.Dimensions) == 0 {
+			t.Errorf("包 %q 没有看板维度", p.Code)
+		}
+		for _, dim := range p.Dashboard.Dimensions {
+			f, ok := byKey[dim]
+			if !ok {
+				t.Errorf("包 %q 维度 %q 在本包 fields 里不存在", p.Code, dim)
+				continue
+			}
+			if f.Scope != "company" || (f.Type != "single_select" && f.Type != "text") {
+				t.Errorf("包 %q 维度 %q 字段 scope=%q type=%q，不是 company 单选/文本", p.Code, dim, f.Scope, f.Type)
+			}
+		}
+		for _, card := range p.Dashboard.Cards {
+			if !industrypack.ValidDashboardCard(card) {
+				t.Errorf("包 %q 卡片 %q 不在白名单", p.Code, card)
+			}
+		}
 	}
 }
 

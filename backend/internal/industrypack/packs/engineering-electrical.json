@@ -24,7 +24,10 @@
     "serviceTitle": "业务范围",
     "leadEntryTitle": "获取工程报价"
   },
-  "fields": [],
+  "fields": [
+    { "key": "region", "label": "所在区域", "type": "single_select", "scope": "company", "options": ["华北", "华东", "华南", "华中", "西部"], "sort": 1 },
+    { "key": "projectType", "label": "工程类型", "type": "single_select", "scope": "company", "options": ["住宅", "公建", "医疗教育", "商业酒店", "交通", "生产制造", "仓储物流", "私宅"], "sort": 2 }
+  ],
   "assets": {
     "iconKeywords": ["工程", "配电"]
   },

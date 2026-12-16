@@ -613,7 +613,7 @@ func TestOpenCompanyWithPackMaterializesFields(t *testing.T) {
 	require.Empty(t, added)
 	added, err = packAddedFields(db, plainID, p)
 	require.NoError(t, err)
-	require.Equal(t, []string{"dealerLevel", "serviceRegion", "maintenanceDue"}, added)
+	require.Equal(t, []string{"dealerLevel", "serviceRegion", "maintenanceDue", "region"}, added)
 }
 
 // TestPackFieldMaterializationKeepsCustomerEdits：客户改过的字段定义和已填的值，

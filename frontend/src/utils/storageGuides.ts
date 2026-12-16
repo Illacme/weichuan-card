@@ -230,6 +230,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '开通企业时套用的行业默认值',
     detail: '外观档位、分类骨架、板块标题、流程开关，随版本分发、后台只读。它不含任何企业数据：员工、案例、线索都不随包走。开通企业时选包即一步到位，失败会整体回滚。',
   },
+  '/platform/industry-dashboard': {
+    desc: '按行业字段看多家企业的分布',
+    detail: '选行业包和维度，看绑定该包的启用企业在各分组的分享率、海报率和留资数。维度来自企业填写的行业字段，没填的归「未填写」组。',
+  },
   '/platform/storage-profiles': {
     desc: '图片视频存哪、怎么加速访问',
     detail: '总览一句话说清现在存哪、CDN 开没开；要接云时点「展开帮助」看五步流程与各家官方地址。文件存储、CDN 分发、缓存刷新、迁移、绑定都在这个模块里。',

@@ -140,6 +140,14 @@ export const routes = [
         meta: { title: '行业包', group: '平台管理', platformOnly: true },
       },
       {
+        // 行业看板：平台跨企业按行业字段分组看分布（只读）。数据视角，与行业包
+        // 的配置视角分开——混进行业包页会让配置页越做越重。
+        path: 'platform/industry-dashboard',
+        name: 'industry-dashboard',
+        component: () => import('@/views/platform/IndustryDashboard.vue'),
+        meta: { title: '行业看板', group: '平台管理', platformOnly: true },
+      },
+      {
         // 旧独立入口保留为重定向：手动清缓存已并进「存储与分发 → CDN 缓存刷新」页签。
         // 不标 group，避免它继续出现在侧栏；保留 platformOnly 守卫，防止绕过权限。
         path: 'platform/cdn-refresh',

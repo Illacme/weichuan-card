@@ -272,8 +272,8 @@ describe('layout/AdminLayout', () => {
     const block = src.slice(src.indexOf('const allMenuGroups'), src.indexOf('// 侧栏只放得下短名'))
     const paths = Array.from(block.matchAll(/path: '(\/[^']+)'/g), (m) => m[1])
 
-    // 量尺有读数：确实抓到 21 项（含访客线索、行业包与自定义字段），否则断言会空转
-    expect(paths.length, '菜单项没抓到，守门空转').toBe(21)
+    // 量尺有读数：确实抓到 22 项（含访客线索、行业包、行业看板与自定义字段），否则断言会空转
+    expect(paths.length, '菜单项没抓到，守门空转').toBe(22)
     for (const p of paths) {
       const g = (MENU_GUIDES as Record<string, { desc: string; detail: string }>)[p]
       expect(g, `${p} 缺悬停说明`).toBeTruthy()

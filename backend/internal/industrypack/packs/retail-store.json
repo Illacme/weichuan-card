@@ -20,7 +20,10 @@
     "serviceTitle": "门店服务",
     "leadEntryTitle": "预约到店"
   },
-  "fields": [],
+  "fields": [
+    { "key": "region", "label": "所在区域", "type": "single_select", "scope": "company", "options": ["华北", "华东", "华南", "华中", "西部"], "sort": 1 },
+    { "key": "storeType", "label": "门店类型", "type": "single_select", "scope": "company", "options": ["直营", "加盟", "专卖", "生活服务"], "sort": 2 }
+  ],
   "assets": {
     "iconKeywords": ["门店", "零售", "购物", "活动"]
   },
