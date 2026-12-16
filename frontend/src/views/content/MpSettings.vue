@@ -18,11 +18,13 @@
           @click="tab = t.name"
         >{{ t.label }}</button>
       </div>
-      <!-- 三个页签共用同一组「保存 / 重新加载」按钮：操作哪个页就驱动哪个内嵌子组件的
+      <!-- 可写页签共用「保存 / 重新加载」按钮：操作哪个页就驱动哪个内嵌子组件的
            load/save（见脚本里的 activeRef）。风格页的保存文案为「保存风格」、且有范围说明，
-           其余页叫「保存」。按钮始终显示，随当前页签切换所作用的子组件。 -->
+           其余页叫「保存」。「我的行业包」只读，不渲染保存按钮，但重新加载仍共用。
+           自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。 -->
       <div class="tab-actions">
         <el-button
+          v-if="tab !== 'industry-pack'"
           type="primary"
           :loading="activeSaving"
           :disabled="activeDisabled"
@@ -57,6 +59,16 @@
       <el-tab-pane label="风格模板" name="theme" lazy>
         <MpTheme ref="themeRef" embedded />
       </el-tab-pane>
+      <!-- 我的行业包从独立菜单并进来：它是开通时套用的只读预设与历史，
+           不是可编辑的小程序配置。页面只认当前企业，不按登录身份分流。 -->
+      <el-tab-pane label="我的行业包" name="industry-pack" lazy>
+        <MyIndustryPack ref="packRef" embedded />
+      </el-tab-pane>
+      <!-- 自定义字段原是企业内容下的独立菜单，低频且不属于「写内容」主流程，
+           并入这里作为第五页签；原路径重定向到 ?tab=custom-fields。 -->
+      <el-tab-pane label="自定义字段" name="custom-fields" lazy>
+        <CustomFields ref="fieldsRef" embedded />
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -70,33 +82,44 @@ import { refreshPublicCache } from '@/api/settings'
 import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
 import MpTheme from './MpTheme.vue'
+import MyIndustryPack from './MyIndustryPack.vue'
+import CustomFields from './CustomFields.vue'
 
-// 小程序端「访客第一眼」的三件事：
+// 小程序端「访客第一眼」的三件事 + 两项低频配置：
 //   ① 入口：扫体验版二维码 / 直接打开（裸启动）时，先看到名片墙还是某位员工的名片；
 //   ② 样式：名片首页的板块顺序与背景，以及两个详情页是否显示「更新于」；
-//   ③ 风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）。
-// 三者各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
-// 而不是一个表单；但菜单只留一项——客户配的是「我的小程序长什么样」，不该由他去猜
-// 「首页布局」其实也是小程序的事。
+//   ③ 风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）；
+//   ④ 我的行业包：开通时套用的只读预设与历史，低频但查客诉时要用；
+//   ⑤ 自定义字段：行业包带入或自建的字段及字段值，低频且不是写内容主流程。
+// 前三件各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
+// 而不是一个表单；第四件只读，不提供保存按钮；第五件的保存只提交当前范围的字段值。
+// 菜单只留「小程序设置」一项——客户配的是「我的小程序长什么样」与这两项低频配置，
+// 不该由他去猜「首页布局」「自定义字段」其实也是小程序的事。
 
-const TABS = ['entry', 'appearance', 'theme'] as const
+const TABS = ['entry', 'appearance', 'theme', 'industry-pack', 'custom-fields'] as const
 type TabName = (typeof TABS)[number]
 
 const TABS_META: { name: TabName; label: string }[] = [
   { name: 'entry', label: '访客先看到谁' },
   { name: 'appearance', label: '名片页面样式' },
   { name: 'theme', label: '风格模板' },
+  { name: 'industry-pack', label: '我的行业包' },
+  { name: 'custom-fields', label: '自定义字段' },
 ]
 
 const route = useRoute()
 const router = useRouter()
 
 // 页签写进 URL（?tab=appearance）：
-// ① 旧路由 /content/home-layout 与 /content/mp-entry 重定向进来时能落到对应页签；
+// ① 旧路由 /content/home-layout、/content/mp-entry、/content/my-industry-pack 与
+//    /content/custom-fields 重定向进来时能落到对应页签；
 // ② 同事之间照文档说的「小程序设置 → 名片首页样式」发链接，打开就是那一页。
+// 作用域由后端按「当前企业」决定（企业管理员本企业、平台超管按 ?companyId=），
+// 前端不按登录身份隐藏页签。
 function fromQuery(): TabName {
   const q = String(route.query.tab || '')
-  return (TABS as readonly string[]).includes(q) ? (q as TabName) : TABS[0]
+  const allowed = TABS_META.map((t) => t.name)
+  return allowed.includes(q as TabName) ? (q as TabName) : TABS[0]
 }
 
 const tab = ref<TabName>(fromQuery())
@@ -105,23 +128,31 @@ function syncQuery() {
   router.replace({ query: { ...route.query, tab: tab.value } })
 }
 
-// 三个页签各自的内嵌子组件都通过 ref 暴露 load / save（及 loading / saving 等），
+// 各页签的内嵌子组件都通过 ref 暴露 load / save（及 loading / saving 等），
 // 父组件用 ref 调它们来驱动切换栏右侧共用的「保存 / 重新加载」按钮。
 const entryRef = ref<InstanceType<typeof MpEntry> | null>(null)
 const appearanceRef = ref<InstanceType<typeof HomeLayout> | null>(null)
 const themeRef = ref<InstanceType<typeof MpTheme> | null>(null)
+const packRef = ref<InstanceType<typeof MyIndustryPack> | null>(null)
+const fieldsRef = ref<InstanceType<typeof CustomFields> | null>(null)
 
 // 当前激活页签对应的子组件实例：切换栏按钮只操作「当前页」，与是否首次激活无关。
 const activeRef = computed(() => {
   if (tab.value === 'entry') return entryRef.value
   if (tab.value === 'appearance') return appearanceRef.value
-  return themeRef.value
+  if (tab.value === 'theme') return themeRef.value
+  if (tab.value === 'custom-fields') return fieldsRef.value
+  return packRef.value
 })
 const activeLoading = computed(() => (activeRef.value as any)?.loading ?? false)
 const activeSaving = computed(() => (activeRef.value as any)?.saving ?? false)
 // 禁用态按页签不同：入口页看 canSave（未选员工则禁用），风格页看模板是否拉回，
 // 样式页始终可保存。
 const activeDisabled = computed(() => {
+  // 只读页没有保存按钮（模板里 v-if 隐藏），这里只防误调，不拿禁用按钮糊弄用户。
+  if (tab.value === 'industry-pack') return true
+  // 自定义字段页：员工范围未选人时没有可保存的对象。
+  if (tab.value === 'custom-fields') return !((fieldsRef.value as any)?.canSave ?? true)
   if (tab.value === 'entry') return !((entryRef.value as any)?.canSave ?? true)
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
   // 「名片页面样式」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
@@ -135,12 +166,16 @@ const saveLabel = computed(() => (tab.value === 'theme' ? '保存风格' : '保�
 const saveTitle = computed(() =>
   tab.value === 'theme'
     ? '仅提交模板选择，不改动首页背景、板块顺序与详情页时间显示。'
-    : ''
+    : tab.value === 'custom-fields'
+      ? '只提交当前范围的字段值；新增 / 编辑字段定义请用页内按钮。'
+      : ''
 )
 function onReloadActive() {
   ;(activeRef.value as any)?.load?.()
 }
 async function onSaveActive() {
+  // 行业包页只读：保存按钮在模板里不渲染，这里再挡一层，避免将来别处误调用。
+  if (tab.value === 'industry-pack') return
   const active = activeRef.value as any
   await active?.save?.()
   // 风格保存成功后，「名片页面样式」页的 LOGO 预览要换成新风格的姿态：它按当前风格

@@ -95,12 +95,11 @@ export const routes = [
         meta: { title: '业务服务', group: '企业内容' },
       },
       {
-        // P2 自定义字段：字段定义与值都在租户自己的行上，行业包只负责首次补定义。
-        // 企业管理员也用，所以不标 platformOnly。
+        // 旧路径「自定义字段」已并入小程序设置第五页签：低频配置不占一级菜单，
+        // 文档 / 收藏 / 聊天记录里的旧链接仍要能落到对应页签。不带 meta.group。
         path: 'content/custom-fields',
         name: 'custom-fields',
-        component: () => import('@/views/content/CustomFields.vue'),
-        meta: { title: '自定义字段', group: '企业内容' },
+        redirect: { path: '/content/mp-settings', query: { tab: 'custom-fields' } },
       },
       {
         // 小程序端的「访客第一眼」：入口（先落到哪一页）+ 首页样式（那一页怎么排）。
@@ -112,12 +111,11 @@ export const routes = [
         meta: { title: '小程序设置', group: '企业内容' },
       },
       {
-        // 我的行业包：企业管理员只读本企业开通时套用的行业默认值（不收 id、不改）。
-        // 与平台「行业包 / 行业看板」不同——那两个是平台超管的配置与数据视角。
+        // 旧路径「我的行业包」已并入小程序设置第四页签：独立菜单去掉后，文档、
+        // 收藏、聊天记录里的旧链接仍要能落到对应页签。不带 meta.group —— 它不再是菜单项。
         path: 'content/my-industry-pack',
         name: 'my-industry-pack',
-        component: () => import('@/views/content/MyIndustryPack.vue'),
-        meta: { title: '我的行业包', group: '企业内容' },
+        redirect: { path: '/content/mp-settings', query: { tab: 'industry-pack' } },
       },
       // 旧路径保留重定向：文档、收藏、聊天记录里的链接不能失效。
       // 不带 meta.group —— 它们不在侧边栏，加了会让「路由↔菜单」守门用例误判。

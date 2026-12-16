@@ -612,10 +612,13 @@ func TestMyIndustryPack(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	require.Equal(t, "retail-store", body["data"].(map[string]interface{})["code"])
 
-	// 平台超管被拒：请走平台行业包页，不回落到 1 号租户
-	_, body = plat.doWithCookie("GET", "/api/admin/my-industry-pack", nil)
-	require.EqualValues(t, 1, body["code"])
-	require.Contains(t, body["msg"], "平台超管")
+	// 平台超管按 companyId 看「当前管理的企业」：看到乙企业的包，不是回落 1 号租户
+	_, body = plat.doWithCookie("GET",
+		"/api/admin/my-industry-pack?companyId="+strconv.FormatInt(cidB, 10), nil)
+	require.EqualValues(t, 0, body["code"], "平台超管应能看当前企业包：%v", body["msg"])
+	d = body["data"].(map[string]interface{})
+	require.Equal(t, "retail-store", d["code"])
+	require.EqualValues(t, cidB, d["companyId"])
 
 	// 未绑定企业：code=0 + pack=null，不报错
 	plainID := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "未绑包企业"}))

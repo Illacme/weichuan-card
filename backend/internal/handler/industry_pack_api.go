@@ -346,16 +346,14 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 		switchCompanyPack(c, db)
 	})
 
-	// 企业管理员看「本企业」绑定的行业包（只读）。不收 id 参数、不经过 plat，
-	// 企业 id 一律从登录态取——让企业管理员传 id 查别家包是典型的越权面。
-	// 平台超管走上面的平台行业包页，这里显式拒绝，避免 targetCompanyID 把它
-	// 回落到 1 号租户、让人误以为「朗汇的包就是我的包」。
+	// 当前企业绑定的行业包（只读）。不收路径 id、不经过 plat：企业管理员固定本企业，
+	// 平台超管按 ?companyId= 看当前管理的企业，与其它企业内容页同口径。
 	r.GET("/api/admin/my-industry-pack", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
 		myIndustryPack(c, db)
 	})
 
-	// 企业管理员看「本企业」的行业包应用历史（只读）。与上面同一套鉴权口径：
-	// 企业 id 从登录态取、平台超管拒绝。数据来自审计日志的 pack_bind/upgrade/switch。
+	// 当前企业的行业包应用历史（只读）。与上面同一套企业口径：企业管理员看本企业，
+	// 平台超管按 ?companyId= 看当前管理的企业。数据来自审计四类动作。
 	r.GET("/api/admin/my-industry-pack/history", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
 		myIndustryPackHistory(c, db)
 	})
@@ -393,21 +391,18 @@ func toTenantPackView(p *industrypack.Pack) tenantPackView {
 	}
 }
 
-// myIndustryPack 企业管理员只读本企业绑定的行业包详情。
+// myIndustryPack 当前企业绑定的行业包详情（只读）。
 //
-// 与平台单企业接口（.../companies/:id/industry-pack）的区别：那个按 id 查、仅平台
-// 超管；这个从登录态取本企业、仅企业管理员。两者共用 toPackView，保证「同一个包
-// 在平台侧和企业侧看到的内容逐字一致」——两处各拼一份视图迟早漂移。
+// 与平台单企业接口（.../companies/:id/industry-pack）的区别：那个按路径 id 查、仅平台
+// 超管；这个走 targetCompanyID——企业管理员固定本企业，平台超管按 ?companyId= 看
+// 当前管理的企业（与其它企业内容页同口径），不收路径 id。两者共用 toPackView，
+// 保证「同一个包在平台侧和企业侧看到的内容逐字一致」。
 //
-// 不暴露 Usage（别家企业的数据与企业管理员无关）；包已从二进制移除时不报错，
-// 只回记账里的 code/version 和「已下线」标记——那是部署问题，不该让企业管理员
+// 不暴露 Usage（聚合口径与当前企业无关）；包已从二进制移除时不报错，
+// 只回记账里的 code/version 和「已下线」标记——那是部署问题，不该让管理员
 // 看到一个 500，也不能编造一份包内容给它。
 func myIndustryPack(c *gin.Context, db *gorm.DB) {
-	if middleware.IsPlatformAdmin(c) {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "平台超管请到「平台管理 → 行业包」查看"})
-		return
-	}
-	cid := middleware.CurrentCompanyID(c)
+	cid := targetCompanyID(c)
 	if cid <= 0 {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到当前企业"})
 		return

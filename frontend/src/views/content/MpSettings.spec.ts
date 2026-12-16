@@ -8,9 +8,12 @@ import MpSettings from './MpSettings.vue'
 import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
 import MpTheme from './MpTheme.vue'
+import MyIndustryPack from './MyIndustryPack.vue'
+import CustomFields from './CustomFields.vue'
 import { routes } from '@/router'
 
-// 「小程序设置」= 一个菜单项 + 三个页签（访客先看到谁 / 名片页面样式 / 整体风格）。
+// 「小程序设置」= 一个菜单项 + 五个页签（访客先看到谁 / 名片页面样式 / 整体风格 /
+// 我的行业包 / 自定义字段）。
 //
 // 拆开时客户得自己猜「首页布局」其实也是小程序的事，合并后菜单少一项、名字变成
 // 客户语言。但合并有一个真风险：两页是**两个接口**，页签若同时挂载，进页面就会
@@ -29,14 +32,33 @@ const contentMocks = vi.hoisted(() => ({
 const settingsMocks = vi.hoisted(() => ({
   refreshPublicCache: vi.fn(async () => ({ code: 0, data: { cacheVersion: 2 } })),
 }))
+const packMocks = vi.hoisted(() => ({
+  getMyIndustryPack: vi.fn(),
+  getMyIndustryPackHistory: vi.fn(),
+}))
+const fieldsMocks = vi.hoisted(() => ({
+  listFields: vi.fn(async () => [] as any[]),
+  getFieldValues: vi.fn(async () => ({}) as Record<string, any>),
+  saveFieldValues: vi.fn(async () => ({ saved: 1 })),
+  createField: vi.fn(async () => ({})),
+  updateField: vi.fn(async () => ({})),
+  deleteField: vi.fn(async () => ({})),
+}))
+const empApiMocks = vi.hoisted(() => ({ listEmployees: vi.fn(async () => ({ list: [] })) }))
+const authState = vi.hoisted(() => ({ isPlatform: false }))
 
 vi.mock('@/api/mpEntry', () => mpMocks)
 vi.mock('@/api/content', () => contentMocks)
 vi.mock('@/api/settings', () => settingsMocks)
+vi.mock('@/api/industryPacks', () => packMocks)
+vi.mock('@/api/fields', () => fieldsMocks)
+vi.mock('@/api/employees', () => empApiMocks)
+vi.mock('@/api/audit', () => ({ ACTION_LABELS: {} }))
+vi.mock('@/store/auth', () => ({ useAuthStore: () => authState }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
-vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, Plus: {} }))
 
 const wallCfg = {
   mode: 'wall',
@@ -116,6 +138,19 @@ const ElOption = defineComponent({
   name: 'ElOption',
   props: ['label', 'value'],
   template: `<option class="el-option" :value="value">{{ label }}</option>`,
+})
+const ElInput = defineComponent({
+  name: 'ElInput',
+  props: ['modelValue', 'type', 'maxlength', 'placeholder'],
+  emits: ['update:modelValue'],
+  template: `<input class="el-input" :data-type="type" :value="modelValue"
+    @input="$emit('update:modelValue', $event.target.value)" />`,
+  inheritAttrs: true,
+})
+const ElDialog = defineComponent({
+  name: 'ElDialog',
+  props: ['modelValue', 'title'],
+  template: `<div v-if="modelValue" class="el-dialog"><slot /><slot name="footer" /></div>`,
 })
 const UploadField = defineComponent({
   name: 'UploadField',
@@ -197,6 +232,8 @@ const mountOpts = {
       'el-switch': ElSwitch,
       'el-select': ElSelect,
       'el-option': ElOption,
+      'el-input': ElInput,
+      'el-dialog': ElDialog,
       'el-tabs': ElTabs,
       'el-tab-pane': ElTabPane,
       UploadField,
@@ -276,6 +313,36 @@ describe('content/MpSettings', () => {
     contentMocks.saveHomeLayout.mockClear()
     settingsMocks.refreshPublicCache.mockClear()
     settingsMocks.refreshPublicCache.mockResolvedValue({ code: 0, data: { cacheVersion: 2 } })
+    authState.isPlatform = false
+    packMocks.getMyIndustryPack.mockReset()
+    packMocks.getMyIndustryPack.mockResolvedValue({
+      code: 0,
+      data: {
+        companyId: 2, code: 'manufacturing-dealer', version: '1.0.0',
+        appliedAt: '2026-12-16T10:00:00Z', outdated: false, offlinePack: false,
+        pack: {
+          code: 'manufacturing-dealer', name: '制造业经销商', version: '1.0.0',
+          styleId: 'default', brandColorId: '', description: '', features: [],
+          advancedAppearance: false, categories: [],
+          content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
+          workflow: { showLeadEntry: null, leadPromiseDays: null },
+          assets: { iconKeywords: [] },
+          dashboard: { dimensions: [], cards: [] },
+        },
+      },
+    } as any)
+    packMocks.getMyIndustryPackHistory.mockReset()
+    packMocks.getMyIndustryPackHistory.mockResolvedValue({ code: 0, data: [], total: 0 } as any)
+    fieldsMocks.listFields.mockReset()
+    fieldsMocks.listFields.mockResolvedValue([])
+    fieldsMocks.getFieldValues.mockReset()
+    fieldsMocks.getFieldValues.mockResolvedValue({})
+    fieldsMocks.saveFieldValues.mockClear()
+    fieldsMocks.createField.mockClear()
+    fieldsMocks.updateField.mockClear()
+    fieldsMocks.deleteField.mockClear()
+    empApiMocks.listEmployees.mockClear()
+    empApiMocks.listEmployees.mockResolvedValue({ list: [] } as any)
   })
 
   it('默认进「访客先看到谁」：只拉入口配置，不碰首页布局', async () => {
@@ -332,8 +399,96 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout).not.toHaveBeenCalled()
   })
 
+  it('默认不挂载「我的行业包」页签，也不打企业包接口', async () => {
+    const { w } = await mountPage()
+
+    expect(pane(w, 'industry-pack').exists()).toBe(false)
+    expect(packMocks.getMyIndustryPack).not.toHaveBeenCalled()
+    expect(packMocks.getMyIndustryPackHistory).not.toHaveBeenCalled()
+  })
+
+  it('?tab=industry-pack 直接落在只读页签，按内嵌模式渲染并拉一次历史', async () => {
+    const { w } = await mountPage('?tab=industry-pack')
+
+    expect(pane(w, 'industry-pack').exists()).toBe(true)
+    expect(pane(w, 'industry-pack').attributes('data-active')).toBe('true')
+    expect(w.findComponent(MyIndustryPack).props('embedded')).toBe(true)
+    expect(packMocks.getMyIndustryPack).toHaveBeenCalledTimes(1)
+    expect(packMocks.getMyIndustryPackHistory).toHaveBeenCalledTimes(1)
+    expect(mpMocks.getMpEntry).not.toHaveBeenCalled()
+  })
+
+  it('「我的行业包」只读页不渲染保存按钮，但保留重新加载与刷新缓存', async () => {
+    const { w } = await mountPage('?tab=industry-pack')
+    const actions = w.find('.tab-actions')
+    expect(actions.exists()).toBe(true)
+    expect(actions.text()).not.toContain('保存')
+    expect(actions.text()).toContain('重新加载')
+    expect(actions.text()).toContain('刷新缓存')
+  })
+
+  it('平台超管也看得到「我的行业包」页签：按当前企业显示，不按身份拦截', async () => {
+    authState.isPlatform = true
+    const { w } = await mountPage('?tab=industry-pack')
+
+    expect(pane(w, 'industry-pack').exists()).toBe(true)
+    expect(w.findAll('.tab').map((b: any) => b.text())).toContain('我的行业包')
+    expect(packMocks.getMyIndustryPack).toHaveBeenCalledTimes(1)
+    expect(packMocks.getMyIndustryPackHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it('默认不挂载「自定义字段」页签，也不打字段接口', async () => {
+    const { w } = await mountPage()
+
+    expect(pane(w, 'custom-fields').exists()).toBe(false)
+    expect(fieldsMocks.listFields).not.toHaveBeenCalled()
+    expect(fieldsMocks.getFieldValues).not.toHaveBeenCalled()
+  })
+
+  it('?tab=custom-fields 直接落在第五页签，内嵌渲染并拉一次字段', async () => {
+    const { w } = await mountPage('?tab=custom-fields')
+
+    expect(pane(w, 'custom-fields').exists()).toBe(true)
+    expect(pane(w, 'custom-fields').attributes('data-active')).toBe('true')
+    expect(w.findComponent(CustomFields).props('embedded')).toBe(true)
+    expect(fieldsMocks.listFields).toHaveBeenCalledTimes(1)
+    expect(fieldsMocks.getFieldValues).toHaveBeenCalledTimes(1)
+    expect(mpMocks.getMpEntry).not.toHaveBeenCalled()
+  })
+
+  it('自定义字段内嵌时不再重复「保存字段值」，由父切换栏的「保存」提交当前范围', async () => {
+    const { w } = await mountPage('?tab=custom-fields')
+    const fieldsText = pane(w, 'custom-fields').text()
+    expect(fieldsText).not.toContain('保存字段值')
+    // 页内的字段定义入口仍在：父切换栏的「保存」只提交字段值，不替用户改定义
+    expect(w.findComponent(CustomFields).findAll('button').some((b: any) => b.text() === '新增字段')).toBe(true)
+
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text() === '保存')
+    expect(save).toBeDefined()
+    await save!.trigger('click')
+    await flush()
+    expect(fieldsMocks.saveFieldValues).toHaveBeenCalledWith({
+      scope: 'company', staffId: undefined, values: {},
+    })
+  })
+
+  it('自定义字段页的「重新加载」重读字段定义，企业范围下「保存」可用', async () => {
+    const { w } = await mountPage('?tab=custom-fields')
+    // 空字段列表 + 企业范围：默认可保存（没有员工选择门槛）
+    let save = w.findAll('.el-button').find((b: any) => b.text() === '保存')!
+    expect(save.attributes('disabled')).toBeUndefined()
+
+    const reload = w.findAll('.el-button').find((b: any) => b.text() === '重新加载')!
+    await reload.trigger('click')
+    await flush()
+    expect(fieldsMocks.listFields).toHaveBeenCalledTimes(2)
+  })
+
   // 合并后旧路径继续存在：文档、收藏、群聊天记录里的链接不能变成空白页
-  it('旧的 /content/home-layout 与 /content/mp-entry 重定向到对应页签', async () => {
+  it('旧的 /content/home-layout、/content/mp-entry、/content/my-industry-pack 与 /content/custom-fields 重定向到对应页签', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: routes as any })
 
     await router.push('/content/home-layout')
@@ -343,6 +498,14 @@ describe('content/MpSettings', () => {
     await router.push('/content/mp-entry')
     expect(router.currentRoute.value.path).toBe('/content/mp-settings')
     expect(router.currentRoute.value.query.tab).toBe('entry')
+
+    await router.push('/content/my-industry-pack')
+    expect(router.currentRoute.value.path).toBe('/content/mp-settings')
+    expect(router.currentRoute.value.query.tab).toBe('industry-pack')
+
+    await router.push('/content/custom-fields')
+    expect(router.currentRoute.value.path).toBe('/content/mp-settings')
+    expect(router.currentRoute.value.query.tab).toBe('custom-fields')
   })
 
   it('切页签把 tab 写进 URL：照文档发链接给同事，打开就是那一页', async () => {
@@ -645,6 +808,8 @@ describe('content/MpSettings', () => {
     expect(src).toContain('ref="entryRef"')
     expect(src).toContain('ref="appearanceRef"')
     expect(src).toContain('ref="themeRef"')
+    expect(src).toContain('ref="packRef"')
+    expect(src).toContain('ref="fieldsRef"')
   })
 
   // 手机端三个页签 + 两个按钮同排会溢出 375px 屏：改为两行，按钮另起一行右对齐。

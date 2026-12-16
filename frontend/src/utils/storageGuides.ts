@@ -159,7 +159,7 @@ export const STORAGE_GLOSSARY: { term: string; meaning: string }[] = [
 //
 // 侧栏很窄，标签只用短名；悬停的 title 显示「短名：desc」，所以 desc 一律一句话、
 // 用用户视角说清「这个入口管什么」，不写技术术语。detail 留作后续展开帮助用。
-// 18 个侧栏入口全量覆盖——少一条，那个入口就只剩标题重复一遍，等于没有说明。
+// 侧栏入口全量覆盖——少一条，那个入口就只剩标题重复一遍，等于没有说明。
 
 export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
   // 审核管理
@@ -213,17 +213,9 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '管业务服务，展示在名片上',
     detail: '服务条目按拖拽顺序展示，数量有界不分页。',
   },
-  '/content/custom-fields': {
-    desc: '配行业专属字段和要展示的值',
-    detail: '字段由行业包首次带入，也可自建。名称随时可改，已填的值不会因改名或包升级丢失。',
-  },
   '/content/mp-settings': {
     desc: '设访客先看到谁、名片长什么样',
-    detail: '三个页签依次管「访客默认进入哪个企业、名片页面样式、风格模板」，是客户最常调的一页。',
-  },
-  '/content/my-industry-pack': {
-    desc: '看本企业开通时套用的行业默认值',
-    detail: '只读：显示开通 / 换包时选用的行业包及其预设的外观、标题、分类。它是当时的默认值，你后来改过的配置以各设置页为准。',
+    detail: '五个页签依次管「访客默认进入哪个企业、名片页面样式、风格模板、我的行业包（只读）、自定义字段」；字段由行业包首次带入，也可自建，已填的值不会因改名或包升级丢失。',
   },
   // 平台管理
   '/companies': {

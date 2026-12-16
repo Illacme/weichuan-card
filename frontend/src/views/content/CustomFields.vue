@@ -2,9 +2,9 @@
   <div class="custom-fields-page">
     <el-card>
       <div class="page-bar">
-        <h3>自定义字段</h3>
+        <h3 v-if="!props.embedded">自定义字段</h3>
         <div class="bar-right">
-          <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+          <el-button v-if="!props.embedded" :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
           <el-button type="primary" :icon="Plus" @click="openCreate">新增字段</el-button>
         </div>
       </div>
@@ -29,7 +29,7 @@
     </el-card>
 
     <el-card class="values-card">
-      <div class="page-bar">
+      <div v-if="!props.embedded" class="page-bar">
         <h3>填写字段值</h3>
         <div class="bar-right">
           <el-button
@@ -41,6 +41,7 @@
         </div>
       </div>
       <p class="page-hint">这里填的值就是访客在名片上看到的内容。留空即不展示；行业包升级不会覆盖这里的值。</p>
+      <p v-if="props.embedded" class="page-hint">填好后用页面右上角「保存」提交当前范围的值。</p>
 
       <el-form label-width="110px" class="values-form">
         <el-form-item label="填写范围">
@@ -145,6 +146,10 @@ import {
   type FieldValues,
 } from '@/api/fields'
 import { listEmployees } from '@/api/employees'
+
+// 并入「小程序设置」第五页签时：自有标题、刷新与「保存字段值」按钮由父切换栏接管，
+// 只保留页内的「新增字段 / 编辑 / 删除」（它们是字段定义，不是页签保存动作）。
+const props = defineProps<{ embedded?: boolean }>()
 
 const TYPES: { value: FieldType; label: string }[] = [
   { value: 'text', label: '单行文本' },
@@ -315,6 +320,15 @@ async function saveValues() {
     savingValues.value = false
   }
 }
+
+// 父切换栏的「保存 / 重新加载」操作本页时只动字段值，不误提交字段定义。
+defineExpose({
+  load,
+  save: saveValues,
+  loading,
+  saving: savingValues,
+  canSave: computed(() => !(valueScope.value === 'employee' && !staffId.value)),
+})
 </script>
 
 <style scoped>

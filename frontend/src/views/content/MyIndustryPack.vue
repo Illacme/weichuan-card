@@ -1,6 +1,6 @@
 <template>
   <el-card>
-    <div class="page-bar">
+    <div v-if="!props.embedded" class="page-bar">
       <h3>我的行业包</h3>
       <div class="bar-right">
         <span class="bar-tip">开通本企业时套用的行业默认值，只读</span>
@@ -8,14 +8,6 @@
       </div>
     </div>
 
-    <el-alert
-      type="info"
-      :closable="false"
-      show-icon
-      title="这里是开通时套用的默认值，不是当前配置"
-      description="行业包只在开通 / 换包 / 升级时把默认值复制成企业自己的数据，之后你改过的外观、标题、分类等都是本企业自己的。这里展示的是所选行业包的预设内容，供你对照；修改请到对应的设置页，不在这里改。"
-      style="margin-bottom: 14px"
-    />
 
     <div v-if="loading" class="empty-hint">加载中…</div>
     <template v-else-if="data && data.code">
@@ -78,7 +70,7 @@
             应用历史 <span class="muted">（最近 {{ history.length }} / {{ historyTotal }} 条）</span>
           </div>
           <div v-if="historyLoading" class="empty-hint">应用历史加载中…</div>
-          <div v-else-if="historyError" class="empty-hint">应用历史加载失败，请点刷新重试。</div>
+          <div v-else-if="historyError" class="empty-hint">应用历史加载失败，请重新加载重试。</div>
           <div v-else-if="!history.length" class="empty-hint">暂无应用记录。</div>
           <div v-else class="history-list">
             <div v-for="h in history" :key="h.id" class="history-row">
@@ -104,7 +96,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import {
   getMyIndustryPack,
@@ -113,6 +104,8 @@ import {
   type IndustryPackHistoryEntry,
 } from '@/api/industryPacks'
 import { ACTION_LABELS } from '@/api/audit'
+
+const props = defineProps<{ embedded?: boolean }>()
 
 const HISTORY_SIZE = 10
 
@@ -170,16 +163,12 @@ const workflowText = computed(() => {
 })
 
 async function loadPack() {
+  // 失败只在页面中间那句「加载失败」里说明，不再弹全局红条：
+  // API 已带 __silent，拦截器不会再弹一遍，否则同一次失败出现两条提示。
   try {
     const res = await getMyIndustryPack()
-    if (res.code === 0 && res.data) {
-      data.value = res.data
-    } else {
-      ElMessage.error(res.msg || '加载失败')
-      data.value = null
-    }
+    data.value = res.code === 0 && res.data ? res.data : null
   } catch {
-    ElMessage.error('加载失败')
     data.value = null
   }
 }
@@ -214,6 +203,8 @@ async function load() {
     loading.value = false
   }
 }
+
+defineExpose({ load, loading })
 
 onMounted(load)
 </script>

@@ -1,6 +1,6 @@
 package handler
 
-// 企业行业包应用历史（只读，企业管理员看本企业）。
+// 企业行业包应用历史（只读，看当前企业：企业管理员固定本企业，平台超管按 companyId 指定）。
 //
 // 数据来自审计日志的四类记录：company.create_with_pack（按包开通）、
 // pack_bind（手动绑定）、pack_upgrade（升级）、pack_switch（换包）。
@@ -12,7 +12,7 @@ package handler
 // 所以查「某企业的包历史」必须按 target_id 过滤，按 company_id 会查到 0 条。
 // 这与统计接口经 employees 桥接 company_id 是同类问题：别拿操作者列当目标列。
 //
-// 只读、不收企业 id（从登录态取）、平台超管拒绝——与 my-industry-pack 同一套口径。
+// 只读、不收路径企业 id，走 targetCompanyID 与 my-industry-pack 同一套企业口径。
 
 import (
 	"encoding/json"
@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"weichuan/internal/audit"
-	"weichuan/internal/middleware"
 	"weichuan/internal/model"
 
 	"github.com/gin-gonic/gin"
@@ -45,11 +44,7 @@ type packHistoryEntry struct {
 // 只回展示所需字段，不把整条 Detail（含 keptCategories / addedFields 等内部数组）
 // 透给企业侧——那些是平台运营的对账口径，企业管理员用不到，也不该看到。
 func myIndustryPackHistory(c *gin.Context, db *gorm.DB) {
-	if middleware.IsPlatformAdmin(c) {
-		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "平台超管请到审计日志查看"})
-		return
-	}
-	cid := middleware.CurrentCompanyID(c)
+	cid := targetCompanyID(c)
 	if cid <= 0 {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到当前企业"})
 		return

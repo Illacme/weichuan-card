@@ -98,8 +98,8 @@ const defs = [
   { id: 3, key: 'due', label: '维保到期日', type: 'date', scope: 'employee', options: [], sort: 3, createdAt: '' },
 ]
 
-function mountPage() {
-  return mount(CustomFields, { global: { stubs } })
+function mountPage(embedded = false) {
+  return mount(CustomFields, { props: { embedded }, global: { stubs } })
 }
 
 beforeEach(() => {
@@ -192,5 +192,36 @@ describe('自定义字段管理页', () => {
     await flushPromises()
     expect(api.deleteField).toHaveBeenCalledWith(1)
     expect(window.confirm).toHaveBeenCalled()
+  })
+
+  it('内嵌到小程序设置时只保留页内字段定义入口，标题/刷新/重复保存按钮收起', async () => {
+    const w = mountPage(true)
+    await flushPromises()
+    expect(w.find('h3').exists()).toBe(false) // 自有标题不重复渲染
+    expect(w.findAll('button').some((b) => b.text() === '刷新')).toBe(false)
+    expect(w.findAll('button').some((b) => b.text() === '保存字段值')).toBe(false)
+    expect(w.findAll('button').some((b) => b.text() === '新增字段')).toBe(true)
+    expect(w.text()).toContain('右上角「保存」')
+  })
+
+  it('内嵌时向父切换栏暴露 load/save/canSave，保存只提交字段值', async () => {
+    const w = mountPage(true)
+    await flushPromises()
+    const vm = w.vm as any
+    expect(typeof vm.load).toBe('function')
+    expect(typeof vm.save).toBe('function')
+    expect(vm.canSave).toBe(true)
+
+    await vm.save()
+    await flushPromises()
+    expect(api.saveFieldValues).toHaveBeenCalledWith({
+      scope: 'company', staffId: undefined, values: { level: '一级', tags: ['安装'] },
+    })
+
+    // 员工范围未选人：父切换栏据此禁用「保存」，避免空 staffId 提交
+    const employeeRadio = w.findAll('.el-radio').find((b) => b.attributes('data-value') === 'employee')!
+    await employeeRadio.trigger('click')
+    await flushPromises()
+    expect(vm.canSave).toBe(false)
   })
 })

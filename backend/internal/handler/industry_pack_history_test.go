@@ -137,13 +137,24 @@ func TestMyIndustryPackHistoryIsolation(t *testing.T) {
 	require.EqualValues(t, 1, bodyA["total"], "A 企业看得到自己的记录")
 }
 
-func TestMyIndustryPackHistoryRejectsPlatformAdmin(t *testing.T) {
-	r, _ := setupSQLiteEngineWithDB(t)
+func TestMyIndustryPackHistoryPlatformAdminUsesCompanyScope(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
 	plat := newTestClient(r, t)
 	loginAdmin(t, plat)
-	_, body := plat.doWithCookie("GET", "/api/admin/my-industry-pack/history", nil)
-	require.EqualValues(t, 1, body["code"], "平台超管不走企业侧历史，避免回落 1 号租户")
-	require.Contains(t, body["msg"], "平台超管", "不能靠「未找到当前企业」这类兜底文案蒙混过关")
+	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "平台视角历史企业"}))
+	require.NoError(t, db.Create(&model.AuditLog{
+		ActorType: "admin", CompanyID: 0,
+		Action: audit.ActionCompanyPackBind, TargetType: "company", TargetID: strconv.FormatInt(cid, 10),
+		Detail: `{"industryPackCode":"retail-store","toVersion":"1.0.0"}`, CreatedAt: time.Now(),
+	}).Error)
+
+	// 平台超管按 companyId 看当前企业的历史，和企业管理员看到的内容同口径。
+	_, body := plat.doWithCookie("GET",
+		"/api/admin/my-industry-pack/history?companyId="+strconv.FormatInt(cid, 10), nil)
+	require.EqualValues(t, 0, body["code"], "平台超管应能读当前企业历史：%v", body["msg"])
+	require.EqualValues(t, 1, body["total"])
+	data := body["data"].([]interface{})
+	require.Equal(t, audit.ActionCompanyPackBind, data[0].(map[string]interface{})["action"])
 }
 
 func TestMyIndustryPackHistoryBadDetail(t *testing.T) {

@@ -96,14 +96,16 @@
 
       <el-main class="admin-main">
         <!--
-          授权到期横幅（P0-3）：放在**所有页面之上**，因为它回答的是「你今天还能不能用」。
-          藏在某个设置页里等于没有——客户不会主动去看，而到期那天他只会看到「改不了」。
+          授权到期横幅（P0-3）只在「能处理它」的页面出现：
+          企业管理员 → 公司信息（企业身份与账号资料所在页）；
+          平台超管 → 企业管理（能直接改席位与到期时间）。
+          其它页面不再常驻：同一句提醒挂在每个页面顶部，只会训练人无视它。
 
-          两种视角由 buildLicenseBanner 折叠成一条：企业管理员看自己那份，
+          两种视角仍由 buildLicenseBanner 折叠成一条：企业管理员看自己那份，
           平台超管看「哪些客户快到期」。同时存在时优先显示自己的（更紧急）。
         -->
         <el-alert
-          v-if="licenseBanner && !licenseDismissed"
+          v-if="licenseBanner && licenseBannerVisible && !licenseDismissed"
           class="license-banner"
           :type="licenseBanner.type"
           :closable="licenseBanner.closable"
@@ -262,6 +264,15 @@ function refreshCompanyLogo() {
 const licenseView = ref<LicenseView | null>(null)
 const licenseBanner = computed(() => buildLicenseBanner(licenseView.value))
 const licenseDismissed = ref(false)
+// 显示范围按身份分：只在能处理授权的页面常驻提示，避免所有页面都顶着同一条信息。
+// 数据仍在挂载时取一次，切到目标页时横幅直接可用，不必再等一次请求。
+const LICENSE_BANNER_PATHS = {
+  tenant: ['/content/company-info'],
+  platform: ['/companies'],
+}
+const licenseBannerVisible = computed(() =>
+  (auth.isPlatform ? LICENSE_BANNER_PATHS.platform : LICENSE_BANNER_PATHS.tenant).includes(route.path)
+)
 // 关闭状态按「内容指纹」记：同一份提示关过就不再弹，但内容变了
 // （又跳了一档、又多了几家到期）必须重新弹出来——否则关一次就永久静音。
 const LICENSE_DISMISS_KEY = 'license_banner_dismissed'
@@ -430,14 +441,11 @@ const allMenuGroups = [
       { path: '/content/categories', title: '业绩分类' },
       { path: '/content/projects', title: '项目案例' },
       { path: '/content/services', title: '业务服务' },
-      // P2 自定义字段：字段定义与值都在租户自己的行上，与行业包字段同源。
-      { path: '/content/custom-fields', title: '自定义字段' },
-      // 小程序设置：访客第一眼看到什么、名片长什么样，合成一页三页签——
-      // 访客先看到谁 / 名片页面样式 / 风格模板。三者接口与保存各自独立，
-      // 但对客户是同一件事「我的小程序长什么样」。
+      // 小程序设置：访客第一眼看到什么、名片长什么样，合成一页五页签——
+      // 访客先看到谁 / 名片页面样式 / 风格模板 / 我的行业包 / 自定义字段。
+      // 前三者接口与保存各自独立；后两者低频，其中行业包只读。对客户是同一件事
+      // 「我的小程序长什么样与低频字段」，不再拆出「自定义字段」一级菜单。
       { path: '/content/mp-settings', title: '小程序设置' },
-      // 我的行业包：企业管理员只读本企业开通时套用的行业默认值。
-      { path: '/content/my-industry-pack', title: '我的行业包' },
     ],
   },
   {
@@ -653,8 +661,8 @@ function onCommand(cmd: string) {
   padding: 16px;
 }
 
-/* 授权到期横幅：贴在所有页面顶部，滚动时留在可视区外也无所谓——
-   它只在临期/过期时出现，用户翻页时自然会再看一眼。 */
+/* 授权到期横幅：贴在能处理授权的页面顶部（企业管理员=公司信息，平台超管=企业管理）。
+   它只在临期/过期时出现，不需要在无关页面常驻。 */
 .license-banner {
   margin-bottom: 12px;
 }

@@ -213,6 +213,7 @@ async function makeRouter(path = '/') {
       { path: '/', component: Blank, meta: { title: '开通审核' } },
       { path: '/employees', component: Blank, meta: { title: '员工管理' } },
       { path: '/content/projects', component: Blank, meta: { title: '项目案例' } },
+      { path: '/content/company-info', component: Blank, meta: { title: '公司信息' } },
       { path: '/companies', component: Blank, meta: { title: '企业管理' } },
       { path: '/login', component: Blank },
       { path: '/:code', component: Blank },
@@ -272,8 +273,9 @@ describe('layout/AdminLayout', () => {
     const block = src.slice(src.indexOf('const allMenuGroups'), src.indexOf('// 侧栏只放得下短名'))
     const paths = Array.from(block.matchAll(/path: '(\/[^']+)'/g), (m) => m[1])
 
-    // 量尺有读数：确实抓到 23 项（含访客线索、行业包、行业看板、我的行业包与自定义字段），否则断言会空转
-    expect(paths.length, '菜单项没抓到，守门空转').toBe(23)
+    // 量尺有读数：确实抓到 21 项（含访客线索、行业包与行业看板；「我的行业包」
+    // 和「自定义字段」都已并入小程序设置页签，不再单列菜单），否则断言会空转
+    expect(paths.length, '菜单项没抓到，守门空转').toBe(21)
     for (const p of paths) {
       const g = (MENU_GUIDES as Record<string, { desc: string; detail: string }>)[p]
       expect(g, `${p} 缺悬停说明`).toBeTruthy()
@@ -892,9 +894,9 @@ describe('layout/AdminLayout 企业作用域', () => {
   })
 
   // ── 授权到期横幅（P0-3）───────────────────────────────────────
-  // 这条横幅是「客户在到期前能不能知道」的唯一出口：此前到期只有一条 code=2 的
-  // 拦截，客户是某天上午改不了内容才知道的。所以钉住三件事：临期必须显示、
-  // 最后一档不许关掉、平台超管要看到「哪几家快到期」。
+  // 横幅只在「能处理它」的页面出现：企业管理员看公司信息、平台超管看企业管理。
+  // 钉住四件事：临期在目标页必须显示、最后一档不许关掉、平台超管要看到
+  // 「哪几家快到期」、无关页面不再常驻同一条提醒。
   describe('授权到期横幅', () => {
     function tenantLicense(over: Record<string, unknown> = {}) {
       return {
@@ -917,9 +919,9 @@ describe('layout/AdminLayout 企业作用域', () => {
       }
     }
 
-    it('企业管理员临期：顶部横幅说清到期日、后果与续费路径', async () => {
+    it('企业管理员临期：公司信息页横幅说清到期日、后果与续费路径', async () => {
       mocks.getLicense.mockImplementation(async () => tenantLicense())
-      const { w } = await mountLayout('/employees')
+      const { w } = await mountLayout('/content/company-info')
 
       const banner = w.find('.license-banner')
       expect(banner.exists()).toBe(true)
@@ -932,14 +934,14 @@ describe('layout/AdminLayout 企业作用域', () => {
 
     it('最后一周不给关闭按钮；还剩 30 天可以关，且关掉后不再显示', async () => {
       mocks.getLicense.mockImplementation(async () => tenantLicense())
-      const { w } = await mountLayout('/employees')
+      const { w } = await mountLayout('/content/company-info')
       expect(w.find('.license-banner').attributes('data-closable')).toBe('false')
 
       // 换成 warn 档（还剩 20 天）：可以关
       mocks.getLicense.mockImplementation(async () =>
         tenantLicense({ level: 'warn', daysLeft: 20, title: '授权 2026-11-22 到期，还剩 20 天' })
       )
-      const w2 = (await mountLayout('/employees')).w
+      const w2 = (await mountLayout('/content/company-info')).w
       expect(w2.find('.license-banner').attributes('data-closable')).toBe('true')
       await w2.find('.el-alert-close').trigger('click')
       await nextTick()
@@ -955,7 +957,7 @@ describe('layout/AdminLayout 企业作用域', () => {
           title: '授权已于 2026-10-31 到期（2 天前）',
         })
       )
-      const { w } = await mountLayout('/employees')
+      const { w } = await mountLayout('/content/company-info')
       const banner = w.find('.license-banner')
       expect(banner.attributes('data-type')).toBe('error')
       expect(banner.attributes('data-closable')).toBe('false')
@@ -989,13 +991,37 @@ describe('layout/AdminLayout 企业作用域', () => {
       expect(router.currentRoute.value.path).toBe('/companies')
     })
 
+    it('企业管理员：临期提醒只在公司信息页出现，员工/项目页不再常驻', async () => {
+      mocks.getLicense.mockImplementation(async () => tenantLicense())
+      const { w: employees } = await mountLayout('/employees')
+      expect(employees.find('.license-banner').exists()).toBe(false)
+      const { w: projects } = await mountLayout('/content/projects')
+      expect(projects.find('.license-banner').exists()).toBe(false)
+      const { w: info } = await mountLayout('/content/company-info')
+      expect(info.find('.license-banner').exists()).toBe(true)
+    })
+
+    it('平台超管：客户到期提醒只在企业管理页出现', async () => {
+      auth.isPlatform = true
+      mocks.getLicense.mockImplementation(async () => ({
+        mode: 'platform', scope: 'platform',
+        self: { level: 'none', seats: 0, seatsUsed: 0, seatsFull: false, expiresAt: '', daysLeft: 0, expired: false, title: '', consequence: '', renewHint: '' },
+        alerts: { expired: 1, within7: 1, within30: 1 },
+        expiring: [{ companyId: 2, companyName: '朗汇机电', edition: 'trial', seats: 5, expiresAt: '2026-10-31', daysLeft: -2, expired: true, level: 'expired', title: '授权已到期' }],
+      }))
+      const { w: employees } = await mountLayout('/employees')
+      expect(employees.find('.license-banner').exists()).toBe(false)
+      const { w: companies } = await mountLayout('/companies')
+      expect(companies.find('.license-banner').exists()).toBe(true)
+    })
+
     it('授权正常/拿不到数据时一条提示都不出现（不能拿噪音训练用户无视提示）', async () => {
       mocks.getLicense.mockImplementation(async () => tenantLicense({ level: 'ok', daysLeft: 180, consequence: '', renewHint: '', title: '授权 2027-05-01 到期' }))
-      const { w } = await mountLayout('/employees')
+      const { w } = await mountLayout('/content/company-info')
       expect(w.find('.license-banner').exists()).toBe(false)
 
       mocks.getLicense.mockImplementation(async () => null)
-      const w2 = (await mountLayout('/employees')).w
+      const w2 = (await mountLayout('/content/company-info')).w
       expect(w2.find('.license-banner').exists()).toBe(false)
     })
   })

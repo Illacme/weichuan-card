@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent } from 'vue'
+import { readFileSync } from 'node:fs'
 
-// 我的行业包（企业管理员只读）。钉四件事：
+// 我的行业包（企业管理员只读，现为小程序设置第四页签）。钉五件事：
 //   ① 绑定态如实显示本企业包名/版本/预设内容；
 //   ② 未绑定显示空态、不报错；包下线显示警告但不崩；
 //   ③ 应用历史只读展示四类包动作，失败有可见提示、不连带弄丢当前包信息；
-//   ④ 页面上没有任何写操作入口——这里只读，不该有编辑/换包按钮。
+//   ④ 失败只走行内提示，不再叠一条全局红条（API 带 __silent）；
+//   ⑤ 页面只认「当前企业」：不按平台身份分流、不显示指路文案，作用域由后端按
+//      companyId 决定；页面本身没有写操作入口。
 
+const authState = vi.hoisted(() => ({ isPlatform: false }))
+
+vi.mock('@/store/auth', () => ({ useAuthStore: () => authState }))
 vi.mock('@/api/industryPacks', () => ({
   getMyIndustryPack: vi.fn(),
   getMyIndustryPackHistory: vi.fn(),
@@ -25,6 +31,7 @@ vi.mock('element-plus', () => ({
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
 
+import { ElMessage } from 'element-plus'
 import { getMyIndustryPack, getMyIndustryPackHistory } from '@/api/industryPacks'
 import MyIndustryPack from './MyIndustryPack.vue'
 
@@ -76,11 +83,13 @@ const historyRows = [
   },
 ]
 
-function mountPage() {
-  return mount(MyIndustryPack, { global: { stubs } })
+function mountPage(embedded = false) {
+  return mount(MyIndustryPack, { props: { embedded }, global: { stubs } })
 }
 
 beforeEach(() => {
+  authState.isPlatform = false
+  vi.mocked(ElMessage.error).mockClear()
   vi.mocked(getMyIndustryPack).mockResolvedValue({ code: 0, data: boundData } as any)
   vi.mocked(getMyIndustryPackHistory).mockResolvedValue({
     code: 0, data: historyRows, total: historyRows.length, page: 1, size: 10,
@@ -146,12 +155,56 @@ describe('我的行业包', () => {
     expect(getMyIndustryPackHistory).toHaveBeenLastCalledWith({ page: 1, size: 10 })
   })
 
-  it('历史加载失败有可见提示，不影响当前包信息', async () => {
+  it('历史加载失败有可见提示，不影响当前包信息，且不弹全局红条', async () => {
     vi.mocked(getMyIndustryPackHistory).mockRejectedValueOnce(new Error('network'))
     const w = mountPage()
     await flushPromises()
     expect(w.text()).toContain('应用历史加载失败')
     expect(w.text()).toContain('制造业经销商')
+    expect(ElMessage.error).not.toHaveBeenCalled()
+  })
+
+  it('内嵌在小程序设置时不重复渲染页面标题与刷新按钮', async () => {
+    const w = mountPage(true)
+    await flushPromises()
+    expect(w.text()).not.toContain('开通本企业时套用的行业默认值，只读')
+    expect(w.findAll('button').length).toBe(0)
+    expect(w.text()).toContain('应用历史')
+  })
+
+  it('不按平台身份分流：平台超管身份也照常显示当前企业的包与历史', async () => {
+    authState.isPlatform = true
+    const w = mountPage(true)
+    await flushPromises()
+    expect(w.text()).toContain('制造业经销商')
+    expect(w.text()).not.toContain('平台超管请到')
+    expect(w.text()).not.toContain('加载失败')
+    expect(getMyIndustryPack).toHaveBeenCalledTimes(1)
+    expect(getMyIndustryPackHistory).toHaveBeenCalledTimes(1)
+    expect(ElMessage.error).not.toHaveBeenCalled()
+  })
+
+  it('源码不保留平台身份判断与指路文案（作用域只由后端 companyId 决定）', () => {
+    const src = readFileSync('src/views/content/MyIndustryPack.vue', 'utf8')
+    expect(src).not.toContain('isPlatform')
+    expect(src).not.toContain('platformBlocked')
+    expect(src).not.toContain('平台超管请到')
+  })
+
+  it('两个只读请求都带 __silent，失败不会出现「行内 + 全局」双提示', () => {
+    const src = readFileSync('src/api/industryPacks.ts', 'utf8')
+    // 必须按函数边界切片：用「后面某处出现 __silent」会把另一个函数的配置当成自己的，
+    // 反向验证注入漏配置时照样绿（量尺失灵）。
+    const myFn = src.slice(
+      src.indexOf('export function getMyIndustryPack()'),
+      src.indexOf('export interface IndustryPackHistoryEntry')
+    )
+    const historyFn = src.slice(
+      src.indexOf('export function getMyIndustryPackHistory'),
+      src.indexOf('/** 应用行业包')
+    )
+    expect(myFn).toContain('__silent: true')
+    expect(historyFn).toContain('__silent: true')
   })
 
   it('只读页没有写操作按钮（只有刷新）', async () => {

@@ -5944,33 +5944,36 @@ paths:
 
   /api/admin/my-industry-pack:
     get:
-      summary: 企业管理员查看本企业绑定的行业包（只读）
+      summary: 查看当前企业绑定的行业包（只读）
       description: |
-        企业管理员的只读入口。企业 id 一律从登录态取，不接收任何 id 参数——让企业
-        管理员传 id 查别家包是典型越权面；平台超管调用返回 code=1 并提示改用平台
-        行业包页，避免回落 1 号租户后误把别家包当成自己的。
+        企业侧只读页签，两个身份共用同一页，不按平台身份拒绝：企业管理员固定本企业
+        （id 从登录态取，传参无效）；平台超管按 `?companyId=` 看当前管理的企业，
+        未传时回落默认企业。前端不隐藏页签，作用域由后端 `targetCompanyID` 决定。
 
-        返回本企业记账里的 code / version / appliedAt / outdated，以及该包预设内容
-        （外观档位、板块标题、流程开关、分类骨架、推荐图标），供企业管理员确认
-        「当初开通了什么」。不含 usage：那是平台聚合口径，与企业管理员无关。
+        返回当前企业记账里的 code / version / appliedAt / outdated，以及该包预设内容
+        （外观档位、板块标题、流程开关、分类骨架、推荐图标），供管理员确认
+        「当初开通了什么」。不含 usage：那是平台聚合口径，不属于企业侧视图。
         未绑定企业返回空 code + pack=null，不报错——那是存量企业的正常状态。
         包已从二进制移除时 pack=null 且 offlinePack=true，只回记账信息、不编造包内容；
         这种情况下 outdated=false（「不认识这个包」不是「过时」）。
       tags: [企业内容]
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
       responses:
         "200":
           description: |
             code=0（data.companyId / code / version / appliedAt / outdated / offlinePack / pack；
             pack 与 IndustryPack 同字段但不含 usage / status；未绑定或包已下线时 pack=null）；
-            code=1 平台超管调用 / 未找到当前企业 / 企业不存在
+            code=1 未找到当前企业 / 企业不存在
 
   /api/admin/my-industry-pack/history:
     get:
-      summary: 企业管理员查看本企业行业包应用历史（只读）
+      summary: 查看当前企业行业包应用历史（只读）
       description: |
-        企业管理员看本企业「什么时候套用了哪个包、从哪个版本升上来」的历史。
-        企业 id 一律从登录态取，不接收任何 id 参数；平台超管显式 code=1
-        （请到平台审计日志查看），避免回落 1 号租户后看到别家的历史。
+        看当前企业「什么时候套用了哪个包、从哪个版本升上来」的历史，与
+        my-industry-pack 共用同一套企业作用域：企业管理员固定本企业，平台超管
+        按 `?companyId=` 看当前管理的企业，未传时回落默认企业。前端按当前企业
+        展示，不按平台身份拒绝；页面失败提示行内呈现，请求带 __silent。
 
         数据不另建历史表，直接读审计日志的四类动作：按包开通 company.create_with_pack、
         手动绑定 company.pack_bind、升级 company.pack_upgrade、换包 company.pack_switch。
@@ -5982,6 +5985,7 @@ paths:
         版本字段留空串（前端显示「—」），不编造版本、不 500。
       tags: [企业内容]
       parameters:
+        - $ref: "#/components/parameters/CompanyScope"
         - { name: page, in: query, required: false, schema: { type: integer, default: 1 } }
         - { name: size, in: query, required: false, schema: { type: integer, default: 20 } }
       responses:
@@ -5989,7 +5993,7 @@ paths:
           description: |
             code=0（data 每项含 id / action / createdAt / actorName / packCode /
             fromCode / fromVersion / toVersion，顶层 total / page / size）；
-            code=1 平台超管调用 / 未找到当前企业
+            code=1 未找到当前企业
 
   /api/admin/storage-bindings/companies/{id}:
     put:

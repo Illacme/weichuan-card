@@ -119,7 +119,13 @@ export interface MyIndustryPack {
 }
 
 export function getMyIndustryPack() {
-  return http.get<{ code: number; msg?: string; data?: MyIndustryPack }>('/admin/my-industry-pack')
+  // __silent：只读页自己用行内状态说明失败。拦截器再弹一条全局红条会和页面中间那句
+  // 「加载失败」重复，同一次失败不该出现两条提示。作用范围按当前企业：企业管理员固定本
+  // 企业，平台超管按 ?companyId= 看当前选中的那家，不再是「平台身份直接拒绝」。
+  return http.get<{ code: number; msg?: string; data?: MyIndustryPack }>(
+    '/admin/my-industry-pack',
+    { __silent: true } as any
+  )
 }
 
 /**
@@ -147,7 +153,7 @@ export function getMyIndustryPackHistory(params: { page?: number; size?: number 
     total?: number
     page?: number
     size?: number
-  }>('/admin/my-industry-pack/history', { params })
+  }>('/admin/my-industry-pack/history', { params, __silent: true } as any)
 }
 
 /** 应用行业包（升级 / 首次绑定 / 换包）时一项被采用 / 被保留（客户改过）的配置差异 */
