@@ -215,14 +215,20 @@ describe('行业包页 · 只读清单', () => {
     expect(retired!.text()).not.toContain('可用于开通')
   })
 
-  it('风格预设组合只读展示：标「规划中、暂不可选」，列出模块变体与兼容预设', async () => {
+  it('风格预设组合只读展示：整组套用标未开放，指向风格模板第 4 步的逐模块选择', async () => {
     const w = await setup()
     expect(getStylePresets).toHaveBeenCalled()
     const collapse = w.find('.style-preset-collapse')
     expect(collapse.exists()).toBe(true) // 预设区块应渲染
     const text = collapse.text()
     expect(text).toContain('规划中，暂不可选')
-    expect(text).toContain('端上尚未支持') // enabled=false 要如实标注，不能让人以为现在能选
+    expect(text).toContain('整组套用未开放') // enabled=false 只挡整组套用，不能让人以为整体不可选
+    expect(text).toContain('内容管理 → 风格模板')
+    expect(text).toContain('第 4 步')
+    expect(text).toContain('真机验收 T61–T66')
+    // 第 0 期旧文案不得回潮：变体已可选可存，不再说端上不支持 / 后续版本上线
+    expect(text).not.toContain('端上尚未支持')
+    expect(text).not.toContain('端上渲染将在后续版本')
     expect(text).not.toContain('已启用')
     // 模块变体来自接口，不在前端写死
     expect(text).toContain('hero')

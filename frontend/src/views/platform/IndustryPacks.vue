@@ -17,8 +17,8 @@
       style="margin-bottom: 14px"
     />
 
-    <!-- 风格系统 v2 合同层（第 0 期，只读）：端上尚未渲染这些变体，
-         明确标「规划中、暂不可选」，避免运营误以为现在能改。第 1 期把这里升级成可选控件。 -->
+    <!-- 风格系统 v2 预设清单（只读）：整组预设一键套用尚未开放，这里保持只读，
+         避免运营误以为能改；单个模块变体已在「内容管理 → 风格模板」第 4 步可选。 -->
     <el-collapse v-if="stylePresets" class="style-preset-collapse">
       <el-collapse-item name="presets">
         <template #title>
@@ -27,12 +27,12 @@
             已启用
           </el-tag>
           <el-tag v-else type="info" size="small" effect="plain" style="margin-left: 8px">
-            端上尚未支持
+            整组套用未开放
           </el-tag>
         </template>
         <div class="preset-note">
-          未来支持把首页各模块单独换版（如名片卡侧栏、业绩横滑、服务图标网格），用预设组合一次套用。
-          以下是当前定义了的模块变体与预设，端上渲染将在后续版本随小程序发版上线；现在选择风格请用「内容管理 → 风格模板」页。
+          模块变体（如名片卡侧栏、业绩横滑、服务图标网格）已在「内容管理 → 风格模板」第 4 步逐项可选；
+          这里列出的预设组合仅作只读展示，整组一键套用尚未开放。变体最终观感以真机验收 T61–T66 为准。
         </div>
         <div class="preset-modules">
           <div v-for="v in stylePresets.variants" :key="v.module" class="preset-module">
