@@ -55,9 +55,10 @@ type recommendGroup struct {
 
 // assetRecommendedHandler 返回「本行业常用」素材，按分类分组。
 //
-// 关键词来自企业绑定的行业包：图标用 iconKeywords（行业词），封面 / 海报用
-// coverKeywords / posterKeywords（通用行业词，素材库 2026-12-16 起给这两类统一打了
-// 商务/企业/服务标签）。三组各自按本分类关键词查，互不串味。
+// 关键词来自企业绑定的行业包：图标用 iconKeywords（行业词，如 工程/配电），
+// 封面 / 海报用 coverKeywords / posterKeywords（风格场景词，如 专业/高端；见
+// gen_library.py 的 STYLE_SCENE_TAGS）。三组各自按本分类关键词查，互不串味。
+// 素材上另打的通用行业词（商务/企业/服务）只作兜底标签，包不拿它做推荐。
 //
 // 为什么不把推荐塞进 /library 的响应里：推荐与筛选正交——切分类、翻页、搜关键字
 // 都不该重算推荐，混进同一个响应要么重复计算、要么让「翻到第 3 页还有推荐吗」

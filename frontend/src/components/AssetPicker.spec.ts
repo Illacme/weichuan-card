@@ -406,14 +406,14 @@ describe('AssetPicker', () => {
     expect(w.findAll('.rec-card')).toHaveLength(0)
   })
 
-  it('三组推荐按分类 tab 切换：封面/海报显示各自的通用行业词推荐，logo 无推荐不显示', async () => {
+  it('三组推荐按分类 tab 切换：封面/海报显示各自的调性风格词推荐，logo 无推荐不显示', async () => {
     getRecommendedAssets.mockResolvedValue({
       code: 0,
       data: {
         groups: [
           { category: 'icon', keywords: ['工程'], items: [item('rec-i', '工程施工', 'icon', ['工程'])] },
-          { category: 'cover', keywords: ['商务'], items: [item('rec-c', '商务封面', 'cover', ['商务'])] },
-          { category: 'poster', keywords: ['服务'], items: [item('rec-p', '服务海报', 'poster', ['服务'])] },
+          { category: 'cover', keywords: ['专业'], items: [item('rec-c', '专业封面', 'cover', ['专业'])] },
+          { category: 'poster', keywords: ['高端'], items: [item('rec-p', '高端海报', 'poster', ['高端'])] },
         ],
       },
     })
@@ -424,18 +424,18 @@ describe('AssetPicker', () => {
     await vi.waitFor(() => expect(getRecommendedAssets).toHaveBeenCalled())
     await nextTick()
     await nextTick()
-    // 默认落到封面分类：显示封面的通用行业词推荐
+    // 默认落到封面分类：显示封面的风格词推荐
     expect(w.find('.picker-recommend').exists()).toBe(true)
-    expect(w.find('.rec-tags').text()).toBe('商务')
-    expect(w.find('.rec-card').text()).toContain('商务封面')
+    expect(w.find('.rec-tags').text()).toBe('专业')
+    expect(w.find('.rec-card').text()).toContain('专业封面')
 
-    // 切到海报：换成海报组（服务），不是封面组
+    // 切到海报：换成海报组（高端），不是封面组
     const posterBtn = w.findAll('.el-radio-button').find((b) => b.text().trim() === '海报')!
     await posterBtn.trigger('click')
     await nextTick()
     await nextTick()
-    expect(w.find('.rec-tags').text()).toBe('服务')
-    expect(w.find('.rec-card').text()).toContain('服务海报')
+    expect(w.find('.rec-tags').text()).toBe('高端')
+    expect(w.find('.rec-card').text()).toContain('高端海报')
 
     // 切到 LOGO：三组里没有 logo，整条推荐不渲染（不留空壳）
     const logoBtn = w.findAll('.el-radio-button').find((b) => b.text().trim() === 'LOGO')!

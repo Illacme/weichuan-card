@@ -72,7 +72,7 @@ export function listLibrary(params: LibraryQuery = {}, config?: AxiosRequestConf
   })
 }
 
-// 「本行业常用」推荐素材，按分类分三组：图标用行业词，封面/海报用通用行业词。
+// 「本行业常用」推荐素材，按分类分三组：图标用行业词，封面/海报用调性风格词。
 // 每组的 category 恒有（icon/cover/poster），keywords 与 items 可能为空——
 // 没有行业包 / 包已下线 / 该组关键词为空时后端回空数组，不是错误，前端整条不渲染。
 export interface RecommendedGroup {

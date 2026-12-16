@@ -40,7 +40,7 @@
         </el-radio-group>
       </div>
 
-      <!-- 本行业常用：按当前分类取推荐组——图标用行业词，封面/海报用通用行业词。
+      <!-- 本行业常用：按当前分类取推荐组——图标用行业词，封面/海报用调性风格词。
            切到对应 tab 才显示那组。没有行业包 / 包已下线 / 该组无关键词时
            后端回空数组，这里整条不渲染——不留一个「本行业常用」的空壳。 -->
       <div v-if="showRecommended" class="picker-recommend">
@@ -166,7 +166,7 @@ const selected = ref<string[]>([])
 const adoptingId = ref('')
 const batchAdopting = ref(false)
 
-// 本行业常用：三组（图标行业词 / 封面海报通用行业词）由后端按企业绑定的行业包给出。
+// 本行业常用：三组（图标行业词 / 封面海报调性风格词）由后端按企业绑定的行业包给出。
 // 拉取失败只是少一排图，不弹错、不挡主列表——素材库本身仍然可用。
 const recommended = ref<RecommendedGroup[]>([])
 const emptyGroup: RecommendedGroup = { category: '', keywords: [], items: [] }

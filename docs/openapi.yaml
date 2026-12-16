@@ -7399,9 +7399,10 @@ paths:
       summary: 本行业常用素材（图标 + 封面 + 海报，按企业绑定的行业包推荐）
       description: |
         按分类分三组返回：图标关键词取自 `assets.iconKeywords`（行业词，如 工程 / 配电），
-        封面 / 海报取自 `assets.coverKeywords` / `assets.posterKeywords`（通用行业词，
-        素材库 2026-12-16 起给这两类统一打了 商务 / 企业 / 服务 标签）。每组按自己的分类
-        关键词查，互不串味，一次最多 10 张。`groups` 恒含 icon / cover / poster 三组
+        封面 / 海报取自 `assets.coverKeywords` / `assets.posterKeywords`（风格场景词，
+        按视觉调性分组：简约=专业/科技、自然=民生/健康、轻奢=高端/尊贵、
+        柔美=生活/美学、光影=营销/活力），不同行业包配不同词组以拉开推荐区分度。
+        每组按自己的分类关键词查，互不串味，一次最多 10 张。`groups` 恒含 icon / cover / poster 三组
         （空的也带 category）；顶层 category / keywords / items 是 icon 组，兼容旧前端。
 
         没有推荐是**正常态**、不是错误，一律 `code=0` + 空数组：平台超管（无企业）、
@@ -7918,7 +7919,7 @@ components:
               description: 留资承诺联系天数；0 = 不承诺
         assets:
           type: object
-          description: 推荐素材关键词；图标为行业词，封面/海报为通用行业词（商务/企业/服务）
+          description: 推荐素材关键词；图标为行业词，封面/海报为按调性分组的风格场景词（专业/科技、民生/健康、高端/尊贵、生活/美学、营销/活力）
           properties:
             iconKeywords:
               type: array

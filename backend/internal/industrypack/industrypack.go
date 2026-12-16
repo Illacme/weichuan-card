@@ -169,11 +169,13 @@ type Workflow struct {
 // **只有图标有关键词，这不是漏写**：素材库的行业维度只存在于 icon（交通/安全/
 // 工程/运维/楼宇/仓储/物流/医疗/教育…每类 4 个风格变体）。
 //
-// 封面 / 海报是抽象构图（skyline/arcs/hex、立春/雨水…），本身无行业语义。2026-12-16
-// 起素材库给这两类统一打上**通用行业词**（商务 / 企业 / 服务，见 gen_library.py 的
-// GENERIC_INDUSTRY_TAGS），于是 coverKeywords / posterKeywords 也能命中了。此前第一版
-// 按直觉写的这两组关键词在旧词表上全库 0 命中（工程/施工/电力只在图标上），是永远空的
-// 静默推荐位，已删除；现在词表补齐，按分类存在性校验（见 assetTagsIn）重新接回。
+// 封面 / 海报是抽象构图（skyline/arcs/hex、立春/雨水…），本身无行业语义。素材库
+// 给这两类按视觉调性打**风格场景词**（clean→专业/科技、luxury→高端/尊贵 等五组，
+// 见 gen_library.py 的 STYLE_SCENE_TAGS），包据此拉开推荐风格——这是 coverKeywords /
+// posterKeywords 的取值来源。素材上另有全库通用的行业兜底标签（商务/企业/服务，
+// GENERIC_INDUSTRY_TAGS），但包不拿它做推荐（那样三包推荐完全一样、没有区分度）。
+// 此前第一版按直觉写的这两组关键词在旧词表上全库 0 命中（工程/施工/电力只在图标上），
+// 是永远空的静默推荐位，已删除；现在词表补齐，按分类存在性校验（见 assetTagsIn）重新接回。
 // 三组关键词都按**分类**校验存在性，跨分类写标签直接报错，避免「校验过却查不到」。
 type Assets struct {
 	IconKeywords   []string `json:"iconKeywords"`
@@ -507,7 +509,7 @@ func validateContent(c *Content) error {
 // 而封面里根本没有这个标签，接出去就是永远空的推荐位。校验通过 ≠ 能查出东西，
 // 这种假通过比不校验更糟：它让人以为已经验过了。
 func validateAssets(a *Assets) error {
-	// 三组关键词各自按**本分类**校验：icon 的行业词、cover/poster 的通用行业词
+	// 三组关键词各自按**本分类**校验：icon 的行业词、cover/poster 的风格词
 	// 不能互串（assetTagsIn 按分类建索引）。空切片 = 该分类不提供推荐，合法。
 	for _, group := range []struct {
 		field    string
@@ -644,7 +646,7 @@ func validateFeatures(p *Pack) error {
 // assetTags 素材库里出现过的全部标签（惰性构建一次）。
 // assetTagsIn 返回某分类下**真实出现过**的标签集合（首次调用建整份分类索引）。
 //
-// 按分类而不是全库并集：icon 的行业词与 cover/poster 的通用行业词是不同词表，
+// 按分类而不是全库并集：icon 的行业词与 cover/poster 的风格词是不同词表，
 // 并集查询会让「把图标标签写进封面/海报」这种错配全部通过，而运行时一条都查不到。
 func assetTagsIn(category string) (map[string]bool, error) {
 	assetOnce.Do(func() {
