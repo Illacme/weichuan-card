@@ -8,10 +8,10 @@
           <el-button type="primary" :icon="Plus" @click="openCreate">新增字段</el-button>
         </div>
       </div>
-      <p class="page-hint">字段由行业包首次带入，也可以自己新增。字段名称随时可改，字段标识创建后固定；已填写的值不会因为改名或行业包升级而丢失。</p>
+      <p class="page-hint">这里定义访客名片上「补充信息」的字段。字段由行业包首次带入，也可以自己新增；字段名称随时可改，字段标识创建后固定；已填写的值不会因为改名或行业包升级而丢失。</p>
 
       <div v-if="loading && defs.length === 0" class="empty">正在加载字段…</div>
-      <div v-if="!loading && defs.length === 0" class="empty">暂无自定义字段，点「新增字段」开始配置。</div>
+      <div v-if="!loading && defs.length === 0" class="empty">当前企业还没有字段，访客名片上不会出现「补充信息」。点「新增字段」定义一项（如「主营区域」「服务承诺」），再到下方填值。</div>
       <div v-for="f in defs" :key="f.id" class="field-row">
         <div class="field-main">
           <span class="field-label">{{ f.label }}</span>
@@ -40,7 +40,7 @@
           >保存字段值</el-button>
         </div>
       </div>
-      <p class="page-hint">这里填的值就是访客在名片上看到的内容。留空即不展示；行业包升级不会覆盖这里的值。</p>
+      <p class="page-hint">这里填的值就是访客在名片「补充信息」里看到的内容。留空即不展示；企业共用 = 全员同一份，每位员工 = 各填各的；行业包升级不会覆盖这里的值。</p>
       <p v-if="props.embedded" class="page-hint">填好后用页面右上角「保存」提交当前范围的值。</p>
 
       <el-form label-width="110px" class="values-form">
@@ -93,7 +93,7 @@
           </span>
         </el-form-item>
         <el-form-item v-if="scopeDefs.length === 0" label=" ">
-          <span class="empty">当前范围没有字段，无需填写。</span>
+          <span class="empty">当前范围没有字段。先在上方新增字段，或切换到另一种填写范围；这里没有字段时，访客名片也不会显示「补充信息」。</span>
         </el-form-item>
       </el-form>
     </el-card>

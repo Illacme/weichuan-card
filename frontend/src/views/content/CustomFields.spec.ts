@@ -111,6 +111,23 @@ beforeEach(() => {
 })
 
 describe('自定义字段管理页', () => {
+  it('空态说清用途与下一步：没有字段时名片不显示补充信息，并指向新增字段', async () => {
+    api.listFields.mockResolvedValue([] as any)
+    const w = mountPage()
+    await flushPromises()
+    const text = w.text()
+    expect(text).toContain('访客名片上「补充信息」的字段')
+    expect(text).toContain('访客名片上不会出现「补充信息」')
+    expect(text).toContain('点「新增字段」定义一项')
+    expect(text).toContain('主营区域')
+    expect(text).toContain('再到下方填值')
+    // 下半屏空态也要能自解释，不能只说「无需填写」让人不知道为什么
+    expect(text).toContain('切换到另一种填写范围')
+    expect(text).toContain('这里没有字段时，访客名片也不会显示「补充信息」')
+    expect(text).not.toContain('暂无自定义字段')
+    expect(text).not.toContain('当前范围没有字段，无需填写')
+  })
+
   it('按字段类型渲染输入控件，并把空值补成可编辑槽位', async () => {
     const w = mountPage()
     await flushPromises()
