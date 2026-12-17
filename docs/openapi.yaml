@@ -7932,10 +7932,16 @@ components:
           type: string
         styleId:
           type: string
-          description: 推荐风格（mptemplate 白名单）
+          description: 推荐风格 id（mptemplate 白名单）
+        styleName:
+          type: string
+          description: 推荐风格的中文展示名，取自 mptemplate 清单；未知 id 回落为 styleId
         brandColorId:
           type: string
-          description: 推荐品牌色系；空串 = 用该风格的默认色
+          description: 推荐品牌色系 id；空串 = 用该风格的默认色
+        brandColorName:
+          type: string
+          description: 推荐品牌配色的中文展示名；未指定色系时为「默认色」
         stylePresetId:
           type: string
           description: >-
