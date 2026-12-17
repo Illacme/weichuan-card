@@ -77,6 +77,38 @@ func TestHistoryDiffFromRealSnapshots(t *testing.T) {
 	require.Contains(t, texts, "流程开关「留资承诺天数」：1 → 3")
 }
 
+func TestHistoryDiffIncludesDefaultCategoryIcons(t *testing.T) {
+	// 分类默认封面是包清单的一部分，版本历史必须能回答「哪一类换了素材」。
+	prev := &Pack{Categories: []Category{
+		{Name: "居住住宅", Sort: 1, IconAssetID: "icon-house"},
+		{Name: "旧分类", Sort: 2, IconAssetID: "icon-old"},
+		{Name: "无图分类", Sort: 3},
+	}}
+	next := &Pack{Categories: []Category{
+		{Name: "居住住宅", Sort: 1, IconAssetID: "icon-building-2"},
+		{Name: "新分类", Sort: 2, IconAssetID: "icon-new"},
+		{Name: "无图分类", Sort: 3},
+	}}
+	changes := diffPack(prev, next)
+
+	byText := make(map[string]bool, len(changes))
+	bySection := make(map[string]HistoryChange, len(changes))
+	for _, c := range changes {
+		byText[c.Text] = true
+		if c.Section == "分类默认封面" {
+			bySection[c.Target] = c
+		}
+	}
+	require.True(t, byText["分类默认封面「居住住宅」：icon-house → icon-building-2"])
+	require.True(t, byText["新增分类默认封面「新分类」：icon-new"])
+	require.True(t, byText["移除分类默认封面「旧分类」（原：icon-old）"])
+	require.Equal(t, "changed", bySection["居住住宅"].Kind)
+	require.Equal(t, "added", bySection["新分类"].Kind)
+	require.Equal(t, "removed", bySection["旧分类"].Kind)
+	// 两版都没声明默认封面的分类不该凭空多一条变更。
+	require.NotContains(t, bySection, "无图分类")
+}
+
 func TestHistoryRejectsStaleOrWrongSnapshots(t *testing.T) {
 	fsys, cur := historyTestFS(t)
 

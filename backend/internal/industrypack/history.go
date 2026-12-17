@@ -345,10 +345,15 @@ func diffCategories(out *[]HistoryChange, prev, next []Category) {
 		switch {
 		case !oka:
 			addChange(out, "added", "分类", n, "", strconv.Itoa(cur.Sort))
+			// 新增分类时若声明了默认封面，也要能看出用的是哪张图，
+			// 否则运营在版本历史里只看到分类名和排序，不知道换了素材。
+			scalarChange(out, "added", "分类默认封面", n, "", cur.IconAssetID)
 		case !okb:
 			addChange(out, "removed", "分类", n, strconv.Itoa(old.Sort), "")
+			scalarChange(out, "removed", "分类默认封面", n, old.IconAssetID, "")
 		default:
 			scalarChange(out, "changed", "分类排序", n, strconv.Itoa(old.Sort), strconv.Itoa(cur.Sort))
+			scalarChange(out, "changed", "分类默认封面", n, old.IconAssetID, cur.IconAssetID)
 		}
 	}
 }
