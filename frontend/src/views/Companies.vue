@@ -201,6 +201,7 @@
             placeholder="不选 = 不套用行业包"
             clearable
             style="width: 100%"
+            @change="createPreviewOpen = true"
           >
             <el-option
               v-for="p in packs"
@@ -220,6 +221,19 @@
                否则运营以为可以随便调顺序，实际以数组为准。文案/流程/素材与清单同源，
                运营不用打开行业包页也能看清「这一包到底改了什么」 -->
           <div v-if="selectedPack" class="pack-preview">
+            <div
+              class="preview-toggle"
+              role="button"
+              tabindex="0"
+              :aria-expanded="createPreviewOpen"
+              @click="createPreviewOpen = !createPreviewOpen"
+              @keydown.enter.prevent="createPreviewOpen = !createPreviewOpen"
+              @keydown.space.prevent="createPreviewOpen = !createPreviewOpen"
+            >
+              <span>包内容预览</span>
+              <span class="preview-toggle-hint">{{ createPreviewOpen ? '收起' : '展开' }}</span>
+            </div>
+            <div v-show="createPreviewOpen" class="preview-detail">
             <div class="preview-row">
               <span class="preview-label">外观</span>
               <span
@@ -259,6 +273,7 @@
                   {{ c.name }}
                 </el-tag>
               </div>
+            </div>
             </div>
           </div>
         </el-form-item>
@@ -385,6 +400,19 @@
         </el-form-item>
       </el-form>
       <div v-if="bindSelectedPack" class="pack-preview">
+        <div
+          class="preview-toggle"
+          role="button"
+          tabindex="0"
+          :aria-expanded="bindPreviewOpen"
+          @click="bindPreviewOpen = !bindPreviewOpen"
+          @keydown.enter.prevent="bindPreviewOpen = !bindPreviewOpen"
+          @keydown.space.prevent="bindPreviewOpen = !bindPreviewOpen"
+        >
+          <span>包内容预览</span>
+          <span class="preview-toggle-hint">{{ bindPreviewOpen ? '收起' : '展开' }}</span>
+        </div>
+        <div v-show="bindPreviewOpen" class="preview-detail">
         <div class="preview-row">
           <span class="preview-label">外观</span>
           <span
@@ -416,6 +444,7 @@
               {{ c.name }}
             </el-tag>
           </div>
+        </div>
         </div>
       </div>
 
@@ -954,6 +983,11 @@ onMounted(() => {
 const createVisible = ref(false)
 const creating = ref(false)
 const createFormRef = ref<FormInstance>()
+// 预览折叠：选包后默认展开让人看清包改了什么；收起只为压缩弹窗高度。
+// 两个弹窗各自独立；换包 / 关窗重开都复位为展开，避免上一包的收起态带到下一包。
+const createPreviewOpen = ref(true)
+const bindPreviewOpen = ref(true)
+
 const createForm = reactive({
   name: '',
   shortName: '',
@@ -1073,6 +1107,7 @@ function resetCreate() {
   createForm.adminPassword = ''
   createForm.seedCategories = true
   createForm.industryPackCode = ''
+  createPreviewOpen.value = true
   createFormRef.value?.clearValidate()
 }
 
@@ -1759,6 +1794,7 @@ function openSwitchPack(row: any) {
 }
 function resetPackBind() {
   packBindCode.value = ''
+  bindPreviewOpen.value = true
   disableOldPackCategories.value = true
   packBindCompany.value = null
   packBindMode.value = 'bind'
@@ -1768,6 +1804,7 @@ function resetPackBind() {
 // 换包：选好目标包后拉只读预览，展示客户改过的冲突项。预览与换包共用后端计划，
 // 所以这里看到的「将更新 / 冲突项」与实际执行一致；冲突项默认保留客户当前值。
 async function onSwitchPackChange() {
+  bindPreviewOpen.value = true // 换目标包恢复展开，不沿用上一包的收起态
   switchPreview.value = null
   switchChoices.value = {}
   if (packBindMode.value !== 'switch' || !packBindCode.value || !packBindCompany.value) return
@@ -1912,6 +1949,26 @@ function todayStr(): string {
 .preview-label {
   color: var(--el-text-color-secondary);
   min-width: 56px;
+}
+.preview-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  padding: 2px 0 4px;
+  user-select: none;
+}
+.preview-toggle:hover {
+  color: var(--el-color-primary);
+}
+.preview-toggle:focus-visible {
+  outline: 1px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+.preview-toggle-hint {
+  color: var(--el-color-primary);
 }
 .preview-muted {
   color: var(--el-text-color-secondary);

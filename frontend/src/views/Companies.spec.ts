@@ -1418,13 +1418,21 @@ describe('企业管理 · 行业包绑定与换包', () => {
     await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
   })
 
-  // 绑包弹窗选包后同样展开长预览，必须和开通弹窗一样限高滚动。
-  it('绑定/换包弹窗挂 resp-dialog 限高钩子', async () => {
+  // 绑包弹窗选包后同样展开长预览，必须和开通弹窗一样限高滚动、可折叠。
+  it('绑定/换包弹窗挂 resp-dialog 限高钩子，预览默认展开可收起', async () => {
     const w = await setup()
     const btn = rowOf(w, 2).findAll('button').find((b: any) => b.text().includes('绑定行业包'))!
     await btn.trigger('click')
     await flush()
-    expect(dialogByTitle(w, '绑定行业包')!.classes()).toContain('resp-dialog')
+    const dlg = dialogByTitle(w, '绑定行业包')!
+    expect(dlg.classes()).toContain('resp-dialog')
+
+    await dlg.find('select.el-select').setValue('engineering-electrical')
+    await flush()
+    expect((dlg.find('.preview-detail').attributes('style') || '').includes('display: none'), '绑包选包后默认展开').toBe(false)
+    await dlg.find('.preview-toggle').trigger('click')
+    await flush()
+    expect((dlg.find('.preview-detail').attributes('style') || '').includes('display: none'), '绑包预览可收起').toBe(true)
   })
 
   it('换包：弹窗说明不删旧分类与案例，调 switch 并按计数提示', async () => {
@@ -2059,6 +2067,52 @@ describe('企业管理 · 开通企业选行业包', () => {
 
     expect((w.find('.el-dialog select.el-select').element as HTMLSelectElement).value).toBe('')
     expect(w.find('.el-dialog .el-checkbox').exists()).toBe(true)
+  })
+
+  // 选包后预览可折叠：默认展开让人看清改了什么，点一下收起，换包/重开复位。
+  it('开通预览默认展开，可收起再展开，换包与重开都复位', async () => {
+    const w = await openCreate()
+    const dlg = dialogByTitle(w, '开通企业')!
+    await dlg.find('select.el-select').setValue('engineering-electrical')
+    await flush()
+
+    const toggle = () => dlg.find('.preview-toggle')
+    const detail = () => dlg.find('.preview-detail')
+    // v-show 折叠的信号是 inline style；VTU 对 detached 节点的 isVisible() 判定不可靠
+    const collapsed = () => (detail().attributes('style') || '').includes('display: none')
+    expect(detail().exists(), '预览详情区应存在').toBe(true)
+    expect(collapsed(), '选包后默认展开').toBe(false)
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    expect(toggle().text()).toContain('收起')
+
+    await toggle().trigger('click')
+    await flush()
+    expect(collapsed(), '点一下应收起').toBe(true)
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    expect(toggle().text()).toContain('展开')
+
+    await toggle().trigger('click')
+    await flush()
+    expect(collapsed()).toBe(false)
+
+    // 收起后换包：新包默认展开，不能沿用上一包的收起态
+    await toggle().trigger('click')
+    await flush()
+    expect(collapsed()).toBe(true)
+    await dlg.find('select.el-select').setValue('manufacturing-dealer')
+    await flush()
+    expect(collapsed(), '换包后应恢复展开').toBe(false)
+
+    // 收起后关窗重开：复位为展开
+    await toggle().trigger('click')
+    await flush()
+    await dlg.findAll('.el-button').find((b: any) => b.text() === '取消')!.trigger('click')
+    await flush()
+    await w.findAll('button.el-button').find((b: any) => b.text().includes('开通企业'))!.trigger('click')
+    await flush()
+    await w.find('.el-dialog select.el-select').setValue('engineering-electrical')
+    await flush()
+    expect((dialogByTitle(w, '开通企业')!.find('.preview-detail').attributes('style') || '').includes('display: none'), '重开后应展开').toBe(false)
   })
 
   // 选包后预览展开会把弹窗顶出屏幕，底部「取消/开通」被裁掉。
