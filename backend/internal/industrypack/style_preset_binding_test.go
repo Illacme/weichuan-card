@@ -111,6 +111,20 @@ func TestShippedPackVariantPilot(t *testing.T) {
 		"real-estate-agency":     {"hero": "portrait", "achievements": "horizontal"},
 		"auto-service":           {"profile": "compact", "achievements": "featured"},
 		"life-service":           {"hero": "badge", "services": "icon-grid"},
+		// 第三批扩展包：组合与上面 8 个两两不同，包内同族，仍走免费外观组合。
+		"logistics-express":  {"hero": "badge", "achievements": "grid"},
+		"it-tech":            {"hero": "sidebar", "services": "cards"},
+		"energy-environment": {"hero": "portrait", "services": "list"},
+		"security-fire":      {"profile": "split", "achievements": "grid"},
+	}
+	// 首批 8 包因默认封面优化升到 1.2.0；第三批是 1.0.0 全新发布。
+	wantVersions := map[string]string{
+		"retail-store": "1.2.0", "medical-health": "1.2.0",
+		"engineering-electrical": "1.2.0", "manufacturing-dealer": "1.2.0",
+		"education-training": "1.2.0", "real-estate-agency": "1.2.0",
+		"auto-service": "1.2.0", "life-service": "1.2.0",
+		"logistics-express": "1.0.0", "it-tech": "1.0.0",
+		"energy-environment": "1.0.0", "security-fire": "1.0.0",
 	}
 	// 包间组合两两不同：否则「让包有差异」这个诉求没落到实处。
 	seenCombos := map[string]string{}
@@ -145,7 +159,7 @@ func TestShippedPackVariantPilot(t *testing.T) {
 		require.Equal(t, "compat-default", p.Appearance.StylePresetID)
 		require.Equal(t, "default", p.Appearance.StyleID)
 		require.Nil(t, p.Appearance.BrandColorID, "全部包仍用免费外观组合")
-		require.Equal(t, "1.2.0", p.Version, "改了默认外观或分类封面必须升 minor 版本")
+		require.Equal(t, wantVersions[p.Code], p.Version, "包 %q 版本与清单不符", p.Code)
 		// 组合必须在 stylepreset 白名单内，且包内各模块复用同一族版式。
 		require.True(t, stylepreset.ValidVariantMap(stylepreset.VariantMap(eff)), "包 %q 变体组合非法", p.Code)
 		requireSameReuseFamily(t, p.Code, eff)

@@ -1,0 +1,122 @@
+{
+  "code": "security-fire",
+  "name": "安防消防",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "视频监控、消防设备、应急警报、门禁锁护、安防保障。适用于安防工程商、消防设备商、监控与门禁系统企业。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "profile": "split",
+      "achievements": "grid"
+    }
+  },
+  "categories": [
+    {
+      "name": "视频监控",
+      "sort": 1,
+      "iconAssetId": "icon-cctv-soft"
+    },
+    {
+      "name": "消防设备",
+      "sort": 2,
+      "iconAssetId": "icon-fire-extinguisher-soft"
+    },
+    {
+      "name": "应急警报",
+      "sort": 3,
+      "iconAssetId": "icon-siren-soft"
+    },
+    {
+      "name": "门禁锁护",
+      "sort": 4,
+      "iconAssetId": "icon-lock-soft"
+    },
+    {
+      "name": "安防保障",
+      "sort": 5,
+      "iconAssetId": "icon-shield-check-soft"
+    }
+  ],
+  "content": {
+    "introTitle": "安全防护",
+    "achievementTitle": "工程案例",
+    "serviceTitle": "防护方案",
+    "leadEntryTitle": "预约勘察"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "securityType",
+      "label": "主营安防",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "视频监控",
+        "消防设备",
+        "应急警报",
+        "门禁锁护",
+        "安防保障"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "serviceScene",
+      "label": "服务场景",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "住宅小区",
+        "商业楼宇",
+        "工厂园区",
+        "公共场所"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "安防",
+      "消防",
+      "监控",
+      "防护"
+    ],
+    "coverKeywords": [
+      "高端",
+      "专业"
+    ],
+    "posterKeywords": [
+      "高端"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "securityType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

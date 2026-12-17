@@ -1,0 +1,122 @@
+{
+  "code": "it-tech",
+  "name": "IT科技",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "软件研发、芯片半导体、数据服务、机房运维、智能网络。适用于软件开发商、系统集成商、数据中心与网络通信企业。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "hero": "sidebar",
+      "services": "cards"
+    }
+  },
+  "categories": [
+    {
+      "name": "软件研发",
+      "sort": 1,
+      "iconAssetId": "icon-binary-soft"
+    },
+    {
+      "name": "芯片半导体",
+      "sort": 2,
+      "iconAssetId": "icon-cpu-soft"
+    },
+    {
+      "name": "数据服务",
+      "sort": 3,
+      "iconAssetId": "icon-database-soft"
+    },
+    {
+      "name": "机房运维",
+      "sort": 4,
+      "iconAssetId": "icon-server-soft"
+    },
+    {
+      "name": "智能网络",
+      "sort": 5,
+      "iconAssetId": "icon-wifi-soft"
+    }
+  ],
+  "content": {
+    "introTitle": "技术实力",
+    "achievementTitle": "项目案例",
+    "serviceTitle": "技术能力",
+    "leadEntryTitle": "预约演示"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "techDomain",
+      "label": "技术领域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "软件研发",
+        "芯片半导体",
+        "数据服务",
+        "机房运维",
+        "智能网络"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "serviceMode",
+      "label": "服务模式",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "定制开发",
+        "系统集成",
+        "运维托管",
+        "技术咨询"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "科技",
+      "数据",
+      "网络",
+      "智能"
+    ],
+    "coverKeywords": [
+      "科技",
+      "skyline"
+    ],
+    "posterKeywords": [
+      "科技"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 2
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "techDomain"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

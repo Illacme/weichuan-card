@@ -13,14 +13,23 @@ import (
 // 当前版必须有快照、快照不能和当前清单不一致、文件名版本必须和清单一致。
 
 func TestHistoryEmbeddedBaseline(t *testing.T) {
+	// 首批 8 包因模块变体升 1.1.0、默认封面优化升 1.2.0，故三版；
+	// 第三批扩展包是 1.0.0 全新发布，一版即到位，没有可伪造的演进历史。
+	wantVersions := map[string]int{
+		"auto-service": 3, "education-training": 3, "engineering-electrical": 3,
+		"life-service": 3, "manufacturing-dealer": 3, "medical-health": 3,
+		"real-estate-agency": 3, "retail-store": 3,
+		"logistics-express": 1, "it-tech": 1, "energy-environment": 1, "security-fire": 1,
+	}
 	packs, err := All()
 	require.NoError(t, err)
 	require.NotEmpty(t, packs)
 	for _, p := range packs {
 		h, err := History(p.Code)
 		require.NoError(t, err, p.Code)
-		// 8 包先后因模块变体升 1.1.0、因默认封面优化升 1.2.0，1.0.0/1.1.0 原样归档，故都是三版。
-		require.Len(t, h, 3, "%s 的版本快照数量不对", p.Code)
+		want, ok := wantVersions[p.Code]
+		require.True(t, ok, "包 %q 不在版本快照清单里，请同步 TestHistoryEmbeddedBaseline", p.Code)
+		require.Len(t, h, want, "%s 的版本快照数量不对", p.Code)
 		require.Equal(t, p.Version, h[0].Version)
 		require.True(t, h[0].Current)
 		require.Equal(t, "初始版本", h[len(h)-1].Changes[0].Text)

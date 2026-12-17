@@ -354,6 +354,119 @@ func TestExpandedPacksShape(t *testing.T) {
 	}
 }
 
+// TestThirdBatchPacksShape 第三批新增包（物流快递 / IT科技 / 能源环保 / 安防消防）的骨架守门。
+// 四个包都是 1.0.0 全新发布，分类、字段、看板、素材关键词、默认封面配色族在此钉死，
+// 防止后来改包只改一半；与端上回落标题必须不同，保证选包后首页看得出差异。
+func TestThirdBatchPacksShape(t *testing.T) {
+	cases := []struct {
+		code, name, version, suffix string
+		categories                  []string
+		fields                      []string
+		dimensions                  []string
+		icons, cover, poster        []string
+		variants                    map[string]string
+	}{
+		{
+			code: "logistics-express", name: "物流快递", version: "1.0.0", suffix: "-gold",
+			categories: []string{"仓储配送", "干线运输", "冷链冷藏", "集装箱货运", "装卸搬运"},
+			fields:     []string{"region", "logisticsType", "serviceScope"},
+			dimensions: []string{"region", "logisticsType"},
+			icons:      []string{"物流", "配送", "仓储", "冷链"}, cover: []string{"科技", "光影流动"}, poster: []string{"简约清晰"},
+			variants: map[string]string{"hero": "badge", "achievements": "grid"},
+		},
+		{
+			code: "it-tech", name: "IT科技", version: "1.0.0", suffix: "-soft",
+			categories: []string{"软件研发", "芯片半导体", "数据服务", "机房运维", "智能网络"},
+			fields:     []string{"region", "techDomain", "serviceMode"},
+			dimensions: []string{"region", "techDomain"},
+			icons:      []string{"科技", "数据", "网络", "智能"}, cover: []string{"科技", "skyline"}, poster: []string{"科技"},
+			variants: map[string]string{"hero": "sidebar", "services": "cards"},
+		},
+		{
+			code: "energy-environment", name: "能源环保", version: "1.0.0", suffix: "-warm",
+			categories: []string{"电力工程", "光伏太阳能", "风力发电", "水务水利", "环保节能"},
+			fields:     []string{"region", "energyType", "projectScale"},
+			dimensions: []string{"region", "energyType"},
+			icons:      []string{"能源", "电力", "环保", "光伏"}, cover: []string{"温暖自然"}, poster: []string{"柔美清新"},
+			variants: map[string]string{"hero": "portrait", "services": "list"},
+		},
+		{
+			code: "security-fire", name: "安防消防", version: "1.0.0", suffix: "-soft",
+			categories: []string{"视频监控", "消防设备", "应急警报", "门禁锁护", "安防保障"},
+			fields:     []string{"region", "securityType", "serviceScene"},
+			dimensions: []string{"region", "securityType"},
+			icons:      []string{"安防", "消防", "监控", "防护"}, cover: []string{"高端", "专业"}, poster: []string{"高端"},
+			variants: map[string]string{"profile": "split", "achievements": "grid"},
+		},
+	}
+	fallbacks := map[string]string{
+		"introTitle": "公司简介", "achievementTitle": "经典业绩",
+		"serviceTitle": "业务服务", "leadEntryTitle": "留下联系方式",
+	}
+	for _, tc := range cases {
+		t.Run(tc.code, func(t *testing.T) {
+			p, err := industrypack.Get(tc.code)
+			if err != nil {
+				t.Fatalf("包 %s 应存在：%v", tc.code, err)
+			}
+			if p.Status != industrypack.StatusStable || p.Version != tc.version || p.Name != tc.name {
+				t.Errorf("包状态/版本/名称不符：status=%q version=%q name=%q", p.Status, p.Version, p.Name)
+			}
+			catNames := make([]string, 0, len(p.Categories))
+			for i, c := range p.Categories {
+				catNames = append(catNames, c.Name)
+				if c.Sort != i+1 {
+					t.Errorf("categories[%d] %q 的 sort=%d，应为 %d", i, c.Name, c.Sort, i+1)
+				}
+				if !strings.HasSuffix(c.IconAssetID, tc.suffix) {
+					t.Errorf("分类 %q 默认封面 %q 与包配色族 %q 不符", c.Name, c.IconAssetID, tc.suffix)
+				}
+			}
+			if !reflect.DeepEqual(catNames, tc.categories) {
+				t.Errorf("分类骨架=%v，应为 %v", catNames, tc.categories)
+			}
+			fieldKeys := make([]string, 0, len(p.Fields))
+			for _, f := range p.Fields {
+				fieldKeys = append(fieldKeys, f.Key)
+			}
+			if !reflect.DeepEqual(fieldKeys, tc.fields) {
+				t.Errorf("字段 keys=%v，应为 %v", fieldKeys, tc.fields)
+			}
+			if !reflect.DeepEqual(p.Dashboard.Dimensions, tc.dimensions) {
+				t.Errorf("看板维度=%v，应为 %v", p.Dashboard.Dimensions, tc.dimensions)
+			}
+			for _, card := range p.Dashboard.Cards {
+				if !industrypack.ValidDashboardCard(card) {
+					t.Errorf("看板卡片 %q 不在白名单", card)
+				}
+			}
+			if !reflect.DeepEqual(p.Assets.IconKeywords, tc.icons) ||
+				!reflect.DeepEqual(p.Assets.CoverKeywords, tc.cover) ||
+				!reflect.DeepEqual(p.Assets.PosterKeywords, tc.poster) {
+				t.Errorf("素材关键词不符：icon=%v cover=%v poster=%v", p.Assets.IconKeywords, p.Assets.CoverKeywords, p.Assets.PosterKeywords)
+			}
+			if !reflect.DeepEqual(map[string]string(p.Appearance.Variants), tc.variants) {
+				t.Errorf("模块变体=%v，应为 %v", p.Appearance.Variants, tc.variants)
+			}
+			titles := map[string]*string{
+				"introTitle": p.Content.IntroTitle, "achievementTitle": p.Content.AchievementTitle,
+				"serviceTitle": p.Content.ServiceTitle, "leadEntryTitle": p.Content.LeadEntryTitle,
+			}
+			for key, v := range titles {
+				if v == nil || *v == fallbacks[key] {
+					t.Errorf("content.%s 为 nil 或与端上回落相同", key)
+				}
+			}
+			if p.Workflow.ShowLeadEntry == nil || !*p.Workflow.ShowLeadEntry {
+				t.Error("showLeadEntry 应明确开启")
+			}
+			if p.Workflow.LeadPromiseDays == nil || *p.Workflow.LeadPromiseDays <= 0 {
+				t.Error("leadPromiseDays 应大于 0")
+			}
+		})
+	}
+}
+
 // TestEveryPackCategoryDeclaresDefaultIcon：内置包每条分类都必须声明默认封面素材，
 // 且必须是素材库内真实存在的 icon 分类素材。
 //

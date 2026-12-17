@@ -15,12 +15,14 @@ import (
 
 func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 	type packWant struct {
-		suffix string // 空串表示 clean 基础 id；其余是 -warm / -gold / -soft
-		byCat  map[string]string
+		version string // 老包因默认封面优化升到 1.2.0；新包首版即为成套配色，1.0.0
+		suffix  string // 空串表示 clean 基础 id；其余是 -warm / -gold / -soft
+		byCat   map[string]string
 	}
 	want := map[string]packWant{
 		"auto-service": {
-			suffix: "-gold",
+			version: "1.2.0",
+			suffix:  "-gold",
 			byCat: map[string]string{
 				"整车销售": "icon-car-gold",
 				"维修保养": "icon-wrench-gold",
@@ -30,7 +32,8 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"education-training": {
-			suffix: "-soft",
+			version: "1.2.0",
+			suffix:  "-soft",
 			byCat: map[string]string{
 				"课程体系": "icon-graduation-cap-soft",
 				"师资团队": "icon-book-user-soft",
@@ -39,7 +42,8 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"engineering-electrical": {
-			suffix: "",
+			version: "1.2.0",
+			suffix:  "",
 			byCat: map[string]string{
 				"居住住宅":  "icon-building-2",
 				"政务办公":  "icon-landmark",
@@ -52,7 +56,8 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"life-service": {
-			suffix: "-warm",
+			version: "1.2.0",
+			suffix:  "-warm",
 			byCat: map[string]string{
 				"家庭保洁": "icon-spray-can-warm",
 				"维修安装": "icon-wrench-warm",
@@ -61,7 +66,8 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"manufacturing-dealer": {
-			suffix: "",
+			version: "1.2.0",
+			suffix:  "",
 			byCat: map[string]string{
 				"经销商":  "icon-handshake",
 				"工程项目": "icon-hard-hat",
@@ -70,7 +76,8 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"medical-health": {
-			suffix: "-soft",
+			version: "1.2.0",
+			suffix:  "-soft",
 			byCat: map[string]string{
 				"诊疗科室": "icon-hospital-soft",
 				"专家团队": "icon-users-soft",
@@ -80,7 +87,8 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"real-estate-agency": {
-			suffix: "-gold",
+			version: "1.2.0",
+			suffix:  "-gold",
 			byCat: map[string]string{
 				"二手房源": "icon-house-gold",
 				"新房楼盘": "icon-building-2-gold",
@@ -89,12 +97,58 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"retail-store": {
-			suffix: "-soft",
+			version: "1.2.0",
+			suffix:  "-soft",
 			byCat: map[string]string{
 				"门店":   "icon-store-soft",
 				"新品":   "icon-sparkles-soft",
 				"活动":   "icon-party-popper-soft",
 				"会员服务": "icon-gift-soft",
+			},
+		},
+		// 第三批扩展包是全新发布，从 1.0.0 起，天然带默认封面，不走 1.1/1.2 演进。
+		"logistics-express": {
+			version: "1.0.0",
+			suffix:  "-gold",
+			byCat: map[string]string{
+				"仓储配送":  "icon-warehouse-gold",
+				"干线运输":  "icon-truck-gold",
+				"冷链冷藏":  "icon-snowflake-gold",
+				"集装箱货运": "icon-container-gold",
+				"装卸搬运":  "icon-forklift-gold",
+			},
+		},
+		"it-tech": {
+			version: "1.0.0",
+			suffix:  "-soft",
+			byCat: map[string]string{
+				"软件研发":  "icon-binary-soft",
+				"芯片半导体": "icon-cpu-soft",
+				"数据服务":  "icon-database-soft",
+				"机房运维":  "icon-server-soft",
+				"智能网络":  "icon-wifi-soft",
+			},
+		},
+		"energy-environment": {
+			version: "1.0.0",
+			suffix:  "-warm",
+			byCat: map[string]string{
+				"电力工程":  "icon-zap-warm",
+				"光伏太阳能": "icon-sun-warm",
+				"风力发电":  "icon-wind-warm",
+				"水务水利":  "icon-droplet-warm",
+				"环保节能":  "icon-leaf-warm",
+			},
+		},
+		"security-fire": {
+			version: "1.0.0",
+			suffix:  "-soft",
+			byCat: map[string]string{
+				"视频监控": "icon-cctv-soft",
+				"消防设备": "icon-fire-extinguisher-soft",
+				"应急警报": "icon-siren-soft",
+				"门禁锁护": "icon-lock-soft",
+				"安防保障": "icon-shield-check-soft",
 			},
 		},
 	}
@@ -109,7 +163,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			t.Errorf("包 %q 不在默认封面优化清单里", p.Code)
 			continue
 		}
-		require.Equal(t, "1.2.0", p.Version, "包 %q 应因默认封面优化升到 1.2.0", p.Code)
+		require.Equal(t, w.version, p.Version, "包 %q 版本与清单不符", p.Code)
 		require.Len(t, p.Categories, len(w.byCat), "包 %q 分类数量变了", p.Code)
 
 		for _, c := range p.Categories {

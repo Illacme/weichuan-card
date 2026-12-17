@@ -1,0 +1,121 @@
+{
+  "code": "energy-environment",
+  "name": "能源环保",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "电力工程、光伏太阳能、风力发电、水务水利、环保节能。适用于电力工程商、新能源企业、水务与节能环保公司。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "hero": "portrait",
+      "services": "list"
+    }
+  },
+  "categories": [
+    {
+      "name": "电力工程",
+      "sort": 1,
+      "iconAssetId": "icon-zap-warm"
+    },
+    {
+      "name": "光伏太阳能",
+      "sort": 2,
+      "iconAssetId": "icon-sun-warm"
+    },
+    {
+      "name": "风力发电",
+      "sort": 3,
+      "iconAssetId": "icon-wind-warm"
+    },
+    {
+      "name": "水务水利",
+      "sort": 4,
+      "iconAssetId": "icon-droplet-warm"
+    },
+    {
+      "name": "环保节能",
+      "sort": 5,
+      "iconAssetId": "icon-leaf-warm"
+    }
+  ],
+  "content": {
+    "introTitle": "绿色能源",
+    "achievementTitle": "工程业绩",
+    "serviceTitle": "业务领域",
+    "leadEntryTitle": "项目咨询"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "energyType",
+      "label": "主营能源",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "电力工程",
+        "光伏太阳能",
+        "风力发电",
+        "水务水利",
+        "环保节能"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "projectScale",
+      "label": "项目规模",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "小型",
+        "中型",
+        "大型",
+        "集团级"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "能源",
+      "电力",
+      "环保",
+      "光伏"
+    ],
+    "coverKeywords": [
+      "温暖自然"
+    ],
+    "posterKeywords": [
+      "柔美清新"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 3
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "energyType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}
