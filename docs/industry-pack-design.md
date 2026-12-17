@@ -781,8 +781,8 @@ POST /api/admin/companies  + industryPackCode
   `validateCategories`：非空时必须能在 `internal/assets` 内嵌素材库 `assets.Find` 找到，
   且素材分类必须为 `icon`（封面 / 海报素材不能冒充分类图标）；不存在或分类不符整包拒绝。
 - **内置包**：8 个内置包（含第二批 5 个新包）每条分类都声明真实 icon 素材并同步
-  `packs/history/*--1.0.0.json`（另有两个试点包升到 1.1.0 后再同步 1.1.0 快照，见 §11.6）；
-  `TestEveryPackCategoryDeclaresDefaultIcon` 守门。
+  `packs/history/*--1.0.0.json`；8 包后又因模块变体全升到 1.1.0，各存 `...--1.1.0.json`
+  （见 §11.6）；`TestEveryPackCategoryDeclaresDefaultIcon` 守门。
 - **复制方式**：`packCategoryDefaultIcon` 复用 `adoptLibraryAsset`，取平台存储实例把素材
   写入 `p/library/<素材ID>.<ext>`（平台作用域，`ScopePlatform` / companyID=0），刷新 CDN 并
   返回与该键一致的 URL。与后台「素材采用」完全同键同 URL，不热链 `/api/assets/file/`。
@@ -829,28 +829,39 @@ POST /api/admin/companies  + industryPackCode
   `industrypack` 校验用例与 `TestEveryPackCategoryDeclaresDefaultIcon`；前端 `Companies.spec.ts`
   覆盖换包 / 升级预览展示与成功文案计数。OpenAPI 已同步这些字段与描述。
 
-### 11.6 风格预设 / 模块变体试点（2026-12-17）
+### 11.6 风格预设 / 模块变体（2026-12-17，8 包全覆盖）
 
 风格系统 v2 的 `stylePresetId + variants` 能力已接线多个迭代，但此前 8 个包都不声明，
-「包能表达风格差异」只停留在代码层。本轮只在两个包上试点，保留其它包零视觉变化：
+「包能表达风格差异」只停留在代码层。先两包试点、后扩到全部 8 个内置包，每包一个
+差异化版式组合（2026-12-17 全覆盖）：
 
-| 包 | 版本 | 预设 | 模块变体 | 意图 |
+| 包 | 版本 | 预设 | 模块变体 | 复用族 / 意图 |
 |---|---|---|---|---|
-| 零售门店 `retail-store` | 1.0.0 → **1.1.0** | `compat-default` | `achievements=grid`、`services=icon-grid` | 新品/活动走密集卡片，服务走紧凑图标墙 |
-| 医疗健康 `medical-health` | 1.0.0 → **1.1.0** | `compat-default` | `hero=sidebar`、`achievements=featured` | 首页左侧色块分区，科室/案例走阴影大卡 |
+| 零售门店 `retail-store` | 1.0.0 → **1.1.0** | `compat-default` | `achievements=grid`、`services=icon-grid` | ink · 密集卡片 + 紧凑图标墙 |
+| 医疗健康 `medical-health` | 1.0.0 → **1.1.0** | `compat-default` | `hero=sidebar`、`achievements=featured` | teal · 左侧色块 + 阴影大卡 |
+| 工程机电 `engineering-electrical` | 1.0.0 → **1.1.0** | `compat-default` | `hero=badge`、`profile=split` | ink · 工牌单栏 + 两栏简介 |
+| 制造业经销商 `manufacturing-dealer` | 1.0.0 → **1.1.0** | `compat-default` | `profile=cover`、`services=list` | warm · 居中大封面 + 放宽列表 |
+| 教育培训 `education-training` | 1.0.0 → **1.1.0** | `compat-default` | `profile=compact`、`services=cards` | teal · 左图右文 + 阴影服务卡 |
+| 房产中介 `real-estate-agency` | 1.0.0 → **1.1.0** | `compat-default` | `hero=portrait`、`achievements=horizontal` | warm · 竖版居中 + 单列横向 |
+| 汽车服务 `auto-service` | 1.0.0 → **1.1.0** | `compat-default` | `profile=compact`、`achievements=featured` | teal · 左图右文 + 阴影大卡 |
+| 生活服务 `life-service` | 1.0.0 → **1.1.0** | `compat-default` | `hero=badge`、`services=icon-grid` | ink · 工牌单栏 + 紧凑图标墙 |
 
 - 预设体系目前只有 4 个兼容预设（Variants 为空），所以 `compat-default` 表达的是
   「沿用标准均衡基线」；真正的版式差异来自包在 `appearance.variants` 里的模块覆盖。
   每个取值都在 `stylepreset` 白名单内，复用已真机验收过的 `.wc-style-*` 版式，
   **不新造 CSS、不改色值**；`styleId=default` + `brandColorId=null` 仍是免费组合。
+- **包内同族、包间两两不同**：每个包的非 default 变体复用同一个现有风格族
+  （ink/warm/teal，见 `stylepreset` 的 `reuse` 映射），版式才协调；8 个组合互不重复，
+  使「让行业包有差异」落到实处。`lead` 只有 default，不承载版式差异。
 - 按 §9.1「修改已有默认值 → minor」升到 1.1.0：1.0.0 快照原样归档为
   `packs/history/<code>--1.0.0.json`，新清单另存 `...--1.1.0.json`。老企业不会因为
   部署新二进制被静默改版式，仍走显式预览 + 升级；包版本历史能看到
   「风格预设 / 模块变体」的真实 diff。
-- 守门：`TestShippedPackVariantPilot`（试点范围与有效组合、其余 6 包仍空）、
-  `TestPilotPacksVariantDiffInHistory`（1.0.0 → 1.1.0 的历史 diff 含预设与变体）。
+- 守门：`TestShippedPackVariantPilot`（全 8 包的精确有效组合 + 包间组合不重复 +
+  包内同族 + 白名单合法，任一包漏配/错配/多配都变红）、
+  `TestPilotPacksVariantDiffInHistory`（8 包 1.0.0 → 1.1.0 的历史 diff 含预设与变体）。
   业务实体键守门新增**按路径**的窄例外：只有 `appearance.variants` 下、且是真实模块 id
-  的 `achievements` / `services` 才放行，其它位置出现同名键照旧判红。
+  的模块键（achievements / services / hero / profile）才放行，其它位置出现同名键照旧判红。
 - **未闭环**：`.mv-*` 的真机观感验收仍需发小程序版（见 `docs/real-device-acceptance.md`
   T61+）；本环境只保证数据链路、白名单与静态样式对账，不等于视觉验收通过。
 
@@ -932,8 +943,9 @@ POST /api/admin/companies  + industryPackCode
 > 合并口只有 `EffectiveVariants` 一处。开通首装 `applyPackLayout` 与快照 `BuildSnapshot`
 > 共用这份有效值；升级 / 换包把变体当作一项参与基线快照比较，客户没改过才套用目标包，
 > 改过的保留并可用 `adoptFields` 逐项改成采用新包。包清单接口同步下发两个字段。
-> **首发包仍全部为空组合、观感逐字不变**；2026-12-17 起只在零售门店 / 医疗健康
-> 两个包上试点（升到 1.1.0），其余 6 包继续零改动，见 §11.6。
+> **首发包观感逐字不变的历史口径已被 1.1.0 取代**：2026-12-17 先两包试点、后扩到
+> 全部 8 个内置包，每包一组差异化模块变体（都升到 1.1.0，1.0.0 快照原样留档），见 §11.6。
+> 所有变体复用已真机验收的 `.wc-style-*` 版式，不新造 CSS / 不改色值。
 > 守门：变体↔复用风格映射对账、`.mv-*` 声明与 `.wc-style-*` 逐字相等、PUT 白名单与空值口径、
 > 包校验、开通库值与快照同源、升级计划变体比较。以上反向验证（注入坏实现）均变红后还原。
 >
