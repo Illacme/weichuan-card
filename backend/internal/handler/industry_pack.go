@@ -251,22 +251,29 @@ func packCategoryDefaultIcon(tx *gorm.DB, res storage.Resolver, refresher storag
 // 只更新 icon 列为空的行（空串 / NULL），且不改名称 / 排序 / 启停；客户换过的图绝不被
 // 覆盖。更新条件带 icon 为空作为最后一道防并发覆盖（而不是只信计划时读到的快照）。
 // 条件更新 0 行是合法结果（例如客户在计划之后刚设了图或删了分类），不报错。
-func applyPackCategoryIconFills(tx *gorm.DB, companyID int64, fills []packCategoryIcon, res storage.Resolver, refresher storage.CDNRefresher) error {
+func applyPackCategoryIconFills(tx *gorm.DB, companyID int64, fills []packCategoryIcon, res storage.Resolver, refresher storage.CDNRefresher) ([]string, error) {
+	// 只回真正更新到的分类名：客户可能在计划之后刚设了图，那时 SQL 的条件更新
+	// 影响 0 行，不能拿计划名单冒充执行结果（出参 / 回填审计都要如实）。
+	filled := make([]string, 0, len(fills))
 	for _, f := range fills {
 		if f.AssetID == "" {
 			continue
 		}
 		icon, err := packCategoryDefaultIcon(tx, res, refresher, f.AssetID)
 		if err != nil {
-			return fmt.Errorf("分类 %q 默认封面处理失败：%w", f.Name, err)
+			return filled, fmt.Errorf("分类 %q 默认封面处理失败：%w", f.Name, err)
 		}
-		if err := tx.Model(&model.AchievementCategory{}).
+		res := tx.Model(&model.AchievementCategory{}).
 			Where("company_id = ? AND name = ? AND (icon = '' OR icon IS NULL)", companyID, f.Name).
-			Update("icon", icon).Error; err != nil {
-			return fmt.Errorf("分类 %q 补默认封面失败：%w", f.Name, err)
+			Update("icon", icon)
+		if res.Error != nil {
+			return filled, fmt.Errorf("分类 %q 补默认封面失败：%w", f.Name, res.Error)
+		}
+		if res.RowsAffected > 0 {
+			filled = append(filled, f.Name)
 		}
 	}
-	return nil
+	return filled, nil
 }
 
 // insertPackCategories 按包的分类骨架逐条建分类。

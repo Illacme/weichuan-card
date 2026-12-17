@@ -80,7 +80,7 @@ func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *pac
 		}
 	}
 	// 已有同名分类原 Icon 为空才补默认封面；客户换过的图绝不被覆盖。
-	if err := applyPackCategoryIconFills(tx, companyID, plan.iconFills, res, refresher); err != nil {
+	if _, err := applyPackCategoryIconFills(tx, companyID, plan.iconFills, res, refresher); err != nil {
 		return err
 	}
 	// 字段按 key 幂等补：客户已有的定义与值绝不被目标包覆盖。

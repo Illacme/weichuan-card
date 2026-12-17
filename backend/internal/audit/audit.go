@@ -94,6 +94,11 @@ const (
 	// 给哪家补了哪些字段、依据哪个包」。Detail 记包 code / 版本 / 字段 key 列表，
 	// 不记任何字段值。
 	ActionCompanyPackFieldBackfill = "company.pack_field_backfill"
+	// ActionCompanyPackIconBackfill 给已开通企业补齐包分类后来声明的默认封面图。
+	//
+	// 命令行运维动作（无登录用户上下文），只补 Icon 为空的已有同名分类，
+	// 不覆盖客户换过的图；Detail 记包 code / 版本 / 实际补上的分类名列表。
+	ActionCompanyPackIconBackfill = "company.pack_icon_backfill"
 	// ActionCompanyLicense 改某企业的授权（席位 / 到期 / 功能开关）。
 	// 「改授权」直接决定客户能不能继续用：延长是收钱、缩短/过期是停服，
 	// 两边都会引起客诉，必须留痕（谁在什么时候把谁的到期日改成了哪天）。

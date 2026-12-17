@@ -66,6 +66,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'company.pack_switch': '更换企业行业包',
   // 命令行补齐存量企业缺失的包字段定义（只补定义不写值，系统动作）
   'company.pack_field_backfill': '补齐企业行业包字段',
+  // 命令行补齐存量企业空封面的包分类（只补空图不覆盖客户图，系统动作）
+  'company.pack_icon_backfill': '补齐企业行业包分类封面',
   'company.update': '编辑企业',
   'company.status': '启停企业',
   'company.admin.create': '新增企业管理员',
