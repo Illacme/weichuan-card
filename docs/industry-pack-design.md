@@ -132,7 +132,7 @@ backend/internal/industrypack/
 - 第一期 `fields` 可以为空；有值也只允许引用“已支持的字段键”，不能凭空造字段。
 - `categories[].iconAssetId` 可选：分类默认封面图的素材引用，必须指向 `internal/assets` 内嵌素材库里真实存在且 `category=icon` 的素材（详见 §11.5）。
 - `dashboard` 第一期只做展示预置，不改变统计接口；第二期再接维度。
-- `features` 用于授权依赖，例如高级风格 `mp_template_advanced`。
+- `features` 为未来的授权依赖预留（例如高级风格 `mp_template_advanced`）；当前 12 个内置包均不依赖它，内置 4 风格 + 10 配色全部基础可用（见 §11.8）。
 
 ### 3.2 租户绑定
 
@@ -241,8 +241,8 @@ company_pack_overrides
 记录谁在什么时候启停了哪个包。列表状态列只有三种文案：「可用于开通」（有效启用，无论
 是默认跟随清单还是显式启用过）、「已停用」（后台关掉）、「已退役」（清单层下线，不给开关）。
 「显式启用」与「跟随清单」业务上完全等价，不再拆成两种绿色标签让人猜差别；`runtimeOverride`
-只作为后端诊断字段下发，端上不消费。外观与授权依赖此前 12 包取值全部相同、占两列却提供不了
-信息，已从列表精简到展开详情的「外观与授权」一行，信息不丢。
+只作为后端诊断字段下发，端上不消费。外观与授权依赖在 1.2.0 之前 12 包取值全部相同、占两列却提供不了
+信息，已从列表精简到展开详情的一行；此后 12 包按行业配置了不同外观（见 §11.8），仍不在列表新增重复列。
 
 ## 4. 能力分层与实施顺序
 
@@ -875,8 +875,8 @@ POST /api/admin/companies  + industryPackCode
     与 3 处语义修正文案。反向验证把家庭保洁改回 `icon-trash-2`，守门变红后还原。
 - **版本历史**：`diffCategories` 把 `iconAssetId` 作为「分类默认封面」差异项纳入包版本历史，
   新增 / 变更 / 移除都显示素材 ID；平台包详情的历史弹窗按 `changes` 通用渲染，无需改前端。
-  首批 8 包各三版：1.2.0（封面优化 diff）、1.1.0（预设/变体 diff）、1.0.0（初始版本）；
-  第三批 4 包各一版 1.0.0（初始版本，发布即成套）。
+  历史版本随外观继续演进：首批 8 包 1.0.0 → 1.1.0（预设/变体）→ 1.2.0（封面优化）
+  → 1.3.0（行业外观）；第三批 4 包 1.0.0 → 1.1.0（行业外观，见 §11.8）。
   守门 `TestHistoryDiffIncludesDefaultCategoryIcons`（含两版都无图时不产生噪音变更）与
   `TestHistoryDiffIncludesOptimizedCategoryIcons`（1.2.0 封面 diff 与 26 条计数）。
 - **守门测试**：后端 `TestOpenCompanyWithPackAdoptsDefaultCategoryIcons`（开通每条分类带图、
@@ -887,7 +887,7 @@ POST /api/admin/companies  + industryPackCode
   `TestOpenCompanyRollsBackWhenCategoryIconCopyFails`（复制失败开通回滚）、
   `TestPackCategoryDefaultIconRejectsBadInputs`（坏素材 / 非 icon / 无存储均报错）、
   `industrypack` 校验用例、`TestEveryPackCategoryDeclaresDefaultIcon` 与
-  `TestShippedPackDefaultIconsOptimized`（1.2.0 优化清单 / 配色族守住）；前端 `Companies.spec.ts`
+  `TestShippedPackDefaultIconsOptimized`（优化清单 / 配色族守住，版本随包升版同步）；前端 `Companies.spec.ts`
   覆盖换包 / 升级预览展示与成功文案计数。OpenAPI 已同步这些字段与描述。
 
 ### 11.6 风格预设 / 模块变体（2026-12-17，8 包全覆盖）
@@ -910,7 +910,8 @@ POST /api/admin/companies  + industryPackCode
 - 预设体系目前只有 4 个兼容预设（Variants 为空），所以 `compat-default` 表达的是
   「沿用标准均衡基线」；真正的版式差异来自包在 `appearance.variants` 里的模块覆盖。
   每个取值都在 `stylepreset` 白名单内，复用已真机验收过的 `.wc-style-*` 版式，
-  **不新造 CSS、不改色值**；`styleId=default` + `brandColorId=null` 仍是免费组合。
+  **不新造 CSS、不改色值**；当时的 `styleId=default` + `brandColorId=null` 免费组合
+  已于同日解除收费限制后升级为按行业配置（见 §11.8），但版式差异仍只来自 `appearance.variants`。
 - **包内同族、包间两两不同**：每个包的非 default 变体复用同一个现有风格族
   （ink/warm/teal，见 `stylepreset` 的 `reuse` 映射），版式才协调；8 个组合互不重复，
   使「让行业包有差异」落到实处。`lead` 只有 default，不承载版式差异。
@@ -922,7 +923,7 @@ POST /api/admin/companies  + industryPackCode
 - 守门：`TestShippedPackVariantPilot`（全 8 包的精确有效组合 + 包间组合不重复 +
   包内同族 + 白名单合法，任一包漏配/错配/多配都变红）、
   `TestPilotPacksVariantDiffInHistory`（8 包 1.0.0 → 1.1.0 的历史 diff 含预设与变体；
-  该测试改读 1.1.0 条目，因为当前版已是 1.2.0）。
+  该测试改读 1.1.0 条目；当前版已升到 1.3.0）。
   业务实体键守门新增**按路径**的窄例外：只有 `appearance.variants` 下、且是真实模块 id
   的模块键（achievements / services / hero / profile）才放行，其它位置出现同名键照旧判红。
 - **未闭环**：`.mv-*` 的真机观感验收仍需发小程序版（见 `docs/real-device-acceptance.md`
@@ -930,9 +931,9 @@ POST /api/admin/companies  + industryPackCode
 
 ### 11.7 第三批扩展包：物流 / IT / 能源 / 安防（2026-12-17）
 
-在自有行业包覆盖上再补 4 个内置包，均 `stable`、`default + null` 免费外观组合、
+在自有行业包覆盖上再补 4 个内置包，发布时均 `stable`、`default + null` 免费外观组合（后于 1.1.0 按行业配置外观，见 §11.8）、
 `features: []`，与首批 8 包的行业零重叠。这一批是**全新发布**，从 `1.0.0` 起：
-因默认封面与模块变体在发布时已成套配好，不再伪造 1.1.0/1.2.0 的演进历史，
+因默认封面与模块变体在发布时已成套配好，1.0.0 之后只追加了 1.1.0 行业外观这一版，
 `packs/history/<code>--1.0.0.json` 一份快照即到位（与当前清单逐字节一致）。
 模块变体同样在发布时声明，包内同族、12 包两两不同。
 
@@ -952,9 +953,48 @@ POST /api/admin/companies  + industryPackCode
   `TestAllPacksRecommendDistinctStyles` 遍历全部 12 包守住「按行业配风格词 → 推荐位不空且拉开差异」。
 - **守门**：`TestThirdBatchPacksShape`（分类 / 字段 / 看板 / 素材关键词 / 默认封面配色族 /
   模块变体 / 标题 / 留资逐项钉死）；`TestShippedPackDefaultIconsOptimized` 与
-  `TestShippedPackVariantPilot` 的版本断言改为**逐包**（老包 1.2.0、新包 1.0.0），清单都扩到 12 包；
+  `TestShippedPackVariantPilot` 的版本断言改为**逐包**（随外观升版同步到 1.3.0 / 1.1.0），清单都扩到 12 包；
   `TestHistoryEmbeddedBaseline` 版本快照数按包区分（老包三版 / 新包一版）。
   新增包自动继承「维度落字段 / 标签存在性 / 免费组合 / 无演示租户字样 / 分类默认封面」等通用守门。
+
+
+### 11.8 内置模板免费化与 12 包行业外观（2026-12-17）
+
+**收费口径**：`internal/mptemplate` 中 4 款布局风格与 10 款品牌配色全部 `Advanced=false`，
+内置组合一律基础可用：不置灰、不因授权回落 `default`、不再要求 `mp_template_advanced`。
+`Template.Advanced`、授权 gate 与包出参里的 `advancedAppearance` 只作为**未来增值模板**的通用机制保留，
+对当前内置款恒为 false；未知 id 仍由 `IsValidCombo` 拒绝，不靠收费 gate 兜底。
+
+**按行业落地**：内置 4 风格 + 10 配色已经够用，差异改由行业包声明 `appearance.styleId`、
+`stylePresetId`、`brandColorId` 表达。映射如下（`stylePresetId` 与 `styleId` 必须同族）：
+
+| 包 | 版本 | styleId | stylePresetId | brandColorId |
+|---|---|---|---|---|
+| 汽车服务 `auto-service` | 1.2.0 → **1.3.0** | `teal` | `compat-teal` | `brand-amber` |
+| 教育培训 `education-training` | 1.2.0 → **1.3.0** | `teal` | `compat-teal` | `brand-violet` |
+| 医疗健康 `medical-health` | 1.2.0 → **1.3.0** | `teal` | `compat-teal` | `brand-forest` |
+| 工程机电 `engineering-electrical` | 1.2.0 → **1.3.0** | `ink` | `compat-ink` | `brand-indigo` |
+| 物流快递 `logistics-express` | 1.0.0 → **1.1.0** | `ink` | `compat-ink` | `brand-ocean` |
+| 安防消防 `security-fire` | 1.0.0 → **1.1.0** | `ink` | `compat-ink` | `brand-scarlet` |
+| 生活服务 `life-service` | 1.2.0 → **1.3.0** | `ink` | `compat-ink` | `brand-coral` |
+| 零售门店 `retail-store` | 1.2.0 → **1.3.0** | `ink` | `compat-ink` | `brand-magenta` |
+| IT科技 `it-tech` | 1.0.0 → **1.1.0** | `teal` | `compat-teal` | `brand-royal` |
+| 能源环保 `energy-environment` | 1.0.0 → **1.1.0** | `warm` | `compat-warm` | `brand-forest` |
+| 制造业经销商 `manufacturing-dealer` | 1.2.0 → **1.3.0** | `warm` | `compat-warm` | `brand-crimson` |
+| 房产中介 `real-estate-agency` | 1.2.0 → **1.3.0** | `warm` | `compat-warm` | `brand-ocean` |
+
+- **模块变体不变**：`appearance.variants` 与 §11.6 完全一致；预设只从 `compat-default`
+  换成同族 `compat-*`，仍不含 Variants，视觉差异仍由模块覆盖表达。
+- **版本历史可追溯**：首批 8 包归档 `...--1.3.0.json`，第三批 4 包归档 `...--1.1.0.json`。
+  当前版 diff 含「外观风格 / 风格预设 / 品牌色」三项；老企业仍走显式预览 + 升级，
+  客户改过的风格 / 配色保留，需 `adoptFields` 才采用新包默认。
+- **守门**：`TestCrossProductComboAndAdvanced` 禁止任何内置款恢复 `Advanced=true`；
+  `TestShippedPackAppearanceMapping` 与 `wantAppearance` 逐包钉住版本 / 风格 / 预设 / 配色；
+  `TestHistoryDiffIncludesAppearanceChange` 钉住历史 diff；平台包详情显示风格与配色，
+  不再展示「授权依赖 / 收费」文案；`docs/openapi.yaml` 同步 `advanced` /
+  `advancedAppearance` 的历史字段口径。
+- **未闭环**：`.mv-*` 与新的整页风格 / 配色组合仍需真机观感验收
+  （`docs/real-device-acceptance.md` T61+）。
 
 ## 12. 需要先拍板的四件事
 
@@ -1036,7 +1076,8 @@ POST /api/admin/companies  + industryPackCode
 > 改过的保留并可用 `adoptFields` 逐项改成采用新包。包清单接口同步下发两个字段。
 > **首发包观感逐字不变的历史口径已被 1.1.0 取代**：2026-12-17 先两包试点、后扩到
 > 全部 8 个内置包，每包一组差异化模块变体（都升到 1.1.0，1.0.0 快照原样留档），见 §11.6。
-> 同日又因默认封面语义与包内配色统一全升到 1.2.0（只改 `iconAssetId`，模块变体不变），见 §11.5。
+> 同日又因默认封面语义与包内配色统一全升到 1.2.0（只改 `iconAssetId`，模块变体不变），见 §11.5；
+> 最后因内置模板全部免费化、按行业落地风格与配色升到 1.3.0 / 1.1.0，见 §11.8。
 > 所有变体复用已真机验收的 `.wc-style-*` 版式，不新造 CSS / 不改色值。
 > 守门：变体↔复用风格映射对账、`.mv-*` 声明与 `.wc-style-*` 逐字相等、PUT 白名单与空值口径、
 > 包校验、开通库值与快照同源、升级计划变体比较。以上反向验证（注入坏实现）均变红后还原。
