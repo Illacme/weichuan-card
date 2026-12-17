@@ -790,8 +790,20 @@ POST /api/admin/companies  + industryPackCode
 - **快照边界**：`BuildSnapshot` 仍只记分类 `Name / Sort`，不记 `iconAssetId`——默认图只是
   首次落地时的物料，不参与升级 diff，客户换过的图不会被当「未改默认」覆盖；旧快照兼容。
 - **出参与审计**：`packUpgradePreview` / `packUpgradeOutcome`（返回 `IndustryPackApplyResult`
-  形状）均含 `filledCategoryIcons`，始终数组不省略；升级 / 绑包 / 换包 / 开通审计 Detail
-  记 `filledCategoryIcons`。
+  形状）均含 `filledCategoryIcons`，始终数组不省略；升级 / 绑包 / 换包审计 Detail
+  记 `filledCategoryIcons`。开通是全部新建分类，本就没有「补空图」名单，
+  `company.create_with_pack` 审计只记包 code / 版本，不记 `filledCategoryIcons`。
+- **存量企业回填**：默认封面是包发布后补声明的，同版本升级按设计拒绝、换包必须换包，
+  已开通企业不会自动拿到这些图。补一条命令行回填（与字段回填同款）：
+  `go run ./cmd/packiconbackfill plan --dsn DSN [--company N]` 只读盘点，
+  `apply --dsn DSN [--company N] [--dry-run] [--yes]` 才写库（不带 `--yes` 拒绝执行）。
+  只补「当前包声明了默认封面且企业同名分类 Icon 为空」的行；同名多行只要有一行有图就整名
+  跳过；客户自建 / 旧包独有分类不动；未绑定或包已不在当前版本的企业跳过并说明。
+  每家一个事务，写系统审计 `company.pack_icon_backfill`，Detail 记包 code / 版本 /
+  **实际更新到的**分类名（SQL 条件更新影响 0 行则不记成功）。回填写出的 URL 与后台素材采用
+  同键同路径；主存储 / CDN 档案不可用时直接失败，不悄悄降级到错误路径。用户可重跑，
+  第二遍盘点为「已齐」且不写库。守门：`pack_icon_backfill_test.go` 与
+  `cmd/packiconbackfill/main_test.go`（写库必须显式 `--yes`）。
 - **前端**：`IndustryPackCategory` 增 `iconAssetId?: string`；`IndustryPackApplyResult` /
   `IndustryPackUpgradePreview` 增 `filledCategoryIcons: string[]`。升级与换包预览弹窗在
   名单非空时展示「补默认封面（原封面为空的已有分类，客户已设图不覆盖）」；应用成功提示
