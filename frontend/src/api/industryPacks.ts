@@ -92,6 +92,10 @@ export interface IndustryPack {
   brandColorId: string
   /** 中文展示名；未指定色系时为「默认色」 */
   brandColorName?: string
+  /** 列表色块主色（十六进制），来自 mptemplate 预览色 */
+  primaryColor?: string
+  /** 包声明的顶部主色浓度 0~100；旧后端缺字段时不显示数字 */
+  bgGradientStrength?: number
   /** 风格系统 v2：包绑定的预设 id；空串 = 不套预设 */
   stylePresetId: string
   /** 风格系统 v2：预设 + 包覆盖后的有效模块变体；空对象 = 沿用 styleId 版式 */

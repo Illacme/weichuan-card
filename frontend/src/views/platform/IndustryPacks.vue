@@ -172,8 +172,17 @@
       <el-table-column label="风格模板" min-width="140" align="center">
         <template #default="{ row }">
           <div class="appearance-cell">
-            <span>{{ styleName(row as IndustryPack) }}</span>
-            <span class="appearance-color">{{ brandColorName(row as IndustryPack) }}</span>
+            <span
+              v-if="appearanceColor(row as IndustryPack)"
+              class="color-swatch"
+              :style="{ backgroundColor: appearanceColor(row as IndustryPack) }"
+            />
+            <div class="appearance-text">
+              <span>{{ styleName(row as IndustryPack) }}</span>
+              <span class="appearance-color">
+                {{ brandColorName(row as IndustryPack) }}{{ strengthText(row as IndustryPack) }}
+              </span>
+            </div>
           </div>
         </template>
       </el-table-column>
@@ -229,7 +238,7 @@
         <div class="big-meta">
           <el-tag size="small" effect="plain">版本 {{ previewPack.version }}</el-tag>
           <el-tag size="small" effect="plain">
-            {{ styleName(previewPack) }} · {{ brandColorName(previewPack) }}
+            {{ styleName(previewPack) }} · {{ brandColorName(previewPack) }}{{ strengthText(previewPack) }}
           </el-tag>
           <el-tag v-for="(v, m) in previewPack.variants" :key="m" size="small" effect="plain" type="success">
             {{ variantModuleLabel(m) }}：{{ v }}
@@ -325,6 +334,13 @@ function styleName(p: IndustryPack): string {
 }
 function brandColorName(p: IndustryPack): string {
   return p.brandColorName || (p.brandColorId ? p.brandColorId : '默认色')
+}
+function appearanceColor(p: IndustryPack): string {
+  return p.primaryColor || ''
+}
+// 旧后端没下发浓度时不显示 0%/NaN；有值时跟在配色名后，如「靛蓝 · 100%」。
+function strengthText(p: IndustryPack): string {
+  return typeof p.bgGradientStrength === 'number' ? ` · ${p.bgGradientStrength}%` : ''
 }
 
 function dashboardText(p: IndustryPack): string {
@@ -531,9 +547,22 @@ onMounted(load)
 }
 .appearance-cell {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 8px;
   line-height: 1.5;
+}
+.color-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border-radius: 4px;
+  border: 1px solid var(--el-border-color);
+}
+.appearance-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 .appearance-color {
   font-size: 12px;

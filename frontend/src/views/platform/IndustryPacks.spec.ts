@@ -134,7 +134,7 @@ const packs = [
   {
     code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
     runtimeEnabled: true,
-    description: '机电安装、配电施工、设备工程类企业', styleId: 'default', styleName: '标准均衡', brandColorId: '', brandColorName: '默认色',
+    description: '机电安装、配电施工、设备工程类企业', styleId: 'default', styleName: '标准均衡', brandColorId: 'brand-indigo', brandColorName: '靛蓝', primaryColor: '#38429c', bgGradientStrength: 100,
     stylePresetId: 'compat-default', variants: { hero: 'badge', achievements: 'grid' },
     advancedAppearance: false, features: [],
     categories: [
@@ -158,7 +158,7 @@ const packs = [
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
     runtimeEnabled: false,
-    description: '', styleId: 'ink', styleName: '紧凑信息', brandColorId: 'brand-blue', brandColorName: '宝蓝',
+    description: '', styleId: 'ink', styleName: '紧凑信息', brandColorId: 'brand-blue', brandColorName: '宝蓝', primaryColor: '#334155', bgGradientStrength: 80,
     stylePresetId: 'compat-ink', variants: {}, advancedAppearance: true,
     features: ['mp_template_advanced'],
     categories: [{ name: '旧分类', sort: 1 }],
@@ -366,7 +366,10 @@ describe('行业包页 · 只读清单', () => {
     expect(labels).not.toContain('授权依赖')
     const engineering = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
     expect(engineering.text()).toContain('标准均衡')
-    expect(engineering.text()).toContain('默认色')
+    expect(engineering.text()).toContain('靛蓝 · 100%')
+    const swatch = engineering.find('.color-swatch')
+    expect(swatch.exists()).toBe(true)
+    expect((swatch.element as HTMLElement).style.backgroundColor).toBe('rgb(56, 66, 156)')
     expect(w.text()).not.toContain('内置风格与配色全部基础可用')
     expect(w.text()).not.toContain('授权：')
   })
@@ -376,6 +379,8 @@ describe('行业包页 · 只读清单', () => {
       const copy = { ...p } as Record<string, unknown>
       delete copy.styleName
       delete copy.brandColorName
+      delete copy.primaryColor
+      delete copy.bgGradientStrength
       return copy
     })
     ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: legacy })
@@ -383,6 +388,8 @@ describe('行业包页 · 只读清单', () => {
     const old = w.findAll('.el-table-row').find((r) => r.text().includes('老包'))!
     expect(old.text()).toContain('ink')
     expect(old.text()).toContain('brand-blue')
+    expect(old.text()).not.toContain('%')
+    expect(old.find('.color-swatch').exists()).toBe(false)
   })
 
   it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {
