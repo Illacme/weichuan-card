@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"time"
 
+	"weichuan/internal/assets"
 	"weichuan/internal/industrypack"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
@@ -67,6 +68,36 @@ type packUsageView struct {
 	LastAppliedAt     *string `json:"lastAppliedAt"`
 }
 
+// packCategoryView 包内一条分类的对外形状。
+//
+// 在清单的 Name/Sort/IconAssetID 之外带一条 IconThumb（内嵌素材库的相对路径）：
+// 运营在包详情里要能直接看到「这个类开通后默认封面长什么样」。让前端拿 ID
+// 再去素材库反查不行——库里有 700+ 图标，分页拉一遍只为了九张缩略图，
+// 且列表页折叠展开会出现空→有图的闪跳。缩略图由后端从同一份内嵌素材解析，
+// 与 iconAssetId 天然同源，不会出现「显示的是 A、落地的是 B」。
+type packCategoryView struct {
+	Name        string `json:"name"`
+	Sort        int    `json:"sort"`
+	IconAssetID string `json:"iconAssetId,omitempty"`
+	IconThumb   string `json:"iconThumb,omitempty"`
+}
+
+func toPackCategoryViews(cats []industrypack.Category) []packCategoryView {
+	out := make([]packCategoryView, 0, len(cats))
+	for _, c := range cats {
+		v := packCategoryView{Name: c.Name, Sort: c.Sort, IconAssetID: c.IconAssetID}
+		if c.IconAssetID != "" {
+			// 包校验已保证素材存在；这里仍不把失败当致命：只读视图宁可少一条
+			// 缩略图，也不能因为素材库改版让整个包列表打不开。
+			if item, err := assets.Find(c.IconAssetID); err == nil {
+				v.IconThumb = item.Thumb
+			}
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 // packView 一个行业包对外的形状。
 //
 // 分类骨架随列表一起下发，而不是留给前端按需再请求：包是编译内置的、数量个位数，
@@ -86,10 +117,10 @@ type packView struct {
 	// StylePresetID + Variants 是风格系统 v2 包真正落地的版式组合（预设 + 覆盖），
 	// 与开通/升级写进 home_layouts.layout_variants 的值同源（EffectiveVariants）。
 	// 运营要能回答「选这个包到底改了哪些模块版式」，不能只靠猜。
-	StylePresetID string                  `json:"stylePresetId"`
-	Variants      map[string]string       `json:"variants"`
-	Features      []string                `json:"features"`
-	Categories    []industrypack.Category `json:"categories"`
+	StylePresetID string             `json:"stylePresetId"`
+	Variants      map[string]string  `json:"variants"`
+	Features      []string           `json:"features"`
+	Categories    []packCategoryView `json:"categories"`
 	// AdvancedAppearance 外观是否属于「需要 mp_template_advanced 授权」的组合。
 	//
 	// 下发这个布尔而不是让前端自己拼：判断依据在 mptemplate 里（风格与色系的白名单），
@@ -120,15 +151,11 @@ func toPackView(p *industrypack.Pack) packView {
 		// 调用方改出参时污染 industrypack 的包级缓存。
 		Variants:   map[string]string(industrypack.EffectiveVariants(p)),
 		Features:   p.Features,
-		Categories: make([]industrypack.Category, 0, len(p.Categories)),
+		Categories: toPackCategoryViews(p.Categories),
 	}
 	if p.Appearance.BrandColorID != nil {
 		v.BrandColor = *p.Appearance.BrandColorID
 	}
-	// 复制一份切片而不是直接引用包的内部切片：调用方（gin 序列化前的拼装、
-	// 以后可能出现的排序）一旦就地改动，改的是 industrypack 包级缓存，
-	// 「同一个进程里给两家企业开通」时才会现形。
-	v.Categories = append(v.Categories, p.Categories...)
 	// 与 industrypack 的校验同一判据：一处判「必须声明依赖」，一处判「界面要提示」，
 	// 用的必须是同一个函数，否则会出现「校验说不需要授权、界面却标红」的矛盾。
 	v.AdvancedAppearance = advancedAppearance(p)
@@ -387,21 +414,21 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB, res storage.Resolver, ref
 // 一个无意义的统计块。这里用一个独立结构显式列出字段，避免两处视图漂移的办法
 // 是内容全部由 toPackView 填好后逐字段拷过来。
 type tenantPackView struct {
-	Code               string                  `json:"code"`
-	Name               string                  `json:"name"`
-	Version            string                  `json:"version"`
-	Description        string                  `json:"description"`
-	StyleID            string                  `json:"styleId"`
-	BrandColor         string                  `json:"brandColorId"`
-	StylePresetID      string                  `json:"stylePresetId"`
-	Variants           map[string]string       `json:"variants"`
-	Features           []string                `json:"features"`
-	Categories         []industrypack.Category `json:"categories"`
-	AdvancedAppearance bool                    `json:"advancedAppearance"`
-	Content            packContentView         `json:"content"`
-	Workflow           packWorkflowView        `json:"workflow"`
-	Assets             packAssetsView          `json:"assets"`
-	Dashboard          packDashboardView       `json:"dashboard"`
+	Code               string             `json:"code"`
+	Name               string             `json:"name"`
+	Version            string             `json:"version"`
+	Description        string             `json:"description"`
+	StyleID            string             `json:"styleId"`
+	BrandColor         string             `json:"brandColorId"`
+	StylePresetID      string             `json:"stylePresetId"`
+	Variants           map[string]string  `json:"variants"`
+	Features           []string           `json:"features"`
+	Categories         []packCategoryView `json:"categories"`
+	AdvancedAppearance bool               `json:"advancedAppearance"`
+	Content            packContentView    `json:"content"`
+	Workflow           packWorkflowView   `json:"workflow"`
+	Assets             packAssetsView     `json:"assets"`
+	Dashboard          packDashboardView  `json:"dashboard"`
 }
 
 func toTenantPackView(p *industrypack.Pack) tenantPackView {

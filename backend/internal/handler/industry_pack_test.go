@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"weichuan/internal/assets"
 	"weichuan/internal/audit"
 	"weichuan/internal/cattemplate"
 	"weichuan/internal/industrypack"
@@ -392,8 +393,51 @@ func TestListIndustryPacksForPlatform(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, want.Categories[0].Name, first["name"])
 		require.EqualValues(t, want.Categories[0].Sort, first["sort"])
+		// 包详情要自带默认封面缩略图：运营不必拿 ID 再拉一遍素材库
+		// （与素材同源的精确比对见 TestPackCategoryViewIconThumb——这里局部 assets
+		// 变量是包的 assets 段，会遮蔽素材包名）
+		require.Equal(t, want.Categories[0].IconAssetID, first["iconAssetId"])
+		require.NotEmpty(t, first["iconThumb"])
 	}
 	require.True(t, found, "清单里应有 %s", packCode)
+}
+
+// TestPackCategoryViewIconThumb 守包分类视图的缩略图回显：平台侧与企业侧共用同一份
+// 派生逻辑，必须都带 iconThumb 且与 iconAssetId 同源；没有素材声明的分类不应凭空造图。
+func TestPackCategoryViewIconThumb(t *testing.T) {
+	p, err := industrypack.Get(packCode)
+	require.NoError(t, err)
+
+	views := toPackCategoryViews(p.Categories)
+	require.Len(t, views, len(p.Categories))
+	withIcon := 0
+	for i, v := range views {
+		require.Equal(t, p.Categories[i].Name, v.Name)
+		require.Equal(t, p.Categories[i].IconAssetID, v.IconAssetID)
+		if p.Categories[i].IconAssetID == "" {
+			require.Empty(t, v.IconThumb, "没声明素材的分类不该有缩略图")
+			continue
+		}
+		withIcon++
+		item, findErr := assets.Find(p.Categories[i].IconAssetID)
+		require.NoError(t, findErr)
+		require.Equal(t, item.Thumb, v.IconThumb, "缩略图必须与 iconAssetId 指向的素材同源")
+	}
+	require.Greater(t, withIcon, 0, "首个包应至少有一条带默认封面的分类，否则这个守门形同虚设")
+
+	// 企业侧视图经 toTenantPackView 转手，同样要带缩略图（两条视图不得漂移）
+	tenant := toTenantPackView(p)
+	require.Len(t, tenant.Categories, len(views))
+	for i, c := range tenant.Categories {
+		require.Equal(t, views[i].IconAssetID, c.IconAssetID)
+		require.Equal(t, views[i].IconThumb, c.IconThumb)
+	}
+
+	// 坏素材 ID（包校验外的脏数据）不能让整份包视图打不开：只读地少一条缩略图。
+	degraded := toPackCategoryViews([]industrypack.Category{{Name: "脏数据", Sort: 1, IconAssetID: "no-such-asset"}})
+	require.Len(t, degraded, 1)
+	require.Equal(t, "no-such-asset", degraded[0].IconAssetID)
+	require.Empty(t, degraded[0].IconThumb)
 }
 
 // TestIndustryPackDetail：详情与列表项同构；未知 code 回 code=1（不是 500）。
