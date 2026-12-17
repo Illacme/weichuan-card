@@ -142,7 +142,7 @@ func TestUpgradeRetailPilotPackAppliesVariants(t *testing.T) {
 	_, body := plat.doWithCookie("POST", base+"/preview", nil)
 	require.EqualValues(t, 0, body["code"], "预览应成功：%v", body["msg"])
 	d := body["data"].(map[string]interface{})
-	require.Equal(t, "1.2.0", d["toVersion"])
+	require.Equal(t, pack.Version, d["toVersion"])
 	found := false
 	for _, raw := range d["applied"].([]interface{}) {
 		c := raw.(map[string]interface{})
@@ -158,7 +158,7 @@ func TestUpgradeRetailPilotPackAppliesVariants(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "升级应成功：%v", body["msg"])
 	var comp model.Company
 	require.NoError(t, db.First(&comp, cid).Error)
-	require.Equal(t, "1.2.0", comp.IndustryPackVersion)
+	require.Equal(t, pack.Version, comp.IndustryPackVersion)
 	var hl model.HomeLayout
 	require.NoError(t, db.Where("company_id = ?", cid).First(&hl).Error)
 	require.Equal(t, want, hl.LayoutVariants, "升级后库里应写入试点包的模块变体")

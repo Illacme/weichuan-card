@@ -1,13 +1,13 @@
 {
   "code": "logistics-express",
   "name": "物流快递",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "stable",
   "description": "仓储配送、干线运输、冷链冷藏、集装箱货运、装卸搬运。适用于物流公司、快递网点、仓储与冷链运输企业。",
   "appearance": {
-    "styleId": "default",
-    "brandColorId": null,
-    "stylePresetId": "compat-default",
+    "styleId": "ink",
+    "brandColorId": "brand-ocean",
+    "stylePresetId": "compat-ink",
     "variants": {
       "hero": "badge",
       "achievements": "grid"

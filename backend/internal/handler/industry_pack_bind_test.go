@@ -74,8 +74,8 @@ func TestBindIndustryPackKeepsCustomerEditsAndAddsMissingCategories(t *testing.T
 	require.Equal(t, pack.Version, d["toVersion"])
 	require.NotEmpty(t, d["appliedAt"])
 	// 包现在带模块变体：客户没改过版式，首装也应采用包的 layoutVariants。
-	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants"},
-		outcomeFields(t, d, "applied"), "未改过的缺省字段应采用包默认（含变体）")
+	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants", "brandColorId"},
+		outcomeFields(t, d, "applied"), "未改过的缺省字段应采用包默认（含变体与品牌配色）")
 	require.ElementsMatch(t, []string{"styleId", "introTitle"},
 		outcomeFields(t, d, "kept"), "客户改过的风格与简介标题必须保留")
 
@@ -302,8 +302,8 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	require.Equal(t, newPack.Version, d["toVersion"])
 	require.NotEmpty(t, d["appliedAt"])
 	// 旧包快照含变体、新包变体不同：客户没改过版式，换包应采用新包的 layoutVariants。
-	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants"},
-		outcomeFields(t, d, "applied"), "客户没改过的旧包默认项应采用新包默认（含变体）")
+	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants", "styleId", "brandColorId"},
+		outcomeFields(t, d, "applied"), "客户没改过的旧包默认项应采用新包默认（含变体与行业外观）")
 	require.ElementsMatch(t, []string{"introTitle", "showLeadEntry"},
 		outcomeFields(t, d, "kept"), "客户改过的简介与留资开关必须保留")
 

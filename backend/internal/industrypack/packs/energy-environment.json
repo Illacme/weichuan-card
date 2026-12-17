@@ -1,13 +1,13 @@
 {
   "code": "energy-environment",
   "name": "能源环保",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "stable",
   "description": "电力工程、光伏太阳能、风力发电、水务水利、环保节能。适用于电力工程商、新能源企业、水务与节能环保公司。",
   "appearance": {
-    "styleId": "default",
-    "brandColorId": null,
-    "stylePresetId": "compat-default",
+    "styleId": "warm",
+    "brandColorId": "brand-forest",
+    "stylePresetId": "compat-warm",
     "variants": {
       "hero": "portrait",
       "services": "list"

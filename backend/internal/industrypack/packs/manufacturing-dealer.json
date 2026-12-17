@@ -1,13 +1,13 @@
 {
   "code": "manufacturing-dealer",
   "name": "制造业经销商",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "status": "stable",
   "description": "按经销商、工程项目、售后网点、设备维保组织业绩；适用于设备代理、工业品经销、制造企业区域渠道。",
   "appearance": {
-    "styleId": "default",
-    "brandColorId": null,
-    "stylePresetId": "compat-default",
+    "styleId": "warm",
+    "brandColorId": "brand-crimson",
+    "stylePresetId": "compat-warm",
     "variants": {
       "profile": "cover",
       "services": "list"

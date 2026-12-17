@@ -13,13 +13,13 @@ import (
 // 当前版必须有快照、快照不能和当前清单不一致、文件名版本必须和清单一致。
 
 func TestHistoryEmbeddedBaseline(t *testing.T) {
-	// 首批 8 包因模块变体升 1.1.0、默认封面优化升 1.2.0，故三版；
-	// 第三批扩展包是 1.0.0 全新发布，一版即到位，没有可伪造的演进历史。
+	// 首批 8 包：1.0.0 初始 → 1.1.0 模块变体 → 1.2.0 默认封面 → 1.3.0 行业外观，四版。
+	// 第三批 4 包：1.0.0 初始 → 1.1.0 行业外观，两版。
 	wantVersions := map[string]int{
-		"auto-service": 3, "education-training": 3, "engineering-electrical": 3,
-		"life-service": 3, "manufacturing-dealer": 3, "medical-health": 3,
-		"real-estate-agency": 3, "retail-store": 3,
-		"logistics-express": 1, "it-tech": 1, "energy-environment": 1, "security-fire": 1,
+		"auto-service": 4, "education-training": 4, "engineering-electrical": 4,
+		"life-service": 4, "manufacturing-dealer": 4, "medical-health": 4,
+		"real-estate-agency": 4, "retail-store": 4,
+		"logistics-express": 2, "it-tech": 2, "energy-environment": 2, "security-fire": 2,
 	}
 	packs, err := All()
 	require.NoError(t, err)
@@ -82,12 +82,13 @@ func TestPilotPacksVariantDiffInHistory(t *testing.T) {
 	for code, want := range cases {
 		h, err := History(code)
 		require.NoError(t, err, code)
-		require.Len(t, h, 3, code)
-		// 1.2.0 是默认封面优化，模块变体 diff 落在 1.1.0 那条上。
-		require.Equal(t, "1.2.0", h[0].Version, code)
-		require.Equal(t, "1.1.0", h[1].Version, code)
-		texts := make(map[string]bool, len(h[1].Changes))
-		for _, c := range h[1].Changes {
+		require.Len(t, h, 4, code)
+		// 1.3.0 是行业外观，1.2.0 是默认封面，模块变体 diff 落在 1.1.0 那条上。
+		require.Equal(t, "1.3.0", h[0].Version, code)
+		require.Equal(t, "1.2.0", h[1].Version, code)
+		require.Equal(t, "1.1.0", h[2].Version, code)
+		texts := make(map[string]bool, len(h[2].Changes))
+		for _, c := range h[2].Changes {
 			texts[c.Text] = true
 		}
 		for _, text := range want {
@@ -123,10 +124,10 @@ func TestHistoryDiffIncludesOptimizedCategoryIcons(t *testing.T) {
 	for code, want := range packs {
 		h, err := History(code)
 		require.NoError(t, err, code)
-		require.Equal(t, "1.2.0", h[0].Version, code)
-		texts := make(map[string]bool, len(h[0].Changes))
+		require.Equal(t, "1.2.0", h[1].Version, code)
+		texts := make(map[string]bool, len(h[1].Changes))
 		iconChanges := 0
-		for _, c := range h[0].Changes {
+		for _, c := range h[1].Changes {
 			texts[c.Text] = true
 			if c.Section == "分类默认封面" {
 				iconChanges++
@@ -141,6 +142,27 @@ func TestHistoryDiffIncludesOptimizedCategoryIcons(t *testing.T) {
 	// auto 5 + edu 4 + life 4 + medical 5 + estate 4 + retail 4 = 26；
 	// 工程机电、制造业经销商 1.2.0 只升版本，封面未动。
 	require.Equal(t, 26, totalIconChanges, "默认封面优化涉及的分类数不对")
+}
+
+// 行业外观也必须能追溯：12 包的当前版本历史要逐项回答风格、预设、配色从哪换到哪，
+// 否则「按行业差异化」只剩一句口头说明，改错了也查不到。
+func TestHistoryDiffIncludesAppearanceChange(t *testing.T) {
+	list, err := All()
+	require.NoError(t, err)
+	require.Len(t, list, len(shippedAppearance))
+	for _, p := range list {
+		w := shippedAppearance[p.Code]
+		h, err := History(p.Code)
+		require.NoError(t, err, p.Code)
+		require.Equal(t, w.version, h[0].Version, p.Code)
+		texts := make(map[string]bool, len(h[0].Changes))
+		for _, c := range h[0].Changes {
+			texts[c.Text] = true
+		}
+		require.True(t, texts["外观风格「styleId」：default → "+w.styleID], "%s 历史缺少外观风格变更", p.Code)
+		require.True(t, texts["风格预设「stylePresetId」：compat-default → "+w.stylePresetID], "%s 历史缺少风格预设变更", p.Code)
+		require.True(t, texts["品牌色「brandColorId」：未设定 → "+w.brandColorID], "%s 历史缺少品牌配色变更", p.Code)
+	}
 }
 
 func historyTestFS(t *testing.T) (fstest.MapFS, *Pack) {

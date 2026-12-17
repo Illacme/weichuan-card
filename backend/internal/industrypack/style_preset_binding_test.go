@@ -98,6 +98,26 @@ func TestEffectiveVariantsMergesPresetAndOverride(t *testing.T) {
 	require.Equal(t, "sidebar", EffectiveVariants(p)["hero"])
 }
 
+// 12 包最终外观映射：行业差异化的唯一真值。内置风格/配色全部基础可用
+// （mptemplate 的 Advanced 恒 false），这里钉的是「行业观感差异」，不是收费门槛。
+// 版本也在这里一并钉住，避免同一包的版本散落在多个测试里各写一份。
+var shippedAppearance = map[string]struct {
+	version, styleID, stylePresetID, brandColorID string
+}{
+	"auto-service":           {"1.3.0", "teal", "compat-teal", "brand-amber"},
+	"education-training":     {"1.3.0", "teal", "compat-teal", "brand-violet"},
+	"engineering-electrical": {"1.3.0", "ink", "compat-ink", "brand-indigo"},
+	"life-service":           {"1.3.0", "ink", "compat-ink", "brand-coral"},
+	"manufacturing-dealer":   {"1.3.0", "warm", "compat-warm", "brand-crimson"},
+	"medical-health":         {"1.3.0", "teal", "compat-teal", "brand-forest"},
+	"real-estate-agency":     {"1.3.0", "warm", "compat-warm", "brand-ocean"},
+	"retail-store":           {"1.3.0", "ink", "compat-ink", "brand-magenta"},
+	"logistics-express":      {"1.1.0", "ink", "compat-ink", "brand-ocean"},
+	"it-tech":                {"1.1.0", "teal", "compat-teal", "brand-royal"},
+	"energy-environment":     {"1.1.0", "warm", "compat-warm", "brand-forest"},
+	"security-fire":          {"1.1.0", "ink", "compat-ink", "brand-scarlet"},
+}
+
 // 全部内置包都有模块变体：钉住每个包的有效组合，漏配 / 错配 / 多配一律变红。
 // 每个组合都复用已真机验收的 ink/warm/teal 版式（见 stylepreset 的 reuse 映射），
 // 包内同族、包间两两不同，既保证行业有差异，又不新造 CSS / 不改色值。
@@ -116,15 +136,6 @@ func TestShippedPackVariantPilot(t *testing.T) {
 		"it-tech":            {"hero": "sidebar", "services": "cards"},
 		"energy-environment": {"hero": "portrait", "services": "list"},
 		"security-fire":      {"profile": "split", "achievements": "grid"},
-	}
-	// 首批 8 包因默认封面优化升到 1.2.0；第三批是 1.0.0 全新发布。
-	wantVersions := map[string]string{
-		"retail-store": "1.2.0", "medical-health": "1.2.0",
-		"engineering-electrical": "1.2.0", "manufacturing-dealer": "1.2.0",
-		"education-training": "1.2.0", "real-estate-agency": "1.2.0",
-		"auto-service": "1.2.0", "life-service": "1.2.0",
-		"logistics-express": "1.0.0", "it-tech": "1.0.0",
-		"energy-environment": "1.0.0", "security-fire": "1.0.0",
 	}
 	// 包间组合两两不同：否则「让包有差异」这个诉求没落到实处。
 	seenCombos := map[string]string{}
@@ -156,15 +167,34 @@ func TestShippedPackVariantPilot(t *testing.T) {
 		}
 		seen++
 		require.Equal(t, w, map[string]string(eff), "包 %q 的有效变体与清单不符", p.Code)
-		require.Equal(t, "compat-default", p.Appearance.StylePresetID)
-		require.Equal(t, "default", p.Appearance.StyleID)
-		require.Nil(t, p.Appearance.BrandColorID, "全部包仍用免费外观组合")
-		require.Equal(t, wantVersions[p.Code], p.Version, "包 %q 版本与清单不符", p.Code)
+		wantAppearance(t, p)
 		// 组合必须在 stylepreset 白名单内，且包内各模块复用同一族版式。
 		require.True(t, stylepreset.ValidVariantMap(stylepreset.VariantMap(eff)), "包 %q 变体组合非法", p.Code)
 		requireSameReuseFamily(t, p.Code, eff)
 	}
 	require.Equal(t, len(want), seen, "内置包数量变化需同步更新本测试")
+}
+
+func wantAppearance(t *testing.T, p *Pack) {
+	t.Helper()
+	w, ok := shippedAppearance[p.Code]
+	require.True(t, ok, "包 %q 不在外观映射清单里，请同步 shippedAppearance", p.Code)
+	require.Equal(t, w.version, p.Version, "包 %q 版本与映射不符", p.Code)
+	require.Equal(t, w.styleID, p.Appearance.StyleID, "包 %q 外观风格与映射不符", p.Code)
+	require.Equal(t, w.stylePresetID, p.Appearance.StylePresetID, "包 %q 风格预设与映射不符", p.Code)
+	require.NotNil(t, p.Appearance.BrandColorID, "包 %q 缺少行业品牌配色", p.Code)
+	require.Equal(t, w.brandColorID, *p.Appearance.BrandColorID, "包 %q 品牌配色与映射不符", p.Code)
+}
+
+// 12 个包的外观与版本逐项钉死：内置风格全部基础可用后，行业差异靠这份映射落地，
+// 单独改某一包而漏升版本 / 漏改预设，都会在开通后表现为「看不出行业区别」。
+func TestShippedPackAppearanceMapping(t *testing.T) {
+	list, err := All()
+	require.NoError(t, err)
+	require.Len(t, list, len(shippedAppearance), "内置包数量变化需同步更新外观映射")
+	for _, p := range list {
+		wantAppearance(t, p)
+	}
 }
 
 // requireSameReuseFamily 钉住「包内同族」：非 default 变体复用同一个现有风格，

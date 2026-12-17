@@ -1,0 +1,123 @@
+{
+  "code": "manufacturing-dealer",
+  "name": "制造业经销商",
+  "version": "1.3.0",
+  "status": "stable",
+  "description": "按经销商、工程项目、售后网点、设备维保组织业绩；适用于设备代理、工业品经销、制造企业区域渠道。",
+  "appearance": {
+    "styleId": "warm",
+    "brandColorId": "brand-crimson",
+    "stylePresetId": "compat-warm",
+    "variants": {
+      "profile": "cover",
+      "services": "list"
+    }
+  },
+  "categories": [
+    {
+      "name": "经销商",
+      "sort": 1,
+      "iconAssetId": "icon-handshake"
+    },
+    {
+      "name": "工程项目",
+      "sort": 2,
+      "iconAssetId": "icon-hard-hat"
+    },
+    {
+      "name": "售后网点",
+      "sort": 3,
+      "iconAssetId": "icon-headset"
+    },
+    {
+      "name": "设备维保",
+      "sort": 4,
+      "iconAssetId": "icon-wrench"
+    }
+  ],
+  "content": {
+    "introTitle": "企业简介",
+    "achievementTitle": "交付案例",
+    "serviceTitle": "产品与代理",
+    "leadEntryTitle": "获取经销报价"
+  },
+  "fields": [
+    {
+      "key": "dealerLevel",
+      "label": "经销等级",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "一级",
+        "二级",
+        "三级"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "serviceRegion",
+      "label": "服务区域",
+      "type": "multi_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "西部"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "maintenanceDue",
+      "label": "维保到期日",
+      "type": "date",
+      "scope": "employee",
+      "sort": 3
+    },
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 4
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "工厂",
+      "设备",
+      "交付",
+      "售后"
+    ],
+    "coverKeywords": [
+      "专业",
+      "科技"
+    ],
+    "posterKeywords": [
+      "专业",
+      "科技"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 2
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "dealerLevel"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

@@ -149,14 +149,14 @@ func appliedFieldsOf(t *testing.T, d map[string]interface{}, key string) []strin
 }
 
 // TestUpgradeIndustryPackAdoptsChosenConflicts：冲突项逐项选择——把四个冲突项全选
-// 「采用新版本」，类型覆盖字符串、*string（采用 nil 风格默认色）、bool，且只有冲突项
+// 「采用新版本」，类型覆盖字符串、*string（采用包的行业品牌色）、bool，且只有冲突项
 // 被采用时 config_version 也必须递增；审计记 adoptFields。
 func TestUpgradeIndustryPackAdoptsChosenConflicts(t *testing.T) {
 	r, db := setupSQLiteEngineWithDB(t)
 	plat := newTestClient(r, t)
 	loginAdmin(t, plat)
 
-	cid, _ := seedOutdatedPackTenant(t, db, plat, "采纳冲突企业")
+	cid, pack := seedOutdatedPackTenant(t, db, plat, "采纳冲突企业")
 	path := "/api/admin/companies/" + strconv.FormatInt(cid, 10) + "/industry-pack/upgrade"
 	_, body := plat.doWithCookie("POST", path, map[string]interface{}{
 		"adoptFields": []string{"styleId", "brandColorId", "achievementTitle", "showLeadEntry"},
@@ -172,8 +172,9 @@ func TestUpgradeIndustryPackAdoptsChosenConflicts(t *testing.T) {
 
 	var hl model.HomeLayout
 	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
-	require.Equal(t, mptemplate.DefaultID, hl.StyleID, "选中的风格应采用新默认")
-	require.Nil(t, hl.BrandColorID, "选中的品牌色系（风格默认色）应落库为 NULL")
+	require.Equal(t, pack.Appearance.StyleID, hl.StyleID, "选中的风格应采用新包默认")
+	require.NotNil(t, hl.BrandColorID, "选中的行业品牌色应落库")
+	require.Equal(t, *pack.Appearance.BrandColorID, *hl.BrandColorID, "选中的品牌色应采用新包默认")
 	require.Equal(t, "工程业绩", hl.AchievementTitle, "选中的业绩标题应采用新默认")
 	require.True(t, hl.ShowLeadEntry, "选中的留资入口应采用新默认")
 	require.Equal(t, "企业简介", hl.IntroTitle)

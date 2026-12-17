@@ -1,13 +1,13 @@
 {
   "code": "engineering-electrical",
   "name": "工程机电",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "status": "stable",
   "description": "住宅、公建、医疗教育、商业酒店、交通枢纽、生产制造、仓储物流、私宅。适用于机电安装、配电施工、设备工程类企业。",
   "appearance": {
-    "styleId": "default",
-    "brandColorId": null,
-    "stylePresetId": "compat-default",
+    "styleId": "ink",
+    "brandColorId": "brand-indigo",
+    "stylePresetId": "compat-ink",
     "variants": {
       "hero": "badge",
       "profile": "split"

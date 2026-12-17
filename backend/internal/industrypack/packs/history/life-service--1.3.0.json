@@ -1,0 +1,116 @@
+{
+  "code": "life-service",
+  "name": "生活服务",
+  "version": "1.3.0",
+  "status": "stable",
+  "description": "家庭保洁、维修安装、清洗养护、搬家收纳。适用于家政公司、维修安装、清洗养护与社区便民服务门店。",
+  "appearance": {
+    "styleId": "ink",
+    "brandColorId": "brand-coral",
+    "stylePresetId": "compat-ink",
+    "variants": {
+      "hero": "badge",
+      "services": "icon-grid"
+    }
+  },
+  "categories": [
+    {
+      "name": "家庭保洁",
+      "sort": 1,
+      "iconAssetId": "icon-spray-can-warm"
+    },
+    {
+      "name": "维修安装",
+      "sort": 2,
+      "iconAssetId": "icon-wrench-warm"
+    },
+    {
+      "name": "清洗养护",
+      "sort": 3,
+      "iconAssetId": "icon-droplet-warm"
+    },
+    {
+      "name": "搬家收纳",
+      "sort": 4,
+      "iconAssetId": "icon-truck-warm"
+    }
+  ],
+  "content": {
+    "introTitle": "服务简介",
+    "achievementTitle": "服务案例",
+    "serviceTitle": "服务项目",
+    "leadEntryTitle": "预约上门"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "serviceType",
+      "label": "主营服务",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "家庭保洁",
+        "维修安装",
+        "清洗养护",
+        "搬家收纳"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "serviceMode",
+      "label": "服务方式",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "上门服务",
+        "到店服务",
+        "线上预约"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "上门",
+      "保洁",
+      "维修",
+      "养护"
+    ],
+    "coverKeywords": [
+      "生活",
+      "美学"
+    ],
+    "posterKeywords": [
+      "生活",
+      "美学"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "serviceType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

@@ -355,7 +355,7 @@ func TestExpandedPacksShape(t *testing.T) {
 }
 
 // TestThirdBatchPacksShape 第三批新增包（物流快递 / IT科技 / 能源环保 / 安防消防）的骨架守门。
-// 四个包都是 1.0.0 全新发布，分类、字段、看板、素材关键词、默认封面配色族在此钉死，
+// 四个包是 1.0.0 全新发布、1.1.0 加行业外观；骨架、素材关键词、默认封面配色族在此钉死，
 // 防止后来改包只改一半；与端上回落标题必须不同，保证选包后首页看得出差异。
 func TestThirdBatchPacksShape(t *testing.T) {
 	cases := []struct {
@@ -367,7 +367,7 @@ func TestThirdBatchPacksShape(t *testing.T) {
 		variants                    map[string]string
 	}{
 		{
-			code: "logistics-express", name: "物流快递", version: "1.0.0", suffix: "-gold",
+			code: "logistics-express", name: "物流快递", version: "1.1.0", suffix: "-gold",
 			categories: []string{"仓储配送", "干线运输", "冷链冷藏", "集装箱货运", "装卸搬运"},
 			fields:     []string{"region", "logisticsType", "serviceScope"},
 			dimensions: []string{"region", "logisticsType"},
@@ -375,7 +375,7 @@ func TestThirdBatchPacksShape(t *testing.T) {
 			variants: map[string]string{"hero": "badge", "achievements": "grid"},
 		},
 		{
-			code: "it-tech", name: "IT科技", version: "1.0.0", suffix: "-soft",
+			code: "it-tech", name: "IT科技", version: "1.1.0", suffix: "-soft",
 			categories: []string{"软件研发", "芯片半导体", "数据服务", "机房运维", "智能网络"},
 			fields:     []string{"region", "techDomain", "serviceMode"},
 			dimensions: []string{"region", "techDomain"},
@@ -383,7 +383,7 @@ func TestThirdBatchPacksShape(t *testing.T) {
 			variants: map[string]string{"hero": "sidebar", "services": "cards"},
 		},
 		{
-			code: "energy-environment", name: "能源环保", version: "1.0.0", suffix: "-warm",
+			code: "energy-environment", name: "能源环保", version: "1.1.0", suffix: "-warm",
 			categories: []string{"电力工程", "光伏太阳能", "风力发电", "水务水利", "环保节能"},
 			fields:     []string{"region", "energyType", "projectScale"},
 			dimensions: []string{"region", "energyType"},
@@ -391,7 +391,7 @@ func TestThirdBatchPacksShape(t *testing.T) {
 			variants: map[string]string{"hero": "portrait", "services": "list"},
 		},
 		{
-			code: "security-fire", name: "安防消防", version: "1.0.0", suffix: "-soft",
+			code: "security-fire", name: "安防消防", version: "1.1.0", suffix: "-soft",
 			categories: []string{"视频监控", "消防设备", "应急警报", "门禁锁护", "安防保障"},
 			fields:     []string{"region", "securityType", "serviceScene"},
 			dimensions: []string{"region", "securityType"},

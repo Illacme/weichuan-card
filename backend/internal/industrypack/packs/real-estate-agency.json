@@ -1,13 +1,13 @@
 {
   "code": "real-estate-agency",
   "name": "房产中介",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "status": "stable",
   "description": "二手房源、新房楼盘、租赁房源、成交案例。适用于房产经纪、中介门店、新房渠道与房屋租赁机构。",
   "appearance": {
-    "styleId": "default",
-    "brandColorId": null,
-    "stylePresetId": "compat-default",
+    "styleId": "warm",
+    "brandColorId": "brand-ocean",
+    "stylePresetId": "compat-warm",
     "variants": {
       "hero": "portrait",
       "achievements": "horizontal"
