@@ -41,11 +41,18 @@ type industryDashboardGroup struct {
 }
 
 type industryDashboardView struct {
-	PackCode       string                   `json:"packCode"`
-	Dimension      string                   `json:"dimension"`
-	DimensionName  string                   `json:"dimensionName"`
-	TotalCompanies int64                    `json:"totalCompanies"`
-	Groups         []industryDashboardGroup `json:"groups"`
+	PackCode      string `json:"packCode"`
+	Dimension     string `json:"dimension"`
+	DimensionName string `json:"dimensionName"`
+	// TotalCompanies 是样本企业数（启用 + 绑本包）。
+	TotalCompanies int64 `json:"totalCompanies"`
+	// FilledCompanies 填了当前维度字段的企业数；FillRate = 填了的企业数 / 总企业数 ×100
+	// （保留一位，样本为 0 时回 0）。二者独立计数，不从「未填写」展示组反推——
+	// 分组名是展示概念，填没填是数据事实（维度值恰好叫「未填写」时反推会把填了的算成没填）。
+	// 运营据此判断这张分布图有没有参考价值，填得太少时前端给引导提示。
+	FilledCompanies int64                    `json:"filledCompanies"`
+	FillRate        float64                  `json:"fillRate"`
+	Groups          []industryDashboardGroup `json:"groups"`
 }
 
 // RegisterIndustryDashboard 注册平台跨企业行业看板（单条只读路由）。
@@ -150,10 +157,14 @@ func resolveIndustryDashboard(c *gin.Context, db *gorm.DB) (industryDashboardVie
 	}
 	groups := map[string]*agg{}
 	const unfilled = "未填写"
+	var filledCompanies int64
 	for _, co := range companies {
 		val, exists := values[co.ID]
 		if val == "" || !exists {
 			val = unfilled
+		} else {
+			// 填了字段：按数据事实计数，与展示分组名无关。
+			filledCompanies++
 		}
 		a := groups[val]
 		if a == nil {
@@ -186,6 +197,8 @@ func resolveIndustryDashboard(c *gin.Context, db *gorm.DB) (industryDashboardVie
 	out.Dimension = dimension
 	out.DimensionName = dimField.Label
 	out.TotalCompanies = int64(len(companies))
+	out.FilledCompanies = filledCompanies
+	out.FillRate = ratePct(filledCompanies, out.TotalCompanies)
 	out.Groups = make([]industryDashboardGroup, 0, len(names))
 	for _, name := range names {
 		a := groups[name]

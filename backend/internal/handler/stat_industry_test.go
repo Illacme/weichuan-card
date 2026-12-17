@@ -113,6 +113,8 @@ func TestIndustryDashboardGroupsByCompanyField(t *testing.T) {
 
 	data := industryDashboardData(t, plat, "?packCode=manufacturing-dealer&dimension=dealerLevel&from=2026-12-01&to=2026-12-01")
 	require.EqualValues(t, 3, data["totalCompanies"])
+	require.EqualValues(t, 3, data["filledCompanies"], "三家都填了字段")
+	require.InDelta(t, 100.0, data["fillRate"], 0.01)
 
 	l1 := groupByValue(t, data, "一级")
 	require.EqualValues(t, 2, l1["companies"])
@@ -141,6 +143,9 @@ func TestIndustryDashboardUnfilledAndDateRange(t *testing.T) {
 	mkStatEvent(t, db, staff, "visit", "2026-11-01") // 范围外
 
 	data := industryDashboardData(t, plat, "?packCode=manufacturing-dealer&dimension=dealerLevel&from=2026-12-01&to=2026-12-31")
+	require.EqualValues(t, 1, data["totalCompanies"])
+	require.EqualValues(t, 0, data["filledCompanies"], "唯一的企业没填字段")
+	require.InDelta(t, 0.0, data["fillRate"], 0.01)
 	u := groupByValue(t, data, "未填写")
 	require.EqualValues(t, 1, u["companies"])
 	require.InDelta(t, 100.0, u["shareRate"], 0.01, "范围内 1 转发 / 1 访问；范围外那条不算")
@@ -151,6 +156,30 @@ func TestIndustryDashboardUnfilledAndDateRange(t *testing.T) {
 	require.InDelta(t, 50.0, u2["shareRate"], 0.01)
 
 	_ = cid
+}
+
+// TestIndustryDashboardFillRate：填写率按「是否真的填了字段」计数，不从「未填写」
+// 展示组反推。四家里两家填了（含一家字面值就叫「未填写」）、两家空着：
+//   - filledCompanies=2、fillRate=50，与分组里「未填写」有几家无关；
+//   - 字面值「未填写」是客户填的合法值，不能因为展示组同名就被算成没填。
+func TestIndustryDashboardFillRate(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	plat := newTestClient(r, t)
+	loginAdmin(t, plat)
+
+	c1, _ := seedIndustryDashboardCompany(t, plat, db, "填了一级", 770301)
+	c2, _ := seedIndustryDashboardCompany(t, plat, db, "填了二级", 770302)
+	c3, _ := seedIndustryDashboardCompany(t, plat, db, "字面未填写", 770303)
+	_, _ = seedIndustryDashboardCompany(t, plat, db, "真空着", 770304)
+	setCompanyFieldValue(t, db, c1, "dealerLevel", "一级")
+	setCompanyFieldValue(t, db, c2, "dealerLevel", "二级")
+	// 客户真填了「未填写」三个字——数据事实是「填了」，只是展示时与未填的同名归并
+	setCompanyFieldValue(t, db, c3, "dealerLevel", "未填写")
+
+	data := industryDashboardData(t, plat, "?packCode=manufacturing-dealer&dimension=dealerLevel")
+	require.EqualValues(t, 4, data["totalCompanies"])
+	require.EqualValues(t, 3, data["filledCompanies"], "填了值的三家，含字面「未填写」那家")
+	require.InDelta(t, 75.0, data["fillRate"], 0.01, "3/4")
 }
 
 // TestIndustryDashboardExcludesDisabledAndOtherPack：停用企业、别包企业的埋点
