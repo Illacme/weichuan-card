@@ -21,7 +21,7 @@
 | 分类种子 | `seedCategoryTemplate` 目前是 best-effort，失败只记 WARN、不回滚 | 显式选择行业包时应改成 fail-closed；不选包的旧路径保持不变 |
 | 素材库 | `backend/internal/assets/library/manifest.json`：1018 项，含 `icon 748 / cover 52 / logo 40 / avatar 24 / background 77 / poster 77`，每项有 `category`、`style`、`tags` | 行业包可以按标签推荐素材，不必复制图片、不必新增素材文件 |
 | 后台开通 UI | `frontend/src/views/Companies.vue` 目前只有一个“复制分类模板（经典业绩 8 类）”勾选框 | 需要升级为“行业包选择 + 预览 + 自定义/不选包兜底” |
-| 后台路由 | 现有平台管理路由没有行业包入口 | 新增独立入口，不塞进“小程序设置 → 风格模板” |
+| 后台路由 | 现有平台管理路由没有行业包入口 | 新增平台侧入口，不塞进“小程序设置 → 风格模板”；现与行业看板合为「行业运营」一菜单两页签（见 §6.1） |
 
 ### 1.2 当前没有的
 
@@ -347,8 +347,10 @@ P0 不做的：
 > - 阶段 A 先补了三个包的维度字段（此前 `region`/`projectType`/`storeType` 在 fields 里
 >   根本没有对应字段，照旧接只会得到三个静默空图）：工程机电补 region/projectType，
 >   零售补 region/storeType，制造业补单选 region（`serviceRegion` 是多选，保留给名片展示）。
-> - 前端独立平台页 `platform/industry-dashboard`（数据视角，与行业包配置页分开），
->   维度切换即重查，卡片按包声明顺序渲染。小程序零改动（端上不认包）。
+> - 前端看板页（数据视角）与行业包配置页同为独立组件，二者合到平台侧「行业运营」
+>   一个菜单下的两个页签（`platform/industry?tab=dashboard` / `?tab=packs`，
+>   沿用「小程序设置」多页签模式；旧独立路径重定向到对应页签）；维度切换即重查，
+>   卡片按包声明顺序渲染。小程序零改动（端上不认包）。
 > - 守门：`TestValidateDashboardDimensionNeedsRealField`、`TestEveryPackDimensionResolvesToField`、
 >   `TestIndustryDashboardGroupsByCompanyField`（跨企业 staff_id 不串）、
 >   `...ExcludesDisabledAndOtherPack`、`IndustryDashboard.spec.ts`；反向验证注入坏实现
@@ -409,16 +411,18 @@ P0 不做的：
 
 ## 6. 后台 UI
 
-### 6.1 新入口：平台管理 → 行业包
+### 6.1 新入口：平台管理 → 行业运营
 
 不要塞进“小程序设置 → 风格模板”。风格模板是租户自己的外观设置，行业包是平台侧的开通资产，两者权限和生命周期不同。
 
-页面建议：
+行业包（配置视角）与行业看板（数据视角）合到**一个菜单入口、两个页签**，沿用「小程序设置」的多页签模式（2026-12-17）：仍是两个独立组件、各自加载数据，只是导航聚合，不让看板的日期/维度交互把配置页压重。旧路径 `platform/industry-packs` / `platform/industry-dashboard` 重定向到对应页签，不失效。
 
 ```text
 平台管理
   ├─ 企业管理
-  ├─ 行业包          ← 新增
+  ├─ 行业运营        ← 新增（页签：行业包 / 行业看板）
+  │    ├─ 行业包      ?tab=packs
+  │    └─ 行业看板    ?tab=dashboard
   ├─ 存储与分发
   ├─ 系统设置
   └─ ...
