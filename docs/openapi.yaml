@@ -7901,6 +7901,12 @@ components:
                   可选的分类默认封面图素材引用（内嵌素材库 category=icon 的 Item.ID）。
                   开通 / 首次绑包 / 换包 / 升级新建分类时复制进上传存储写进分类 Icon；
                   已有同名分类只在 Icon 为空时补，不覆盖客户换过的图。空/缺省 = 不设默认封面。
+              iconThumb:
+                type: string
+                description: >-
+                  默认封面缩略图相对路径，后端由 iconAssetId 从内嵌素材库的 Item.Thumb 解析，
+                  与 iconAssetId 同源。只读展示用（前端喂 /api/assets/file/ 端点）；
+                  没有 iconAssetId 或素材读不到时省略。
           description: 分类骨架（数组顺序即小程序 Tab 顺序，sort 严格递增）
         content:
           type: object
