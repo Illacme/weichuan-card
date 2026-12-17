@@ -108,9 +108,9 @@
               <span v-else class="muted">未配置</span>
             </div>
             <div class="expand-row">
-              <div class="expand-title">整页风格预览（按本包外观与模块变体绘制，示意非真机）</div>
+              <div class="expand-title">包内容大图（只看本包自己的分类封面与推荐素材，不掺企业演示数据）</div>
               <el-button size="small" :icon="ZoomIn" @click="openPreview(row as IndustryPack)">
-                查看大图
+                查看内容大图
               </el-button>
             </div>
             <div class="expand-row">
@@ -208,24 +208,57 @@
       </template>
     </el-dialog>
 
-    <!-- 整页风格大图：按包外观 + 有效模块变体实时绘制，和「风格模板」页同源规则。
-         行业包本身没有整页截图，静态预览图又画不出模块变体，只能走同一份实时预览。 -->
+    <!-- 包内容大图：只放大展示本包清单 + 按本包关键词解析出的素材库推荐。
+         不用整页小程序示意——那套模板里烘焙了占位企业和占位封面，看起来像演示租户数据，
+         对「这个包到底装了什么」没有回答价值。 -->
     <el-dialog
       v-model="previewVisible"
-      :title="`整页风格预览 · ${previewPackName}`"
-      width="620px"
+      :title="`包内容大图 · ${previewPackName}`"
+      width="760px"
       class="resp-dialog"
     >
-      <div class="preview-scroll">
-        <iframe
-          :srcdoc="previewHtml"
-          :style="previewFrameStyle"
-          class="preview-frame"
-          title="行业包整页风格预览"
-          sandbox=""
-        />
-      </div>
-      <div class="preview-note">风格示意，非真机截图；占位素材不代表企业真实内容。最终观感以真机验收为准。</div>
+      <template v-if="previewPack">
+        <div class="big-meta">
+          <el-tag size="small" effect="plain">版本 {{ previewPack.version }}</el-tag>
+          <el-tag size="small" effect="plain">
+            风格 {{ previewPack.styleId }}{{ previewPack.brandColorId ? ` / ${previewPack.brandColorId}` : '' }}
+          </el-tag>
+          <el-tag v-for="(v, m) in previewPack.variants" :key="m" size="small" effect="plain" type="success">
+            {{ variantModuleLabel(m) }}：{{ v }}
+          </el-tag>
+          <span v-if="!Object.keys(previewPack.variants).length" class="muted">模块变体：跟随整体风格</span>
+        </div>
+
+        <div class="big-section">
+          <div class="big-title">分类默认封面（{{ previewPack.categories.length }} 个分类）</div>
+          <div class="big-grid">
+            <div v-for="c in previewPack.categories" :key="c.sort" class="big-cell">
+              <img
+                v-if="c.iconThumb"
+                class="big-cover"
+                :src="libraryFileUrl(c.iconThumb)"
+                :alt="c.name + ' 默认封面'"
+              />
+              <div class="big-name">{{ c.sort }}. {{ c.name }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div v-for="g in previewPack.recommendedAssets ?? []" :key="g.category" class="big-section">
+          <div class="big-title">
+            推荐{{ groupLabel(g.category) }}素材（{{ g.keywords.join(' / ') || '无关键词' }}）
+          </div>
+          <div class="big-grid">
+            <div v-for="it in g.items" :key="it.id" class="big-cell">
+              <img class="big-cover" :src="libraryFileUrl(it.thumb)" :alt="it.name" />
+              <div class="big-name">{{ it.name }}</div>
+            </div>
+            <span v-if="!g.items.length" class="muted">无</span>
+          </div>
+        </div>
+
+        <div class="preview-note">全部来自本包清单与按本包关键词解析出的素材库推荐，不含企业演示数据。</div>
+      </template>
     </el-dialog>
   </el-card>
 </template>
@@ -245,7 +278,6 @@ import {
 } from '@/api/industryPacks'
 import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
 import { libraryFileUrl } from '@/api/assets'
-import { buildLivePreviewHtml, liveCanvasHeight } from '@/utils/themeLivePreview'
 
 // 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
 const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
@@ -295,27 +327,22 @@ function groupLabel(category: string): string {
   return RECOMMENDED_LABELS[category] ?? category
 }
 
-// 整页预览只读：直接复用「风格模板」页的实时预览拼装口，按本包外观 + 有效变体出图。
-// 不在前端另写一套版式，也不拿静态 PNG 冒充——静态图只按风格×色系出，画不出变体。
+// 包内容大图只读：放大的是本包清单 + 按本包关键词解析出的素材库推荐。
+// 不用「风格模板」那套整页示意：它烘焙了占位企业和占位封面，看起来像演示租户数据，
+// 对「这个包到底装了什么」没有回答价值。
+const VARIANT_MODULE_LABELS: Record<string, string> = {
+  hero: '顶部名片',
+  profile: '公司简介',
+  achievements: '经典业绩',
+  services: '业务服务',
+  lead: '留资入口',
+}
+function variantModuleLabel(module: string): string {
+  return VARIANT_MODULE_LABELS[module] ?? module
+}
 const previewVisible = ref(false)
 const previewPack = ref<IndustryPack | null>(null)
 const previewPackName = computed(() => previewPack.value?.name ?? '')
-const previewHtml = computed(() => {
-  const p = previewPack.value
-  if (!p) return ''
-  return buildLivePreviewHtml({
-    styleId: p.styleId,
-    brandColorId: p.brandColorId || null,
-    variants: p.variants,
-    baseUrl: import.meta.env.BASE_URL,
-  })
-})
-const PREVIEW_SCALE = 430 / 375
-const previewFrameStyle = computed(() => ({
-  width: '375px',
-  height: `${liveCanvasHeight(previewPack.value?.styleId ?? 'default')}px`,
-  zoom: String(PREVIEW_SCALE),
-}))
 function openPreview(p: IndustryPack) {
   previewPack.value = p
   previewVisible.value = true
@@ -528,16 +555,46 @@ onMounted(load)
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 4px;
 }
-.preview-scroll {
-  max-height: 70vh;
-  overflow: auto;
-  background: #f5f7fa;
+.big-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
 }
-.preview-frame {
+.big-section {
+  margin-bottom: 16px;
+}
+.big-title {
+  margin-bottom: 8px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+  font-weight: 600;
+}
+.big-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+}
+.big-cell {
+  min-width: 0;
+}
+.big-cover {
   display: block;
-  margin: 0 auto;
-  border: 0;
-  background: #fff;
+  width: 100%;
+  height: 72px;
+  object-fit: contain;
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+.big-name {
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .preview-note {
   margin-top: 10px;

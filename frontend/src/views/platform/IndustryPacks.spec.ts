@@ -269,22 +269,25 @@ describe('行业包页 · 只读清单', () => {
     expect(retired.text()).toContain('未配置')
   })
 
-  it('整页风格预览按本包外观与有效变体实时绘制，示意非真机', async () => {
+  it('内容大图只放大本包分类封面与推荐素材，不塞演示租户整页示意', async () => {
     const w = await setup()
-    const btn = w.findAll('button').find((b) => b.text() === '查看大图')!
-    expect(btn, '包详情应有整页预览入口').toBeTruthy()
+    const btn = w.findAll('button').find((b) => b.text() === '查看内容大图')!
+    expect(btn, '包详情应有内容大图入口').toBeTruthy()
     await btn.trigger('click')
     await flushPromises()
     const dialog = w.find('.el-dialog')
     expect(dialog.exists()).toBe(true)
-    expect(dialog.attributes('data-title')).toContain('整页风格预览 · 工程机电')
-    const frame = dialog.find('iframe')
-    expect(frame.exists()).toBe(true)
-    const html = frame.attributes('srcdoc') || ''
-    // 静态 PNG 只按风格×色系出图，画不出变体；这里必须走实时拼装口。
-    expect(html).toContain('mv-hero--badge')
-    expect(html).toContain('mv-achievements--grid')
-    expect(dialog.text()).toContain('非真机截图')
+    expect(dialog.attributes('data-title')).toContain('包内容大图 · 工程机电')
+    expect(dialog.find('iframe').exists()).toBe(false)
+    expect(dialog.text()).toContain('分类默认封面（2 个分类）')
+    expect(dialog.text()).toContain('1. 居住住宅')
+    expect(dialog.text()).toContain('推荐封面素材（专业）')
+    expect(dialog.text()).toContain('城市天际线')
+    expect(dialog.text()).not.toContain('示例企业')
+    expect(dialog.text()).toContain('不含企业演示数据')
+    const covers = dialog.findAll('.big-cover').map((i) => i.attributes('src') || '')
+    expect(covers.length).toBeGreaterThanOrEqual(5)
+    expect(covers.every((s) => s.includes('/assets/file/'))).toBe(true)
   })
 
   it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {
