@@ -51,8 +51,17 @@
     <template v-else>
       <div v-if="dashboard" class="stat-line">
         共 <b>{{ dashboard.totalCompanies }}</b> 家启用企业 · 维度「{{ dashboard.dimensionName || dimension }}」
+        · 字段填写率 <b :class="fillRateClass">{{ dashboard.fillRate.toFixed(1) }}%</b>
+        （{{ dashboard.filledCompanies }}/{{ dashboard.totalCompanies }} 家已填）
       </div>
       <div v-else class="empty-hint">暂无看板数据。</div>
+      <!-- 填写率过低时把「数据不可信」的原因摆出来，否则运营会把一片「未填写」
+           误读成业务没差异。提示只读、可关闭，不改任何数据。 -->
+      <div v-if="dashboard && lowFillHint" class="fill-hint">
+        <b>字段填写率偏低（{{ dashboard.fillRate.toFixed(1) }}%）：</b>
+        多数客户还没填「{{ dashboard.dimensionName || dimension }}」，当前分布参考价值有限。
+        建议先在「内容管理 → 自定义字段」引导客户补齐该字段，再看这张看板。
+      </div>
 
       <el-table v-if="dashboard" :data="dashboard.groups" v-loading="loading" border stripe>
         <el-table-column label="分组" min-width="160">
@@ -104,6 +113,16 @@ const CARD_LABELS: Record<string, string> = {
 }
 
 const currentPack = computed(() => packs.value.find((p) => p.code === packCode.value))
+
+// 填写率低于这条线时，样本分布基本被「未填写」组主导，据此比较分享率没有意义。
+// 阈值是展示层的提醒口径（不是后端判据），前端一处定义，避免过度打扰。
+const LOW_FILL_RATE = 60
+// 没有样本企业时 fillRate 后端回 0，但那是「没客户」不是「客户没填」，不该提示。
+const lowFillHint = computed(() =>
+  !!dashboard.value && dashboard.value.totalCompanies > 0 && dashboard.value.fillRate < LOW_FILL_RATE
+)
+// 偏低时用 warning 色，让运营第一眼看到填写率这个数本身就不达标。
+const fillRateClass = computed(() => (lowFillHint.value ? 'fill-rate-low' : ''))
 
 // 维度选项直接取包的 dashboard.dimensions（后端已校验它们是合法的 company 字段）。
 // 包清单不下发字段 label，这里用 key 显示；选中的中文名由看板接口 dimensionName 回传。
@@ -202,6 +221,16 @@ onMounted(async () => {
 .filter-item { display: flex; align-items: center; gap: 8px; }
 .filter-label { color: var(--el-text-color-regular); font-size: 13px; }
 .stat-line { margin-bottom: 10px; color: var(--el-text-color-regular); font-size: 13px; }
+.fill-rate-low { color: var(--el-color-warning); }
+.fill-hint {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: var(--el-color-warning-light-9);
+  color: var(--el-text-color-primary);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .empty-hint { padding: 24px 0; color: var(--el-text-color-secondary); text-align: center; }
 .metric-cell { display: flex; flex-direction: column; gap: 4px; }
 .metric-text { font-variant-numeric: tabular-nums; }

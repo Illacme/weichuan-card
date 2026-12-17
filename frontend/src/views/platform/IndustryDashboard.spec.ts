@@ -76,7 +76,7 @@ const packs = [
 
 const dashboardData = {
   packCode: 'manufacturing-dealer', dimension: 'dealerLevel', dimensionName: '经销等级',
-  totalCompanies: 3,
+  totalCompanies: 3, filledCompanies: 2, fillRate: 66.7,
   groups: [
     { value: '一级', companies: 2, shareRate: 25, leadCount: 4, posterRate: 10 },
     { value: '未填写', companies: 1, shareRate: 0, leadCount: 0, posterRate: 0 },
@@ -136,6 +136,41 @@ describe('行业看板页', () => {
     expect(vi.mocked(getIndustryDashboard)).toHaveBeenCalledWith(
       expect.objectContaining({ packCode: 'engineering-electrical', dimension: 'region' })
     )
+  })
+
+  it('顶部显示字段填写率（已填数/样本数），填写率够高时不打扰', async () => {
+    const w = mountPage()
+    await flushPromises()
+    const line = w.find('.stat-line').text()
+    expect(line).toContain('字段填写率')
+    expect(line).toContain('66.7%')
+    expect(line).toContain('2/3 家已填')
+    expect(w.find('.fill-hint').exists()).toBe(false)
+    expect(w.find('.fill-rate-low').exists()).toBe(false)
+  })
+
+  it('填写率偏低时给引导提示并标出数字；零样本不算「客户没填」', async () => {
+    vi.mocked(getIndustryDashboard).mockResolvedValueOnce({
+      code: 0,
+      data: { ...dashboardData, totalCompanies: 10, filledCompanies: 2, fillRate: 20 },
+    } as any)
+    const w = mountPage()
+    await flushPromises()
+    const hint = w.find('.fill-hint')
+    expect(hint.exists()).toBe(true)
+    expect(hint.text()).toContain('20.0%')
+    expect(hint.text()).toContain('经销等级')
+    expect(hint.text()).toContain('自定义字段')
+    expect(w.find('.fill-rate-low').exists()).toBe(true)
+
+    // 一家企业都没有：fillRate=0，但那是「没客户」不是「没填字段」，不提示
+    vi.mocked(getIndustryDashboard).mockResolvedValueOnce({
+      code: 0,
+      data: { ...dashboardData, totalCompanies: 0, filledCompanies: 0, fillRate: 0, groups: [] },
+    } as any)
+    const w2 = mountPage()
+    await flushPromises()
+    expect(w2.find('.fill-hint').exists()).toBe(false)
   })
 
   it('后端拒绝时显示错误且不渲染看板', async () => {

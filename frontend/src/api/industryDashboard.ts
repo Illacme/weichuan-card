@@ -21,7 +21,12 @@ export interface IndustryDashboard {
   dimension: string
   /** 维度的中文名（来自包的字段定义 label） */
   dimensionName: string
+  /** 样本企业数（启用 + 绑本包） */
   totalCompanies: number
+  /** 真填了该维度字段的企业数（含字面值恰为「未填写」的，按数据事实计） */
+  filledCompanies: number
+  /** 字段填写率百分数 0~100，保留一位；样本为 0 时回 0 */
+  fillRate: number
   /** 按维度值分组；未填写组在最后 */
   groups: IndustryDashboardGroup[]
 }
