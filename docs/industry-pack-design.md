@@ -76,6 +76,11 @@ backend/internal/industrypack/
     engineering-electrical.json
     manufacturing-dealer.json
     retail-store.json
+    education-training.json
+    medical-health.json
+    real-estate-agency.json
+    auto-service.json
+    life-service.json
 ```
 
 `go:embed` 嵌入 JSON，服务启动时加载一次；清单只读，不在数据库里做包编辑器。
@@ -94,8 +99,8 @@ backend/internal/industrypack/
     "brandColorId": "brand-ocean"
   },
   "categories": [
-    { "name": "居住住宅", "sort": 1 },
-    { "name": "政务办公", "sort": 2 }
+    { "name": "居住住宅", "sort": 1, "iconAssetId": "icon-house" },
+    { "name": "政务办公", "sort": 2, "iconAssetId": "icon-building-2" }
   ],
   "content": {
     "introTitle": "公司简介",
@@ -121,6 +126,7 @@ backend/internal/industrypack/
 说明：
 
 - 第一期 `fields` 可以为空；有值也只允许引用“已支持的字段键”，不能凭空造字段。
+- `categories[].iconAssetId` 可选：分类默认封面图的素材引用，必须指向 `internal/assets` 内嵌素材库里真实存在且 `category=icon` 的素材（详见 §11.5）。
 - `dashboard` 第一期只做展示预置，不改变统计接口；第二期再接维度。
 - `features` 用于授权依赖，例如高级风格 `mp_template_advanced`。
 
@@ -270,6 +276,10 @@ P0 不做的：
 > 真正按行业气质切换封面/海报风格。`coverKeywords`/`posterKeywords` 仍按**分类**校验
 > 存在性（风格词已打进 manifest，校验通过且真实命中），当前包与 1.0.0 归档快照同步
 > 更新（否则快照漂移守门红）。平台行业包详情页三组关键词都可见。
+>
+> 第二批扩展包（2026-12-16）同样按调性配风格词：教育培训封面专业/科技 + 海报营销/活力、
+> 医疗健康 民生/健康、房产中介 高端/尊贵、汽车服务 营销/活力、生活服务 生活/美学。
+> 全部内置包「封面+海报」命中集合两两不同由 `TestAllPacksRecommendDistinctStyles` 守门。
 
 > 已落地（2026-12-15，P1 使用统计）：`GET /api/admin/industry-packs` 与 `.../{code}`
 > 每项新增 `usage`：`boundCompanies`（绑定企业数，**含已停用企业**，未绑定企业不计入）、
@@ -493,6 +503,11 @@ P0 不做的：
 > 一级菜单，统一并进「小程序设置」第四 / 第五页签，旧路由重定向并去掉 `meta.group`。
 > 行业包页不再判断平台身份，也不再显示「请到平台管理查看」这类指路文案；只读接口的
 > 错误提示由页面行内呈现且带 `__silent`，避免「后端文案 + 加载失败 + 全局网络异常」三重弹窗。
+>
+> 2026-12-17 再补分类默认封面：`POST .../upgrade`、`.../bind`、`.../switch` 的结果与
+> `.../preview`、`.../switch-preview` 的预览均新增 `filledCategoryIcons`（已有同名分类原
+> 封面为空、本次补上包默认封面的分类名数组，始终为数组）。行业包详情的 `categories[]`
+> 新增可选 `iconAssetId`。详见 §11.5。
 
 ```text
 GET  /api/admin/industry-packs              行业包列表
@@ -728,6 +743,69 @@ POST /api/admin/companies  + industryPackCode
 
 商协会包放后面，因为它依赖会员名录/活动系统，不宜作为第一个验证包。
 
+### 11.4 第二批扩展包（2026-12-16）
+
+为覆盖更多行业场景，在三个首发包之外补充 5 个内置包（`packs/` 与 `packs/history/`
+同步 1.0.0 快照），全部 `stable`、`default + null` 免费外观组合、`features: []`；
+字段在开通 / 首绑 / 换包 / 升级时按 key 幂等物化，客户可改；分类 / 标题 / 字段 /
+看板维度与卡片 / 素材关键词由 `TestExpandedPacksShape` 守门。
+
+| 包 | code | 分类骨架 | 字段（默认 company 级） | 看板维度 / 卡片 | 素材关键词（icon / cover / poster） | 留资承诺 |
+|---|---|---|---|---|---|---|
+| 教育培训 | `education-training` | 课程体系 / 师资团队 / 学员风采 / 招生动态 | region 所在区域、courseType 课程类型、classMode 授课方式 | region+courseType / shareRate+leadCount | 教育/培训/校园/授课 · 专业/科技 · 营销/活力 | 1 天 |
+| 医疗健康 | `medical-health` | 诊疗科室 / 专家团队 / 特色诊疗 / 康复案例 / 设备环境 | region 所在区域、department 主要科室、institutionType 机构类型 | region+department / shareRate+leadCount | 医疗/卫生/护理/检测 · 民生/健康 · 民生/健康 | 1 天 |
+| 房产中介 | `real-estate-agency` | 二手房源 / 新房楼盘 / 租赁房源 / 成交案例 | region 所在区域、propertyType 主营类型、propertyArea 主营板块（text） | region+propertyType / shareRate+posterRate | 住宅/商铺/写字楼/签约 · 高端/尊贵 · 高端/尊贵 | 2 天 |
+| 汽车服务 | `auto-service` | 整车销售 / 维修保养 / 美容改装 / 道路救援 / 客户案例 | region 所在区域、serviceType 主营服务、mainBrand 主营品牌（text） | region+serviceType / shareRate+leadCount | 汽车/车行/维修/保养 · 营销/活力 · 营销/活力 | 1 天 |
+| 生活服务 | `life-service` | 家庭保洁 / 维修安装 / 清洗养护 / 搬家收纳 | region 所在区域、serviceType 主营服务、serviceMode 服务方式 | region+serviceType / shareRate+leadCount | 上门/保洁/维修/养护 · 生活/美学 · 生活/美学 | 1 天 |
+
+> 文案（introTitle / achievementTitle / serviceTitle / leadEntryTitle）：教育培训
+> 机构简介/教学成果/课程服务/预约试听；医疗健康 机构简介/特色项目/诊疗服务/预约咨询；
+> 房产中介 门店简介/精选房源/置业服务/预约看房；汽车服务 门店简介/服务案例/汽车服务/预约服务；
+> 生活服务 服务简介/服务案例/服务项目/预约上门。四类标题均与端上回落文案不同
+> （`TestExpandedPacksShape` 守门）。看板卡片均沿用既有白名单
+> （`shareRate`/`leadCount`/`posterRate`）。
+
+### 11.5 分类默认封面素材（2026-12-17）
+
+行业包可以为每条分类声明默认封面图，开通 / 绑包 / 换包 / 升级时自动复制成租户自己的图，
+让新建分类开箱就有可用的业绩分类封面；全部可选、老包不声明也照常工作。
+
+- **清单字段**：`Category.IconAssetID`（JSON `iconAssetId`，`omitempty`，可选）。校验
+  `validateCategories`：非空时必须能在 `internal/assets` 内嵌素材库 `assets.Find` 找到，
+  且素材分类必须为 `icon`（封面 / 海报素材不能冒充分类图标）；不存在或分类不符整包拒绝。
+- **内置包**：8 个内置包（含第二批 5 个新包）每条分类都声明真实 icon 素材并同步
+  `packs/history/*--1.0.0.json`；`TestEveryPackCategoryDeclaresDefaultIcon` 守门。
+- **复制方式**：`packCategoryDefaultIcon` 复用 `adoptLibraryAsset`，取平台存储实例把素材
+  写入 `p/library/<素材ID>.<ext>`（平台作用域，`ScopePlatform` / companyID=0），刷新 CDN 并
+  返回与该键一致的 URL。与后台「素材采用」完全同键同 URL，不热链 `/api/assets/file/`。
+  复制 / 存储解析 / CDN 刷新任一步失败都返回错误，由调用方事务整体回滚（fail-closed）。
+- **写入规则**（`packCategoryDefaultIcon` / `applyPackCategoryIconFills`）：
+  - 开通选包：新建的每条分类都写默认封面；
+  - 首次绑定 / 换包 / 升级：本次新增分类（`addedCategories`）建行时带默认封面；
+  - 已有同名分类：仅当现网 `icon = '' OR icon IS NULL` 时补，且同名行目标仅为空的行；
+    客户设过 / 换过的封面绝不覆盖，客户自建分类不动；补上的分类名记
+    `filledCategoryIcons`（按包内分类顺序）；
+  - 换包：旧包独有分类（含空图）原样保留，只给目标包新增分类带默认封面；
+  - 不选包的老路径不写图，模板分类仍保持空封面。
+- **快照边界**：`BuildSnapshot` 仍只记分类 `Name / Sort`，不记 `iconAssetId`——默认图只是
+  首次落地时的物料，不参与升级 diff，客户换过的图不会被当「未改默认」覆盖；旧快照兼容。
+- **出参与审计**：`packUpgradePreview` / `packUpgradeOutcome`（返回 `IndustryPackApplyResult`
+  形状）均含 `filledCategoryIcons`，始终数组不省略；升级 / 绑包 / 换包 / 开通审计 Detail
+  记 `filledCategoryIcons`。
+- **前端**：`IndustryPackCategory` 增 `iconAssetId?: string`；`IndustryPackApplyResult` /
+  `IndustryPackUpgradePreview` 增 `filledCategoryIcons: string[]`。升级与换包预览弹窗在
+  名单非空时展示「补默认封面（原封面为空的已有分类，客户已设图不覆盖）」；应用成功提示
+  含「补默认封面 N 个」。
+- **守门测试**：后端 `TestOpenCompanyWithPackAdoptsDefaultCategoryIcons`（开通每条分类带图、
+  URL 为 `p/library/` 复制路径且文件真实可取）、`TestOpenCompanyWithoutPackLeavesCategoryIconsEmpty`、
+  `TestBindIndustryPackFillsOnlyEmptyCategoryIcons`（只补空图、保留客户图与自建分类）、
+  `TestUpgradeIndustryPackFillsEmptyIconAndAddsNewCategoryIcon`（预览与结果一致、空图补、
+  新分类带图）、`TestSwitchIndustryPackAddsIconsWithoutTouchingOldOnes`（换包不动旧包图）、
+  `TestOpenCompanyRollsBackWhenCategoryIconCopyFails`（复制失败开通回滚）、
+  `TestPackCategoryDefaultIconRejectsBadInputs`（坏素材 / 非 icon / 无存储均报错）、
+  `industrypack` 校验用例与 `TestEveryPackCategoryDeclaresDefaultIcon`；前端 `Companies.spec.ts`
+  覆盖换包 / 升级预览展示与成功文案计数。OpenAPI 已同步这些字段与描述。
+
 ## 12. 需要先拍板的四件事
 
 1. **行业包必须选吗？**  
@@ -806,7 +884,7 @@ POST /api/admin/companies  + industryPackCode
 > 合并口只有 `EffectiveVariants` 一处。开通首装 `applyPackLayout` 与快照 `BuildSnapshot`
 > 共用这份有效值；升级 / 换包把变体当作一项参与基线快照比较，客户没改过才套用目标包，
 > 改过的保留并可用 `adoptFields` 逐项改成采用新包。包清单接口同步下发两个字段。
-> **现有 3 个包都没有指定预设 / 变体，新开通企业的观感逐字不变**；能力先接线，
+> **现有内置包都没有指定预设 / 变体，新开通企业的观感逐字不变**；能力先接线，
 > 需要行业差异时再在包 JSON 里加覆盖项，不必改代码。
 > 守门：变体↔复用风格映射对账、`.mv-*` 声明与 `.wc-style-*` 逐字相等、PUT 白名单与空值口径、
 > 包校验、开通库值与快照同源、升级计划变体比较。以上反向验证（注入坏实现）均变红后还原。

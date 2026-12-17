@@ -5775,7 +5775,9 @@ paths:
         `applied` 是将更新（采用新默认）的项，`kept` 是冲突项（客户已改过、将保留
         客户当前值），`addedCategories` 是将补进企业的新分类，`keptCategories` 是
         客户删改过、不会复活的旧分类，`addedFields` 是本次按 key 幂等补进企业的字段定义
-        （已有同名字段一律不覆盖）。弹窗确认后调 upgrade，实际执行清单与预览一致。
+        （已有同名字段一律不覆盖），`filledCategoryIcons` 是现网已有同名分类中 Icon 为空、
+        将补上包默认封面图的分类名（客户已有图的不覆盖）。弹窗确认后调 upgrade，
+        实际执行清单与预览一致。
 
         拒绝条件与 upgrade 一致：企业不存在 / 未绑定 / 已是当前版本 / 当前版本不含该包 /
         包已退役 / 缺少或损坏基线快照 / 快照版本不一致 / 依赖功能未授权 → code=1，不改数据。
@@ -5791,7 +5793,7 @@ paths:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
-            keptCategories / addedFields；applied、kept 每项含 field / label / from / to）；
+            keptCategories / addedFields / filledCategoryIcons；applied、kept 每项含 field / label / from / to）；
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 /
             授权不足；code=403 非平台超管
 
@@ -5802,8 +5804,9 @@ paths:
         只读预览，不写任何表、不记审计。目标包 code 由请求体给出；与换包写路径共用
         同一套计划计算（resolvePackSwitch）：`applied` 是将更新（客户没改过、采用新包
         默认）的项，`kept` 是冲突项（客户已改过、默认保留当前值，换包时可逐项选择
-        采用新包），`addedCategories` / `keptCategories` 是分类差异。换包弹窗确认前
-        展示这份清单，看到的计划就是实际会执行的。
+        采用新包），`addedCategories` / `keptCategories` 是分类差异，`filledCategoryIcons`
+        是将补默认封面的空 Icon 已有分类。换包弹窗确认前展示这份清单，
+        看到的计划就是实际会执行的。
 
         拒绝条件与换包一致：企业不存在 / 未绑定 / 未给目标包 / 目标包与当前相同 /
         包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 → code=1，不改数据。
@@ -5830,7 +5833,7 @@ paths:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
-            keptCategories；applied、kept 每项含 field / label / from / to）；
+            keptCategories / filledCategoryIcons；applied、kept 每项含 field / label / from / to）；
             code=1 企业不存在 / 未绑定 / 目标包不合法 / 包不可用 / 缺少或损坏快照 /
             授权不足；code=403 非平台超管
 
@@ -5846,7 +5849,8 @@ paths:
         code=1，不改任何数据、不记审计）；被采用的冲突项从 `kept` 挪到 `applied` 并按
         新版本默认值落库（仅冲突项被采用时同样递增 `configVersion`），审计 Detail 记
         `adoptFields`。不传 / 空数组等价于全部保留客户当前值。分类只补新版本新增的
-        名称；客户已存在的分类不动，客户删掉/改名的旧分类不复活。
+        名称；客户已存在的分类不动，客户删掉/改名的旧分类不复活；已有同名分类若
+        Icon 为空会补包默认封面（`filledCategoryIcons`），客户已有图不覆盖。
 
         硬约束：不做自动升级（必须显式调用）；版本相同 / 未绑定 / 当前版本不含该包 /
         包已退役 / 缺少或损坏基线快照 / 依赖功能未授权时直接 code=1，不改任何数据；
@@ -5878,7 +5882,7 @@ paths:
         "200":
           description: |
             code=0（data.fromVersion / toVersion / applied / kept / addedCategories /
-            keptCategories / addedFields / disabledCategories（升级恒为 []）/ appliedAt；applied、kept 每项含
+            keptCategories / addedFields / filledCategoryIcons / disabledCategories（升级恒为 []）/ appliedAt；applied、kept 每项含
             field / label / from / to；被采用的冲突项在 applied 里、不再出现在 kept）；
             code=1 企业不存在 / 未绑定 / 已是当前版本 / 包不可用 / 缺少或损坏快照 / 授权不足 /
             adoptFields 含非法字段 / 升级失败（已回滚）；code=403 独立版企业锁定或非平台超管
@@ -5890,7 +5894,8 @@ paths:
         只允许未绑定行业包（`industry_pack_code` 为空）的企业调用，请求体
         `{"industryPackCode": "..."}`。以建企业缺省（外观 default、标题空串、留资入口开、
         不承诺、无分类）为基线比较：现网仍是缺省的字段采用包默认值，客户改过的字段保留；
-        分类只补包里新增且现网没有的名称（不重复、不改已有）；写入基线快照与记账三列，
+        分类只补包里新增且现网没有的名称（不重复、不改已有）；已有同名分类若 Icon 为空
+        补包默认封面（`filledCategoryIcons`），客户已有图不覆盖；写入基线快照与记账三列，
         记审计 `company.pack_bind`。已绑定 / 包不存在 / 包已退役 / 依赖功能未授权 /
         缺首页版式时 code=1 不改数据；任一步失败整体回滚。
       tags: [平台管理]
@@ -5916,7 +5921,7 @@ paths:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion 为空串 / toVersion / applied / kept /
-            addedCategories / keptCategories / addedFields / disabledCategories（恒为 []）/ appliedAt）；
+            addedCategories / keptCategories / addedFields / filledCategoryIcons / disabledCategories（恒为 []）/ appliedAt）；
             code=1 企业不存在 / 已绑定行业包 /
             包不存在或已退役 / 授权不足 / 缺少首页版式 / 绑定失败（已回滚）；
             code=403 独立版企业锁定或非平台超管
@@ -5933,7 +5938,8 @@ paths:
         field（未知字段 / 非冲突字段 / 空字段名整单拒绝 code=1，不改任何数据、不记审计），
         被采用的冲突项从 `kept` 挪到 `applied` 并按新包默认值落库；不传 / 空数组 = 所有
         冲突项保留客户当前值。
-        **不删除任何已有分类与案例**，旧基线里有但现网已不见的分类不复活，只补新包新增分类。
+        **不删除任何已有分类与案例**，旧基线里有但现网已不见的分类不复活，只补新包新增分类；
+        已有同名分类若 Icon 为空补新包默认封面（`filledCategoryIcons`），客户已有图不覆盖。
         `disableOldPackCategories=true` 时额外把「仍启用且名称仍是旧包独有分类」的分类
         `enabled` 置 false（只停用不删除、不动案例，企业管理员可在业绩分类页重新启用；
         客户改名 / 自建 / 目标包同名的分类不动），名称回显在 `disabledCategories`；
@@ -5976,7 +5982,7 @@ paths:
         "200":
           description: |
             code=0（data 同升级结果：fromVersion / toVersion / applied / kept /
-            addedCategories / keptCategories / addedFields / disabledCategories（仅换包可能非空）/ appliedAt；
+            addedCategories / keptCategories / addedFields / filledCategoryIcons / disabledCategories（仅换包可能非空）/ appliedAt；
             被采用的冲突项在 applied 里、不再出现在 kept）；
             code=1 企业不存在 / 未绑定行业包 /
             目标包与当前相同 / 包不存在或已退役 / 缺少或损坏快照 / 版本不一致 / 授权不足 /
@@ -7889,6 +7895,12 @@ components:
                 type: string
               sort:
                 type: integer
+              iconAssetId:
+                type: string
+                description: >-
+                  可选的分类默认封面图素材引用（内嵌素材库 category=icon 的 Item.ID）。
+                  开通 / 首次绑包 / 换包 / 升级新建分类时复制进上传存储写进分类 Icon；
+                  已有同名分类只在 Icon 为空时补，不覆盖客户换过的图。空/缺省 = 不设默认封面。
           description: 分类骨架（数组顺序即小程序 Tab 顺序，sort 严格递增）
         content:
           type: object
