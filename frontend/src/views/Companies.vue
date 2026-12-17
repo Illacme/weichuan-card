@@ -455,6 +455,14 @@
             </el-tag>
           </div>
         </div>
+        <div v-if="switchPreview.filledCategoryIcons.length" class="upgrade-section">
+          <div class="upgrade-title">补默认封面（原封面为空的已有分类，客户已设图不覆盖）</div>
+          <div class="cat-tags">
+            <el-tag v-for="name in switchPreview.filledCategoryIcons" :key="name" size="small" effect="plain">
+              {{ name }}
+            </el-tag>
+          </div>
+        </div>
       </div>
       <div v-else-if="packBindMode === 'switch' && switchPreviewLoading" class="upgrade-empty">
         正在加载换包预览…
@@ -533,6 +541,14 @@
               type="info"
               effect="plain"
             >
+              {{ name }}
+            </el-tag>
+          </div>
+        </div>
+        <div v-if="upgradePreview.filledCategoryIcons.length" class="upgrade-section">
+          <div class="upgrade-title">补默认封面（原封面为空的已有分类，客户已设图不覆盖）</div>
+          <div class="cat-tags">
+            <el-tag v-for="name in upgradePreview.filledCategoryIcons" :key="name" size="small" effect="plain">
               {{ name }}
             </el-tag>
           </div>
@@ -1674,6 +1690,7 @@ async function submitUpgradePack() {
     const parts: string[] = []
     if (d?.applied.length) parts.push(`更新 ${d.applied.length} 项`)
     if (d?.addedCategories.length) parts.push(`新增分类 ${d.addedCategories.length} 个`)
+    if (d?.filledCategoryIcons.length) parts.push(`补默认封面 ${d.filledCategoryIcons.length} 个`)
     if (d?.kept.length) parts.push(`保留客户已改 ${d.kept.length} 项`)
     if (d?.keptCategories.length) parts.push(`保留客户删改分类 ${d.keptCategories.length} 个`)
     ElMessage.success(`行业包已升级${d?.toVersion ? `到 v${d.toVersion}` : ''}${parts.length ? '：' + parts.join('，') : ''}`)
@@ -1691,6 +1708,7 @@ function packApplySummary(d: IndustryPackApplyResult | undefined, includeKeptCat
   const parts: string[] = []
   if (d?.applied.length) parts.push(`更新 ${d.applied.length} 项`)
   if (d?.addedCategories.length) parts.push(`新增分类 ${d.addedCategories.length} 个`)
+  if (d?.filledCategoryIcons.length) parts.push(`补默认封面 ${d.filledCategoryIcons.length} 个`)
   if (d?.kept.length) parts.push(`保留客户已改 ${d.kept.length} 项`)
   if (includeKeptCategories && d?.keptCategories.length) {
     parts.push(`保留客户删改分类 ${d.keptCategories.length} 个`)

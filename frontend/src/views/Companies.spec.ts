@@ -460,6 +460,7 @@ function resetAll() {
       kept: [],
       addedCategories: [],
       keptCategories: [],
+      filledCategoryIcons: [],
     },
   }))
   vi.mocked(ElMessageBox.confirm).mockClear()
@@ -1375,6 +1376,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
         addedCategories: ['政务办公', '医院、学校', '私人办公'],
         keptCategories: [],
         disabledCategories: [],
+        filledCategoryIcons: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
@@ -1421,6 +1423,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
         addedCategories: ['经销商', '工程项目', '售后网点', '设备维保'],
         keptCategories: ['私人住宅'],
         disabledCategories: ['居住住宅', '政务办公'],
+        filledCategoryIcons: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
@@ -1474,6 +1477,7 @@ describe('企业管理 · 行业包绑定与换包', () => {
         addedCategories: ['经销商'],
         keptCategories: [],
         disabledCategories: [],
+        filledCategoryIcons: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
@@ -1550,11 +1554,12 @@ describe('企业管理 · 换包冲突项逐项选择', () => {
       ],
       addedCategories: ['经销商', '工程项目'],
       keptCategories: ['私人住宅'],
+      filledCategoryIcons: [],
       ...extra,
     }
   }
 
-  function applyResult() {
+  function applyResult(extra: Record<string, any> = {}) {
     return {
       fromVersion: '1.0.0',
       toVersion: '1.0.0',
@@ -1563,7 +1568,9 @@ describe('企业管理 · 换包冲突项逐项选择', () => {
       addedCategories: ['经销商'],
       keptCategories: [],
       disabledCategories: [],
+      filledCategoryIcons: [],
       appliedAt: '2026-12-15T10:00:00Z',
+      ...extra,
     }
   }
 
@@ -1593,6 +1600,8 @@ describe('企业管理 · 换包冲突项逐项选择', () => {
     expect(text).toContain('新包默认「企业简介」')
     expect(text).toContain('新增分类（将补进企业分类）')
     expect(text).toContain('经销商')
+    // 本次没有空封面分类要补，不占一行
+    expect(text).not.toContain('补默认封面')
     // 两条冲突项各两个单选，默认全部「保留当前值」
     const radios = dlg.findAll('.el-radio')
     expect(radios.map((r: any) => r.attributes('data-value'))).toEqual(['keep', 'adopt', 'keep', 'adopt'])
@@ -1600,6 +1609,29 @@ describe('企业管理 · 换包冲突项逐项选择', () => {
     expect(radios[1].attributes('data-checked')).toBe('false')
     expect(radios[2].attributes('data-checked')).toBe('true')
     expect(radios[3].attributes('data-checked')).toBe('false')
+  })
+
+  it('已有空封面分类：预览展示将补默认封面，确认后成功文案按数提示', async () => {
+    vi.mocked(previewCompanyPackSwitch).mockResolvedValue({
+      code: 0,
+      data: switchPreviewData({ filledCategoryIcons: ['门店'] }),
+    })
+    vi.mocked(switchCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: applyResult({ filledCategoryIcons: ['门店'] }),
+    })
+    const { dlg } = await openSwitchWithPreview()
+    const text = dlg.text()
+    expect(text).toContain('补默认封面（原封面为空的已有分类，客户已设图不覆盖）')
+    expect(text).toContain('门店')
+
+    await dlg.findAll('button').find((b: any) => b.text().includes('确认更换'))!.trigger('click')
+    await vi.waitFor(() =>
+      expect(switchCompanyIndustryPack).toHaveBeenCalledWith(1, 'manufacturing-dealer', true, [])
+    )
+    await flush()
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('补默认封面 1 个')
   })
 
   it('默认全保留：确认换包时 adoptFields 为空，服务端保留全部冲突项', async () => {
@@ -1682,6 +1714,7 @@ describe('企业管理 · 行业包版本升级', () => {
       kept: [{ field: 'achievementTitle', label: '业绩标题', from: '客户自订业绩', to: '工程业绩' }],
       addedCategories: ['私人住宅'],
       keptCategories: ['仓储物流'],
+      filledCategoryIcons: [],
       ...extra,
     }
   }
@@ -1769,6 +1802,7 @@ describe('企业管理 · 行业包版本升级', () => {
         addedCategories: ['私人住宅'],
         keptCategories: ['仓储物流'],
         disabledCategories: [],
+        filledCategoryIcons: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })
@@ -1791,6 +1825,38 @@ describe('企业管理 · 行业包版本升级', () => {
     // 成功后关闭弹窗并重新拉列表（让 outdated 标记消失）
     expect(dialogByTitle(w, '升级行业包')).toBeFalsy()
     await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
+  })
+
+  it('补默认封面：升级预览展示待补分类，成功文案按数提示', async () => {
+    vi.mocked(previewCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: previewData({ filledCategoryIcons: ['政务办公'] }),
+    })
+    vi.mocked(upgradeCompanyIndustryPack).mockResolvedValue({
+      code: 0,
+      data: {
+        fromVersion: '0.9.0',
+        toVersion: '1.0.0',
+        applied: [],
+        kept: [],
+        addedCategories: ['私人住宅'],
+        keptCategories: [],
+        disabledCategories: [],
+        filledCategoryIcons: ['政务办公'],
+        appliedAt: '2026-12-15T10:00:00Z',
+      },
+    })
+    const w = await openUpgradeDialog()
+    const dlg = dialogByTitle(w, '升级行业包')!
+    const text = dlg.text()
+    expect(text).toContain('补默认封面（原封面为空的已有分类，客户已设图不覆盖）')
+    expect(text).toContain('政务办公')
+
+    await dlg.findAll('button.el-button').find((b: any) => b.text() === '确认升级')!.trigger('click')
+    await vi.waitFor(() => expect(upgradeCompanyIndustryPack).toHaveBeenCalledWith(1, []))
+    await flush()
+    const successMsg = String(vi.mocked(ElMessage.success).mock.calls.at(-1)?.[0] || '')
+    expect(successMsg).toContain('补默认封面 1 个')
   })
 
   it('弹窗点取消：不调用升级接口', async () => {
@@ -1842,6 +1908,7 @@ describe('企业管理 · 行业包版本升级', () => {
         addedCategories: ['私人住宅'],
         keptCategories: ['仓储物流'],
         disabledCategories: [],
+        filledCategoryIcons: [],
         appliedAt: '2026-12-15T10:00:00Z',
       },
     })

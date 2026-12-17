@@ -9,6 +9,8 @@ import http from './request'
 export interface IndustryPackCategory {
   name: string
   sort: number
+  /** 分类默认封面素材引用（内嵌素材库 icon 分类的素材 ID）；不声明则建分类不设封面 */
+  iconAssetId?: string
 }
 
 /**
@@ -207,6 +209,8 @@ export interface IndustryPackApplyResult {
   keptCategories: string[]
   /** 换包时停用的旧包独有分类（只关 enabled 不删，可在业绩分类页重新启用）；首次绑定 / 升级恒空 */
   disabledCategories: string[]
+  /** 已有同名分类原封面为空、本次补上包默认封面的分类名（客户改过的封面不覆盖） */
+  filledCategoryIcons: string[]
   appliedAt: string
 }
 
@@ -222,6 +226,8 @@ export interface IndustryPackUpgradePreview {
   addedCategories: string[]
   /** 客户删改过、不会复活的旧分类 */
   keptCategories: string[]
+  /** 已有同名分类原封面为空、将补上包默认封面的分类名 */
+  filledCategoryIcons: string[]
 }
 
 /**
