@@ -782,7 +782,8 @@ POST /api/admin/companies  + industryPackCode
   且素材分类必须为 `icon`（封面 / 海报素材不能冒充分类图标）；不存在或分类不符整包拒绝。
 - **内置包**：8 个内置包（含第二批 5 个新包）每条分类都声明真实 icon 素材并同步
   `packs/history/*--1.0.0.json`；8 包后又因模块变体全升到 1.1.0，各存 `...--1.1.0.json`
-  （见 §11.6）；`TestEveryPackCategoryDeclaresDefaultIcon` 守门。
+  （见 §11.6）；随后因默认封面优化全升到 1.2.0，各存 `...--1.2.0.json`（见下方 1.2.0 段）。
+  `TestEveryPackCategoryDeclaresDefaultIcon` 守门。
 - **复制方式**：`packCategoryDefaultIcon` 复用 `adoptLibraryAsset`，取平台存储实例把素材
   写入 `p/library/<素材ID>.<ext>`（平台作用域，`ScopePlatform` / companyID=0），刷新 CDN 并
   返回与该键一致的 URL。与后台「素材采用」完全同键同 URL，不热链 `/api/assets/file/`。
@@ -816,9 +817,26 @@ POST /api/admin/companies  + industryPackCode
   `IndustryPackUpgradePreview` 增 `filledCategoryIcons: string[]`。升级与换包预览弹窗在
   名单非空时展示「补默认封面（原封面为空的已有分类，客户已设图不覆盖）」；应用成功提示
   含「补默认封面 N 个」。
+- **1.2.0 默认封面优化（2026-12-17）**：1.1.0 的 38 个分类虽然都配了 clean 风格 icon，
+  但 clean 变体内部有蓝 / 蓝紫 / 青绿多种主色，汽车服务、教育培训、医疗健康、零售门店
+  包内明显混色；另有 3 处语义不贴切。按 §9.1「修改已有默认值 → minor」全部升到 1.2.0：
+  - **语义修正**：生活服务「家庭保洁」`icon-trash-2` → `icon-spray-can-warm`（环卫清运 → 喷壶）；
+    房产中介「租赁房源」`icon-bed-double` → `icon-lock-gold`（酒店客房 → 门锁/入住）；
+    医疗健康「设备环境」`icon-building-2` → `icon-activity-soft`（泛楼宇 → 监护/运行）。
+  - **包内统一配色族**：汽车服务与房产中介用 `-gold`，生活服务用 `-warm`，教育培训、
+    医疗健康、零售门店用 `-soft`；工程机电（8 蓝）与制造业经销商（4 蓝紫）原本已统一，
+    保持 clean 基础 id 不动。每包内部只允许同一后缀，不允许「部分换、部分留」。
+  - **边界**：只改包清单声明；不回写已有企业图。客户换过的图仍不动，新开通 / 空图补齐
+    才用新素材；已开企业想要统一新封面需走显式升级 + 采用，或 `packiconbackfill` 只补空图。
+    工程机电、制造业经销商 1.2.0 仅版本号变更，无分类 diff。
+  - **守门**：`TestShippedPackDefaultIconsOptimized` 逐分类钉住 38 条 id + 包内配色后缀 +
+    素材存在且为 icon；`TestHistoryDiffIncludesOptimizedCategoryIcons` 钉住 6 包共 26 条封面 diff
+    与 3 处语义修正文案。反向验证把家庭保洁改回 `icon-trash-2`，守门变红后还原。
 - **版本历史**：`diffCategories` 把 `iconAssetId` 作为「分类默认封面」差异项纳入包版本历史，
   新增 / 变更 / 移除都显示素材 ID；平台包详情的历史弹窗按 `changes` 通用渲染，无需改前端。
-  守门 `TestHistoryDiffIncludesDefaultCategoryIcons`（含两版都无图时不产生噪音变更）。
+  现在每包三版：1.2.0（封面优化 diff）、1.1.0（预设/变体 diff）、1.0.0（初始版本）。
+  守门 `TestHistoryDiffIncludesDefaultCategoryIcons`（含两版都无图时不产生噪音变更）与
+  `TestHistoryDiffIncludesOptimizedCategoryIcons`（1.2.0 封面 diff 与 26 条计数）。
 - **守门测试**：后端 `TestOpenCompanyWithPackAdoptsDefaultCategoryIcons`（开通每条分类带图、
   URL 为 `p/library/` 复制路径且文件真实可取）、`TestOpenCompanyWithoutPackLeavesCategoryIconsEmpty`、
   `TestBindIndustryPackFillsOnlyEmptyCategoryIcons`（只补空图、保留客户图与自建分类）、
@@ -826,7 +844,8 @@ POST /api/admin/companies  + industryPackCode
   新分类带图）、`TestSwitchIndustryPackAddsIconsWithoutTouchingOldOnes`（换包不动旧包图）、
   `TestOpenCompanyRollsBackWhenCategoryIconCopyFails`（复制失败开通回滚）、
   `TestPackCategoryDefaultIconRejectsBadInputs`（坏素材 / 非 icon / 无存储均报错）、
-  `industrypack` 校验用例与 `TestEveryPackCategoryDeclaresDefaultIcon`；前端 `Companies.spec.ts`
+  `industrypack` 校验用例、`TestEveryPackCategoryDeclaresDefaultIcon` 与
+  `TestShippedPackDefaultIconsOptimized`（1.2.0 优化清单 / 配色族守住）；前端 `Companies.spec.ts`
   覆盖换包 / 升级预览展示与成功文案计数。OpenAPI 已同步这些字段与描述。
 
 ### 11.6 风格预设 / 模块变体（2026-12-17，8 包全覆盖）
@@ -856,10 +875,12 @@ POST /api/admin/companies  + industryPackCode
 - 按 §9.1「修改已有默认值 → minor」升到 1.1.0：1.0.0 快照原样归档为
   `packs/history/<code>--1.0.0.json`，新清单另存 `...--1.1.0.json`。老企业不会因为
   部署新二进制被静默改版式，仍走显式预览 + 升级；包版本历史能看到
-  「风格预设 / 模块变体」的真实 diff。
+  「风格预设 / 模块变体」的真实 diff。**随后 1.2.0 只动分类默认封面（见 §11.5），
+  模块变体与预设不变**，历史里变体 diff 仍在 1.1.0 那条。
 - 守门：`TestShippedPackVariantPilot`（全 8 包的精确有效组合 + 包间组合不重复 +
   包内同族 + 白名单合法，任一包漏配/错配/多配都变红）、
-  `TestPilotPacksVariantDiffInHistory`（8 包 1.0.0 → 1.1.0 的历史 diff 含预设与变体）。
+  `TestPilotPacksVariantDiffInHistory`（8 包 1.0.0 → 1.1.0 的历史 diff 含预设与变体；
+  该测试改读 1.1.0 条目，因为当前版已是 1.2.0）。
   业务实体键守门新增**按路径**的窄例外：只有 `appearance.variants` 下、且是真实模块 id
   的模块键（achievements / services / hero / profile）才放行，其它位置出现同名键照旧判红。
 - **未闭环**：`.mv-*` 的真机观感验收仍需发小程序版（见 `docs/real-device-acceptance.md`
@@ -945,6 +966,7 @@ POST /api/admin/companies  + industryPackCode
 > 改过的保留并可用 `adoptFields` 逐项改成采用新包。包清单接口同步下发两个字段。
 > **首发包观感逐字不变的历史口径已被 1.1.0 取代**：2026-12-17 先两包试点、后扩到
 > 全部 8 个内置包，每包一组差异化模块变体（都升到 1.1.0，1.0.0 快照原样留档），见 §11.6。
+> 同日又因默认封面语义与包内配色统一全升到 1.2.0（只改 `iconAssetId`，模块变体不变），见 §11.5。
 > 所有变体复用已真机验收的 `.wc-style-*` 版式，不新造 CSS / 不改色值。
 > 守门：变体↔复用风格映射对账、`.mv-*` 声明与 `.wc-style-*` 逐字相等、PUT 白名单与空值口径、
 > 包校验、开通库值与快照同源、升级计划变体比较。以上反向验证（注入坏实现）均变红后还原。
