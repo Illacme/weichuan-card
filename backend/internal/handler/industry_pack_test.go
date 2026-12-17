@@ -350,6 +350,13 @@ func TestListIndustryPacksForPlatform(t *testing.T) {
 		require.Equal(t, want.Version, p["version"])
 		require.Equal(t, industrypack.StatusStable, p["status"])
 		require.Equal(t, want.Appearance.StyleID, p["styleId"])
+		// 中文名由 mptemplate 清单下发：后台列表不能自己抄一份 14 款名称表
+		require.Equal(t, "紧凑信息", p["styleName"])
+		require.Equal(t, "靛蓝", p["brandColorName"])
+		if p["code"] == "auto-service" {
+			require.Equal(t, "疏排透气", p["styleName"])
+			require.Equal(t, "琥珀", p["brandColorName"])
+		}
 		// 首发包是免费组合：界面不该给它标「需要授权」
 		require.Equal(t, false, p["advancedAppearance"])
 		// 文案 / 流程 / 素材 / 看板：清单必须全量下发，否则后台看不到包改了什么。

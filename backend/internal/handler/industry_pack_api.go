@@ -151,7 +151,11 @@ type packView struct {
 	RuntimeOverride bool   `json:"runtimeOverride"`
 	Description     string `json:"description"`
 	StyleID         string `json:"styleId"`
-	BrandColor      string `json:"brandColorId"`
+	// StyleName / BrandColorName 是 mptemplate 清单里的中文名。后台列表直接显示，
+	// 不让前端再抄一份 4 风格 × 10 配色的名称表——那是最容易漂移的地方。
+	StyleName      string `json:"styleName"`
+	BrandColor     string `json:"brandColorId"`
+	BrandColorName string `json:"brandColorName"`
 	// StylePresetID + Variants 是风格系统 v2 包真正落地的版式组合（预设 + 覆盖），
 	// 与开通/升级写进 home_layouts.layout_variants 的值同源（EffectiveVariants）。
 	// 运营要能回答「选这个包到底改了哪些模块版式」，不能只靠猜。
@@ -159,10 +163,8 @@ type packView struct {
 	Variants      map[string]string  `json:"variants"`
 	Features      []string           `json:"features"`
 	Categories    []packCategoryView `json:"categories"`
-	// AdvancedAppearance 外观是否属于「需要 mp_template_advanced 授权」的组合。
-	//
-	// 下发这个布尔而不是让前端自己拼：判断依据在 mptemplate 里（风格与色系的白名单），
-	// 前端复刻一份必然漂移；而后台要用它提示运营「这个包需要授权」。
+	// AdvancedAppearance 是历史字段：内置 4 风格 + 10 配色全部基础可用后恒为 false。
+	// 保留在下发契约里仅为兼容旧前端，不代表收费或授权要求，端上不再消费。
 	AdvancedAppearance bool             `json:"advancedAppearance"`
 	Content            packContentView  `json:"content"`
 	Workflow           packWorkflowView `json:"workflow"`
@@ -196,10 +198,22 @@ func advancedAppearance(p *industrypack.Pack) bool {
 	return mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
 }
 
+// templateName 从 mptemplate 清单取展示名；包清单校验已挡住未知 id，
+// 这里仍回落到 id，避免服务端升级时列表整列空白。
+func templateName(id string) string {
+	for _, t := range mptemplate.All() {
+		if t.ID == id {
+			return t.Name
+		}
+	}
+	return id
+}
+
 func toPackView(p *industrypack.Pack) packView {
 	v := packView{
 		Code: p.Code, Name: p.Name, Version: p.Version, Status: p.Status,
 		Description: p.Description, StyleID: p.Appearance.StyleID,
+		StyleName:     templateName(p.Appearance.StyleID),
 		StylePresetID: p.Appearance.StylePresetID,
 		// 有效组合非 nil（空则 {}），与落库形状一致；直接引用包 map 会让
 		// 调用方改出参时污染 industrypack 的包级缓存。
@@ -207,8 +221,11 @@ func toPackView(p *industrypack.Pack) packView {
 		Features:   p.Features,
 		Categories: toPackCategoryViews(p.Categories),
 	}
-	if p.Appearance.BrandColorID != nil {
+	if p.Appearance.BrandColorID != nil && *p.Appearance.BrandColorID != "" {
 		v.BrandColor = *p.Appearance.BrandColorID
+		v.BrandColorName = templateName(v.BrandColor)
+	} else {
+		v.BrandColorName = "默认色"
 	}
 	// 与 industrypack 的校验同一判据：一处判「必须声明依赖」，一处判「界面要提示」，
 	// 用的必须是同一个函数，否则会出现「校验说不需要授权、界面却标红」的矛盾。
