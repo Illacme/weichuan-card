@@ -1,12 +1,17 @@
 {
   "code": "auto-service",
   "name": "汽车服务",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "stable",
   "description": "整车销售、维修保养、美容改装、道路救援。适用于汽车销售、维修养护、充电服务与汽车后市场门店。",
   "appearance": {
     "styleId": "default",
-    "brandColorId": null
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "profile": "compact",
+      "achievements": "featured"
+    }
   },
   "categories": [
     {

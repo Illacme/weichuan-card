@@ -19,11 +19,8 @@ func TestHistoryEmbeddedBaseline(t *testing.T) {
 	for _, p := range packs {
 		h, err := History(p.Code)
 		require.NoError(t, err, p.Code)
-		wantVersions := 1
-		if p.Code == "retail-store" || p.Code == "medical-health" {
-			wantVersions = 2 // 风格变体试点升到 1.1.0，1.0.0 原样归档
-		}
-		require.Len(t, h, wantVersions, "%s 的版本快照数量不对", p.Code)
+		// 全部 8 个包都因模块变体升到 1.1.0，1.0.0 原样归档，故都是两版。
+		require.Len(t, h, 2, "%s 的版本快照数量不对", p.Code)
 		require.Equal(t, p.Version, h[0].Version)
 		require.True(t, h[0].Current)
 		require.Equal(t, "初始版本", h[len(h)-1].Changes[0].Text)
@@ -41,6 +38,36 @@ func TestPilotPacksVariantDiffInHistory(t *testing.T) {
 			"风格预设「stylePresetId」： → compat-default",
 			"新增模块变体「hero」：sidebar",
 			"新增模块变体「achievements」：featured",
+		},
+		"engineering-electrical": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「hero」：badge",
+			"新增模块变体「profile」：split",
+		},
+		"manufacturing-dealer": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「profile」：cover",
+			"新增模块变体「services」：list",
+		},
+		"education-training": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「profile」：compact",
+			"新增模块变体「services」：cards",
+		},
+		"real-estate-agency": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「hero」：portrait",
+			"新增模块变体「achievements」：horizontal",
+		},
+		"auto-service": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「profile」：compact",
+			"新增模块变体「achievements」：featured",
+		},
+		"life-service": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「hero」：badge",
+			"新增模块变体「services」：icon-grid",
 		},
 	}
 	for code, want := range cases {
@@ -77,9 +104,11 @@ func historyTestFS(t *testing.T) (fstest.MapFS, *Pack) {
 	require.NoError(t, err)
 	oldJSON, err := json.Marshal(&old)
 	require.NoError(t, err)
+	// 当前快照文件名跟真实包版本走：包升 minor 后夹具不会因写死 1.0.0 而对不上清单。
+	curSnap := "packs/history/engineering-electrical--" + cur.Version + ".json"
 	return fstest.MapFS{
 		"packs/history/engineering-electrical--0.9.0.json": &fstest.MapFile{Data: oldJSON},
-		"packs/history/engineering-electrical--1.0.0.json": &fstest.MapFile{Data: curJSON},
+		curSnap: &fstest.MapFile{Data: curJSON},
 	}, cur
 }
 
@@ -90,7 +119,7 @@ func TestHistoryDiffFromRealSnapshots(t *testing.T) {
 	h, err := historyFromFS(fsys, cur.Code)
 	require.NoError(t, err)
 	require.Len(t, h, 2)
-	require.Equal(t, "1.0.0", h[0].Version)
+	require.Equal(t, cur.Version, h[0].Version)
 	require.True(t, h[0].Current)
 	require.Equal(t, "0.9.0", h[1].Version)
 	require.False(t, h[1].Current)
@@ -152,7 +181,7 @@ func TestHistoryRejectsStaleOrWrongSnapshots(t *testing.T) {
 	bad.Name = "被偷偷改过的包"
 	badJSON, err := json.Marshal(&bad)
 	require.NoError(t, err)
-	stale["packs/history/engineering-electrical--1.0.0.json"] = &fstest.MapFile{Data: badJSON}
+	stale["packs/history/engineering-electrical--"+cur.Version+".json"] = &fstest.MapFile{Data: badJSON}
 	_, err = historyFromFS(stale, cur.Code)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "不一致")

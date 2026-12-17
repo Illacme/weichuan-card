@@ -1,12 +1,17 @@
 {
   "code": "education-training",
   "name": "教育培训",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "stable",
   "description": "课程体系、师资团队、学员风采、招生动态。适用于职业技能培训、素质教育、语言培训与课后托管机构。",
   "appearance": {
     "styleId": "default",
-    "brandColorId": null
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "profile": "compact",
+      "services": "cards"
+    }
   },
   "categories": [
     {

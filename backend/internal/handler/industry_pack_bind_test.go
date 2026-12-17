@@ -73,8 +73,9 @@ func TestBindIndustryPackKeepsCustomerEditsAndAddsMissingCategories(t *testing.T
 	require.Equal(t, "", d["fromVersion"])
 	require.Equal(t, pack.Version, d["toVersion"])
 	require.NotEmpty(t, d["appliedAt"])
-	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays"},
-		outcomeFields(t, d, "applied"), "未改过的缺省字段应采用包默认")
+	// 包现在带模块变体：客户没改过版式，首装也应采用包的 layoutVariants。
+	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants"},
+		outcomeFields(t, d, "applied"), "未改过的缺省字段应采用包默认（含变体）")
 	require.ElementsMatch(t, []string{"styleId", "introTitle"},
 		outcomeFields(t, d, "kept"), "客户改过的风格与简介标题必须保留")
 
@@ -300,8 +301,9 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	require.Equal(t, "0.9.0", d["fromVersion"])
 	require.Equal(t, newPack.Version, d["toVersion"])
 	require.NotEmpty(t, d["appliedAt"])
-	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays"},
-		outcomeFields(t, d, "applied"), "客户没改过的旧包默认项应采用新包默认")
+	// 旧包快照含变体、新包变体不同：客户没改过版式，换包应采用新包的 layoutVariants。
+	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants"},
+		outcomeFields(t, d, "applied"), "客户没改过的旧包默认项应采用新包默认（含变体）")
 	require.ElementsMatch(t, []string{"introTitle", "showLeadEntry"},
 		outcomeFields(t, d, "kept"), "客户改过的简介与留资开关必须保留")
 
@@ -652,8 +654,10 @@ func TestSwitchPackPreviewReadOnlyAndInSync(t *testing.T) {
 	})
 	require.EqualValues(t, 0, body["code"], "预览应成功：%v", body["msg"])
 	prev := body["data"].(map[string]interface{})
+	dealerPack, err := industrypack.Get(dealerPackCode)
+	require.NoError(t, err)
 	require.Equal(t, "0.9.0", prev["fromVersion"])
-	require.Equal(t, "1.0.0", prev["toVersion"])
+	require.Equal(t, dealerPack.Version, prev["toVersion"])
 	prevKept := outcomeFields(t, prev, "kept")
 	prevApplied := outcomeFields(t, prev, "applied")
 	require.ElementsMatch(t, []string{"achievementTitle", "introTitle", "showLeadEntry"}, prevKept)

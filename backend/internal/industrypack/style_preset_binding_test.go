@@ -10,6 +10,7 @@ package industrypack
 //     且老快照（没有这个键）解出来是空串——存量企业不会被误判成「客户改过」。
 
 import (
+	"sort"
 	"testing"
 
 	"weichuan/internal/stylepreset"
@@ -97,32 +98,78 @@ func TestEffectiveVariantsMergesPresetAndOverride(t *testing.T) {
 	require.Equal(t, "sidebar", EffectiveVariants(p)["hero"])
 }
 
-// 风格变体只在两个包上试点：钉住试点范围与有效组合，避免哪天有人给所有包
-// 顺手加上一堆变体，把「端上已有视觉、但尚未真机验收」的组合铺到每个新客户。
+// 全部内置包都有模块变体：钉住每个包的有效组合，漏配 / 错配 / 多配一律变红。
+// 每个组合都复用已真机验收的 ink/warm/teal 版式（见 stylepreset 的 reuse 映射），
+// 包内同族、包间两两不同，既保证行业有差异，又不新造 CSS / 不改色值。
 func TestShippedPackVariantPilot(t *testing.T) {
 	want := map[string]map[string]string{
-		"retail-store":   {"achievements": "grid", "services": "icon-grid"},
-		"medical-health": {"hero": "sidebar", "achievements": "featured"},
+		"retail-store":           {"achievements": "grid", "services": "icon-grid"},
+		"medical-health":         {"hero": "sidebar", "achievements": "featured"},
+		"engineering-electrical": {"hero": "badge", "profile": "split"},
+		"manufacturing-dealer":   {"profile": "cover", "services": "list"},
+		"education-training":     {"profile": "compact", "services": "cards"},
+		"real-estate-agency":     {"hero": "portrait", "achievements": "horizontal"},
+		"auto-service":           {"profile": "compact", "achievements": "featured"},
+		"life-service":           {"hero": "badge", "services": "icon-grid"},
 	}
+	// 包间组合两两不同：否则「让包有差异」这个诉求没落到实处。
+	seenCombos := map[string]string{}
+	for code, w := range want {
+		keys := make([]string, 0, len(w))
+		for k := range w {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		sig := ""
+		for _, k := range keys {
+			sig += k + "=" + w[k] + ";"
+		}
+		if prev, dup := seenCombos[sig]; dup {
+			t.Errorf("包 %q 与 %q 的变体组合完全相同（%s），包间没差异", code, prev, sig)
+		}
+		seenCombos[sig] = code
+	}
+
 	list, err := All()
 	require.NoError(t, err)
 	seen := 0
 	for _, p := range list {
 		eff := EffectiveVariants(p)
-		w, pilot := want[p.Code]
-		if !pilot {
-			require.Empty(t, eff, "非试点包 %q 不应声明模块变体", p.Code)
-			require.Empty(t, p.Appearance.StylePresetID, "非试点包 %q 不应绑定风格预设", p.Code)
+		w, ok := want[p.Code]
+		if !ok {
+			t.Errorf("包 %q 不在变体清单里，请同步 TestShippedPackVariantPilot", p.Code)
 			continue
 		}
 		seen++
-		require.Equal(t, w, map[string]string(eff), "包 %q 的有效变体与试点清单不符", p.Code)
+		require.Equal(t, w, map[string]string(eff), "包 %q 的有效变体与清单不符", p.Code)
 		require.Equal(t, "compat-default", p.Appearance.StylePresetID)
 		require.Equal(t, "default", p.Appearance.StyleID)
-		require.Nil(t, p.Appearance.BrandColorID, "试点仍用免费外观组合")
+		require.Nil(t, p.Appearance.BrandColorID, "全部包仍用免费外观组合")
 		require.Equal(t, "1.1.0", p.Version, "改了默认外观必须升 minor 版本")
+		// 组合必须在 stylepreset 白名单内，且包内各模块复用同一族版式。
+		require.True(t, stylepreset.ValidVariantMap(stylepreset.VariantMap(eff)), "包 %q 变体组合非法", p.Code)
+		requireSameReuseFamily(t, p.Code, eff)
 	}
-	require.Equal(t, len(want), seen, "试点包数量变化需同步更新本测试")
+	require.Equal(t, len(want), seen, "内置包数量变化需同步更新本测试")
+}
+
+// requireSameReuseFamily 钉住「包内同族」：非 default 变体复用同一个现有风格，
+// 版式才协调（混族等于任意拼凑，观感无从断言）。lead 只有 default，不参与判族。
+func requireSameReuseFamily(t *testing.T, code string, eff map[string]string) {
+	t.Helper()
+	family := ""
+	for module, variant := range eff {
+		style := stylepreset.ReuseStyle(module, variant)
+		if style == "" {
+			continue // default 变体不挂 class
+		}
+		if family == "" {
+			family = style
+		} else {
+			require.Equal(t, family, style, "包 %q 混用了 %s 与 %s 两族版式", code, family, style)
+		}
+	}
+	require.NotEmpty(t, family, "包 %q 至少有一个非 default 变体，否则包间没差异", code)
 }
 
 func TestVariantEncodingMatchesHomeLayoutColumn(t *testing.T) {

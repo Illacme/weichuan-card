@@ -1,12 +1,17 @@
 {
   "code": "life-service",
   "name": "生活服务",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "stable",
   "description": "家庭保洁、维修安装、清洗养护、搬家收纳。适用于家政公司、维修安装、清洗养护与社区便民服务门店。",
   "appearance": {
     "styleId": "default",
-    "brandColorId": null
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "hero": "badge",
+      "services": "icon-grid"
+    }
   },
   "categories": [
     {
