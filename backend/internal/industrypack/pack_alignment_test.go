@@ -187,25 +187,35 @@ func TestRetailPackShape(t *testing.T) {
 	}
 }
 
-// 工程机电包的分类骨架必须与 cattemplate.Default() 逐项相同（名称 + 排序）。
+// 工程机电包的分类骨架是「建筑场景」8 类，与 cattemplate 的通用 8 类各自独立。
 //
-// 两处各写一份名单迟早漂移：演示租户从行业包取骨架、不选包的新企业走 cattemplate，
-// 同一家客户在这两条路径看到的本该是同一套八类。改一边不改另一边，这条就红。
-func TestEngineeringPackCategoriesMatchTemplate(t *testing.T) {
+// 2026-12-17 起两处解绑：cattemplate 服务「不选包」的新企业（跨行业通用名），
+// 工程包服务工程行业客户（居住住宅/政务办公…，且各有精准封面素材）。
+// 两者用途不同，不再要求名单一致；这里钉住工程包仍是自己的建筑分类，
+// 防止有人为了让两处「看起来一样」而把工程包误改成通用名、导致封面素材失配。
+func TestEngineeringPackCategoriesStayIndustrySpecific(t *testing.T) {
 	p, err := industrypack.Get("engineering-electrical")
 	if err != nil {
 		t.Fatalf("工程机电包应存在：%v", err)
 	}
-	want := cattemplate.Default()
-	if len(want) == 0 || len(p.Categories) == 0 {
-		t.Fatal("量尺为空：分类模板或包分类没有内容")
+	want := []string{"居住住宅", "政务办公", "医院、学校", "商业、酒店", "公共交通", "生产制造", "仓储物流", "私人住宅"}
+	if len(p.Categories) == 0 {
+		t.Fatal("量尺为空：工程包分类没有内容")
 	}
 	if len(p.Categories) != len(want) {
-		t.Fatalf("工程机电包分类 %d 条，cattemplate 模板 %d 条，应逐项一致", len(p.Categories), len(want))
+		t.Fatalf("工程机电包分类 %d 条，应为行业专属的 %d 条", len(p.Categories), len(want))
 	}
 	for i, c := range p.Categories {
-		if c.Name != want[i].Name || c.Sort != want[i].Sort {
-			t.Errorf("第 %d 类不一致：包=%q(sort %d) 模板=%q(sort %d)", i+1, c.Name, c.Sort, want[i].Name, want[i].Sort)
+		if c.Name != want[i] || c.Sort != i+1 {
+			t.Errorf("第 %d 类不符：包=%q(sort %d)，应为 %q(sort %d)", i+1, c.Name, c.Sort, want[i], i+1)
+		}
+	}
+	// 通用模板的 8 个名字不应混进工程包——两处职责不同。
+	for _, generic := range cattemplate.Default() {
+		for _, c := range p.Categories {
+			if c.Name == generic.Name {
+				t.Errorf("工程包不应混入通用模板分类 %q", generic.Name)
+			}
 		}
 	}
 }

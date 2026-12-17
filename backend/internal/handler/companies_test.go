@@ -129,9 +129,9 @@ func TestCreateCompanySeedsCategoryTemplate(t *testing.T) {
 		require.Equal(t, false, m["isLocked"], "模板分类必须可删可改")
 	}
 	require.Equal(t, []string{
-		"居住住宅", "政务办公", "医院、学校", "商业、酒店",
-		"公共交通", "生产制造", "仓储物流", "私人住宅",
-	}, names, "分类名与顺序应与设计稿一致")
+		"代表案例", "核心业务", "服务客户", "团队实力",
+		"资质荣誉", "合作品牌", "服务网络", "客户评价",
+	}, names, "分类名与顺序应与 cattemplate 的跨行业通用名单一致")
 
 	// 2) 显式 seedCategories=false → 一个都不建
 	_, body = c.doWithCookie("POST", "/api/admin/companies", map[string]interface{}{

@@ -1,6 +1,10 @@
 package cattemplate
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
 
 // TestDefaultReturnsCopy 钉住「Default() 返回副本」这个契约。
 //
@@ -41,5 +45,28 @@ func TestDefaultSortIsSequential(t *testing.T) {
 			t.Fatalf("sort %d 重复", c.Sort)
 		}
 		seen[c.Sort] = true
+	}
+}
+
+// TestDefaultNamesAreIndustryNeutral 钉住默认 8 类必须是「跨行业通用骨架」。
+// 老名单是工程建筑场景（居住住宅/政务办公/医院学校…），90% 的非工程客户
+// 开通后第一眼就觉得「这不是我的分类」。新名单按业务动作命名，任何行业
+// 客户改名即可对号入座。数量仍为 8：default 风格 4 列网格恰好两行排满。
+func TestDefaultNamesAreIndustryNeutral(t *testing.T) {
+	want := []string{
+		"代表案例", "核心业务", "服务客户", "团队实力",
+		"资质荣誉", "合作品牌", "服务网络", "客户评价",
+	}
+	got := Default()
+	require.Len(t, got, len(want), "默认分类数量应保持 8（default 风格 4 列两行）")
+	for i, name := range want {
+		require.Equal(t, name, got[i].Name, "第 %d 条默认分类名不符合通用名单", i+1)
+	}
+	// 老的建筑行业词不得回潮——它们属于工程机电行业包，不属于通用模板。
+	forbidden := []string{"居住住宅", "政务办公", "医院、学校", "商业、酒店", "公共交通", "生产制造", "仓储物流", "私人住宅"}
+	for _, c := range got {
+		for _, old := range forbidden {
+			require.NotEqual(t, old, c.Name, "默认分类不应再用建筑行业词 %q", old)
+		}
 	}
 }
