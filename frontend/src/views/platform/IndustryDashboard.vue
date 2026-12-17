@@ -1,6 +1,8 @@
 <template>
   <el-card>
-    <div class="page-bar">
+    <!-- embedded=true：被「行业运营」内嵌在「行业看板」页签里时，不再重复自己的标题栏；
+         页签本身有名字，刷新按钮也不必重复。 -->
+    <div v-if="!props.embedded" class="page-bar">
       <h3>行业看板</h3>
       <div class="bar-right">
         <span class="bar-tip">平台跨企业：按行业字段看多家客户的分布</span>
@@ -97,6 +99,9 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { listIndustryPacks, type IndustryPack } from '@/api/industryPacks'
 import { getIndustryDashboard, type IndustryDashboard } from '@/api/industryDashboard'
+
+// embedded=true：被「行业运营」父页签内嵌时隐藏自有标题栏；独立打开时保持原样。
+const props = defineProps<{ embedded?: boolean }>()
 
 const packs = ref<IndustryPack[]>([])
 const packCode = ref('')

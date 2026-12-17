@@ -456,11 +456,10 @@ const allMenuGroups = [
     platformOnly: true,
     items: [
       { path: '/companies', title: '企业管理' },
-      // 行业包：开通企业时套用的默认值清单（只读，随二进制分发）。
-      // 紧跟「企业管理」放：选包发生在开通弹窗里，看包与开企业在同一处最省事。
-      { path: '/platform/industry-packs', title: '行业包' },
-      // 行业看板：按行业字段分组看多家企业分布（只读，紧跟行业包）
-      { path: '/platform/industry-dashboard', title: '行业看板' },
+      // 行业运营：一个入口两个页签（行业包配置 / 行业看板数据），与「小程序设置」
+      // 同款模式；两个旧路径保留为重定向，不单列菜单。紧跟「企业管理」放：
+      // 选包发生在开通弹窗里，看包、看数据与开企业在同一处最省事。
+      { path: '/platform/industry', title: '行业运营' },
       // 存储与分发：多套文件存储 / CDN 分发 + 绑定 + 一键迁移（平台超管专属）
       { path: '/platform/storage-profiles', title: '存储与分发' },
       // 备份与恢复：三件套是否齐全 / 多新鲜，可临时补一份并下载；紧挨主模块便于一起排查

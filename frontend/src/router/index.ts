@@ -137,21 +137,30 @@ export const routes = [
         meta: { title: '企业管理', group: '平台管理', platformOnly: true },
       },
       {
-        // 行业包：编译内置的开通资产（随二进制分发、后台只读）。
-        // 不并进「名片页面样式」：那是租户自己的外观设置，而行业包是平台侧的开通
-        // 资产，权限口径与生命周期完全不同——并进去会让企业管理员看到一个改不动的页。
-        path: 'platform/industry-packs',
-        name: 'industry-packs',
-        component: () => import('@/views/platform/IndustryPacks.vue'),
-        meta: { title: '行业包', group: '平台管理', platformOnly: true },
+        // 行业运营：一个菜单入口，两个页签（行业包配置 / 行业看板数据），沿用
+        // 「小程序设置」的多页签模式。两页仍是独立组件，只是导航聚合——不混进
+        // 同一页 body，配置页不会被看板的日期/维度交互压重。
+        // 不并进「小程序设置」：那是租户自己的外观与内容配置，这里都是平台侧资产，
+        // 权限口径与生命周期不同（platformOnly）。
+        path: 'platform/industry',
+        name: 'industry-hub',
+        component: () => import('@/views/platform/IndustryHub.vue'),
+        meta: { title: '行业运营', group: '平台管理', platformOnly: true },
       },
       {
-        // 行业看板：平台跨企业按行业字段分组看分布（只读）。数据视角，与行业包
-        // 的配置视角分开——混进行业包页会让配置页越做越重。
+        // 旧路径保留为重定向：文档/聊天里发过的 /platform/industry-packs 不失效。
+        // 不标 group，避免它继续出现在侧栏；保留 platformOnly 守卫。
+        path: 'platform/industry-packs',
+        name: 'industry-packs',
+        redirect: { path: '/platform/industry', query: { tab: 'packs' } },
+        meta: { title: '行业包', platformOnly: true },
+      },
+      {
+        // 同上：旧行业看板路径重定向到「行业看板」页签。
         path: 'platform/industry-dashboard',
         name: 'industry-dashboard',
-        component: () => import('@/views/platform/IndustryDashboard.vue'),
-        meta: { title: '行业看板', group: '平台管理', platformOnly: true },
+        redirect: { path: '/platform/industry', query: { tab: 'dashboard' } },
+        meta: { title: '行业看板', platformOnly: true },
       },
       {
         // 旧独立入口保留为重定向：手动清缓存已并进「存储与分发 → CDN 缓存刷新」页签。

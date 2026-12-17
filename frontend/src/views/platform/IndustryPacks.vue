@@ -1,6 +1,8 @@
 <template>
   <el-card>
-    <div class="page-bar">
+    <!-- embedded=true：被「行业运营」内嵌在「行业包」页签里时，不再重复自己的标题栏；
+         页签本身有名字，刷新按钮也不必重复（两页各自加载、互不影响）。 -->
+    <div v-if="!props.embedded" class="page-bar">
       <h3>行业包</h3>
       <div class="bar-right">
         <span class="bar-tip">开通企业时「一步到位」套用的默认值，随版本分发、只读</span>
@@ -278,6 +280,9 @@ import {
 } from '@/api/industryPacks'
 import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
 import { libraryFileUrl } from '@/api/assets'
+
+// embedded=true：被「行业运营」父页签内嵌时隐藏自有标题栏；独立打开时保持原样。
+const props = defineProps<{ embedded?: boolean }>()
 
 // 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
 const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
