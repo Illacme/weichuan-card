@@ -222,6 +222,27 @@ company_pack_overrides
 - 清单仅用于“预览 / diff / 新建”，不参与端上渲染。
 - 可选增加 `company.industry_pack_snapshot TEXT` 保存开通时的包快照，便于审计和回滚；第一期可不加。
 
+### 3.5 运行时启用 / 停用（后台管控，2026-12-18 落地）
+
+包**内容**仍是编译内置的只读资产，后台不能新增 / 编辑 / 删除；但运营需要紧急把某个包从
+「可用于开通」里摘下来（例如包里的默认封面素材临时下架、文案要撤回，而重新发版来不及），
+所以增加一层只记录开关的数据库覆盖表：
+
+| 项 | 口径 |
+| --- | --- |
+| 表 | `industry_pack_settings(code PK, enabled, updated_at, updated_by)`（0085） |
+| 未配置覆盖行 | 跟随清单 `status`：`stable` 即可用。新包随二进制发版后天然可用，不需要补数据 |
+| 显式停用 | `enabled=0`，拦截新开通 / 首次绑定 / 换包 / 升级到该包 |
+| 显式启用 | `enabled=1`，仍要求清单 `status=stable`，退役包不能靠开关复活 |
+| 已开通企业 | 完全不受影响：运行期读租户自己的行，开关只拦「把包套到企业上」的动作 |
+| 读失败 | 一律报错，不回落成「全部启用」——否则开关只管界面不管实际开通 |
+
+唯一判据 `packRuntimeEnabled` 在后端列表 / 详情与四处准入共用；`industrypack.status` 审计
+记录谁在什么时候启停了哪个包。列表状态列显示有效值（未覆盖时「可用于开通」、覆盖启用时
+「已启用」、停用时「已停用」、退役时「已退役」），退役包不显示开关。外观与授权依赖此前
+12 包取值全部相同、占两列却提供不了信息，已从列表精简到展开详情的「外观与授权」一行，
+信息不丢。
+
 ## 4. 能力分层与实施顺序
 
 ### P0：包清单 + 开通落地 + 只读后台
@@ -533,8 +554,9 @@ P0 不做的：
 > 新增可选 `iconAssetId`。详见 §11.5。
 
 ```text
-GET  /api/admin/industry-packs              行业包列表
+GET  /api/admin/industry-packs              行业包列表（状态列接运行时开关）
 GET  /api/admin/industry-packs/:code        行业包详情
+POST /api/admin/industry-packs/:code/status 启用 / 停用行业包（只写覆盖行，已落地）
 GET  /api/admin/companies/:id/industry-pack 企业当前包与版本
 POST /api/admin/companies/:id/industry-pack/preview   升级预览（只读，已落地）
 POST /api/admin/companies/:id/industry-pack/upgrade   应用升级（已落地）

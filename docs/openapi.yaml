@@ -5693,6 +5693,52 @@ paths:
         "500":
           description: 内置清单解析失败（部署/构建问题，不是参数问题）
 
+  /api/admin/industry-packs/{code}/status:
+    post:
+      summary: 启用 / 停用行业包（平台超管）
+      description: |
+        只写一个运行时覆盖行，不改编译内置的包清单，也不改包内容。
+        `enabled` 必传（布尔零值无法区分「没传」与「明确停用」，缺字段按参数错误处理）。
+        停用后禁止新开通 / 首次绑定 / 换包 / 升级到该包；已开通企业继续读自己的数据，不受影响。
+        退役包（status=deprecated）不能靠这个开关复活。未配置覆盖行时跟随清单 status。
+        成功后记审计 `industrypack.status`。
+      tags: [平台管理]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: code=0（data 为 code 与有效 enabled）；code=1 参数错误 / 包不存在 / 包已退役；code=403 非平台超管
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  msg:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      enabled:
+                        type: boolean
+
   /api/admin/industry-packs/{code}:
     get:
       summary: 行业包详情（平台超管）
@@ -7871,6 +7917,12 @@ components:
           type: string
           enum: [stable, deprecated]
           description: deprecated = 已退役，清单保留但不能再用于开通新企业
+        runtimeEnabled:
+          type: boolean
+          description: 后台运行时开关的有效值，退役包恒为 false。未配置覆盖行时跟随 status
+        runtimeOverride:
+          type: boolean
+          description: 是否显式配置过覆盖行；false 表示当前状态来自编译清单而非人工操作
         description:
           type: string
         styleId:
