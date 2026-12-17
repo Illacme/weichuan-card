@@ -2,20 +2,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, provide, inject, computed } from 'vue'
 
-// 行业包页（P0 只读）。
+// 行业包页：包内容编译内置、只读；唯一的后台写操作是「启用 / 停用」开关。
 //
-// 这一页的价值全在「如实展示」：包是编译内置的，后台改不了任何东西。
-// 所以这里钉三件事：
+// 这里钉四件事：
 //   ① 退役包要显示成「已退役」而不是从列表里消失——藏起来会让运营以为自己记错了名字；
 //   ② 分类骨架按包里给的顺序展示（数组顺序 = 小程序 Tab 顺序，运营要能对着核对）；
-//   ③ 页面上**没有任何写操作入口**。多一个「新增包」按钮就等于承诺了编辑能力，
-//      而包随二进制走，点了也存不下来。
+//   ③ 页面没有「新增 / 编辑 / 删除包」入口——那些内容随二进制走，点了也存不下来；
+//   ④ 状态列接真实开关：停用后包不可再被选用，且外观 / 授权两列已精简到展开区。
 
 vi.mock('@/api/industryPacks', () => ({
   listIndustryPacks: vi.fn(),
   getIndustryPack: vi.fn(),
   getCompanyIndustryPack: vi.fn(),
   getIndustryPackHistory: vi.fn(),
+  setIndustryPackStatus: vi.fn(),
 }))
 vi.mock('@/api/stylePresets', () => ({ getStylePresets: vi.fn() }))
 
@@ -35,7 +35,7 @@ vi.mock('element-plus', () => ({
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, ZoomIn: {} }))
 
-import { listIndustryPacks, getIndustryPackHistory } from '@/api/industryPacks'
+import { listIndustryPacks, getIndustryPackHistory, setIndustryPackStatus } from '@/api/industryPacks'
 import { getStylePresets } from '@/api/stylePresets'
 import IndustryPacks from './IndustryPacks.vue'
 
@@ -96,7 +96,7 @@ const ElTableColumn = defineComponent({
         : props.prop && row
           ? String(row[props.prop] ?? '')
           : ''
-      return h('div', { class: 'el-table-column', 'data-prop': props.prop }, content)
+      return h('div', { class: 'el-table-column', 'data-prop': props.prop, 'data-label': props.label }, content)
     }
   },
 })
@@ -133,6 +133,7 @@ const stubs = {
 const packs = [
   {
     code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
+    runtimeEnabled: true, runtimeOverride: false,
     description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
     stylePresetId: 'compat-default', variants: { hero: 'badge', achievements: 'grid' },
     advancedAppearance: false, features: [],
@@ -156,6 +157,7 @@ const packs = [
   },
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
+    runtimeEnabled: false, runtimeOverride: false,
     description: '', styleId: 'ink', brandColorId: 'brand-blue',
     stylePresetId: 'compat-ink', variants: {}, advancedAppearance: true,
     features: ['mp_template_advanced'],
@@ -178,8 +180,10 @@ async function setup() {
 describe('行业包页 · 只读清单', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: packs })
+    // 每例拿独立副本：开关用例会更新行状态，不能让下一例读到上一例的残留值
+    ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: structuredClone(packs) })
     ;(getStylePresets as any).mockResolvedValue({ code: 0, data: stylePresetsPayload })
+    ;(setIndustryPackStatus as any).mockResolvedValue({ code: 0 })
     ;(getIndustryPackHistory as any).mockResolvedValue({
       code: 0,
       data: [
@@ -290,6 +294,54 @@ describe('行业包页 · 只读清单', () => {
     expect(covers.every((s) => s.includes('/assets/file/'))).toBe(true)
   })
 
+  it('状态列显示运行时有效状态；退役包不给开关（不能靠开关复活）', async () => {
+    const w = await setup()
+    const rows = w.findAll('.el-table-row')
+    const stable = rows.find((r) => r.text().includes('工程机电'))!
+    const retired = rows.find((r) => r.text().includes('老包'))!
+    expect(stable.text()).toContain('可用于开通')
+    expect(stable.findAll('button').some((b) => b.text() === '停用')).toBe(true)
+    expect(retired.text()).toContain('已退役')
+    expect(retired.findAll('button').some((b) => ['启用', '停用'].includes(b.text()))).toBe(false)
+  })
+
+  it('停用 / 启用调用后台覆盖接口并同步行内状态（同一时刻只处理一个包）', async () => {
+    const w = await setup()
+    let stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    await stable.findAll('button').find((b) => b.text() === '停用')!.trigger('click')
+    await flushPromises()
+    expect(setIndustryPackStatus).toHaveBeenCalledWith('engineering-electrical', false)
+    stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    expect(stable.text()).toContain('已停用')
+    expect(stable.text()).not.toContain('可用于开通')
+
+    await stable.findAll('button').find((b) => b.text() === '启用')!.trigger('click')
+    await flushPromises()
+    expect(setIndustryPackStatus).toHaveBeenCalledWith('engineering-electrical', true)
+    stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    expect(stable.text()).toContain('已启用')
+  })
+
+  it('开关请求失败时保持本地状态，不把失败显示成成功', async () => {
+    ;(setIndustryPackStatus as any).mockRejectedValueOnce(new Error('boom'))
+    const w = await setup()
+    const stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    await stable.findAll('button').find((b) => b.text() === '停用')!.trigger('click')
+    await flushPromises()
+    const after = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    expect(after.text()).toContain('可用于开通')
+  })
+
+  it('外观 / 授权两列精简进展开区，状态列保留', async () => {
+    const w = await setup()
+    const labels = w.findAll('.el-table-column').map((c) => c.attributes('data-label'))
+    expect(labels).toContain('状态')
+    expect(labels).not.toContain('外观')
+    expect(labels).not.toContain('授权依赖')
+    expect(w.text()).toContain('外观：default（默认色）')
+    expect(w.text()).toContain('授权：需要 mp_template_advanced')
+  })
+
   it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {
     const w = await setup()
     const rows = w.findAll('.el-table-row')
@@ -378,11 +430,12 @@ describe('行业包页 · 只读清单', () => {
     expect(w.find('.el-empty').exists()).toBe(true)
   })
 
-  it('页面上没有任何写操作入口', async () => {
+  it('包内容没有新增 / 编辑 / 删除入口；启停是唯一被允许的后台写操作', async () => {
     const w = await setup()
     const labels = w.findAll('button').map((b) => b.text())
     for (const banned of ['新增', '编辑', '删除', '保存']) {
       expect(labels.some((l) => l.includes(banned)), `不该有「${banned}」入口：包随版本发布，后台改不了`).toBe(false)
     }
+    expect(labels.some((l) => l === '停用')).toBe(true)
   })
 })

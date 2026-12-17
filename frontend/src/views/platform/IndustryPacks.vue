@@ -69,6 +69,10 @@
               <div class="expand-text">{{ workflowText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">
+              <div class="expand-title">外观与授权（内容随版本发布，后台只管控启用 / 停用）</div>
+              <div class="expand-text">{{ appearanceText(row as IndustryPack) }}</div>
+            </div>
+            <div class="expand-row">
               <div class="expand-title">推荐素材 · 图标（行业词）</div>
               <div class="cat-list">
                 <el-tag v-for="k in row.assets.iconKeywords" :key="k" size="small" effect="plain">
@@ -150,25 +154,23 @@
           <el-button link type="primary" @click="openHistory(row as IndustryPack)">版本历史</el-button>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="100" align="center">
+      <el-table-column label="状态" min-width="170" align="center">
         <template #default="{ row }">
-          <el-tag v-if="row.status === 'stable'" type="success" size="small">可用于开通</el-tag>
-          <el-tag v-else type="info" size="small">已退役</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="外观" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">
-          <span class="mono">{{ row.styleId }}</span>
-          <span v-if="row.brandColorId" class="mono"> / {{ row.brandColorId }}</span>
-          <div class="form-hint">{{ row.brandColorId ? '' : '用该风格的默认色' }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="授权依赖" min-width="160" align="center">
-        <template #default="{ row }">
-          <el-tag v-if="row.features.length" type="warning" size="small" effect="plain">
-            {{ row.features.join('、') }}
-          </el-tag>
-          <span v-else class="muted">基础版即可</span>
+          <div class="status-cell">
+            <el-tag v-if="row.status !== 'stable'" type="info" size="small">已退役</el-tag>
+            <template v-else>
+              <el-tag :type="row.runtimeEnabled ? 'success' : 'info'" size="small">
+                {{ row.runtimeEnabled ? (row.runtimeOverride ? '已启用' : '可用于开通') : '已停用' }}
+              </el-tag>
+              <el-button
+                link
+                size="small"
+                :type="row.runtimeEnabled ? 'danger' : 'primary'"
+                :loading="statusBusyCode === row.code"
+                @click="toggleStatus(row as IndustryPack)"
+              >{{ row.runtimeEnabled ? '停用' : '启用' }}</el-button>
+            </template>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="分类数" width="90" align="center">
@@ -272,6 +274,7 @@ import { ElMessage } from 'element-plus'
 import {
   listIndustryPacks,
   getIndustryPackHistory,
+  setIndustryPackStatus,
   type IndustryPack,
   type IndustryPackContent,
   type IndustryPackUsage,
@@ -310,6 +313,14 @@ function workflowText(p: IndustryPack): string {
         ? '承诺联系：不承诺天数'
         : `承诺联系：${days} 天内`
   return `${showText} · ${daysText}`
+}
+
+// 外观 / 授权从列表列挪到展开区：12 个包这两项取值几乎一样，占着两列却
+// 回答不了运营的任何问题；展开时作为完整清单的一部分保留，信息不丢。
+function appearanceText(p: IndustryPack): string {
+  const style = p.brandColorId ? `${p.styleId} / ${p.brandColorId}` : `${p.styleId}（默认色）`
+  const auth = p.features.length ? `需要 ${p.features.join('、')}` : '基础版即可'
+  return `外观：${style}；授权：${auth}`
 }
 
 function dashboardText(p: IndustryPack): string {
@@ -362,6 +373,30 @@ function openPreview(p: IndustryPack) {
 
 const rows = ref<IndustryPack[]>([])
 const loading = ref(false)
+
+// 后台启用 / 停用：包内容仍是编译内置的只读资产，这里只切数据库里的覆盖行。
+// 同一时刻只允许一个开关在途，避免连点两次把最后一次的中间态写回界面。
+const statusBusyCode = ref('')
+async function toggleStatus(p: IndustryPack) {
+  if (statusBusyCode.value) return
+  const next = !p.runtimeEnabled
+  statusBusyCode.value = p.code
+  try {
+    const res = await setIndustryPackStatus(p.code, next)
+    if (res.code === 0) {
+      // 替换行对象而不是原地改入参：表格行是从接口数据来的，原地改会让
+      // 调用方持有的那份数据也跟着变（单测里会串味，真机上也会污染刷新前的缓存）。
+      rows.value = rows.value.map((r) =>
+        r.code === p.code ? { ...r, runtimeEnabled: next, runtimeOverride: true } : r
+      )
+      ElMessage.success(next ? `已启用「${p.name}」` : `已停用「${p.name}」`)
+    }
+  } catch {
+    // 拦截器已提示；本地状态保持原值，不把失败显示成成功
+  } finally {
+    statusBusyCode.value = ''
+  }
+}
 // 风格系统 v2 合同层（只读）。拉取失败时保持 null —— 折叠区整块不渲染，
 // 不为了一个「规划中」的区块弹错误打扰运营；主包清单不受影响。
 const stylePresets = ref<StylePresetsData | null>(null)
@@ -478,6 +513,12 @@ onMounted(load)
 .preset-module-values {
   color: var(--el-text-color-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.status-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 .muted {
   color: var(--el-text-color-secondary);

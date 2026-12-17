@@ -92,6 +92,10 @@ export interface IndustryPack {
   stylePresetId: string
   /** 风格系统 v2：预设 + 包覆盖后的有效模块变体；空对象 = 沿用 styleId 版式 */
   variants: Record<string, string>
+  /** 后台运行时是否允许选用本包；退役包恒 false，未配置覆盖时跟随 status */
+  runtimeEnabled: boolean
+  /** 是否显式配置过后台开关（false = 跟随编译清单 status） */
+  runtimeOverride: boolean
   /** 该外观组合是否需要 mp_template_advanced 授权 */
   advancedAppearance: boolean
   /** 本包依赖的授权功能键；空 = 只要基础版就能开通 */
@@ -126,6 +130,18 @@ export function listIndustryPacks() {
 
 export function getIndustryPack(code: string) {
   return http.get<{ code: number; data?: IndustryPack }>(`/admin/industry-packs/${code}`)
+}
+
+/**
+ * 平台超管启用 / 停用内置行业包（平台管理）。
+ * 只影响后续开通 / 绑包 / 换包 / 升级，已开通企业不受影响；
+ * 包内容仍随编译清单走，这里只写运行时的启用状态覆盖行。
+ */
+export function setIndustryPackStatus(code: string, enabled: boolean) {
+  return http.post<{ code: number; msg?: string; data?: { code: string; enabled: boolean } }>(
+    `/admin/industry-packs/${encodeURIComponent(code)}/status`,
+    { enabled },
+  )
 }
 
 /** 包自身版本历史的一条变更：由相邻两版实际清单算出，不是手写说明。 */
@@ -171,7 +187,15 @@ export interface MyIndustryPack {
   appliedAt: string | null
   outdated: boolean
   offlinePack: boolean
-  pack: (Omit<IndustryPack, 'usage' | 'status'> & { usage?: never; status?: never }) | null
+  // 企业侧视图不含 usage / status / 平台运行时开关：那三个都是平台运营口径
+  pack: (
+    Omit<IndustryPack, 'usage' | 'status' | 'runtimeEnabled' | 'runtimeOverride'> & {
+      usage?: never
+      status?: never
+      runtimeEnabled?: never
+      runtimeOverride?: never
+    }
+  ) | null
 }
 
 export function getMyIndustryPack() {

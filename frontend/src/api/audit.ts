@@ -68,6 +68,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'company.pack_field_backfill': '补齐企业行业包字段',
   // 命令行补齐存量企业空封面的包分类（只补空图不覆盖客户图，系统动作）
   'company.pack_icon_backfill': '补齐企业行业包分类封面',
+  // 平台超管启用 / 停用内置行业包（只挡后续开通 / 绑包 / 换包 / 升级，已开通企业不受影响）
+  'industrypack.status': '启停行业包',
   'company.update': '编辑企业',
   'company.status': '启停企业',
   'company.admin.create': '新增企业管理员',
