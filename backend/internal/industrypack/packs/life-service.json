@@ -1,7 +1,7 @@
 {
   "code": "life-service",
   "name": "生活服务",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "家庭保洁、维修安装、清洗养护、搬家收纳。适用于家政公司、维修安装、清洗养护与社区便民服务门店。",
   "appearance": {
@@ -17,22 +17,22 @@
     {
       "name": "家庭保洁",
       "sort": 1,
-      "iconAssetId": "icon-trash-2"
+      "iconAssetId": "icon-spray-can-warm"
     },
     {
       "name": "维修安装",
       "sort": 2,
-      "iconAssetId": "icon-wrench"
+      "iconAssetId": "icon-wrench-warm"
     },
     {
       "name": "清洗养护",
       "sort": 3,
-      "iconAssetId": "icon-droplet"
+      "iconAssetId": "icon-droplet-warm"
     },
     {
       "name": "搬家收纳",
       "sort": 4,
-      "iconAssetId": "icon-truck"
+      "iconAssetId": "icon-truck-warm"
     }
   ],
   "content": {

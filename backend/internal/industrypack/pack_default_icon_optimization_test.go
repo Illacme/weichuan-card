@@ -1,0 +1,140 @@
+package industrypack
+
+// 1.2.0 默认封面优化守门：3 处语义修正 + 每包统一配色族。
+// 这里把最终清单逐项钉住，防止改包时只改一半：某个分类漏换、某包混入另一种
+// 配色变体，都会在新开通企业的默认封面上直接暴露。
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"weichuan/internal/assets"
+)
+
+func TestShippedPackDefaultIconsOptimized(t *testing.T) {
+	type packWant struct {
+		suffix string // 空串表示 clean 基础 id；其余是 -warm / -gold / -soft
+		byCat  map[string]string
+	}
+	want := map[string]packWant{
+		"auto-service": {
+			suffix: "-gold",
+			byCat: map[string]string{
+				"整车销售": "icon-car-gold",
+				"维修保养": "icon-wrench-gold",
+				"美容改装": "icon-spray-can-gold",
+				"道路救援": "icon-life-buoy-gold",
+				"客户案例": "icon-thumbs-up-gold",
+			},
+		},
+		"education-training": {
+			suffix: "-soft",
+			byCat: map[string]string{
+				"课程体系": "icon-graduation-cap-soft",
+				"师资团队": "icon-book-user-soft",
+				"学员风采": "icon-award-soft",
+				"招生动态": "icon-megaphone-soft",
+			},
+		},
+		"engineering-electrical": {
+			suffix: "",
+			byCat: map[string]string{
+				"居住住宅":  "icon-building-2",
+				"政务办公":  "icon-landmark",
+				"医院、学校": "icon-hospital",
+				"商业、酒店": "icon-shopping-bag",
+				"公共交通":  "icon-bus",
+				"生产制造":  "icon-factory",
+				"仓储物流":  "icon-warehouse",
+				"私人住宅":  "icon-house",
+			},
+		},
+		"life-service": {
+			suffix: "-warm",
+			byCat: map[string]string{
+				"家庭保洁": "icon-spray-can-warm",
+				"维修安装": "icon-wrench-warm",
+				"清洗养护": "icon-droplet-warm",
+				"搬家收纳": "icon-truck-warm",
+			},
+		},
+		"manufacturing-dealer": {
+			suffix: "",
+			byCat: map[string]string{
+				"经销商":  "icon-handshake",
+				"工程项目": "icon-hard-hat",
+				"售后网点": "icon-headset",
+				"设备维保": "icon-wrench",
+			},
+		},
+		"medical-health": {
+			suffix: "-soft",
+			byCat: map[string]string{
+				"诊疗科室": "icon-hospital-soft",
+				"专家团队": "icon-users-soft",
+				"特色诊疗": "icon-microscope-soft",
+				"康复案例": "icon-heart-handshake-soft",
+				"设备环境": "icon-activity-soft",
+			},
+		},
+		"real-estate-agency": {
+			suffix: "-gold",
+			byCat: map[string]string{
+				"二手房源": "icon-house-gold",
+				"新房楼盘": "icon-building-2-gold",
+				"租赁房源": "icon-lock-gold",
+				"成交案例": "icon-scroll-text-gold",
+			},
+		},
+		"retail-store": {
+			suffix: "-soft",
+			byCat: map[string]string{
+				"门店":   "icon-store-soft",
+				"新品":   "icon-sparkles-soft",
+				"活动":   "icon-party-popper-soft",
+				"会员服务": "icon-gift-soft",
+			},
+		},
+	}
+
+	packs, err := All()
+	require.NoError(t, err)
+	require.Len(t, packs, len(want), "内置包数量变化需同步更新本测试")
+
+	for _, p := range packs {
+		w, ok := want[p.Code]
+		if !ok {
+			t.Errorf("包 %q 不在默认封面优化清单里", p.Code)
+			continue
+		}
+		require.Equal(t, "1.2.0", p.Version, "包 %q 应因默认封面优化升到 1.2.0", p.Code)
+		require.Len(t, p.Categories, len(w.byCat), "包 %q 分类数量变了", p.Code)
+
+		for _, c := range p.Categories {
+			expected, ok := w.byCat[c.Name]
+			if !ok {
+				t.Errorf("包 %q 分类 %q 不在优化清单里", p.Code, c.Name)
+				continue
+			}
+			require.Equal(t, expected, c.IconAssetID, "包 %q 分类 %q 的默认封面不对", p.Code, c.Name)
+			require.Equal(t, w.suffix, iconVariantSuffix(c.IconAssetID),
+				"包 %q 分类 %q 混入了别的配色变体", p.Code, c.Name)
+
+			item, findErr := assets.Find(c.IconAssetID)
+			require.NoError(t, findErr, "包 %q 分类 %q 的素材 %q 不存在", p.Code, c.Name, c.IconAssetID)
+			require.Equal(t, "icon", item.Category, "包 %q 分类 %q 只能引用 icon 素材", p.Code, c.Name)
+		}
+	}
+}
+
+// iconVariantSuffix 只认素材库现有的三种带后缀配色；clean 基础 id 返回空串。
+func iconVariantSuffix(id string) string {
+	for _, suffix := range []string{"-warm", "-gold", "-soft"} {
+		if strings.HasSuffix(id, suffix) {
+			return suffix
+		}
+	}
+	return ""
+}

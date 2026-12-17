@@ -1,7 +1,7 @@
 {
   "code": "medical-health",
   "name": "医疗健康",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "诊疗科室、专家团队、特色诊疗、康复案例、设备环境。适用于民营诊所、门诊部、体检中心、康复护理与专科医疗机构。",
   "appearance": {
@@ -17,27 +17,27 @@
     {
       "name": "诊疗科室",
       "sort": 1,
-      "iconAssetId": "icon-hospital"
+      "iconAssetId": "icon-hospital-soft"
     },
     {
       "name": "专家团队",
       "sort": 2,
-      "iconAssetId": "icon-users"
+      "iconAssetId": "icon-users-soft"
     },
     {
       "name": "特色诊疗",
       "sort": 3,
-      "iconAssetId": "icon-microscope"
+      "iconAssetId": "icon-microscope-soft"
     },
     {
       "name": "康复案例",
       "sort": 4,
-      "iconAssetId": "icon-heart-handshake"
+      "iconAssetId": "icon-heart-handshake-soft"
     },
     {
       "name": "设备环境",
       "sort": 5,
-      "iconAssetId": "icon-building-2"
+      "iconAssetId": "icon-activity-soft"
     }
   ],
   "content": {

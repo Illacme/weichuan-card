@@ -1,7 +1,7 @@
 {
   "code": "retail-store",
   "name": "零售门店",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "门店、新品、活动、会员服务。适用于连锁零售、品牌专卖、生活服务门店等线下零售类企业。",
   "appearance": {
@@ -17,22 +17,22 @@
     {
       "name": "门店",
       "sort": 1,
-      "iconAssetId": "icon-store"
+      "iconAssetId": "icon-store-soft"
     },
     {
       "name": "新品",
       "sort": 2,
-      "iconAssetId": "icon-sparkles"
+      "iconAssetId": "icon-sparkles-soft"
     },
     {
       "name": "活动",
       "sort": 3,
-      "iconAssetId": "icon-party-popper"
+      "iconAssetId": "icon-party-popper-soft"
     },
     {
       "name": "会员服务",
       "sort": 4,
-      "iconAssetId": "icon-gift"
+      "iconAssetId": "icon-gift-soft"
     }
   ],
   "content": {

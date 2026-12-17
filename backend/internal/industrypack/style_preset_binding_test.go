@@ -145,7 +145,7 @@ func TestShippedPackVariantPilot(t *testing.T) {
 		require.Equal(t, "compat-default", p.Appearance.StylePresetID)
 		require.Equal(t, "default", p.Appearance.StyleID)
 		require.Nil(t, p.Appearance.BrandColorID, "全部包仍用免费外观组合")
-		require.Equal(t, "1.1.0", p.Version, "改了默认外观必须升 minor 版本")
+		require.Equal(t, "1.2.0", p.Version, "改了默认外观或分类封面必须升 minor 版本")
 		// 组合必须在 stylepreset 白名单内，且包内各模块复用同一族版式。
 		require.True(t, stylepreset.ValidVariantMap(stylepreset.VariantMap(eff)), "包 %q 变体组合非法", p.Code)
 		requireSameReuseFamily(t, p.Code, eff)

@@ -1,7 +1,7 @@
 {
   "code": "real-estate-agency",
   "name": "房产中介",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "二手房源、新房楼盘、租赁房源、成交案例。适用于房产经纪、中介门店、新房渠道与房屋租赁机构。",
   "appearance": {
@@ -17,22 +17,22 @@
     {
       "name": "二手房源",
       "sort": 1,
-      "iconAssetId": "icon-house"
+      "iconAssetId": "icon-house-gold"
     },
     {
       "name": "新房楼盘",
       "sort": 2,
-      "iconAssetId": "icon-building-2"
+      "iconAssetId": "icon-building-2-gold"
     },
     {
       "name": "租赁房源",
       "sort": 3,
-      "iconAssetId": "icon-bed-double"
+      "iconAssetId": "icon-lock-gold"
     },
     {
       "name": "成交案例",
       "sort": 4,
-      "iconAssetId": "icon-scroll-text"
+      "iconAssetId": "icon-scroll-text-gold"
     }
   ],
   "content": {

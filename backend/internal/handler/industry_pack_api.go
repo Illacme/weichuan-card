@@ -326,7 +326,7 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB, res storage.Resolver, ref
 	// 某企业当前绑定的包与版本
 	//
 	// 除记账三列外还回 currentVersion 与 outdated：包是编译内置的，随版本演进。
-	// 只回「当初开的 1.0.0」而不回「当前是 1.1.0」，运营就看不出谁该升级——
+	// 只回「当初开的 1.0.0」而不回「当前是 1.2.0」，运营就看不出谁该升级——
 	// 而这个判断放在前端做需要前端自己算版本语义，必然两处不一致。
 	r.GET("/api/admin/companies/:id/industry-pack", plat, func(c *gin.Context) {
 		id, err := strconv.ParseInt(c.Param("id"), 10, 64)

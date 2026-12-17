@@ -1,7 +1,7 @@
 {
   "code": "auto-service",
   "name": "汽车服务",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "整车销售、维修保养、美容改装、道路救援。适用于汽车销售、维修养护、充电服务与汽车后市场门店。",
   "appearance": {
@@ -17,27 +17,27 @@
     {
       "name": "整车销售",
       "sort": 1,
-      "iconAssetId": "icon-car"
+      "iconAssetId": "icon-car-gold"
     },
     {
       "name": "维修保养",
       "sort": 2,
-      "iconAssetId": "icon-wrench"
+      "iconAssetId": "icon-wrench-gold"
     },
     {
       "name": "美容改装",
       "sort": 3,
-      "iconAssetId": "icon-spray-can"
+      "iconAssetId": "icon-spray-can-gold"
     },
     {
       "name": "道路救援",
       "sort": 4,
-      "iconAssetId": "icon-life-buoy"
+      "iconAssetId": "icon-life-buoy-gold"
     },
     {
       "name": "客户案例",
       "sort": 5,
-      "iconAssetId": "icon-thumbs-up"
+      "iconAssetId": "icon-thumbs-up-gold"
     }
   ],
   "content": {

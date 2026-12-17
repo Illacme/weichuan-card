@@ -1,0 +1,116 @@
+{
+  "code": "education-training",
+  "name": "教育培训",
+  "version": "1.2.0",
+  "status": "stable",
+  "description": "课程体系、师资团队、学员风采、招生动态。适用于职业技能培训、素质教育、语言培训与课后托管机构。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "profile": "compact",
+      "services": "cards"
+    }
+  },
+  "categories": [
+    {
+      "name": "课程体系",
+      "sort": 1,
+      "iconAssetId": "icon-graduation-cap-soft"
+    },
+    {
+      "name": "师资团队",
+      "sort": 2,
+      "iconAssetId": "icon-book-user-soft"
+    },
+    {
+      "name": "学员风采",
+      "sort": 3,
+      "iconAssetId": "icon-award-soft"
+    },
+    {
+      "name": "招生动态",
+      "sort": 4,
+      "iconAssetId": "icon-megaphone-soft"
+    }
+  ],
+  "content": {
+    "introTitle": "机构简介",
+    "achievementTitle": "教学成果",
+    "serviceTitle": "课程服务",
+    "leadEntryTitle": "预约试听"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "courseType",
+      "label": "课程类型",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "学历提升",
+        "职业技能",
+        "素质教育",
+        "语言培训"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "classMode",
+      "label": "授课方式",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "线下授课",
+        "线上授课",
+        "线上线下"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "教育",
+      "培训",
+      "校园",
+      "授课"
+    ],
+    "coverKeywords": [
+      "专业",
+      "科技"
+    ],
+    "posterKeywords": [
+      "营销",
+      "活力"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "courseType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

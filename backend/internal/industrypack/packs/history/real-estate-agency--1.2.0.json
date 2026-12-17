@@ -1,0 +1,111 @@
+{
+  "code": "real-estate-agency",
+  "name": "房产中介",
+  "version": "1.2.0",
+  "status": "stable",
+  "description": "二手房源、新房楼盘、租赁房源、成交案例。适用于房产经纪、中介门店、新房渠道与房屋租赁机构。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "hero": "portrait",
+      "achievements": "horizontal"
+    }
+  },
+  "categories": [
+    {
+      "name": "二手房源",
+      "sort": 1,
+      "iconAssetId": "icon-house-gold"
+    },
+    {
+      "name": "新房楼盘",
+      "sort": 2,
+      "iconAssetId": "icon-building-2-gold"
+    },
+    {
+      "name": "租赁房源",
+      "sort": 3,
+      "iconAssetId": "icon-lock-gold"
+    },
+    {
+      "name": "成交案例",
+      "sort": 4,
+      "iconAssetId": "icon-scroll-text-gold"
+    }
+  ],
+  "content": {
+    "introTitle": "门店简介",
+    "achievementTitle": "精选房源",
+    "serviceTitle": "置业服务",
+    "leadEntryTitle": "预约看房"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "propertyType",
+      "label": "主营类型",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "二手房",
+        "新房",
+        "租赁",
+        "商铺写字楼"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "propertyArea",
+      "label": "主营板块",
+      "type": "text",
+      "scope": "company",
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "住宅",
+      "商铺",
+      "写字楼",
+      "签约"
+    ],
+    "coverKeywords": [
+      "高端",
+      "尊贵"
+    ],
+    "posterKeywords": [
+      "高端",
+      "尊贵"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 2
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "propertyType"
+    ],
+    "cards": [
+      "shareRate",
+      "posterRate"
+    ]
+  },
+  "features": []
+}

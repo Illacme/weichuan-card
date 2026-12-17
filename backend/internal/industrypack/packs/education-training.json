@@ -1,7 +1,7 @@
 {
   "code": "education-training",
   "name": "教育培训",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "课程体系、师资团队、学员风采、招生动态。适用于职业技能培训、素质教育、语言培训与课后托管机构。",
   "appearance": {
@@ -17,22 +17,22 @@
     {
       "name": "课程体系",
       "sort": 1,
-      "iconAssetId": "icon-graduation-cap"
+      "iconAssetId": "icon-graduation-cap-soft"
     },
     {
       "name": "师资团队",
       "sort": 2,
-      "iconAssetId": "icon-book-user"
+      "iconAssetId": "icon-book-user-soft"
     },
     {
       "name": "学员风采",
       "sort": 3,
-      "iconAssetId": "icon-award"
+      "iconAssetId": "icon-award-soft"
     },
     {
       "name": "招生动态",
       "sort": 4,
-      "iconAssetId": "icon-megaphone"
+      "iconAssetId": "icon-megaphone-soft"
     }
   ],
   "content": {

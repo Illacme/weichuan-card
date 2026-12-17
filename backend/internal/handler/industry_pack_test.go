@@ -639,7 +639,7 @@ func TestMyIndustryPack(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "企业管理员应能看到本企业包：%v", body["msg"])
 	d := body["data"].(map[string]interface{})
 	require.Equal(t, "manufacturing-dealer", d["code"])
-	require.Equal(t, "1.1.0", d["version"])
+	require.Equal(t, "1.2.0", d["version"])
 	require.Equal(t, false, d["offlinePack"])
 	require.Equal(t, false, d["outdated"])
 	require.NotNil(t, d["appliedAt"])
