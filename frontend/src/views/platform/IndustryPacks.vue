@@ -160,11 +160,7 @@
             <el-tag v-if="row.status !== 'stable'" type="info" size="small">已退役</el-tag>
             <template v-else>
               <el-tag :type="runtimeEnabled(row as IndustryPack) ? 'success' : 'info'" size="small">
-                {{
-                  runtimeEnabled(row as IndustryPack)
-                    ? (runtimeOverride(row as IndustryPack) ? '已启用' : '可用于开通')
-                    : '已停用'
-                }}
+                {{ runtimeEnabled(row as IndustryPack) ? '可用于开通' : '已停用' }}
               </el-tag>
               <el-button
                 link
@@ -386,10 +382,6 @@ const statusBusyCode = ref('')
 function runtimeEnabled(p: IndustryPack): boolean {
   return p.status === 'stable' && p.runtimeEnabled !== false
 }
-function runtimeOverride(p: IndustryPack): boolean {
-  return p.status === 'stable' && p.runtimeOverride === true
-}
-
 async function toggleStatus(p: IndustryPack) {
   if (statusBusyCode.value) return
   const next = !runtimeEnabled(p)
@@ -400,7 +392,7 @@ async function toggleStatus(p: IndustryPack) {
       // 替换行对象而不是原地改入参：表格行是从接口数据来的，原地改会让
       // 调用方持有的那份数据也跟着变（单测里会串味，真机上也会污染刷新前的缓存）。
       rows.value = rows.value.map((r) =>
-        r.code === p.code ? { ...r, runtimeEnabled: next, runtimeOverride: true } : r
+        r.code === p.code ? { ...r, runtimeEnabled: next } : r
       )
       ElMessage.success(next ? `已启用「${p.name}」` : `已停用「${p.name}」`)
     }

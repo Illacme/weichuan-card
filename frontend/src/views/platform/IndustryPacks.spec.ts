@@ -133,7 +133,7 @@ const stubs = {
 const packs = [
   {
     code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
-    runtimeEnabled: true, runtimeOverride: false,
+    runtimeEnabled: true,
     description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
     stylePresetId: 'compat-default', variants: { hero: 'badge', achievements: 'grid' },
     advancedAppearance: false, features: [],
@@ -157,7 +157,7 @@ const packs = [
   },
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
-    runtimeEnabled: false, runtimeOverride: false,
+    runtimeEnabled: false,
     description: '', styleId: 'ink', brandColorId: 'brand-blue',
     stylePresetId: 'compat-ink', variants: {}, advancedAppearance: true,
     features: ['mp_template_advanced'],
@@ -306,11 +306,9 @@ describe('行业包页 · 只读清单', () => {
   })
 
   it('旧后端未下发运行时字段时跟随 status，不把整页误报成「已停用」', async () => {
-    // devserver / 生产后端还是旧二进制时，packView 没有 runtimeEnabled/runtimeOverride；
+    // devserver / 生产后端还是旧二进制时，packView 没有 runtimeEnabled；
     // 此时显示「可用于开通」才与后端 packRuntimeEnabled 的「缺行跟随 status」一致。
-    const legacy = structuredClone(packs).map(
-      ({ runtimeEnabled: _enabled, runtimeOverride: _override, ...rest }: any) => rest
-    )
+    const legacy = structuredClone(packs).map(({ runtimeEnabled: _enabled, ...rest }: any) => rest)
     ;(listIndustryPacks as any).mockResolvedValueOnce({ code: 0, data: legacy })
     const w = await setup()
     const stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
@@ -332,7 +330,22 @@ describe('行业包页 · 只读清单', () => {
     await flushPromises()
     expect(setIndustryPackStatus).toHaveBeenCalledWith('engineering-electrical', true)
     stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
-    expect(stable.text()).toContain('已启用')
+    expect(stable.text()).toContain('可用于开通')
+    expect(stable.text()).not.toContain('已启用')
+  })
+
+  it('显式启用过的包与从未配置的包显示同一种可用状态，不叠概念', async () => {
+    // 显式 enabled=true 与「没有覆盖行、跟随清单」业务上完全等价。
+    // 运营不该从两个绿色标签里猜二者有没有差别。
+    const explicit = structuredClone(packs).map((p: any) => ({
+      ...p,
+      runtimeOverride: p.code === 'engineering-electrical',
+    }))
+    ;(listIndustryPacks as any).mockResolvedValueOnce({ code: 0, data: explicit })
+    const w = await setup()
+    const stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    expect(stable.text()).toContain('可用于开通')
+    expect(stable.text()).not.toContain('已启用')
   })
 
   it('开关请求失败时保持本地状态，不把失败显示成成功', async () => {

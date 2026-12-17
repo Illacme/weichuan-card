@@ -94,8 +94,6 @@ export interface IndustryPack {
   variants: Record<string, string>
   /** 后台运行时是否允许选用本包；退役包恒 false，未配置覆盖时跟随 status */
   runtimeEnabled: boolean
-  /** 是否显式配置过后台开关（false = 跟随编译清单 status） */
-  runtimeOverride: boolean
   /** 该外观组合是否需要 mp_template_advanced 授权 */
   advancedAppearance: boolean
   /** 本包依赖的授权功能键；空 = 只要基础版就能开通 */
@@ -187,13 +185,12 @@ export interface MyIndustryPack {
   appliedAt: string | null
   outdated: boolean
   offlinePack: boolean
-  // 企业侧视图不含 usage / status / 平台运行时开关：那三个都是平台运营口径
+  // 企业侧视图不含 usage / status / 平台运行时开关：那些都是平台运营口径
   pack: (
-    Omit<IndustryPack, 'usage' | 'status' | 'runtimeEnabled' | 'runtimeOverride'> & {
+    Omit<IndustryPack, 'usage' | 'status' | 'runtimeEnabled'> & {
       usage?: never
       status?: never
       runtimeEnabled?: never
-      runtimeOverride?: never
     }
   ) | null
 }
