@@ -305,6 +305,19 @@ describe('行业包页 · 只读清单', () => {
     expect(retired.findAll('button').some((b) => ['启用', '停用'].includes(b.text()))).toBe(false)
   })
 
+  it('旧后端未下发运行时字段时跟随 status，不把整页误报成「已停用」', async () => {
+    // devserver / 生产后端还是旧二进制时，packView 没有 runtimeEnabled/runtimeOverride；
+    // 此时显示「可用于开通」才与后端 packRuntimeEnabled 的「缺行跟随 status」一致。
+    const legacy = structuredClone(packs).map(
+      ({ runtimeEnabled: _enabled, runtimeOverride: _override, ...rest }: any) => rest
+    )
+    ;(listIndustryPacks as any).mockResolvedValueOnce({ code: 0, data: legacy })
+    const w = await setup()
+    const stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    expect(stable.text()).toContain('可用于开通')
+    expect(stable.text()).not.toContain('已停用')
+  })
+
   it('停用 / 启用调用后台覆盖接口并同步行内状态（同一时刻只处理一个包）', async () => {
     const w = await setup()
     let stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!

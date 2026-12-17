@@ -159,16 +159,20 @@
           <div class="status-cell">
             <el-tag v-if="row.status !== 'stable'" type="info" size="small">已退役</el-tag>
             <template v-else>
-              <el-tag :type="row.runtimeEnabled ? 'success' : 'info'" size="small">
-                {{ row.runtimeEnabled ? (row.runtimeOverride ? '已启用' : '可用于开通') : '已停用' }}
+              <el-tag :type="runtimeEnabled(row as IndustryPack) ? 'success' : 'info'" size="small">
+                {{
+                  runtimeEnabled(row as IndustryPack)
+                    ? (runtimeOverride(row as IndustryPack) ? '已启用' : '可用于开通')
+                    : '已停用'
+                }}
               </el-tag>
               <el-button
                 link
                 size="small"
-                :type="row.runtimeEnabled ? 'danger' : 'primary'"
+                :type="runtimeEnabled(row as IndustryPack) ? 'danger' : 'primary'"
                 :loading="statusBusyCode === row.code"
                 @click="toggleStatus(row as IndustryPack)"
-              >{{ row.runtimeEnabled ? '停用' : '启用' }}</el-button>
+              >{{ runtimeEnabled(row as IndustryPack) ? '停用' : '启用' }}</el-button>
             </template>
           </div>
         </template>
@@ -377,9 +381,18 @@ const loading = ref(false)
 // 后台启用 / 停用：包内容仍是编译内置的只读资产，这里只切数据库里的覆盖行。
 // 同一时刻只允许一个开关在途，避免连点两次把最后一次的中间态写回界面。
 const statusBusyCode = ref('')
+// 与后端 packRuntimeEnabled 同口径：字段缺失（旧后端二进制 / 接口降级）时跟随 status，
+// 不能把 undefined 当 false——否则后端没重启就会让整页包误报「已停用」。
+function runtimeEnabled(p: IndustryPack): boolean {
+  return p.status === 'stable' && p.runtimeEnabled !== false
+}
+function runtimeOverride(p: IndustryPack): boolean {
+  return p.status === 'stable' && p.runtimeOverride === true
+}
+
 async function toggleStatus(p: IndustryPack) {
   if (statusBusyCode.value) return
-  const next = !p.runtimeEnabled
+  const next = !runtimeEnabled(p)
   statusBusyCode.value = p.code
   try {
     const res = await setIndustryPackStatus(p.code, next)
