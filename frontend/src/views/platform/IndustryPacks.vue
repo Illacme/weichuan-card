@@ -88,6 +88,32 @@
               </div>
             </div>
             <div class="expand-row">
+              <div class="expand-title">推荐素材 · 缩略图预览（与上方关键词同源；采用后归企业自己所有）</div>
+              <div v-if="(row.recommendedAssets ?? []).length" class="rec-groups">
+                <div v-for="g in row.recommendedAssets" :key="g.category" class="rec-group">
+                  <span class="rec-label">{{ groupLabel(g.category) }}</span>
+                  <div class="rec-thumbs">
+                    <img
+                      v-for="it in g.items"
+                      :key="it.id"
+                      class="rec-thumb"
+                      :src="libraryFileUrl(it.thumb)"
+                      :alt="it.name"
+                      loading="lazy"
+                    />
+                    <span v-if="!g.items.length" class="muted">无</span>
+                  </div>
+                </div>
+              </div>
+              <span v-else class="muted">未配置</span>
+            </div>
+            <div class="expand-row">
+              <div class="expand-title">整页风格预览（按本包外观与模块变体绘制，示意非真机）</div>
+              <el-button size="small" :icon="ZoomIn" @click="openPreview(row as IndustryPack)">
+                查看大图
+              </el-button>
+            </div>
+            <div class="expand-row">
               <div class="expand-title">看板预置（维度字段与卡片；实际分布见「行业看板」）</div>
               <div class="expand-text">{{ dashboardText(row as IndustryPack) }}</div>
             </div>
@@ -181,12 +207,32 @@
         <el-empty v-if="!historyRows.length" description="暂无版本历史" />
       </template>
     </el-dialog>
+
+    <!-- 整页风格大图：按包外观 + 有效模块变体实时绘制，和「风格模板」页同源规则。
+         行业包本身没有整页截图，静态预览图又画不出模块变体，只能走同一份实时预览。 -->
+    <el-dialog
+      v-model="previewVisible"
+      :title="`整页风格预览 · ${previewPackName}`"
+      width="620px"
+      class="resp-dialog"
+    >
+      <div class="preview-scroll">
+        <iframe
+          :srcdoc="previewHtml"
+          :style="previewFrameStyle"
+          class="preview-frame"
+          title="行业包整页风格预览"
+          sandbox=""
+        />
+      </div>
+      <div class="preview-note">风格示意，非真机截图；占位素材不代表企业真实内容。最终观感以真机验收为准。</div>
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
+import { computed, onMounted, ref } from 'vue'
+import { Refresh, ZoomIn } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
   listIndustryPacks,
@@ -199,6 +245,7 @@ import {
 } from '@/api/industryPacks'
 import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
 import { libraryFileUrl } from '@/api/assets'
+import { buildLivePreviewHtml, liveCanvasHeight } from '@/utils/themeLivePreview'
 
 // 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
 const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
@@ -241,6 +288,37 @@ function lastAppliedText(usage: IndustryPackUsage): string {
   if (!usage.boundCompanies) return '暂无企业绑定'
   if (!usage.lastAppliedAt) return '暂无应用记录'
   return `最近应用 ${usage.lastAppliedAt.slice(0, 10)}`
+}
+
+const RECOMMENDED_LABELS: Record<string, string> = { icon: '图标', cover: '封面', poster: '海报' }
+function groupLabel(category: string): string {
+  return RECOMMENDED_LABELS[category] ?? category
+}
+
+// 整页预览只读：直接复用「风格模板」页的实时预览拼装口，按本包外观 + 有效变体出图。
+// 不在前端另写一套版式，也不拿静态 PNG 冒充——静态图只按风格×色系出，画不出变体。
+const previewVisible = ref(false)
+const previewPack = ref<IndustryPack | null>(null)
+const previewPackName = computed(() => previewPack.value?.name ?? '')
+const previewHtml = computed(() => {
+  const p = previewPack.value
+  if (!p) return ''
+  return buildLivePreviewHtml({
+    styleId: p.styleId,
+    brandColorId: p.brandColorId || null,
+    variants: p.variants,
+    baseUrl: import.meta.env.BASE_URL,
+  })
+})
+const PREVIEW_SCALE = 430 / 375
+const previewFrameStyle = computed(() => ({
+  width: '375px',
+  height: `${liveCanvasHeight(previewPack.value?.styleId ?? 'default')}px`,
+  zoom: String(PREVIEW_SCALE),
+}))
+function openPreview(p: IndustryPack) {
+  previewPack.value = p
+  previewVisible.value = true
 }
 
 // 行业包列表（只读）。
@@ -419,6 +497,52 @@ onMounted(load)
   margin-top: 10px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
+.rec-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rec-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.rec-label {
+  width: 32px;
+  flex: none;
+  padding-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.rec-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rec-thumb {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+}
+.preview-scroll {
+  max-height: 70vh;
+  overflow: auto;
+  background: #f5f7fa;
+}
+.preview-frame {
+  display: block;
+  margin: 0 auto;
+  border: 0;
+  background: #fff;
+}
+.preview-note {
+  margin-top: 10px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
   line-height: 1.6;
 }
 .usage-bound {

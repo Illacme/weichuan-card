@@ -44,6 +44,21 @@ export interface IndustryPackAssets {
   posterKeywords?: string[]
 }
 
+/** 包详情里一条推荐素材缩略图；只写页面真正消费的三列，前端不拿 id 反查素材库。 */
+export interface IndustryPackRecommendedItem {
+  id: string
+  name: string
+  /** 素材库 thumb 相对路径，喂 libraryFileUrl() */
+  thumb: string
+}
+
+/** 一组推荐素材（icon / cover / poster）；keywords 与 items 同源，便于对着标签看图。 */
+export interface IndustryPackRecommendedGroup {
+  category: string
+  keywords: string[]
+  items: IndustryPackRecommendedItem[]
+}
+
 /** 平台跨企业行业看板预置：维度字段与卡片指标；实际分布由 /admin/stats/industry 返回 */
 export interface IndustryPackDashboard {
   dimensions: string[]
@@ -86,6 +101,8 @@ export interface IndustryPack {
   content: IndustryPackContent
   workflow: IndustryPackWorkflow
   assets: IndustryPackAssets
+  /** 按包关键词解析出的三组推荐素材缩略图；与 assets 关键词同源，包详情只读展示 */
+  recommendedAssets: IndustryPackRecommendedGroup[]
   dashboard: IndustryPackDashboard
   usage: IndustryPackUsage
 }

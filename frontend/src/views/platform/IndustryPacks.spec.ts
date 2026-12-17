@@ -33,7 +33,7 @@ const stylePresetsPayload = {
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
-vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, ZoomIn: {} }))
 
 import { listIndustryPacks, getIndustryPackHistory } from '@/api/industryPacks'
 import { getStylePresets } from '@/api/stylePresets'
@@ -134,7 +134,8 @@ const packs = [
   {
     code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
     description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
-    stylePresetId: '', variants: {}, advancedAppearance: false, features: [],
+    stylePresetId: 'compat-default', variants: { hero: 'badge', achievements: 'grid' },
+    advancedAppearance: false, features: [],
     categories: [
       { name: '居住住宅', sort: 1, iconAssetId: 'icon-building-2', iconThumb: 'icons/icon-building-2.png' },
       { name: '医院、学校', sort: 2, iconAssetId: 'icon-hospital', iconThumb: 'icons/icon-hospital.png' },
@@ -145,6 +146,11 @@ const packs = [
     },
     workflow: { showLeadEntry: true, leadPromiseDays: 3 },
     assets: { iconKeywords: ['工程', '配电'], coverKeywords: ['专业', '科技'], posterKeywords: ['民生', '高端'] },
+    recommendedAssets: [
+      { category: 'icon', keywords: ['工程'], items: [{ id: 'icon-building-2', name: '楼宇建筑', thumb: 'icons/icon-building-2.png' }] },
+      { category: 'cover', keywords: ['专业'], items: [{ id: 'cover-skyline', name: '城市天际线', thumb: 'thumbs/covers/cover-skyline.jpg' }] },
+      { category: 'poster', keywords: ['高端'], items: [{ id: 'poster-arcs', name: '弧线海报', thumb: 'thumbs/posters/poster-arcs.jpg' }] },
+    ],
     dashboard: { dimensions: ['region'], cards: ['shareRate'] },
     usage: { boundCompanies: 5, outdatedCompanies: 2, lastAppliedAt: '2026-12-10T10:00:00+08:00' },
   },
@@ -157,6 +163,7 @@ const packs = [
     content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
     workflow: { showLeadEntry: null, leadPromiseDays: null },
     assets: { iconKeywords: [] },
+    recommendedAssets: [],
     dashboard: { dimensions: [], cards: [] },
     usage: { boundCompanies: 0, outdatedCompanies: 0, lastAppliedAt: null },
   },
@@ -247,6 +254,37 @@ describe('行业包页 · 只读清单', () => {
     expect(text).toContain('看板预置（维度字段与卡片；实际分布见「行业看板」）')
     expect(text).toContain('维度：region')
     expect(text).toContain('卡片：shareRate')
+  })
+
+  it('展开显示推荐素材缩略图，三组都走素材库公开端点（不是只给关键词）', async () => {
+    const w = await setup()
+    const thumbs = w.findAll('.rec-thumb')
+    expect(thumbs.length, '工程机电三组各一张').toBe(3)
+    const srcs = thumbs.map((i) => i.attributes('src') || '')
+    expect(srcs[1]).toContain('/assets/file/thumbs/covers/cover-skyline.jpg')
+    expect(srcs[2]).toContain('/assets/file/thumbs/posters/poster-arcs.jpg')
+    expect(srcs.every((s) => s.includes('/assets/file/'))).toBe(true)
+    const retired = w.findAll('.el-table-row').find((r) => r.text().includes('老包'))!
+    expect(retired.findAll('.rec-thumb').length).toBe(0)
+    expect(retired.text()).toContain('未配置')
+  })
+
+  it('整页风格预览按本包外观与有效变体实时绘制，示意非真机', async () => {
+    const w = await setup()
+    const btn = w.findAll('button').find((b) => b.text() === '查看大图')!
+    expect(btn, '包详情应有整页预览入口').toBeTruthy()
+    await btn.trigger('click')
+    await flushPromises()
+    const dialog = w.find('.el-dialog')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.attributes('data-title')).toContain('整页风格预览 · 工程机电')
+    const frame = dialog.find('iframe')
+    expect(frame.exists()).toBe(true)
+    const html = frame.attributes('srcdoc') || ''
+    // 静态 PNG 只按风格×色系出图，画不出变体；这里必须走实时拼装口。
+    expect(html).toContain('mv-hero--badge')
+    expect(html).toContain('mv-achievements--grid')
+    expect(dialog.text()).toContain('非真机截图')
   })
 
   it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {
