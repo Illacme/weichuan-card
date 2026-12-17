@@ -359,19 +359,17 @@ func main() {
 	if metrics.Enabled() {
 		log.Printf("[INFO] metrics enabled: GET /metrics")
 	}
-	handler.RegisterAuth(r, db, cfg)      // 员工/超管登录（JWT 签发）+ 刷新 + 登出
-	handler.RegisterApply(r, db, cfg)     // 开通申请 / 修改审核 / 员工管理 / 统计
-	handler.RegisterSubscribe(r, db, cfg) // 订阅消息：GET /api/subscribe/config（审核结果通知的模板 ID）
-	handler.RegisterStatsExport(r, db)    // 统计 CSV 导出（与 /api/admin/stats 同口径，按租户隔离）
-	handler.RegisterStatsDetail(r, db)    // 埋点明细列表（聚合的下钻：逐条事件 + 筛选 + 分页）
-	handler.RegisterLeads(r, db, cfg)     // 访客线索闭环（公开留资 / 撤回 + 后台跟进）
-	handler.RegisterContent(r, db, cfg)   // 企业内容管理（公司信息/简介/分类/项目/服务/布局，按租户隔离）
-	handler.RegisterMPEntry(r, db)        // 小程序「默认进入」：名片墙 / 指定员工名片（企业管理员可改）
-	handler.RegisterCompanies(r, db)
+	handler.RegisterAuth(r, db, cfg)         // 员工/超管登录（JWT 签发）+ 刷新 + 登出
+	handler.RegisterApply(r, db, cfg)        // 开通申请 / 修改审核 / 员工管理 / 统计
+	handler.RegisterSubscribe(r, db, cfg)    // 订阅消息：GET /api/subscribe/config（审核结果通知的模板 ID）
+	handler.RegisterStatsExport(r, db)       // 统计 CSV 导出（与 /api/admin/stats 同口径，按租户隔离）
+	handler.RegisterStatsDetail(r, db)       // 埋点明细列表（聚合的下钻：逐条事件 + 筛选 + 分页）
+	handler.RegisterLeads(r, db, cfg)        // 访客线索闭环（公开留资 / 撤回 + 后台跟进）
+	handler.RegisterContent(r, db, cfg)      // 企业内容管理（公司信息/简介/分类/项目/服务/布局，按租户隔离）
+	handler.RegisterMPEntry(r, db)           // 小程序「默认进入」：名片墙 / 指定员工名片（企业管理员可改）
 	handler.RegisterCompanyLicense(r, db)    // 按企业查看/设置授权（席位 / 到期 / 功能开关）
 	handler.RegisterStorageQuota(r, db)      // 按租户存储用量与配额（GET /api/admin/storage + PUT quota）
 	handler.RegisterCompanyWXApp(r, db)      // 租户小程序凭据：GET/PUT /api/admin/companies/:id/wechat
-	handler.RegisterIndustryPacks(r, db)     // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
 	handler.RegisterIndustryDashboard(r, db) // 平台跨企业行业看板（只读，按行业字段分组）
 	handler.RegisterStylePresets(r, db)      // 风格系统 v2 预设清单（只读合同层，端上未渲染）
 	handler.RegisterFields(r, db)            // P2 自定义字段：定义 CRUD + 企业/员工值读写
@@ -455,8 +453,12 @@ func main() {
 	// 目录类（upload_dir / mirror_dir）不在此列，改目录仍需重启。
 	handler.SetPlatformRuntime(profiles.PlatformBaseURL, profiles.PlatformPublic)
 	var effective storage.Resolver = profiles
-	handler.RegisterUpload(r, db, cfg, effective, refresher)  // POST /api/admin/upload + /api/employee/upload（图片异步送检）
-	handler.RegisterStorage(r, db, effective, refresher, cfg) // 直传预签名 / 私有桶签名 / CDN 刷新 / 本地私有文件流
+	// 开通企业与行业包（绑包 / 换包 / 升级）会写分类默认封面（复制素材到 p/library/），
+	// 需要平台存储实例；因此放在解析器装配之后注册，不能传裸 up 或 nil。
+	handler.RegisterCompanies(r, db, effective, refresher)     // 企业管理（含按行业包开通）
+	handler.RegisterIndustryPacks(r, db, effective, refresher) // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
+	handler.RegisterUpload(r, db, cfg, effective, refresher)   // POST /api/admin/upload + /api/employee/upload（图片异步送检）
+	handler.RegisterStorage(r, db, effective, refresher, cfg)  // 直传预签名 / 私有桶签名 / CDN 刷新 / 本地私有文件流
 	// 图片内容安全：微信消息推送回调 + 后台检测记录列表 + 一键下架
 	handler.RegisterMediaCheck(r, db, cfg, effective, refresher)
 	// 刷新器往下传给「会覆盖同名对象」的两条路径（素材采用 / 小程序码重生成），

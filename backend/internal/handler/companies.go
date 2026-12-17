@@ -15,6 +15,7 @@ import (
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
 	"weichuan/internal/setting"
+	"weichuan/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -160,7 +161,7 @@ func seedCategoryTemplate(tx *gorm.DB, companyID int64) error {
 // （middleware.PlatformAdminMiddleware：登录 + role=admin + company_id=0）。
 // 覆盖：企业列表 / 开通企业（可一并建企业管理员）/ 停用启用 / 企业管理员管理。
 // 企业管理员（company_id>0）调用这些接口一律 403，越权改不了别家租户。
-func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
+func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) {
 	plat := middleware.PlatformAdminMiddleware(db)
 
 	// 当前登录身份（前端 hydration 用：令牌在 httpOnly Cookie 中，JS 读不到 claims）
@@ -397,7 +398,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB) {
 				// 显式选了包：fail-closed。任何一步失败都整体回滚——否则会出现
 				// 「企业建了、包只套了一半、运营以为套上了」这种没人能察觉的状态。
 				// 分类也由包负责，seedCategories 在包路径下不参与（见请求字段注释）。
-				if err := applyIndustryPack(tx, &comp, pack); err != nil {
+				if err := applyIndustryPack(tx, &comp, pack, res, refresher); err != nil {
 					return err
 				}
 			} else if req.SeedCategories == nil || *req.SeedCategories {

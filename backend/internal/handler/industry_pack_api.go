@@ -23,6 +23,7 @@ import (
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
 	"weichuan/internal/mptemplate"
+	"weichuan/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -240,7 +241,7 @@ func loadPackUsage(db *gorm.DB) (map[string]packUsageView, error) {
 //
 // 三个端点都在平台超管之下：行业包描述的是「平台能给客户开成什么样」，
 // 企业管理员看到别家行业的骨架没有任何用处，只会多一个越权面。
-func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
+func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) {
 	plat := middleware.PlatformAdminMiddleware(db)
 
 	// 行业包列表（含分类骨架，供开通弹窗预览）
@@ -346,13 +347,13 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 	// 升级企业行业包：按当前二进制里的包版本，只改客户没动过的项。
 	// 写路径单独函数实现（industry_pack_upgrade.go），这里只挂路由。
 	r.POST("/api/admin/companies/:id/industry-pack/upgrade", plat, func(c *gin.Context) {
-		upgradeCompanyPack(c, db)
+		upgradeCompanyPack(c, db, res, refresher)
 	})
 
 	// 首次绑定行业包（仅未绑定企业）：客户改过的项保留，其余采用包默认。
 	// 写路径见 industry_pack_bind.go，这里只挂路由。
 	r.POST("/api/admin/companies/:id/industry-pack/bind", plat, func(c *gin.Context) {
-		bindCompanyPack(c, db)
+		bindCompanyPack(c, db, res, refresher)
 	})
 
 	// 换包预览（只读）：目标包 code 由请求体给出，返回与换包接口同一套计划
@@ -364,7 +365,7 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB) {
 	// 更换行业包（已绑定企业改绑另一个包）：同样按基线比较保留客户改过的项，
 	// 不删除已有分类与案例，只补新包新增分类。写路径见 industry_pack_bind.go。
 	r.POST("/api/admin/companies/:id/industry-pack/switch", plat, func(c *gin.Context) {
-		switchCompanyPack(c, db)
+		switchCompanyPack(c, db, res, refresher)
 	})
 
 	// 当前企业绑定的行业包（只读）。不收路径 id、不经过 plat：企业管理员固定本企业，

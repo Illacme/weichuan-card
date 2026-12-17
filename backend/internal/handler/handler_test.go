@@ -178,12 +178,10 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterStatsDetail(r, db)    // 埋点明细列表（聚合的下钻）
 	RegisterLeads(r, db, cfg)     // 访客线索闭环（公开留资 / 撤回 + 后台跟进 + 转化分析）
 	RegisterContent(r, db, cfg)
-	RegisterMPEntry(r, db) // 小程序「默认进入」：名片墙 / 指定员工名片
-	RegisterCompanies(r, db)
+	RegisterMPEntry(r, db)        // 小程序「默认进入」：名片墙 / 指定员工名片
 	RegisterCompanyLicense(r, db) // 按企业查看/设置授权（B4：试用转正 / 延期 / 改席位）
 	RegisterStorageQuota(r, db)   // 按租户存储用量与配额（B3）
 	RegisterCompanyWXApp(r, db)
-	RegisterIndustryPacks(r, db)     // 行业包只读：清单 / 详情 / 某企业当前包
 	RegisterIndustryDashboard(r, db) // 平台跨企业行业看板（只读）
 	RegisterStylePresets(r, db)      // 风格系统 v2 预设清单（只读合同层，第 0 期）
 	RegisterFields(r, db)            // P2 自定义字段：定义 CRUD + 企业/员工值读写
@@ -219,6 +217,10 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 		effective = resolverOverride[0]
 	}
 	effectiveCDN := storageprofile.NewDynamicCDN(refresher, profiles)
+	// 开通企业 / 行业包（绑包 / 换包 / 升级）会用 effective.Platform() 复制分类默认封面，
+	// 必须与 RegisterAssets 等装配同源传 effective，不能传裸 up。
+	RegisterCompanies(r, db, effective, effectiveCDN)
+	RegisterIndustryPacks(r, db, effective, effectiveCDN) // 行业包：清单 / 详情 / 某企业当前包 / 绑包 / 换包 / 升级
 	RegisterUpload(r, db, cfg, effective, effectiveCDN)
 	RegisterStorage(r, db, effective, effectiveCDN, cfg)
 	RegisterAssets(r, db, effective, effectiveCDN) // 常用素材库（内嵌 Lucide 图标 + 通用封面/LOGO）

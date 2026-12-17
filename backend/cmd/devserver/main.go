@@ -207,12 +207,10 @@ func main() {
 	handler.RegisterStatsDetail(r, db)
 	handler.RegisterLeads(r, db, cfg) // 访客线索闭环（公开留资 / 撤回 + 后台跟进）
 	handler.RegisterContent(r, db, cfg)
-	handler.RegisterMPEntry(r, db) // 小程序默认入口：GET/PUT /api/admin/mp-entry（裸启动落到名片墙还是某位员工）
-	handler.RegisterCompanies(r, db)
+	handler.RegisterMPEntry(r, db)           // 小程序默认入口：GET/PUT /api/admin/mp-entry（裸启动落到名片墙还是某位员工）
 	handler.RegisterCompanyLicense(r, db)    // 按企业查看/设置授权（席位 / 到期 / 功能开关）
 	handler.RegisterStorageQuota(r, db)      // 按租户存储用量与配额
 	handler.RegisterCompanyWXApp(r, db)      // 租户小程序凭据：GET/PUT /api/admin/companies/:id/wechat
-	handler.RegisterIndustryPacks(r, db)     // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
 	handler.RegisterIndustryDashboard(r, db) // 平台跨企业行业看板（只读，按行业字段分组）
 	handler.RegisterStylePresets(r, db)      // 风格系统 v2 预设清单（只读合同层，端上未渲染）
 	handler.RegisterFields(r, db)            // P2 自定义字段：定义 CRUD + 企业/员工值读写
@@ -282,6 +280,10 @@ func main() {
 	// 与生产一致：基址 / 公开读在运行期由主存储档案决定（保存即生效）。
 	handler.SetPlatformRuntime(profiles.PlatformBaseURL, profiles.PlatformPublic)
 	var effective storage.Resolver = profiles
+	// 开通企业与行业包写路径要复制分类默认封面到平台上传存储（p/library/），
+	// 必须在解析器装配之后注册。
+	handler.RegisterCompanies(r, db, effective, refresher)
+	handler.RegisterIndustryPacks(r, db, effective, refresher)
 	handler.RegisterUpload(r, db, cfg, effective, refresher)
 	handler.RegisterMediaCheck(r, db, cfg, effective, refresher)
 	handler.RegisterStorage(r, db, effective, refresher, cfg)

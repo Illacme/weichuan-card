@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"path"
 	"strconv"
@@ -270,12 +271,49 @@ func posterListHandler(c *gin.Context) {
 	}})
 }
 
+// adoptLibraryAsset 把内嵌素材复制进平台上传存储并返回 URL。
+//
+// 写入侧固定**平台实例**、对象键 p/library/<素材ID>.<ext>（见 storage.ObjectKeyFor）：
+// p/ 前缀由平台 nginx 的 /uploads/ 回退段托管，写进客户桶会「键在平台前缀下、内容在
+// 客户桶里」——取图 404，且因为采用是幂等覆盖写，第一次不会有人发现。
+//
+// 抽成共享函数给两条路径用：管理员「素材采用」接口与行业包分类默认封面落地。
+// 两处必须同键、同镜像调度、同 CDN 失效——重复采用是覆盖写，必须让 CDN 边缘失效，
+// 否则已经采用过该素材的页面会继续拿到旧图。
+func adoptLibraryAsset(db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher, item *assets.Item) (string, error) {
+	if res == nil {
+		return "", storage.ErrNoUploader
+	}
+	up := res.Platform()
+	if up == nil {
+		return "", storage.ErrNoUploader
+	}
+	data, err := assets.ReadFile(item.File)
+	if err != nil {
+		return "", fmt.Errorf("读取素材文件失败：%w", err)
+	}
+	ext := path.Ext(item.File)
+	if ext == "" {
+		return "", fmt.Errorf("素材 %s 缺少扩展名", item.ID)
+	}
+	rel := "library/" + item.ID + ext
+	objKey, err := storage.ObjectKeyFor(storage.ScopePlatform, 0, rel)
+	if err != nil {
+		return "", err
+	}
+	url, err := up.SaveBytes(objKey, data, assets.ContentType(item.File))
+	if err != nil {
+		return "", err
+	}
+	scheduleMirror(0, objKey)
+	refreshCDN(db, refresher, url)
+	return url, nil
+}
+
 // assetAdoptHandler 采用素材：复制进上传存储并返回 URL。
 //
 // 写的是**平台实例**，不是当前租户的实例：对象键是 p/library/<素材ID>.<ext>
-// （见下方的 ScopePlatform），而 p/ 前缀由平台 nginx 的 /uploads/ 回退段托管。
-// 写进客户桶会让「键在平台前缀下、内容在客户桶里」——取图 404，而且因为
-// 采用是幂等覆盖写，谁也不会在第一次就发现。键前缀与实例必须同源。
+// （见 adoptLibraryAsset）。键前缀与实例必须同源。
 func assetAdoptHandler(db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		up := res.Platform()
@@ -295,30 +333,11 @@ func assetAdoptHandler(db *gorm.DB, res storage.Resolver, refresher storage.CDNR
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "素材不存在"})
 			return
 		}
-		data, err := assets.ReadFile(item.File)
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "素材读取失败"})
-			return
-		}
-		// 采用路径含素材 ID：重复采用同一素材为幂等覆盖（内容不变，还省存储）
-		rel := "library/" + item.ID + item.File[strings.LastIndex(item.File, "."):]
-		// 写入侧接线（第五十四轮）：平台资源固定 ScopePlatform，落到 p/ 前缀；
-		// 端上契约不变（仍是 <origin>/uploads/<key>），为将来按租户隔离 / 迁移做准备。
-		objKey, kerr := storage.ObjectKeyFor(storage.ScopePlatform, 0, rel)
-		if kerr != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "采用失败：" + kerr.Error()})
-			return
-		}
-		url, err := up.SaveBytes(objKey, data, assets.ContentType(item.File))
+		url, err := adoptLibraryAsset(db, res, refresher, item)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "采用失败：" + err.Error()})
 			return
 		}
-		// 平台对象（p/）只受平台总闸控制，按 cid=0 走镜像判定。
-		scheduleMirror(0, objKey)
-		// 固定对象名 = 覆盖写：这里才是「同名可能被换成新内容」的场景（素材库升级换图），
-		// 必须让 CDN 边缘失效，否则已经采用过该素材的页面会继续拿到旧图
-		refreshCDN(db, refresher, url)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
 			"url": url,
 			"item": gin.H{

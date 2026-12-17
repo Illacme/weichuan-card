@@ -52,6 +52,7 @@ import (
 	"weichuan/internal/industrypack"
 	"weichuan/internal/license"
 	"weichuan/internal/model"
+	"weichuan/internal/storage"
 	"weichuan/internal/stylepreset"
 
 	"github.com/gin-gonic/gin"
@@ -76,6 +77,9 @@ type packUpgradeOutcome struct {
 	KeptCategories  []string            `json:"keptCategories"`
 	// AddedFields 本次按 key 幂等补进租户的字段定义（已有的一律不覆盖）。
 	AddedFields []string `json:"addedFields"`
+	// FilledCategoryIcons 现网已有同名分类、原 Icon 为空，本次补上包默认封面图的分类名。
+	// 已有非空图（客户换过）不在这里、也不会被覆盖；新增分类随 AddedCategories 一并带图。
+	FilledCategoryIcons []string `json:"filledCategoryIcons"`
 	// DisabledCategories 换包时可选择停用的「旧包独有分类」名称（只停用不删除，可恢复）。
 	// 首次绑定 / 升级恒为空数组；换包未勾选停用时也为空数组。
 	DisabledCategories []string `json:"disabledCategories"`
@@ -84,15 +88,17 @@ type packUpgradeOutcome struct {
 
 // packUpgradePreview 升级预览：只读、不改任何数据。字段与升级结果同源：
 // applied = 将更新（客户未改过、采用新默认）；kept = 冲突项（客户已改、保留客户当前值）；
-// addedCategories = 将补的新分类；keptCategories = 客户删改过、不会复活的旧分类。
+// addedCategories = 将补的新分类；keptCategories = 客户删改过、不会复活的旧分类；
+// filledCategoryIcons = 现有分类里 Icon 为空、将补包默认封面图的分类。
 type packUpgradePreview struct {
-	FromVersion     string              `json:"fromVersion"`
-	ToVersion       string              `json:"toVersion"`
-	Applied         []packUpgradeChange `json:"applied"`
-	Kept            []packUpgradeChange `json:"kept"`
-	AddedCategories []string            `json:"addedCategories"`
-	KeptCategories  []string            `json:"keptCategories"`
-	AddedFields     []string            `json:"addedFields"`
+	FromVersion         string              `json:"fromVersion"`
+	ToVersion           string              `json:"toVersion"`
+	Applied             []packUpgradeChange `json:"applied"`
+	Kept                []packUpgradeChange `json:"kept"`
+	AddedCategories     []string            `json:"addedCategories"`
+	KeptCategories      []string            `json:"keptCategories"`
+	AddedFields         []string            `json:"addedFields"`
+	FilledCategoryIcons []string            `json:"filledCategoryIcons"`
 }
 
 // packUpgradeRejected 业务性拒绝（参数 / 状态问题），调用方翻成 code=1。
@@ -111,6 +117,10 @@ type packUpgradePlan struct {
 	addedCategories []string
 	keptCategories  []string
 	addedFields     []string
+	// iconFills 现网已有同名分类但 Icon 为空、且目标包声明了默认封面的分类（按包内顺序）。
+	// 落库时补图；新加入的分类已随 categoriesToAdd 带图，不重复列入。
+	iconFills           []packCategoryIcon
+	filledCategoryIcons []string
 	// oldOnlyCategories 基线里有、目标包没有的分类名称（旧版本 / 旧包独有）。
 	// 升级不据此改启停；换包在运营勾选停用旧分类时用它收窄范围（只禁同名现存分类）。
 	oldOnlyCategories []string
@@ -192,7 +202,7 @@ func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLay
 		return nil, &packUpgradeRejected{msg: fmt.Sprintf(
 			"行业包基线快照版本（%s）与记账版本（%s）不一致，无法安全应用", base.Version, comp.IndustryPackVersion)}
 	}
-	return buildPackPlan(hl, cats, *base, industrypack.BuildSnapshot(p)), nil
+	return buildPackPlan(hl, cats, *base, industrypack.BuildSnapshot(p), packCategoryIcons(p)), nil
 }
 
 // normalizeVariantJSONForCompare 把现网 / 基线 / 目标的 layout_variants 统一成同一形状：
@@ -222,17 +232,21 @@ func variantSummaryText(raw string) string {
 // buildPackPlan 纯计算：base 是「上次应用后的有效默认值」，target 是本次要应用的包默认值。
 // 现网值 == base 视为客户没动过 → 采用 target；否则保留并把差异记入 kept。
 // 分类只补「target 有、现网没有、base 也没有」的名称（已存在的不改名/排序/启停，base 有而现网没了视为客户删改不复活）。
-func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, target industrypack.Snapshot) *packUpgradePlan {
+// targetIcons 是目标包各类声明的默认封面素材（按包内顺序）：已有同名分类且 Icon 为空时
+// 记入 iconFills（只在 Icon 为空时补，客户设过图的不覆盖）；新增分类创建时直接带图。
+func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, target industrypack.Snapshot, targetIcons []packCategoryIcon) *packUpgradePlan {
 	plan := &packUpgradePlan{
-		layoutUpdates:     map[string]any{},
-		snapshot:          target,
-		applied:           make([]packUpgradeChange, 0),
-		kept:              make([]packUpgradeChange, 0),
-		addedCategories:   make([]string, 0),
-		keptCategories:    make([]string, 0),
-		addedFields:       make([]string, 0),
-		oldOnlyCategories: make([]string, 0),
-		adoptTargets:      map[string]packUpgradeAdopt{},
+		layoutUpdates:       map[string]any{},
+		snapshot:            target,
+		applied:             make([]packUpgradeChange, 0),
+		kept:                make([]packUpgradeChange, 0),
+		addedCategories:     make([]string, 0),
+		keptCategories:      make([]string, 0),
+		addedFields:         make([]string, 0),
+		iconFills:           make([]packCategoryIcon, 0),
+		filledCategoryIcons: make([]string, 0),
+		oldOnlyCategories:   make([]string, 0),
+		adoptTargets:        map[string]packUpgradeAdopt{},
 	}
 
 	// 字符串字段：current == 基线视为没改过；否则视为客户改过。
@@ -395,6 +409,28 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 		plan.categoriesToAdd = append(plan.categoriesToAdd, c)
 		plan.addedCategories = append(plan.addedCategories, c.Name)
 	}
+
+	// 已有同名分类默认封面补空：只补「所有同名现网行 Icon 都为空」的分类；
+	// 客户只要给其中一行设过图就整名不动，绝不覆盖。新建分类已在上面排除
+	// （currentNames 不含它，emptyIcon 也没有它），创建时直接写入默认封面。
+	if len(targetIcons) > 0 {
+		emptyByName := make(map[string]bool, len(cats))
+		nonEmptyByName := make(map[string]bool, len(cats))
+		for _, c := range cats {
+			if strings.TrimSpace(c.Icon) == "" {
+				emptyByName[c.Name] = true
+			} else {
+				nonEmptyByName[c.Name] = true
+			}
+		}
+		for _, ti := range targetIcons {
+			if ti.AssetID == "" || nonEmptyByName[ti.Name] || !emptyByName[ti.Name] {
+				continue
+			}
+			plan.iconFills = append(plan.iconFills, ti)
+			plan.filledCategoryIcons = append(plan.filledCategoryIcons, ti.Name)
+		}
+	}
 	return plan
 }
 
@@ -479,20 +515,21 @@ func previewCompanyPack(c *gin.Context, db *gorm.DB) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": packUpgradePreview{
-		FromVersion:     comp.IndustryPackVersion,
-		ToVersion:       plan.snapshot.Version,
-		Applied:         plan.applied,
-		Kept:            plan.kept,
-		AddedCategories: plan.addedCategories,
-		KeptCategories:  plan.keptCategories,
-		AddedFields:     plan.addedFields,
+		FromVersion:         comp.IndustryPackVersion,
+		ToVersion:           plan.snapshot.Version,
+		Applied:             plan.applied,
+		Kept:                plan.kept,
+		AddedCategories:     plan.addedCategories,
+		KeptCategories:      plan.keptCategories,
+		AddedFields:         plan.addedFields,
+		FilledCategoryIcons: plan.filledCategoryIcons,
 	}})
 }
 
 // upgradeCompanyPack POST /api/admin/companies/:id/industry-pack/upgrade
 // 请求体可省略（等价于 {}）；adoptFields 为冲突项里选择「采用新版本默认值」的字段名，
 // 不传 / 空数组 = 所有冲突项保留客户当前值。
-func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
+func upgradeCompanyPack(c *gin.Context, db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) {
 	if writeLocked(c) {
 		return
 	}
@@ -524,19 +561,20 @@ func upgradeCompanyPack(c *gin.Context, db *gorm.DB) {
 			return err
 		}
 		now := time.Now()
-		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
+		if err := applyPackPlan(tx, id, p, plan, now, res, refresher); err != nil {
 			return err
 		}
 		outcome = packOutcome(fresh.IndustryPackVersion, plan, now)
 		auditDetail = map[string]any{
-			"fromVersion":     fresh.IndustryPackVersion,
-			"toVersion":       p.Version,
-			"appliedCount":    len(plan.applied),
-			"keptCount":       len(plan.kept),
-			"addedCategories": plan.addedCategories,
-			"keptCategories":  plan.keptCategories,
-			"addedFields":     plan.addedFields,
-			"adoptFields":     adopted,
+			"fromVersion":         fresh.IndustryPackVersion,
+			"toVersion":           p.Version,
+			"appliedCount":        len(plan.applied),
+			"keptCount":           len(plan.kept),
+			"addedCategories":     plan.addedCategories,
+			"keptCategories":      plan.keptCategories,
+			"addedFields":         plan.addedFields,
+			"filledCategoryIcons": plan.filledCategoryIcons,
+			"adoptFields":         adopted,
 		}
 		return nil
 	})

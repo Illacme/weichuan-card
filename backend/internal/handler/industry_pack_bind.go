@@ -35,6 +35,7 @@ import (
 	"weichuan/internal/license"
 	"weichuan/internal/model"
 	"weichuan/internal/mptemplate"
+	"weichuan/internal/storage"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -51,23 +52,36 @@ func factoryPackBaseline() industrypack.Snapshot {
 
 // planPackBind 首次绑包计划：拿建企业缺省当基线，客户改过的项保留，包只补默认与新增分类。
 func planPackBind(p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory) *packUpgradePlan {
-	return buildPackPlan(hl, cats, factoryPackBaseline(), industrypack.BuildSnapshot(p))
+	return buildPackPlan(hl, cats, factoryPackBaseline(), industrypack.BuildSnapshot(p), packCategoryIcons(p))
 }
 
-// applyPackPlan 在已开启的事务 tx 内执行计划：版式更新、新增分类、写基线快照与记账列。
-// 升级 / 换包 / 首次绑定共享同一写入顺序，避免某条路径漏写快照或漏递增 config_version。
-func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *packUpgradePlan, now time.Time) error {
+// applyPackPlan 在已开启的事务 tx 内执行计划：版式更新、新增分类、已有空 Icon 分类补默认封面、
+// 写基线快照与记账列。升级 / 换包 / 首次绑定共享同一写入顺序，避免某条路径漏写快照或漏递增 config_version。
+func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *packUpgradePlan, now time.Time, res storage.Resolver, refresher storage.CDNRefresher) error {
 	if len(plan.layoutUpdates) > 0 {
 		if err := tx.Model(&model.HomeLayout{}).Where("company_id = ?", companyID).
 			Updates(plan.layoutUpdates).Error; err != nil {
 			return fmt.Errorf("更新首页版式失败：%w", err)
 		}
 	}
+	iconAssets := make(map[string]string, len(p.Categories))
+	for _, ci := range packCategoryIcons(p) {
+		iconAssets[ci.Name] = ci.AssetID
+	}
 	for _, cat := range plan.categoriesToAdd {
-		row := model.AchievementCategory{CompanyID: companyID, Name: cat.Name, Sort: cat.Sort, Enabled: true}
+		// 新分类写入包声明的默认封面（复制进上传存储后的 URL）；复制失败整体回滚。
+		icon, err := packCategoryDefaultIcon(tx, res, refresher, iconAssets[cat.Name])
+		if err != nil {
+			return fmt.Errorf("新增分类 %q 默认封面处理失败：%w", cat.Name, err)
+		}
+		row := model.AchievementCategory{CompanyID: companyID, Name: cat.Name, Sort: cat.Sort, Icon: icon, Enabled: true}
 		if err := tx.Create(&row).Error; err != nil {
 			return fmt.Errorf("新增分类 %q 失败：%w", cat.Name, err)
 		}
+	}
+	// 已有同名分类原 Icon 为空才补默认封面；客户换过的图绝不被覆盖。
+	if err := applyPackCategoryIconFills(tx, companyID, plan.iconFills, res, refresher); err != nil {
+		return err
 	}
 	// 字段按 key 幂等补：客户已有的定义与值绝不被目标包覆盖。
 	added, err := materializePackFields(tx, companyID, p)
@@ -93,15 +107,16 @@ func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *pac
 // packOutcome 把计划与时间拼成回显出参（升级 / 首次绑定 / 换包共用同一形状）。
 func packOutcome(fromVersion string, plan *packUpgradePlan, now time.Time) packUpgradeOutcome {
 	return packUpgradeOutcome{
-		FromVersion:        fromVersion,
-		ToVersion:          plan.snapshot.Version,
-		Applied:            plan.applied,
-		Kept:               plan.kept,
-		AddedCategories:    plan.addedCategories,
-		KeptCategories:     plan.keptCategories,
-		AddedFields:        plan.addedFields,
-		DisabledCategories: make([]string, 0),
-		AppliedAt:          now.Format(time.RFC3339),
+		FromVersion:         fromVersion,
+		ToVersion:           plan.snapshot.Version,
+		Applied:             plan.applied,
+		Kept:                plan.kept,
+		AddedCategories:     plan.addedCategories,
+		KeptCategories:      plan.keptCategories,
+		AddedFields:         plan.addedFields,
+		FilledCategoryIcons: plan.filledCategoryIcons,
+		DisabledCategories:  make([]string, 0),
+		AppliedAt:           now.Format(time.RFC3339),
 	}
 }
 
@@ -208,18 +223,19 @@ func switchPackPreview(c *gin.Context, db *gorm.DB) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": packUpgradePreview{
-		FromVersion:     comp.IndustryPackVersion,
-		ToVersion:       plan.snapshot.Version,
-		Applied:         plan.applied,
-		Kept:            plan.kept,
-		AddedCategories: plan.addedCategories,
-		KeptCategories:  plan.keptCategories,
-		AddedFields:     plan.addedFields,
+		FromVersion:         comp.IndustryPackVersion,
+		ToVersion:           plan.snapshot.Version,
+		Applied:             plan.applied,
+		Kept:                plan.kept,
+		AddedCategories:     plan.addedCategories,
+		KeptCategories:      plan.keptCategories,
+		AddedFields:         plan.addedFields,
+		FilledCategoryIcons: plan.filledCategoryIcons,
 	}})
 }
 
 // bindCompanyPack POST /api/admin/companies/:id/industry-pack/bind
-func bindCompanyPack(c *gin.Context, db *gorm.DB) {
+func bindCompanyPack(c *gin.Context, db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) {
 	if writeLocked(c) {
 		return
 	}
@@ -280,7 +296,7 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB) {
 		}
 		plan := planPackBind(p, hl, cats)
 		now := time.Now()
-		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
+		if err := applyPackPlan(tx, id, p, plan, now, res, refresher); err != nil {
 			return err
 		}
 		outcome = packOutcome("", plan, now)
@@ -310,6 +326,7 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB) {
 			"addedCategories":     outcome.AddedCategories,
 			"keptCategories":      outcome.KeptCategories,
 			"addedFields":         outcome.AddedFields,
+			"filledCategoryIcons": outcome.FilledCategoryIcons,
 		},
 	})
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": outcome})
@@ -318,7 +335,7 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB) {
 // switchCompanyPack POST /api/admin/companies/:id/industry-pack/switch
 // 请求体 adoptFields 为冲突项里选择「采用新包默认值」的字段名（与升级同款）：
 // 不传 / 空数组 = 全部冲突项保留客户当前值；非法字段整单拒绝。
-func switchCompanyPack(c *gin.Context, db *gorm.DB) {
+func switchCompanyPack(c *gin.Context, db *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher) {
 	if writeLocked(c) {
 		return
 	}
@@ -381,7 +398,7 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 			}
 		}
 		now := time.Now()
-		if err := applyPackPlan(tx, id, p, plan, now); err != nil {
+		if err := applyPackPlan(tx, id, p, plan, now, res, refresher); err != nil {
 			return err
 		}
 		outcome = packOutcome(fresh.IndustryPackVersion, plan, now)
@@ -396,6 +413,7 @@ func switchCompanyPack(c *gin.Context, db *gorm.DB) {
 			"addedCategories":      plan.addedCategories,
 			"keptCategories":       plan.keptCategories,
 			"addedFields":          plan.addedFields,
+			"filledCategoryIcons":  plan.filledCategoryIcons,
 			"disabledCategories":   disabled,
 			"adoptFields":          adopted,
 		}

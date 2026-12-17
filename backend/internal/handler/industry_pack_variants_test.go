@@ -36,7 +36,7 @@ func TestBuildPackPlanLayoutVariants(t *testing.T) {
 
 	t.Run("客户没改过：采用新包变体组合并递增版本", func(t *testing.T) {
 		hl := model.HomeLayout{StyleID: "default", LayoutVariants: `{"hero":"badge"}`}
-		plan := buildPackPlan(hl, nil, base, target)
+		plan := buildPackPlan(hl, nil, base, target, nil)
 		require.Equal(t, target.Layout.LayoutVariants, plan.layoutUpdates["layout_variants"])
 		require.NotNil(t, plan.layoutUpdates["config_version"], "变体变了端上要能感知")
 		require.True(t, hasChangeField(plan.applied, "layoutVariants"))
@@ -45,7 +45,7 @@ func TestBuildPackPlanLayoutVariants(t *testing.T) {
 
 	t.Run("客户改过：保留现网组合并记入 kept", func(t *testing.T) {
 		hl := model.HomeLayout{StyleID: "default", LayoutVariants: `{"hero":"portrait"}`}
-		plan := buildPackPlan(hl, nil, base, target)
+		plan := buildPackPlan(hl, nil, base, target, nil)
 		require.NotContains(t, plan.layoutUpdates, "layout_variants")
 		require.True(t, hasChangeField(plan.kept, "layoutVariants"))
 		require.Nil(t, plan.layoutUpdates["config_version"], "没有被采用的变更就不该递增版本")
@@ -66,14 +66,14 @@ func TestBuildPackPlanLayoutVariants(t *testing.T) {
 		tg := target
 		tg.Layout.LayoutVariants = `{"hero":"sidebar","services":"cards"}`
 		hl := model.HomeLayout{StyleID: "default", LayoutVariants: `{"services":"cards","hero":"badge"}`}
-		plan := buildPackPlan(hl, nil, b, tg)
+		plan := buildPackPlan(hl, nil, b, tg, nil)
 		require.True(t, hasChangeField(plan.applied, "layoutVariants"))
 		require.Empty(t, plan.kept, "同一组合仅因 key 顺序不同被判冲突，运营会看到 phantom 冲突项")
 	})
 
 	t.Run("脏值按空组合归一，不被当成有效基线", func(t *testing.T) {
 		hl := model.HomeLayout{StyleID: "default", LayoutVariants: `{"hero":"no-such-variant"}`}
-		plan := buildPackPlan(hl, nil, base, target)
+		plan := buildPackPlan(hl, nil, base, target, nil)
 		require.True(t, hasChangeField(plan.kept, "layoutVariants"))
 		require.Equal(t, "跟随整体风格", plan.kept[0].From, "脏值应按空组合显示，不原样透出给运营")
 	})
@@ -82,7 +82,7 @@ func TestBuildPackPlanLayoutVariants(t *testing.T) {
 		noVariants := base
 		noVariants.Layout.LayoutVariants = ""
 		hl := model.HomeLayout{StyleID: "default", LayoutVariants: ""}
-		plan := buildPackPlan(hl, nil, noVariants, noVariants)
+		plan := buildPackPlan(hl, nil, noVariants, noVariants, nil)
 		require.NotContains(t, plan.layoutUpdates, "layout_variants")
 	})
 }

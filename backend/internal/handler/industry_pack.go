@@ -23,9 +23,11 @@ import (
 	"fmt"
 	"time"
 
+	"weichuan/internal/assets"
 	"weichuan/internal/industrypack"
 	"weichuan/internal/model"
 	"weichuan/internal/mptemplate"
+	"weichuan/internal/storage"
 
 	"gorm.io/gorm"
 )
@@ -68,11 +70,11 @@ func defaultHomeLayout(companyID int64) model.HomeLayout {
 // 写入顺序与设计文档 §5.2 一致：外观与文案、流程 → 分类 → 记账三列。
 // 记账列放最后：中途失败时它必须还是空串，否则会留下「记着套了某个包、
 // 实际只套了一半」的行，而这一行正是运营判断「这家配的是工程机电」的依据。
-func applyIndustryPack(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) error {
+func applyIndustryPack(tx *gorm.DB, comp *model.Company, p *industrypack.Pack, res storage.Resolver, refresher storage.CDNRefresher) error {
 	if err := applyPackLayout(tx, comp.ID, p); err != nil {
 		return err
 	}
-	if err := insertPackCategories(tx, comp.ID, p); err != nil {
+	if err := insertPackCategories(tx, comp.ID, p, res, refresher); err != nil {
 		return err
 	}
 	if _, err := materializePackFields(tx, comp.ID, p); err != nil {
@@ -199,14 +201,88 @@ func applyPackLayout(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
 	return tx.Model(&model.HomeLayout{}).Where("company_id = ?", companyID).Updates(vals).Error
 }
 
+// packCategoryIcon 包内一条分类的默认封面素材引用（仅含声明了 iconAssetId 的分类）。
+type packCategoryIcon struct {
+	Name    string
+	AssetID string
+}
+
+// packCategoryIcons 按包内分类顺序取出默认封面素材引用：计划里的补图名单与
+// 落地时的写入顺序都按它来，保证同一份计划每次回显顺序稳定（不遍历 map）。
+func packCategoryIcons(p *industrypack.Pack) []packCategoryIcon {
+	out := make([]packCategoryIcon, 0, len(p.Categories))
+	for _, c := range p.Categories {
+		if c.IconAssetID == "" {
+			continue
+		}
+		out = append(out, packCategoryIcon{Name: c.Name, AssetID: c.IconAssetID})
+	}
+	return out
+}
+
+// packCategoryDefaultIcon 把分类声明的默认封面素材复制进平台上传存储并返回 URL。
+//
+// 不声明（空）返回空串、不碰存储；声明了但素材不可用 / 类别不是 icon / 读取或写入
+// 失败一律返回错误——选了包就 fail-closed（开通 / 绑定 / 换包 / 升级整体回滚），
+// 不能悄悄少一张封面图让客户自己发现。
+//
+// 写的是平台实例（adoptLibraryAsset）：与后台「素材采用」完全同键同 URL，
+// 不是按租户一份副本；分类行里存的是复制后的 URL，不直接引用 /api/assets/file。
+func packCategoryDefaultIcon(tx *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher, assetID string) (string, error) {
+	if assetID == "" {
+		return "", nil
+	}
+	item, err := assets.Find(assetID)
+	if err != nil {
+		return "", fmt.Errorf("分类默认封面素材 %q 不存在：%w", assetID, err)
+	}
+	if item.Category != "icon" {
+		return "", fmt.Errorf("分类默认封面素材 %q 属于素材分类 %q（只能是 icon）", assetID, item.Category)
+	}
+	url, err := adoptLibraryAsset(tx, res, refresher, item)
+	if err != nil {
+		return "", fmt.Errorf("复制分类默认封面素材 %q 失败：%w", assetID, err)
+	}
+	return url, nil
+}
+
+// applyPackCategoryIconFills 给「现网已有同名分类但 Icon 为空」的分类补包声明的默认封面。
+//
+// 只更新 icon 列为空的行（空串 / NULL），且不改名称 / 排序 / 启停；客户换过的图绝不被
+// 覆盖。更新条件带 icon 为空作为最后一道防并发覆盖（而不是只信计划时读到的快照）。
+// 条件更新 0 行是合法结果（例如客户在计划之后刚设了图或删了分类），不报错。
+func applyPackCategoryIconFills(tx *gorm.DB, companyID int64, fills []packCategoryIcon, res storage.Resolver, refresher storage.CDNRefresher) error {
+	for _, f := range fills {
+		if f.AssetID == "" {
+			continue
+		}
+		icon, err := packCategoryDefaultIcon(tx, res, refresher, f.AssetID)
+		if err != nil {
+			return fmt.Errorf("分类 %q 默认封面处理失败：%w", f.Name, err)
+		}
+		if err := tx.Model(&model.AchievementCategory{}).
+			Where("company_id = ? AND name = ? AND (icon = '' OR icon IS NULL)", companyID, f.Name).
+			Update("icon", icon).Error; err != nil {
+			return fmt.Errorf("分类 %q 补默认封面失败：%w", f.Name, err)
+		}
+	}
+	return nil
+}
+
 // insertPackCategories 按包的分类骨架逐条建分类。
 //
 // 逐条 Create 而不是批量：一条冲突不该丢掉整批骨架。但与 seedCategoryTemplate
 // （best-effort）不同，这里**第一条失败就返回**——选了包就是承诺了这套分类，
 // 缺一条都属于「包没套上」，必须回滚重试，而不是记条 WARN 让它过去。
-func insertPackCategories(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
+// 分类若声明了 iconAssetId，先把素材复制进上传存储再随行写入 Icon；复制失败同样
+// 整批回滚（不能建出一个空封面分类）。
+func insertPackCategories(tx *gorm.DB, companyID int64, p *industrypack.Pack, res storage.Resolver, refresher storage.CDNRefresher) error {
 	for _, c := range p.Categories {
-		cat := model.AchievementCategory{CompanyID: companyID, Name: c.Name, Sort: c.Sort, Enabled: true}
+		icon, err := packCategoryDefaultIcon(tx, res, refresher, c.IconAssetID)
+		if err != nil {
+			return fmt.Errorf("行业包 %s 的分类 %q 默认封面处理失败：%w", p.Code, c.Name, err)
+		}
+		cat := model.AchievementCategory{CompanyID: companyID, Name: c.Name, Sort: c.Sort, Icon: icon, Enabled: true}
 		if err := tx.Create(&cat).Error; err != nil {
 			return fmt.Errorf("行业包 %s 的分类 %q（sort=%d）建失败：%w", p.Code, c.Name, c.Sort, err)
 		}

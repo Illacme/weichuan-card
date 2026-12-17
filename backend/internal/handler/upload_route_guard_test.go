@@ -86,18 +86,23 @@ func TestUploadWritesRouteByObjectKeyPrefix(t *testing.T) {
 //
 // 改回去的那一处不会编译报错（Up 也是 Resolver 之外的另一种类型，只需要改调用点），
 // 症状是该路径**悄悄失去租户路由**：别的路径写进客户桶，它继续写平台盘。
-// 五个注入点里漏一个，等于承诺了「文件在你自己桶里」却没有兑现。
+// 注入点里漏一个，等于承诺了「文件在你自己桶里」却没有兑现。
+// 另两个入口（RegisterCompanies / RegisterIndustryPacks）不直接写租户对象，但要
+// 把 resolver 往下传给分类默认封面复制（写 p/library/ 平台对象，必须走 Platform()）；
+// 同样防止有人回头把它们改回只收 db、退回全局实例。
 //
 // 只判 Register 那一行签名，不判整个文件：像 resolveWxacodeURL 这类辅助函数
 // 拿 storage.Uploader 是正常的（它要的是"某个实例"，而不是"按租户取实例"），
 // 一刀切会把合理解耦也判成违规。
 func TestRegisterFuncsTakeResolver(t *testing.T) {
 	want := map[string]string{
-		"upload.go":      "RegisterUpload",
-		"storage.go":     "RegisterStorage",
-		"media_check.go": "RegisterMediaCheck",
-		"assets.go":      "RegisterAssets",
-		"wechat.go":      "RegisterWechat",
+		"upload.go":            "RegisterUpload",
+		"storage.go":           "RegisterStorage",
+		"media_check.go":       "RegisterMediaCheck",
+		"assets.go":            "RegisterAssets",
+		"wechat.go":            "RegisterWechat",
+		"companies.go":         "RegisterCompanies",
+		"industry_pack_api.go": "RegisterIndustryPacks",
 	}
 
 	for file, fn := range want {
