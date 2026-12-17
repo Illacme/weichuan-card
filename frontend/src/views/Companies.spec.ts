@@ -308,6 +308,8 @@ const ElDialog = defineComponent({
     )
   },
   // 真渲染两个插槽：弹窗里的输入框和底部按钮都要能点到
+  // 桩根节点是单元素，Vue 默认把外部传入的 class（如 resp-dialog 限高钩子）
+  // 自动合并到根 div 上，无需 v-bind="$attrs"，DOM 层就能查到这个 class。
   template: `<div v-if="modelValue" class="el-dialog"><h3>{{ title }}</h3><slot /><slot name="footer" /></div>`,
 })
 const TableRow = defineComponent({
@@ -1416,6 +1418,15 @@ describe('企业管理 · 行业包绑定与换包', () => {
     await vi.waitFor(() => expect(mocks.listCompanies).toHaveBeenCalled())
   })
 
+  // 绑包弹窗选包后同样展开长预览，必须和开通弹窗一样限高滚动。
+  it('绑定/换包弹窗挂 resp-dialog 限高钩子', async () => {
+    const w = await setup()
+    const btn = rowOf(w, 2).findAll('button').find((b: any) => b.text().includes('绑定行业包'))!
+    await btn.trigger('click')
+    await flush()
+    expect(dialogByTitle(w, '绑定行业包')!.classes()).toContain('resp-dialog')
+  })
+
   it('换包：弹窗说明不删旧分类与案例，调 switch 并按计数提示', async () => {
     mocks.listCompanies.mockImplementation(async () =>
       paged([
@@ -2048,6 +2059,19 @@ describe('企业管理 · 开通企业选行业包', () => {
 
     expect((w.find('.el-dialog select.el-select').element as HTMLSelectElement).value).toBe('')
     expect(w.find('.el-dialog .el-checkbox').exists()).toBe(true)
+  })
+
+  // 选包后预览展开会把弹窗顶出屏幕，底部「取消/开通」被裁掉。
+  // resp-dialog 是全局已验证的限高+body滚动方案，开通弹窗必须挂上。
+  it('开通弹窗挂 resp-dialog 限高钩子，底部按钮不被长内容挤出屏幕', async () => {
+    const w = await openCreate()
+    const dlg = dialogByTitle(w, '开通企业')!
+    expect(dlg.classes()).toContain('resp-dialog')
+
+    // 选包展开预览后仍是同一个挂了钩子的弹窗（不是换了节点）
+    await dlg.find('select.el-select').setValue('engineering-electrical')
+    await flush()
+    expect(dialogByTitle(w, '开通企业')!.classes()).toContain('resp-dialog')
   })
 
   // 开通弹窗说明文案：条件句里塞动态数字会读出「选了包=0条分类」的反义。

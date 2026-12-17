@@ -176,7 +176,7 @@
     </el-card>
 
     <!-- 开通企业 -->
-    <el-dialog v-model="createVisible" title="开通企业" width="480px" @closed="resetCreate">
+    <el-dialog v-model="createVisible" title="开通企业" width="480px" class="resp-dialog" @closed="resetCreate">
       <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="110px">
         <el-form-item label="企业名称" prop="name">
           <el-input v-model="createForm.name" placeholder="如：廊坊市XX科技有限公司" clearable />
@@ -333,6 +333,7 @@
       v-model="packBindVisible"
       :title="packBindMode === 'bind' ? '绑定行业包' : '更换行业包'"
       width="520px"
+      class="resp-dialog"
       @closed="resetPackBind"
     >
       <el-alert
