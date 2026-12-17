@@ -601,7 +601,8 @@ POST /api/admin/companies  + industryPackCode
 > 前者读归档快照回答「包本身改了什么」。
 >
 > 守门：`industrypack/history_test.go`（三方真实包初始基线、两版结构化 diff、快照漂移 /
-> 版本倒挂 / 无内容变化三种边界）与 `handler/industry_pack_version_history_test.go`
+> 版本倒挂 / 无内容变化三种边界；分类默认封面 `iconAssetId` 的新增 / 变更 / 移除同样进 diff）
+> 与 `handler/industry_pack_version_history_test.go`
 > （平台路由与 JSON 信封）；新接口进 `runAPIFlow`，OpenAPI 同步到 168 paths。
 
 ### 9.2 升级流程（P2）
@@ -808,6 +809,9 @@ POST /api/admin/companies  + industryPackCode
   `IndustryPackUpgradePreview` 增 `filledCategoryIcons: string[]`。升级与换包预览弹窗在
   名单非空时展示「补默认封面（原封面为空的已有分类，客户已设图不覆盖）」；应用成功提示
   含「补默认封面 N 个」。
+- **版本历史**：`diffCategories` 把 `iconAssetId` 作为「分类默认封面」差异项纳入包版本历史，
+  新增 / 变更 / 移除都显示素材 ID；平台包详情的历史弹窗按 `changes` 通用渲染，无需改前端。
+  守门 `TestHistoryDiffIncludesDefaultCategoryIcons`（含两版都无图时不产生噪音变更）。
 - **守门测试**：后端 `TestOpenCompanyWithPackAdoptsDefaultCategoryIcons`（开通每条分类带图、
   URL 为 `p/library/` 复制路径且文件真实可取）、`TestOpenCompanyWithoutPackLeavesCategoryIconsEmpty`、
   `TestBindIndustryPackFillsOnlyEmptyCategoryIcons`（只补空图、保留客户图与自建分类）、
