@@ -304,7 +304,30 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 			// （否则显式 false 存不进去），所以每个建行点都必须显式给 true，
 			// 漏一处该来源新建的行就会把三个标题全藏了。
 			ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
+			// 0079：九个显示开关同样刻意没有 gorm default tag，FirstOrCreate 建行时
+			// 不显式给 true 就会写成 Go 零值 false（迁移 DEFAULT 1 结构体插入不生效），
+			// 演示环境会变成「卡片字段 / 板块全关」，与生产 defaultHomeLayout 口径不一致。
+			// 后面套包 applyPackLayout 只写外观 / 标题 / 留资 / 变体，不会补这九项。
+			ShowCompanyNameOnCard: true, ShowCaseButton: true,
+			ShowProfileBlock: true, ShowServiceBlock: true, ShowMoreCases: true,
+			ShowContactPhone: true, ShowContactLandline: true,
+			ShowContactEmail: true, ShowContactAddress: true,
 		}).Error)
+	// 存量行兜底：旧 seed 建的演示 HomeLayout 没给这九项，已被写成 false。
+	// FirstOrCreate 命中存量行不会更新它们，故像白标码一样显式补写 true（幂等）。
+	// 演示环境这些开关本就该全开（验收稿开箱见效果），覆盖回去符合 seed 定位。
+	add("补写演示显示开关", db.Model(&model.HomeLayout{}).
+		Where("company_id = ?", DemoCompanyID).Updates(map[string]any{
+		"show_company_name_on_card": true,
+		"show_case_button":          true,
+		"show_profile_block":        true,
+		"show_service_block":        true,
+		"show_more_cases":           true,
+		"show_contact_phone":        true,
+		"show_contact_landline":     true,
+		"show_contact_email":        true,
+		"show_contact_address":      true,
+	}).Error)
 
 	// 腾讯视频档：只在「加载演示数据」时打开（本地联调 / 安装向导勾选项）。
 	// 生产安装不加载演示数据时不碰这行，仍由运维确认插件授权后自行开启——

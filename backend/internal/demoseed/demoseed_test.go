@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"weichuan/internal/auth"
@@ -165,6 +166,25 @@ func TestLoadDemoPresentationDefaults(t *testing.T) {
 	}
 	if hl.BrandColorID == nil || *hl.BrandColorID != "brand-royal" {
 		t.Errorf("品牌配色应为宝蓝 brand-royal，got %v", hl.BrandColorID)
+	}
+	// 0079 九个显示开关：演示 seed 走 FirstOrCreate 建行，bool 无 gorm default tag，
+	// 漏赋值会静默写成 false，让演示环境「卡片字段 / 板块全关」，与生产新建企业不一致。
+	// 这些不是行业包预设（包不含它们），而是与 defaultHomeLayout 对齐的建行缺省。
+	displaySwitches := map[string]bool{
+		"卡片公司名":  hl.ShowCompanyNameOnCard,
+		"查看案例按钮": hl.ShowCaseButton,
+		"公司简介板块": hl.ShowProfileBlock,
+		"业务服务板块": hl.ShowServiceBlock,
+		"更多案例入口": hl.ShowMoreCases,
+		"手机号":    hl.ShowContactPhone,
+		"座机号":    hl.ShowContactLandline,
+		"邮箱":     hl.ShowContactEmail,
+		"地址":     hl.ShowContactAddress,
+	}
+	for name, on := range displaySwitches {
+		if !on {
+			t.Errorf("演示租户显示开关「%s」应为 true（与生产新建企业一致），实际 false", name)
+		}
 	}
 
 	var emp model.Employee
@@ -422,6 +442,35 @@ func TestWriteAssetsEmptyDir(t *testing.T) {
 	}
 	if len(urls) != 0 {
 		t.Fatalf("空目录应返回空映射，实际 %d 项", len(urls))
+	}
+}
+
+// TestLoadBackfillsDisplaySwitchesOnExistingRow：真实测试环境的演示 HomeLayout 行
+// 是旧 seed 建的（九个显示开关被写成 false）。FirstOrCreate 命中存量行不更新这些列，
+// 所以 seed 必须像白标码那样显式补写，否则截图里会看到「卡片字段 / 板块全关」。
+func TestLoadBackfillsDisplaySwitchesOnExistingRow(t *testing.T) {
+	db := openDB(t)
+	// 先造一行「旧 seed 建出来的」HomeLayout：九个开关显式 false。
+	require.NoError(t, db.Create(&model.HomeLayout{
+		CompanyID:             DemoCompanyID,
+		ShowCompanyNameOnCard: false, ShowCaseButton: false,
+		ShowProfileBlock: false, ShowServiceBlock: false, ShowMoreCases: false,
+		ShowContactPhone: false, ShowContactLandline: false,
+		ShowContactEmail: false, ShowContactAddress: false,
+	}).Error)
+
+	_, err := Load(db, Options{UploadDir: t.TempDir(), Quiet: true})
+	require.NoError(t, err)
+
+	var hl model.HomeLayout
+	require.NoError(t, db.Where("company_id = ?", DemoCompanyID).First(&hl).Error)
+	for name, on := range map[string]bool{
+		"卡片公司名": hl.ShowCompanyNameOnCard, "查看案例按钮": hl.ShowCaseButton,
+		"公司简介板块": hl.ShowProfileBlock, "业务服务板块": hl.ShowServiceBlock,
+		"更多案例入口": hl.ShowMoreCases, "手机号": hl.ShowContactPhone,
+		"座机号": hl.ShowContactLandline, "邮箱": hl.ShowContactEmail, "地址": hl.ShowContactAddress,
+	} {
+		require.True(t, on, "存量演示行的显示开关「%s」应被补写为 true", name)
 	}
 }
 
