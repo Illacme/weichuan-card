@@ -34,17 +34,18 @@ func TestIDsAreUniqueAndDefaultFirst(t *testing.T) {
 		require.True(t, strings.HasPrefix(tpl.PreviewSoft, "#"))
 		if IsBrand(tpl.ID) {
 			brands++
-			require.True(t, tpl.Advanced, "品牌配色是增值能力，%s 必须受授权 gate 约束", tpl.ID)
+			require.False(t, tpl.Advanced, "内置品牌配色全部基础可用，%s 不该单独收费", tpl.ID)
 			require.Equal(t, SeriesBrand, tpl.Series)
 		} else {
 			require.Equal(t, SeriesStyle, tpl.Series)
 		}
 	}
 	require.Equal(t, 10, brands, "品牌配色预设色板固定 10 款；加款要同步改这个断言与 openapi enum")
+	// 14 款内置模板全部基础可用：既没有「高级」标签，也不走授权 gate。
+	for _, s := range []string{DefaultID, "ink", "warm", "teal"} {
+		require.False(t, IsAdvancedCombo(s, nil), "%s 不该再单独收费", s)
+	}
 	require.False(t, IsAdvancedCombo(DefaultID, nil), "缺省款必须免费，否则升级后客户会被降级")
-	require.True(t, IsAdvancedCombo("ink", nil))
-	require.True(t, IsAdvancedCombo("warm", nil))
-	require.True(t, IsAdvancedCombo("teal", nil))
 }
 
 // Series 与 brand- 前缀是两份独立声明：后台按前者分组，端上守门按后者分组。
@@ -132,12 +133,12 @@ func TestCrossProductComboAndAdvanced(t *testing.T) {
 	require.Equal(t, "warm", NormalizeStyle("warm"))
 	require.Equal(t, "", NormalizeStyle("neon"))
 
-	// 高级款判定：两轴任一高级即高级。当前 10 款色系恰好全是高级款，
-	// 所以「高级风格 + 色系」与旧的短路写法结果相同；改成 OR 是为了将来
-	// 新增免费色系时不会漏判高级风格，不是当下可观测的行为变化。
-	require.True(t, IsAdvancedCombo(DefaultID, &bc))
-	require.True(t, IsAdvancedCombo("ink", nil))
-	require.True(t, IsAdvancedCombo("ink", &bc))
+	// 高级款判定保留为通用机制（未来增值模板用），但内置 4 风格 × 11 色档
+	// 全部基础可用：任意组合都不得触发收费 gate。
+	for _, s := range styles {
+		require.False(t, IsAdvancedCombo(s, nil), "%s 不该单独收费", s)
+		require.False(t, IsAdvancedCombo(s, &bc), "%s + %s 不该单独收费", s, bc)
+	}
 	require.False(t, IsAdvancedCombo(DefaultID, nil))
 }
 

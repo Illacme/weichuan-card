@@ -159,14 +159,9 @@ func TestShippedPacksUseFreeCombo(t *testing.T) {
 		t.Fatal("没有包可校验")
 	}
 	for _, p := range list {
-		// 先把档位算出来再分别判断：两条断言的文案依赖同一个事实，
-		// 各算一次时容易写成「外观已经是高级，却报『但外观是免费组合』」这种自相矛盾的失败信息。
-		advanced := mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
-		if advanced {
-			t.Errorf("包 %q 用了高级外观（styleId=%q），会让未授权租户一律开通失败；要么换回免费组合，要么确认这个包只给已授权客户", p.Code, p.Appearance.StyleID)
-		}
-		if len(p.Features) > 0 && !advanced {
-			t.Errorf("包 %q 声明了授权依赖 %v，但外观是免费组合：会白白要求一份它用不到的授权", p.Code, p.Features)
+		// 内置模板全部基础可用：包不该再因为外观落在收费档而要求授权。
+		if mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID) {
+			t.Errorf("包 %q 的外观（styleId=%q）又回到了收费档", p.Code, p.Appearance.StyleID)
 		}
 	}
 }
@@ -338,8 +333,8 @@ func TestValidateAppearance(t *testing.T) {
 	p = basePack()
 	ok := "brand-ocean"
 	p.Appearance = Appearance{StyleID: "default", BrandColorID: &ok}
-	// 合法组合，但海蓝是高级色系 → 必须同时声明依赖；这里只验外观合法，
-	// 所以带上 feature 后应通过
+	// 合法组合；内置配色已全部基础可用，features 为空也应通过。
+	// 这里仍带上历史特性键，验证通用 features 机制不会被误判为非法。
 	p.Features = []string{FeatureAdvancedStyle}
 	if err := validate(p); err != nil {
 		t.Errorf("default + brand-ocean + 声明依赖 应通过，实际 %v", err)
@@ -577,29 +572,20 @@ func TestValidateDashboardCardWhitelist(t *testing.T) {
 	}
 }
 
-// 最关键的一条校验：用高级外观就必须声明授权依赖。
-// 漏声明会出现「未授权租户也被允许开通这个包」，而小程序端随后回落到默认风格——
-// 客户看到的是一套和他选的完全不同的东西，且没有任何报错。
-func TestValidateFeaturesAdvancedRequiresDeclaration(t *testing.T) {
+// 内置风格与品牌配色全部基础可用：曾经的「高级外观必须声明依赖」已取消，
+// 任何内置组合都不该被 validate 以授权为由拒绝。
+func TestValidateFeaturesAllowsBuiltinAppearance(t *testing.T) {
 	p := basePack()
 	p.Appearance = Appearance{StyleID: "ink"}
-	if err := validate(p); err == nil {
-		t.Fatal("用高级风格但没声明 mp_template_advanced，应报错")
-	} else if !strings.Contains(err.Error(), FeatureAdvancedStyle) {
-		t.Errorf("错误信息应点名缺失的特性键，实际：%v", err)
-	}
-
-	p.Features = []string{FeatureAdvancedStyle}
 	if err := validate(p); err != nil {
-		t.Errorf("声明依赖后应通过：%v", err)
+		t.Errorf("ink 不该再要求授权依赖：%v", err)
 	}
 
-	// 品牌色系同样是高级款
 	p = basePack()
 	c := "brand-crimson"
 	p.Appearance = Appearance{StyleID: "default", BrandColorID: &c}
-	if err := validate(p); err == nil {
-		t.Error("用高级品牌色但没声明依赖，应报错")
+	if err := validate(p); err != nil {
+		t.Errorf("品牌配色不该再要求授权依赖：%v", err)
 	}
 
 	// 键名格式与重复

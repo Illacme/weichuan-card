@@ -1381,36 +1381,30 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.Equal(t, "ink", body["styleId"], "被拒绝的非法值不应落库")
 		require.Nil(t, body["brandColorId"])
 
-		// 授权收紧：未开通不得「新选」高级款，品牌配色预设色板同样不能漏网
-		// （它是按增值能力卖的，漏一个就是白送）。
+		// 内置 14 款全部基础可用：即使授权白名单里没有 mp_template_advanced，
+		// 新选风格 / 品牌配色也不再 403、不置灰，公开读路径也不再回落默认款。
 		license.SetCurrent(&license.Entitlement{Features: []string{"content_sec"}})
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{"styleId": "warm"}, adminToken)
-		require.EqualValues(t, 403, body["code"])
+		require.EqualValues(t, 0, body["code"], "内置风格不该单独收费")
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
 			"styleId": "default", "brandColorId": "brand-ocean",
 		}, adminToken)
-		require.EqualValues(t, 403, body["code"], "品牌配色款也必须受 mp_template_advanced 约束")
+		require.EqualValues(t, 0, body["code"], "内置品牌配色不该单独收费")
 		_, body = c.do("GET", "/api/admin/home-layout", nil, adminToken)
+		// templateEntitled 仍如实反映授权白名单（留给未来的增值模板用），
+		// 但内置款不再看它：上面两次新选都已成功，前端也不会置灰。
 		require.Equal(t, false, body["data"].(map[string]interface{})["templateEntitled"])
 
-		// 授权到期后带着「当前正在用的」高级款保存其它设置仍放行，切回 default 也放行：
-		// 授权 gate 只卡「新选」，不能把基础展示设置一起锁死。
+		// 受限授权下已选模板照常生效：不再出现「后台显示 ink、访客端回落 default」的错位。
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
 			"styleId": "ink", "projectTimeMode": "date",
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		_, body = c.do("GET", "/api/home-layout", nil, "")
-		require.Equal(t, mptemplate.DefaultID, body["styleId"], "未开通高级款时读路径回落默认款")
-		require.Nil(t, body["brandColorId"])
-
-		// 关键：回落只发生在读路径，库里的两轴值不抹；续费后自动恢复。
+		require.Equal(t, "ink", body["styleId"], "内置模板不再因授权回落")
 		_, body = c.do("GET", "/api/admin/home-layout", nil, adminToken)
-		require.Equal(t, "ink", body["data"].(map[string]interface{})["styleId"], "授权到期不应抹掉客户已选模板")
-		require.Nil(t, body["data"].(map[string]interface{})["brandColorId"])
+		require.Equal(t, "ink", body["data"].(map[string]interface{})["styleId"])
 		license.SetCurrent(prev)
-		_, body = c.do("GET", "/api/home-layout", nil, "")
-		require.Equal(t, "ink", body["styleId"], "恢复授权后无需重选即自动生效")
-		require.Nil(t, body["brandColorId"])
 	})
 
 	// ===== 7d. 风格两轴（styleId / brandColorId）：布局族 + 颜色层，P5 起全叉乘 =====
@@ -1497,12 +1491,12 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.Equal(t, "default", hl["styleId"], "未提交 styleId 时应默认 default")
 		require.Equal(t, "brand-crimson", hl["brandColorId"])
 
-		// 高级品牌色系受 mp_template_advanced 约束：未开通不得「新选」
+		// 内置品牌配色全部基础可用：授权白名单不含 mp_template_advanced 也能新选。
 		license.SetCurrent(&license.Entitlement{Features: []string{"content_sec"}})
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
 			"styleId": "default", "brandColorId": "brand-violet",
 		}, adminToken)
-		require.EqualValues(t, 403, body["code"], "高级品牌色系受授权 gate 约束")
+		require.EqualValues(t, 0, body["code"], "内置品牌配色不该受授权 gate 约束")
 
 		// 关键不变量「三个页签各存各的」：只提交样式页字段（不带任何风格字段）时，
 		// 已选的高级风格 / 品牌色系三列都必须原样保留。否则后台不报错、访客端

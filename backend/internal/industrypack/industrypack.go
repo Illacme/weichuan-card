@@ -52,7 +52,10 @@ const (
 	StatusDeprecated = "deprecated"
 )
 
-// FeatureAdvancedStyle 高级风格 / 品牌色系所依赖的授权特性键。
+// FeatureAdvancedStyle 历史上高级风格 / 品牌色系依赖的授权特性键。
+//
+// 2026-12-17 起内置模板全部基础可用，当前 12 个包的 features 全空，不再依赖它；
+// 保留常量只为通用授权机制的兼容与测试（将来真有增值能力可复用）。
 //
 // 这个串必须与授权层的 features 口径一致（见 internal/license：值来自
 // sys_setting.license_features 与 tenant_license.features，逗号分隔）。
@@ -644,11 +647,11 @@ func validateDashboard(d *Dashboard, fields []Field) error {
 	return nil
 }
 
-// validateFeatures 校验授权依赖声明。
+// validateFeatures 校验授权依赖声明的键名格式与重复。
 //
-// 目前只有一条硬规则，但它是最要紧的一条：**用了高级组合就必须声明依赖**。
-// 反过来（声明了却没用到）故意不报错——将来会出现「包预声明某个特性，等客户
-// 升级后再启用」的用法，那时提前声明是合理的。
+// 2026-12-17 起内置 4 风格 + 10 配色全部基础可用，不再有「高级组合必须声明依赖」
+// 这条特化规则；通用 features 机制保留给将来真正需要授权的增值能力使用。
+// 包里提前声明一个还没用到的键仍故意不报错，避免把「预声明」误判成错误。
 func validateFeatures(p *Pack) error {
 	seen := make(map[string]bool, len(p.Features))
 	for i, f := range p.Features {
@@ -659,10 +662,6 @@ func validateFeatures(p *Pack) error {
 			return fmt.Errorf("features 里 %q 重复", f)
 		}
 		seen[f] = true
-	}
-	if mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID) && !seen[FeatureAdvancedStyle] {
-		return fmt.Errorf("appearance 用的是高级风格/色系（styleId=%q），必须在 features 里声明 %q：否则未授权租户也会被允许开通这个包",
-			p.Appearance.StyleID, FeatureAdvancedStyle)
 	}
 	return nil
 }

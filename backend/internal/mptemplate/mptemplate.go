@@ -16,6 +16,11 @@
 // 见 IsValidCombo。0043 已删除 0041 引入的 template_id 兼容派生列，端上旧缓存
 // （miniprogram/utils/theme.ts 的 splitTheme）仅做零迁移读取，不再回写单列 id。
 //
+// 收费口径（2026-12-17 调整）：内置 4 款风格 + 10 款品牌配色**全部基础可用**，
+// 不再按款收费、不置灰、不需要 mp_template_advanced。Advanced 字段与授权 gate 保留
+// 为通用机制，供将来真正需要持续服务的增值模板（如客户专属 VI 模板）使用；
+// 给任何内置款标 Advanced=true 都会被 TestTemplatesAllIncluded 拦下。
+//
 // 为什么模板定义在代码里而不让后台上传 WXML/CSS：小程序代码是编译后上传审核的，
 // 端上不能动态加载 WXSS；自由 CSS 还会把内部类名变成对客户的长期承诺，以后改版
 // 就是破坏定制，并附带注入与「深底 + 深字」对比度失控的风险。加一款模板 = 改代码
@@ -51,10 +56,12 @@ const (
 // miniprogram/app.wxss（utils/theme.ts 只做 id → class 映射，不含色值）。
 // 后台预览主色与端上 --wc-primary 由 miniprogram/tests/theme.spec.ts 逐款对账。
 type Template struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	Description    string `json:"description"`
-	Series         string `json:"series"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Series      string `json:"series"`
+	// Advanced 仅给未来的增值模板预留。内置 14 款恒 false（基础可用），
+	// 后台据此显示的「高级」标签与授权置灰对内置款不再出现。
 	Advanced       bool   `json:"advanced"`
 	PreviewPrimary string `json:"previewPrimary"`
 	PreviewSoft    string `json:"previewSoft"`
@@ -79,7 +86,7 @@ var templates = []Template{
 		Name:           "紧凑信息",
 		Description:    "工牌单栏款：联系表改为单列四行、方角小头像、简介拆成左窄栏与右通栏；高信息密度，适合工程、制造、法律等专业形象",
 		Series:         SeriesStyle,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#3d4b5c",
 		PreviewSoft:    "#e8edf2",
 	},
@@ -88,7 +95,7 @@ var templates = []Template{
 		Name:        "宽松亲和",
 		Description: "竖版居中款：头像居中、姓名与公司名上下叠放、联系表居中；大圆角胶囊按钮与宽松留白，适合餐饮、文旅、家居等品牌",
 		Series:      SeriesStyle,
-		Advanced:    true,
+		Advanced:    false,
 		// 与 miniprogram/app.wxss 的 .wc-style-warm --wc-primary 保持一致；
 		// theme.spec.ts 会逐款对账，端上调深后后台预览不能还显示旧的浅金色。
 		PreviewPrimary: "#8f6320",
@@ -99,7 +106,7 @@ var templates = []Template{
 		Name:           "疏排透气",
 		Description:    "侧栏款：卡片左缘一条通高竖条、头像靠右、简介左图右文；疏排网格与大留白，适合健康、教育、环保等品牌",
 		Series:         SeriesStyle,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#0f766e",
 		PreviewSoft:    "#dff2ef",
 	},
@@ -111,7 +118,7 @@ var templates = []Template{
 		Name:           "绛红",
 		Description:    "绛红主色，版式跟随所选整体风格，适合节庆、餐饮、国潮与零售品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#a01f2e",
 		PreviewSoft:    "#f3e2e4",
 	},
@@ -120,7 +127,7 @@ var templates = []Template{
 		Name:           "朱橘",
 		Description:    "朱橘主色，版式跟随所选整体风格，适合食品、家居与生活方式品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#a33d16",
 		PreviewSoft:    "#f3e6e1",
 	},
@@ -129,7 +136,7 @@ var templates = []Template{
 		Name:           "琥珀",
 		Description:    "琥珀金主色，版式跟随所选整体风格，适合酒旅、文创与高端制造品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#8a5a08",
 		PreviewSoft:    "#f0eadf",
 	},
@@ -138,7 +145,7 @@ var templates = []Template{
 		Name:           "森绿",
 		Description:    "森绿主色，版式跟随所选整体风格，适合农林、健康与户外品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#12603a",
 		PreviewSoft:    "#e0eae5",
 	},
@@ -147,7 +154,7 @@ var templates = []Template{
 		Name:           "海蓝",
 		Description:    "深海蓝主色，版式跟随所选整体风格，适合物流、科技与专业服务品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#0b5585",
 		PreviewSoft:    "#dfe9ef",
 	},
@@ -156,7 +163,7 @@ var templates = []Template{
 		Name:           "靛蓝",
 		Description:    "靛青蓝主色，版式跟随所选整体风格，适合金融、咨询与教育机构",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#38429c",
 		PreviewSoft:    "#e5e6f2",
 	},
@@ -165,7 +172,7 @@ var templates = []Template{
 		Name:           "堇紫",
 		Description:    "堇紫主色，版式跟随所选整体风格，适合美业、设计与文化创意品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#612a96",
 		PreviewSoft:    "#eae3f1",
 	},
@@ -174,7 +181,7 @@ var templates = []Template{
 		Name:           "玫紫",
 		Description:    "玫紫主色，版式跟随所选整体风格，适合时尚、母婴与女性消费品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#8c2358",
 		PreviewSoft:    "#f0e2e9",
 	},
@@ -192,7 +199,7 @@ var templates = []Template{
 		Name:           "宝蓝",
 		Description:    "高饱和宝蓝主色，版式跟随所选整体风格，适合机电、制造、科技与体育品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#0820d0",
 		PreviewSoft:    "#e6ebfa",
 	},
@@ -201,7 +208,7 @@ var templates = []Template{
 		Name:           "正红",
 		Description:    "正红主色，版式跟随所选整体风格，适合餐饮、零售与喜庆场景品牌",
 		Series:         SeriesBrand,
-		Advanced:       true,
+		Advanced:       false,
 		PreviewPrimary: "#d40c0a",
 		PreviewSoft:    "#fbecec",
 	},
@@ -272,6 +279,8 @@ func IsValidCombo(styleID string, brandColorID *string) bool {
 
 // IsAdvancedCombo 判断 (styleID, brandColorID) 组合是否属高级款：
 // 风格本身高级 **或** 所选品牌色系高级，任一命中即需授权。
+// 当前内置 14 款全部基础可用，因此任意内置组合都返回 false；
+// 未知 id 同样返回 false（由 IsValidCombo 另行拒绝），gate 只为未来的增值模板留着。
 // P5 之前这里在 brandColorID 非空时直接短路返回色系的 Advanced，
 // 叉乘下会漏掉「高级风格 + 免费色系」这一类判定，必须两轴都查。
 func IsAdvancedCombo(styleID string, brandColorID *string) bool {
