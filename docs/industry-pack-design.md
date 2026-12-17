@@ -967,33 +967,39 @@ POST /api/admin/companies  + industryPackCode
 对当前内置款恒为 false；未知 id 仍由 `IsValidCombo` 拒绝，不靠收费 gate 兜底。
 
 **按行业落地**：内置 4 风格 + 10 配色已经够用，差异改由行业包声明 `appearance.styleId`、
-`stylePresetId`、`brandColorId` 表达。映射如下（`stylePresetId` 与 `styleId` 必须同族）：
+`stylePresetId`、`brandColorId` 与 `bgGradientStrength` 表达。映射如下（`stylePresetId` 与 `styleId` 必须同族）：
 
-| 包 | 版本 | styleId | stylePresetId | brandColorId |
-|---|---|---|---|---|
-| 汽车服务 `auto-service` | 1.2.0 → **1.3.0** | `teal` | `compat-teal` | `brand-amber` |
-| 教育培训 `education-training` | 1.2.0 → **1.3.0** | `teal` | `compat-teal` | `brand-violet` |
-| 医疗健康 `medical-health` | 1.2.0 → **1.3.0** | `teal` | `compat-teal` | `brand-forest` |
-| 工程机电 `engineering-electrical` | 1.2.0 → **1.3.0** | `ink` | `compat-ink` | `brand-indigo` |
-| 物流快递 `logistics-express` | 1.0.0 → **1.1.0** | `ink` | `compat-ink` | `brand-ocean` |
-| 安防消防 `security-fire` | 1.0.0 → **1.1.0** | `ink` | `compat-ink` | `brand-scarlet` |
-| 生活服务 `life-service` | 1.2.0 → **1.3.0** | `ink` | `compat-ink` | `brand-coral` |
-| 零售门店 `retail-store` | 1.2.0 → **1.3.0** | `ink` | `compat-ink` | `brand-magenta` |
-| IT科技 `it-tech` | 1.0.0 → **1.1.0** | `teal` | `compat-teal` | `brand-royal` |
-| 能源环保 `energy-environment` | 1.0.0 → **1.1.0** | `warm` | `compat-warm` | `brand-forest` |
-| 制造业经销商 `manufacturing-dealer` | 1.2.0 → **1.3.0** | `warm` | `compat-warm` | `brand-crimson` |
-| 房产中介 `real-estate-agency` | 1.2.0 → **1.3.0** | `warm` | `compat-warm` | `brand-ocean` |
+| 包 | 版本 | styleId | stylePresetId | brandColorId | 主色浓度 |
+|---|---|---|---|---|---|
+| 汽车服务 `auto-service` | 1.3.0 → **1.4.0** | `teal` | `compat-teal` | `brand-amber` | 90 |
+| 教育培训 `education-training` | 1.3.0 → **1.4.0** | `teal` | `compat-teal` | `brand-violet` | 85 |
+| 医疗健康 `medical-health` | 1.3.0 → **1.4.0** | `teal` | `compat-teal` | `brand-forest` | 90 |
+| 工程机电 `engineering-electrical` | 1.3.0 → **1.4.0** | `ink` | `compat-ink` | `brand-indigo` | 100 |
+| 物流快递 `logistics-express` | 1.1.0 → **1.2.0** | `ink` | `compat-ink` | `brand-ocean` | 95 |
+| 安防消防 `security-fire` | 1.1.0 → **1.2.0** | `ink` | `compat-ink` | `brand-scarlet` | 100 |
+| 生活服务 `life-service` | 1.3.0 → **1.4.0** | `ink` | `compat-ink` | `brand-coral` | 90 |
+| 零售门店 `retail-store` | 1.3.0 → **1.4.0** | `ink` | `compat-ink` | `brand-magenta` | 95 |
+| IT科技 `it-tech` | 1.1.0 → **1.2.0** | `teal` | `compat-teal` | `brand-royal` | 95 |
+| 能源环保 `energy-environment` | 1.1.0 → **1.2.0** | `warm` | `compat-warm` | `brand-forest` | 80 |
+| 制造业经销商 `manufacturing-dealer` | 1.3.0 → **1.4.0** | `warm` | `compat-warm` | `brand-crimson` | 85 |
+| 房产中介 `real-estate-agency` | 1.3.0 → **1.4.0** | `warm` | `compat-warm` | `brand-ocean` | 80 |
 
 - **模块变体不变**：`appearance.variants` 与 §11.6 完全一致；预设只从 `compat-default`
   换成同族 `compat-*`，仍不含 Variants，视觉差异仍由模块覆盖表达。
-- **版本历史可追溯**：首批 8 包归档 `...--1.3.0.json`，第三批 4 包归档 `...--1.1.0.json`。
-  当前版 diff 含「外观风格 / 风格预设 / 品牌色」三项；老企业仍走显式预览 + 升级，
-  客户改过的风格 / 配色保留，需 `adoptFields` 才采用新包默认。
+- **主色浓度**：`appearance.bgGradientStrength` 取 0~100（100=原色），与
+  `HomeLayout.bgGradientStrength` 同一列，只在无背景图时生效。密集 / 专业族接近原色
+  （90~100），亲和族更柔和（80~85）；不声明时按端上缺省 100。开通 / 首绑 / 换包 /
+  升级都按「客户没改过才采用」写入；老快照缺这一项时按缺省 100 判断，客户自己调过的值保留。
+- **后台展示**：列表「风格模板」列左侧色块取 `mptemplate.PreviewPrimary`（指定品牌色取品牌色，
+  否则风格默认色），文字为「中文风格名 / 中文配色名 · 浓度%」；展示名与色值都由后端下发，
+  端上只回落 id，不另抄一份名称/色值表。展开区不再重复外观说明。
+- **版本历史可追溯**：首批 8 包归档到 1.4.0（五版），第三批 4 包归档到 1.2.0（三版）。
+  当前版 diff 是「主色浓度」，上一版是「外观风格 / 风格预设 / 品牌色」；老企业仍走显式
+  预览 + 升级，客户改过的风格 / 配色 / 浓度保留，需 `adoptFields` 才采用新包默认。
 - **守门**：`TestCrossProductComboAndAdvanced` 禁止任何内置款恢复 `Advanced=true`；
-  `TestShippedPackAppearanceMapping` 与 `wantAppearance` 逐包钉住版本 / 风格 / 预设 / 配色；
-  `TestHistoryDiffIncludesAppearanceChange` 钉住历史 diff；平台包详情显示风格与配色，
-  不再展示「授权依赖 / 收费」文案；`docs/openapi.yaml` 同步 `advanced` /
-  `advancedAppearance` 的历史字段口径。
+  `TestShippedPackAppearanceMapping` 与 `wantAppearance` 逐包钉住版本 / 风格 / 预设 / 配色 / 浓度；
+  `TestHistoryDiffIncludesAppearanceChange` 钉住历史 diff；`TestPackUpgradeBgGradientStrength`
+  钉住未改项采用、已改项保留与老快照兼容；`docs/openapi.yaml` 同步展示名、色块与浓度字段。
 - **未闭环**：`.mv-*` 与新的整页风格 / 配色组合仍需真机观感验收
   （`docs/real-device-acceptance.md` T61+）。
 
