@@ -81,6 +81,10 @@ backend/internal/industrypack/
     real-estate-agency.json
     auto-service.json
     life-service.json
+    logistics-express.json      # 第三批（2026-12-17）
+    it-tech.json
+    energy-environment.json
+    security-fire.json
 ```
 
 `go:embed` 嵌入 JSON，服务启动时加载一次；清单只读，不在数据库里做包编辑器。
@@ -789,9 +793,10 @@ POST /api/admin/companies  + industryPackCode
 - **清单字段**：`Category.IconAssetID`（JSON `iconAssetId`，`omitempty`，可选）。校验
   `validateCategories`：非空时必须能在 `internal/assets` 内嵌素材库 `assets.Find` 找到，
   且素材分类必须为 `icon`（封面 / 海报素材不能冒充分类图标）；不存在或分类不符整包拒绝。
-- **内置包**：8 个内置包（含第二批 5 个新包）每条分类都声明真实 icon 素材并同步
-  `packs/history/*--1.0.0.json`；8 包后又因模块变体全升到 1.1.0，各存 `...--1.1.0.json`
-  （见 §11.6）；随后因默认封面优化全升到 1.2.0，各存 `...--1.2.0.json`（见下方 1.2.0 段）。
+- **内置包**：12 个内置包（首批 3 + 第二批 5 + 第三批 4，见 §11.4 / §11.7）每条分类都声明
+  真实 icon 素材并同步 `packs/history/*--1.0.0.json`；首批 8 包后又因模块变体全升到 1.1.0，
+  各存 `...--1.1.0.json`（见 §11.6）；随后因默认封面优化全升到 1.2.0，各存 `...--1.2.0.json`
+  （见下方 1.2.0 段）。第三批 4 包发布即成套，只留 1.0.0 一份快照。
   `TestEveryPackCategoryDeclaresDefaultIcon` 守门。
 - **复制方式**：`packCategoryDefaultIcon` 复用 `adoptLibraryAsset`，取平台存储实例把素材
   写入 `p/library/<素材ID>.<ext>`（平台作用域，`ScopePlatform` / companyID=0），刷新 CDN 并
@@ -843,7 +848,8 @@ POST /api/admin/companies  + industryPackCode
     与 3 处语义修正文案。反向验证把家庭保洁改回 `icon-trash-2`，守门变红后还原。
 - **版本历史**：`diffCategories` 把 `iconAssetId` 作为「分类默认封面」差异项纳入包版本历史，
   新增 / 变更 / 移除都显示素材 ID；平台包详情的历史弹窗按 `changes` 通用渲染，无需改前端。
-  现在每包三版：1.2.0（封面优化 diff）、1.1.0（预设/变体 diff）、1.0.0（初始版本）。
+  首批 8 包各三版：1.2.0（封面优化 diff）、1.1.0（预设/变体 diff）、1.0.0（初始版本）；
+  第三批 4 包各一版 1.0.0（初始版本，发布即成套）。
   守门 `TestHistoryDiffIncludesDefaultCategoryIcons`（含两版都无图时不产生噪音变更）与
   `TestHistoryDiffIncludesOptimizedCategoryIcons`（1.2.0 封面 diff 与 26 条计数）。
 - **守门测试**：后端 `TestOpenCompanyWithPackAdoptsDefaultCategoryIcons`（开通每条分类带图、
@@ -894,6 +900,34 @@ POST /api/admin/companies  + industryPackCode
   的模块键（achievements / services / hero / profile）才放行，其它位置出现同名键照旧判红。
 - **未闭环**：`.mv-*` 的真机观感验收仍需发小程序版（见 `docs/real-device-acceptance.md`
   T61+）；本环境只保证数据链路、白名单与静态样式对账，不等于视觉验收通过。
+
+### 11.7 第三批扩展包：物流 / IT / 能源 / 安防（2026-12-17）
+
+在自有行业包覆盖上再补 4 个内置包，均 `stable`、`default + null` 免费外观组合、
+`features: []`，与首批 8 包的行业零重叠。这一批是**全新发布**，从 `1.0.0` 起：
+因默认封面与模块变体在发布时已成套配好，不再伪造 1.1.0/1.2.0 的演进历史，
+`packs/history/<code>--1.0.0.json` 一份快照即到位（与当前清单逐字节一致）。
+模块变体同样在发布时声明，包内同族、12 包两两不同。
+
+| 包 | code | 分类骨架 | 字段（默认 company 级单选） | 看板维度 / 卡片 | 默认封面配色族 | 素材关键词（icon / cover / poster） | 模块变体（复用族） |
+|---|---|---|---|---|---|---|---|
+| 物流快递 | `logistics-express` | 仓储配送 / 干线运输 / 冷链冷藏 / 集装箱货运 / 装卸搬运 | region 所在区域、logisticsType 主营物流、serviceScope 服务范围 | region+logisticsType / shareRate+leadCount | `-gold` | 物流/配送/仓储/冷链 · 科技/光影流动 · 简约清晰 | hero=badge + achievements=grid（ink） |
+| IT科技 | `it-tech` | 软件研发 / 芯片半导体 / 数据服务 / 机房运维 / 智能网络 | region 所在区域、techDomain 技术领域、serviceMode 服务模式 | region+techDomain / shareRate+leadCount | `-soft` | 科技/数据/网络/智能 · 科技/skyline · 科技 | hero=sidebar + services=cards（teal） |
+| 能源环保 | `energy-environment` | 电力工程 / 光伏太阳能 / 风力发电 / 水务水利 / 环保节能 | region 所在区域、energyType 主营能源、projectScale 项目规模 | region+energyType / shareRate+leadCount | `-warm` | 能源/电力/环保/光伏 · 温暖自然 · 柔美清新 | hero=portrait + services=list（warm） |
+| 安防消防 | `security-fire` | 视频监控 / 消防设备 / 应急警报 / 门禁锁护 / 安防保障 | region 所在区域、securityType 主营安防、serviceScene 服务场景 | region+securityType / shareRate+leadCount | `-soft` | 安防/消防/监控/防护 · 高端/专业 · 高端 | profile=split + achievements=grid（ink） |
+
+> 文案（introTitle / achievementTitle / serviceTitle / leadEntryTitle）：物流快递
+> 物流服务/运输案例/主营业务/立即寄件；IT科技 技术实力/项目案例/技术能力/预约演示；
+> 能源环保 绿色能源/工程业绩/业务领域/项目咨询；安防消防 安全防护/工程案例/防护方案/预约勘察。
+> 四类标题均与端上回落不同。
+
+- **推荐素材区分度**：四包的封面+海报关键词命中集合与首批 8 包两两不同，
+  `TestAllPacksRecommendDistinctStyles` 遍历全部 12 包守住「按行业配风格词 → 推荐位不空且拉开差异」。
+- **守门**：`TestThirdBatchPacksShape`（分类 / 字段 / 看板 / 素材关键词 / 默认封面配色族 /
+  模块变体 / 标题 / 留资逐项钉死）；`TestShippedPackDefaultIconsOptimized` 与
+  `TestShippedPackVariantPilot` 的版本断言改为**逐包**（老包 1.2.0、新包 1.0.0），清单都扩到 12 包；
+  `TestHistoryEmbeddedBaseline` 版本快照数按包区分（老包三版 / 新包一版）。
+  新增包自动继承「维度落字段 / 标签存在性 / 免费组合 / 无演示租户字样 / 分类默认封面」等通用守门。
 
 ## 12. 需要先拍板的四件事
 
