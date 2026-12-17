@@ -92,10 +92,19 @@
               <div class="expand-text">{{ dashboardText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">
-              <div class="expand-title">分类骨架（数组顺序即小程序 Tab 顺序）</div>
+              <div class="expand-title">分类骨架（数组顺序即小程序 Tab 顺序；缩略图为开通后默认封面）</div>
               <div class="cat-list">
                 <el-tag v-for="c in row.categories" :key="c.sort" size="small" effect="plain">
-                  {{ c.sort }}. {{ c.name }}
+                  <span class="cat-tag-inner">
+                    <img
+                      v-if="c.iconThumb"
+                      class="cat-thumb"
+                      :src="libraryFileUrl(c.iconThumb)"
+                      :alt="c.name + ' 默认封面'"
+                      loading="lazy"
+                    />
+                    <span>{{ c.sort }}. {{ c.name }}</span>
+                  </span>
                 </el-tag>
               </div>
             </div>
@@ -189,6 +198,7 @@ import {
   type IndustryPackVersion,
 } from '@/api/industryPacks'
 import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
+import { libraryFileUrl } from '@/api/assets'
 
 // 内容行：null / 空串都显示为端上默认名——两者在端上呈现相同（见 IndustryPackContent 注释）。
 const TITLE_ROWS: { key: keyof IndustryPackContent; label: string; fallback: string }[] = [
@@ -392,6 +402,18 @@ onMounted(load)
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.cat-tag-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cat-thumb {
+  width: 18px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 3px;
+  vertical-align: middle;
 }
 .expand-desc {
   margin-top: 10px;

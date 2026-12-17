@@ -136,8 +136,8 @@ const packs = [
     description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
     stylePresetId: '', variants: {}, advancedAppearance: false, features: [],
     categories: [
-      { name: '居住住宅', sort: 1 },
-      { name: '医院、学校', sort: 2 },
+      { name: '居住住宅', sort: 1, iconAssetId: 'icon-building-2', iconThumb: 'icons/icon-building-2.png' },
+      { name: '医院、学校', sort: 2, iconAssetId: 'icon-hospital', iconThumb: 'icons/icon-hospital.png' },
     ],
     content: {
       introTitle: '企业简介', achievementTitle: '工程业绩',
@@ -215,6 +215,20 @@ describe('行业包页 · 只读清单', () => {
     const second = text.indexOf('医院、学校')
     expect(first).toBeGreaterThan(-1)
     expect(second).toBeGreaterThan(first)
+  })
+
+  it('分类骨架展示默认封面缩略图，src 走素材库公开端点（与 iconAssetId 同源）', async () => {
+    const w = await setup()
+    const thumbs = w.findAll('.cat-thumb')
+    expect(thumbs.length, '两条带 iconAssetId 的分类各出一张缩略图').toBe(2)
+    const srcs = thumbs.map((i) => i.attributes('src') || '')
+    expect(srcs[0]).toContain('/assets/file/icons/icon-building-2.png')
+    expect(srcs[1]).toContain('/assets/file/icons/icon-hospital.png')
+    // 缩略图来自后端下发的 iconThumb，不在前端拿 ID 反查素材库
+    expect(srcs.every((s) => s.includes('/assets/file/'))).toBe(true)
+    // 没给 iconThumb 的退役包分类不渲染空图（否则会挂一个碎图占位）
+    const retired = w.findAll('.el-table-row').find((r) => r.text().includes('老包'))!
+    expect(retired.find('.cat-thumb').exists()).toBe(false)
   })
 
   it('展开显示完整清单：板块标题 / 流程开关 / 推荐素材 / 看板预置（注明仅说明）', async () => {

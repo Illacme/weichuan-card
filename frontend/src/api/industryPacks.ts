@@ -11,6 +11,12 @@ export interface IndustryPackCategory {
   sort: number
   /** 分类默认封面素材引用（内嵌素材库 icon 分类的素材 ID）；不声明则建分类不设封面 */
   iconAssetId?: string
+  /**
+   * 默认封面缩略图相对路径（内嵌素材库 thumb，后端从同一个 iconAssetId 解析）。
+   * 只读展示用：直接喂 libraryFileUrl()，不必再拿 ID 去素材库反查。
+   * 没有 iconAssetId 或素材库读不到时为缺省（不渲染缩略图）。
+   */
+  iconThumb?: string
 }
 
 /**
