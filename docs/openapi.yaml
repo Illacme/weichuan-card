@@ -3039,7 +3039,9 @@ paths:
         `shareRate`/`posterRate` 来自埋点（经员工 company_id 归企业后计算，
         值为百分数 0~100，保留一位），`leadCount` 来自留资表；三种卡片全量返回，
         前端按包的 cards 决定展示。无访问时比率回 0（不是除零错误）。
-        未填该字段的企业归「未填写」组并排在末尾。日期口径与 /api/admin/stats 一致。
+        未填该字段的企业归「未填写」组并排在末尾。另返回 filledCompanies / fillRate
+        （填了字段的企业数 / 填写率，按数据事实独立计数，不从展示组反推），供运营判断分布可信度。
+        日期口径与 /api/admin/stats 一致。
       security:
         - cookieAuth: []
       parameters:
@@ -3093,7 +3095,18 @@ paths:
                         description: 维度的中文 label（来自包的字段定义）
                       totalCompanies:
                         type: integer
-                        description: 参与分组的启用企业数
+                        description: 参与分组的启用企业数（启用 + 绑本包）
+                      filledCompanies:
+                        type: integer
+                        description: >-
+                          真填了该维度字段的企业数，按数据事实计数（字面值恰为「未填写」也算填了），
+                          不从「未填写」展示组反推。
+                      fillRate:
+                        type: number
+                        format: double
+                        description: >-
+                          字段填写率百分数（filledCompanies / totalCompanies ×100，保留一位），
+                          样本为 0 时回 0。前端据此提示填写率偏低时分布参考价值有限。
                       groups:
                         type: array
                         description: 按维度值分组，未填写组排在最后
