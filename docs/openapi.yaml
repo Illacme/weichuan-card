@@ -7922,7 +7922,9 @@ components:
           description: 后台运行时开关的有效值，退役包恒为 false。未配置覆盖行时跟随 status
         runtimeOverride:
           type: boolean
-          description: 是否显式配置过覆盖行；false 表示当前状态来自编译清单而非人工操作
+          description: >-
+            是否显式配置过覆盖行；false 表示当前状态来自编译清单而非人工操作。
+            仅供诊断，界面不按此字段区分状态文案：显式启用与默认可用完全等价。
         description:
           type: string
         styleId:

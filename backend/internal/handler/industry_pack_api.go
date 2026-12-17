@@ -146,8 +146,8 @@ type packView struct {
 	// RuntimeEnabled 是后台开关的**有效值**：退役包恒 false；stable 包默认 true，
 	// 被后台停用则 false。未配置覆盖行时跟随清单 status，不需要每条包都写一行。
 	RuntimeEnabled bool `json:"runtimeEnabled"`
-	// RuntimeOverride 表示是否显式配置过覆盖行。前端据此区分「默认可用」与
-	// 「运营明确启用过」，避免把「跟随清单」误显示成一次人为操作。
+	// RuntimeOverride 表示是否显式配置过覆盖行，仅供排障/审计核对。
+	// 与 RuntimeEnabled 为 true 时业务上完全等价，界面不据此拆成两种状态文案。
 	RuntimeOverride bool   `json:"runtimeOverride"`
 	Description     string `json:"description"`
 	StyleID         string `json:"styleId"`
