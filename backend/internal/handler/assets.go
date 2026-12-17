@@ -54,6 +54,35 @@ type recommendGroup struct {
 	Items    []assets.Item `json:"items"`
 }
 
+// packRecommendedGroups 按包关键词解析三组推荐素材（icon/cover/poster）。
+//
+// 平台包详情与企业素材选择器共用这一处：企业侧按会话取企业绑定的包 code，
+// 平台侧按正在看的包 code，两侧看到的缩略图必须与关键词同出一源。
+// 某组关键词为空就保持空数组，不碰 assets.List——List 对空关键词不设过滤，
+// 会把整个素材库当成本行业常用，而界面上看起来一切正常。
+func packRecommendedGroups(code string) []recommendGroup {
+	groups := []recommendGroup{
+		{Category: "icon", Keywords: []string{}, Items: []assets.Item{}},
+		{Category: "cover", Keywords: []string{}, Items: []assets.Item{}},
+		{Category: "poster", Keywords: []string{}, Items: []assets.Item{}},
+	}
+	for i, field := range []string{"icon", "cover", "poster"} {
+		kws := packAssetKeywords(code, field)
+		if len(kws) == 0 {
+			continue
+		}
+		list := assets.List(assets.Query{
+			Page:     1,
+			Size:     RecommendIconLimit,
+			Type:     field,
+			Keywords: kws,
+		})
+		groups[i].Keywords = kws
+		groups[i].Items = list.Items
+	}
+	return groups
+}
+
 // assetRecommendedHandler 返回「本行业常用」素材，按分类分组。
 //
 // 关键词来自企业绑定的行业包：图标用 iconKeywords（行业词，如 工程/配电），
@@ -134,21 +163,7 @@ func assetRecommendedHandler(db *gorm.DB) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在"})
 			return
 		}
-		// 三组各自按本分类关键词查；某组关键词为空就保持空数组，不碰 assets.List
-		for i, field := range []string{"icon", "cover", "poster"} {
-			kws := packAssetKeywords(comp.IndustryPackCode, field)
-			if len(kws) == 0 {
-				continue
-			}
-			list := assets.List(assets.Query{
-				Page:     1,
-				Size:     RecommendIconLimit,
-				Type:     field,
-				Keywords: kws,
-			})
-			groups[i].Keywords = kws
-			groups[i].Items = list.Items
-		}
+		groups = packRecommendedGroups(comp.IndustryPackCode)
 		respond()
 	}
 }
