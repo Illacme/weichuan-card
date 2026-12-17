@@ -69,7 +69,7 @@ func TestPackFieldBackfillPlanAndApply(t *testing.T) {
 	}
 	require.Equal(t, []string{"region", "projectType"}, byID[a.ID].MissingFields)
 	require.Equal(t, "0.9.0", byID[a.ID].AppliedVersion)
-	require.Equal(t, "1.3.0", byID[a.ID].CurrentVersion)
+	require.Equal(t, "1.4.0", byID[a.ID].CurrentVersion)
 	require.Equal(t, []string{"serviceRegion", "maintenanceDue"}, byID[b.ID].MissingFields)
 	require.Empty(t, byID[e.ID].Skipped)
 	require.Empty(t, byID[e.ID].MissingFields)

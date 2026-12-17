@@ -79,6 +79,10 @@ const (
 	MaxLeadPromiseDay = 30
 )
 
+// DefaultBgGradientStrength 与 HomeLayout 的数据库缺省一致（100=原色）。
+// 包不声明主色浓度时按它记快照，避免老企业升级时把「没管过这一项」误判成客户改过。
+const DefaultBgGradientStrength = 100
+
 // ErrNotFound 包不存在。调用方（开通入口）应把它翻成「参数错误」而不是 500。
 var ErrNotFound = errors.New("行业包不存在")
 
@@ -90,6 +94,10 @@ type Appearance struct {
 	// 用指针而不是空串：空串是「明确要一个空色系」这种不存在的状态，
 	// 让它无法表达，比事后到处判空串更省事。
 	BrandColorID *string `json:"brandColorId"`
+	// BgGradientStrength 首页顶部品牌主色浓度 0~100（100=原色）。
+	// nil = 本包不设定，沿用端上缺省 100；用指针才能表达「明确要 0」。
+	// 只在无背景图时生效，和 HomeLayout.bg_gradient_strength 同一列。
+	BgGradientStrength *int `json:"bgGradientStrength,omitempty"`
 	// StylePresetID 风格系统 v2 预设 id（stylepreset.Preset.ID），空 = 不套预设。
 	// 兼容预设的 variants 为空，指定它也不会改变现有观感；只有带变体的行业预设
 	// 才会真正改版式。omit 空值是为了让存量 3 个包的 JSON 一个字都不用改。
@@ -404,6 +412,9 @@ func validateAppearance(p *Pack) error {
 	if !mptemplate.IsValidCombo(p.Appearance.StyleID, p.Appearance.BrandColorID) {
 		return fmt.Errorf("appearance 组合不合法：styleId=%q brandColorId=%v（风格与色系必须在 mptemplate 白名单里）",
 			p.Appearance.StyleID, strOrNil(p.Appearance.BrandColorID))
+	}
+	if v := p.Appearance.BgGradientStrength; v != nil && (*v < 0 || *v > 100) {
+		return fmt.Errorf("appearance.bgGradientStrength=%d 越界：只能是 0~100", *v)
 	}
 	// 预设 id 必须真实存在：写错一个字母不该变成「悄悄没套预设」，
 	// 包是编译期资产，宁可在测试 / 启动时报错。

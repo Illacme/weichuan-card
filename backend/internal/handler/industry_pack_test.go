@@ -86,6 +86,9 @@ func TestOpenCompanyWithPackAppliesEverything(t *testing.T) {
 	require.NoError(t, db.First(&hl, "company_id = ?", cid).Error)
 	require.Equal(t, pack.Appearance.StyleID, hl.StyleID, "包的风格没套上")
 	require.Equal(t, pack.Appearance.BrandColorID == nil, hl.BrandColorID == nil, "包说「用风格默认色」时不能留着一个品牌色")
+	if pack.Appearance.BgGradientStrength != nil {
+		require.Equal(t, *pack.Appearance.BgGradientStrength, hl.BgGradientStrength, "包声明的主色浓度没套上")
+	}
 
 	// 文案：包里给了的必须写入，没给的沿用缺省（空串 = 端上回落默认名）
 	if pack.Content.IntroTitle != nil {
@@ -353,9 +356,13 @@ func TestListIndustryPacksForPlatform(t *testing.T) {
 		// 中文名由 mptemplate 清单下发：后台列表不能自己抄一份 14 款名称表
 		require.Equal(t, "紧凑信息", p["styleName"])
 		require.Equal(t, "靛蓝", p["brandColorName"])
+		require.Equal(t, "#38429c", p["primaryColor"])
+		require.EqualValues(t, 100, p["bgGradientStrength"])
 		if p["code"] == "auto-service" {
 			require.Equal(t, "疏排透气", p["styleName"])
 			require.Equal(t, "琥珀", p["brandColorName"])
+			require.Equal(t, "#8a5a08", p["primaryColor"])
+			require.EqualValues(t, 90, p["bgGradientStrength"])
 		}
 		// 首发包是免费组合：界面不该给它标「需要授权」
 		require.Equal(t, false, p["advancedAppearance"])
@@ -646,7 +653,7 @@ func TestMyIndustryPack(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "企业管理员应能看到本企业包：%v", body["msg"])
 	d := body["data"].(map[string]interface{})
 	require.Equal(t, "manufacturing-dealer", d["code"])
-	require.Equal(t, "1.3.0", d["version"])
+	require.Equal(t, "1.4.0", d["version"])
 	require.Equal(t, false, d["offlinePack"])
 	require.Equal(t, false, d["outdated"])
 	require.NotNil(t, d["appliedAt"])

@@ -699,12 +699,62 @@ func TestPackSnapshotDefaultsMatchNewCompanyLayout(t *testing.T) {
 	require.Equal(t, hl.StyleID, snap.Layout.StyleID)
 	require.Equal(t, hl.LayoutVariants, snap.Layout.LayoutVariants, "建企业缺省无变体覆盖，快照也必须是空串")
 	require.Equal(t, hl.BrandColorID == nil, snap.Layout.BrandColorID == nil)
+	require.NotNil(t, snap.Layout.BgGradientStrength)
+	require.Equal(t, industrypack.DefaultBgGradientStrength, *snap.Layout.BgGradientStrength,
+		"建企业缺省浓度是 100，快照不能记成 0")
 	require.Equal(t, hl.IntroTitle, snap.Layout.IntroTitle)
 	require.Equal(t, hl.AchievementTitle, snap.Layout.AchievementTitle)
 	require.Equal(t, hl.ServiceTitle, snap.Layout.ServiceTitle)
 	require.Equal(t, hl.LeadEntryTitle, snap.Layout.LeadEntryTitle)
 	require.Equal(t, hl.ShowLeadEntry, snap.Layout.ShowLeadEntry)
 	require.Equal(t, hl.LeadPromiseDays, snap.Layout.LeadPromiseDays)
+}
+
+// 主色浓度是包新接管的字段：老快照没有它时按端上缺省 100 判「没改过」；
+// 客户自己调过的值不能被升级静默覆盖，但可通过 adoptFields 采用新包默认。
+func TestPackUpgradeBgGradientStrength(t *testing.T) {
+	oldValue, newValue := 90, 80
+	base := industrypack.BuildSnapshot(&industrypack.Pack{
+		Code: "gradient-test", Version: "1.0.0",
+		Appearance: industrypack.Appearance{StyleID: mptemplate.DefaultID, BgGradientStrength: &oldValue},
+	})
+	target := base
+	target.Version = "2.0.0"
+	target.Layout.BgGradientStrength = &newValue
+
+	// 未改过：采用新包默认。
+	hl := defaultHomeLayout(1)
+	hl.BgGradientStrength = oldValue
+	plan := buildPackPlan(hl, nil, base, target, nil)
+	require.Equal(t, 80, plan.layoutUpdates["bg_gradient_strength"])
+	require.Contains(t, changeFields(plan.applied), "bgGradientStrength")
+	require.Empty(t, plan.kept)
+
+	// 客户改过：保留现网值，并登记 adoptFields 入口。
+	hl.BgGradientStrength = 70
+	plan = buildPackPlan(hl, nil, base, target, nil)
+	require.NotContains(t, plan.layoutUpdates, "bg_gradient_strength")
+	require.Contains(t, changeFields(plan.kept), "bgGradientStrength")
+	require.Equal(t, 80, plan.adoptTargets["bgGradientStrength"].value)
+
+	// 老快照缺字段：当前仍是缺省 100 才可直接套用；不是 100 则同样按客户改过保留。
+	legacy := base
+	legacy.Layout.BgGradientStrength = nil
+	hl.BgGradientStrength = 100
+	plan = buildPackPlan(hl, nil, legacy, target, nil)
+	require.Equal(t, 80, plan.layoutUpdates["bg_gradient_strength"])
+	hl.BgGradientStrength = 75
+	plan = buildPackPlan(hl, nil, legacy, target, nil)
+	require.NotContains(t, plan.layoutUpdates, "bg_gradient_strength")
+	require.Contains(t, changeFields(plan.kept), "bgGradientStrength")
+}
+
+func changeFields(changes []packUpgradeChange) []string {
+	out := make([]string, 0, len(changes))
+	for _, c := range changes {
+		out = append(out, c.Field)
+	}
+	return out
 }
 
 func mustSnapshotJSON(t *testing.T, s industrypack.Snapshot) string {

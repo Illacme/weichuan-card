@@ -1,12 +1,13 @@
 {
   "code": "it-tech",
   "name": "IT科技",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "软件研发、芯片半导体、数据服务、机房运维、智能网络。适用于软件开发商、系统集成商、数据中心与网络通信企业。",
   "appearance": {
     "styleId": "teal",
     "brandColorId": "brand-royal",
+    "bgGradientStrength": 95,
     "stylePresetId": "compat-teal",
     "variants": {
       "hero": "sidebar",

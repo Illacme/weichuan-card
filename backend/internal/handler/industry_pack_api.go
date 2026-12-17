@@ -156,6 +156,11 @@ type packView struct {
 	StyleName      string `json:"styleName"`
 	BrandColor     string `json:"brandColorId"`
 	BrandColorName string `json:"brandColorName"`
+	// PrimaryColor 是列表色块的取值：指定了品牌色用品牌色，未指定用风格默认色。
+	// 直接来自 mptemplate 预览色，端上不再自己维护一份色值表。
+	PrimaryColor string `json:"primaryColor"`
+	// BgGradientStrength 是包声明的顶部主色浓度，未声明时为端上缺省 100。
+	BgGradientStrength int `json:"bgGradientStrength"`
 	// StylePresetID + Variants 是风格系统 v2 包真正落地的版式组合（预设 + 覆盖），
 	// 与开通/升级写进 home_layouts.layout_variants 的值同源（EffectiveVariants）。
 	// 运营要能回答「选这个包到底改了哪些模块版式」，不能只靠猜。
@@ -198,13 +203,22 @@ func advancedAppearance(p *industrypack.Pack) bool {
 	return mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
 }
 
+// templateByID 从 mptemplate 清单取一张模板卡；展示名与色块主色都从这里来，
+// 避免后台再抄一份「id → 名称/色值」的漂移表。
+func templateByID(id string) (mptemplate.Template, bool) {
+	for _, t := range mptemplate.All() {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return mptemplate.Template{}, false
+}
+
 // templateName 从 mptemplate 清单取展示名；包清单校验已挡住未知 id，
 // 这里仍回落到 id，避免服务端升级时列表整列空白。
 func templateName(id string) string {
-	for _, t := range mptemplate.All() {
-		if t.ID == id {
-			return t.Name
-		}
+	if t, ok := templateByID(id); ok {
+		return t.Name
 	}
 	return id
 }
@@ -221,11 +235,20 @@ func toPackView(p *industrypack.Pack) packView {
 		Features:   p.Features,
 		Categories: toPackCategoryViews(p.Categories),
 	}
+	colorSource := p.Appearance.StyleID
 	if p.Appearance.BrandColorID != nil && *p.Appearance.BrandColorID != "" {
 		v.BrandColor = *p.Appearance.BrandColorID
 		v.BrandColorName = templateName(v.BrandColor)
+		colorSource = v.BrandColor
 	} else {
 		v.BrandColorName = "默认色"
+	}
+	if t, ok := templateByID(colorSource); ok {
+		v.PrimaryColor = t.PreviewPrimary
+	}
+	v.BgGradientStrength = industrypack.DefaultBgGradientStrength
+	if p.Appearance.BgGradientStrength != nil {
+		v.BgGradientStrength = *p.Appearance.BgGradientStrength
 	}
 	// 与 industrypack 的校验同一判据：一处判「必须声明依赖」，一处判「界面要提示」，
 	// 用的必须是同一个函数，否则会出现「校验说不需要授权、界面却标红」的矛盾。

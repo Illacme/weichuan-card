@@ -330,6 +330,34 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 		}, "brand_color_id", next)
 	}
 
+	// 主色浓度：老快照没有这一项（nil）时按「未被包管理过」处理——当前仍是端上
+	// 缺省 100 就认为没改过，可以直接套新包；客户自己调过（非 100）则进冲突保留。
+	gradientText := func(v int) string { return strconv.Itoa(v) + "%" }
+	targetGradient := industrypack.DefaultBgGradientStrength
+	if target.Layout.BgGradientStrength != nil {
+		targetGradient = *target.Layout.BgGradientStrength
+	}
+	gradientUnchanged := false
+	if base.Layout.BgGradientStrength == nil {
+		gradientUnchanged = hl.BgGradientStrength == industrypack.DefaultBgGradientStrength
+	} else {
+		gradientUnchanged = hl.BgGradientStrength == *base.Layout.BgGradientStrength
+	}
+	if gradientUnchanged {
+		if targetGradient != hl.BgGradientStrength {
+			plan.layoutUpdates["bg_gradient_strength"] = targetGradient
+			plan.applied = append(plan.applied, packUpgradeChange{
+				Field: "bgGradientStrength", Label: "主色浓度",
+				From: gradientText(hl.BgGradientStrength), To: gradientText(targetGradient),
+			})
+		}
+	} else if targetGradient != hl.BgGradientStrength {
+		plan.recordConflict(packUpgradeChange{
+			Field: "bgGradientStrength", Label: "主色浓度",
+			From: gradientText(hl.BgGradientStrength), To: gradientText(targetGradient),
+		}, "bg_gradient_strength", targetGradient)
+	}
+
 	// 流程开关
 	boolText := func(v bool) string {
 		if v {

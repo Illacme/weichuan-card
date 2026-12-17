@@ -1,12 +1,13 @@
 {
   "code": "retail-store",
   "name": "零售门店",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "status": "stable",
   "description": "门店、新品、活动、会员服务。适用于连锁零售、品牌专卖、生活服务门店等线下零售类企业。",
   "appearance": {
     "styleId": "ink",
     "brandColorId": "brand-magenta",
+    "bgGradientStrength": 95,
     "stylePresetId": "compat-ink",
     "variants": {
       "achievements": "grid",

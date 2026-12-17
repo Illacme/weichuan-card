@@ -302,7 +302,7 @@ func TestSwitchIndustryPackKeepsCustomerEdits(t *testing.T) {
 	require.Equal(t, newPack.Version, d["toVersion"])
 	require.NotEmpty(t, d["appliedAt"])
 	// 旧包快照含变体、新包变体不同：客户没改过版式，换包应采用新包的 layoutVariants。
-	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants", "styleId", "brandColorId"},
+	require.ElementsMatch(t, []string{"achievementTitle", "serviceTitle", "leadEntryTitle", "leadPromiseDays", "layoutVariants", "styleId", "brandColorId", "bgGradientStrength"},
 		outcomeFields(t, d, "applied"), "客户没改过的旧包默认项应采用新包默认（含变体与行业外观）")
 	require.ElementsMatch(t, []string{"introTitle", "showLeadEntry"},
 		outcomeFields(t, d, "kept"), "客户改过的简介与留资开关必须保留")

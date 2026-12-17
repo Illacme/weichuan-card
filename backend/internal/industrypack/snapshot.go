@@ -33,14 +33,17 @@ import (
 
 // SnapshotLayout 行业包应用后首页版式上应呈现的受管字段默认值。
 type SnapshotLayout struct {
-	StyleID          string  `json:"styleId"`
-	BrandColorID     *string `json:"brandColorId"`
-	IntroTitle       string  `json:"introTitle"`
-	AchievementTitle string  `json:"achievementTitle"`
-	ServiceTitle     string  `json:"serviceTitle"`
-	LeadEntryTitle   string  `json:"leadEntryTitle"`
-	ShowLeadEntry    bool    `json:"showLeadEntry"`
-	LeadPromiseDays  int     `json:"leadPromiseDays"`
+	StyleID      string  `json:"styleId"`
+	BrandColorID *string `json:"brandColorId"`
+	// BgGradientStrength 上次应用后的主色浓度。指针 + omitempty 是为了区分
+	// 「老快照没有这一项」（nil）与「明确为 0」；nil 由升级计划按缺省 100 处理。
+	BgGradientStrength *int   `json:"bgGradientStrength,omitempty"`
+	IntroTitle         string `json:"introTitle"`
+	AchievementTitle   string `json:"achievementTitle"`
+	ServiceTitle       string `json:"serviceTitle"`
+	LeadEntryTitle     string `json:"leadEntryTitle"`
+	ShowLeadEntry      bool   `json:"showLeadEntry"`
+	LeadPromiseDays    int    `json:"leadPromiseDays"`
 	// LayoutVariants 应用后应落地的模块变体组合，形状与 home_layouts.layout_variants 完全相同；
 	// 空串 = 沿用 styleId 兼容版式。老快照没有这个键，解码后是零值空串，向后兼容：
 	// 老企业若自己改过变体，升级时会判成「客户改过」并保留，不会被静默覆盖。
@@ -67,8 +70,14 @@ var errEmptySnapshotVersion = errors.New("快照缺少版本号")
 //
 // 指针 / 切片都复制一份：包是包级缓存，快照可能被调用方继续修改后写库。
 func BuildSnapshot(p *Pack) Snapshot {
+	gradient := DefaultBgGradientStrength
+	if p.Appearance.BgGradientStrength != nil {
+		gradient = *p.Appearance.BgGradientStrength
+	}
 	layout := SnapshotLayout{
 		StyleID: p.Appearance.StyleID,
+		// 与 HomeLayout 的数据库缺省一致：包不设定就是原色 100。
+		BgGradientStrength: &gradient,
 		// 与 defaultHomeLayout 的缺省一致：留资入口开、不承诺联系天数。
 		ShowLeadEntry:   true,
 		LeadPromiseDays: 0,

@@ -218,6 +218,7 @@ func diffPack(prev, next *Pack) []HistoryChange {
 
 	scalarChange(&out, "changed", "外观风格", "styleId", prev.Appearance.StyleID, next.Appearance.StyleID)
 	scalarChange(&out, "changed", "品牌色", "brandColorId", strPtr(prev.Appearance.BrandColorID), strPtr(next.Appearance.BrandColorID))
+	scalarChange(&out, "changed", "主色浓度", "bgGradientStrength", intPtr(prev.Appearance.BgGradientStrength), intPtr(next.Appearance.BgGradientStrength))
 	scalarChange(&out, "changed", "风格预设", "stylePresetId", prev.Appearance.StylePresetID, next.Appearance.StylePresetID)
 	diffStringMap(&out, "模块变体", prev.Appearance.Variants, next.Appearance.Variants)
 

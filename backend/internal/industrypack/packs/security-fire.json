@@ -1,12 +1,13 @@
 {
   "code": "security-fire",
   "name": "安防消防",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "stable",
   "description": "视频监控、消防设备、应急警报、门禁锁护、安防保障。适用于安防工程商、消防设备商、监控与门禁系统企业。",
   "appearance": {
     "styleId": "ink",
     "brandColorId": "brand-scarlet",
+    "bgGradientStrength": 100,
     "stylePresetId": "compat-ink",
     "variants": {
       "profile": "split",

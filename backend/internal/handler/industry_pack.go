@@ -174,6 +174,9 @@ func applyPackLayout(tx *gorm.DB, companyID int64, p *industrypack.Pack) error {
 	if p.Appearance.BrandColorID != nil {
 		vals["brand_color_id"] = *p.Appearance.BrandColorID
 	}
+	if p.Appearance.BgGradientStrength != nil {
+		vals["bg_gradient_strength"] = *p.Appearance.BgGradientStrength
+	}
 	// 文案与开关：只有包里给了才写。nil = 本包不设定，沿用建行时的缺省——
 	// 这是 Pack 用指针表达「本包不设定」的意义所在（见 industrypack.Content 注释）。
 	if v := p.Content.IntroTitle; v != nil {

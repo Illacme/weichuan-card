@@ -339,7 +339,32 @@ func TestValidateAppearance(t *testing.T) {
 	if err := validate(p); err != nil {
 		t.Errorf("default + brand-ocean + 声明依赖 应通过，实际 %v", err)
 	}
+
+	// 主色浓度：不设定沿用端上 100；0 与 100 都是显式合法值，越界必须拒。
+	for _, c := range []struct {
+		name   string
+		value  *int
+		wantOK bool
+	}{
+		{"不设定", nil, true},
+		{"零浓度", intPtrForTest(0), true},
+		{"满浓度", intPtrForTest(100), true},
+		{"负数", intPtrForTest(-1), false},
+		{"超过 100", intPtrForTest(101), false},
+	} {
+		p := basePack()
+		p.Appearance = Appearance{StyleID: "default", BgGradientStrength: c.value}
+		err := validate(p)
+		if c.wantOK && err != nil {
+			t.Errorf("%s：应通过，实际 %v", c.name, err)
+		}
+		if !c.wantOK && err == nil {
+			t.Errorf("%s：应报错", c.name)
+		}
+	}
 }
+
+func intPtrForTest(v int) *int { return &v }
 
 func TestValidateCategories(t *testing.T) {
 	cases := []struct {

@@ -103,19 +103,20 @@ func TestEffectiveVariantsMergesPresetAndOverride(t *testing.T) {
 // 版本也在这里一并钉住，避免同一包的版本散落在多个测试里各写一份。
 var shippedAppearance = map[string]struct {
 	version, styleID, stylePresetID, brandColorID string
+	gradient                                      int
 }{
-	"auto-service":           {"1.3.0", "teal", "compat-teal", "brand-amber"},
-	"education-training":     {"1.3.0", "teal", "compat-teal", "brand-violet"},
-	"engineering-electrical": {"1.3.0", "ink", "compat-ink", "brand-indigo"},
-	"life-service":           {"1.3.0", "ink", "compat-ink", "brand-coral"},
-	"manufacturing-dealer":   {"1.3.0", "warm", "compat-warm", "brand-crimson"},
-	"medical-health":         {"1.3.0", "teal", "compat-teal", "brand-forest"},
-	"real-estate-agency":     {"1.3.0", "warm", "compat-warm", "brand-ocean"},
-	"retail-store":           {"1.3.0", "ink", "compat-ink", "brand-magenta"},
-	"logistics-express":      {"1.1.0", "ink", "compat-ink", "brand-ocean"},
-	"it-tech":                {"1.1.0", "teal", "compat-teal", "brand-royal"},
-	"energy-environment":     {"1.1.0", "warm", "compat-warm", "brand-forest"},
-	"security-fire":          {"1.1.0", "ink", "compat-ink", "brand-scarlet"},
+	"auto-service":           {"1.4.0", "teal", "compat-teal", "brand-amber", 90},
+	"education-training":     {"1.4.0", "teal", "compat-teal", "brand-violet", 85},
+	"engineering-electrical": {"1.4.0", "ink", "compat-ink", "brand-indigo", 100},
+	"life-service":           {"1.4.0", "ink", "compat-ink", "brand-coral", 90},
+	"manufacturing-dealer":   {"1.4.0", "warm", "compat-warm", "brand-crimson", 85},
+	"medical-health":         {"1.4.0", "teal", "compat-teal", "brand-forest", 90},
+	"real-estate-agency":     {"1.4.0", "warm", "compat-warm", "brand-ocean", 80},
+	"retail-store":           {"1.4.0", "ink", "compat-ink", "brand-magenta", 95},
+	"logistics-express":      {"1.2.0", "ink", "compat-ink", "brand-ocean", 95},
+	"it-tech":                {"1.2.0", "teal", "compat-teal", "brand-royal", 95},
+	"energy-environment":     {"1.2.0", "warm", "compat-warm", "brand-forest", 80},
+	"security-fire":          {"1.2.0", "ink", "compat-ink", "brand-scarlet", 100},
 }
 
 // 全部内置包都有模块变体：钉住每个包的有效组合，漏配 / 错配 / 多配一律变红。
@@ -184,6 +185,8 @@ func wantAppearance(t *testing.T, p *Pack) {
 	require.Equal(t, w.stylePresetID, p.Appearance.StylePresetID, "包 %q 风格预设与映射不符", p.Code)
 	require.NotNil(t, p.Appearance.BrandColorID, "包 %q 缺少行业品牌配色", p.Code)
 	require.Equal(t, w.brandColorID, *p.Appearance.BrandColorID, "包 %q 品牌配色与映射不符", p.Code)
+	require.NotNil(t, p.Appearance.BgGradientStrength, "包 %q 缺少主色浓度", p.Code)
+	require.Equal(t, w.gradient, *p.Appearance.BgGradientStrength, "包 %q 主色浓度与映射不符", p.Code)
 }
 
 // 12 个包的外观与版本逐项钉死：内置风格全部基础可用后，行业差异靠这份映射落地，
