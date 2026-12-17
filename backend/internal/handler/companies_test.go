@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"weichuan/internal/cattemplate"
 )
 
 // TestCompanyLoginCode 登录页白标码（login_code）的写入校验：
@@ -123,8 +125,9 @@ func TestCreateCompanySeedsCategoryTemplate(t *testing.T) {
 		names = append(names, fmt.Sprint(m["name"]))
 		require.EqualValues(t, withTpl, fmt.Sprint(m["companyId"]), "分类必须落在新企业名下")
 		require.EqualValues(t, i+1, m["sort"], "排序应为 1..8（列表按 sort asc）")
-		// 图标留空：演示图标的文件在干净库里不存在，照抄 URL 只会得到裂图
-		require.Equal(t, "", fmt.Sprint(m["icon"]), "模板分类不应带图标")
+		// 通用分类带内嵌素材库的默认封面（复制成企业自己的图，干净库也不裂）
+		require.Equal(t, expectedPackIconURL(t, cattemplate.Default()[i].IconAssetID), fmt.Sprint(m["icon"]),
+			"模板分类应带 cattemplate 声明的默认封面")
 		// 不锁定：客户要按自己行业改名或删掉用不上的分类
 		require.Equal(t, false, m["isLocked"], "模板分类必须可删可改")
 	}

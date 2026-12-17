@@ -6,7 +6,7 @@ package handler
 // p/library/<id>.<ext>，与后台「素材采用」完全同键同 URL，写进分类 Icon。
 // 守住的边界：
 //   - 开通选了包：每条分类都带默认封面，真实落盘可取；
-//   - 不选包：老路径分类图标仍为空；
+//   - 不选包：通用模板每类也带默认封面（宽松策略，失败留空不中断）；
 //   - 首次绑定 / 升级：已有同名分类只补「Icon 为空」的，客户换过的图绝不被覆盖；
 //     新补进/新增的分类都带默认封面；预览与结果同一份 filledCategoryIcons；
 //   - 换包：旧包分类图标原样保留（含客户自定义图与空图），新包新增分类带默认封面；
@@ -23,6 +23,7 @@ import (
 
 	"weichuan/internal/assets"
 	"weichuan/internal/audit"
+	"weichuan/internal/cattemplate"
 	"weichuan/internal/config"
 	"weichuan/internal/industrypack"
 	"weichuan/internal/model"
@@ -96,18 +97,28 @@ func TestOpenCompanyWithPackAdoptsDefaultCategoryIcons(t *testing.T) {
 	require.Greater(t, w.Body.Len(), 500)
 }
 
-// TestOpenCompanyWithoutPackLeavesCategoryIconsEmpty：不选包的老路径不变，模板分类不设图标。
-func TestOpenCompanyWithoutPackLeavesCategoryIconsEmpty(t *testing.T) {
+// TestOpenCompanyWithoutPackSeedsCategoryIcons：不选包时模板分类也带默认封面。
+//
+// 2026-12-17 起 cattemplate 每类声明了内嵌素材库的 clean 档 icon，开通时复制成
+// 企业自己的图。与行业包 fail-closed 不同，这里复制失败只留空图不中断——本用例
+// 走正常路径，断言 8 类都有图。
+func TestOpenCompanyWithoutPackSeedsCategoryIcons(t *testing.T) {
 	r, db := setupSQLiteEngineWithDB(t)
 	plat := newTestClient(r, t)
 	loginAdmin(t, plat)
 
 	cid := openedCompanyID(t, openCompany(t, plat, map[string]interface{}{"name": "无包图标企业"}))
 	cats := categoriesByCompany(t, db, cid)
-	// 不选包仍复制内置分类模板
-	require.NotEmpty(t, cats)
+	// 不选包仍复制内置分类模板，且每类都带默认封面
+	require.Len(t, cats, len(cattemplate.Default()))
+	byName := map[string]model.AchievementCategory{}
 	for _, c := range cats {
-		require.Empty(t, c.Icon, "不选包的老路径分类图标应保持为空（分类 %q）", c.Name)
+		byName[c.Name] = c
+	}
+	for _, tp := range cattemplate.Default() {
+		require.NotEmpty(t, byName[tp.Name].Icon, "通用分类 %q 应带默认封面", tp.Name)
+		require.Equal(t, expectedPackIconURL(t, tp.IconAssetID), byName[tp.Name].Icon,
+			"通用分类 %q 封面应来自 cattemplate 声明的素材", tp.Name)
 	}
 }
 

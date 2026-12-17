@@ -12,10 +12,16 @@
 // 里 seedCategoryTemplate 的注释。
 package cattemplate
 
-// Category 模板里的一条分类：只有名称与排序。
+// Category 模板里的一条分类：名称、排序与可选默认封面素材。
+//
+// IconAssetID 引用内嵌素材库的 icon 素材（assets.Item.ID），复用现成的 clean 档
+// 通用图标，开通时由 seedCategoryTemplate 复制成企业自己的图。与行业包
+// Category.IconAssetID 同语义（见 industrypack.Category），只是通用模板用的是
+// 跨行业中性图形，行业包用各自行业的专属图形。
 type Category struct {
-	Name string
-	Sort int
+	Name        string
+	Sort        int
+	IconAssetID string
 }
 
 // defaults 经典业绩八分类：跨行业通用骨架（2026-12-17 调整）。
@@ -29,14 +35,14 @@ type Category struct {
 // 分类骨架与封面素材，与本名单不再要求一致——两者用途不同，详见
 // industrypack/pack_alignment_test.go 的说明。
 var defaults = []Category{
-	{Name: "代表案例", Sort: 1},
-	{Name: "核心业务", Sort: 2},
-	{Name: "服务客户", Sort: 3},
-	{Name: "团队实力", Sort: 4},
-	{Name: "资质荣誉", Sort: 5},
-	{Name: "合作品牌", Sort: 6},
-	{Name: "服务网络", Sort: 7},
-	{Name: "客户评价", Sort: 8},
+	{Name: "代表案例", Sort: 1, IconAssetID: "icon-award"},
+	{Name: "核心业务", Sort: 2, IconAssetID: "icon-briefcase"},
+	{Name: "服务客户", Sort: 3, IconAssetID: "icon-heart-handshake"},
+	{Name: "团队实力", Sort: 4, IconAssetID: "icon-users"},
+	{Name: "资质荣誉", Sort: 5, IconAssetID: "icon-badge-check"},
+	{Name: "合作品牌", Sort: 6, IconAssetID: "icon-handshake"},
+	{Name: "服务网络", Sort: 7, IconAssetID: "icon-globe"},
+	{Name: "客户评价", Sort: 8, IconAssetID: "icon-star"},
 }
 
 // Default 返回模板分类的副本。

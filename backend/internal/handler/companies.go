@@ -131,15 +131,16 @@ func configuredWXCompanies(db *gorm.DB, ids []int64) map[int64]bool {
 // seedCategoryTemplate 给新开通的企业复制一份业绩分类模板（见 internal/cattemplate）。
 //
 // 三个刻意的选择：
-//  1. **icon 留空**：演示数据的分类图标是演示企业上传目录里的文件，干净库（未勾选
-//     演示数据）里根本不存在，照抄 URL 只会得到一排裂图。图标由企业管理员在
-//     「业绩分类」页自行从素材库挑。
+//  1. **默认封面走内嵌素材库**：每类声明的 IconAssetID 是 assets 里的通用 icon，
+//     复制成企业自己的图（与后台「素材采用」同键同 URL），干净库也有图不会裂。
+//     某类配图失败只记日志、该类留空图，不中断——延续本函数一贯的宽容策略，
+//     与行业包 fail-closed 不同（这里是「不选包」的兜底骨架，不该比选包更脆弱）。
 //  2. **is_locked=false**：锁定是给演示租户保设计稿用的（分类不可删除）。客户要按
 //     自己行业改名或删掉用不上的分类，锁死等于逼他们另建一家企业——模板的意义是
 //     「有骨架可以改」，不是「必须用这八类」。
 //  3. **失败只由调用方记日志、不中断事务**：分类缺了页面照样能打开（业绩页空列表），
 //     不值得为它把已经建好的企业整体回滚——与三件套种子一致。
-func seedCategoryTemplate(tx *gorm.DB, companyID int64) error {
+func seedCategoryTemplate(tx *gorm.DB, res storage.Resolver, refresher storage.CDNRefresher, companyID int64) error {
 	for _, t := range cattemplate.Default() {
 		cat := model.AchievementCategory{
 			CompanyID: companyID,
@@ -147,6 +148,15 @@ func seedCategoryTemplate(tx *gorm.DB, companyID int64) error {
 			Sort:      t.Sort,
 			// 显式 true：模型没有 default:true tag（要能存 false），零值就是停用
 			Enabled: true,
+		}
+		if t.IconAssetID != "" {
+			icon, err := packCategoryDefaultIcon(tx, res, refresher, t.IconAssetID)
+			if err != nil {
+				// 宽容：素材复制失败只记日志，分类仍建（空图占位块），不连累其余七条
+				log.Printf("[COMPANY][WARN] 企业 %d 分类 %q 默认封面复制失败（已跳过）：%v", companyID, t.Name, err)
+			} else {
+				cat.Icon = icon
+			}
 		}
 		// 逐条 Create 而不是批量：批量时一条冲突就整批丢失，而这里每条都是独立
 		// 可缺的骨架数据，坏一条不该连累其余七条。
@@ -404,7 +414,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			} else if req.SeedCategories == nil || *req.SeedCategories {
 				// 业绩分类模板：零数据版装完后新企业一个分类都没有，企业管理员登录后
 				// 业绩页是空的、小程序业绩 Tab 也渲染不出来——必须先建分类才能录案例。
-				catErr = seedCategoryTemplate(tx, comp.ID)
+				catErr = seedCategoryTemplate(tx, res, refresher, comp.ID)
 			}
 			// 试用授权：license_trial_enabled=false 时是 no-op（回到"不限制"的老行为）
 			return license.CreateTrialLicense(tx, comp.ID)

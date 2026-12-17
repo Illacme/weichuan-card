@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"weichuan/internal/assets"
 )
 
 // TestDefaultReturnsCopy 钉住「Default() 返回副本」这个契约。
@@ -45,6 +47,35 @@ func TestDefaultSortIsSequential(t *testing.T) {
 			t.Fatalf("sort %d 重复", c.Sort)
 		}
 		seen[c.Sort] = true
+	}
+}
+
+// TestDefaultCategoriesHaveCoverIcons 钉住通用 8 类每类都声明了默认封面素材。
+//
+// 行业包的每个分类都有封面（pack_default_icon_optimization_test 钉住），
+// 不选包的通用 8 类不该是「纯文字占位」的二等公民——复用素材库现成的 clean 档
+// icon，开通时由 seedCategoryTemplate 复制成企业自己的图。这里钉住 id 与素材可用性，
+// 防止改名字时漏改 icon、或引用了不存在的素材导致一排裂图。
+func TestDefaultCategoriesHaveCoverIcons(t *testing.T) {
+	want := map[string]string{
+		"代表案例": "icon-award",
+		"核心业务": "icon-briefcase",
+		"服务客户": "icon-heart-handshake",
+		"团队实力": "icon-users",
+		"资质荣誉": "icon-badge-check",
+		"合作品牌": "icon-handshake",
+		"服务网络": "icon-globe",
+		"客户评价": "icon-star",
+	}
+	list := Default()
+	require.Len(t, list, len(want))
+	for _, c := range list {
+		id, ok := want[c.Name]
+		require.True(t, ok, "分类 %q 不在封面清单里", c.Name)
+		require.Equal(t, id, c.IconAssetID, "分类 %q 的默认封面素材不对", c.Name)
+		item, err := assets.Find(c.IconAssetID)
+		require.NoError(t, err, "分类 %q 的封面素材 %q 不存在", c.Name, c.IconAssetID)
+		require.Equal(t, "icon", item.Category, "分类 %q 的封面素材必须是 icon", c.Name)
 	}
 }
 
