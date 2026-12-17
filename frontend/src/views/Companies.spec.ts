@@ -39,7 +39,10 @@ vi.mock('@/api/industryPacks', () => ({
     data: [
       {
         code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
-        description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
+        description: '', styleId: 'default', brandColorId: 'brand-indigo', advancedAppearance: true,
+        // 后端 mptemplate 清单下发的中文展示名与色块主色；预览必须显示这些而非裸 id。
+        // advancedAppearance 故意留 true：内置全部免费后它是历史字段，前端不该再渲染收费标签。
+        styleName: '紧凑信息', brandColorName: '靛蓝', primaryColor: '#38429c', bgGradientStrength: 100,
         features: [],
         categories: [
           { name: '居住住宅', sort: 1 }, { name: '政务办公', sort: 2 }, { name: '医院、学校', sort: 3 },
@@ -1394,6 +1397,12 @@ describe('企业管理 · 行业包绑定与换包', () => {
     expect(dlg.text()).toContain('工程业绩')
     expect(dlg.text()).toContain('承诺联系：3 天内')
     expect(dlg.text()).toContain('居住住宅')
+    // 外观口径与开通弹窗一致：中文名 + 色块 + 浓度，无收费死标签
+    expect(dlg.text()).toContain('紧凑信息')
+    expect(dlg.text()).toContain('靛蓝')
+    expect(dlg.text()).toContain('100%')
+    expect(dlg.text()).not.toContain('需要高级版授权')
+    expect(dlg.find('.pack-preview .color-swatch').exists()).toBe(true)
 
     await dlg.findAll('button').find((b: any) => b.text().trim() === '绑定')!.trigger('click')
     await vi.waitFor(() => expect(bindCompanyIndustryPack).toHaveBeenCalledWith(2, 'engineering-electrical'))
@@ -2039,6 +2048,59 @@ describe('企业管理 · 开通企业选行业包', () => {
 
     expect((w.find('.el-dialog select.el-select').element as HTMLSelectElement).value).toBe('')
     expect(w.find('.el-dialog .el-checkbox').exists()).toBe(true)
+  })
+
+  // 开通弹窗说明文案：条件句里塞动态数字会读出「选了包=0条分类」的反义。
+  // 未选包 / 选包两种情况都不能出现这个误导数字。
+  it('行业包说明不出现「0条分类骨架」的误导文案', async () => {
+    const w = await openCreate()
+    const dlg = w.find('.el-dialog')
+    expect(dlg.text()).not.toContain('0条分类骨架')
+    expect(dlg.text()).not.toContain('0 条分类骨架')
+    expect(dlg.text()).toContain('一次性套上')
+
+    await dlg.find('select.el-select').setValue('engineering-electrical')
+    await flush()
+    expect(dlg.text()).not.toContain('0条分类骨架')
+    expect(dlg.text()).not.toContain('0 条分类骨架')
+  })
+
+  // 内置 14 款全部基础可用后，advancedAppearance 是恒 false 的历史字段。
+  // fixture 故意设 true：界面只要还渲染收费标签就变红。
+  it('选包预览显示中文风格名/配色名/色块/浓度，不再有「需要高级版授权」死标签', async () => {
+    const w = await openCreate()
+    const dlg = w.find('.el-dialog')
+    await dlg.find('select.el-select').setValue('engineering-electrical')
+    await flush()
+
+    expect(dlg.text()).toContain('紧凑信息')
+    expect(dlg.text()).toContain('靛蓝')
+    expect(dlg.text()).toContain('100%')
+    expect(dlg.text()).not.toContain('brand-indigo') // 裸配色 id 不再直接示人
+    expect(dlg.text()).not.toContain('需要高级版授权')
+    const swatch = dlg.find('.pack-preview .color-swatch')
+    expect(swatch.exists(), '预览外观行应有主色色块').toBe(true)
+    expect((swatch.element as HTMLElement).style.backgroundColor).toBe('rgb(56, 66, 156)')
+  })
+
+  // 「内置八类分类」与「经典业绩 8 类」一名两称；且「不选=用内置八类」并非恒成立
+  // （取消勾选后不选包就是 0 类）。下拉 placeholder 应只说不套包，不承诺分类。
+  it('行业包下拉不再用「内置八类分类」，placeholder 不承诺分类', async () => {
+    const w = await openCreate()
+    const dlg = w.find('.el-dialog')
+    const select = dlg.find('select.el-select')
+    expect(select.attributes('placeholder')).toBe('不选 = 不套用行业包')
+    expect(dlg.text()).not.toContain('内置八类分类')
+  })
+
+  // 480px 弹窗里企业简称/白标码的旧 placeholder 被截断，精简到能完整显示。
+  it('企业简称与登录白标码 placeholder 已精简', async () => {
+    const w = await openCreate()
+    const inputs = w.find('.el-dialog').findAll('input.el-input')
+    const shortName = inputs[1]
+    const loginCode = inputs[2]
+    expect(shortName.attributes('placeholder')).toBe('侧边栏品牌名，留空默认微传名片')
+    expect(loginCode.attributes('placeholder')).toBe('选填，如 /langhui')
   })
 })
 

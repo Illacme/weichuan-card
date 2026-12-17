@@ -184,21 +184,21 @@
         <el-form-item label="企业简称">
           <el-input
             v-model="createForm.shortName"
-            placeholder="侧边栏「简称 · 管理后台」品牌名，留空默认「微传名片」"
+            placeholder="侧边栏品牌名，留空默认微传名片"
             clearable
           />
         </el-form-item>
         <el-form-item label="登录白标码">
           <el-input
             v-model="createForm.loginCode"
-            placeholder="选填；登录链接形如 /langhui，区分显示该企业简称"
+            placeholder="选填，如 /langhui"
             clearable
           />
         </el-form-item>
         <el-form-item label="行业包">
           <el-select
             v-model="createForm.industryPackCode"
-            placeholder="不选 = 用内置八类分类"
+            placeholder="不选 = 不套用行业包"
             clearable
             style="width: 100%"
           >
@@ -214,9 +214,7 @@
             </el-option>
           </el-select>
           <div class="form-hint">
-            选了包就按行业一步到位：外观、{{
-              selectedPack ? selectedPack.categories.length : 0
-            }}条分类骨架、板块标题、留资入口与承诺天数一次性套上。<strong>失败会整体回滚</strong>，不会留下半套配置。
+            选了包就按行业一步到位：外观、分类骨架、板块标题、留资入口与承诺天数一次性套上。分类骨架见下方预览。<strong>失败会整体回滚</strong>，不会留下半套配置。
           </div>
           <!-- 预览：包里的分类是「数组顺序 = 小程序 Tab 顺序」，必须按 sort 展示，
                否则运营以为可以随便调顺序，实际以数组为准。文案/流程/素材与清单同源，
@@ -224,12 +222,15 @@
           <div v-if="selectedPack" class="pack-preview">
             <div class="preview-row">
               <span class="preview-label">外观</span>
-              <span class="mono">{{ selectedPack.styleId }}</span>
-              <span v-if="selectedPack.brandColorId" class="mono">/ {{ selectedPack.brandColorId }}</span>
-              <span v-else class="preview-muted">用该风格默认色</span>
-              <el-tag v-if="selectedPack.advancedAppearance" type="warning" size="small" effect="plain">
-                需要高级版授权
-              </el-tag>
+              <span
+                v-if="appearanceColor(selectedPack)"
+                class="color-swatch"
+                :style="{ backgroundColor: appearanceColor(selectedPack) }"
+              />
+              <span>{{ styleName(selectedPack) }}</span>
+              <span class="appearance-color">
+                {{ brandColorName(selectedPack) }}{{ strengthText(selectedPack) }}
+              </span>
             </div>
             <div class="preview-row">
               <span class="preview-label">板块标题</span>
@@ -385,12 +386,15 @@
       <div v-if="bindSelectedPack" class="pack-preview">
         <div class="preview-row">
           <span class="preview-label">外观</span>
-          <span class="mono">{{ bindSelectedPack.styleId }}</span>
-          <span v-if="bindSelectedPack.brandColorId" class="mono">/ {{ bindSelectedPack.brandColorId }}</span>
-          <span v-else class="preview-muted">用该风格默认色</span>
-          <el-tag v-if="bindSelectedPack.advancedAppearance" type="warning" size="small" effect="plain">
-            需要高级版授权
-          </el-tag>
+          <span
+            v-if="appearanceColor(bindSelectedPack)"
+            class="color-swatch"
+            :style="{ backgroundColor: appearanceColor(bindSelectedPack) }"
+          />
+          <span>{{ styleName(bindSelectedPack) }}</span>
+          <span class="appearance-color">
+            {{ brandColorName(bindSelectedPack) }}{{ strengthText(bindSelectedPack) }}
+          </span>
         </div>
         <div class="preview-row">
           <span class="preview-label">板块标题</span>
@@ -997,6 +1001,20 @@ const bindPackOptions = computed(() =>
   )
 )
 const bindSelectedPack = computed(() => packs.value.find((p) => p.code === packBindCode.value))
+// 外观展示名 / 色块 / 浓度由后端 mptemplate 清单下发，前端只回落、不另抄一份名称色值表。
+// 与平台「行业包」列表页同口径，避免同一个包在开通/绑包预览里显示裸 id。
+function styleName(p?: IndustryPack): string {
+  return p?.styleName || p?.styleId || ''
+}
+function brandColorName(p?: IndustryPack): string {
+  return p?.brandColorName || (p?.brandColorId ? p.brandColorId : '默认色')
+}
+function appearanceColor(p?: IndustryPack): string {
+  return p?.primaryColor || ''
+}
+function strengthText(p?: IndustryPack): string {
+  return typeof p?.bgGradientStrength === 'number' ? ` · ${p.bgGradientStrength}%` : ''
+}
 // 预览用的板块标题：空（null / 空串）= 端上沿用写死的默认名，与行业包页同一口径。
 function packTitlesOf(p?: IndustryPack) {
   if (!p) return []
@@ -1895,6 +1913,16 @@ function todayStr(): string {
   min-width: 56px;
 }
 .preview-muted {
+  color: var(--el-text-color-secondary);
+}
+.color-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border-radius: 4px;
+  border: 1px solid var(--el-border-color);
+}
+.appearance-color {
   color: var(--el-text-color-secondary);
 }
 .cat-tags {
