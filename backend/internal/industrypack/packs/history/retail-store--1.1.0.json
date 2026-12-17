@@ -1,0 +1,108 @@
+{
+  "code": "retail-store",
+  "name": "零售门店",
+  "version": "1.1.0",
+  "status": "stable",
+  "description": "门店、新品、活动、会员服务。适用于连锁零售、品牌专卖、生活服务门店等线下零售类企业。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "achievements": "grid",
+      "services": "icon-grid"
+    }
+  },
+  "categories": [
+    {
+      "name": "门店",
+      "sort": 1,
+      "iconAssetId": "icon-store"
+    },
+    {
+      "name": "新品",
+      "sort": 2,
+      "iconAssetId": "icon-sparkles"
+    },
+    {
+      "name": "活动",
+      "sort": 3,
+      "iconAssetId": "icon-party-popper"
+    },
+    {
+      "name": "会员服务",
+      "sort": 4,
+      "iconAssetId": "icon-gift"
+    }
+  ],
+  "content": {
+    "introTitle": "品牌简介",
+    "achievementTitle": "门店与新品",
+    "serviceTitle": "门店服务",
+    "leadEntryTitle": "预约到店"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "storeType",
+      "label": "门店类型",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "直营",
+        "加盟",
+        "专卖",
+        "生活服务"
+      ],
+      "sort": 2
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "门店",
+      "零售",
+      "购物",
+      "活动"
+    ],
+    "coverKeywords": [
+      "生活",
+      "美学",
+      "营销",
+      "活力"
+    ],
+    "posterKeywords": [
+      "生活",
+      "美学",
+      "营销",
+      "活力"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "storeType"
+    ],
+    "cards": [
+      "shareRate",
+      "posterRate"
+    ]
+  },
+  "features": []
+}

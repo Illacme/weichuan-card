@@ -97,6 +97,34 @@ func TestEffectiveVariantsMergesPresetAndOverride(t *testing.T) {
 	require.Equal(t, "sidebar", EffectiveVariants(p)["hero"])
 }
 
+// 风格变体只在两个包上试点：钉住试点范围与有效组合，避免哪天有人给所有包
+// 顺手加上一堆变体，把「端上已有视觉、但尚未真机验收」的组合铺到每个新客户。
+func TestShippedPackVariantPilot(t *testing.T) {
+	want := map[string]map[string]string{
+		"retail-store":   {"achievements": "grid", "services": "icon-grid"},
+		"medical-health": {"hero": "sidebar", "achievements": "featured"},
+	}
+	list, err := All()
+	require.NoError(t, err)
+	seen := 0
+	for _, p := range list {
+		eff := EffectiveVariants(p)
+		w, pilot := want[p.Code]
+		if !pilot {
+			require.Empty(t, eff, "非试点包 %q 不应声明模块变体", p.Code)
+			require.Empty(t, p.Appearance.StylePresetID, "非试点包 %q 不应绑定风格预设", p.Code)
+			continue
+		}
+		seen++
+		require.Equal(t, w, map[string]string(eff), "包 %q 的有效变体与试点清单不符", p.Code)
+		require.Equal(t, "compat-default", p.Appearance.StylePresetID)
+		require.Equal(t, "default", p.Appearance.StyleID)
+		require.Nil(t, p.Appearance.BrandColorID, "试点仍用免费外观组合")
+		require.Equal(t, "1.1.0", p.Version, "改了默认外观必须升 minor 版本")
+	}
+	require.Equal(t, len(want), seen, "试点包数量变化需同步更新本测试")
+}
+
 func TestVariantEncodingMatchesHomeLayoutColumn(t *testing.T) {
 	require.Empty(t, EncodeVariants(nil), "空组合必须落空串，与第 1 期缺省一致")
 

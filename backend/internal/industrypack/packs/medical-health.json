@@ -1,12 +1,17 @@
 {
   "code": "medical-health",
   "name": "医疗健康",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "stable",
   "description": "诊疗科室、专家团队、特色诊疗、康复案例、设备环境。适用于民营诊所、门诊部、体检中心、康复护理与专科医疗机构。",
   "appearance": {
     "styleId": "default",
-    "brandColorId": null
+    "brandColorId": null,
+    "stylePresetId": "compat-default",
+    "variants": {
+      "hero": "sidebar",
+      "achievements": "featured"
+    }
   },
   "categories": [
     {

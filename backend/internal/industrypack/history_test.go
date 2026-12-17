@@ -19,10 +19,41 @@ func TestHistoryEmbeddedBaseline(t *testing.T) {
 	for _, p := range packs {
 		h, err := History(p.Code)
 		require.NoError(t, err, p.Code)
-		require.Len(t, h, 1, "当前三个包都只有初始版本")
+		wantVersions := 1
+		if p.Code == "retail-store" || p.Code == "medical-health" {
+			wantVersions = 2 // 风格变体试点升到 1.1.0，1.0.0 原样归档
+		}
+		require.Len(t, h, wantVersions, "%s 的版本快照数量不对", p.Code)
 		require.Equal(t, p.Version, h[0].Version)
 		require.True(t, h[0].Current)
-		require.Equal(t, "初始版本", h[0].Changes[0].Text)
+		require.Equal(t, "初始版本", h[len(h)-1].Changes[0].Text)
+	}
+}
+
+func TestPilotPacksVariantDiffInHistory(t *testing.T) {
+	cases := map[string][]string{
+		"retail-store": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「achievements」：grid",
+			"新增模块变体「services」：icon-grid",
+		},
+		"medical-health": {
+			"风格预设「stylePresetId」： → compat-default",
+			"新增模块变体「hero」：sidebar",
+			"新增模块变体「achievements」：featured",
+		},
+	}
+	for code, want := range cases {
+		h, err := History(code)
+		require.NoError(t, err, code)
+		require.Len(t, h, 2, code)
+		texts := make(map[string]bool, len(h[0].Changes))
+		for _, c := range h[0].Changes {
+			texts[c.Text] = true
+		}
+		for _, text := range want {
+			require.True(t, texts[text], "%s 版本历史缺少「%s」", code, text)
+		}
 	}
 }
 

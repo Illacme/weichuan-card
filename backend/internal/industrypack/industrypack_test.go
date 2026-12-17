@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"weichuan/internal/mptemplate"
+	"weichuan/internal/stylepreset"
+
+	"github.com/stretchr/testify/require"
 )
 
 // 行业包清单守门。
@@ -108,6 +111,7 @@ func TestPackKeysHaveNoBusinessEntities(t *testing.T) {
 		t.Fatalf("没读到任何包清单：%v", err)
 	}
 	checked := 0
+	variantModules := 0
 	for _, e := range entries {
 		raw, err := packFS.ReadFile("packs/" + e.Name())
 		if err != nil {
@@ -117,16 +121,27 @@ func TestPackKeysHaveNoBusinessEntities(t *testing.T) {
 		if err := json.Unmarshal(raw, &any0); err != nil {
 			t.Fatalf("%s 不是合法 JSON：%v", e.Name(), err)
 		}
-		walkKeys(any0, func(k string) {
+		walkKeys(any0, func(k string, path []string) {
 			checked++
-			if what, bad := forbiddenKeys[k]; bad {
-				t.Errorf("%s 里出现了业务实体键 %q（%s）：包里只能放结构与默认值", e.Name(), k, what)
+			what, bad := forbiddenKeys[k]
+			if !bad {
+				return
 			}
+			// appearance.variants 的 key 是模块 id（achievements / services 等），
+			// 与业务实体同名但语义完全不同。只在**这个精确路径**且是真实模块时放行，
+			// 任何其它位置出现 achievements / services 照旧判红。
+			if len(path) == 2 && path[0] == "appearance" && path[1] == "variants" &&
+				stylepreset.VariantList(k) != nil {
+				variantModules++
+				return
+			}
+			t.Errorf("%s 里出现了业务实体键 %q（%s）：包里只能放结构与默认值", e.Name(), k, what)
 		})
 	}
 	if checked < 20 {
 		t.Fatalf("只扫到 %d 个键，量尺失效（没有真的遍历清单）", checked)
 	}
+	require.Greater(t, variantModules, 0, "守门量尺：风格变体试点应触发模块 id 例外，否则例外规则可能永远不生效")
 }
 
 // 随包分发出去的包必须是「免费组合」：只要基础版就能开通。
@@ -640,16 +655,22 @@ func TestSemverAndPackCode(t *testing.T) {
 	}
 }
 
-func walkKeys(v any, fn func(key string)) {
+// walkKeys 带路径回调：业务实体键守门需要区分「数据里的 achievements」
+// 与「appearance.variants 里的 achievements（模块 id）」，只按键名会误伤后者。
+func walkKeys(v any, fn func(key string, path []string)) {
+	walkKeysAt(v, nil, fn)
+}
+
+func walkKeysAt(v any, path []string, fn func(key string, path []string)) {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, vv := range t {
-			fn(k)
-			walkKeys(vv, fn)
+			fn(k, path)
+			walkKeysAt(vv, append(path, k), fn)
 		}
 	case []any:
 		for _, vv := range t {
-			walkKeys(vv, fn)
+			walkKeysAt(vv, path, fn)
 		}
 	}
 }
