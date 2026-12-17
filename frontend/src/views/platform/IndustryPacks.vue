@@ -69,7 +69,7 @@
               <div class="expand-text">{{ workflowText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">
-              <div class="expand-title">外观与授权（内容随版本发布，后台只管控启用 / 停用）</div>
+              <div class="expand-title">外观（内置风格与配色全部基础可用，内容随版本发布）</div>
               <div class="expand-text">{{ appearanceText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">
@@ -318,9 +318,8 @@ function workflowText(p: IndustryPack): string {
 // 外观 / 授权从列表列挪到展开区：12 个包这两项取值几乎一样，占着两列却
 // 回答不了运营的任何问题；展开时作为完整清单的一部分保留，信息不丢。
 function appearanceText(p: IndustryPack): string {
-  const style = p.brandColorId ? `${p.styleId} / ${p.brandColorId}` : `${p.styleId}（默认色）`
-  const auth = p.features.length ? `需要 ${p.features.join('、')}` : '基础版即可'
-  return `外观：${style}；授权：${auth}`
+  // 内置 14 款风格/配色已全部基础可用，不再有「授权依赖」这一层概念。
+  return p.brandColorId ? `风格 ${p.styleId} / 配色 ${p.brandColorId}` : `风格 ${p.styleId}（用该风格默认色）`
 }
 
 function dashboardText(p: IndustryPack): string {

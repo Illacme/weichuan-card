@@ -364,8 +364,9 @@ describe('行业包页 · 只读清单', () => {
     expect(labels).toContain('状态')
     expect(labels).not.toContain('外观')
     expect(labels).not.toContain('授权依赖')
-    expect(w.text()).toContain('外观：default（默认色）')
-    expect(w.text()).toContain('授权：需要 mp_template_advanced')
+    expect(w.text()).toContain('风格 default（用该风格默认色）')
+    expect(w.text()).toContain('内置风格与配色全部基础可用')
+    expect(w.text()).not.toContain('授权：')
   })
 
   it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {
@@ -425,10 +426,11 @@ describe('行业包页 · 只读清单', () => {
     expect(w.text()).toContain('工程机电')
   })
 
-  it('需要授权的包标出授权依赖，并提示外观需要高级版', async () => {
+  it('不再展示授权/收费文案：内置风格与配色全部基础可用', async () => {
     const w = await setup()
-    expect(w.text()).toContain('mp_template_advanced')
-    expect(w.text()).toContain('基础版即可')
+    expect(w.text()).not.toContain('mp_template_advanced')
+    expect(w.text()).not.toContain('基础版即可')
+    expect(w.text()).not.toContain('需要授权')
   })
 
   it('使用情况列显示绑定数、可升级数与最近应用时间，未绑定的包不显示可升级', async () => {
