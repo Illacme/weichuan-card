@@ -8,7 +8,7 @@ import { defineComponent, h, provide, inject, computed } from 'vue'
 //   ① 退役包要显示成「已退役」而不是从列表里消失——藏起来会让运营以为自己记错了名字；
 //   ② 分类骨架按包里给的顺序展示（数组顺序 = 小程序 Tab 顺序，运营要能对着核对）；
 //   ③ 页面没有「新增 / 编辑 / 删除包」入口——那些内容随二进制走，点了也存不下来；
-//   ④ 状态列接真实开关：停用后包不可再被选用，且外观 / 授权两列已精简到展开区。
+//   ④ 状态列接真实开关：停用后包不可再被选用；风格模板列显示中文名，展开区不再重复。
 
 vi.mock('@/api/industryPacks', () => ({
   listIndustryPacks: vi.fn(),
@@ -134,7 +134,7 @@ const packs = [
   {
     code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
     runtimeEnabled: true,
-    description: '机电安装、配电施工、设备工程类企业', styleId: 'default', brandColorId: '',
+    description: '机电安装、配电施工、设备工程类企业', styleId: 'default', styleName: '标准均衡', brandColorId: '', brandColorName: '默认色',
     stylePresetId: 'compat-default', variants: { hero: 'badge', achievements: 'grid' },
     advancedAppearance: false, features: [],
     categories: [
@@ -158,7 +158,7 @@ const packs = [
   {
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
     runtimeEnabled: false,
-    description: '', styleId: 'ink', brandColorId: 'brand-blue',
+    description: '', styleId: 'ink', styleName: '紧凑信息', brandColorId: 'brand-blue', brandColorName: '宝蓝',
     stylePresetId: 'compat-ink', variants: {}, advancedAppearance: true,
     features: ['mp_template_advanced'],
     categories: [{ name: '旧分类', sort: 1 }],
@@ -358,15 +358,31 @@ describe('行业包页 · 只读清单', () => {
     expect(after.text()).toContain('可用于开通')
   })
 
-  it('外观 / 授权两列精简进展开区，状态列保留', async () => {
+  it('风格模板列显示服务端下发的中文名，展开区不再重复外观说明', async () => {
     const w = await setup()
     const labels = w.findAll('.el-table-column').map((c) => c.attributes('data-label'))
     expect(labels).toContain('状态')
-    expect(labels).not.toContain('外观')
+    expect(labels).toContain('风格模板')
     expect(labels).not.toContain('授权依赖')
-    expect(w.text()).toContain('风格 default（用该风格默认色）')
-    expect(w.text()).toContain('内置风格与配色全部基础可用')
+    const engineering = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
+    expect(engineering.text()).toContain('标准均衡')
+    expect(engineering.text()).toContain('默认色')
+    expect(w.text()).not.toContain('内置风格与配色全部基础可用')
     expect(w.text()).not.toContain('授权：')
+  })
+
+  it('旧后端没下发中文名时回落 id，不留空白列', async () => {
+    const legacy = structuredClone(packs).map((p) => {
+      const copy = { ...p } as Record<string, unknown>
+      delete copy.styleName
+      delete copy.brandColorName
+      return copy
+    })
+    ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: legacy })
+    const w = await setup()
+    const old = w.findAll('.el-table-row').find((r) => r.text().includes('老包'))!
+    expect(old.text()).toContain('ink')
+    expect(old.text()).toContain('brand-blue')
   })
 
   it('包没给的项显示为「默认/未配置」，不把 null 当内容渲染', async () => {

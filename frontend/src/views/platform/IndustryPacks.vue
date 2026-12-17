@@ -57,7 +57,7 @@
         <template #default="{ row }">
           <div class="pack-expand">
             <div class="expand-row">
-              <div class="expand-title">板块标题（显示「默认」= 本包不设定，沿用端上写死名）</div>
+              <div class="expand-title">板块标题（「默认」为端上写死名）</div>
               <div class="expand-vals">
                 <el-tag v-for="t in contentRows(row as IndustryPack)" :key="t.label" size="small" effect="plain">
                   {{ t.label }}：{{ t.value }}
@@ -65,12 +65,8 @@
               </div>
             </div>
             <div class="expand-row">
-              <div class="expand-title">流程开关（开通时写入企业自己的配置）</div>
+              <div class="expand-title">流程开关（开通时写入）</div>
               <div class="expand-text">{{ workflowText(row as IndustryPack) }}</div>
-            </div>
-            <div class="expand-row">
-              <div class="expand-title">外观（内置风格与配色全部基础可用，内容随版本发布）</div>
-              <div class="expand-text">{{ appearanceText(row as IndustryPack) }}</div>
             </div>
             <div class="expand-row">
               <div class="expand-title">推荐素材 · 图标（行业词）</div>
@@ -173,6 +169,14 @@
           </div>
         </template>
       </el-table-column>
+      <el-table-column label="风格模板" min-width="140" align="center">
+        <template #default="{ row }">
+          <div class="appearance-cell">
+            <span>{{ styleName(row as IndustryPack) }}</span>
+            <span class="appearance-color">{{ brandColorName(row as IndustryPack) }}</span>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="分类数" width="90" align="center">
         <template #default="{ row }">{{ row.categories.length }}</template>
       </el-table-column>
@@ -225,7 +229,7 @@
         <div class="big-meta">
           <el-tag size="small" effect="plain">版本 {{ previewPack.version }}</el-tag>
           <el-tag size="small" effect="plain">
-            风格 {{ previewPack.styleId }}{{ previewPack.brandColorId ? ` / ${previewPack.brandColorId}` : '' }}
+            {{ styleName(previewPack) }} · {{ brandColorName(previewPack) }}
           </el-tag>
           <el-tag v-for="(v, m) in previewPack.variants" :key="m" size="small" effect="plain" type="success">
             {{ variantModuleLabel(m) }}：{{ v }}
@@ -315,11 +319,12 @@ function workflowText(p: IndustryPack): string {
   return `${showText} · ${daysText}`
 }
 
-// 外观 / 授权从列表列挪到展开区：12 个包这两项取值几乎一样，占着两列却
-// 回答不了运营的任何问题；展开时作为完整清单的一部分保留，信息不丢。
-function appearanceText(p: IndustryPack): string {
-  // 内置 14 款风格/配色已全部基础可用，不再有「授权依赖」这一层概念。
-  return p.brandColorId ? `风格 ${p.styleId} / 配色 ${p.brandColorId}` : `风格 ${p.styleId}（用该风格默认色）`
+// 风格 / 配色名称由后端 mptemplate 清单下发，前端只回落不造第二份名称表。
+function styleName(p: IndustryPack): string {
+  return p.styleName || p.styleId
+}
+function brandColorName(p: IndustryPack): string {
+  return p.brandColorName || (p.brandColorId ? p.brandColorId : '默认色')
 }
 
 function dashboardText(p: IndustryPack): string {
@@ -523,6 +528,16 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   gap: 6px;
+}
+.appearance-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.5;
+}
+.appearance-color {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .muted {
   color: var(--el-text-color-secondary);

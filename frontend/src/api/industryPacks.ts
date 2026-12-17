@@ -84,10 +84,14 @@ export interface IndustryPack {
   /** deprecated = 已退役：清单保留（已绑定的企业还要读它做 diff），但不能再用于开通 */
   status: 'stable' | 'deprecated'
   description: string
-  /** 推荐风格（mptemplate 白名单） */
+  /** 推荐风格 id（mptemplate 白名单） */
   styleId: string
-  /** 推荐品牌色系；空串 = 用该风格的默认色 */
+  /** 中文展示名由服务端下发；旧后端缺字段时回落 styleId */
+  styleName?: string
+  /** 推荐品牌色系 id；空串 = 用该风格的默认色 */
   brandColorId: string
+  /** 中文展示名；未指定色系时为「默认色」 */
+  brandColorName?: string
   /** 风格系统 v2：包绑定的预设 id；空串 = 不套预设 */
   stylePresetId: string
   /** 风格系统 v2：预设 + 包覆盖后的有效模块变体；空对象 = 沿用 styleId 版式 */
