@@ -7964,6 +7964,37 @@ components:
               type: array
               items:
                 type: string
+        recommendedAssets:
+          type: array
+          description: >-
+            按本包 assets 三组关键词从内嵌素材库解析出的推荐素材缩略图，供包详情只读展示。
+            与企业素材选择器「本行业常用」同源；某组没关键词时 items 为空数组，恒三组。
+          items:
+            type: object
+            properties:
+              category:
+                type: string
+                enum: [icon, cover, poster]
+              keywords:
+                type: array
+                items:
+                  type: string
+              items:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      description: 内嵌素材库 Item.ID
+                    name:
+                      type: string
+                      description: 素材展示名
+                    thumb:
+                      type: string
+                      description: >-
+                        缩略图相对路径，后端与素材库 Item.Thumb 同源；
+                        前端喂 /api/assets/file/* 端点，不拿 ID 反查素材库。
         dashboard:
           type: object
           description: 平台跨企业行业看板预置：维度字段与卡片指标；实际分布见 /api/admin/stats/industry，端上不消费
