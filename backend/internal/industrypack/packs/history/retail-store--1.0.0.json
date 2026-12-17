@@ -11,19 +11,23 @@
   "categories": [
     {
       "name": "门店",
-      "sort": 1
+      "sort": 1,
+      "iconAssetId": "icon-store"
     },
     {
       "name": "新品",
-      "sort": 2
+      "sort": 2,
+      "iconAssetId": "icon-sparkles"
     },
     {
       "name": "活动",
-      "sort": 3
+      "sort": 3,
+      "iconAssetId": "icon-party-popper"
     },
     {
       "name": "会员服务",
-      "sort": 4
+      "sort": 4,
+      "iconAssetId": "icon-gift"
     }
   ],
   "content": {

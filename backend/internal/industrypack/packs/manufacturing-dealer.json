@@ -11,19 +11,23 @@
   "categories": [
     {
       "name": "经销商",
-      "sort": 1
+      "sort": 1,
+      "iconAssetId": "icon-handshake"
     },
     {
       "name": "工程项目",
-      "sort": 2
+      "sort": 2,
+      "iconAssetId": "icon-hard-hat"
     },
     {
       "name": "售后网点",
-      "sort": 3
+      "sort": 3,
+      "iconAssetId": "icon-headset"
     },
     {
       "name": "设备维保",
-      "sort": 4
+      "sort": 4,
+      "iconAssetId": "icon-wrench"
     }
   ],
   "content": {

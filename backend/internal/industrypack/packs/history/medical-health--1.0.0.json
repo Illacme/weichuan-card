@@ -1,0 +1,119 @@
+{
+  "code": "medical-health",
+  "name": "医疗健康",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "诊疗科室、专家团队、特色诊疗、康复案例、设备环境。适用于民营诊所、门诊部、体检中心、康复护理与专科医疗机构。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null
+  },
+  "categories": [
+    {
+      "name": "诊疗科室",
+      "sort": 1,
+      "iconAssetId": "icon-hospital"
+    },
+    {
+      "name": "专家团队",
+      "sort": 2,
+      "iconAssetId": "icon-users"
+    },
+    {
+      "name": "特色诊疗",
+      "sort": 3,
+      "iconAssetId": "icon-microscope"
+    },
+    {
+      "name": "康复案例",
+      "sort": 4,
+      "iconAssetId": "icon-heart-handshake"
+    },
+    {
+      "name": "设备环境",
+      "sort": 5,
+      "iconAssetId": "icon-building-2"
+    }
+  ],
+  "content": {
+    "introTitle": "机构简介",
+    "achievementTitle": "特色项目",
+    "serviceTitle": "诊疗服务",
+    "leadEntryTitle": "预约咨询"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "department",
+      "label": "主要科室",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "内科",
+        "外科",
+        "口腔",
+        "眼科",
+        "康复",
+        "体检"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "institutionType",
+      "label": "机构类型",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "诊所",
+        "门诊部",
+        "体检中心",
+        "康复中心"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "医疗",
+      "卫生",
+      "护理",
+      "检测"
+    ],
+    "coverKeywords": [
+      "民生",
+      "健康"
+    ],
+    "posterKeywords": [
+      "民生",
+      "健康"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "department"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

@@ -9,9 +9,11 @@ package industrypack_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
+	"weichuan/internal/assets"
 	"weichuan/internal/cattemplate"
 	"weichuan/internal/demoseed"
 	"weichuan/internal/industrypack"
@@ -205,5 +207,193 @@ func TestEngineeringPackCategoriesMatchTemplate(t *testing.T) {
 		if c.Name != want[i].Name || c.Sort != want[i].Sort {
 			t.Errorf("第 %d 类不一致：包=%q(sort %d) 模板=%q(sort %d)", i+1, c.Name, c.Sort, want[i].Name, want[i].Sort)
 		}
+	}
+}
+
+// TestExpandedPacksShape 第二批内置包（教育培训 / 医疗健康 / 房产中介 / 汽车服务 /
+// 生活服务）的骨架守门：分类、字段、看板、文案、素材关键词必须与设计一致，
+// 且每个包都给出与端上回落不同的可见差异，不能是既有包的换名复制品。
+//
+// 通用守门（维度落字段 / 标签存在性 / 免费组合 / 无演示租户字样）已自动覆盖全部包；
+// 这里钉住的是「扩展包各自到底是哪套行业骨架」，避免改包时只改一半。
+func TestExpandedPacksShape(t *testing.T) {
+	cases := []struct {
+		code       string
+		name       string
+		categories []string
+		fields     []string
+		dimensions []string
+		cards      []string
+		icons      []string
+		cover      []string
+		poster     []string
+	}{
+		{
+			code: "education-training", name: "教育培训",
+			categories: []string{"课程体系", "师资团队", "学员风采", "招生动态"},
+			fields:     []string{"region", "courseType", "classMode"},
+			dimensions: []string{"region", "courseType"},
+			cards:      []string{"shareRate", "leadCount"},
+			icons:      []string{"教育", "培训", "校园", "授课"},
+			cover:      []string{"专业", "科技"},
+			poster:     []string{"营销", "活力"},
+		},
+		{
+			code: "medical-health", name: "医疗健康",
+			categories: []string{"诊疗科室", "专家团队", "特色诊疗", "康复案例", "设备环境"},
+			fields:     []string{"region", "department", "institutionType"},
+			dimensions: []string{"region", "department"},
+			cards:      []string{"shareRate", "leadCount"},
+			icons:      []string{"医疗", "卫生", "护理", "检测"},
+			cover:      []string{"民生", "健康"},
+			poster:     []string{"民生", "健康"},
+		},
+		{
+			code: "real-estate-agency", name: "房产中介",
+			categories: []string{"二手房源", "新房楼盘", "租赁房源", "成交案例"},
+			fields:     []string{"region", "propertyType", "propertyArea"},
+			dimensions: []string{"region", "propertyType"},
+			cards:      []string{"shareRate", "posterRate"},
+			icons:      []string{"住宅", "商铺", "写字楼", "签约"},
+			cover:      []string{"高端", "尊贵"},
+			poster:     []string{"高端", "尊贵"},
+		},
+		{
+			code: "auto-service", name: "汽车服务",
+			categories: []string{"整车销售", "维修保养", "美容改装", "道路救援", "客户案例"},
+			fields:     []string{"region", "serviceType", "mainBrand"},
+			dimensions: []string{"region", "serviceType"},
+			cards:      []string{"shareRate", "leadCount"},
+			icons:      []string{"汽车", "车行", "维修", "保养"},
+			cover:      []string{"营销", "活力"},
+			poster:     []string{"营销", "活力"},
+		},
+		{
+			code: "life-service", name: "生活服务",
+			categories: []string{"家庭保洁", "维修安装", "清洗养护", "搬家收纳"},
+			fields:     []string{"region", "serviceType", "serviceMode"},
+			dimensions: []string{"region", "serviceType"},
+			cards:      []string{"shareRate", "leadCount"},
+			icons:      []string{"上门", "保洁", "维修", "养护"},
+			cover:      []string{"生活", "美学"},
+			poster:     []string{"生活", "美学"},
+		},
+	}
+	fallbacks := map[string]string{
+		"introTitle":       "公司简介",
+		"achievementTitle": "经典业绩",
+		"serviceTitle":     "业务服务",
+		"leadEntryTitle":   "留下联系方式",
+	}
+	for _, tc := range cases {
+		t.Run(tc.code, func(t *testing.T) {
+			p, err := industrypack.Get(tc.code)
+			if err != nil {
+				t.Fatalf("扩展包 %s 应存在：%v", tc.code, err)
+			}
+			if p.Status != industrypack.StatusStable {
+				t.Errorf("状态应为 stable，实际 %q", p.Status)
+			}
+			if p.Name != tc.name {
+				t.Errorf("包名应为 %q，实际 %q", tc.name, p.Name)
+			}
+			catNames := make([]string, 0, len(p.Categories))
+			for i, c := range p.Categories {
+				catNames = append(catNames, c.Name)
+				if c.Sort != i+1 {
+					t.Errorf("categories[%d] %q 的 sort=%d，应为 %d", i, c.Name, c.Sort, i+1)
+				}
+			}
+			if !reflect.DeepEqual(catNames, tc.categories) {
+				t.Errorf("分类骨架=%v，应为 %v", catNames, tc.categories)
+			}
+			fieldKeys := make([]string, 0, len(p.Fields))
+			for _, f := range p.Fields {
+				fieldKeys = append(fieldKeys, f.Key)
+			}
+			if !reflect.DeepEqual(fieldKeys, tc.fields) {
+				t.Errorf("字段 keys=%v，应为 %v", fieldKeys, tc.fields)
+			}
+			if !reflect.DeepEqual(p.Dashboard.Dimensions, tc.dimensions) {
+				t.Errorf("看板维度=%v，应为 %v", p.Dashboard.Dimensions, tc.dimensions)
+			}
+			if !reflect.DeepEqual(p.Dashboard.Cards, tc.cards) {
+				t.Errorf("看板卡片=%v，应为 %v", p.Dashboard.Cards, tc.cards)
+			}
+			if !reflect.DeepEqual(p.Assets.IconKeywords, tc.icons) {
+				t.Errorf("图标关键词=%v，应为 %v", p.Assets.IconKeywords, tc.icons)
+			}
+			if !reflect.DeepEqual(p.Assets.CoverKeywords, tc.cover) {
+				t.Errorf("封面关键词=%v，应为 %v", p.Assets.CoverKeywords, tc.cover)
+			}
+			if !reflect.DeepEqual(p.Assets.PosterKeywords, tc.poster) {
+				t.Errorf("海报关键词=%v，应为 %v", p.Assets.PosterKeywords, tc.poster)
+			}
+			titles := map[string]*string{
+				"introTitle":       p.Content.IntroTitle,
+				"achievementTitle": p.Content.AchievementTitle,
+				"serviceTitle":     p.Content.ServiceTitle,
+				"leadEntryTitle":   p.Content.LeadEntryTitle,
+			}
+			for key, v := range titles {
+				if v == nil {
+					t.Errorf("content.%s 为 nil：不会覆盖端上回落文案", key)
+					continue
+				}
+				if *v == fallbacks[key] {
+					t.Errorf("content.%s=%q 与端上回落相同：选包后看不出差异", key, *v)
+				}
+			}
+			if p.Workflow.ShowLeadEntry == nil || !*p.Workflow.ShowLeadEntry {
+				t.Error("workflow.showLeadEntry 应明确开启留资入口")
+			}
+			if p.Workflow.LeadPromiseDays == nil || *p.Workflow.LeadPromiseDays <= 0 {
+				t.Error("workflow.leadPromiseDays 应设定为大于 0 的承诺天数")
+			}
+		})
+	}
+}
+
+// TestEveryPackCategoryDeclaresDefaultIcon：内置包每条分类都必须声明默认封面素材，
+// 且必须是素材库内真实存在的 icon 分类素材。
+//
+// 行业包不再只是名称骨架：开通 / 首次绑定 / 换包 / 升级新建分类时会把该素材复制进
+// 上传存储写成分类 Icon（见 handler.packCategoryDefaultIcon）。少了 iconAssetId 不会
+// 报错，只会让新开通企业的业绩分类一排空封面；素材 ID 写错 / 写成 cover、poster
+// 则会在包加载校验时被拒——这里遍历全部已发布包把「有没有配」也钉住，避免只靠
+// 逐包手工检查。量尺下限防止遍历空转。
+func TestEveryPackCategoryDeclaresDefaultIcon(t *testing.T) {
+	list, err := industrypack.All()
+	if err != nil {
+		t.Fatalf("加载行业包失败：%v", err)
+	}
+	if len(list) < 8 {
+		t.Fatalf("量尺不足：只加载了 %d 个包，应覆盖全部内置包", len(list))
+	}
+	checked := 0
+	for _, p := range list {
+		if len(p.Categories) == 0 {
+			t.Errorf("包 %q 没有分类，守门会空转", p.Code)
+			continue
+		}
+		for _, c := range p.Categories {
+			checked++
+			if c.IconAssetID == "" {
+				t.Errorf("包 %q 分类 %q 未声明 iconAssetId：新开通企业该分类没有默认封面图", p.Code, c.Name)
+				continue
+			}
+			item, err := assets.Find(c.IconAssetID)
+			if err != nil {
+				t.Errorf("包 %q 分类 %q 的 iconAssetId %q 在素材库中不存在：%v", p.Code, c.Name, c.IconAssetID, err)
+				continue
+			}
+			if item.Category != "icon" {
+				t.Errorf("包 %q 分类 %q 的 iconAssetId %q 属于 %q 分类，分类封面只能是 icon 素材",
+					p.Code, c.Name, c.IconAssetID, item.Category)
+			}
+		}
+	}
+	if checked < 30 {
+		t.Fatalf("只检查了 %d 条分类，量尺疑似失效", checked)
 	}
 }

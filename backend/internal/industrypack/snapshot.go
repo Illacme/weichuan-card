@@ -99,7 +99,9 @@ func BuildSnapshot(p *Pack) Snapshot {
 	}
 	cats := make([]SnapshotCategory, 0, len(p.Categories))
 	for _, c := range p.Categories {
-		cats = append(cats, SnapshotCategory(c))
+		// 快照只记名称与排序：升级按名称判断分类是否已存在；默认封面素材只在
+		// 首次建分类 / 补空时用，不参与基线比较（客户换过图要看现网 Icon 判断）。
+		cats = append(cats, SnapshotCategory{Name: c.Name, Sort: c.Sort})
 	}
 	return Snapshot{Version: p.Version, Layout: layout, Categories: cats}
 }

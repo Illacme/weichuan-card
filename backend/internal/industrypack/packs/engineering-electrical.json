@@ -11,35 +11,43 @@
   "categories": [
     {
       "name": "居住住宅",
-      "sort": 1
+      "sort": 1,
+      "iconAssetId": "icon-building-2"
     },
     {
       "name": "政务办公",
-      "sort": 2
+      "sort": 2,
+      "iconAssetId": "icon-landmark"
     },
     {
       "name": "医院、学校",
-      "sort": 3
+      "sort": 3,
+      "iconAssetId": "icon-hospital"
     },
     {
       "name": "商业、酒店",
-      "sort": 4
+      "sort": 4,
+      "iconAssetId": "icon-shopping-bag"
     },
     {
       "name": "公共交通",
-      "sort": 5
+      "sort": 5,
+      "iconAssetId": "icon-bus"
     },
     {
       "name": "生产制造",
-      "sort": 6
+      "sort": 6,
+      "iconAssetId": "icon-factory"
     },
     {
       "name": "仓储物流",
-      "sort": 7
+      "sort": 7,
+      "iconAssetId": "icon-warehouse"
     },
     {
       "name": "私人住宅",
-      "sort": 8
+      "sort": 8,
+      "iconAssetId": "icon-house"
     }
   ],
   "content": {

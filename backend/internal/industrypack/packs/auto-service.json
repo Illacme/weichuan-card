@@ -1,0 +1,111 @@
+{
+  "code": "auto-service",
+  "name": "汽车服务",
+  "version": "1.0.0",
+  "status": "stable",
+  "description": "整车销售、维修保养、美容改装、道路救援。适用于汽车销售、维修养护、充电服务与汽车后市场门店。",
+  "appearance": {
+    "styleId": "default",
+    "brandColorId": null
+  },
+  "categories": [
+    {
+      "name": "整车销售",
+      "sort": 1,
+      "iconAssetId": "icon-car"
+    },
+    {
+      "name": "维修保养",
+      "sort": 2,
+      "iconAssetId": "icon-wrench"
+    },
+    {
+      "name": "美容改装",
+      "sort": 3,
+      "iconAssetId": "icon-spray-can"
+    },
+    {
+      "name": "道路救援",
+      "sort": 4,
+      "iconAssetId": "icon-life-buoy"
+    },
+    {
+      "name": "客户案例",
+      "sort": 5,
+      "iconAssetId": "icon-thumbs-up"
+    }
+  ],
+  "content": {
+    "introTitle": "门店简介",
+    "achievementTitle": "服务案例",
+    "serviceTitle": "汽车服务",
+    "leadEntryTitle": "预约服务"
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "serviceType",
+      "label": "主营服务",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "新车销售",
+        "二手车",
+        "维修保养",
+        "美容改装"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "mainBrand",
+      "label": "主营品牌",
+      "type": "text",
+      "scope": "company",
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "汽车",
+      "车行",
+      "维修",
+      "保养"
+    ],
+    "coverKeywords": [
+      "营销",
+      "活力"
+    ],
+    "posterKeywords": [
+      "营销",
+      "活力"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "serviceType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

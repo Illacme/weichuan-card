@@ -21,7 +21,7 @@ func TestBuildSnapshotUsesEffectiveDefaults(t *testing.T) {
 	require.Equal(t, *p.Workflow.LeadPromiseDays, s.Layout.LeadPromiseDays)
 	require.Len(t, s.Categories, len(p.Categories))
 	for i, c := range p.Categories {
-		require.Equal(t, SnapshotCategory(c), s.Categories[i])
+		require.Equal(t, SnapshotCategory{Name: c.Name, Sort: c.Sort}, s.Categories[i])
 	}
 
 	// nil 字段按建企业缺省（标题空串、留资入口开、承诺 0、色系 nil）

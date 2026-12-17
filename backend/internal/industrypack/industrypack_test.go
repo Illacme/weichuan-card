@@ -346,6 +346,10 @@ func TestValidateCategories(t *testing.T) {
 		{"名称为空", []Category{{Name: "  ", Sort: 1}}, false},
 		{"名称带空白", []Category{{Name: " 甲 ", Sort: 1}}, false},
 		{"名称超长", []Category{{Name: strings.Repeat("字", MaxCategoryName+1), Sort: 1}}, false},
+		{"iconAssetId 为真实图标素材", []Category{{Name: "甲", Sort: 1, IconAssetID: "icon-house"}}, true},
+		{"iconAssetId 不存在", []Category{{Name: "甲", Sort: 1, IconAssetID: "icon-not-exist"}}, false},
+		{"iconAssetId 不是 icon 分类", []Category{{Name: "甲", Sort: 1, IconAssetID: "cover-skyline"}}, false},
+		{"iconAssetId 带空白", []Category{{Name: "甲", Sort: 1, IconAssetID: " icon-house "}}, false},
 	}
 	for _, c := range cases {
 		err := validateCategories(c.cats)

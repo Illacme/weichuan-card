@@ -178,23 +178,23 @@ func TestAssetRecommendedWithoutPackIsEmpty(t *testing.T) {
 	require.Empty(t, data["keywords"])
 }
 
-// TestFirstPacksRecommendDistinctStyles 守住「包配风格词 → 推荐区分度真正拉开」。
+// TestAllPacksRecommendDistinctStyles 守住「包配风格词 → 推荐区分度真正拉开」。
 //
-// 三个首发包的封面/海报关键词若都退回通用词（商务/服务），推荐出的素材集合会
+// 内置包的封面/海报关键词若都退回通用词（商务/服务），推荐出的素材集合会
 // 完全一样——界面有图、能点、能采用，没人报错，但行业包在素材推荐上等于没接线。
-// 这里断言：每个包的关键词命中面都非空，且至少两个包之间的命中集合不同
-// （区分度），同时每个包命中的素材确实带自己的关键词（不串味）。
-func TestFirstPacksRecommendDistinctStyles(t *testing.T) {
-	codes := []string{"retail-store", "manufacturing-dealer", "engineering-electrical"}
+// 这里断言：每个包的关键词命中面都非空，且任意两个包的「封面+海报」命中集合
+// 两两不同（区分度），同时每个包命中的素材确实带自己的关键词（不串味）。
+// 注意比较组合集合而不是单比封面：首批包里有封面词相同、区分度落在海报上的组合。
+func TestAllPacksRecommendDistinctStyles(t *testing.T) {
+	list, err := industrypack.All()
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(list), 8, "量尺自检：应覆盖首批 3 包与扩展 5 包")
 	// 命中集合按素材 id 记，同时累计「封面+海报」整体集合。
-	// 制造与工程的封面词相同（都是专业/科技），区分度落在海报上，
-	// 所以要比较组合集合，不能只比封面。
 	comboSets := map[string]map[string]bool{}
-	for _, code := range codes {
-		comboSets[code] = map[string]bool{}
-		p, err := industrypack.Get(code)
-		require.NoError(t, err, "首发包 %s 必须能加载", code)
-
+	codes := make([]string, 0, len(list))
+	for _, p := range list {
+		codes = append(codes, p.Code)
+		comboSets[p.Code] = map[string]bool{}
 		for _, tc := range []struct {
 			category string
 			keywords []string
@@ -202,7 +202,7 @@ func TestFirstPacksRecommendDistinctStyles(t *testing.T) {
 			{"cover", p.Assets.CoverKeywords},
 			{"poster", p.Assets.PosterKeywords},
 		} {
-			require.NotEmpty(t, tc.keywords, "%s 的 %s 关键词不能为空（否则推荐位恒空）", code, tc.category)
+			require.NotEmpty(t, tc.keywords, "%s 的 %s 关键词不能为空（否则推荐位恒空）", p.Code, tc.category)
 			set := map[string]bool{}
 			for _, it := range assets.All(tc.category) {
 				for _, kw := range tc.keywords {
@@ -218,21 +218,21 @@ func TestFirstPacksRecommendDistinctStyles(t *testing.T) {
 					}
 				}
 			}
-			require.NotEmpty(t, set, "%s 的 %s 关键词 %v 在素材库零命中", code, tc.category, tc.keywords)
+			require.NotEmpty(t, set, "%s 的 %s 关键词 %v 在素材库零命中", p.Code, tc.category, tc.keywords)
 			for id := range set {
-				comboSets[code][id] = true
+				comboSets[p.Code][id] = true
 			}
 		}
 	}
 
-	// 量尺自检 + 区分度：三包的「封面+海报」命中集合两两不同。
-	// 若都退回通用词（商务/服务），三者集合完全相同——这就是要抓的半接线。
-	require.NotEqual(t, comboSets["retail-store"], comboSets["manufacturing-dealer"],
-		"零售与制造的推荐素材必须拉开风格区分")
-	require.NotEqual(t, comboSets["manufacturing-dealer"], comboSets["engineering-electrical"],
-		"制造与工程的推荐素材必须拉开风格区分（工程海报用民生/高端）")
-	require.NotEqual(t, comboSets["retail-store"], comboSets["engineering-electrical"],
-		"零售与工程的推荐素材必须拉开风格区分")
+	// 量尺自检 + 区分度：任意两包的「封面+海报」命中集合不能相同。
+	// 若都退回通用词（商务/服务），各包集合完全相同——这就是要抓的半接线。
+	for i := 0; i < len(codes); i++ {
+		for j := i + 1; j < len(codes); j++ {
+			require.NotEqual(t, comboSets[codes[i]], comboSets[codes[j]],
+				"包 %s 与 %s 的推荐素材集合相同（封面+海报）：风格词没有拉开区分度", codes[i], codes[j])
+		}
+	}
 }
 
 // TestAssetRecommendedRetiredPackIsEmpty：包从二进制里下线后，老企业仍记着这个 code。

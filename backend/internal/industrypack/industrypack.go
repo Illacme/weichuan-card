@@ -133,11 +133,20 @@ func EncodeVariants(m stylepreset.VariantMap) string {
 	return string(b)
 }
 
-// Category 分类骨架的一条。与 cattemplate.Category 同形（名称 + 排序），
-// 刻意不带图标与锁定标记：图标是租户自己的素材，包只给骨架。
+// Category 分类骨架的一条。名称与排序是结构；IconAssetID 可选声明默认封面图素材引用：
+//
+//   - 只接受内嵌素材库里 category=icon 的素材 ID（不是 URL、不是图片文件），
+//     否则包校验直接拒绝——避免写错 ID 后静默落一张空图；
+//   - 应用时把它复制进上传存储（与后台「素材采用」同一条 p/library/<id>.<ext> 路径），
+//     新分类写入 Icon；已有同名分类仅在 Icon 为空时补，客户换过的图绝不覆盖；
+//   - 空串 = 不设默认封面（旧包 / 不需要封面的包无需补字段）。
+//
+// 锁定标记不在这里：is_locked 是演示租户保设计稿用的，不随包分发。
 type Category struct {
 	Name string `json:"name"`
 	Sort int    `json:"sort"`
+	// IconAssetID 分类默认封面图引用的内嵌素材 ID（assets.Item.ID，必须属于 icon 分类）。
+	IconAssetID string `json:"iconAssetId,omitempty"`
 }
 
 // Content 默认文案。全部用指针：nil = 本包不设定（沿用代码里的默认名），
@@ -163,8 +172,9 @@ type Workflow struct {
 // Assets 推荐素材：只放**标签与关键字**，不放素材 ID、更不放图片文件。
 //
 // 为什么不引用素材 ID：素材库会随版本增删（1018 项不是恒定的），把 id 写进包
-// 等于给「包版本」和「素材库版本」绑死；标签是稳定的检索口径，且换一批素材
-// 也不用改包。
+// 等于给「包版本」与「素材库版本」绑死；标签是稳定的检索口径，且换一批素材
+// 也不用改包。唯一的例外是分类级可选默认封面（Category.IconAssetID）：它是一条
+// 明确的「建分类时复制一份」引用，不是推荐检索口径，校验期要求素材真实存在。
 //
 // **只有图标有关键词，这不是漏写**：素材库的行业维度只存在于 icon（交通/安全/
 // 工程/运维/楼宇/仓储/物流/医疗/教育…每类 4 个风格变体）。
@@ -478,6 +488,20 @@ func validateCategories(cats []Category) error {
 			return fmt.Errorf("categories[%d] %q 的 sort=%d 必须大于前一条的 %d", i, name, c.Sort, prevSort)
 		}
 		prevSort = c.Sort
+		// 默认封面素材引用：可选，但写了就必须真实存在且是图标分类素材。
+		// 不能只校验「全库里存在」——把封面/海报素材写进分类封面图，运行期
+		// 复制出来是一张 16:9 的构图图，界面不报错但显然不是图标。
+		if c.IconAssetID != "" {
+			item, err := assets.Find(c.IconAssetID)
+			if err != nil {
+				return fmt.Errorf("categories[%d] %q 的 iconAssetId %q 不可用：%w（必须引用素材库内真实存在的素材）",
+					i, name, c.IconAssetID, err)
+			}
+			if item.Category != "icon" {
+				return fmt.Errorf("categories[%d] %q 的 iconAssetId %q 属于素材分类 %q，分类默认封面图只能引用 icon 分类素材",
+					i, name, c.IconAssetID, item.Category)
+			}
+		}
 	}
 	return nil
 }
