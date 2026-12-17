@@ -99,6 +99,12 @@ const (
 	// 命令行运维动作（无登录用户上下文），只补 Icon 为空的已有同名分类，
 	// 不覆盖客户换过的图；Detail 记包 code / 版本 / 实际补上的分类名列表。
 	ActionCompanyPackIconBackfill = "company.pack_icon_backfill"
+	// ActionIndustryPackStatus 平台超管启用 / 停用内置行业包（只影响后续开通 / 绑包 / 换包 / 升级）。
+	//
+	// 与 company.* 四类包动作分开：那些改的是**某家企业**的现网配置，这条改的是
+	// **所有部署共用的包资产**能否继续被选用。已开通企业不受影响，但「谁在什么时候
+	// 把哪个包停掉了」必须可查——否则运营会以为包从清单里消失了。
+	ActionIndustryPackStatus = "industrypack.status"
 	// ActionCompanyLicense 改某企业的授权（席位 / 到期 / 功能开关）。
 	// 「改授权」直接决定客户能不能继续用：延长是收钱、缩短/过期是停服，
 	// 两边都会引起客诉，必须留痕（谁在什么时候把谁的到期日改成了哪天）。

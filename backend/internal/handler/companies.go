@@ -343,7 +343,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 		// ResolveFor 会回落到全局那份，正是这家新企业将来继承的那一份。
 		var pack *industrypack.Pack
 		if code := strings.TrimSpace(req.IndustryPackCode); code != "" {
-			p, err := checkPackUsable(license.ResolveFor(c.Request.Context(), 0).HasFeature, code)
+			p, err := checkPackUsable(db, license.ResolveFor(c.Request.Context(), 0).HasFeature, code)
 			if err != nil {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
 				return

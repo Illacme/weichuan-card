@@ -462,6 +462,15 @@ func resolvePackUpgrade(ctx context.Context, q *gorm.DB, id int64) (model.Compan
 		return comp, nil, nil, &packUpgradeRejected{msg: fmt.Sprintf(
 			"行业包 %q 已退役，不能升级到该版本", p.Code)}
 	}
+	// 后台停用同样挡住升级：否则「停用」只挡新客、运营还能把存量企业升到新版本，
+	// 与「这个包先别再铺开」的意图矛盾。已绑定企业继续照常用旧版本，不受影响。
+	reason, err := packDisabledReason(q, p)
+	if err != nil {
+		return comp, nil, nil, err
+	}
+	if reason != "" {
+		return comp, nil, nil, &packUpgradeRejected{msg: fmt.Sprintf("%s，不能升级到该版本", reason)}
+	}
 	// 升级会套用新版本的外观 / 依赖功能：准入判断按该企业当前生效授权。
 	// 未授权却套上高级外观，端上随后回落成默认风格——客户看到和后台以为的不是一回事。
 	ent := license.ResolveFor(ctx, comp.ID)

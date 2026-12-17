@@ -139,13 +139,19 @@ func toPackCategoryViews(cats []industrypack.Category) []packCategoryView {
 // 文案 / 流程 / 素材 / 看板也必须随清单下发：只校验、只在开通时写库而不给人看，
 // 运营在后台就回答不了「选这个包到底改了哪些默认值」，预览只能靠猜。
 type packView struct {
-	Code        string `json:"code"`
-	Name        string `json:"name"`
-	Version     string `json:"version"`
-	Status      string `json:"status"`
-	Description string `json:"description"`
-	StyleID     string `json:"styleId"`
-	BrandColor  string `json:"brandColorId"`
+	Code    string `json:"code"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Status  string `json:"status"`
+	// RuntimeEnabled 是后台开关的**有效值**：退役包恒 false；stable 包默认 true，
+	// 被后台停用则 false。未配置覆盖行时跟随清单 status，不需要每条包都写一行。
+	RuntimeEnabled bool `json:"runtimeEnabled"`
+	// RuntimeOverride 表示是否显式配置过覆盖行。前端据此区分「默认可用」与
+	// 「运营明确启用过」，避免把「跟随清单」误显示成一次人为操作。
+	RuntimeOverride bool   `json:"runtimeOverride"`
+	Description     string `json:"description"`
+	StyleID         string `json:"styleId"`
+	BrandColor      string `json:"brandColorId"`
 	// StylePresetID + Variants 是风格系统 v2 包真正落地的版式组合（预设 + 覆盖），
 	// 与开通/升级写进 home_layouts.layout_variants 的值同源（EffectiveVariants）。
 	// 运营要能回答「选这个包到底改了哪些模块版式」，不能只靠猜。
@@ -173,6 +179,19 @@ type packView struct {
 //
 // 判据必须与 industrypack 校验、开通准入三处同名同源（同一个 mptemplate 函数）：
 // 任一处自己写一份白名单，就会出现「校验说不需要授权、界面却标红」这种自相矛盾。
+// applyPackRuntime 把运行时覆盖状态填进平台侧包视图。
+// 列表与详情必须都调：只在一处接会让「刷新单个包」和整表显示互相矛盾。
+func applyPackRuntime(v *packView, p *industrypack.Pack, overrides map[string]bool) {
+	_, configured := overrides[p.Code]
+	v.RuntimeOverride = configured
+	v.RuntimeEnabled = packRuntimeEnabled(p, overrides)
+	// 清单已退役时即使有覆盖行也不是运营主动启用：避免界面上出现
+	// 「已退役 + 已启用」这种让人以为还能开通的组合。
+	if configured && p.Status != industrypack.StatusStable {
+		v.RuntimeOverride = false
+	}
+}
+
 func advancedAppearance(p *industrypack.Pack) bool {
 	return mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
 }
@@ -324,10 +343,18 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB, res storage.Resolver, ref
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包使用统计读取失败，请稍后重试"})
 			return
 		}
+		// 运行时开关同理：读失败不能回落成「全部启用」，否则停用形同虚设。
+		overrides, err := loadPackRuntime(db)
+		if err != nil {
+			log.Printf("[INDUSTRYPACK][ERROR] 读取行业包启用状态失败 err=%v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包启用状态读取失败，请稍后重试"})
+			return
+		}
 		out := make([]packView, 0, len(list))
 		for _, p := range list {
 			v := toPackView(p)
 			v.Usage = usage[p.Code]
+			applyPackRuntime(&v, p, overrides)
 			out = append(out, v)
 		}
 		// 只有 stable 的包能用于开通，但列表要把退役的一并列出：后台要能回答
@@ -348,9 +375,22 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB, res storage.Resolver, ref
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包使用统计读取失败，请稍后重试"})
 			return
 		}
+		overrides, err := loadPackRuntime(db)
+		if err != nil {
+			log.Printf("[INDUSTRYPACK][ERROR] 读取行业包启用状态失败 code=%s err=%v", p.Code, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"code": 1, "msg": "行业包启用状态读取失败，请稍后重试"})
+			return
+		}
 		v := toPackView(p)
 		v.Usage = usage[p.Code]
+		applyPackRuntime(&v, p, overrides)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": v})
+	})
+
+	// 启用 / 停用内置行业包（平台超管）。只写数据库覆盖行，不改编译清单；
+	// 生效点在开通 / 绑包 / 换包 / 升级四处准入，已开通企业不受影响。
+	r.POST("/api/admin/industry-packs/:code/status", plat, func(c *gin.Context) {
+		setIndustryPackStatus(c, db)
 	})
 
 	// 包自身的版本历史（只读）。与下面企业侧的应用历史分开：这里回答「包改了什么」，

@@ -34,5 +34,6 @@ func All() []interface{} {
 		&CompanyFieldDef{},       // P2 自定义字段定义（0083；行业包 fields 的租户落地）
 		&CompanyFieldValue{},     // P2 企业级字段值（0083）
 		&EmployeeFieldValue{},    // P2 员工级字段值（0083）
+		&IndustryPackSetting{},   // 行业包运行时启用/停用覆盖（0085；未配置时跟随编译清单）
 	}
 }

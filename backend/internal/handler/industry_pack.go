@@ -316,7 +316,7 @@ func markPackApplied(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) err
 	return nil
 }
 
-// checkPackUsable 开通前的准入判断：包存在、未被退役、依赖的功能已授权。
+// checkPackUsable 开通前的准入判断：包存在、未被退役、未被后台停用、依赖的功能已授权。
 //
 // 依赖检查在这里看着像是空的（新租户的试用授权没有 features，按「未声明=全部开通」
 // 的约定一律放行），但它防的是**受限部署**：某套部署的全局授权明确列出了一组功能键、
@@ -326,12 +326,17 @@ func markPackApplied(tx *gorm.DB, comp *model.Company, p *industrypack.Pack) err
 // 这条判断必须在建企业**之前**做：包不可用时直接返回参数错误，一家企业都不要建，
 // 而不是建完再回滚——回滚虽然也不留数据，但会白白消耗一次企业 id，
 // 而且日志里会多一条「开通失败」，看起来像环境问题。
-func checkPackUsable(hasFeature func(string) bool, code string) (*industrypack.Pack, error) {
+func checkPackUsable(db *gorm.DB, hasFeature func(string) bool, code string) (*industrypack.Pack, error) {
 	p, err := industrypack.Get(code)
 	if err != nil {
 		return nil, fmt.Errorf("行业包 %q 不存在", code)
 	}
 	if err := packUsable(hasFeature, p); err != nil {
+		return nil, err
+	}
+	// 包内容没变，但运营可能在后台临时停用了它。读失败按失败处理，
+	// 不能静默放行——那等于让开关只管界面、不管实际开通。
+	if err := checkPackRuntimeEnabled(db, p, "用于开通新企业"); err != nil {
 		return nil, err
 	}
 	return p, nil

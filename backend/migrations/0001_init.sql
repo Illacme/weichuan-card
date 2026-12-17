@@ -86,8 +86,9 @@ CREATE TABLE IF NOT EXISTS achievement_categories (
   is_locked TINYINT(1) NOT NULL DEFAULT 0,
   deleted_at DATETIME NULL,
   company_id BIGINT NOT NULL DEFAULT 1,
-  enabled    TINYINT(1) NOT NULL DEFAULT 1,
-  INDEX idx_category_company (company_id)
+  INDEX idx_category_company (company_id),
+  enabled TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '分类是否对外启用：1=启用（缺省），0=整组隐藏（首页分类墙、更多案例分类条、案例列表与详情均不可见）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS project_cases (
@@ -204,8 +205,6 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   COMMENT '公司简介最多显示行数 0~8，0=不截断（缺省），超出折叠为「展开」',
   lead_entry_title VARCHAR(32) NOT NULL DEFAULT ''
   COMMENT '名片页留资入口标题，空串=用默认名「留下联系方式」',
-  -- MySQL 8.0 不接受 TEXT/BLOB/JSON 列用字面量 DEFAULT ''（Error 1101）；
-  -- 表达式形式 DEFAULT ('') 才是合法写法，语义仍是空串=沿用 style_id 版式。
   layout_variants TEXT NOT NULL DEFAULT ('')
   COMMENT '模块变体组合 JSON，空串=沿用 style_id 兼容版式零突变，第2期开放写入'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -303,10 +302,14 @@ CREATE TABLE IF NOT EXISTS company (
   short_name VARCHAR(64) NOT NULL DEFAULT '',
   login_code VARCHAR(64) NULL COMMENT '登录页白标码（登录页根路径 /<白标码>），仅精确匹配',
   local_mirror_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '该企业是否开启对象本地镜像备份（0=关闭，1=开启）',
-  industry_pack_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '开通企业时选用的行业包 code（空=未绑定：存量企业或手动创建未选包）。仅记账，运行时读各业务表的实际行',
-  industry_pack_version VARCHAR(16) NOT NULL DEFAULT '' COMMENT '当初应用的包版本，如 1.0.0（空=未绑定）。用于升级时与当前版本比对做 diff',
-  industry_pack_applied_at DATETIME NULL COMMENT '最近一次应用行业包的时间（NULL=从未应用）。用于判断某项配置是否由本次开通带出',
-  industry_pack_snapshot TEXT NULL COMMENT '上次成功应用行业包时的基线快照 JSON（NULL=无基线，如存量绑定）。升级时与现网行比较，客户改过的项不覆盖'
+  industry_pack_code VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '开通企业时选用的行业包 code（空=未绑定：存量企业或手动创建未选包）。仅记账，运行时读各业务表的实际行',
+  industry_pack_version VARCHAR(16) NOT NULL DEFAULT ''
+  COMMENT '当初应用的包版本，如 1.0.0（空=未绑定）。用于升级时与当前版本比对做 diff',
+  industry_pack_applied_at DATETIME NULL
+  COMMENT '最近一次应用行业包的时间（NULL=从未应用）。用于判断某项配置是否由本次开通带出',
+  industry_pack_snapshot TEXT NULL
+  COMMENT '上次成功应用行业包时的基线快照 JSON（NULL=无基线，如存量绑定）。升级时与现网行比较，客户改过的项不覆盖'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sys_setting (
@@ -354,9 +357,6 @@ CREATE TABLE IF NOT EXISTS rate_limit_hits (
   PRIMARY KEY (bucket_key, window_start)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='限流计数（多副本共享，按窗口聚合）';
 
--- 注意：follow_daily 必须排在 created_at/updated_at 之后（表末列）。
--- 老库升级走 0078 新增列，MySQL 把新列追加在末尾；
--- clean_schema_parity_test 会比对两条建表路径的列顺序，挪到中间就会红。
 CREATE TABLE IF NOT EXISTS poster_prefs (
   id          BIGINT       NOT NULL AUTO_INCREMENT,
   staff_id    BIGINT       NOT NULL COMMENT '员工编号（employee.staff_id）',
@@ -366,10 +366,11 @@ CREATE TABLE IF NOT EXISTS poster_prefs (
   layout      TEXT         NULL COMMENT '版式 JSON（模板/显隐/配色/位移/头像大小）',
   created_at  DATETIME     NULL,
   updated_at  DATETIME     NULL,
-  follow_daily TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景',
   PRIMARY KEY (id),
   UNIQUE KEY uk_poster_prefs_staff (staff_id),
-  KEY idx_poster_prefs_company (company_id)
+  KEY idx_poster_prefs_company (company_id),
+  follow_daily TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='员工海报个性化设置（自定义背景 + 版式）';
 
 CREATE TABLE IF NOT EXISTS company_wx_app (
@@ -644,3 +645,11 @@ CREATE TABLE IF NOT EXISTS employee_field_values (
   KEY idx_efv_company (company_id),
   KEY idx_efv_staff (staff_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='员工级字段值：一个员工一个字段一行';
+
+CREATE TABLE IF NOT EXISTS industry_pack_settings (
+  code       VARCHAR(64) NOT NULL COMMENT '行业包 code，与编译内置清单一一对应',
+  enabled    TINYINT(1) NOT NULL COMMENT '运行时是否允许新开通 / 绑定 / 换包 / 升级',
+  updated_at DATETIME NULL COMMENT '最近一次启用或停用的时间',
+  updated_by BIGINT NOT NULL DEFAULT 0 COMMENT '操作管理员 staff_id，系统操作为 0',
+  PRIMARY KEY (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='行业包运行时启用状态覆盖，未配置行表示跟随编译清单的 status';

@@ -120,9 +120,9 @@ func packOutcome(fromVersion string, plan *packUpgradePlan, now time.Time) packU
 	}
 }
 
-// resolveTargetPack 校验目标包可用于绑定 / 换包：存在、未退役、依赖功能已授权。
-// 失败返回可直接给运营看的中文原因。
-func resolveTargetPack(ctx context.Context, companyID int64, rawCode, verb string) (*industrypack.Pack, string) {
+// resolveTargetPack 校验目标包可用于绑定 / 换包：存在、未退役、未被后台停用、依赖功能已授权。
+// 失败返回可直接给运营看的中文原因；"__DB_ERROR__" 表示读库失败（与调用方约定）。
+func resolveTargetPack(ctx context.Context, db *gorm.DB, companyID int64, rawCode, verb string) (*industrypack.Pack, string) {
 	code := strings.TrimSpace(rawCode)
 	if code == "" {
 		return nil, "请选择行业包"
@@ -133,6 +133,14 @@ func resolveTargetPack(ctx context.Context, companyID int64, rawCode, verb strin
 	}
 	if p.Status != industrypack.StatusStable {
 		return nil, fmt.Sprintf("行业包 %q 已退役（status=%s），不能%s", p.Code, p.Status, verb)
+	}
+	reason, err := packDisabledReason(db, p)
+	if err != nil {
+		log.Printf("[INDUSTRYPACK][ERROR] 读取行业包启用状态失败 code=%s err=%v", code, err)
+		return nil, "__DB_ERROR__"
+	}
+	if reason != "" {
+		return nil, fmt.Sprintf("%s，不能%s", reason, verb)
 	}
 	ent := license.ResolveFor(ctx, companyID)
 	for _, f := range p.Features {
@@ -166,7 +174,7 @@ func resolvePackSwitch(ctx context.Context, q *gorm.DB, id int64, targetCode str
 	if targetCode == comp.IndustryPackCode {
 		return comp, nil, nil, fmt.Sprintf("目标行业包与当前相同（%s）；如需升级版本请使用升级行业包", comp.IndustryPackCode)
 	}
-	p, msg := resolveTargetPack(ctx, id, targetCode, "换包")
+	p, msg := resolveTargetPack(ctx, q, id, targetCode, "换包")
 	if msg != "" {
 		return comp, nil, nil, msg
 	}
@@ -265,7 +273,7 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB, res storage.Resolver, refreshe
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 		return
 	}
-	p, msg := resolveTargetPack(c.Request.Context(), id, req.IndustryPackCode, "绑定")
+	p, msg := resolveTargetPack(c.Request.Context(), db, id, req.IndustryPackCode, "绑定")
 	if msg != "" {
 		c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
 		return

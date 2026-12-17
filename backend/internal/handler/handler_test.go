@@ -1815,6 +1815,26 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.Equal(t, true, versions[0].(map[string]interface{})["current"])
 	})
 
+	// 行业包启用 / 停用开关：走 runAPIFlow 才能让 SQLite / MySQL parity 一起验证
+	// 0085 覆盖表真的建出来了、路由真的注册了（只跑单测 SQLite 靠 AutoMigrate 会漏报）。
+	// 放在行业包段落里且最后恢复启用，避免影响后面的用例。
+	t.Run("行业包启停开关", func(t *testing.T) {
+		statusPath := "/api/admin/industry-packs/" + packCode + "/status"
+		_, body := c.do("POST", statusPath, map[string]interface{}{"enabled": false}, adminToken)
+		require.EqualValues(t, 0, body["code"], "停用应成功：%v", body["msg"])
+
+		_, body = c.do("POST", "/api/admin/companies", map[string]interface{}{"name": "pack status 未绑定"}, adminToken)
+		require.EqualValues(t, 0, body["code"], "建未绑包企业应成功：%v", body["msg"])
+		cid := int64(body["data"].(map[string]interface{})["id"].(float64))
+		_, body = c.do("POST", fmt.Sprintf("/api/admin/companies/%d/industry-pack/bind", cid),
+			map[string]interface{}{"industryPackCode": packCode}, adminToken)
+		require.EqualValues(t, 1, body["code"], "停用后不能绑包")
+		require.Contains(t, body["msg"], "已被后台停用")
+
+		_, body = c.do("POST", statusPath, map[string]interface{}{"enabled": true}, adminToken)
+		require.EqualValues(t, 0, body["code"], "恢复启用应成功：%v", body["msg"])
+	})
+
 	// P2 自定义字段：定义与值三张表由 0083 增量建，SQLite 侧靠 AutoMigrate。
 	// 放进 runAPIFlow 才能让 MySQL parity 抓住「迁移漏了表」与「漏注册路由」——
 	// SQLite 单测两种漏法都会绿，只有客户升级后才在保存时撞 Unknown table。
