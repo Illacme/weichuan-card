@@ -9,6 +9,7 @@ import (
 	"weichuan/internal/license"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
+	"weichuan/internal/setting"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -19,27 +20,32 @@ import (
 //   - 企业管理员（admin.company_id > 0）：仅可见/管理本企业数据。
 // 员工（employee）端到端按本人 staff_id 自作用，不涉及跨租户查询。
 //
-// 公开内容接口（小程序）不传 companyId 时缺省落 1 号租户（朗汇），
-// 保证第一期小程序零改动；按企业分发留给第二期。
+// 公开内容接口（小程序）不传 companyId 时落到缺省租户（见 defaultCompanyID）：
+// 后台「系统设置 → 缺省租户」优先，留空回落部署配置 DEFAULT_COMPANY_ID，再回落 1。
 
 // defaultCompanyID 公开接口缺省租户。
 //
-// 默认 1（第一期朗汇机电），可由部署配置 DEFAULT_COMPANY_ID 覆盖：正式站把朗汇
-// 克隆成 101 号企业后设 DEFAULT_COMPANY_ID=101，小程序裸启动仍落到朗汇；测试站
-// 不设则保持 1。它是部署配置（与 PORT 同类，环境变量 > runtime.env），不是后台
-// 可配项——"后面后台再调整缺省值"需要产品化时再迁到 setting.registry。
-// 非法值（非正整数）回落 1，绝不因配置写错把公开接口打到一个不存在的企业。
+// 优先级：后台系统设置 default_company_id > 部署配置 DEFAULT_COMPANY_ID > 内置 1。
+// 后台项刻意 seed 成空串 =「未在界面设置」，所以正式站既有的 env=101 在升级后
+// 继续生效，运营哪天想在后台换企业填了值就立即接管（不需要重启）。
+// 每一级的非法值（非正整数）都视同这一级没配，继续往下走；绝不让写错的配置
+// 把公开接口打到一个不存在的企业——那不是报错，而是内容全空的静默故障。
 func defaultCompanyID() int64 {
 	const fallback int64 = 1
-	v := strings.TrimSpace(config.Resolved("DEFAULT_COMPANY_ID"))
-	if v == "" {
-		return fallback
+	for _, raw := range []string{
+		setting.GetString("default_company_id", ""),
+		config.Resolved("DEFAULT_COMPANY_ID"),
+	} {
+		v := strings.TrimSpace(raw)
+		if v == "" {
+			continue
+		}
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err == nil && n > 0 {
+			return n
+		}
 	}
-	n, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || n <= 0 {
-		return fallback
-	}
-	return n
+	return fallback
 }
 
 // tenantScope 解析后台写接口的租户范围：

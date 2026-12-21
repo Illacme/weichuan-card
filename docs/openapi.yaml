@@ -4958,7 +4958,9 @@ paths:
         - readOnly 项一律拒绝，msg 里提示改用环境变量
         - **值域校验**（类型合法 ≠ 取值合法），非法值直接 code=1 并在 msg 说明原因：
           upload_max_mb 取 1~1024；miniprogram_base_url 必须 http(s):// 开头；
-          pinned_company_id 须为 0 或存在且启用的企业 ID。
+          pinned_company_id 须为 0 或存在且启用的企业 ID；
+          default_company_id 留空表示回退部署配置 DEFAULT_COMPANY_ID，非空必须是
+          存在且启用的企业 ID（它决定平台小程序裸启动时展示哪家企业）。
           平台存储驱动 / 桶 / 凭据 / 基址已迁到 storage_profiles 的 platform_primary 那一条，
           校验与自检走 /api/admin/storage-profiles/:id/check，本接口不再登记这些 key。
         回包 data.restartKeys 点名「需重启才生效」的项，前端据此提示。

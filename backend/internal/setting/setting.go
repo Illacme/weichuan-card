@@ -148,6 +148,13 @@ var registry = []def{
 		Name:     "独立版锁定企业（旧版兼容）",
 		Validate: companyEnabledOrZero,
 		Desc:     "旧版全局锁定项，请保持 0。新版源码包以 utils/sourceConfig.ts 的 SOURCE_COMPANY_ID 为租户身份：企业自有小程序在自己源码里写死企业 id，平台级小程序为 0（靠扫码 / 分享 companyId 识别企业）。同一后台会同时服务这两类小程序，这里若填非 0 会锁定旧版客户端、造成多企业串号，对新版源码已不再起作用。"},
+	// 缺省租户过去只存在于部署侧 DEFAULT_COMPANY_ID，运营在后台找不到入口。
+	// 刻意不设 Value（seed 写入空串）=「未在界面设置」：升级时正式站既有的
+	// DEFAULT_COMPANY_ID=101 继续生效，直到有人在界面显式填值才接管。
+	{Key: "default_company_id", Group: "miniprogram", Type: "string", EnvVar: "DEFAULT_COMPANY_ID",
+		Name:     "缺省租户",
+		Validate: companyEnabledOrEmpty,
+		Desc:     "访客直接打开平台版小程序（没有从扫码 / 分享链接进来、没带企业 ID）时看哪家企业的内容，访客自助提交的开通申请也归到这家企业。填「企业管理」里存在且启用的企业 ID；留空则使用部署环境的 DEFAULT_COMPANY_ID，部署也没配时默认 1 号企业。改完立即生效，不用重启。企业自有小程序在源码里写死了企业 ID，不受这一项影响。"},
 	// ---- 平台小程序：访客自助注册企业 ----
 	//
 	// 只对平台级小程序（源码 SOURCE_COMPANY_ID=0）生效；企业自有小程序写死企业，

@@ -25,6 +25,39 @@ import (
 //   - 锁定租户填了不存在 / 已停用的企业 → 小程序全部接口报「企业不存在或已停用」，
 //     后台却看不到任何异常。
 
+// companyEnabledOrEmpty 缺省租户：空串 = 未在界面设置（回退同名环境变量）；
+// 非空必须是存在且启用的企业 ID，0 / 负数一律拒绝。
+//
+// 与 companyEnabledOrZero 不能混用：那一项的 0 是合法语义（平台模式、不锁定企业），
+// 本项填 0 却会让所有裸启动的平台版小程序落到不存在的 0 号企业——接口照样 200，
+// 只是内容全空，比报错更难查。故必须在保存入口拦住，不能等运行时兜底。
+func companyEnabledOrEmpty(db *gorm.DB, value string) error {
+	s := strings.TrimSpace(value)
+	if s == "" {
+		return nil
+	}
+	id, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return fmt.Errorf("必须为企业 ID（正整数），收到 %q", value)
+	}
+	if id <= 0 {
+		return fmt.Errorf("企业 ID 必须是正整数，收到 %d；留空可回退部署配置", id)
+	}
+	// 未初始化（Store.db == nil）时无从查证，放行：此时也没有小程序在用这份配置
+	if db == nil {
+		return nil
+	}
+	var cnt int64
+	if err := db.Model(&model.Company{}).
+		Where("id = ? AND status = ?", id, "enabled").Count(&cnt).Error; err != nil {
+		return fmt.Errorf("校验租户失败：%w", err)
+	}
+	if cnt == 0 {
+		return fmt.Errorf("企业 %d 不存在或已停用，设为缺省租户后小程序将看不到任何内容", id)
+	}
+	return nil
+}
+
 // intRange 整数上下限（含边界）。int 类型不允许空串，故不在此放行空值。
 func intRange(min, max int) func(db *gorm.DB, value string) error {
 	return func(_ *gorm.DB, value string) error {
