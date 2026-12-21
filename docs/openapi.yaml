@@ -2227,7 +2227,167 @@ paths:
               $ref: "#/components/schemas/OpenApply"
       responses:
         "200":
-          description: code=0 已提交；code=1 参数错误 / 提交失败
+          description: code=0 已提交并回传 queryToken（30 天有效的签名查询凭证，签发失败为空串）；code=1 参数错误 / 提交失败
+
+  /api/apply/progress:
+    get:
+      tags: [租户]
+      summary: 凭签名凭证查询开通申请进度（公开，无登录态）
+      description: >-
+        申请人在小程序提交后拿到 queryToken，用它回查 pending/approved/rejected。
+        凭证含 applyId/companyId/有效期与独立 kind，普通登录令牌不可复用；按 IP 限流。
+        出参只有状态和驳回理由：不含姓名/手机/openid，也不含初始密码（审批时才生成且只存哈希）。
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema: { type: string }
+          description: 提交 /api/apply/open 时下发的 queryToken
+      responses:
+        "200":
+          description: >-
+            code=0 时 data={status,statusText,rejectReason}；code=1 凭证无效/过期或未找到记录；code=429 触发限流
+
+  /api/company-register/config:
+    get:
+      tags: [平台]
+      summary: 端上企业自助注册入口开关（公开，no-store）
+      description: >-
+        单独轻量端点而非塞进有 cdnCache 的公开接口：运营在后台改了开关，端上每次 onShow
+        都要读到真实值，不能被 CDN/EdgeOne 缓存住，故响应带 Cache-Control: no-store。
+        只回两个布尔，不回任何租户 / PII 数据，匿名可读。
+      responses:
+        "200":
+          description: code=0 时 enabled=是否开放注册、autoApprove=是否免审核直接开通
+          headers:
+            Cache-Control:
+              description: 固定 no-store
+              schema: { type: string }
+
+  /api/company-register/apply:
+    post:
+      tags: [平台]
+      summary: 访客自助提交企业注册申请（公开，仅平台级小程序可达）
+      description: >-
+        创建全新企业，不归属任何现有租户，请求体刻意不带 companyId。
+        后台按 mp_register_auto_approve 决定当场开通（autoApproved=true）或进平台审核队列。
+        人工审核成功时回 queryToken（30 天有效的独立 kind 签名凭证，签发失败为空串），
+        供 /api/company-register/progress 回查进度；自动开通当场就知道结果，不回该凭证。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [companyName, contactName, phone, adminUsername, adminPassword, agreed]
+              properties:
+                companyName: { type: string }
+                shortName: { type: string }
+                contactName: { type: string }
+                phone: { type: string }
+                adminUsername: { type: string, description: 3-32 位字母数字下划线连字符 }
+                adminPassword: { type: string, description: 用户自设，当场 hash 落库，任何出参不回明文 }
+                openid: { type: string }
+                agreed: { type: boolean, description: 隐私政策明示同意（PIPL） }
+      responses:
+        "200":
+          description: code=0 已提交/已开通；code=1 参数错误、查重冲突或入口未开放
+
+  /api/company-register/progress:
+    get:
+      tags: [平台]
+      summary: 凭签名凭证查询企业自助注册进度（公开，无登录态）
+      description: >-
+        访客在平台小程序提交企业注册后拿到 queryToken，用它回查 pending/approved/rejected。
+        注册申请落在独立表、没有归属租户（提交时 company_id=0，审核通过后才落成企业），
+        所以凭证用独立 kind、载荷只有 applyId/有效期，与 /api/apply/progress 严格隔离：
+        拿开通申请的凭证查不到这里，反之亦然。按 IP 独立限流。
+        出参只有状态和驳回理由：不含联系人/手机/openid/管理员账号，也不含密码哈希
+        （用户注册时自设密码、当场 hash 落库，任何出参都不回明文）。
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema: { type: string }
+          description: 提交 /api/company-register/apply 时下发的 queryToken
+      responses:
+        "200":
+          description: >-
+            code=0 时 data={status,statusText,rejectReason}；code=1 凭证无效/过期或未找到记录；code=429 触发限流
+
+  /api/admin/company-registers:
+    get:
+      tags: [超管-申请审核]
+      summary: 企业自助注册申请列表（服务端分页）
+      description: |
+        平台超管可见的人工审核队列。keyword 只搜明文列（企业名 / 管理员账号）；
+        联系人姓名与手机是 PII 密文，SQL LIKE 打不到明文，不提供模糊搜索。
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+        - name: keyword
+          in: query
+          required: false
+          description: 模糊匹配企业名 / 管理员账号（明文列）
+          schema: { type: string }
+      responses:
+        "200":
+          description: code=0 成功；code=401 未登录 / 非平台超管
+
+  /api/admin/company-registers/{id}/approve:
+    post:
+      tags: [超管-申请审核]
+      summary: 通过企业注册申请（建企业 + 管理员 + 试用授权，同一事务）
+      description: |
+        通过前重新查重（企业名 / 管理员账号），避免申请躺久后运营已手动建了同名企业。
+        建企业与标记 approved 同一事务，任一步失败整体回滚。通过后向申请人回发审核结果订阅。
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: code=0 时 data 带 companyId；code=1 申请不存在 / 已处理 / 企业名或账号被占用 / 开通失败
+
+  /api/admin/company-registers/{id}/reject:
+    post:
+      tags: [超管-申请审核]
+      summary: 驳回企业注册申请
+      description: 驳回理由写入 reject_reason，申请人可在小程序成功页凭凭证查到；同时回发驳回通知。
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  description: 驳回理由
+      responses:
+        "200":
+          description: code=0 已驳回；code=1 参数错误 / 申请不存在 / 已处理
 
   /api/admin/apply/open:
     get:
@@ -5241,6 +5401,32 @@ paths:
             code=0（data.id / data.name / data.shortName；按包开通时另带 data.industryPackCode / data.industryPackVersion）；
             code=1 参数错误 / 用户名已存在 / 行业包不存在或不可用 / 行业包应用失败（已回滚）
 
+  /api/admin/companies/options:
+    get:
+      summary: 顶栏企业下拉专用的轻量企业选项（全量、不分页、不统计）
+      description: |
+        与管理列表 `/api/admin/companies` 刻意分开：那条每行要现算员工数 / 管理员数 /
+        存储用量 / 授权状态、且受 maxPageSize=100 限制，拿它喂下拉既慢又会悄悄截掉
+        第 101 家及之后的企业。这里只查 company 表四个短字段、按 id 升序一次列全。
+        status 不传时包含停用企业（下拉要把它们标成「已停用」供平台查历史）。
+        静态段 options 注册在 :id 系路由之前，不会被当成企业 id 吞掉。
+      tags: [租户]
+      parameters:
+        - name: keyword
+          in: query
+          required: false
+          description: 模糊匹配企业名称 / 简称
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [enabled, disabled]
+      responses:
+        "200":
+          description: code=0 时 data=[{id,name,shortName,status}]；code=1 查询失败；code=403 非平台超管
+
   /api/admin/companies/{id}:
     put:
       summary: 编辑企业（名称 / 简称）
@@ -5293,6 +5479,42 @@ paths:
       responses:
         "200":
           description: code=0；code=1 未找到
+
+  /api/admin/companies/{id}/mp-mode:
+    put:
+      summary: 切换企业小程序接入方式（platform / independent）
+      description: |
+        显式动作，不靠「有没有填 AppID」隐式推断——那正是企业管理页长出一批平台版
+        用不到按钮的根因。切回 platform 前若该企业仍配有自己的 AppID/AppSecret，
+        必须在请求体带 clearCredentials=true 显式确认删除凭据；不传或 false 一律拒绝，
+        避免界面按平台版隐藏入口、运行期却仍用企业 AppID 生成小程序码。
+        独立锁（independent_lock）开启时写操作一律 code=403。
+      tags: [租户]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mpMode]
+              properties:
+                mpMode:
+                  type: string
+                  enum: [platform, independent]
+                clearCredentials:
+                  type: boolean
+                  default: false
+                  description: 切回 platform 且企业已有自有凭据时，必须显式为 true 才清理
+      responses:
+        "200":
+          description: code=0；code=1 参数错误 / 未找到 / 接入方式非法 / 仍需确认清理凭据；code=403 只读或非平台超管
 
   /api/admin/companies/{id}/admins:
     get:
@@ -6918,7 +7140,7 @@ paths:
       tags: [可观测性]
       summary: 前端报错上报（无鉴权公开端点）
       description: |
-        浏览器侧异常（Vue 运行时 / window.onerror / 未捕获 Promise 拒绝）回传服务端，
+        前端与小程序侧异常（Vue 运行时 / 小程序 onError / 未捕获 Promise 拒绝）回传服务端，
         以 `[CLIENT-ERROR]` 前缀写日志并带 requestId，可与后端同一次请求的日志串起来排查。
 
         **刻意无鉴权**：报错可能发生在登录前、匿名页或令牌失效瞬间，要求鉴权反而上报不出去。

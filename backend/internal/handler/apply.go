@@ -61,6 +61,28 @@ func applyOpenLimiter(db *gorm.DB) *middleware.RateLimiter {
 		WithCounter(dbRateCounter{db: db})
 }
 
+// applyProgressLimiter 进度查询也限流：凭证是签名过的、猜不出来，但脚本仍可
+// 拿伪造 token 无限打库。桶键与提交分开，避免 NAT 出口下两件事互相挤额度。
+func applyProgressLimiter(db *gorm.DB) *middleware.RateLimiter {
+	return middleware.NewRateLimiter(func() int { return applyOpenLimitFn() }, defaultApplyOpenRateLimit, time.Minute).
+		WithKey(func(c *gin.Context) string { return "apply-progress:" + c.ClientIP() }).
+		WithMessage("查询过于频繁，请稍后再试").
+		WithCounter(dbRateCounter{db: db})
+}
+
+// applyProgressText 只把状态翻成给申请人看的文案；驳回理由单独返回。
+// 绝不在这里拼姓名/手机/openid/初始密码——凭证持有者只该知道自己的单到哪一步了。
+func applyProgressText(status string) string {
+	switch status {
+	case "approved":
+		return "已通过，请打开小程序用微信一键登录"
+	case "rejected":
+		return "未通过，请查看驳回理由"
+	default:
+		return "审核中，请稍后再查"
+	}
+}
+
 // RegisterApply 注册写操作：开通申请 / 修改审核 / 员工管理 / 统计。
 // 多租户：所有 /api/admin 端点按 tenantScope 收窄（企业管理员只见本企业）；
 // 公开申请端点按请求体 companyId 归属租户（缺省 1 号租户朗汇）。
@@ -77,7 +99,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 租户归属：客户端可传 companyId（第二期按企业分发用）；缺省落朗汇。
 		// 以服务端白名单为准——只接受已存在且启用的租户，防越权申请到别家。
 		if req.CompanyID <= 0 {
-			req.CompanyID = defaultCompanyID
+			req.CompanyID = defaultCompanyID()
 		}
 		if !companyEnabled(db, req.CompanyID) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "申请目标企业不存在或已停用"})
@@ -132,7 +154,43 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			Remark:    "点开卡片直达开通队列",
 			Page:      "pages/admin/apply/apply?tab=open",
 		})
-		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已提交，等待审核"})
+		// 进度查询凭证：审核结果是一次性订阅，用户可能没同意 / 没额度 / 关了通知。
+		// 凭证让他在成功页主动回查；签发失败不阻断已经写库成功的申请。
+		queryToken, err := auth.IssueApplyProgressToken(req.ID, req.CompanyID)
+		if err != nil {
+			log.Printf("[APPLY][WARN] 进度查询凭证签发失败 applyId=%d err=%v", req.ID, err)
+			queryToken = ""
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已提交，等待审核", "queryToken": queryToken})
+	})
+
+	// 公开：凭提交时下发的签名凭证查询进度。没有登录态，所以只回状态和驳回理由；
+	// 姓名/手机/openid 是 PII，初始密码根本不落库（审批时才生成并哈希），都不可能出现。
+	r.GET("/api/apply/progress", applyProgressLimiter(db).Handler(), func(c *gin.Context) {
+		token := strings.TrimSpace(c.Query("token"))
+		if token == "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少查询凭证"})
+			return
+		}
+		applyID, companyID, err := auth.ParseApplyProgressToken(token)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询凭证无效或已过期"})
+			return
+		}
+		var a model.OpenApply
+		if err := db.Where("id = ? AND company_id = ?", applyID, companyID).First(&a).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到申请记录"})
+			return
+		}
+		reason := ""
+		if a.Status == "rejected" {
+			reason = a.RejectReason
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+			"status":       a.Status,
+			"statusText":   applyProgressText(a.Status),
+			"rejectReason": reason,
+		}})
 	})
 
 	// 员工本人名片信息（需登录）。
@@ -491,8 +549,8 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			OpenID:    a.OpenID,
 			Subject:   "名片开通申请",
 			Approved:  true,
-			Remark:    "点开小程序即可微信一键登录",
-			Page:      "pages/employee/login/login",
+			Remark:    "点开卡片查看进度，通过后即可微信一键登录",
+			Page:      "pages/apply/result/result?kind=open",
 		}))
 		// 审批是不可逆的写操作（已建员工账号），必须留痕：小程序端新增了免密审核通路，
 		// 更要能回答「谁在什么时候用哪台设备通过了这份申请」。写库全部成功后再记。
@@ -534,7 +592,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			Subject:   "名片开通申请",
 			Approved:  false,
 			Remark:    rejectRemark(body.Reason),
-			Page:      "pages/employee/login/login",
+			Page:      "pages/apply/result/result?kind=open",
 		}))
 		audit.Record(db, c, audit.Entry{
 			Action: audit.ActionApplyReject, TargetType: "apply",

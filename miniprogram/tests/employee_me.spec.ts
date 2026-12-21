@@ -60,6 +60,15 @@ function lastToast(): string {
   return calls.length ? calls[calls.length - 1][0].title : ''
 }
 
+// 「我的」页 onShow 会读公开注册开关（GET /api/company-register/config），
+// 这是与登录态无关的常驻请求。断言「未登录不发业务请求」时要把它排除，
+// 只校验没有资料 / 线索等真正需要登录态的请求。
+function businessCalls(): any[] {
+  return mocks.request.mock.calls.filter(
+    (args: any[]) => args[1] !== '/api/company-register/config'
+  )
+}
+
 const meData = {
   code: 0,
   pendingModify: true,
@@ -74,7 +83,7 @@ describe('employee/me 页', () => {
     await p.onShow()
     await flush()
 
-    expect(mocks.request).not.toHaveBeenCalled()
+    expect(businessCalls()).toHaveLength(0)
     expect(p.data.me).toBeNull()
     expect(p.data.pendingModify).toBe(false)
   })
@@ -207,7 +216,7 @@ describe('employee/me 页', () => {
     await p.onShow()
     await flush()
 
-    expect(mocks.request).not.toHaveBeenCalled()
+    expect(businessCalls()).toHaveLength(0)
     expect(p.data.leadCountFailed).toBe(false)
   })
 
@@ -433,6 +442,22 @@ describe('employee/me 页', () => {
     const base = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/index')
     expect(readFileSync(resolve(base, 'index.wxml'), 'utf-8')).not.toMatch(/nav-team|goTeam/)
     expect(readFileSync(resolve(base, 'index.ts'), 'utf-8')).not.toMatch(/goTeam/)
+  })
+
+  // 新线索提醒开关已搬到访客线索页（随 showLeadEntry 菜单开关联动）。
+  // 「我的」页只允许保留线索角标 leadNew，不得再残留开关 handler / 单元格 /
+  // busy 状态，否则两处入口并存：菜单关了仍能从「我的」页开提醒。
+  it('新线索提醒开关不在「我的」页：ts/wxml 无开关残留，只留角标（源码级）', () => {
+    const base = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/me')
+    const ts = readFileSync(resolve(base, 'me.ts'), 'utf-8')
+    const wxml = readFileSync(resolve(base, 'me.wxml'), 'utf-8')
+    for (const token of ['onToggleLeadNotify', 'leadNotifyBusy', 'leadNotifyReady', 'requestLeadNotifySubscribe']) {
+      expect(ts, `"我的"页仍残留 ${token}`).not.toContain(token)
+    }
+    expect(wxml).not.toContain('onToggleLeadNotify')
+    expect(wxml).not.toContain('新线索提醒')
+    // 角标还在：线索入口本身仍显示待联系数字，别把角标一起删了
+    expect(wxml).toContain('leadNew')
   })
 
   // 目标页由 adminEntry 在导航前定好；本页绝不自己 navigateTo 审核页，

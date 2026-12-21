@@ -72,7 +72,7 @@ func TestResourceRefWriteNormalizesLocalPath(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "保存失败：%v", body)
 
 	var ci model.CompanyInfo
-	require.NoError(t, db.First(&ci, "company_id = ?", defaultCompanyID).Error)
+	require.NoError(t, db.First(&ci, "company_id = ?", defaultCompanyID()).Error)
 	require.Equal(t, "t/1/logo.png", ci.Logo,
 		"库里必须是带归属前缀的裸键；存成 /uploads/... 等于写入侧收敛没生效")
 
@@ -128,7 +128,7 @@ func TestResourceRefKeepsForeignURL(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "外链视频保存失败：%v", body)
 
 	var cp model.CompanyProfile
-	require.NoError(t, db.First(&cp, "company_id = ?", defaultCompanyID).Error)
+	require.NoError(t, db.First(&cp, "company_id = ?", defaultCompanyID()).Error)
 	require.Equal(t, ext, cp.VideoURL, "外链必须原样保留，不能被改写或报错")
 
 	// 反面：本平台的自托管 MP4 档，同一个字段就该收敛成裸键。
@@ -136,7 +136,7 @@ func TestResourceRefKeepsForeignURL(t *testing.T) {
 		"introText": "", "videoSource": "upload", "videoUrl": "/uploads/t/1/v.mp4",
 	}, token)
 	require.EqualValues(t, 0, body["code"], "自托管视频保存失败：%v", body)
-	require.NoError(t, db.First(&cp, "company_id = ?", defaultCompanyID).Error)
+	require.NoError(t, db.First(&cp, "company_id = ?", defaultCompanyID()).Error)
 	require.Equal(t, "t/1/v.mp4", cp.VideoURL,
 		"同一字段在不同档位语义不同：本平台对象要归一，外链要保留")
 }
@@ -150,7 +150,7 @@ func TestResourceRefRejectsForeignTenantKey(t *testing.T) {
 	c := newTestClient(r, t)
 	token := loginAdmin(t, c)
 
-	before := model.CompanyInfo{CompanyID: defaultCompanyID, FullName: "原名", Logo: "t/1/old.png"}
+	before := model.CompanyInfo{CompanyID: defaultCompanyID(), FullName: "原名", Logo: "t/1/old.png"}
 	require.NoError(t, db.Create(&before).Error)
 
 	_, body := c.do("PUT", "/api/admin/company-info", map[string]interface{}{
@@ -159,7 +159,7 @@ func TestResourceRefRejectsForeignTenantKey(t *testing.T) {
 	require.EqualValues(t, 1, body["code"], "别家企业的键必须拒绝：%v", body)
 
 	var after model.CompanyInfo
-	require.NoError(t, db.First(&after, "company_id = ?", defaultCompanyID).Error)
+	require.NoError(t, db.First(&after, "company_id = ?", defaultCompanyID()).Error)
 	require.Equal(t, "t/1/old.png", after.Logo, "被拒的请求不能改动库")
 	require.Equal(t, "原名", after.FullName, "整条请求都该放弃，不是只跳过 logo")
 }
@@ -177,7 +177,7 @@ func TestResourceRefRejectsUnsafeValue(t *testing.T) {
 
 	// 整条请求被放弃 = 连行都不该建。若这里查到了行，说明归一失败后代码继续往下写了。
 	var ci model.CompanyInfo
-	require.Error(t, db.First(&ci, "company_id = ?", defaultCompanyID).Error,
+	require.Error(t, db.First(&ci, "company_id = ?", defaultCompanyID()).Error,
 		"被拒的请求不该落下任何数据")
 }
 
@@ -218,7 +218,7 @@ func TestResourceRefUploadThenSave(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "上传后保存失败：%v", body)
 
 	var ci model.CompanyInfo
-	require.NoError(t, db.First(&ci, "company_id = ?", defaultCompanyID).Error)
+	require.NoError(t, db.First(&ci, "company_id = ?", defaultCompanyID()).Error)
 	require.True(t, strings.HasPrefix(ci.Logo, "p/") || strings.HasPrefix(ci.Logo, "t/"),
 		"库里应是带归属前缀的裸键，实际 %q", ci.Logo)
 	require.NotContains(t, ci.Logo, "/uploads/",

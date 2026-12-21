@@ -5,6 +5,13 @@
     <button class="primary-btn" bindtap="goLogin">员工登录</button>
     <button class="plain-btn" bindtap="goApply">申请开通员工账号</button>
     <view class="guest-hint">暂无账号？提交开通申请，超管审核通过后即可登录</view>
+    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示（见 me.ts loadRegisterConfig）。
+         与上方「申请开通员工账号」是两回事：那是加入已有企业，这是创建全新企业。 -->
+    <block wx:if="{{showCompanyRegister}}">
+      <view style="height: 1rpx; background: #eee; margin: 24rpx 0 8rpx;"></view>
+      <button class="primary-btn" bindtap="goCompanyRegister">注册我的企业名片</button>
+      <view class="guest-hint">没有企业？免费创建自己的企业名片，开通后即可定制</view>
+    </block>
     <!-- 隐私政策入口：未登录访客也要能查阅（微信审核要求应用内可查阅隐私指引） -->
     <view class="cell" bindtap="goPrivacy" hover-class="cell-hover">
       <text class="cell-label muted">隐私政策</text>
@@ -81,13 +88,6 @@
       <view class="cell" bindtap="onBindWechat" hover-class="cell-hover">
         <text class="cell-label">微信一键登录</text>
         <text class="cell-value">{{wechatBound ? '已绑定' : '未绑定'}}</text>
-        <text class="cell-arrow">›</text>
-      </view>
-      <!-- 新线索提醒：后端没配模板时不渲染——让用户点一个必然失败的授权窗比没有更糟。
-           绑定微信只代表能免密登录，必须本人在这里显式开一次才算同意收推送。 -->
-      <view class="cell" wx:if="{{leadNotifyReady}}" bindtap="onToggleLeadNotify" hover-class="cell-hover">
-        <text class="cell-label">新线索提醒</text>
-        <text class="cell-value">{{leadNotifyBusy ? '处理中' : (leadNotify ? '已开启' : '开启提醒')}}</text>
         <text class="cell-arrow">›</text>
       </view>
       <view class="cell" bindtap="openPwd" hover-class="cell-hover">

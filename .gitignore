@@ -61,6 +61,7 @@ backend/cmd/devserver/devserver
 backend/devserver
 backend/cmd/nginx-snippets/nginx-snippets
 backend/nginx-snippets
+backend/nginx-snippets-linux
 backend/server
 backend/thumbbackfill
 backend/license

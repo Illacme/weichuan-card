@@ -12,9 +12,14 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **169 paths**，最后同步 2026-12-18。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **178 paths**，最后同步 2026-12-21。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
-> 169 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
+> 178 paths 含企业自助注册链路的 6 条路径（`/api/company-register/config`、`/api/company-register/apply`、
+> `/api/company-register/progress`、`/api/admin/company-registers`、
+> `/api/admin/company-registers/{id}/approve`、`/api/admin/company-registers/{id}/reject`），
+> 以及企业下拉选项 `/api/admin/companies/options`、接入方式切换 `/api/admin/companies/{id}/mp-mode`；
+> 历史上这几条路由早已在后端注册，但长期未进契约，2026-12-21 一次性补齐并对齐基线。
+> 178 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
 > `/api/admin/fields/values`），平台跨企业行业看板 `/api/admin/stats/industry`，行业包缺口
 > 收尾新增的 `/api/admin/my-industry-pack`（企业管理员只读）与
 > `/api/admin/companies/{id}/industry-pack/switch-preview`（换包预览），风格系统 v2

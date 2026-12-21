@@ -1,25 +1,30 @@
 // 多租户（第二期：小程序按企业分发）。
 //
-// 两种部署形态：
-//  1. 企业独立小程序版本（tenantConfig.pinnedCompanyId > 0）：
-//     整个小程序锁定为该企业的独立版本——一切内容 / 申请 / 分享都不带、也不读
-//     任何 companyId 来源（包括扫码 scene），不存在切换多租户的行为。
-//     锁定值由后台「系统设置 → 小程序 → pinned_company_id」下发，
-//     冷启动时写入下面的 tenantConfig（见 utils/config.ts）；如需强制内置，
-//     也可直接把这里改成企业 id（在 PC 后台「企业管理」可查看）。
-//  2. 平台模式（pinnedCompanyId = 0，默认）：
-//     保留分发能力：访客扫企业专属小程序码（scene 携带 companyId=N）首次进入时
-//     绑定该企业并写入 Storage 粘滞，后续打开 / 分享均落该企业；
-//     无任何来源时不传 companyId，由后端缺省落 1 号租户（朗汇）。
+// 同一个后台服务两类小程序，租户身份由**编译期锁定值**决定：
+//  1. 企业自有小程序（SOURCE_COMPANY_ID > 0）：
+//     值写死为该企业 id——内容 / 申请 / 分享都不读任何外部 companyId 来源
+//     （包括扫码 scene 与后台全局设置），不存在切换多租户的行为。
+//  2. 平台级小程序（SOURCE_COMPANY_ID = 0）：
+//     一份小程序服务所有企业：访客扫企业小程序码 / 点员工分享链进入时
+//     scene、query 携带 companyId=N，绑定一次写入 Storage 粘滞，后续都落该企业。
+//     不同企业员工各自登录自己企业并分享自己的名片，互不干扰。
+//
+// 本目录是唯一真源码（去客户化的平台基线），SOURCE_COMPANY_ID 默认是 0。
+// 客户差异由 `scripts/build_mp_package.py` 按 config/mp-profiles.json 注入到产物：
+// 平台包保持 0，企业包改成对应企业 id。不要在真源码里手改客户值。
+//
+// 后台「系统设置 → 小程序 → pinned_company_id」是旧版遗留项，新源码不再让它
+// 覆盖编译期锁定值（见 app.ts）。否则一个全局值会把平台级小程序整站锁死。
 //
 // 注意：员工登录态与名片内容始终按员工归属企业走（token / staffId 维度），
 // 本模块只决定「企业内容（业绩/服务/布局）与自助申请」落在哪个租户。
 
-// 企业独立版配置：0=平台模式；非 0=锁定该企业（无任何切换行为）。
-// 运行期由后台「系统设置 → 小程序 → pinned_company_id」下发覆盖（见 app.ts / utils/config.ts）；
-// 缺省 0，后端未下发配置时保持平台模式。
+import { SOURCE_COMPANY_ID } from './sourceConfig'
+
+// 企业包写死企业 id；平台包为 0（走扫码 / 分享粘滞）。
+// 运行期不再接受后台全局 pinned_company_id 覆盖，防止平台包被锁成单租户。
 export const tenantConfig = {
-  pinnedCompanyId: 0,
+  pinnedCompanyId: SOURCE_COMPANY_ID,
 }
 
 // 平台模式下粘滞的租户（扫码 scene 绑定一次，之后本机所有入口都用它）
@@ -47,8 +52,8 @@ export function isPinned(): boolean {
   return tenantConfig.pinnedCompanyId > 0
 }
 
-// 当前生效的租户；0 表示「不传，走后端缺省（朗汇）」。
-// 独立版恒为 pinnedCompanyId；平台模式取 Storage 粘滞值。
+// 当前生效的租户；0 表示「不传，走后端缺省租户」（正式站由 DEFAULT_COMPANY_ID 配置）。
+// 企业包恒为 SOURCE_COMPANY_ID；平台包取 Storage 粘滞值。
 export function getCompanyId(): number {
   if (isPinned()) return tenantConfig.pinnedCompanyId
   const v = wx.getStorageSync(STORAGE_KEY)
@@ -72,7 +77,7 @@ export function bindCompanyFromScene(scene: string | undefined | null, queryComp
   if (cid > 0) wx.setStorageSync(STORAGE_KEY, String(cid))
 }
 
-// 清掉粘滞绑定（联调 / 测试用：恢复「后端缺省朗汇」行为）。
+// 清掉粘滞绑定（联调 / 测试用：恢复「走后端缺省租户」行为）。
 // 独立模式下无意义（不存在绑定），但仍允许清 Storage 残留。
 export function resetCompanyBinding(): void {
   wx.removeStorageSync(STORAGE_KEY)

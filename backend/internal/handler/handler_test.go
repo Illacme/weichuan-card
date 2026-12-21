@@ -220,6 +220,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	// 开通企业 / 行业包（绑包 / 换包 / 升级）会用 effective.Platform() 复制分类默认封面，
 	// 必须与 RegisterAssets 等装配同源传 effective，不能传裸 up。
 	RegisterCompanies(r, db, effective, effectiveCDN)
+	RegisterCompanyRegister(r, db, cfg, effective, effectiveCDN) // 企业自助注册（公开提交 + 平台审核）
 	RegisterIndustryPacks(r, db, effective, effectiveCDN) // 行业包：清单 / 详情 / 某企业当前包 / 绑包 / 换包 / 升级
 	RegisterUpload(r, db, cfg, effective, effectiveCDN)
 	RegisterStorage(r, db, effective, effectiveCDN, cfg)

@@ -390,4 +390,113 @@ describe('SetupInstaller', () => {
     expect(payload.mysqlSslMode).toBe('require')
     expect(payload).not.toHaveProperty('mysqlSslRootCert')
   })
+
+  // ---- 数据库卡片由后端 engines 驱动（产品化：后端加库前端自动跟上）----
+
+  it('卡片数量与种类由 status.engines 决定：三引擎出三张卡，单引擎只出一张', async () => {
+    const three = mountInstaller(status({ engines: ['mysql', 'sqlite', 'postgres'] }))
+    await nextTick()
+    const cards = three.findAll('.si-engine')
+    expect(cards).toHaveLength(3)
+    const labels = cards.map((c) => c.text())
+    expect(labels.some((t) => t.includes('MySQL'))).toBe(true)
+    expect(labels.some((t) => t.includes('SQLite'))).toBe(true)
+    expect(labels.some((t) => t.includes('PostgreSQL'))).toBe(true)
+
+    // 量尺反向也对：只有一种时不能还冒出三张（防止写死卡片列表）
+    const one = mountInstaller(status({ engines: ['sqlite'], mysqlHint: null }))
+    await nextTick()
+    expect(one.findAll('.si-engine')).toHaveLength(1)
+    expect(one.findAll('.si-engine')[0].text()).toContain('SQLite')
+  })
+
+  it('未知引擎不崩：照常渲染成一张可点的卡，不选它也能正常安装', async () => {
+    const w = mountInstaller(status({ engines: ['mysql', 'cockroachdb'], mysqlHint: null }))
+    await nextTick()
+    const cards = w.findAll('.si-engine')
+    expect(cards).toHaveLength(2)
+    expect(cards[1].text()).toContain('cockroachdb')
+    // 默认引擎仍是已知的第一个，未知引擎不接管默认值
+    const db = block(w, '选择数据库')
+    expect(db.findAll('label').some((l) => l.text().trim().startsWith('主机'))).toBe(true)
+  })
+
+  it('engines 缺省（老后端没返回）时仍给出 MySQL/SQLite 两张卡，不白屏', async () => {
+    const w = mountInstaller(status({ engines: undefined, mysqlHint: null }))
+    await nextTick()
+    const labels = w.findAll('.si-engine').map((c) => c.text())
+    expect(labels.some((t) => t.includes('MySQL'))).toBe(true)
+    expect(labels.some((t) => t.includes('SQLite'))).toBe(true)
+  })
+
+  // ---- PostgreSQL 全链路：卡片 → 表单 → DSN 预览 → payload → 校验 ----
+
+  it('选中 PostgreSQL：出现 PG 表单，DSN 预览是 postgres:// 且默认 sslmode=disable', async () => {
+    const w = mountInstaller(status({ engines: ['mysql', 'sqlite', 'postgres'], mysqlHint: null }))
+    await nextTick()
+    const pgCard = w.findAll('.si-engine').find((c) => c.text().includes('PostgreSQL'))!
+    await pgCard.trigger('click')
+    await nextTick()
+
+    const db = block(w, '选择数据库')
+    expect(db.findAll('label').some((l) => l.text().trim().startsWith('主机'))).toBe(true)
+    const portField = field(db, '端口')
+    expect(portField?.element.getAttribute('value')).toBe('5432')
+    expect(w.text()).toContain('postgres://')
+    expect(w.text()).toContain('sslmode=disable')
+  })
+
+  it('PostgreSQL 测试连接：payload.engine=postgres，带 pgSslMode，端口默认 5432', async () => {
+    vi.mocked(testConnection).mockResolvedValue({
+      driver: 'postgres', dsn: '', willCreate: false, note: '',
+    })
+    const w = mountInstaller(status({ engines: ['mysql', 'sqlite', 'postgres'], mysqlHint: null }))
+    await nextTick()
+    await w.findAll('.si-engine').find((c) => c.text().includes('PostgreSQL'))!.trigger('click')
+    await nextTick()
+    const db = block(w, '选择数据库')
+    await field(db, '主机')!.setValue('pg.example.com')
+    await field(db, '用户名')!.setValue('app')
+    await field(db, '库名')!.setValue('wecard')
+    await button(w, '测试连接').trigger('click')
+    await vi.waitFor(() => expect(testConnection).toHaveBeenCalledTimes(1))
+
+    const payload = vi.mocked(testConnection).mock.calls[0][0]
+    expect(payload.engine).toBe('postgres')
+    expect(payload.dbHost).toBe('pg.example.com')
+    expect(payload.dbPort).toBe('5432')
+    expect(payload.dbName).toBe('wecard')
+    expect(payload.pgSslMode).toBe('disable')
+    expect(payload).not.toHaveProperty('pgSslRootCert')
+    expect(payload).not.toHaveProperty('mysqlSslMode')
+  })
+
+  it('PostgreSQL verify-full 缺根证书时本地拦截，下发时带 pgSslRootCert', async () => {
+    vi.mocked(testConnection).mockResolvedValue({
+      driver: 'postgres', dsn: '', willCreate: false, note: '',
+    })
+    const w = mountInstaller(status({ engines: ['mysql', 'sqlite', 'postgres'], mysqlHint: null }))
+    await nextTick()
+    await w.findAll('.si-engine').find((c) => c.text().includes('PostgreSQL'))!.trigger('click')
+    await nextTick()
+    // PG 也有四档 SSL：选中 verify-full 后才出现根证书框，缺它本地就拦。
+    // 必须精确选 PG 的 select——MySQL 那块用 v-show 隐藏但仍在 DOM，find 第一个会设错对象。
+    const pgSel = w.find('select[data-ssl-engine="postgres"]')
+    expect(pgSel.exists()).toBe(true)
+    await pgSel.setValue('verify-full')
+    await nextTick()
+    await button(w, '测试连接').trigger('click')
+    expect(w.text()).toContain('必须填写根证书路径')
+    expect(testConnection).not.toHaveBeenCalled()
+
+    const db = block(w, '选择数据库')
+    const certLabel = db.findAll('label').find((l) => l.text().trim().startsWith('根证书路径'))!
+    await certLabel.find('input').setValue('/etc/ssl/pg-ca.pem')
+    await button(w, '测试连接').trigger('click')
+    await vi.waitFor(() => expect(testConnection).toHaveBeenCalledTimes(1))
+    const payload = vi.mocked(testConnection).mock.calls[0][0]
+    expect(payload.pgSslMode).toBe('verify-full')
+    expect(payload.pgSslRootCert).toBe('/etc/ssl/pg-ca.pem')
+    expect(w.text()).toContain('sslmode=verify-full')
+  })
 })

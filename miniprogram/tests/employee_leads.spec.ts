@@ -6,6 +6,9 @@
 //     但前端一旦"顺手"按管理端那套写，就会被后端契约悄悄吞掉或报错；
 //  ③ 令牌失效后卡在空页。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   installPageCapture,
   capturedPage,
@@ -17,9 +20,31 @@ import {
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(async (_m: string, _p: string, _d?: any, _s?: any): Promise<any> => ({})),
+  requestLeadNotifySubscribe: vi.fn((_emit: (r: string, detail?: any) => void) => {}),
+  loadLeadNotifyTemplate: vi.fn(async (): Promise<string> => 'TPL-LEAD'),
+  hasLeadNotifyTemplate: vi.fn((): boolean => true),
+  // 订阅设置查询 / 打开设置页：续期被拒时据此区分「设置里关了」与「本次拒绝」。
+  // 返回 Promise 与真实实现一致（两者都封装 wx.getSetting/openSetting 的回调）。
+  getLeadNotifySetting: vi.fn((): Promise<string> => Promise.resolve('absent')),
+  openSubscribeSetting: vi.fn((): Promise<string> => Promise.resolve('accept')),
+  isSubscribeMainSwitchOff: vi.fn((): Promise<boolean> => Promise.resolve(false)),
 }))
 
 vi.mock('../utils/request', () => ({ request: mocks.request }))
+// 订阅授权与模板预取都打桩：开关测试只关心「点了之后发什么」，
+// 不把微信授权窗和公开配置接口的行为混进来。
+vi.mock('../utils/subscribe', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/subscribe')>()
+  return {
+    ...actual, // 文案 / 分流 / 复核是纯函数，用真实现，才能钉住实际展示给用户的话
+    requestLeadNotifySubscribe: mocks.requestLeadNotifySubscribe,
+    loadLeadNotifyTemplate: mocks.loadLeadNotifyTemplate,
+    hasLeadNotifyTemplate: mocks.hasLeadNotifyTemplate,
+    getLeadNotifySetting: mocks.getLeadNotifySetting,
+    openSubscribeSetting: mocks.openSubscribeSetting,
+    isSubscribeMainSwitchOff: mocks.isSubscribeMainSwitchOff,
+  }
+})
 
 const SIGNAL = expect.objectContaining({ aborted: expect.any(Boolean) })
 let wxStub: any
@@ -39,7 +64,41 @@ beforeEach(() => {
   installApp({ myStaffId: 0 })
   mocks.request.mockReset()
   mocks.request.mockResolvedValue({ code: 0, data: [], total: 0 })
+  mocks.requestLeadNotifySubscribe.mockReset()
+  mocks.loadLeadNotifyTemplate.mockReset()
+  mocks.loadLeadNotifyTemplate.mockResolvedValue('TPL-LEAD')
+  mocks.hasLeadNotifyTemplate.mockReset()
+  mocks.hasLeadNotifyTemplate.mockReturnValue(true)
+  mocks.getLeadNotifySetting.mockReset()
+  mocks.getLeadNotifySetting.mockResolvedValue('absent')
+  mocks.openSubscribeSetting.mockReset()
+  mocks.openSubscribeSetting.mockResolvedValue('accept')
+  mocks.isSubscribeMainSwitchOff.mockReset()
+  mocks.isSubscribeMainSwitchOff.mockResolvedValue(false)
 })
+
+function lastToast(): string {
+  const calls = wxStub.showToast.mock.calls
+  return calls.length ? calls[calls.length - 1][0].title : ''
+}
+
+// 让 /api/employee/me 返回指定 leadNotify，其余请求给空成功响应。
+function stubMe(leadNotify: boolean, wechatBound = true) {
+  mocks.request.mockImplementation(async (m: string, path: string) => {
+    if (m === 'GET' && path === '/api/employee/me') {
+      return { code: 0, leadNotify, wechatBound }
+    }
+    return { code: 0, data: [], total: 0 }
+  })
+}
+
+async function leadsWithNotify(leadNotify: boolean, wechatBound = true) {
+  stubMe(leadNotify, wechatBound)
+  const p = await load()
+  p.onShow()
+  await flush()
+  return p
+}
 
 async function load() {
   await import('../pages/employee/leads/leads')
@@ -121,5 +180,396 @@ describe('员工端访客线索页', () => {
     expect(wxStub.makePhoneCall).toHaveBeenCalledWith(
       expect.objectContaining({ phoneNumber: '13800138000' })
     )
+  })
+})
+
+// 新线索提醒开关：方案 A —— 开关按「当前状态」切换，不再由微信授权结果决定。
+// 微信一次性订阅只负责「攒一条通知额度」，同意/拒绝都不该改变用户开/关的意愿。
+// 开关从「我的」页搬来线索页，随 showLeadEntry 菜单开关联动（菜单关=进不来=开不了）。
+describe('员工端访客线索页 · 新线索提醒开关', () => {
+  it('关态点击：请求订阅授权并上报开启，无论 accept 还是 reject 都真正开启', async () => {
+    // 微信授权结果先后给 reject（用户拒绝这次订阅）
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    // 拒绝订阅不等于关闭开关：仍然上报 accepted=true
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(1)
+    expect(post[0][2]).toEqual({ accepted: true })
+    expect(p.data.leadNotify).toBe(true)
+    expect(lastToast()).toContain('已开启')
+    // 拒绝只提示「记得续期」（短 toast），不改开关；完整说明常驻卡片副标题
+    expect(lastToast()).toContain('续期')
+    // 长句塞进 showToast 会挤成两行黑框（真机反馈），必须短
+    expect(lastToast().length).toBeLessThanOrEqual(12)
+  })
+
+  it('关态点击 + 用户接受订阅：开启并提示已续一条配额', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('accept'))
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(1)
+    expect(post[0][2]).toEqual({ accepted: true })
+    expect(p.data.leadNotify).toBe(true)
+    expect(lastToast()).toContain('已开启')
+  })
+
+  it('关态点击 + 模板不可用：不发开启请求、不改状态（避免开了却永远收不到）', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(0)
+    expect(p.data.leadNotify).toBe(false)
+    expect(lastToast()).toContain('稍后重试')
+  })
+
+  // 真机反馈：关了再开，仍只看到「授权未完成，请稍后重试」。
+  // 这条路径以前只在续期按钮上做了诊断，开关开启路径漏了——现在两条共用同一套分流。
+  it('关态点击 + 微信「接收通知」总开关关闭：弹引导而不是含糊的稍后重试', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValue(true)
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('设置')
+    expect(modal.content).toContain('设置 → 通知管理') // 真机路径：设置 → 通知管理，不是「设置 → 通知」
+    expect(modal.content).not.toContain('设置 → 通知」')
+    expect(modal.content).toContain('接收通知')
+    expect(modal.content).toContain('开启提醒') // 告诉用户回来点哪个按钮
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(0)
+    expect(p.data.leadNotify).toBe(false)
+  })
+
+  it('开启提醒引导：确认后打开设置页，回来状态已恢复 → 提示再点一次开启提醒', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    // 第一次诊断时关着，用户去设置页打开后再查已恢复
+    mocks.isSubscribeMainSwitchOff.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    mocks.getLeadNotifySetting.mockResolvedValue('absent')
+    mocks.openSubscribeSetting.mockResolvedValue('accept')
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    expect(mocks.openSubscribeSetting).toHaveBeenCalledTimes(1)
+    expect(lastToast()).toContain('开启提醒')
+    expect(lastToast()).not.toContain('续期')
+    expect(p.data.leadNotifyBusy).toBe(false)
+  })
+
+  it('开启提醒引导：回来后总开关仍关闭 → 如实提示，不谎称已恢复', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    expect(lastToast()).toContain('接收通知')
+    expect(lastToast()).not.toContain('已恢复')
+    expect(p.data.leadNotify).toBe(false)
+  })
+
+  it('关态点击 + 企业没配通知模板：说明找管理员，不发开启请求', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) =>
+      emit('unavailable', { reason: 'no-template' })
+    )
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('管理员')
+    expect(modal.content).toContain('配置')
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(0)
+    expect(p.data.leadNotify).toBe(false)
+  })
+
+  it('关态点击 + 微信模板被封禁：不发开启请求、提示联系管理员', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('ban'))
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(0)
+    expect(p.data.leadNotify).toBe(false)
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    expect(wxStub.showModal.mock.calls[0][0].content).toContain('管理员')
+  })
+
+  it('关态点击 + 模板长期设成不接收：先开启开关，再引导改留言通知', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    mocks.getLeadNotifySetting.mockResolvedValue('reject')
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(1)
+    expect(post[0][2]).toEqual({ accepted: true })
+    expect(p.data.leadNotify).toBe(true)
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    expect(wxStub.showModal.mock.calls[0][0].content).toContain('留言通知')
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+  })
+
+  it('开态点击：直接关闭，不弹订阅授权窗（关不需要配额）', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('accept'))
+    const p = await leadsWithNotify(true)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(1)
+    expect(post[0][2]).toEqual({ accepted: false })
+    expect(p.data.leadNotify).toBe(false)
+    // 关键：关闭时绝不调微信授权——之前的实现无条件弹窗，把关闭也绑在授权结果上
+    expect(mocks.requestLeadNotifySubscribe).not.toHaveBeenCalled()
+    expect(lastToast()).toContain('已关闭')
+  })
+
+  it('未绑微信：不弹订阅窗、不发请求（后端也会拦，前端先拦省一次白授权）', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('accept'))
+    const p = await leadsWithNotify(false, false)
+
+    p.onToggleLeadNotify()
+    await flush()
+
+    expect(mocks.requestLeadNotifySubscribe).not.toHaveBeenCalled()
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(0)
+    expect(lastToast()).toContain('绑定微信')
+  })
+
+  it('处理中防连点：busy 期间再次点击不重复发请求', async () => {
+    // 授权回调不立即触发，制造 busy 窗口
+    mocks.requestLeadNotifySubscribe.mockImplementation(() => {})
+    const p = await leadsWithNotify(false)
+
+    p.onToggleLeadNotify()
+    p.onToggleLeadNotify()
+    await flush()
+
+    expect(mocks.requestLeadNotifySubscribe).toHaveBeenCalledTimes(1)
+  })
+
+  // 续期被拒：微信对「总是保持以上选择+拒绝」的模板不再弹窗，直接回 reject。
+  // 用户看到「未同意」却无从下手——必须识别「设置里关了」并给出可操作的引导。
+  it('续期被拒 + 设置里是「不接收」：先弹引导说明「去设置→通知管理→留言通知改为接收」，确认才打开设置页', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    mocks.getLeadNotifySetting.mockResolvedValue('reject')
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    // 关键：调起设置页之前先有说明，告诉用户进去改哪一项
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.title).toBeTruthy()
+    expect(modal.content).toContain('设置')
+    expect(modal.content).toContain('设置 → 通知管理')
+    expect(modal.content).not.toContain('设置 → 通知」')
+    expect(modal.content).toContain('留言通知')
+    expect(modal.content).toContain('接收')
+    expect(modal.confirmText).toBeTruthy()
+    // 弹说明时还没打开设置页
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+  })
+
+  it('续期引导：用户取消说明框 → 不打开设置页，也不改状态', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    mocks.getLeadNotifySetting.mockResolvedValue('reject')
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: false }))
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+    expect(p.data.leadNotify).toBe(true)
+  })
+
+  it('续期引导：确认后打开设置页，返回时改成接收 → 提示再点一次续期攒额度', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    // 第一次查是长期拒绝，用户在设置页改成接收后复查已恢复
+    mocks.getLeadNotifySetting.mockResolvedValueOnce('reject').mockResolvedValueOnce('accept')
+    mocks.openSubscribeSetting.mockResolvedValue('accept')
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(mocks.openSubscribeSetting).toHaveBeenCalledTimes(1)
+    // 微信设成接收后不会自动攒额度：要提示用户回来再点一次续期
+    expect(lastToast()).toContain('续期')
+    expect(p.data.renewing).toBe(false)
+  })
+
+  it('续期引导：打开设置页返回后仍是「不接收」→ 如实提示，不谎称已恢复', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    mocks.getLeadNotifySetting.mockResolvedValue('reject')
+    mocks.openSubscribeSetting.mockResolvedValue('reject')
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(lastToast()).not.toContain('已续期')
+    expect(lastToast()).not.toContain('已恢复')
+  })
+
+  it('续期被拒 + 设置里没有该模板（本次拒绝）：维持短提示，不弹引导说明', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('reject'))
+    mocks.getLeadNotifySetting.mockResolvedValue('absent')
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(wxStub.showModal).not.toHaveBeenCalled()
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+    expect(lastToast()).toContain('未同意')
+  })
+
+  // 微信错误码 20004「用户关闭了主开关」走 requestSubscribeMessage 的 fail →
+  // 回调 unavailable，而不是 reject。这是另一种「没弹窗」：用户关了「接收通知」
+  // 总开关，任何模板都发不到。必须识别并引导去开总开关，不能只说「稍后重试」。
+  it('续期 unavailable + 主开关关闭：弹引导说明「设置→通知管理→打开接收通知」', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValue(true)
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('设置')
+    expect(modal.content).toContain('设置 → 通知管理')
+    expect(modal.content).not.toContain('设置 → 通知」')
+    expect(modal.content).toContain('接收通知')
+    // 说明框在前，确认后才打开设置页
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+  })
+
+  it('续期 unavailable 主开关引导：确认后打开设置页，返回已开主开关 → 提示再续期', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    mocks.openSubscribeSetting.mockResolvedValue('accept')
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(mocks.openSubscribeSetting).toHaveBeenCalledTimes(1)
+    expect(lastToast()).toContain('续期')
+    expect(p.data.renewing).toBe(false)
+  })
+
+  it('续期 unavailable + 主开关正常（其他失败）：维持原短提示，不弹引导', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValue(false)
+    const p = await leadsWithNotify(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(wxStub.showModal).not.toHaveBeenCalled()
+    expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
+    expect(lastToast()).toContain('稍后重试')
+  })
+
+  // 产品体验守门：提醒设置收敛成一张卡片 + 开关控件，不再是两条裸提示条。
+  it('WXML 布局：单张设置卡片 + switch 控件，续期收进卡片内（源码级）', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    // 一张卡片容器，整体受 leadNotifyReady 控制
+    expect(wxml).toMatch(/class="ele-notify-card" wx:if="\{\{leadNotifyReady\}\}"/)
+    // 自定义 switch（view 画，完全受控），绑开关 handler；不是纯文字链接
+    expect(wxml).toMatch(/class="ele-switch/)
+    expect(wxml).toMatch(/bindtap="onToggleLeadNotify"/)
+    // 续期收进卡片内，仅在已开启时渲染，绑续期 handler
+    expect(wxml).toMatch(/bindtap="onRenewNotify"/)
+    expect(wxml).toMatch(/wx:if="\{\{leadNotify\}\}"/)
+    // 旧的「两条横条 + 点此关闭 + 纯文字开关」必须消失
+    expect(wxml).not.toContain('点此关闭')
+    expect(wxml).not.toContain('class="ele-renew-sub"')
+  })
+
+  it('WXML 不显示假的额度余额：微信没有查询剩余订阅次数的接口（源码级）', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    // 「剩 N 条 / 额度剩」这类数字拿不到，显示出来就是编造
+    expect(wxml).not.toMatch(/额度剩|剩余.{0,4}条|还剩.{0,4}条/)
+    expect(wxml).toContain('续期')
+  })
+
+  it('toast 都是短文案：说明性长句常驻卡片副标题，不塞进 showToast（源码级）', () => {
+    const ts = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.ts'),
+      'utf-8',
+    )
+    // 旧的两行长句必须消失
+    expect(ts).not.toContain('本次未授权订阅')
+    expect(ts).not.toContain('可能收不到通知')
+    // 卡片副标题常驻完整说明
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toContain('续期')
   })
 })

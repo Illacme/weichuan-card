@@ -3,6 +3,7 @@ package handler
 import (
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"weichuan/internal/audit"
@@ -151,6 +152,44 @@ func TestAdminMobileLoginAndBindFlow(t *testing.T) {
 			Where("action = ?", audit.ActionAdminWXBind).Count(&n).Error)
 		require.EqualValues(t, 1, n)
 	})
+}
+
+// 同一管理员、同一微信重复绑定必须幂等成功。
+// MySQL 下把 wx_openid 更新成相同值 RowsAffected=0，旧实现据此报「绑定失败」；
+// 真机表现是：密码登录后自动绑定明明成功、hasAdminWxBound 却没置位，
+// 工作台于是把本机微信误判成「别处微信」、继续提示替换绑定。
+func TestAdminWXBindSameOpenIDIdempotent(t *testing.T) {
+	r, db := adminMobileEngine(t, "openid-idempotent")
+	c := newTestClient(r, t)
+	body := mobileAdminLogin(t, c, "admin", "admin123456")
+	require.EqualValues(t, 0, body["code"])
+	tok, _ := body["token"].(string)
+
+	_, body = c.do("POST", "/api/admin/wechat/bind", map[string]interface{}{"code": "any"}, tok)
+	require.EqualValues(t, 0, body["code"])
+
+	// 再来一次，code 换出的还是同一个 openid（换设备重登 / 重复点绑定都会走到）。
+	_, body = c.do("POST", "/api/admin/wechat/bind", map[string]interface{}{"code": "any"}, tok)
+	require.EqualValues(t, 0, body["code"], "同账号重复绑定同一微信应幂等成功")
+
+	var a model.Admin
+	require.NoError(t, db.First(&a, "username = ?", "admin").Error)
+	require.Equal(t, "openid-idempotent", a.WXOpenID)
+}
+
+// 行为测试在 SQLite 下抓不到 MySQL「同值更新 RowsAffected=0」的差异，
+// 再用结构守门钉住：bind handler 必须在写库前对「已是同一 openid」短路成功。
+func TestAdminWXBindHandlerHasSameOpenIDShortCircuit(t *testing.T) {
+	src, err := os.ReadFile("admin_mobile.go")
+	require.NoError(t, err)
+	body := string(src)
+	start := strings.Index(body, "func adminWXBindHandler")
+	require.GreaterOrEqual(t, start, 0)
+	end := strings.Index(body[start:], "func adminTodoSubscribeHandler")
+	require.Greater(t, end, 0)
+	fn := body[start : start+end]
+	require.Contains(t, fn, "a.WXOpenID != openid", "同 openid 必须跳过 Update 幂等成功")
+	require.Contains(t, fn, "wx_openid", "幂等分支仍要确保库里值一致")
 }
 
 func TestAdminWXBindUniquenessAndAmbiguity(t *testing.T) {

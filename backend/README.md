@@ -1314,6 +1314,26 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 > 密钥只写不读（接口只回 `uploadKeyConfigured`），落 0600 临时文件、用完即删，
 > 不进 argv / stdout / 审计明细。
 
+**正式站的一码多包布局（单源码 + profile 注入，2026-12-17 落）**：代码只有一份
+（`miniprogram/` 去客户化真源码），客户差异写在 `config/mp-profiles.json`，由
+`python3 scripts/build_mp_package.py --all` 生成 `outputs/mp-<profile>/`，再用
+`scripts/sync_mp_packages.sh` 增量同步到服务器：
+
+```
+/www/wwwroot/wecard.ziyuanxingqiu.cn/miniprogram/   # 与 frontend/ 平级，不放静态目录下
+├── platform/    # 平台级小程序产物（appid = 平台 AppID）
+├── langhui/     # 朗汇企业产物（appid = wx272fb6d6c900d3f1）
+└── ci/          # npm install miniprogram-ci 的目录（NODE_PATH 指这里）
+```
+
+对应关系：`MP_SOURCE_DIR` / 后台 `mp_source_dir` = `miniprogram/platform`（平台包回落目录）；
+企业 101 的 `company_wx_app.source_dir` = `miniprogram/langhui`（按企业覆盖，优先于全局）。
+`sourceDirOf()` 的逻辑是「企业配了用自己的、没配回落全局」，正好对应一码多包。
+新增企业：本地加一条 profile → 生成 → `sync_mp_packages.sh --profile <新企业>` →
+后台填该企业 `source_dir` + 上传密钥，不改代码。同步脚本只认带 `manifest.json` +
+`project.config.json` 的生成产物，并校验 manifest 的 profile 与目录名一致，防止传错包。
+上传走的仍是 `miniprogram-ci`，服务器只需 Node + 该模块 + 源码三件套，无需微信开发者工具。
+
 > **状态机是白名单**（`internal/model/mp_release.go`），只放行这些流向：
 > `draft → auditing`、`auditing → audit_passed/rejected/withdrawn`、`audit_passed → released`、
 > `rejected/withdrawn → auditing`。`draft → released`（跳过审核）与 `released → *`（终态）刻意不存在。

@@ -161,10 +161,16 @@ func adminWXBindHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该微信已绑定本企业的其他管理员账号，请联系平台管理员处理"})
 			return
 		}
-		res := db.Model(&model.Admin{}).Where("id = ?", a.ID).Update("wx_openid", openid)
-		if res.Error != nil || res.RowsAffected == 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "绑定失败"})
-			return
+		// 同账号、同一 openid 重复绑定（换设备重登 / 重复点绑定）必须幂等成功。
+		// MySQL 把值更新成相同内容时 RowsAffected=0，不能当成失败：
+		// 否则端上拿不到成功回执、hasAdminWxBound 无法置位，工作台会把
+		// 本机微信误判成「别处微信」继续提示替换绑定。
+		if a.WXOpenID != openid {
+			res := db.Model(&model.Admin{}).Where("id = ?", a.ID).Update("wx_openid", openid)
+			if res.Error != nil || res.RowsAffected == 0 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "绑定失败"})
+				return
+			}
 		}
 		audit.Record(db, c, audit.Entry{
 			Action: audit.ActionAdminWXBind, TargetType: "admin",

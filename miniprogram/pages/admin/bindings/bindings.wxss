@@ -77,16 +77,38 @@
   color: #999;
 }
 
+.abd-status {
+  display: inline-block;
+  margin-top: 12rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 16rpx;
+  background: #f2f4f7;
+  font-size: 22rpx;
+  color: #8b95a5;
+}
+
+.abd-status.bound {
+  background: #edf9f1;
+  color: #2f9e5f;
+}
+
+/* 解绑是破坏性操作：从刺眼大红改为柔和危险色 + 浅底，触控区放大；
+   上方加分隔线，明确按钮属于本卡而不是相邻行。 */
 .abd-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #eef1f5;
 }
 
 .abd-btn {
-  min-width: 150rpx;
-  font-size: 24rpx;
-  line-height: 2.2;
-  color: #c0392b;
-  border: 1rpx solid #e6b0aa;
+  min-width: 200rpx;
+  padding: 0 24rpx;
+  font-size: 26rpx;
+  line-height: 2.4;
+  color: #b3543f;
+  background: #fff7f5;
+  border: 2rpx solid #f0d6cf;
+  border-radius: 12rpx;
 }

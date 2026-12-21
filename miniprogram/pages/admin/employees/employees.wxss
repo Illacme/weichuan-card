@@ -85,14 +85,46 @@
   color: #999;
 }
 
+/* 操作区分两层：高频低危的主操作两枚等宽大按钮，高危动作收进下方二级入口。
+   主操作不再与停用/重置平铺，从根上消除「一眼看过去四个一样按钮」的误点风险。 */
 .aem-actions {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-top: 18rpx;
+  margin-top: 20rpx;
 }
 
-/* 五个操作按钮在 375px 屏上放不下一排：收窄并允许换行，避免溢出被截断。 */
+.aem-actions-primary .aem-btn {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 16rpx;
+  font-size: 26rpx;
+  line-height: 2.6;
+}
+
+.aem-actions-primary .aem-btn + .aem-btn {
+  margin-left: 16rpx;
+}
+
+.aem-actions-sub {
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #eef1f5;
+}
+
+/* 二级入口做成明确可辨的按钮，文案直说里面有什么——
+   上一版用淡字链接，真机上太隐蔽，用户根本没发现还有停用/重置功能。 */
+.aem-btn-sub {
+  min-width: 240rpx;
+  padding: 0 24rpx;
+  font-size: 26rpx;
+  line-height: 2.4;
+  color: #b3543f;
+  background: #fff7f5;
+  border: 2rpx solid #f0d6cf;
+  border-radius: 12rpx;
+}
+
+/* 弹窗里的取消 / 保存沿用基础按钮尺寸。 */
 .aem-btn {
   min-width: 118rpx;
   margin: 8rpx 0 0 10rpx;

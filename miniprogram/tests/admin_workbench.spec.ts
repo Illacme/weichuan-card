@@ -18,16 +18,23 @@ import {
 const mocks = vi.hoisted(() => ({
   adminRequest: vi.fn(async (_m: string, _p: string, _d?: any, _s?: any): Promise<any> => ({})),
   hasAdminToken: vi.fn(() => true),
+  markAdminWxBound: vi.fn(),
+  hasAdminWxBound: vi.fn(() => false),
   endAdminSession: vi.fn(),
   loadAdminTodoTemplate: vi.fn(async (): Promise<string> => 'TPL-TODO'),
   hasAdminTodoTemplate: vi.fn(() => true),
   requestAdminTodoSubscribe: vi.fn((_emit: any) => {}),
+  getAdminTodoSetting: vi.fn((): Promise<string> => Promise.resolve('absent')),
+  openAdminTodoSetting: vi.fn((): Promise<string> => Promise.resolve('accept')),
+  isSubscribeMainSwitchOff: vi.fn((): Promise<boolean> => Promise.resolve(false)),
   wxLoginCode: vi.fn(async (): Promise<string> => 'login-code-1'),
 }))
 
 vi.mock('../utils/adminRequest', () => ({
   adminRequest: mocks.adminRequest,
   hasAdminToken: mocks.hasAdminToken,
+  markAdminWxBound: mocks.markAdminWxBound,
+  hasAdminWxBound: mocks.hasAdminWxBound,
 }))
 vi.mock('../utils/adminEntry', () => ({
   HOME_PAGE: '/pages/admin/home/home',
@@ -38,11 +45,18 @@ vi.mock('../utils/adminEntry', () => ({
 // 这里刻意不写恒等函数：恒等 mock 会让「页面忘了调 assetUrl」也全绿。
 // C1 真实实现由 public_origin_asset_url.spec.ts 用未 mock 的模块单独钉住，
 // 这里只负责确认页面确实把列表里的资源 URL 过了一遍这一层。
-vi.mock('../utils/subscribe', () => ({
-  loadAdminTodoTemplate: mocks.loadAdminTodoTemplate,
-  hasAdminTodoTemplate: mocks.hasAdminTodoTemplate,
-  requestAdminTodoSubscribe: mocks.requestAdminTodoSubscribe,
-}))
+vi.mock('../utils/subscribe', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/subscribe')>()
+  return {
+    ...actual, // 文案 / 分流 / 复核用真实现：要验证管理员实际看到的话，而不是桩里的假话
+    loadAdminTodoTemplate: mocks.loadAdminTodoTemplate,
+    hasAdminTodoTemplate: mocks.hasAdminTodoTemplate,
+    requestAdminTodoSubscribe: mocks.requestAdminTodoSubscribe,
+    getAdminTodoSetting: mocks.getAdminTodoSetting,
+    openAdminTodoSetting: mocks.openAdminTodoSetting,
+    isSubscribeMainSwitchOff: mocks.isSubscribeMainSwitchOff,
+  }
+})
 vi.mock('../utils/wechat', () => ({ wxLoginCode: mocks.wxLoginCode }))
 vi.mock('../utils/request', () => ({
   assetUrl: (s: string) =>
@@ -66,6 +80,9 @@ beforeEach(() => {
   mocks.adminRequest.mockResolvedValue({ code: 0, data: [], total: 0 })
   mocks.hasAdminToken.mockReset()
   mocks.hasAdminToken.mockReturnValue(true)
+  mocks.markAdminWxBound.mockClear()
+  mocks.hasAdminWxBound.mockReset()
+  mocks.hasAdminWxBound.mockReturnValue(false)
   mocks.endAdminSession.mockClear()
   mocks.loadAdminTodoTemplate.mockReset()
   mocks.loadAdminTodoTemplate.mockResolvedValue('TPL-TODO')
@@ -73,6 +90,12 @@ beforeEach(() => {
   mocks.hasAdminTodoTemplate.mockReturnValue(true)
   mocks.requestAdminTodoSubscribe.mockReset()
   mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('accept'))
+  mocks.getAdminTodoSetting.mockReset()
+  mocks.getAdminTodoSetting.mockResolvedValue('absent')
+  mocks.openAdminTodoSetting.mockReset()
+  mocks.openAdminTodoSetting.mockResolvedValue('accept')
+  mocks.isSubscribeMainSwitchOff.mockReset()
+  mocks.isSubscribeMainSwitchOff.mockResolvedValue(false)
   mocks.wxLoginCode.mockReset()
   mocks.wxLoginCode.mockResolvedValue('login-code-1')
 })
@@ -105,7 +128,10 @@ describe('工作台首页', () => {
         code: 0,
         data: { self: { level: 'warn', title: '授权 2026-12-20 到期，还剩 21 天', edition: '专业版', seatsUsed: 3, seats: 10, renewHint: '请联系服务商续费', consequence: '到期后后台只读' } },
       }
-      if (path === '/api/admin/me') return { code: 0, data: { todoSubscribed: true } }
+      if (path === '/api/admin/me') return {
+        code: 0,
+        data: { todoSubscribed: true, username: '周老板', wechatBound: true, wxOpenidMasked: 'oX***abcd' },
+      }
       return { code: 1 }
     })
     const p = await load('../pages/admin/home/home')
@@ -114,6 +140,9 @@ describe('工作台首页', () => {
     // 待联系数只取 summary.new：跟进中 / 已成交不该被算成待办。
     expect(p.data.counts).toEqual({ pending: 3, modify: 2, sec: 4, employees: 9, leads: 6, visit: 17 })
     expect(p.data.reminderOn).toBe(true)
+    expect(p.data.adminName).toBe('周老板')
+    expect(p.data.wxBound).toBe(true)
+    expect(p.data.wxMasked).toBe('oX***abcd')
     // 八个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
     expect(mocks.adminRequest).toHaveBeenCalledTimes(8)
     for (const c of mocks.adminRequest.mock.calls) {
@@ -157,9 +186,11 @@ describe('工作台首页', () => {
     expect(p.data.reminderOn).toBe(true)
   })
 
-  it('拒绝授权：关闭开关，但不再打 wx.login（用户已经拒绝，别再多问一次）', async () => {
+  // 方案 A：微信那次拒绝只是没攒到额度，不能当成「用户不想收待办」。
+  // 与新员工线索提醒同口径——开关按当前状态切换，拒绝也要真正开启并绑定 openid。
+  it('拒绝授权：仍按当前状态开启并绑定微信，提示记得续期', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
-      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: false } } : { code: 0 }
     )
     mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('reject'))
     const p = await load('../pages/admin/home/home')
@@ -169,11 +200,13 @@ describe('工作台首页', () => {
     p.onToggleReminder()
     await flush()
 
-    expect(mocks.wxLoginCode).not.toHaveBeenCalled()
+    expect(mocks.wxLoginCode).toHaveBeenCalledTimes(1)
     expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', {
-      code: '', accepted: false,
+      code: 'login-code-1', accepted: true,
     })
-    expect(p.data.reminderOn).toBe(false)
+    expect(p.data.reminderOn).toBe(true)
+    const toast = wxStub.showToast.mock.calls[wxStub.showToast.mock.calls.length - 1][0].title
+    expect(toast).toContain('续期')
   })
 
   it('未配置模板：不弹授权窗、不写后端，只提示联系平台管理员', async () => {
@@ -191,11 +224,13 @@ describe('工作台首页', () => {
     expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('尚未配置提醒模板') }))
   })
 
-  it('授权未完成：不把开关误写为关闭', async () => {
+  it('授权未完成 + 微信总开关关闭：引导去「设置 → 通知管理」，不误写开关', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
-      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: false } } : { code: 0 }
     )
     mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValue(true)
+    wxStub.showModal = vi.fn() // 这条只看前置说明，不模拟用户点「去设置」
     const p = await load('../pages/admin/home/home')
     p.onShow()
     await flush()
@@ -204,10 +239,222 @@ describe('工作台首页', () => {
     await flush()
 
     expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
-    expect(p.data.reminderOn).toBe(true)
+    expect(p.data.reminderOn).toBe(false)
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('设置 → 通知管理')
+    expect(modal.content).toContain('接收通知')
+    expect(modal.content).toContain('开启提醒')
+    expect(mocks.openAdminTodoSetting).not.toHaveBeenCalled()
   })
 
-  it('待办清单按四支队列直达对应页签，0 条也保留入口', async () => {
+  it('开启提醒引导：确认后打开设置页，回来已恢复 → 提示再点一次开启提醒', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: false } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    mocks.getAdminTodoSetting.mockResolvedValue('absent')
+    mocks.openAdminTodoSetting.mockResolvedValue('accept')
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(mocks.openAdminTodoSetting).toHaveBeenCalledTimes(1)
+    const toast = wxStub.showToast.mock.calls[wxStub.showToast.mock.calls.length - 1][0].title
+    expect(toast).toContain('开启提醒')
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
+  })
+
+  it('开启提醒引导：回来总开关仍关闭 → 如实提示，不谎称已恢复', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: false } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('unavailable'))
+    mocks.isSubscribeMainSwitchOff.mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    const toast = wxStub.showToast.mock.calls[wxStub.showToast.mock.calls.length - 1][0].title
+    expect(toast).toContain('接收通知')
+    expect(toast).not.toContain('已恢复')
+    expect(p.data.reminderOn).toBe(false)
+  })
+
+  it('微信模板被封禁：不开启提醒、不写后端，提示联系管理员', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: false } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('ban'))
+    wxStub.showModal = vi.fn()
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(p.data.reminderOn).toBe(false)
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
+    expect(wxStub.showModal.mock.calls[0][0].content).toContain('管理员')
+  })
+
+  it('续期：同意只攒一条额度，不改开关也不打后端', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('accept'))
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onRenewReminder()
+    await flush()
+
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
+    expect(p.data.reminderOn).toBe(true)
+    expect(p.data.reminderRenewing).toBe(false)
+    const toast = wxStub.showToast.mock.calls[wxStub.showToast.mock.calls.length - 1][0].title
+    expect(toast).toContain('续期')
+  })
+
+  it('续期 + 模板长期设成不接收：引导把「工作任务待办通知」改为接收', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('reject'))
+    mocks.getAdminTodoSetting.mockResolvedValue('reject')
+    wxStub.showModal = vi.fn()
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onRenewReminder()
+    await flush()
+
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('工作任务待办通知')
+    expect(modal.content).toContain('设置 → 通知管理')
+    expect(modal.content).toContain('续期')
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
+  })
+
+  it('绑定入口：未绑定时取新 code 绑定，成功后刷新身份并记住免密状态', async () => {
+    let meCalls = 0
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string, data?: any) => {
+      if (path === '/api/admin/me') {
+        meCalls += 1
+        return {
+          code: 0,
+          data: { todoSubscribed: false, username: '周老板', wechatBound: meCalls > 1, wxOpenidMasked: '' },
+        }
+      }
+      if (path === '/api/admin/wechat/bind') return { code: 0 }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onBindWechat()
+    await flush()
+
+    expect(mocks.wxLoginCode).toHaveBeenCalledTimes(1)
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/wechat/bind', { code: 'login-code-1' })
+    expect(mocks.markAdminWxBound).toHaveBeenCalledTimes(1)
+    expect(meCalls).toBeGreaterThanOrEqual(2)
+    expect(p.data.wxBound).toBe(true)
+    expect(wxStub.showToast.mock.calls[wxStub.showToast.mock.calls.length - 1][0].title).toContain('已绑定')
+  })
+
+  it('绑定入口：已绑定时先确认换绑，取消就不打微信也不打后端', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me'
+        ? { code: 0, data: { todoSubscribed: false, username: '周老板', wechatBound: true, wxOpenidMasked: 'oX***abcd' } }
+        : { code: 0 }
+    )
+    wxStub.showModal = vi.fn((o: any) => o && o.success && o.success({ confirm: false }))
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onBindWechat()
+    await flush()
+
+    expect(wxStub.showModal.mock.calls[0][0].content).toContain('替换')
+    expect(mocks.wxLoginCode).not.toHaveBeenCalled()
+    expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/bind', expect.anything())
+  })
+
+  // 本机微信已绑定（hasAdminWxBound 置位）时，页面必须说「本机微信已绑定」，
+  // 绝不能再提示「用本机微信替换绑定」——绑的就是自己，替换是句废话。
+  it('本机微信就是绑定微信：显示本机已绑定，不提示替换', async () => {
+    mocks.hasAdminWxBound.mockReturnValue(true)
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me'
+        ? { code: 0, data: { todoSubscribed: false, username: '周老板', wechatBound: true, wxOpenidMasked: 'oX***abcd' } }
+        : { code: 0 }
+    )
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    expect(p.data.wxBound).toBe(true)
+    expect(p.data.wxSelfBound).toBe(true)
+  })
+
+  // 本机没绑过、但服务端账号绑着别处微信：这才是「替换绑定」唯一合理的场景。
+  it('绑定的是别处微信：wxSelfBound=false，仍提示替换', async () => {
+    mocks.hasAdminWxBound.mockReturnValue(false)
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me'
+        ? { code: 0, data: { todoSubscribed: false, username: '周老板', wechatBound: true, wxOpenidMasked: 'oX***abcd' } }
+        : { code: 0 }
+    )
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    expect(p.data.wxBound).toBe(true)
+    expect(p.data.wxSelfBound).toBe(false)
+  })
+
+  it('WXML 账号区按三态渲染：本机已绑定不显示替换按钮（源码级）', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('wxSelfBound')
+    // 替换按钮只在「绑了、但不是本机」时出现
+    expect(wxml).toMatch(/wx:if="\{\{wxBound && !wxSelfBound\}\}"/)
+    expect(wxml).toContain('用本机微信替换绑定')
+    // 本机已绑定时展示独立文案，不再出现替换字样
+    expect(wxml).toContain('本机微信已绑定')
+    expect(wxml).toContain('wx:elif="{{wxSelfBound}}"')
+  })
+
+  it('WXML：账号区有显式绑定入口，退出登录是独立醒目按钮（源码级）', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('onBindWechat')
+    expect(wxml).toContain('adm-account')
+    expect(wxml).toContain('wxBound')
+    expect(wxml).toContain('adm-logout-btn')
+    expect(wxml).not.toContain('class="adm-logout"')
+  })
+
+  it('WXML：开启后有续期入口，且不显示假额度（源码级）', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('onRenewReminder')
+    expect(wxml).toContain('reminderOn')
+    expect(wxml).not.toContain('额度剩')
+  })
+
+  it('待办清单按「谁在等」排序：开通/修改（客户在等）→ 线索（商机）→ 违规（合规），0 条也保留入口', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
       if (path === '/api/admin/apply/open') return { code: 0, total: 5 }
       if (path === '/api/admin/apply/modify') return { code: 0, total: 0 }
@@ -219,13 +466,120 @@ describe('工作台首页', () => {
     p.onShow()
     await flush()
     expect(p.data.todos.map((t: any) => [t.key, t.count, t.url])).toEqual([
-      ['lead', 1, '/pages/admin/leads/leads'],
       ['open', 5, '/pages/admin/apply/apply?tab=open'],
       ['modify', 0, '/pages/admin/apply/apply?tab=modify'],
+      ['lead', 1, '/pages/admin/leads/leads'],
       ['sec', 2, '/pages/admin/sec/sec'],
     ])
+    // 副文案随 count 变化：有单才说「谁在等」驱动点击，0 条不说会造成误导的紧迫话术。
+    // 这里 modify=0，应是中性文案；其余 >0 保留 urgency。
+    expect(p.data.todos.map((t: any) => t.desc)).toEqual(['客户在等', '暂无待处理', '商机会流失', '合规兜底'])
     p.onCardTap({ currentTarget: { dataset: { url: '/pages/admin/apply/apply?tab=modify' } } })
     expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply?tab=modify' })
+  })
+
+  // 重构核心：四支待办队列只在清单里各出现一次，顶部总览只给一个合计，
+  // 绝不能再有第二组卡片把它们重新画一遍（那正是「上面待办、下面待办清单」的困惑源头）。
+  it('待办总数 = 四队列之和，且 WXML 不再重复渲染这四个计数', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') return { code: 0, total: 5 }
+      if (path === '/api/admin/apply/modify') return { code: 0, total: 3 }
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 2 } }
+      if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 4 } }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.todoTotal).toBe(14)
+
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    // 四个待办计数只能经 todos 的 {{item.count}} 出现一次
+    for (const key of ['leads', 'pending', 'modify', 'sec']) {
+      expect(wxml, `待办计数 ${key} 不该在 WXML 里二次渲染`).not.toContain(`{{counts.${key}}}`)
+    }
+    expect(wxml).toContain('{{item.count}}')
+  })
+
+  it('WXML 只有一个待办区：没有第二组卡片网格重复列待办', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('待办清单')
+    expect(wxml).toContain('wx:for="{{todos}}"')
+    // 旧的「待办」「常用」两组卡片已移除：不再有待办卡片标签与卡片计数
+    expect(wxml).not.toContain('adm-card-num')
+    expect(wxml).not.toContain('>审核管理<')
+    expect(wxml).not.toContain('>修改审核<')
+    expect(wxml).not.toContain('>内容安全<')
+  })
+
+  // 真机反馈①：导航栏已经有「企业管理」，内容区再画一个大标题是重复。
+  it('WXML 内容区不再重复渲染「企业管理」大标题', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).not.toContain('adm-title')
+    expect(wxml).not.toContain('>企业管理<')
+  })
+
+  it('WXML 副标题动态：有单显示件数，0 单不说「0 件事等你处理」', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('todoTotal > 0')
+    expect(wxml).toContain('今天没有待处理事项')
+    // 件数文案必须带 wx:if 条件，0 时走 else 的完成态，不能无条件显示「0 件事」
+    const withCount = wxml.indexOf('今天有 {{todoTotal}} 件事等你处理')
+    expect(withCount).toBeGreaterThan(-1)
+    expect(wxml.slice(withCount - 120, withCount)).toContain('todoTotal > 0')
+  })
+
+  // 真机反馈②：全 0 时是「都处理完了」的正反馈，不是满屏五个 0。
+  it('WXML 全 0 时显示完成态，不渲染四行清单的零值', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('全部处理完了')
+    // 待办卡自身必须以 todoTotal>0 为条件；只检查字符串存在是假守门，
+    // 因为副标题也用了 todoTotal>0，改成 todos.length 会漏掉。
+    expect(wxml).toContain('<view class="adm-todo-card" wx:if="{{todoTotal > 0}}">')
+    expect(wxml).toContain('adm-todo-card-done')
+    // 完成态内不摆四行 0 值
+    const doneAt = wxml.indexOf('全部处理完了')
+    const listAt = wxml.indexOf('wx:for="{{todos}}"')
+    expect(doneAt).toBeGreaterThan(-1)
+    expect(listAt).toBeGreaterThan(-1)
+  })
+
+  // 真机反馈④：license=null（平台模式常见）时连「授权状态」标题一起隐藏。
+  it('WXML 授权区标题随 license 条件渲染，无空标题', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    const titleAt = wxml.indexOf('授权状态')
+    expect(titleAt).toBeGreaterThan(-1)
+    // 标题必须被 wx:if="{{license}}" 包住，或紧邻的下一处就是 license 条件
+    const around = wxml.slice(titleAt - 60, titleAt + 120)
+    expect(around).toMatch(/wx:if="\{\{license\}\}"/)
+  })
+
+  // 真机反馈⑤：续期条并入「待办提醒」工具行，不再是一条无归属的孤儿。
+  it('WXML 续期入口并入待办提醒工具行，移除独立续期条', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).not.toContain('adm-reminder-strip')
+    expect(wxml).toContain('onRenewReminder')
+    const renewAt = wxml.indexOf('onRenewReminder')
+    const toolAt = wxml.indexOf('adm-tool-reminder')
+    expect(toolAt).toBeGreaterThan(-1)
+    expect(renewAt).toBeGreaterThan(toolAt)
+  })
+
+  // 提醒开关是低频配置，不应占据首屏标题右侧的黄金位置；
+  // 下沉到「工具与设置」区，但功能（开关 + 续期）完整保留。
+  it('WXML 待办提醒开关下沉到工具区，不再占据首屏标题区', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    // 截到错误提示块之前才是完整标题区；截到第一个 </view> 只会拿到标题内层，
+    // 那样即使把开关挪回标题也抓不到（假守门）。
+    const headStart = wxml.indexOf('<view class="adm-head">')
+    const headEnd = wxml.indexOf('<view class="adm-tip', headStart)
+    expect(headStart).toBeGreaterThanOrEqual(0)
+    expect(headEnd).toBeGreaterThan(headStart)
+    const head = wxml.slice(headStart, headEnd)
+    expect(head).not.toContain('onToggleReminder')
+    expect(wxml).toContain('工具与设置')
+    expect(wxml).toContain('onToggleReminder')
+    expect(wxml).toContain('onRenewReminder')
   })
 
   it('授权卡只读：显示本企业档位，点开只说后果与续费路径', async () => {
@@ -469,13 +823,14 @@ describe('页面注册守门', () => {
     expect(ts).not.toMatch(/POST.*license|PUT.*license/)
   })
 
-  it('审核管理与修改审核入口分别带 open / modify 参数，不能指向同一个首屏', () => {
-    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf8')
-    expect(wxml).toContain('data-url="/pages/admin/apply/apply?tab=open"')
-    expect(wxml).toContain('data-url="/pages/admin/apply/apply?tab=modify"')
-    // 第一张卡只进开通队列，计数与文案就不能写「开通 / 修改」合并口径
-    expect(wxml).toContain('<view class="adm-card-num">{{counts.pending}}</view>')
-    expect(wxml).not.toContain('{{counts.pending + counts.modify}}')
+  it('审核清单的开通/修改入口由 todos 数据带不同 tab，不能指向同一个首屏', () => {
+    const ts = readFileSync(resolve(HERE, '../pages/admin/home/home.ts'), 'utf8')
+    expect(ts).toContain("'/pages/admin/apply/apply?tab=open'")
+    expect(ts).toContain("'/pages/admin/apply/apply?tab=modify'")
+    // 两个 tab 各自一条队列，label 独立、不是「开通/修改」合并口径
+    expect(ts).toContain("'开通申请'")
+    expect(ts).toContain("'名片修改'")
+    expect(ts).not.toMatch(/label:\s*['"]开通\/修改['"]/)
     const applyTS = readFileSync(resolve(HERE, '../pages/admin/apply/apply.ts'), 'utf8')
     expect(applyTS).toContain('onLoad(options: any)')
     expect(applyTS).toContain("options.tab")

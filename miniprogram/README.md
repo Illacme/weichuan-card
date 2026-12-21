@@ -2,6 +2,25 @@
 
 按《首页组件与接口字段映射》《跳转页组件与接口字段映射》两份文档落地的前端代码骨架。后端见 `backend/`。
 
+## 一份源码，多套配置（重要）
+
+本目录是**唯一真源码**，代码不按客户复制。同一个后台同时支持平台级小程序与企业自有小程序，差异只有五个编译期配置点：AppID、品牌标题、`SOURCE_COMPANY_ID`、projectname、接口基址 `DEFAULT_BASE_URL`。客户配置写在 `config/mp-profiles.json`，由构建脚本注入产物：
+
+```bash
+python3 scripts/build_mp_package.py --list                    # 看有哪些 profile
+python3 scripts/build_mp_package.py --profile langhui         # → outputs/mp-langhui/（正式站）
+python3 scripts/build_mp_package.py --profile weichuan-test   # → outputs/mp-weichuan-test/（测试站）
+python3 scripts/build_mp_package.py --all                     # 生成全部
+python3 scripts/build_mp_package.py --check                   # CI / 发版前校验
+```
+
+- 真源码保持去客户化基线：标题=微传名片、`SOURCE_COMPANY_ID=0`、`DEFAULT_BASE_URL=https://wecard.ziyuanxingqiu.cn`（平台基线）。**每个 profile 必填 `baseUrl`（https 公网域名）**：测试站包注入 `https://weichuan.ziyuanxingqiu.cn`、正式站包注入 `https://wecard.ziyuanxingqiu.cn`，编译期定死，不靠运行时 Storage 覆盖——否则测试站体验版会连正式站，被微信以 `url not in domain list` 拦截。`project.config.json` 的 AppID 取 `config/mp-devtools.json` 里的本地预览值（当前 `wxfd7b2223be49022d`），只为了开发者工具能直接打开真源码预览（插件要求合法 AppID）；**产物注入时按 profile 覆盖，不参与上传**。除这一处外不要在真源码里改客户值，否则生成器会判红。
+- 平台包 `companyId=0`：访客通过员工分享链 / 企业小程序码带来的 `companyId` 粘滞识别企业，多企业互不干扰。
+- 企业包写死对应企业 id：忽略一切外部 companyId；后台企业凭据 + `source_dir` 指向生成产物上传。
+- 后台「系统设置 → 小程序 → `pinned_company_id`」是旧版全局项，新版源码不读取，请保持 `0`。
+
+新增客户只需在 profile 里加一条记录、生成产物、后台填 AppSecret / 上传密钥，不改一行代码。改平台基线标题时改 `app.json`，再运行 `python3 scripts/sync_mp_app_name.py` 同步 `utils/brand.ts`。
+
 ## 目录
 ```
 miniprogram/
@@ -116,7 +135,7 @@ miniprogram/
   |---|---|---|
   | `undeclared` | `errno === 112` 或 errMsg 含 `not declared` | 去公众平台补隐私声明，**别提示用户点「同意」** |
   | `unauthorized` | errMsg 含 `privacy` | 调 `requireAuthorize()` 补授权，成功则重试一次 |
-  | `none` | 其余（含 `auth deny`） | 按取消处理；`deny` 才引导去微信设置 |
+  | `none` | 其余（含 `auth deny`） | 按取消处理；`deny` 弹「去设置」直接 `wx.openSetting()`，让用户开启 `scope.addPhoneContact` 后重试 |
 
 ## 与后端接口对应
 | 页面 | 接口 |

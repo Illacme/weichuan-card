@@ -4,10 +4,14 @@ import { setActivePinia, createPinia } from 'pinia'
 // 企业列表接口：默认返回两家企业，个别用例改写返回值
 const mocks = vi.hoisted(() => ({
   listCompanies: vi.fn(),
+  listCompanyOptions: vi.fn(),
   getCompanyInfo: vi.fn(async (): Promise<any> => ({ id: 1, logo: '/uploads/t/9/logo.png' })),
 }))
 
-vi.mock('@/api/tenants', () => ({ listCompanies: mocks.listCompanies }))
+vi.mock('@/api/tenants', () => ({
+  listCompanies: mocks.listCompanies,
+  listCompanyOptions: mocks.listCompanyOptions,
+}))
 vi.mock('@/api/content', () => ({ getCompanyInfo: mocks.getCompanyInfo }))
 
 import { useTenantStore } from '@/store/tenant'
@@ -25,17 +29,14 @@ function companiesFixture() {
   ]
 }
 
-function pagedOf(list: any[]) {
-  return { list, total: list.length, page: 1, size: 100 }
-}
-
 describe('useTenantStore 当前企业', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
     setCompanyScope(0, false)
     mocks.listCompanies.mockReset()
-    mocks.listCompanies.mockResolvedValue(pagedOf(companiesFixture()))
+    mocks.listCompanyOptions.mockReset()
+    mocks.listCompanyOptions.mockResolvedValue(companiesFixture().map((c) => ({ ...c })))
     mocks.getCompanyInfo.mockReset()
     mocks.getCompanyInfo.mockResolvedValue({ id: 1, logo: '/uploads/t/9/logo.png' })
   })
@@ -93,12 +94,12 @@ describe('useTenantStore 当前企业', () => {
     const s = useTenantStore()
     s.syncIdentity(false, 3)
     await s.ensureLoaded()
-    expect(mocks.listCompanies).not.toHaveBeenCalled()
+    expect(mocks.listCompanyOptions).not.toHaveBeenCalled()
 
     s.syncIdentity(true, 0)
     await s.ensureLoaded()
     await s.ensureLoaded()
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(1)
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(1)
     expect(s.companies.map((c) => c.id)).toEqual([1, 2])
   })
 
@@ -111,12 +112,12 @@ describe('useTenantStore 当前企业', () => {
 
     await Promise.all([s.ensureLoaded(), s.ensureLoaded()])
 
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(1)
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(1)
     expect(s.companies).toHaveLength(2)
   })
 
   it('拉取失败后记下 error，供选择器判断「是没拉到」而不是「真的没有」', async () => {
-    mocks.listCompanies.mockRejectedValueOnce(new Error('network'))
+    mocks.listCompanyOptions.mockRejectedValueOnce(new Error('network'))
     const s = useTenantStore()
     s.syncIdentity(true, 0)
     await s.ensureLoaded()
@@ -134,7 +135,7 @@ describe('useTenantStore 当前企业', () => {
     await s.ensureLoaded()
     expect(s.companies).toHaveLength(2)
 
-    mocks.listCompanies.mockRejectedValueOnce(new Error('network'))
+    mocks.listCompanyOptions.mockRejectedValueOnce(new Error('network'))
     await s.ensureLoaded(true)
     // 顶栏选择器宁可显示旧列表，也不要突然变空让人以为企业都没了
     expect(s.companies).toHaveLength(2)
@@ -160,7 +161,7 @@ describe('useTenantStore 当前企业', () => {
     await s.ensureLoaded()
     s.setCurrent(2)
 
-    mocks.listCompanies.mockResolvedValueOnce(pagedOf([companiesFixture()[0]]))
+    mocks.listCompanyOptions.mockResolvedValueOnce([companiesFixture()[0]])
     await s.search('朗汇')
     expect(s.keyword).toBe('朗汇')
     // 搜索只是换候选列表，不该把「我已经选好的企业」弄丢
@@ -188,7 +189,7 @@ describe('useTenantStore 当前企业', () => {
     let resolveSearch!: (v: any) => void
     const all = new Promise<any>((r) => { resolveAll = r })
     const search = new Promise<any>((r) => { resolveSearch = r })
-    mocks.listCompanies
+    mocks.listCompanyOptions
       .mockImplementationOnce(() => all)
       .mockImplementationOnce(() => search)
 
@@ -197,9 +198,9 @@ describe('useTenantStore 当前企业', () => {
     const p1 = s.ensureLoaded()
     const p2 = s.search('某科技')
 
-    resolveSearch(pagedOf([companiesFixture()[1]]))
+    resolveSearch([companiesFixture()[1]])
     await p2
-    resolveAll(pagedOf(companiesFixture()))
+    resolveAll(companiesFixture())
     await p1
 
     expect(s.companies.map((c) => c.id)).toEqual([2])
@@ -210,9 +211,9 @@ describe('useTenantStore 当前企业', () => {
   it('并发乱序：旧请求失败不能把新搜索标成失败', async () => {
     let rejectAll!: (e: any) => void
     const all = new Promise<any>((_, rej) => { rejectAll = rej })
-    mocks.listCompanies
+    mocks.listCompanyOptions
       .mockImplementationOnce(() => all)
-      .mockResolvedValueOnce(pagedOf([companiesFixture()[1]]))
+      .mockResolvedValueOnce([companiesFixture()[1]])
 
     const s = useTenantStore()
     s.syncIdentity(true, 0)
@@ -225,6 +226,51 @@ describe('useTenantStore 当前企业', () => {
     expect(s.error).toBe(false)
     expect(s.loading).toBe(false)
     expect(s.companies.map((c) => c.id)).toEqual([2])
+  })
+
+  // 顶栏企业下拉必须列出全部企业，不受企业列表分页 maxPageSize=100 的限制。
+  // 旧实现用 /admin/companies（size=100）当数据源，第 101 家（正式站朗汇）被截掉，
+  // 且每条都带员工数/授权/存储等下拉根本用不到的统计——改走轻量全量接口。
+  describe('企业下拉：轻量全量数据源', () => {
+    it('平台超管加载下拉：走轻量接口，不碰分页重接口', async () => {
+      const s = useTenantStore()
+      s.syncIdentity(true, 0)
+      await s.ensureLoaded()
+
+      expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(1)
+      expect(mocks.listCompanies).not.toHaveBeenCalled()
+    })
+
+    it('超过 100 家时全部列出（第 101 家不能丢）', async () => {
+      // 造 101 家：1..100 占位 + 101 朗汇，正是正式站现状
+      const many = Array.from({ length: 101 }, (_, i) => ({
+        id: i + 1, name: i === 100 ? '廊坊市朗汇机电设备有限公司' : `演示企业 ${i + 1}`,
+        shortName: i === 100 ? '朗汇机电' : '', status: 'enabled',
+      }))
+      mocks.listCompanyOptions.mockResolvedValueOnce(many)
+
+      const s = useTenantStore()
+      s.syncIdentity(true, 0)
+      await s.ensureLoaded()
+
+      expect(s.companies).toHaveLength(101)
+      expect(s.companies[100].shortName).toBe('朗汇机电')
+      expect(s.total).toBe(101)
+    })
+
+    it('关键字搜索：走轻量接口并按关键字过滤，不因搜索清空已选企业', async () => {
+      const s = useTenantStore()
+      s.syncIdentity(true, 0)
+      await s.ensureLoaded()
+      s.setCurrent(2)
+
+      mocks.listCompanyOptions.mockResolvedValueOnce([{ id: 1, name: '朗汇', shortName: '朗汇', status: 'enabled' }])
+      await s.search('朗汇')
+
+      expect(s.keyword).toBe('朗汇')
+      expect(mocks.listCompanyOptions).toHaveBeenLastCalledWith('朗汇')
+      expect(s.currentId).toBe(2)
+    })
   })
 
   // 顶栏 LOGO 的归属必须与请求作用域同源，否则会挂上别家企业的图。

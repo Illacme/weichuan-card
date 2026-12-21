@@ -36,22 +36,26 @@
         <el-table-column label="简称" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">{{ row.shortName || '微传名片' }}</template>
         </el-table-column>
-        <!-- 白标码可点击复制完整登录链接（写/分发动作），手机宽度也保留，不随纯展示次要列隐藏 -->
-        <el-table-column label="白标码" min-width="140" show-overflow-tooltip>
+        <!-- 接入方式（迁移 0087）：这一列决定同一行该显示哪些操作。
+             白标码只是登录页品牌、不是小程序入口，收进这里做副文本，不再单占一列。 -->
+        <el-table-column label="接入方式" min-width="150">
           <template #default="{ row }">
-            <!-- 点白标码文字即复制完整登录链接（不另设按钮占宽度）；提示走原生 title，
-                 不套 el-tooltip——否则会改变表格行里「第一个 tooltip」的位置 -->
-            <span
-              v-if="row.loginCode"
-              class="login-code-cell"
-              role="button"
-              tabindex="0"
-              title="点击复制完整登录链接"
-              @click="copyLoginLink(row)"
-              @keyup.enter="copyLoginLink(row)"
-              >{{ row.loginCode }}</span
-            >
-            <span v-else class="muted">未配置</span>
+            <el-tag :type="isIndependent(row) ? 'primary' : 'info'" effect="light" size="small">
+              {{ isIndependent(row) ? '独立小程序' : '平台统一版' }}
+            </el-tag>
+            <div class="mode-subcell">
+              <span
+                v-if="row.loginCode"
+                class="login-code-cell"
+                role="button"
+                tabindex="0"
+                title="点击复制完整登录链接"
+                @click="copyLoginLink(row)"
+                @keyup.enter="copyLoginLink(row)"
+                >{{ row.loginCode }}</span
+              >
+              <span v-else class="muted">未配置</span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="90" align="center">
@@ -66,8 +70,12 @@
         <el-table-column label="小程序" width="110" align="center">
           <template #default="{ row }">
             <el-tooltip :content="wxTip(row)" placement="top">
-              <el-tag :type="row.wxConfigured ? 'success' : 'warning'" effect="light" size="small">
-                {{ row.wxConfigured ? '已配置' : '未配置' }}
+              <el-tag
+                :type="isIndependent(row) ? (row.wxConfigured ? 'success' : 'warning') : 'info'"
+                effect="light"
+                size="small"
+              >
+                {{ isIndependent(row) ? (row.wxConfigured ? '已配置' : '未配置') : '平台版' }}
               </el-tag>
             </el-tooltip>
           </template>
@@ -134,14 +142,23 @@
         <el-table-column label="创建时间" width="180" show-overflow-tooltip v-if="!isPhone">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="400" fixed="right" align="center">
+        <!-- 操作区（迁移 0087）：主操作只留与接入方式无关的通用动作；
+             凭据/版本/存储/白标码按模式收进「更多」，不让平台版企业对着一排用不到的按钮。 -->
+        <el-table-column label="操作" width="320" fixed="right" align="center">
           <template #default="{ row }">
+            <!-- flex 容器统一定齐：el-dropdown 是 inline-block（baseline 对齐），直接排在
+                 el-button（inline-flex / middle）后会偏上，且拿不到按钮间的 margin。 -->
+            <div class="row-actions">
             <el-button type="primary" link @click="openAdmins(row)">管理员</el-button>
-            <el-button type="primary" link @click="openWX(row)">凭据</el-button>
-            <el-button type="primary" link @click="openProfiles(row)">文件存储</el-button>
-            <el-button type="primary" link @click="openReleases(row)">版本</el-button>
-            <el-button type="primary" link @click="openLicense(row)">授权</el-button>
+            <!-- 独立版保留三个直达入口：历史使用习惯 + 凭据是阻塞性配置，不该藏两层菜单。
+                 平台版不渲染这些按钮，避免对着一排用不到的配置入口。 -->
+            <template v-if="isIndependent(row)">
+              <el-button type="primary" link @click="openWX(row)">凭据</el-button>
+              <el-button type="primary" link @click="openProfiles(row)">文件存储</el-button>
+              <el-button type="primary" link @click="openReleases(row)">版本</el-button>
+            </template>
             <el-button type="primary" link :disabled="locked" @click="openEdit(row)">编辑</el-button>
+            <el-button type="primary" link @click="openLicense(row)">授权</el-button>
             <el-button
               v-if="row.status === 'enabled'"
               type="warning"
@@ -160,6 +177,26 @@
               @click="toggleStatus(row)"
               >启用</el-button
             >
+            <el-dropdown trigger="click" @command="(cmd: string) => onMore(cmd, row)">
+              <el-button type="primary" link>更多▾</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <template v-if="isIndependent(row)">
+                    <el-dropdown-item command="wx">小程序凭据</el-dropdown-item>
+                    <el-dropdown-item command="releases">小程序版本</el-dropdown-item>
+                  </template>
+                  <template v-else>
+                    <el-dropdown-item command="platformVersion">查看平台版本</el-dropdown-item>
+                    <el-dropdown-item command="upgrade" :disabled="locked"
+                      >升级为独立小程序</el-dropdown-item
+                    >
+                  </template>
+                  <el-dropdown-item command="brand">登录品牌（白标码）</el-dropdown-item>
+                  <el-dropdown-item command="storage">文件存储（覆盖）</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -647,16 +684,20 @@
     </el-dialog>
 
     <!-- 重置后的初始密码：只出现一次，必须当场转交 -->
-    <el-dialog v-model="pwdVisible" title="密码已重置" width="420px">
+    <el-dialog v-model="pwdVisible" title="密码已重置" width="480px" @closed="clearPwd">
       <div class="pwd-tip">
-        请将下面的初始密码转交给企业管理员 <b>{{ pwdAdmin }}</b>，并提醒其登录后尽快修改。
+        已将企业名称、管理员账号、初始密码和后台地址复制到剪贴板，可直接粘贴发送给企业管理员。
       </div>
+      <pre class="pwd-share">{{ pwdShareText }}</pre>
+      <div v-if="pwdAutoCopied" class="pwd-copied">已自动复制，粘贴即可发送</div>
+      <div v-else class="pwd-warn">剪贴板不可用，请手动复制上方内容</div>
       <div class="pwd-box">{{ pwdText }}</div>
       <div class="pwd-warn">
         初始密码由服务端生成、随机不可预测，且<b>只在这一次返回里出现</b>——库里只存哈希，谁也读不回来。
         关闭后若没记下，只能再点一次「重置密码」重来（同样会把对方当前会话挤下线）。
       </div>
       <template #footer>
+        <el-button @click="copyPwdShare()">重新复制</el-button>
         <el-button type="primary" @click="pwdVisible = false">我已知悉</el-button>
       </template>
     </el-dialog>
@@ -667,6 +708,7 @@
       class="wx-cred-dialog"
       :title="`小程序凭据 - ${currentCompany?.name || ''}`"
       width="640px"
+      :align-center="true"
       @closed="resetWX"
     >
       <el-alert
@@ -684,7 +726,7 @@
         :closable="false"
         show-icon
         title="只填了 AppID，AppSecret 为空，当前仍回落到平台全局小程序"
-        description="半份凭据不能用。请在下面补填 AppSecret 后保存；若只想清掉这家企业的配置，把 AppID 也删掉再保存。"
+        description="半份凭据不能用。请在下面补填 AppSecret 后保存；若不再使用这家企业的自有小程序，点下方「清空该企业全部凭据」回落平台统一版。"
         style="margin-bottom: 14px"
       />
       <el-alert
@@ -696,7 +738,11 @@
         description="不配置也能用，但企业员工的小程序码会指向平台小程序，扫码进的是平台侧页面。企业有自己小程序时请填写下面两项。"
         style="margin-bottom: 14px"
       />
-      <el-form ref="wxFormRef" v-loading="wxLoading" :model="wxForm" :rules="wxRules" label-width="96px">
+      <!-- label-position=top：字段名放到输入框上方独占一行。「管理员待办模板 ID」这类
+           长标签在左置布局里会被 96px 的 label 挤成竖排（截图反馈），顶部对齐后既不换行、
+           也不用为最长标签把 label 列撑到 150px 而吃掉输入区。 -->
+      <el-form ref="wxFormRef" v-loading="wxLoading" :model="wxForm" :rules="wxRules" label-position="top">
+        <div class="wx-section-title">基础凭据</div>
         <el-form-item label="AppID" prop="appId">
           <el-input v-model="wxForm.appId" placeholder="该企业的小程序 AppID，以 wx 开头" clearable />
         </el-form-item>
@@ -706,82 +752,104 @@
             type="password"
             show-password
             :placeholder="wxSecretPlaceholder"
-            clearable
+            @input="wxForm.clearAppSecret = false"
           />
+          <div v-if="wxForm.configured" class="wx-key-actions">
+            <span>{{ wxForm.clearAppSecret ? '保存后将清空 AppSecret' : '留空 = 保持不变' }}</span>
+            <el-button link type="danger" size="small" @click="clearSecretField('appSecret')">清空 AppSecret</el-button>
+          </div>
         </el-form-item>
         <!-- 上传密钥与 AppSecret 是两把不同的钥匙：AppSecret 换 token 调提审/发布接口，
              上传密钥（private.key）才能把代码传到微信。没配也不影响用「登记版本」走 CI 上传，
-             只是后台的「上传代码」按钮会不可用。 -->
+             只是后台的「上传代码」按钮会不可用。
+             必须是多行 textarea：PEM 私钥有换行，用单行 password 框粘贴会把换行吞成空格，
+             存进去后端就解析不了（后端 normalizeKey 兼容这种存量数据，但新配置不该再被破坏）。 -->
         <el-form-item label="上传密钥">
           <el-input
             v-model="wxForm.uploadKey"
-            type="password"
-            show-password
+            type="textarea"
+            :rows="5"
+            class="wx-key-textarea"
             :placeholder="wxUploadKeyPlaceholder"
-            clearable
+            resize="vertical"
+            @input="wxForm.clearUploadKey = false"
           />
+          <div v-if="wxForm.uploadKeyConfigured" class="wx-key-actions">
+            <span>{{ wxForm.clearUploadKey ? '保存后将清空上传密钥' : '留空 = 保持不变' }}</span>
+            <el-button link type="danger" size="small" @click="clearSecretField('uploadKey')">清空上传密钥</el-button>
+          </div>
         </el-form-item>
+        <div v-if="wxForm.configured" class="wx-clear-all">
+          <el-button link type="danger" size="small" @click="clearAllWXCredentials">清空该企业全部凭据，回落平台统一版</el-button>
+        </div>
+        <div class="wx-section-title">订阅消息（三套场景各自独立）</div>
+        <p class="wx-section-hint">审核结果通知发给提交申请的员工，管理员待办提醒发给企业管理员，新线索提醒发给名片主人（员工）。三者收件人、跳转页、一次性订阅配额都不同，不能共用。仅企业独立版小程序需要：模板与 AppID 绑定，须配在本企业自己账号下（用平台模板会因 AppID 不符被拒）；平台模式全部留空，走系统设置 → 订阅消息里的全局模板。</p>
         <!-- 审核结果订阅通知模板：仅企业独立版小程序需要。模板与 AppID 绑定，
              必须配在「本企业自己账号」下，用平台的模板会因 AppID 不符被拒。
              平台模式（本企业无独立 AppID）留空即可，走系统设置里的全局模板。 -->
-        <el-form-item label="订阅模板 ID">
+        <el-form-item label="审核结果通知 · 模板 ID">
           <el-input
             v-model="wxForm.subscribeTmplId"
-            placeholder="企业独立版小程序自己的订阅模板 ID；平台模式留空"
+            placeholder="发给提交申请的员工；填本企业账号下的模板 ID，平台模式留空"
             clearable
           />
         </el-form-item>
-        <el-form-item label="订阅字段">
+        <el-form-item label="审核结果通知 · 字段顺序">
           <el-input
             v-model="wxForm.subscribeTmplFields"
-            placeholder="模板字段名，逗号分隔，如 thing6,thing5,thing4（顺序=事项/结果/备注）；留空用默认"
+            placeholder="照抄模板详情里的字段名，逗号分隔；如 thing5,phrase1,thing4（顺序=审核事项/审核结果/备注，第二项须为 ≤5 字短语）；留空用默认"
             clearable
           />
         </el-form-item>
         <!-- 管理员待办提醒模板：收件人是企业管理员、点开进工作台，与员工审核结果不是一回事。
              微信一次性订阅按模板计配额，不能共用审核模板；独立版仍必须配本企业账号下的模板。 -->
-        <el-form-item label="管理员待办模板 ID">
+        <el-form-item label="管理员待办提醒 · 模板 ID">
           <el-input
             v-model="wxForm.adminTodoTmplId"
-            placeholder="企业独立版小程序自己的待办提醒模板 ID；平台模式留空"
+            placeholder="发给企业管理员；填本企业账号下的待办模板 ID，平台模式留空"
             clearable
           />
         </el-form-item>
-        <el-form-item label="管理员待办字段">
+        <el-form-item label="管理员待办提醒 · 字段顺序">
           <el-input
             v-model="wxForm.adminTodoTmplFields"
-            placeholder="模板字段名，逗号分隔（顺序=事项/摘要/备注）；留空用默认"
+            placeholder="模板字段名，逗号分隔（顺序=待办事项/待办内容/备注）；留空用默认"
             clearable
           />
         </el-form-item>
         <!-- 新线索提醒模板：收件人是名片主人本人、点开进员工线索页，与前两套都不同。
              微信一次性订阅按模板计配额，不能共用；独立版仍必须配本企业账号下的模板。 -->
-        <el-form-item label="新线索提醒模板 ID">
+        <el-form-item label="新线索提醒 · 模板 ID">
           <el-input
             v-model="wxForm.leadNotifyTmplId"
-            placeholder="企业独立版小程序自己的新线索提醒模板 ID；平台模式留空"
+            placeholder="发给名片主人（员工）；填本企业账号下的留言模板 ID，平台模式留空"
             clearable
           />
         </el-form-item>
-        <el-form-item label="新线索提醒字段">
+        <el-form-item label="新线索提醒 · 字段顺序">
           <el-input
             v-model="wxForm.leadNotifyTmplFields"
-            placeholder="模板字段名，逗号分隔（顺序=事项/摘要/备注）；留空用默认"
+            placeholder="模板字段名，逗号分隔（顺序=留言标题/留言内容/温馨提示）；留空用默认"
             clearable
           />
         </el-form-item>
-        <el-form-item label="平台代发">
+        <div class="wx-section-title">代码上传（后台代传时可选）</div>
+        <p class="wx-section-hint">每家客户的小程序是独立发布的，品牌名编译期写进源码，所以各用一份源码目录。留空则使用系统设置里的全局「小程序源码目录」（MP_SOURCE_DIR）。</p>
+        <el-form-item label="该企业小程序源码目录">
+          <el-input v-model="wxForm.sourceDir" placeholder="源码目录：服务器上含 project.config.json 的路径，如 /www/wwwroot/.../miniprogram-langhui；留空用全局" clearable />
+        </el-form-item>
+        <div class="wx-section-title">平台代发</div>
+        <el-form-item label="允许平台代发小程序版本">
           <el-switch v-model="wxForm.releaseEnabled" />
-          <span class="wx-switch-tip">
-            关闭后，平台不能再代这家企业提交审核 / 发布 / 撤回小程序版本（企业要自己登微信公众平台操作）。
-            留空保存 AppSecret 会清空凭据，届时本开关随凭据一起重置。
-          </span>
+          <p class="wx-switch-tip">
+            开启时，平台可代这家企业提交审核 / 发布 / 撤回小程序版本；关闭后这些操作一律被拒，企业需自己登微信公众平台处理。
+          </p>
         </el-form-item>
         <div class="wx-tip">
-          <p><b>AppSecret 不能单独保留</b>：保存时若此处为空，会连同清空该企业已存的 Secret。</p>
-          <p>只想换 AppID 时，请把 AppSecret 一起重填一遍；确认不再用企业独立小程序，留空保存即可回落平台小程序。</p>
+          <p><b>密钥留空 = 保持不变</b>：AppSecret 与上传密钥都不回读明文，输入框显示空白只是「没改」，不会清掉已存的值。</p>
+          <p>需要删除某一项时，点该输入框下方的「清空」按钮；保存前会再确认一次。只改一项不会影响另一项。</p>
           <p>凭据从小程序公众平台 → 开发管理 → 开发设置里获取，需与后台配置的「小程序业务域名」一致。</p>
-          <p><b>上传密钥同样「留空即清空」</b>：它只给后台的「上传代码」用，清空后将改用平台全局配置的那把（系统设置 → 小程序代码上传密钥）。</p>
+          <p>上传密钥只给后台的「上传代码」用；清空后上传将改用平台全局配置的那把（系统设置 → 小程序代码上传密钥）。</p>
         </div>
       </el-form>
       <template #footer>
@@ -918,7 +986,7 @@
 
 <script setup lang="ts">
 const { isPhone } = useBreakpoint()
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
@@ -933,6 +1001,7 @@ import {
   saveCompanyLicense,
   saveCompanyWXApp,
   saveStorageQuota,
+  setCompanyMPMode,
   setCompanyStatus,
   updateCompany,
   type CompanyItem,
@@ -971,6 +1040,53 @@ const { rows, keyword, currentPage, size, total, loading, load } = useServerTabl
   listCompanies(q)
 )
 const actingId = ref<number | null>(null)
+
+// ===== 小程序接入方式（迁移 0087）=====
+// 只有明确 independent 才按独立版展示；空串/未知一律按平台统一版处理，
+// 与后端 companyMPMode「不认识就不拦」的口径一致。
+function isIndependent(row: any): boolean {
+  return row?.mpMode === 'independent'
+}
+
+function onMore(cmd: string, row: any) {
+  if (cmd === 'wx') return openWX(row)
+  if (cmd === 'releases') return openReleases(row)
+  if (cmd === 'brand') return openEdit(row)
+  if (cmd === 'storage') return openProfiles(row)
+  if (cmd === 'platformVersion') {
+    ElMessage.info('该企业走平台统一版：小程序版本由平台统一发布，请在「系统设置 → 平台小程序版本」查看')
+    return
+  }
+  if (cmd === 'upgrade') return upgradeToIndependent(row)
+}
+
+// 平台版 → 独立版是显式业务动作，不做「填了 AppID 就偷偷切模式」。
+// 这里先切模式，再打开凭据弹窗让运营一次性补齐 AppID/Secret、上传密钥、
+// 三类订阅模板和源码目录——凭据弹窗本身就是那一步的配置向导。
+async function upgradeToIndependent(row: any) {
+  try {
+    await ElMessageBox.confirm(
+      `将「${row.name}」升级为独立小程序？升级后该企业需要自己的 AppID、上传密钥、订阅模板与源码目录，才不会影响名片码生成。`,
+      '升级为独立小程序',
+      { type: 'warning', confirmButtonText: '确认升级', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    const resp: any = await setCompanyMPMode(row.id, 'independent')
+    if (resp?.data?.code) {
+      ElMessage.error(resp.data.msg || '升级失败')
+      return
+    }
+    ElMessage.success('已切换为独立小程序，请补齐凭据与配置')
+    row.mpMode = 'independent'
+    await load()
+    openWX(row)
+  } catch (e: any) {
+    ElMessage.error(e?.message || '升级失败')
+  }
+}
 
 // 列表里「行业包」列要按 code 显示中文名，所以进页面就拉一次包清单，
 // 不能等点开「开通企业」弹窗才加载——否则列表只能回落显示 code（slug）。
@@ -1226,9 +1342,56 @@ const resettingAdminId = ref<number | null>(null)
 const pwdVisible = ref(false)
 const pwdText = ref('')
 const pwdAdmin = ref('')
+const pwdCompany = ref('')
+const pwdLoginUrl = ref('')
+const pwdAutoCopied = ref(false)
 const currentCompany = ref<CompanyItem | null>(null)
 const admins = ref<any[]>([])
 const newAdmin = reactive({ username: '', password: '' })
+
+// 后台入口：白标码是根路径 /<code>，拼成完整链接让客户直接用；
+// 没配白标码时回落默认登录页，不能拼出空码短链（如 /undefined 或 //）。
+function loginUrlFor(code?: string): string {
+  return code
+    ? `${window.location.origin}/${encodeURIComponent(code)}`
+    : `${window.location.origin}/login`
+}
+
+// 一次性初始密码的完整交接文本：企业名 + 管理员账号 + 密码 + 带白标码的后台地址。
+// 超管拿到后要原样转交，少任何一项对方都得来回问；弹窗打开即尝试复制。
+const pwdShareText = computed(() => [
+  '微传名片管理员账号',
+  `企业名称：${pwdCompany.value || '（未获取）'}`,
+  `后台地址：${pwdLoginUrl.value || '（未获取）'}`,
+  `管理员账号：${pwdAdmin.value || ''}`,
+  `管理员密码：${pwdText.value || ''}`,
+  '',
+  '请登录后尽快修改初始密码。',
+].join('\n'))
+
+async function copyPwdShare(notify = true) {
+  const text = pwdShareText.value
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      pwdAutoCopied.value = true
+      if (notify) ElMessage.success('已复制企业名称、管理员账号、初始密码和后台地址')
+      return
+    } catch {
+      // 权限被拒 / 非安全上下文：落到下面的手动复制提示
+    }
+  }
+  pwdAutoCopied.value = false
+  if (notify) ElMessage.info('剪贴板不可用，请手动复制下方内容')
+}
+
+function clearPwd() {
+  pwdText.value = ''
+  pwdAdmin.value = ''
+  pwdCompany.value = ''
+  pwdLoginUrl.value = ''
+  pwdAutoCopied.value = false
+}
 
 async function openAdmins(row: any) {
   currentCompany.value = row
@@ -1291,9 +1454,13 @@ async function resetAdmin(row: any) {
   resettingAdminId.value = row.id
   try {
     const pwd = await resetCompanyAdminPassword(currentCompany.value.id, row.id)
+    pwdCompany.value = currentCompany.value.name || currentCompany.value.shortName || ''
     pwdAdmin.value = row.username
     pwdText.value = pwd || ''
+    pwdLoginUrl.value = loginUrlFor(currentCompany.value.loginCode)
     pwdVisible.value = true
+    // 弹窗一出现就复制整段交接信息；剪贴板不可用时弹窗内仍可手动复制。
+    void nextTick(() => copyPwdShare())
   } catch {
     // 拦截器已提示（如管理员不存在）
   } finally {
@@ -1313,7 +1480,11 @@ const wxForm = reactive({
   id: 0,
   appId: '',
   appSecret: '',
+  // 密钥不可回读：框里空着只是「没改」。只有用户点了「清空」才打这个标记，
+  // 提交时才会把空串带进 payload；否则该字段整个省略，后端保持原值。
+  clearAppSecret: false,
   uploadKey: '',
+  clearUploadKey: false,
   uploadKeyConfigured: false,
   configured: false,
   releaseEnabled: true,
@@ -1327,6 +1498,8 @@ const wxForm = reactive({
   // 新线索提醒订阅模板（收件人是员工本人，与前两套分开）
   leadNotifyTmplId: '',
   leadNotifyTmplFields: '',
+  // 该企业专属小程序源码目录（客户专属发布：一份源码一个品牌）
+  sourceDir: '',
 })
 
 const wxRules: FormRules = {
@@ -1344,24 +1517,29 @@ const wxRules: FormRules = {
   ],
 }
 
-// 占位符要说清「留空即清空」——这是最容易误操作的一步，见 api/tenants.ts 的说明
+// 密钥不可回读：打开弹窗时框是空的，那只是「没改」而不是「清空」。
+// 是否清空只看用户有没有点下方的「清空」按钮，见 api/tenants.ts 的说明。
 const wxSecretPlaceholder = computed(() => {
-  if (wxForm.configured) return '已配置。重填=覆盖；留空保存=清空并回落平台小程序'
+  if (wxForm.configured) return '已配置。留空=保持不变；如需删除请点下方「清空 AppSecret」'
   if (wxForm.appId) return 'AppSecret 为空，请补填（半份凭据无法使用）'
   return '该企业的小程序 AppSecret'
 })
 
-// 上传密钥的占位符：与 AppSecret 同口径（留空即清空），但要说清清的是哪份影响——
-// 清的是「这家企业自己那把」，之后上传改用平台全局那把
+// 上传密钥同口径：留空=保持不变；清空的是「这家企业自己那把」，之后上传改用平台全局那把
 const wxUploadKeyPlaceholder = computed(() =>
-  wxForm.uploadKeyConfigured ? '已配置。重填=覆盖；留空保存=清空并改用平台全局密钥' : '该企业的小程序代码上传密钥（private.key 文件全文）'
+  wxForm.uploadKeyConfigured
+    ? '已配置。留空=保持不变；如需删除请点下方「清空上传密钥」'
+    : '该企业的小程序代码上传密钥（private.key 文件全文）'
 )
 
 // 表格列 tooltip：未配置时说明后果 + 指路，已配置时说明生效范围
 function wxTip(row: any) {
+  if (!isIndependent(row)) {
+    return '该企业走平台统一版：员工从平台小程序进入，企业身份由扫码/分享参数识别，无需单独凭据'
+  }
   return row.wxConfigured
     ? '该企业员工登录与海报小程序码，均使用此独立小程序'
-    : '未配置独立小程序，当前回落到平台全局小程序；点「凭据」可代填'
+    : '已切独立小程序但凭据未配齐（会回落平台全局小程序）；请在「更多 → 小程序凭据」补齐 AppID 与 AppSecret'
 }
 
 // 文件存储选择：平台超管代企业从多套配置里选一套。
@@ -1425,7 +1603,9 @@ async function openWX(row: any) {
   wxForm.id = row.id
   wxForm.appId = ''
   wxForm.appSecret = ''
+  wxForm.clearAppSecret = false
   wxForm.uploadKey = ''
+  wxForm.clearUploadKey = false
   wxForm.uploadKeyConfigured = false
   wxForm.configured = false
   // 没配过凭据的企业也没有「关代发」一说（走平台全局小程序），缺省允许
@@ -1438,6 +1618,7 @@ async function openWX(row: any) {
   wxForm.adminTodoTmplFields = ''
   wxForm.leadNotifyTmplId = ''
   wxForm.leadNotifyTmplFields = ''
+  wxForm.sourceDir = ''
   wxVisible.value = true
   wxLoading.value = true
   try {
@@ -1455,6 +1636,8 @@ async function openWX(row: any) {
     wxForm.adminTodoTmplFields = resp.data?.adminTodoTmplFields || ''
     wxForm.leadNotifyTmplId = resp.data?.leadNotifyTmplId || ''
     wxForm.leadNotifyTmplFields = resp.data?.leadNotifyTmplFields || ''
+    // 源码目录回明文（非密钥）：空 = 用全局 MP_SOURCE_DIR
+    wxForm.sourceDir = resp.data?.sourceDir || ''
   } catch {
     // 拦截器已提示；保持空表单，用户仍可手工填写
   } finally {
@@ -1466,7 +1649,9 @@ function resetWX() {
   wxForm.id = 0
   wxForm.appId = ''
   wxForm.appSecret = ''
+  wxForm.clearAppSecret = false
   wxForm.uploadKey = ''
+  wxForm.clearUploadKey = false
   wxForm.uploadKeyConfigured = false
   wxForm.configured = false
   wxForm.releaseEnabled = true
@@ -1477,24 +1662,56 @@ function resetWX() {
   wxForm.adminTodoTmplFields = ''
   wxForm.leadNotifyTmplId = ''
   wxForm.leadNotifyTmplFields = ''
+  wxForm.sourceDir = ''
   wxFormRef.value?.clearValidate()
+}
+
+// 显式清空某一把密钥：框置空并打标记，提交时才会带空串。
+// 光是输入框碰巧为空（比如刚打开弹窗）不算清空——这正是用户反馈的误操作根源。
+function clearSecretField(field: 'appSecret' | 'uploadKey') {
+  wxForm[field] = ''
+  if (field === 'appSecret') wxForm.clearAppSecret = true
+  else wxForm.clearUploadKey = true
+}
+
+// 清空整份企业凭据：AppID 留空，后端会连 AppID + 两把密钥一起清掉，回落平台统一版。
+async function clearAllWXCredentials() {
+  try {
+    await ElMessageBox.confirm(
+      '将清空该企业的 AppID、AppSecret 与上传密钥，该企业回落平台统一版。密钥无法回读，之后需去微信公众平台重新复制。确定清空？',
+      '清空企业凭据',
+      { type: 'warning', confirmButtonText: '清空凭据' }
+    )
+  } catch {
+    return
+  }
+  savingWX.value = true
+  try {
+    await saveCompanyWXApp(wxForm.id, { appId: '', appSecret: '', uploadKey: '' })
+    ElMessage.success('已清空，该企业回落平台统一版')
+    wxVisible.value = false
+    await load()
+  } catch {
+    // 拦截器已提示
+  } finally {
+    savingWX.value = false
+  }
 }
 
 async function submitWX() {
   if (!wxFormRef.value) return
   const ok = await wxFormRef.value.validate().catch(() => false)
   if (!ok) return
-  // 二次确认：两个密钥都是「留空即清空」，且清完都不可逆（内容无法回读，
-  // 只能去公众平台重新复制）。合并成一次确认——连弹两次窗只会让人机械点「确定」。
+  // 只有用户显式点了「清空」才弹确认。输入框空白只是「没改」，不再打扰。
   const clearing: string[] = []
-  if (wxForm.configured && !wxForm.appSecret) clearing.push('AppSecret（该企业将回落平台全局小程序）')
-  if (wxForm.uploadKeyConfigured && !wxForm.uploadKey) clearing.push('上传密钥（上传代码时将改用平台全局那把）')
+  if (wxForm.clearAppSecret) clearing.push('AppSecret')
+  if (wxForm.clearUploadKey) clearing.push('上传密钥')
   if (clearing.length > 0) {
     try {
       await ElMessageBox.confirm(
-        `以下已保存的配置会被清空：${clearing.join('；')}。密钥无法回读，之后需去微信公众平台重新复制。确定保存？`,
+        `以下密钥将被清空：${clearing.join('、')}。清空后不可回读，需去微信公众平台重新复制。确定保存？`,
         '确认清空密钥',
-        { type: 'warning', confirmButtonText: '留空并保存' }
+        { type: 'warning', confirmButtonText: '确认清空并保存' }
       )
     } catch {
       return // 用户取消
@@ -1502,25 +1719,29 @@ async function submitWX() {
   }
   savingWX.value = true
   try {
-    await saveCompanyWXApp(wxForm.id, {
+    const payload: Parameters<typeof saveCompanyWXApp>[1] = {
       appId: wxForm.appId.trim(),
-      appSecret: wxForm.appSecret.trim(),
-      // 与 appSecret 同语义：一律带上，空串即清空（后端无法区分「没传」和「传空」）
-      uploadKey: wxForm.uploadKey.trim(),
       releaseEnabled: wxForm.releaseEnabled,
-      // 订阅模板同样是「空串即清空」：企业独立版留空视为不发；平台模式留空回落全局
+      // 以下都是明文回传、打开弹窗会回填的字段：用户没动就带原值，留空就是主动清空
       subscribeTmplId: wxForm.subscribeTmplId.trim(),
       subscribeTmplFields: wxForm.subscribeTmplFields.trim(),
       adminTodoTmplId: wxForm.adminTodoTmplId.trim(),
       adminTodoTmplFields: wxForm.adminTodoTmplFields.trim(),
       leadNotifyTmplId: wxForm.leadNotifyTmplId.trim(),
       leadNotifyTmplFields: wxForm.leadNotifyTmplFields.trim(),
-    })
-    ElMessage.success(
-      wxForm.appSecret || wxForm.uploadKey || wxForm.subscribeTmplId || wxForm.adminTodoTmplId
-        ? '凭据已保存'
-        : '已清空，回落到平台全局小程序'
-    )
+      sourceDir: wxForm.sourceDir.trim(),
+    }
+    // 两把密钥只在「输入了新值」或「显式点了清空」时才出现在 payload 里。
+    // 字段整个省略 = 后端保持原值，这是本次改造的核心。
+    const secret = wxForm.appSecret.trim()
+    if (secret) payload.appSecret = secret
+    else if (wxForm.clearAppSecret) payload.appSecret = ''
+    const key = wxForm.uploadKey.trim()
+    if (key) payload.uploadKey = key
+    else if (wxForm.clearUploadKey) payload.uploadKey = ''
+    await saveCompanyWXApp(wxForm.id, payload)
+    const clearedLabels = [wxForm.clearAppSecret && 'AppSecret', wxForm.clearUploadKey && '上传密钥'].filter(Boolean)
+    ElMessage.success(clearedLabels.length ? `已清空${clearedLabels.join('、')}` : '凭据已保存')
     wxVisible.value = false
     await load()
   } catch {
@@ -1856,7 +2077,7 @@ async function submitPackBind() {
 // 白标码文字本身就是入口——点一下即复制，不另占一列操作按钮的宽度。
 // 剪贴板权限不可用（非 HTTPS / 被拒）时把链接直接展示出来供手动复制。
 async function copyLoginLink(row: any) {
-  const url = `${window.location.origin}/${encodeURIComponent(row.loginCode)}`
+  const url = loginUrlFor(row.loginCode)
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(url)
@@ -2042,6 +2263,25 @@ function todayStr(): string {
   line-height: 1.7;
   margin-bottom: 10px;
 }
+.pwd-share {
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  background: #f8f9fb;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #303133;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+.pwd-copied {
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #2f9e5f;
+}
+
 .pwd-box {
   font-family: monospace;
   font-size: 20px;
@@ -2079,7 +2319,6 @@ function todayStr(): string {
   font-size: 12px;
   color: #909399;
   line-height: 1.6;
-  margin-left: 10px;
 }
 /* 授权/配额表单里的单位与口径说明：跟在控件右边，不能换行挤掉控件 */
 .lic-hint {
@@ -2089,6 +2328,10 @@ function todayStr(): string {
   color: #909399;
   line-height: 1.6;
   margin-left: 10px;
+}
+.mode-subcell {
+  margin-top: 3px;
+  line-height: 1.3;
 }
 .login-code-cell {
   font-family: monospace;
@@ -2176,20 +2419,101 @@ function todayStr(): string {
 }
 .profile-dialog-alert { margin-bottom: 14px; }
 .profile-dialog-note { font-size: 12px; color: #909399; padding-left: 110px; }
+
+/* 操作列统一光学对齐：el-button 是 inline-flex、el-dropdown 外壳是 inline-block，
+   混排时 dropdown 会贴着文字基线偏上，且 el-button + el-button 的 margin 对它不生效，
+   于是「更多」既偏高又贴得太近。用 flex 容器居中 + 统一 gap 一次解决。 */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+/* flex gap 已负责列间距，清掉 Element Plus 给相邻按钮加的 margin-left，避免双重间距 */
+.row-actions :deep(.el-button + .el-button),
+.row-actions :deep(.el-button + .el-dropdown),
+.row-actions :deep(.el-dropdown + .el-button) {
+  margin-left: 0;
+}
 </style>
 
 <!-- 非 scoped：凭据弹窗（el-dialog 默认 teleport 到 body，scoped 选择器够不到）
-     高度封顶 + body 内部滚动，保证底部「取消 / 保存」按钮始终可见、不被挤出屏幕。
+     ① 高度封顶 + body 内部滚动：底部「取消 / 保存」按钮始终可见、不被挤出屏幕；
+     ② align-center 已让弹窗在视口垂直居中，这里不再用 margin-top 顶到视口上沿；
+     ③ label-position=top 后 label 独占一行，输入控件占满整行宽度。
      class 在 el-dialog 上可能落到 .el-overlay 也可能落到 .el-dialog 本体，两种情形都匹配。 -->
 <style>
 .wx-cred-dialog.el-dialog,
 .wx-cred-dialog .el-dialog {
   display: flex;
   flex-direction: column;
-  max-height: 85vh;
+  /* 垂直居中：align-center 给 .el-overlay 加了居中布局；这里把弹窗自身的外边距
+     交给它计算，去掉 Element Plus 默认的 margin-top: 15vh（顶到视口上沿）。 */
+  margin: auto !important;
+  max-height: 86vh;
 }
 .wx-cred-dialog .el-dialog__body {
   overflow-y: auto;
   flex: 1 1 auto;
+  padding-top: 8px;
+}
+/* 分节：三段凭据各有主题，用细分隔线 + 小标题切分，避免九个字段糊成一长条。
+   注意不是 el-divider 组件：那是数据卡片里用的，这里只是静态说明标题。 */
+.wx-cred-dialog .wx-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  margin: 4px 0 12px;
+  padding-left: 9px;
+  border-left: 3px solid #409eff;
+  line-height: 18px;
+}
+.wx-cred-dialog .wx-section-title:not(:first-child) {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #ebeef5;
+}
+.wx-cred-dialog .wx-section-hint {
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.6;
+  margin: -4px 0 12px;
+}
+/* label 顶部对齐后，每项的输入控件占满整行；el-form-item 底距统一收口 */
+.wx-cred-dialog .el-form .el-form-item {
+  margin-bottom: 16px;
+}
+/* 代码上传密钥是多行 PEM：等宽字体便于辨认换行与 base64，
+   textarea 内的换行必须原样保留，绝不能被单行输入框吞成空格。 */
+.wx-cred-dialog .wx-key-textarea textarea,
+.wx-cred-dialog textarea.wx-key-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* 平台代发开关的说明改为独立一行的小字（原来是 inline span 挤在开关右侧），
+   放在开关下方读起来更顺 */
+.wx-cred-dialog .el-form-item .wx-switch-tip {
+  display: block;
+  margin: 6px 0 0;
+}
+/* 密钥框下方的提示行：删除意图做成显式按钮，留空一律=保持不变。
+   右侧按钮只在「该项已配置」时出现，没配过的字段没必要显示「清空」。 */
+.wx-cred-dialog .wx-key-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+}
+.wx-cred-dialog .wx-key-actions span {
+  flex: 1;
+}
+/* 「清空整份凭据」与「只清一把密钥」是两个不同动作，单独一行右对齐区分。 */
+.wx-cred-dialog .wx-clear-all {
+  margin: -2px 0 4px;
+  text-align: right;
 }
 </style>

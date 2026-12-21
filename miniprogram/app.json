@@ -8,6 +8,8 @@
     "pages/employee/leads/leads",
     "pages/employee/stat/stat",
     "pages/apply/open/open",
+    "pages/apply/company/company",
+    "pages/apply/result/result",
     "pages/project/list/list",
     "pages/project/detail/detail",
     "pages/service/detail/detail",
@@ -23,7 +25,8 @@
     "pages/admin/leads/leads",
     "pages/admin/employees/employees",
     "pages/admin/sec/sec",
-    "pages/admin/bindings/bindings"
+    "pages/admin/bindings/bindings",
+    "pages/admin/company/company"
   ],
   "entryPagePath": "pages/team/team",
   "window": {

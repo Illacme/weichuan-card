@@ -25,7 +25,7 @@ func TestAdminExitsResolveBareKeys(t *testing.T) {
 
 	// ===== 公司基础信息：logo =====
 	require.NoError(t, db.Create(&model.CompanyInfo{
-		CompanyID: defaultCompanyID, FullName: "朗汇机电", Logo: "t/1/logo.png",
+		CompanyID: defaultCompanyID(), FullName: "朗汇机电", Logo: "t/1/logo.png",
 	}).Error)
 
 	_, body := c.do("GET", "/api/admin/company-info", nil, adminToken)
@@ -36,7 +36,7 @@ func TestAdminExitsResolveBareKeys(t *testing.T) {
 	// 出参解析绝不能顺手写回库：写回去形态就从裸键退回历史形态，
 	// 而且没有任何报错——`upload_base_url` 改动影响存量的老问题就是这么复发的。
 	var ci model.CompanyInfo
-	require.NoError(t, db.Where("company_id = ?", defaultCompanyID).First(&ci).Error)
+	require.NoError(t, db.Where("company_id = ?", defaultCompanyID()).First(&ci).Error)
 	require.Equal(t, "t/1/logo.png", ci.Logo, "出参解析不得污染数据库")
 }
 
@@ -48,7 +48,7 @@ func TestAdminProjectExitResolvesCoverAndAlbum(t *testing.T) {
 	adminToken := loginAdmin(t, c)
 
 	require.NoError(t, db.Create(&model.ProjectCase{
-		CompanyID: defaultCompanyID,
+		CompanyID: defaultCompanyID(),
 		Name:      "案例A",
 		Cover:     "t/1/cover.jpg",
 		Album:     `["t/1/a1.jpg","https://cdn.example.com/a2.jpg",""]`,
@@ -75,7 +75,7 @@ func TestEmployeeMeResolvesAvatar(t *testing.T) {
 	r, db := setupEngineWithDB(t)
 	c := newTestClient(r, t)
 
-	emp := model.Employee{CompanyID: defaultCompanyID, Avatar: "t/1/av.jpg", Status: "enabled"}
+	emp := model.Employee{CompanyID: defaultCompanyID(), Avatar: "t/1/av.jpg", Status: "enabled"}
 	require.NoError(t, db.Create(&emp).Error)
 
 	tok, _, _, err := auth.IssueTokens(emp.StaffID, "employee", emp.TokenVersion, emp.CompanyID)

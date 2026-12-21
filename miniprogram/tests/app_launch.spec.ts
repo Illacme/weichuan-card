@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   cacheSettings: vi.fn(),
   bindCompanyFromScene: vi.fn(),
   resolveBaseUrl: vi.fn(),
+  initGlobalErrorReport: vi.fn(),
+  initUpdateManager: vi.fn(),
 }))
 
 vi.mock('../utils/config', async (importOriginal) => {
@@ -32,6 +34,8 @@ vi.mock('../utils/config', async (importOriginal) => {
   }
 })
 vi.mock('../utils/themeBootstrap', () => ({ prefetchTheme: mocks.prefetchTheme }))
+vi.mock('../utils/errorReport', () => ({ initGlobalErrorReport: mocks.initGlobalErrorReport }))
+vi.mock('../utils/updateManager', () => ({ initUpdateManager: mocks.initUpdateManager }))
 vi.mock('../utils/tenant', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/tenant')>()
   return { ...actual, bindCompanyFromScene: mocks.bindCompanyFromScene }
@@ -96,5 +100,29 @@ describe('app.onLaunch · 真机 develop 的基址应用', () => {
     expect(gd.baseUrl).toBe('http://127.0.0.1:8080')
     // 缓存版本与基址无关，develop 也照常应用
     expect(gd.publicCacheVersion).toBe(27)
+  })
+
+  it('onLaunch 注册全局错误上报与版本更新检查', async () => {
+    await launch()
+
+    expect(mocks.initGlobalErrorReport).toHaveBeenCalledTimes(1)
+    expect(mocks.initUpdateManager).toHaveBeenCalledTimes(1)
+  })
+
+  it('后台全局 pinned_company_id 不覆盖源码编译期锁定的租户值', async () => {
+    mocks.wxEnvVersion.mockReturnValue('release')
+    mocks.isDevtools.mockReturnValue(false)
+    mocks.fetchPublicSettings.mockResolvedValue({
+      miniprogram_base_url: 'https://new.example.com',
+      pinned_company_id: '999',
+    })
+
+    await launch()
+
+    // 真源码是平台基线（0），企业包由构建脚本注入企业 id；两种情况后台全局值都必须被忽略。
+    const tenant = await import('../utils/tenant')
+    const source = await import('../utils/sourceConfig')
+    expect(tenant.tenantConfig.pinnedCompanyId).toBe(source.SOURCE_COMPANY_ID)
+    expect(tenant.tenantConfig.pinnedCompanyId).toBe(0)
   })
 })

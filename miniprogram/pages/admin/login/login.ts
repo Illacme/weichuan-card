@@ -15,6 +15,7 @@ import {
 import { wxLoginCode } from '../../../utils/wechat'
 import { getCompanyId } from '../../../utils/tenant'
 import { HOME_PAGE, canTrySilentLogin, trySilentAdminLogin } from '../../../utils/adminEntry'
+import { loadUnbindTemplate, requestUnbindSubscribe } from '../../../utils/subscribe'
 
 // 把后端信封翻成人话。限流是「共享出口 IP 的登录桶被占满了」，不是「这个微信没绑管理员」，
 // 更不是「账号密码错了」。旧版把所有失败都塞进标题「免密登录不可用」，
@@ -53,6 +54,9 @@ Page({
       return
     }
     void this.trySilentLogin()
+    // 预取解绑提醒模板：登录时攒的一次性订阅额度，留给将来「微信被解绑时收到提醒」。
+    // 模板 ID 必须异步预取，点击时才能同步请求授权（微信要求手势栈）。
+    void loadUnbindTemplate(getCompanyId())
   },
 
   // 从审核页 401（令牌过期）或直接落到本页时，给「这台设备绑过管理员微信」的人
@@ -83,6 +87,9 @@ Page({
       wx.showToast({ title: '请输入账号和密码', icon: 'none' })
       return
     }
+    // 手势栈里攒一条解绑提醒额度（同步、fire-and-forget，必须早于第一个 await）；
+    // 拒了或没配模板都不影响登录。
+    requestUnbindSubscribe(getCompanyId())
     this.setData({ submitting: true })
     try {
       const r = await adminRequest('POST', '/api/admin/login/mobile', { username, password })
@@ -109,6 +116,8 @@ Page({
 
   async onWechatLogin() {
     if (this.data.wxSubmitting || this.data.checking) return
+    // 同上：微信登录也是一次用户手势，同样攒一条解绑提醒额度。
+    requestUnbindSubscribe(getCompanyId())
     this.setData({ wxSubmitting: true })
     try {
       const code = await wxLoginCode()

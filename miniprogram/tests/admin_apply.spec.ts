@@ -368,6 +368,84 @@ describe('审批动作', () => {
   })
 })
 
+describe('驳回理由快捷模板', () => {
+  it('常用理由常量存在：4 条短标签 + 长文案，「其他」为空让用户自填', async () => {
+    const mod: any = await import('../pages/admin/apply/apply')
+    const templates = mod.REJECT_TEMPLATES
+    expect(Array.isArray(templates)).toBe(true)
+    expect(templates).toHaveLength(4)
+    expect(templates.map((t: any) => t.label)).toEqual(['资料不完整', '信息有误', '重复申请', '其他'])
+    expect(templates[0].text).toContain('资料不完整')
+    expect(templates[1].text).toContain('信息有误')
+    expect(templates[2].text).toContain('重复申请')
+    expect(templates[3].text).toBe('')
+  })
+
+  it('点选模板把长文案填入理由输入框', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    const p = await page()
+    p.onShow()
+    await flush()
+    p.onRejectTap({ currentTarget: { dataset: { id: 5 } } })
+
+    p.onRejectTemplateTap({ currentTarget: { dataset: { index: 0 } } })
+    expect(p.data.rejectReason).toContain('资料不完整')
+  })
+
+  it('点「其他」清空理由，避免把「其他」两字发给申请人', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    const p = await page()
+    p.onShow()
+    await flush()
+    p.onRejectTap({ currentTarget: { dataset: { id: 5 } } })
+    p.onRejectInput({ detail: { value: '先写一段' } })
+
+    p.onRejectTemplateTap({ currentTarget: { dataset: { index: 3 } } })
+    expect(p.data.rejectReason).toBe('')
+  })
+
+  it('模板填入后仍可手动覆盖编辑', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    const p = await page()
+    p.onShow()
+    await flush()
+    p.onRejectTap({ currentTarget: { dataset: { id: 5 } } })
+    p.onRejectTemplateTap({ currentTarget: { dataset: { index: 0 } } })
+
+    p.onRejectInput({ detail: { value: '我手动改的文案' } })
+    expect(p.data.rejectReason).toBe('我手动改的文案')
+  })
+
+  it('越界 index 不写入理由', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    const p = await page()
+    p.onShow()
+    await flush()
+    p.onRejectTap({ currentTarget: { dataset: { id: 5 } } })
+
+    p.onRejectTemplateTap({ currentTarget: { dataset: { index: 99 } } })
+    expect(p.data.rejectReason).toBe('')
+  })
+
+  it('模板填入后确认驳回：文案仍只走 reason 字段，不多发字段', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0, data: [], total: 0 })
+    const p = await page()
+    p.onShow()
+    await flush()
+    mocks.adminRequest.mockClear()
+
+    p.onRejectTap({ currentTarget: { dataset: { id: 5 } } })
+    p.onRejectTemplateTap({ currentTarget: { dataset: { index: 1 } } })
+    await p.onRejectConfirm()
+    await flush()
+
+    expect(mocks.adminRequest).toHaveBeenCalledWith('POST', '/api/admin/apply/open/5/reject', {
+      reason: expect.stringContaining('信息有误'),
+    })
+  })
+})
+
 describe('静态守门', () => {
   const appJSON = JSON.parse(readFileSync(resolve(HERE, '../app.json'), 'utf8'))
   const applyTS = code(readFileSync(resolve(HERE, '../pages/admin/apply/apply.ts'), 'utf8'))
@@ -410,6 +488,18 @@ describe('静态守门', () => {
     expect(applyWXML).toContain('<textarea')
     expect(applyWXML).toContain('onRejectInput')
     expect(applyTS).not.toContain('editable: true')
+  })
+
+  it('常用理由 chip 用短标签展示、dataset 传索引；填入的仍是长文案', () => {
+    expect(applyWXML).toContain('onRejectTemplateTap')
+    expect(applyWXML).toContain('data-index')
+    expect(applyWXML).toContain('{{item.label}}')
+    // chip 只是把常量的长文案填进 rejectReason，绝不新增提交字段
+    expect(applyTS).toContain('onRejectTemplateTap')
+    expect(applyTS).toContain('REJECT_TEMPLATES')
+    expect(applyTS).toContain('label:')
+    expect(applyTS).toContain('text:')
+    expect(applyTS).toContain('rejectReason: tpl.text')
   })
 
   it('登录页走移动端登录端点，且不把密码写进日志/Storage', () => {

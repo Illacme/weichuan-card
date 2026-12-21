@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -52,9 +53,11 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 				"subscribeTmplFields":     "",
 			"adminTodoTmplId":         "",
 			"adminTodoTmplFields":     "",
-			"leadNotifyTmplId":        "",
-			"leadNotifyTmplFields":    "",
-		}})
+				"leadNotifyTmplId":        "",
+				"leadNotifyTmplFields":    "",
+				// 没配源码目录 = 用全局 MP_SOURCE_DIR（界面显示空，提示回落）
+				"sourceDir": "",
+			}})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
@@ -72,22 +75,25 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			"adminTodoTmplFields":     row.AdminTodoTmplFields,
 			"leadNotifyTmplId":        row.LeadNotifyTmplID,
 			"leadNotifyTmplFields":    row.LeadNotifyTmplFields,
+			// 源码目录不是密钥，回明文供管理员核对指向哪个工程
+			"sourceDir": row.SourceDir,
 		}})
 	})
 
-	// 写入：appId + appSecret 成对保存。
-	// appSecret 传空串 = 清空（落回全局凭据）；不传该字段 = 保留原值不动。
-	// 与 sys_setting 的掩码语义保持一致：界面看到的 "******" 原样提交即「不改」。
+	// 写入：密钥字段用指针区分三种意图——
+	//   nil（字段不出现）= 保持原值；空串 = 显式清空；非空 = 覆盖。
+	// 密钥不可回读，前端打开弹窗时框是空的，那只是「没改」而不是「清空」。
+	// 旧客户端传空串仍是清空，行为不变；新客户端不传字段即可安全地只改另一项。
 	r.PUT("/api/admin/companies/:id/wechat", plat, func(c *gin.Context) {
 		if writeLocked(c) {
 			return
 		}
 		id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 		var req struct {
-			AppID          string `json:"appId"`
-			AppSecret      string `json:"appSecret"`
-			UploadKey      string `json:"uploadKey"`
-			ReleaseEnabled *bool  `json:"releaseEnabled"`
+			AppID          string  `json:"appId"`
+			AppSecret      *string `json:"appSecret"`
+			UploadKey      *string `json:"uploadKey"`
+			ReleaseEnabled *bool   `json:"releaseEnabled"`
 			// 订阅模板：仅企业独立版小程序需要（与 AppID 绑定）。
 			// 平台模式（本企业无 own AppID）用全局 sys_setting.wx_tmpl_audit，这里留空即可。
 			SubscribeTmplID     string `json:"subscribeTmplId"`
@@ -96,14 +102,50 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			AdminTodoTmplFields string `json:"adminTodoTmplFields"`
 			LeadNotifyTmplID    string `json:"leadNotifyTmplId"`
 			LeadNotifyTmplFields string `json:"leadNotifyTmplFields"`
+			// SourceDir 该企业专属源码目录。空串 = 清空、回落全局 MP_SOURCE_DIR。
+			// 源码目录明文回传、打开弹窗会回填，留空就是用户主动删掉，
+			// 与两个不可回读的密钥字段口径不同。
+			SourceDir string `json:"sourceDir"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
+		// 平台统一版企业不需要也不允许配自有小程序凭据（迁移 0087）。
+		// 前端已按模式隐藏入口，这里再拦一次，防止旧客户端 / 直接调接口
+		// 把企业变成「界面看平台版、运行期用企业 AppID」的半混合态。
+		if companyMPMode(db, id) == MPModePlatform {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该企业走平台统一版，请在企业管理切换为独立小程序后再配置凭据"})
+			return
+		}
 		appID := strings.TrimSpace(req.AppID)
 		if appID == "" {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "AppID 不能为空，直接提交空串可清空该企业的凭据"})
+			// AppID 留空 = 清空整份企业凭据，回落平台统一版（界面的「清空该企业全部凭据」走这里）。
+			// 拦住「AppID 删了但密钥还填着」的自相矛盾提交：那既不是覆盖也不是清空。
+			if wxCredentialProvided(req.AppSecret) || wxCredentialProvided(req.UploadKey) {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "清空凭据时请同时清空 AppSecret 与上传密钥"})
+				return
+			}
+			var row model.CompanyWXApp
+			err := db.Where("company_id = ?", id).First(&row).Error
+			if err == nil {
+				// 用 map 才写得进空串（gorm 的 struct Updates 会跳过零值）。
+				// RowsAffected==0 是幂等成功——本来就没配，不必报错。
+				if e := db.Model(&model.CompanyWXApp{}).Where("company_id = ?", id).
+					Updates(map[string]any{"app_id": "", "app_secret": "", "upload_key": ""}).Error; e != nil {
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
+					return
+				}
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "读取凭据失败"})
+				return
+			}
+			clearWXAppCache(id)
+			audit.Record(db, c, audit.Entry{
+				Action: audit.ActionCompanyUpdate, TargetType: "company_wx_app", TargetID: strconv.FormatInt(id, 10),
+				Detail: map[string]any{"appId": "", "cleared": true},
+			})
+			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})
 			return
 		}
 		// 只校验前缀不校验长度：微信侧是最终裁判，这里拦太严会让
@@ -128,22 +170,16 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 		if req.ReleaseEnabled != nil {
 			row.ReleaseEnabled = *req.ReleaseEnabled
 		}
-		// 空串 = 清空 secret（明确要落回全局）；非空 = 覆盖。
-		// 掩码 "******" 由 setting.Mask 定义，界面原样提交即命中这里被当作空值，
-		// 所以「只看不改点保存」会清掉 secret——这是有意的：见下方审计脱敏说明。
-		if secret := strings.TrimSpace(req.AppSecret); secret != "" {
-			row.AppSecret = secret
-		} else {
-			row.AppSecret = ""
+		// 密钥：nil = 保持原值；空串 = 显式清空；非空 = 覆盖。
+		// 密钥不可回读，前端框空白只代表「没改」，把它当清空会误删别人的配置——
+		// 这正是本次改造要修的问题。
+		if req.AppSecret != nil {
+			row.AppSecret = strings.TrimSpace(*req.AppSecret)
 		}
-		// 上传密钥同 appSecret 的语义：空串 = 清空（落回平台全局那把）。
-		// 不校验内容格式——格式校验放在真正上传前做（mpupload.KeyProblems），
-		// 那里能给出「缺 PRIVATE KEY 标记」这类具体到原因的提示；
-		// 在这里拦只会得到一句「格式不对」，反而要让运维猜。
-		if key := strings.TrimSpace(req.UploadKey); key != "" {
-			row.UploadKey = key
-		} else {
-			row.UploadKey = ""
+		// 上传密钥同语义。不在这里校验 PEM 格式——格式校验放在真正上传前做
+		// （mpupload.KeyProblems），那里能给出「缺 PRIVATE KEY 标记」这类具体到原因的提示。
+		if req.UploadKey != nil {
+			row.UploadKey = strings.TrimSpace(*req.UploadKey)
 		}
 		// 订阅模板同 appSecret 的「空串=清空」语义：该企业改回平台模式、或管理员
 		// 只清空模板时，落回全局 sys_setting.wx_tmpl_audit（平台模式）或视为「不发」（独立版）。
@@ -181,6 +217,10 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 		} else {
 			row.LeadNotifyTmplFields = ""
 		}
+		// 源码目录同其余字段的空串=清空语义：留空即回落全局 MP_SOURCE_DIR。
+		// 去首尾空白（从界面复制路径常带空格）；不做存在性校验——那是上传前
+		// mpupload.CheckPath 的事，保存时拦会让「先存路径、稍后建目录」 impossible。
+		row.SourceDir = strings.TrimSpace(req.SourceDir)
 		if err := db.Save(&row).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
 			return
@@ -193,9 +233,10 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 			// 这里连 key 都不出现，从源头杜绝泄漏。
 			// 订阅模板不是密钥，回明细便于追溯「这家企业用的是哪套模板」
 			Detail: map[string]any{
-				"appId":                   appID,
-				"releaseEnabled":          row.ReleaseEnabled,
-				"uploadKeyConfigured":     row.UploadKey != "",
+			"appId":                   appID,
+			"releaseEnabled":          row.ReleaseEnabled,
+			"sourceDir":               row.SourceDir,
+			"uploadKeyConfigured":     row.UploadKey != "",
 				"subscribeTmplConfigured": row.SubscribeTmplID != "",
 				"subscribeTmplFields":     row.SubscribeTmplFields,
 				"adminTodoTmplConfigured": row.AdminTodoTmplID != "",
@@ -204,4 +245,10 @@ func RegisterCompanyWXApp(r *gin.Engine, db *gorm.DB) {
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})
 	})
+}
+
+// wxCredentialProvided 密钥字段是否传了非空内容。
+// 用于拦住「AppID 留空要清空整份凭据、密钥却还填着」的自相矛盾提交。
+func wxCredentialProvided(p *string) bool {
+	return p != nil && strings.TrimSpace(*p) != ""
 }

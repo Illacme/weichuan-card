@@ -34,7 +34,16 @@ beforeEach(() => {
   vi.resetModules()
   installPageCapture()
   wxStub = installWx().wx
-  mocks.request.mockClear()
+  mocks.request.mockReset()
+  // 默认路由：企业名 + 订阅模板配置。模板 ID 必须能被预取到，
+  // 否则审核订阅测试其实一直在走「没配模板静默跳过」的假路径。
+  mocks.request.mockImplementation(async (_m: string, path: string) => {
+    if (path === '/api/company') return { code: 0, data: { name: '朗汇机电有限公司', shortName: '朗汇机电' } }
+    if (path === '/api/subscribe/config') {
+      return { code: 0, data: { auditTemplateId: 'TPL-AUDIT', adminTodoTemplateId: 'TPL-TODO', leadNotifyTemplateId: 'TPL-LEAD' } }
+    }
+    return {}
+  })
   mocks.ensurePrivacy.mockReset()
   mocks.ensurePrivacy.mockResolvedValue(true)
   mocks.needConsent.mockReset()
@@ -402,5 +411,122 @@ describe('apply/open 页', () => {
     p.backMe()
 
     expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/employee/me/me' })
+  })
+})
+
+// 提交后没有登录态，审核结果全靠一次性订阅；订阅失败就必须给第二条路。
+describe('apply/open 审核结果可查 + 订阅失败引导', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    installPageCapture()
+    wxStub = installWx().wx
+    mocks.request.mockReset()
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/company') return { code: 0, data: { name: '朗汇机电有限公司', shortName: '朗汇机电' } }
+      if (path === '/api/subscribe/config') {
+        return { code: 0, data: { auditTemplateId: 'TPL-AUDIT', adminTodoTemplateId: 'TPL-TODO', leadNotifyTemplateId: 'TPL-LEAD' } }
+      }
+      return {}
+    })
+    mocks.ensurePrivacy.mockReset()
+    mocks.ensurePrivacy.mockResolvedValue(true)
+    mocks.needConsent.mockReset()
+    mocks.needConsent.mockResolvedValue(false)
+  })
+
+  async function submittedPage() {
+    const p = await page()
+    p.onInput({ currentTarget: { dataset: { field: 'name' } }, detail: { value: '张伟' } })
+    p.onInput({ currentTarget: { dataset: { field: 'phone' } }, detail: { value: '13800003333' } })
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, queryToken: 'tok-123' })
+    await p.onSubmit()
+    return p
+  }
+
+  it('提交成功保存查询凭证：关掉页面再进来仍能查进度', async () => {
+    const p = await submittedPage()
+
+    expect(wxStub.getStorageSync('applyProgressToken')).toBe('tok-123')
+    expect(p.data.progressToken).toBe('tok-123')
+  })
+
+  it('点「查询审核进度」只回状态与理由，不展示密码', async () => {
+    const p = await submittedPage()
+    mocks.request.mockResolvedValueOnce({
+      code: 0,
+      data: { status: 'rejected', statusText: '未通过', rejectReason: '资料不全，请补充' },
+    })
+
+    await p.onQueryProgress()
+    await flush()
+
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/apply/progress', { token: 'tok-123' })
+    expect(p.data.progressText).toBe('未通过')
+    expect(p.data.progressReason).toBe('资料不全，请补充')
+    expect(p.data.progressError).toBe('')
+  })
+
+  it('已通过时提示微信一键登录，不假装有初始密码', async () => {
+    const p = await submittedPage()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { status: 'approved', statusText: '已通过，请打开小程序用微信一键登录', rejectReason: '' } })
+
+    await p.onQueryProgress()
+    await flush()
+
+    expect(p.data.progressText).toContain('微信一键登录')
+    expect(p.data.progressReason).toBe('')
+  })
+
+  it('凭证失效：给出可见提示，不把旧状态留着骗人', async () => {
+    const p = await submittedPage()
+    p.setData({ progressText: '旧的' })
+    mocks.request.mockResolvedValueOnce({ code: 1, msg: '查询凭证已失效' })
+
+    await p.onQueryProgress()
+    await flush()
+
+    expect(p.data.progressError).toContain('失效')
+    expect(p.data.progressText).toBe('')
+  })
+
+  it('审核订阅被长期设为不接收：弹设置引导，确认后打开设置页', async () => {
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) =>
+      o.success({ 'TPL-AUDIT': 'reject' })
+    )
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { mainSwitch: true, itemSettings: { 'TPL-AUDIT': 'reject' } } })
+    )
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+
+    const p = await submittedPage()
+    await flush()
+
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('审核结果通知')
+    expect(modal.content).toContain('设置 → 通知管理')
+    expect(wxStub.openSetting).toHaveBeenCalledWith(expect.objectContaining({ withSubscriptions: true }))
+  })
+
+  it('微信接收通知总开关关闭：引导先打开总开关', async () => {
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.fail({ errMsg: 'fail' }))
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { mainSwitch: false, itemSettings: {} } })
+    )
+    wxStub.showModal.mockImplementationOnce((o: any) => o.success && o.success({ confirm: true }))
+
+    await submittedPage()
+    await flush()
+
+    expect(wxStub.showModal.mock.calls[0][0].content).toContain('接收通知')
+    expect(wxStub.openSetting).toHaveBeenCalled()
+  })
+
+  it('WXML：成功页有进度查询入口，且不展示初始密码', async () => {
+    const HERE = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(join(HERE, '..', 'pages/apply/open/open.wxml'), 'utf8')
+    expect(wxml).toContain('查询审核进度')
+    expect(wxml).not.toContain('初始密码')
   })
 })

@@ -6,11 +6,14 @@
 //
 // 身份链复用 adminRequest（adminToken），不碰员工 empToken。所有 GET 都带
 // latestGuard 的 signal：页面 onShow / 下拉刷新可能并发，旧计数绝不能盖新计数。
-import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
+import { adminRequest, hasAdminToken, markAdminWxBound, hasAdminWxBound } from '../../../utils/adminRequest'
 import { LOGIN_PAGE, endAdminSession } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import {
   loadAdminTodoTemplate, hasAdminTodoTemplate, requestAdminTodoSubscribe,
+  getAdminTodoSetting, openAdminTodoSetting, isSubscribeMainSwitchOff,
+  subscribeGuideContent, restoredTitle, classifySubscribeFailure,
+  type SubscribeFailDetail, type SubscribeSnapshot,
 } from '../../../utils/subscribe'
 import { wxLoginCode } from '../../../utils/wechat'
 
@@ -33,8 +36,11 @@ Page({
     loading: true,
     error: '',
     counts: { pending: 0, modify: 0, sec: 0, employees: 0, visit: 0, leads: 0 },
-    // 统一待办：把三支待处理队列聚成一张可点清单，点一条直达对应页签。
-    // 不在这里聚合跨租户数据：只来自当前管理员自己企业的五项计数。
+    // 待办聚合：四支待处理队列只在下方清单里各显示一次，顶部只给一个合计，
+    // 杜绝旧版「上面卡片、下面清单」把同一份计数画两遍的困惑。
+    todoTotal: 0,
+    // 按「谁在等」排序：客户在等的审核 → 会流失的商机 → 合规兜底。
+    // 不在这里聚合跨租户数据：只来自当前管理员自己企业的计数。
     todos: [] as any[],
     // 授权只读卡：只展示企业自己的授权状态，不提供任何修改入口。
     license: null as any,
@@ -42,6 +48,17 @@ Page({
     reminderReady: false,
     reminderOn: false,
     reminderBusy: false,
+    // 续期只攒微信一次性订阅额度，不改服务端开关，也不上报后端。
+    reminderRenewing: false,
+    // 当前管理员自己的微信绑定状态：/api/admin/me 下发，不靠猜。
+    adminName: '',
+    wxBound: false,
+    // wxBound 只说账号绑过微信，没说绑的是不是这台设备的微信。
+    // wxSelfBound 用本机「免密登录 / 密码登录后绑定成功」置位的标记补全这一维：
+    // 只有「绑了、但不是本机」才该提示替换，绑的就是自己时不说废话。
+    wxSelfBound: false,
+    wxMasked: '',
+    bindingBusy: false,
   },
 
   onShow() {
@@ -105,25 +122,19 @@ Page({
           ? num((stats as any).data.summary.visit)
           : 0,
       }
+      // 顺序 = 响应时效优先级：客户在等的开通/修改 → 会流失的商机 → 合规兜底。
+      // 副文案随 count 变化：有单才说「客户在等 / 商机会流失」驱动点击；
+      // 0 条还说「客户在等」是谎言（真机截图里四个 0 配紧迫话术很荒谬），改中性文案。
+      const todo = (key: string, label: string, count: number, active: string, url: string) => ({
+        key, label, count, desc: count > 0 ? active : '暂无待处理', url,
+      })
       const todos = [
-        {
-          // 线索排第一：留资是商机，越晚联系越可能被别家接走。
-          key: 'lead', label: '访客线索', count: counts.leads,
-          desc: '待联系', url: '/pages/admin/leads/leads',
-        },
-        {
-          key: 'open', label: '开通申请', count: counts.pending,
-          desc: '新开通待审', url: '/pages/admin/apply/apply?tab=open',
-        },
-        {
-          key: 'modify', label: '名片修改', count: counts.modify,
-          desc: '资料变更待审', url: '/pages/admin/apply/apply?tab=modify',
-        },
-        {
-          key: 'sec', label: '违规图片', count: counts.sec,
-          desc: '待处置', url: '/pages/admin/sec/sec',
-        },
+        todo('open', '开通申请', counts.pending, '客户在等', '/pages/admin/apply/apply?tab=open'),
+        todo('modify', '名片修改', counts.modify, '客户在等', '/pages/admin/apply/apply?tab=modify'),
+        todo('lead', '访客线索', counts.leads, '商机会流失', '/pages/admin/leads/leads'),
+        todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec'),
       ]
+      const todoTotal = counts.pending + counts.modify + counts.leads + counts.sec
       // level=none 表示没有需要展示的授权信息（平台模式下常见），
       // 不为一张空卡浪费移动端首屏。续费文案只在临期档由后端下发。
       const self = lic.code === 0 && (lic as any).data ? (lic as any).data.self : null
@@ -140,13 +151,21 @@ Page({
             : self.level === 'warn' ? '临期' : '有效',
         seatsText: self.seats > 0 ? `${num(self.seatsUsed)}/${num(self.seats)}` : `${num(self.seatsUsed)}/不限`,
       } : null
+      const mine = me.code === 0 && (me as any).data ? (me as any).data : {}
       this.setData({
         counts,
         todos,
+        todoTotal,
         license,
         // /api/admin/me 是身份自身的状态，不需要等模板预取完就能显示。
         // 模板没配时 reminderReady=false，WXML 整块不渲染。
-        reminderOn: me.code === 0 && !!(me as any).data && !!(me as any).data.todoSubscribed,
+        reminderOn: !!mine.todoSubscribed,
+        adminName: mine.username || '',
+        wxBound: mine.wechatBound === true,
+        // 服务端说绑了 + 本机确实绑过（免密登录或密码登录后绑定成功置位）
+        // 才算「本机微信已绑定」；本机没绑过就说明绑的是别处微信。
+        wxSelfBound: mine.wechatBound === true && hasAdminWxBound(),
+        wxMasked: mine.wxOpenidMasked || '',
         error: ok === 0 ? '工作台数据加载失败，请下拉重试' : '',
       })
     } catch (e) {
@@ -174,45 +193,182 @@ Page({
     })
   },
 
-  // 待办提醒开关：wx.requestSubscribeMessage 必须在手势同步栈里调用，
-  // 所以先发授权请求，拿到 code / 上报后端都放在微信回调里做（那时已不在手势栈，
-  // 但那些只是普通网络请求，不受微信限制）。同意 / 拒绝都不阻断任何业务。
-  async onToggleReminder() {
+  // 待办提醒开关：与新线索提醒同一套方案 A。
+  // 开关表达「愿不愿意收」，微信授权只负责攒一条下发额度：
+  // accept / reject 都按当前状态开启并绑定 openid；拒绝不等于关闭。
+  // requestAdminTodoSubscribe 必须在手势同步栈里调用，前面不能有 await。
+  onToggleReminder() {
     if (this.data.reminderBusy) return
     if (!hasAdminTodoTemplate()) {
       wx.showToast({ title: '尚未配置提醒模板，请联系平台管理员', icon: 'none' })
       return
     }
     this.setData({ reminderBusy: true })
-    requestAdminTodoSubscribe(async (result) => {
-      try {
-        if (result === 'unavailable') {
-          wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+    if (this.data.reminderOn) {
+      void this.submitReminder(false, '已关闭提醒')
+      return
+    }
+    requestAdminTodoSubscribe((result, detail) => {
+      if (result === 'unavailable') {
+        this.diagnoseReminderFailure('开启提醒', detail)
+        return
+      }
+      if (result === 'ban') {
+        this.setData({ reminderBusy: false })
+        wx.showModal({
+          title: '通知暂不可用',
+          content: '微信已停用「工作任务待办通知」模板，暂时收不到提醒。请联系平台管理员处理后再开启。',
+          showCancel: false,
+          confirmText: '知道了',
+        })
+        return
+      }
+      void this.submitReminder(true, result === 'accept' ? '提醒已开启' : '已开启，记得续期')
+    })
+  },
+
+  // 上报开关到服务端。开启时需要新 code 绑定 openid（code 一次性且 5 分钟过期）；
+  // 拒绝这次订阅也要绑定，否则后端不知道把待办发到哪个微信。
+  async submitReminder(accepted: boolean, successTip: string) {
+    try {
+      let code = ''
+      if (accepted) {
+        code = await wxLoginCode()
+        if (!code) {
+          wx.showToast({ title: '获取微信身份失败，请重试', icon: 'none' })
           return
         }
-        const accepted = result === 'accept'
-        let code = ''
-        if (accepted) {
-          // 每次开启都要新 code：code 一次性且 5 分钟过期，不能用缓存 openid 代替。
-          code = await wxLoginCode()
-          if (!code) {
-            wx.showToast({ title: '获取微信身份失败，请重试', icon: 'none' })
-            return
-          }
+      }
+      const r = await adminRequest('POST', '/api/admin/wechat/subscribe', { code, accepted })
+      if (r && r.code === 0) {
+        this.setData({ reminderOn: accepted })
+        wx.showToast({ title: successTip, icon: 'none' })
+      } else {
+        wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
+      }
+    } catch {
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ reminderBusy: false })
+    }
+  },
+
+  // 与新员工线索共用 classify / 文案 / 复核口径；这里换成管理员待办模板。
+  diagnoseReminderFailure(action: string, detail?: SubscribeFailDetail) {
+    this.setData(action === '续期' ? { reminderRenewing: false } : { reminderBusy: false })
+    if (detail && detail.reason === 'no-template') {
+      wx.showModal({
+        title: '通知暂不可用',
+        content: '管理员还没给企业配置待办通知，暂时收不到提醒。请联系平台管理员开启后再试。',
+        showCancel: false,
+        confirmText: '知道了',
+      })
+      return
+    }
+    void Promise.all([isSubscribeMainSwitchOff(), getAdminTodoSetting()]).then(([off, setting]) => {
+      const snapshot: SubscribeSnapshot = { mainSwitchOff: off, setting }
+      const failure = classifySubscribeFailure(detail, snapshot)
+      if (failure === 'main-off') {
+        this.guideReminderSetting(action, 'main')
+        return
+      }
+      if (failure === 'template-off') {
+        this.guideReminderSetting(action, 'template')
+        return
+      }
+      wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+    })
+  },
+
+  guideReminderSetting(action: string, cause: 'main' | 'template') {
+    wx.showModal({
+      title: '通知没打开',
+      content: subscribeGuideContent('adminTodo', action, cause),
+      confirmText: '去设置',
+      cancelText: '取消',
+      success: (r) => {
+        if (!r.confirm) return
+        void openAdminTodoSetting().then(() => {
+          void Promise.all([isSubscribeMainSwitchOff(), getAdminTodoSetting()]).then(([off, setting]) => {
+            const snapshot: SubscribeSnapshot = { mainSwitchOff: off, setting }
+            wx.showToast({ title: restoredTitle('adminTodo', action, snapshot), icon: 'none' })
+          })
+        })
+      },
+    })
+  },
+
+  // 续期：一次性订阅发一条就消耗一条额度，没有查询余额的接口。
+  // 已开启时点一下再攒一条；只弹微信授权，不改服务端开关、不打上报接口。
+  onRenewReminder() {
+    if (this.data.reminderRenewing) return
+    this.setData({ reminderRenewing: true })
+    requestAdminTodoSubscribe((result, detail) => {
+      if (result === 'accept') {
+        this.setData({ reminderRenewing: false })
+        wx.showToast({ title: '已续期，下一条待办会通知你', icon: 'none' })
+        return
+      }
+      if (result === 'unavailable') {
+        this.diagnoseReminderFailure('续期', detail)
+        return
+      }
+      if (result !== 'reject') {
+        this.setData({ reminderRenewing: false })
+        return
+      }
+      void getAdminTodoSetting().then((setting) => {
+        this.setData({ reminderRenewing: false })
+        if (setting !== 'reject') {
+          wx.showToast({ title: '未同意，通知不会送达', icon: 'none' })
+          return
         }
-        const r = await adminRequest('POST', '/api/admin/wechat/subscribe', { code, accepted })
+        this.guideReminderSetting('续期', 'template')
+      })
+    })
+  },
+
+  // 显式绑定 / 换绑入口：密码登录时会自动绑一次，但那次可能因未配 AppID、
+  // openid 已被同企业其他管理员占用而静默失败。没有这个入口就只能退出重登碰运气。
+  onBindWechat() {
+    if (this.data.bindingBusy) return
+    const bind = async () => {
+      this.setData({ bindingBusy: true })
+      try {
+        const code = await wxLoginCode()
+        if (!code) {
+          wx.showToast({ title: '获取微信身份失败，请重试', icon: 'none' })
+          return
+        }
+        const r = await adminRequest('POST', '/api/admin/wechat/bind', { code })
         if (r && r.code === 0) {
-          this.setData({ reminderOn: accepted })
-          wx.showToast({ title: accepted ? '提醒已开启' : '已关闭提醒', icon: 'none' })
+          markAdminWxBound()
+          // 刚绑定成功就是本机微信，立刻更新三态，别等下一轮 load。
+          this.setData({ wxSelfBound: true })
+          wx.showToast({ title: '已绑定微信，可免密登录', icon: 'none' })
+          void this.load()
         } else {
-          wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
+          wx.showToast({ title: (r && r.msg) || '绑定失败，请重试', icon: 'none' })
         }
       } catch {
-        wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+        wx.showToast({ title: '绑定失败，请重试', icon: 'none' })
       } finally {
-        this.setData({ reminderBusy: false })
+        this.setData({ bindingBusy: false })
       }
-    })
+    }
+    if (this.data.wxBound) {
+      wx.showModal({
+        title: '用本机微信替换绑定',
+        content: '当前账号已绑定其它微信。替换后原微信不再能免密进入，确认改用本机微信吗？',
+        confirmText: '替换',
+        cancelText: '取消',
+        success: (res: any) => {
+          if (res.confirm) void bind()
+        },
+      })
+      return
+    }
+    void bind()
   },
 
   onLogout() {

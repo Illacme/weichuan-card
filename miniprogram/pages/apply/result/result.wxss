@@ -1,0 +1,77 @@
+.apr {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 48rpx 32rpx;
+  background: #f7f8fa;
+}
+
+.apr-loading {
+  text-align: center;
+  color: #999;
+  font-size: 28rpx;
+  margin-top: 120rpx;
+}
+
+.apr-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 48rpx 32rpx;
+  text-align: center;
+  margin-bottom: 32rpx;
+}
+
+.apr-badge {
+  display: inline-block;
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #333;
+}
+
+.apr-badge.approved {
+  color: #07c160;
+}
+
+.apr-badge.rejected {
+  color: #e64340;
+}
+
+.apr-badge.pending {
+  color: #576b95;
+}
+
+.apr-hint {
+  margin-top: 20rpx;
+  font-size: 28rpx;
+  color: #666;
+  line-height: 1.6;
+}
+
+.apr-reason {
+  margin-top: 32rpx;
+  padding: 24rpx;
+  background: #fafafa;
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  color: #333;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.apr-error {
+  font-size: 26rpx;
+  color: #999;
+  line-height: 1.6;
+  text-align: center;
+  margin: 24rpx 16rpx 32rpx;
+}
+
+.apr-btn {
+  margin: 0 0 24rpx;
+  font-size: 30rpx;
+  border-radius: 12rpx;
+}
+
+.apr-btn-ghost {
+  color: #576b95;
+  background: #fff;
+}

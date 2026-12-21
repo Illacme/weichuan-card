@@ -53,6 +53,12 @@
   <view class="mask" wx:if="{{rejectVisible}}" bindtap="onRejectCancel"></view>
   <view class="apv-dialog" wx:if="{{rejectVisible}}">
     <view class="apv-dialog-title">驳回理由</view>
+    <!-- 常用理由只是省去打字：点选填入下方 textarea，仍可手动改；提交仍走 reason 一个字段 -->
+    <view class="apv-tpl-hint">常用理由 · 点选填入后可再改</view>
+    <view class="apv-tpls">
+      <view class="apv-tpl" wx:for="{{rejectTemplates}}" wx:key="label" data-index="{{index}}"
+        bindtap="onRejectTemplateTap">{{item.label}}</view>
+    </view>
     <textarea class="apv-textarea" value="{{rejectReason}}" maxlength="200" placeholder="选填，会随通知发给申请人"
       bindinput="onRejectInput" />
     <view class="apv-dialog-actions">

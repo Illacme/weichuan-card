@@ -85,10 +85,23 @@ Page({
     const kind = e.currentTarget.dataset.kind
     const id = Number(e.currentTarget.dataset.id)
     const name = e.currentTarget.dataset.name || '该账号'
+    const company = e.currentTarget.dataset.company || ''
+    const masked = e.currentTarget.dataset.masked || ''
     if (!id || (kind !== 'admin' && kind !== 'employee') || this.data.acting) return
+    // 后端只列已绑定账号，但前端仍按数据判断：未绑定的行没有可执行的解绑动作。
+    const row = this.data.list.filter((r: any) => r.id === id && r.kind === kind)[0]
+    if (!row || row.wechatBound === false) return
+    // 多行列表里按钮容易被看成相邻行的动作：确认弹窗把类型 / 企业 / 掩码列全，
+    // 让用户核对解的就是自己点的那条，而不是只给一个名字。
+    const identity = [
+      `姓名：${name}`,
+      `类型：${kind === 'admin' ? '管理员' : '员工'}`,
+      company ? `企业：${company}` : '',
+      masked ? `微信标识：${masked}` : '',
+    ].filter(Boolean)
     wx.showModal({
       title: '确认解绑',
-      content: `解绑后「${name}」需要用账号密码重新登录微信绑定。`,
+      content: `即将解绑以下微信：\n${identity.join('\n')}\n\n解绑后需用账号密码重新登录并绑定微信。`,
       success: (res: any) => {
         if (res.confirm) void this.unbind(kind, id)
       },

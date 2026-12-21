@@ -194,6 +194,32 @@ else
   skip "未找到 $seed_file"
 fi
 
+# ── 3b. 小程序单源码与配置注入 ──
+# miniprogram/ 是唯一去客户化真源码；客户差异只在 config/mp-profiles.json，
+# 由 build_mp_package.py 注入四个编译期配置点。真源码被手改回客户值会判红。
+if [ ! -f "$ROOT/config/mp-profiles.json" ] || [ ! -f "$ROOT/scripts/build_mp_package.py" ]; then
+  fail "缺少 config/mp-profiles.json 或 scripts/build_mp_package.py：小程序单源码配置注入链路不完整"
+else
+  scf="$ROOT/miniprogram/utils/sourceConfig.ts"
+  pin="$(sed -n "s/.*SOURCE_COMPANY_ID *= *\([0-9][0-9]*\).*/\1/p" "$scf" 2>/dev/null | head -1)"
+  if [ "$pin" != "0" ]; then
+    fail "真源码 SOURCE_COMPANY_ID=${pin:-未找到}：必须是平台基线 0（企业 id 由 profile 注入产物）"
+  elif grep -Eq 'tenantConfig\.pinnedCompanyId *=|pinnedCompanyOf\(' "$ROOT/miniprogram/app.ts" 2>/dev/null; then
+    fail "app.ts 仍在用后台全局配置覆盖租户锁定值：平台包会被锁成一家企业、多企业串号"
+  else
+    if python3 "$ROOT/scripts/build_mp_package.py" --selftest >/dev/null 2>&1; then
+      pass "小程序配置生成器自检通过（坏 profile 会判红）"
+    else
+      fail "小程序配置生成器自检失败：守门已空转，禁止发版"
+    fi
+    if (cd "$ROOT" && python3 scripts/build_mp_package.py --check); then
+      pass "小程序 profile 校验与四配置点注入正确，真源码未客户化"
+    else
+      fail "小程序配置校验失败：检查 config/mp-profiles.json 与真源码是否被手改"
+    fi
+  fi
+fi
+
 # ── 4. 存储驱动与其必需凭据 ──
 sec "4. 文件存储"
 drv="${STORAGE_DRIVER:-local}"

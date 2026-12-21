@@ -3,12 +3,12 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
-// 企业列表接口：本文件只关心「调了几次、带了什么关键字」，返回值用固定两家企业
+// 企业下拉的轻量全量接口：本文件只关心「调了几次、带了什么关键字」，返回值用固定两家企业
 const mocks = vi.hoisted(() => ({
-  listCompanies: vi.fn(),
+  listCompanyOptions: vi.fn(),
 }))
 
-vi.mock('@/api/tenants', () => ({ listCompanies: mocks.listCompanies }))
+vi.mock('@/api/tenants', () => ({ listCompanyOptions: mocks.listCompanyOptions }))
 
 import CompanyPicker from './CompanyPicker.vue'
 import { useTenantStore } from '@/store/tenant'
@@ -48,14 +48,11 @@ const mountOpts = {
 }
 
 function fixture() {
+  // 与轻量接口契约一致：只有 id/name/shortName/status，不带统计字段
   return [
-    { id: 1, name: '朗汇机电设备有限公司', shortName: '朗汇机电', status: 'enabled', employeeCount: 1, adminCount: 1, createdAt: '' },
-    { id: 2, name: '某某科技有限公司', shortName: '', status: 'disabled', employeeCount: 0, adminCount: 0, createdAt: '' },
+    { id: 1, name: '朗汇机电设备有限公司', shortName: '朗汇机电', status: 'enabled' },
+    { id: 2, name: '某某科技有限公司', shortName: '', status: 'disabled' },
   ]
-}
-
-function pagedOf(list: unknown[]) {
-  return { list, total: list.length, page: 1, size: 100 }
 }
 
 /** 模拟 Element Plus 展开下拉时对 remote-method 的调用（输入框内容通常是空串） */
@@ -72,8 +69,8 @@ describe('CompanyPicker 企业选择器', () => {
     setActivePinia(createPinia())
     localStorage.clear()
     setCompanyScope(0, false)
-    mocks.listCompanies.mockReset()
-    mocks.listCompanies.mockResolvedValue(pagedOf(fixture()))
+    mocks.listCompanyOptions.mockReset()
+    mocks.listCompanyOptions.mockResolvedValue(fixture())
     vi.useFakeTimers()
   })
 
@@ -90,13 +87,13 @@ describe('CompanyPicker 企业选择器', () => {
     const s = useTenantStore()
     s.syncIdentity(true, 0)
     await s.ensureLoaded()
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(1)
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(1)
 
     const w = mount(CompanyPicker, { props: { modelValue: 0 }, ...mountOpts })
     await openDropdown(w)
 
     // 候选已在手，展开不该再打接口——这一条挂了就说明闪烁会回来
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(1)
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(1)
     expect(s.loading).toBe(false)
   })
 
@@ -108,8 +105,8 @@ describe('CompanyPicker 企业选择器', () => {
     const w = mount(CompanyPicker, { props: { modelValue: 0 }, ...mountOpts })
     await openDropdown(w, '朗汇')
 
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(2)
-    expect(mocks.listCompanies).toHaveBeenLastCalledWith({ page: 1, size: 100, keyword: '朗汇' })
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(2)
+    expect(mocks.listCompanyOptions).toHaveBeenLastCalledWith('朗汇')
   })
 
   // 清空输入必须回到全量：按关键字搜过之后 companies 里只剩搜索结果，
@@ -124,15 +121,15 @@ describe('CompanyPicker 企业选择器', () => {
     const w = mount(CompanyPicker, { props: { modelValue: 0 }, ...mountOpts })
     await openDropdown(w, '')
 
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(3)
-    expect(mocks.listCompanies).toHaveBeenLastCalledWith({ page: 1, size: 100, keyword: undefined })
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(3)
+    expect(mocks.listCompanyOptions).toHaveBeenLastCalledWith(undefined)
     expect(s.keyword).toBe('')
   })
 
   // 防回归：catch 里也会把 loaded 置 true（表示「别再自动拉」），
   // 若只用 loaded 判断，一次网络抖动就会让选择器永久停在空态、再也不重试。
   it('拉取失败后重新展开会重试，不会永久卡在空态', async () => {
-    mocks.listCompanies.mockRejectedValueOnce(new Error('network'))
+    mocks.listCompanyOptions.mockRejectedValueOnce(new Error('network'))
     const s = useTenantStore()
     s.syncIdentity(true, 0)
     await s.ensureLoaded()
@@ -142,7 +139,7 @@ describe('CompanyPicker 企业选择器', () => {
     const w = mount(CompanyPicker, { props: { modelValue: 0 }, ...mountOpts })
     await openDropdown(w)
 
-    expect(mocks.listCompanies).toHaveBeenCalledTimes(2)
+    expect(mocks.listCompanyOptions).toHaveBeenCalledTimes(2)
     expect(s.error).toBe(false)
     expect(s.companies).toHaveLength(2)
   })
@@ -153,7 +150,7 @@ describe('CompanyPicker 企业选择器', () => {
     await s.ensureLoaded()
 
     // 挂起一个永不 resolve 的请求，把 loading 定格在 true
-    mocks.listCompanies.mockImplementationOnce(() => new Promise(() => {}))
+    mocks.listCompanyOptions.mockImplementationOnce(() => new Promise(() => {}))
     const w = mount(CompanyPicker, { props: { modelValue: 0 }, ...mountOpts })
     void s.search('朗汇')
     await nextTick()

@@ -7,10 +7,31 @@
     </view>
   </scroll-view>
 
-  <!-- 新线索提醒续期：一次性订阅同意一次只发一条，员工每次进本页点一下攒一条。
-       只在「已开启提醒 + 后端配了模板」时渲染——否则点一个必然失败的授权窗比没有更糟。 -->
-  <view wx:if="{{leadNotify && leadNotifyReady}}" class="ele-renew" bindtap="onRenewNotify">
-    {{renewing ? '处理中' : '续期新线索提醒 · 点一下，下一条也通知你'}}
+  <!-- 新线索提醒：收敛成一张设置卡片（铃铛 + 标题 + 状态副标题 + switch）。
+       开关按当前状态切换，用 view 画 switch 而非原生组件——完全受 leadNotify 控制，
+       失败时不会像原生 switch 那样「视觉已切、逻辑没切」。后端没配模板就不渲染。 -->
+  <!-- 新线索提醒：收敛成一张设置卡片（铃铛 + 标题 + 状态副标题 + switch）。
+       开关按当前状态切换，用 view 画 switch 而非原生组件——完全受 leadNotify 控制，
+       失败时不会像原生 switch 那样「视觉已切、逻辑没切」。后端没配模板就不渲染。 -->
+  <view class="ele-notify-card" wx:if="{{leadNotifyReady}}">
+    <view class="ele-notify-main" bindtap="onToggleLeadNotify">
+      <view class="ele-notify-icon">
+        <view class="ele-notify-bell"></view>
+      </view>
+      <view class="ele-notify-text">
+        <view class="ele-notify-title">新线索提醒</view>
+        <view class="ele-notify-sub">{{leadNotify ? '有人留资时用微信通知你' : '开启后，有人留资会通知你'}}</view>
+      </view>
+      <view class="ele-switch {{leadNotify ? 'on' : ''}}">
+        <view class="ele-switch-knob"></view>
+      </view>
+    </view>
+    <!-- 续期：一次性订阅同意一次只发一条，开启后进本页点一下再攒一条。
+         微信没有查询剩余额度的接口，不显示「剩 N 条」这种拿不到的数字。 -->
+    <view class="ele-notify-foot" wx:if="{{leadNotify}}">
+      <text class="ele-notify-tip">一次性订阅，额度用完可续期</text>
+      <text class="ele-renew-btn {{renewing ? 'busy' : ''}}" bindtap="onRenewNotify">{{renewing ? '处理中' : '续期'}}</text>
+    </view>
   </view>
 
   <view class="ele-state" wx:if="{{loading && !list.length}}">加载中…</view>

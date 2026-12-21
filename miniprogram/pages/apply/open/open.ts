@@ -2,7 +2,17 @@ import { request, apiBaseUrl, assetUrl } from '../../../utils/request'
 import { getOpenid } from '../../../utils/wechat'
 import { ensurePrivacy, needConsent } from '../../../utils/privacy'
 import { onImgFail } from '../../../utils/thumb'
-import { loadAuditTemplate, requestAuditSubscribe } from '../../../utils/subscribe'
+import {
+  loadAuditTemplate,
+  requestAuditSubscribe,
+  getSubscribeSnapshot,
+  classifySubscribeFailure,
+  subscribeGuideContent,
+  openAuditTemplateSetting,
+  restoredTitle,
+  type AdminTodoSubscribeResult,
+  type SubscribeFailDetail,
+} from '../../../utils/subscribe'
 
 // 访客自助提交开通申请（POST /api/apply/open）。
 // 头像：默认读取用户微信头像（按钮 open-type=chooseAvatar 会直接调起微信头像选择器，
@@ -34,6 +44,13 @@ Page({
     companyName: '',
     saving: false,
     submitted: false,
+    // 提交时下发的签名进度凭证：没有登录态，审核结果又是一次性订阅，
+    // 这个凭证是「没收到通知也能自己查」的第二条路，随页面生命周期留在 Storage。
+    progressToken: '',
+    progressText: '',
+    progressReason: '',
+    progressError: '',
+    progressLoading: false,
     // 隐私政策同意勾选状态：默认未勾选，提交前必须勾选。
     // 单独放顶层而不是塞进 form —— 它不是要提交给后端的字段，
     // 塞进去会被 request 一并带上（后端模型里没有这个字段，属于无意义噪声）。
@@ -50,6 +67,8 @@ Page({
     // 预取「审核结果通知」模板 ID：提交时要在同步栈里调
     // wx.requestSubscribeMessage，来不及现取（详见 utils/subscribe.ts）
     loadAuditTemplate()
+    // 上次提交留下的凭证：退出再进来仍能查进度，不必重新填一遍表单
+    this.setData({ progressToken: wx.getStorageSync('applyProgressToken') || '' })
   },
   // 「+ 备用手机号」/「×」：展开或收起第二个手机号输入框。
   // 收起时顺手清空已填内容——否则用户会以为「没显示就是没提交」，留下暗数据
@@ -197,19 +216,81 @@ Page({
     // 订阅「审核结果通知」：审批在 PC 后台做，访客提交后基本不会再开着小程序，
     // 不订阅就永远等不到结果。必须放在第一个 await 之前——微信要求
     // requestSubscribeMessage 由用户手势同步触发；不同意也不影响提交。
-    requestAuditSubscribe()
+    // 订阅回调可能先于提交响应到达，先记下来；主流程成功后再决定是否引导。
+    // 拒绝订阅只影响通知，不影响提交（不拿通知要挟主流程）。
+    const subHolder: { current: { result: AdminTodoSubscribeResult; detail?: SubscribeFailDetail } | null } = { current: null }
+    requestAuditSubscribe((result, detail) => { subHolder.current = { result, detail } })
     // openid 静默采集（wx.login 换取，无需弹窗）；昵称已由表单里的原生输入框
     // 填写/自动填充，提交时不再触发任何授权弹窗（避免提交瞬间盲弹）。
     const openid = await getOpenid()
     try {
       const r = await request('POST', '/api/apply/open', { ...this.data.form, openid })
       if (r.code === 0) {
-        this.setData({ submitted: true })
+        const token = (r as any).queryToken || ''
+        if (token) wx.setStorageSync('applyProgressToken', token)
+        this.setData({ submitted: true, progressToken: token, progressError: '' })
+        if (subHolder.current) {
+          void this.guideAuditSubscribe(subHolder.current.result, subHolder.current.detail)
+        }
       } else {
         wx.showToast({ title: r.msg || '提交失败', icon: 'none' })
       }
     } finally {
       this.setData({ saving: false })
+    }
+  },
+  // 订阅没攒到额度时不能让用户回家干等：企业没配模板就说"用进度查询"，
+  // 微信里关了总开关 / 模板长期不接收，就复用持续型提醒那套设置页引导。
+  async guideAuditSubscribe(
+    result: AdminTodoSubscribeResult,
+    detail?: SubscribeFailDetail
+  ) {
+    if (result === 'accept') return
+    const detailWithReason = detail || (result === 'unavailable' ? { reason: 'failed' as const } : undefined)
+    if (detailWithReason?.reason === 'no-template') {
+      wx.showToast({ title: '未开通结果通知，可点下方查询进度', icon: 'none' })
+      return
+    }
+    const snapshot = await getSubscribeSnapshot('audit')
+    const failure = classifySubscribeFailure(detailWithReason, snapshot)
+    if (failure !== 'main-off' && failure !== 'template-off') return
+    const cause = failure === 'main-off' ? 'main' : 'template'
+    wx.showModal({
+      title: '审核结果通知收不到',
+      content: subscribeGuideContent('audit', '重新接收', cause),
+      confirmText: '去设置',
+      success: (res: any) => {
+        if (!res.confirm) return
+        void openAuditTemplateSetting().then(async () => {
+          const after = await getSubscribeSnapshot('audit')
+          wx.showToast({ title: restoredTitle('audit', '重新接收', after), icon: 'none' })
+        })
+      },
+    })
+  },
+  // 成功页主动查进度：一次性订阅可能没同意 / 没额度 / 被系统折叠，
+  // 没有这条兜底，申请人提交后除了干等没有任何确认手段。
+  async onQueryProgress() {
+    const token = this.data.progressToken
+    if (!token) {
+      wx.showToast({ title: '查询凭证已失效，请重新提交申请', icon: 'none' })
+      return
+    }
+    this.setData({ progressLoading: true, progressError: '' })
+    try {
+      const r: any = await request('GET', '/api/apply/progress', { token })
+      if (r.code === 0 && r.data) {
+        this.setData({
+          progressText: r.data.statusText || '',
+          progressReason: r.data.status === 'rejected' ? (r.data.rejectReason || '') : '',
+        })
+      } else {
+        this.setData({ progressText: '', progressReason: '', progressError: r.msg || '查询失败，请稍后重试' })
+      }
+    } catch {
+      this.setData({ progressText: '', progressReason: '', progressError: '网络异常，请稍后重试' })
+    } finally {
+      this.setData({ progressLoading: false })
     }
   },
   backMe() {

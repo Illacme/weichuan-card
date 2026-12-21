@@ -188,6 +188,14 @@ export const routes = [
         meta: { title: '系统设置', group: '平台管理', platformOnly: true },
       },
       {
+        // 企业注册审核：平台级小程序访客自助注册企业的申请队列（通过 = 建企业+管理员+试用）。
+        // 跨企业，不进 COMPANY_SCOPED，平台超管专属。
+        path: 'platform/company-registers',
+        name: 'company-registers',
+        component: () => import('@/views/platform/CompanyRegisterApply.vue'),
+        meta: { title: '企业注册审核', group: '平台管理', platformOnly: true },
+      },
+      {
         // 账号管理：平台超管账号的改名 / 新增 / 重置密码 / 删除。
         // 初始超管由后端按 ADMIN_USER 一次性 seed，此前没有改用户名的入口。
         path: 'platform/accounts',

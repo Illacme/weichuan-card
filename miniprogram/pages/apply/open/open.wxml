@@ -92,7 +92,15 @@
 <view class="done" wx:else>
   <view class="done-icon">✓</view>
   <view class="done-title">申请已提交</view>
-  <view class="done-tip">超管审核通过后，请用提交的手机号作为账号、接收到的初始密码登录</view>
+  <view class="done-tip">超管审核通过后，打开小程序即可用微信一键登录；没收到通知也能在下面查进度</view>
+  <!-- 一次性订阅可能没同意 / 没额度：查询凭证是提交时服务端签发的第二条路，
+       只回状态与驳回理由，不回姓名/手机，也不回只在审批时生成且仅存哈希的登录凭据。 -->
+  <view class="progress-box" wx:if="{{progressToken}}">
+    <button class="progress-btn" loading="{{progressLoading}}" bindtap="onQueryProgress">查询审核进度</button>
+    <view class="progress-result" wx:if="{{progressText}}">{{progressText}}</view>
+    <view class="progress-reason" wx:if="{{progressReason}}">驳回理由：{{progressReason}}</view>
+    <view class="progress-error" wx:if="{{progressError}}">{{progressError}}</view>
+  </view>
   <button class="primary-btn" bindtap="backMe">返回「我的」</button>
 </view>
 

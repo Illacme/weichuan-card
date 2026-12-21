@@ -40,3 +40,38 @@
 .agree-link {
   color: var(--wc-primary-alt);
 }
+
+/* 提交后的进度查询：弱化的次级操作，不抢「返回」主按钮。 */
+.progress-box {
+  margin: 24rpx 0 16rpx;
+  padding: 20rpx;
+  border: 1rpx solid #e5e9ef;
+  border-radius: 12rpx;
+  background: #fafbfc;
+}
+.progress-btn {
+  height: 64rpx;
+  line-height: 64rpx;
+  font-size: 26rpx;
+  color: var(--wc-primary-alt);
+  background: #fff;
+  border: 1rpx solid var(--wc-primary-alt);
+  border-radius: 32rpx;
+}
+.progress-result {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.5;
+}
+.progress-reason {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #666;
+  line-height: 1.5;
+}
+.progress-error {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #d9534f;
+}

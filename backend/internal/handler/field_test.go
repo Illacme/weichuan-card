@@ -80,7 +80,7 @@ func TestFieldDefCRUDAndTenantScope(t *testing.T) {
 	require.EqualValues(t, 0, resp["code"])
 	var defaultRow model.CompanyFieldDef
 	require.NoError(t, db.Where("field_key = ?", "defaultScope").First(&defaultRow).Error)
-	require.EqualValues(t, defaultCompanyID, defaultRow.CompanyID)
+	require.EqualValues(t, defaultCompanyID(), defaultRow.CompanyID)
 
 	// 另一家企业看不到、也不该有这条字段
 	require.Empty(t, fieldListViaAPI(t, plat, other))

@@ -3,7 +3,9 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
+	"weichuan/internal/config"
 	"weichuan/internal/license"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
@@ -20,8 +22,25 @@ import (
 // 公开内容接口（小程序）不传 companyId 时缺省落 1 号租户（朗汇），
 // 保证第一期小程序零改动；按企业分发留给第二期。
 
-// defaultCompanyID 公开接口缺省租户：朗汇机电（存量数据全部归属）
-const defaultCompanyID int64 = 1
+// defaultCompanyID 公开接口缺省租户。
+//
+// 默认 1（第一期朗汇机电），可由部署配置 DEFAULT_COMPANY_ID 覆盖：正式站把朗汇
+// 克隆成 101 号企业后设 DEFAULT_COMPANY_ID=101，小程序裸启动仍落到朗汇；测试站
+// 不设则保持 1。它是部署配置（与 PORT 同类，环境变量 > runtime.env），不是后台
+// 可配项——"后面后台再调整缺省值"需要产品化时再迁到 setting.registry。
+// 非法值（非正整数）回落 1，绝不因配置写错把公开接口打到一个不存在的企业。
+func defaultCompanyID() int64 {
+	const fallback int64 = 1
+	v := strings.TrimSpace(config.Resolved("DEFAULT_COMPANY_ID"))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
 
 // tenantScope 解析后台写接口的租户范围：
 //   - 企业管理员 → (本企业 company_id, all=false)；
@@ -57,7 +76,7 @@ func targetCompanyID(c *gin.Context) int64 {
 	if q, err := strconv.ParseInt(c.Query("companyId"), 10, 64); err == nil && q > 0 {
 		return q
 	}
-	return defaultCompanyID
+	return defaultCompanyID()
 }
 
 // companyEnabled 企业存在且未停用（登录与公开内容接口共用）。
@@ -87,7 +106,7 @@ func resolveTenantForLicense(c *gin.Context) int64 {
 		if t := license.CurrentTenantID(); t > 0 {
 			return t
 		}
-		return defaultCompanyID
+		return defaultCompanyID()
 	}
 	cid, all := tenantScope(c)
 	if all {
@@ -99,7 +118,7 @@ func resolveTenantForLicense(c *gin.Context) int64 {
 // publicCompanyID 公开内容接口的租户：取 ?companyId=（缺省朗汇），并校验企业存在且启用。
 // 停用 / 不存在时向调用方返回明确错误（小程序据此降级展示）。
 func publicCompanyID(c *gin.Context, db *gorm.DB) (int64, bool) {
-	cid := defaultCompanyID
+	cid := defaultCompanyID()
 	if q, err := strconv.ParseInt(c.Query("companyId"), 10, 64); err == nil && q > 0 {
 		cid = q
 	}

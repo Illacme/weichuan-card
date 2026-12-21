@@ -76,6 +76,11 @@ export function installWx(overrides: WxStub = {}) {
     uploadFile: vi.fn(),
     // 存入通讯录：saveCard 调它，属微信隐私接口（未同意时 fail 且 errMsg 含 privacy）
     addPhoneContact: vi.fn(),
+    // 通讯录 scope 被拒后「去设置」按钮走这里；默认成功返回，需要验证失败分支自己覆写
+    openSetting: vi.fn((o: any) => o && o.success && o.success({})),
+    // 订阅消息设置查询：getSetting 带 withSubscriptions 才回 subscriptionsSetting。
+    // 默认「没有记录」——需要验证「设置里被关」的用例自己覆写成 itemSettings[tmplId]='reject'。
+    getSetting: vi.fn((o: any) => o && o.success && o.success({ subscriptionsSetting: { itemSettings: {} } })),
     // 隐私授权：requireAuthorize 用它拉起微信官方弹窗。
     // 默认按「用户同意」应答——绝大多数用例只关心「授权后能继续」，
     // 需要验证拒绝的分支自己覆写成 opt.fail({})。

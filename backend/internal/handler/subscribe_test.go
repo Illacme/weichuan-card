@@ -105,7 +105,9 @@ func TestApproveSendsAuditNotification(t *testing.T) {
 	m := (*sent)[0].msg
 	require.Equal(t, "o-sub-1", m.ToUser, "接收者是申请人（申请时带的 openid 已写进员工记录）")
 	require.Equal(t, "TPL-AUDIT", m.TemplateID)
-	require.Equal(t, "pages/employee/login/login", m.Page)
+	// 审核结果通知统一落到免登录结果页：申请人拿着签名凭证就能看到进度与驳回理由，
+	// 不再甩到 login 页（访客根本没账号、点开只能看到登录框）。
+	require.Equal(t, "pages/apply/result/result?kind=open", m.Page)
 	require.Equal(t, "名片开通申请", m.Data["thing1"])
 	require.Equal(t, "审核通过", m.Data["phrase2"])
 	// 备注里绝不能出现初始密码：订阅消息会进微信服务通知，可能直接显示在锁屏上。
@@ -139,6 +141,7 @@ func TestRejectSendsAuditNotification(t *testing.T) {
 	require.Equal(t, "o-sub-2", m.ToUser)
 	require.Equal(t, "未通过", m.Data["phrase2"])
 	require.Equal(t, "手机号不属于本公司", m.Data["thing3"], "驳回理由就是用户最想知道的东西")
+	require.Equal(t, "pages/apply/result/result?kind=open", m.Page, "驳回也要落到结果页，让申请人能查到驳回理由")
 }
 
 // 驳回没填理由：给一句中性的说明，而不是把空串塞进模板（空值会被微信回 47003）。
@@ -352,7 +355,7 @@ func TestSubscribeConfigPerCompany(t *testing.T) {
 		"appId": "wxent222", "appSecret": "secret222",
 		"subscribeTmplId": "TPL-ENT-2", "subscribeTmplFields": "thing9,thing8,thing7",
 	}, adminToken)
-	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 0, body["code"], "响应：%v", body)
 
 	// 查配置带 companyId=2 → 自家模板
 	_, body = c.do("GET", "/api/subscribe/config?companyId=2", nil, "")

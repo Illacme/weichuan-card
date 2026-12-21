@@ -1,0 +1,4 @@
+{
+  "appid": "wxfd7b2223be49022d",
+  "note": "仅用于本地微信开发者工具直接打开 miniprogram/ 真源码时预览（插件需要合法 AppID）。build_mp_package.py 注入产物时会按 profile 覆盖，不影响平台包/企业包上传。"
+}

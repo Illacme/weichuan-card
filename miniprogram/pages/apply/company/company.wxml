@@ -1,0 +1,66 @@
+<view class="form" wx:if="{{!submitted}}">
+  <view class="form-intro">免费创建你自己的企业电子名片。开通后即可登录后台，定制名片、添加员工与业务内容。</view>
+
+  <view class="form-item">
+    <text class="label">企业名称</text>
+    <input data-field="companyName" value="{{form.companyName}}" bindinput="onInput" placeholder="必填，企业全称" />
+  </view>
+  <view class="form-item">
+    <text class="label">企业简称</text>
+    <input data-field="shortName" value="{{form.shortName}}" bindinput="onInput" placeholder="选填，展示用短名" />
+  </view>
+  <view class="form-item">
+    <text class="label">联系人</text>
+    <input data-field="contactName" value="{{form.contactName}}" bindinput="onInput" placeholder="必填" />
+  </view>
+  <view class="form-item">
+    <text class="label">手机号</text>
+    <input data-field="phone" value="{{form.phone}}" bindinput="onInput" placeholder="必填，用于联系你" type="number" />
+  </view>
+
+  <view class="form-divider">管理员账号</view>
+  <view class="form-note">开通后用这套账号密码登录后台，请牢记</view>
+  <view class="form-item">
+    <text class="label">账号</text>
+    <input data-field="adminUsername" value="{{form.adminUsername}}" bindinput="onInput" placeholder="必填，3-32 位字母数字" />
+  </view>
+  <view class="form-item">
+    <text class="label">密码</text>
+    <input data-field="adminPassword" value="{{form.adminPassword}}" bindinput="onInput" placeholder="必填，至少 6 位" password="{{true}}" />
+  </view>
+
+  <!-- 隐私政策明示同意（PIPL 告知—同意）：未勾选不得提交 -->
+  <view class="agree-row" bindtap="toggleAgree">
+    <view class="agree-box {{agreed ? 'agree-box-on' : ''}}">{{agreed ? '✓' : ''}}</view>
+    <view class="agree-text">
+      <text>我已阅读并同意</text>
+      <text class="agree-link" catchtap="goPrivacy">《隐私政策》</text>
+      <text>，同意本小程序收集上述信息用于创建企业名片</text>
+    </view>
+  </view>
+
+  <button class="submit-btn" loading="{{saving}}" bindtap="onSubmit">提交注册</button>
+  <view class="tip">提交后按后台配置决定：自动开通则立即可用账号密码登录；需审核则由平台在后台处理，通过后你会收到通知。</view>
+</view>
+
+<view class="done" wx:else>
+  <view class="done-icon">✓</view>
+  <view class="done-title">{{autoApproved ? '企业已开通' : '申请已提交'}}</view>
+  <view class="done-tip" wx:if="{{autoApproved}}">
+    你的企业名片已创建（编号 {{companyId}}）。请用注册时设置的管理员账号密码登录后台，开始定制名片。
+  </view>
+  <view class="done-tip" wx:else>
+    申请已进入审核队列，通过后你会收到通知，届时用注册时设置的管理员账号密码登录后台即可；没收到通知也能在下面查进度。
+  </view>
+  <!-- 一次性订阅可能没同意 / 没额度：查询凭证是提交时服务端签发的第二条路。
+       只回状态与驳回理由，不回联系人 / 手机 / openid / 管理员账号，也不回只在
+       审核时生成且仅存哈希的登录凭据。自动开通当场就知道结果，不显示查询入口。 -->
+  <view class="progress-box" wx:if="{{!autoApproved && progressToken}}">
+    <button class="progress-btn" loading="{{progressLoading}}" bindtap="onQueryProgress">查询注册进度</button>
+    <view class="progress-result" wx:if="{{progressText}}">{{progressText}}</view>
+    <view class="progress-reason" wx:if="{{progressReason}}">驳回理由：{{progressReason}}</view>
+    <view class="progress-error" wx:if="{{progressError}}">{{progressError}}</view>
+  </view>
+  <button class="primary-btn" wx:if="{{autoApproved}}" bindtap="goLogin">去登录后台</button>
+  <button class="primary-btn" bindtap="backMe">返回「我的」</button>
+</view>

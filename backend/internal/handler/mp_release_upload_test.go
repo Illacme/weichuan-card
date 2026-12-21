@@ -282,3 +282,65 @@ func TestMPReleaseUploadThenSubmit(t *testing.T) {
 	require.Equal(t, "auditing", d["status"])
 	require.EqualValues(t, 4242, d["auditId"])
 }
+
+// TestMPReleaseUploadUsesPerCompanySourceDir 每家企业用自己的小程序源码目录上传。
+//
+// 客户专属小程序把品牌名编译期写进源码（app.json 标题 = 客户名），所以一份源码
+// 只能产出一个品牌。多客户必须各自一份源码目录——企业配了 sourceDir 用企业的，
+// 没配回落全局 MP_SOURCE_DIR（向后兼容）。断言传给 node 的 projectPath 即证据。
+func TestMPReleaseUploadUsesPerCompanySourceDir(t *testing.T) {
+	e, fake := newMPReleaseUploadEnv(t, 2, "ok")
+	useGlobalUploadKey(t)
+
+	dir := filepath.Dir(e.cfg.MPNodeBin)
+	globalSrc := e.cfg.MPSourceDir // env() 造的全局目录
+
+	// 企业 2 专属源码目录：单独建、含 project.config.json
+	companySrc := filepath.Join(dir, "company2-miniprogram")
+	require.NoError(t, os.MkdirAll(companySrc, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(companySrc, "project.config.json"), []byte(`{"appid":"wx-tenant-b"}`), 0o644))
+
+	// 给企业 2 配自己的源码目录（连同凭据一起保存：secret 留空会清空，故填 "s"）
+	_, body := e.c.do("PUT", "/api/admin/companies/2/wechat",
+		map[string]interface{}{"appId": "wx-tenant-b", "appSecret": "s", "sourceDir": companySrc}, e.token)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+
+	// GET 回显 sourceDir（路径不是密钥，可明文回）
+	_, body = e.c.do("GET", "/api/admin/companies/2/wechat", nil, e.token)
+	require.Equal(t, companySrc, dataOf(t, body)["sourceDir"])
+
+	// 上传：projectPath 必须是企业自己的目录，不是全局那份
+	_, body = e.c.do("POST", "/api/admin/companies/2/releases/upload",
+		map[string]interface{}{"userVersion": "3.0.0"}, e.token)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	in, err := os.ReadFile(fake.stdin)
+	require.NoError(t, err)
+	require.Contains(t, string(in), companySrc)
+	require.NotContains(t, string(in), globalSrc)
+
+	require.NotEmpty(t, globalSrc) // 守门：全局目录确实存在且不同于企业目录，上面的 NotContains 才有意义
+}
+
+// TestMPReleaseUploadReadinessUsesPerCompanySourceDir 探活按企业源码目录检查。
+// 企业配了自己的目录但该目录不存在时，必须报出来——不能拿全局目录探活说 OK，
+// 等真上传时才失败（那就是「点了才知道不行」的最劝退形态）。
+func TestMPReleaseUploadReadinessUsesPerCompanySourceDir(t *testing.T) {
+	e, _ := newMPReleaseUploadEnv(t, 2, "ok")
+	useGlobalUploadKey(t) // 钥匙配好，这样 problems 只反映源码目录
+
+	// 企业 2 配一个不存在的源码目录
+	bogus := filepath.Join(t.TempDir(), "not-exists")
+	_, body := e.c.do("PUT", "/api/admin/companies/2/wechat",
+		map[string]interface{}{"appId": "wx-tenant-b", "appSecret": "s", "sourceDir": bogus}, e.token)
+	require.EqualValues(t, 0, body["code"])
+
+	_, body = e.c.do("GET", "/api/admin/companies/2/releases/upload-readiness", nil, e.token)
+	require.EqualValues(t, 0, body["code"])
+	d := dataOf(t, body)
+	require.Equal(t, false, d["ready"])
+	problems := d["problems"].([]interface{})
+	require.NotEmpty(t, problems)
+	joined := fmt.Sprint(problems)
+	require.Contains(t, joined, "源码目录")
+	require.Contains(t, joined, bogus) // 报的是企业自己那个路径，不是全局的
+}

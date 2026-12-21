@@ -79,6 +79,16 @@ type Company struct {
 	// 空串 = 未配置（多数企业不配，登录页回落全局品牌）。唯一性由后端写入时校验（见 handler/companies.go）。
 	LoginCode string `gorm:"column:login_code" json:"loginCode"`
 	Status    string `gorm:"column:status;default:enabled" json:"status"`
+	// MPMode 小程序接入方式（迁移 0087）：platform=平台统一版（员工从平台小程序
+	// 进入，靠扫码/分享参数识别企业）；independent=企业自有小程序（源码编译期
+	// 写死 company_id，用自己的 AppID/密钥/版本）。默认 platform。
+	//
+	// 这是**产品交付形态**，不是凭据有无的推论：没配凭据也可能后来才补，
+	// 配了凭据的企业也可能正在回退到平台版。界面按这一列决定显示哪些操作，
+	// 后端按这一列拦截不属于该形态的写请求（见 handler/mp_mode.go）。
+	// 刻意不写 gorm default tag：直接 Create(&Company{}) 的测试/工具会写入空串，
+	// 表示「迁移前老数据/未表达形态」，按兼容路径放行；API 新建一律显式填值。
+	MPMode string `gorm:"column:mp_mode;size:16" json:"mpMode"`
 	// LocalMirrorEnabled 该企业是否开启「上传成功后从云异步回拉本地镜像」（迁移 0056）。
 	// 默认 false：镜像会占额外磁盘，且只对云桶租户有意义，必须逐家显式打开。
 	// 平台对象（cid=0）不受这一列约束，只看系统总闸 local_mirror_enabled。
@@ -961,6 +971,37 @@ type OpenApply struct {
 	NicknameBidx string `gorm:"column:nickname_bidx" json:"-"`
 }
 
+// CompanyRegisterApply 访客自助注册企业申请（仅平台级小程序）。
+//
+// 与 OpenApply 的区别（别混）：OpenApply 是「员工申请加入已有企业」，通过后建员工；
+// 本模型是「访客申请创建一家全新企业」，通过后建 company + 管理员账号 + 试用授权。
+// 提交时用户自设管理员账号与密码，密码当场 hash 落库、审核/自动开通时直接用该 hash
+// 建管理员——明文密码不落申请单，也不出现在任何出参里。
+//
+// PII：联系人姓名 / 手机号按 Employee 同一套加密 + 盲索引（手机用于查重）。
+// 企业名称 / 简称 / 管理员账号不是个人信息，明文存。
+type CompanyRegisterApply struct {
+	ID            int64     `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyName   string    `gorm:"column:company_name" json:"companyName"`
+	ShortName     string    `gorm:"column:short_name" json:"shortName"`
+	AdminUsername string    `gorm:"column:admin_username" json:"adminUsername"`
+	PasswordHash  string    `gorm:"column:password_hash" json:"-"`
+	OpenID        string    `gorm:"column:openid" json:"openid"`                 // 提交者微信，用于回发审核结果通知
+	Status        string    `gorm:"column:status;default:pending" json:"status"` // pending/approved/rejected
+	RejectReason  string    `gorm:"column:reject_reason" json:"rejectReason"`
+	CompanyID     int64     `gorm:"column:company_id" json:"companyId"` // 开通后落成的企业 id，0=未开通
+	CreatedAt     time.Time `gorm:"column:created_at" json:"createdAt"`
+
+	// PII 明文（gorm:"-" 不落库）+ 密文（原列名）+ 盲索引
+	ContactName string `gorm:"-" json:"contactName"`
+	Phone       string `gorm:"-" json:"phone"`
+
+	ContactNameEnc  string `gorm:"column:contact_name" json:"-"`
+	PhoneEnc        string `gorm:"column:phone" json:"-"`
+	ContactNameBidx string `gorm:"column:contact_name_bidx" json:"-"`
+	PhoneBidx       string `gorm:"column:phone_bidx" json:"-"`
+}
+
 // CardModifyApply 员工名片信息修改申请（审核流，对外仍显示旧信息直到通过）。
 // company_id 冗余自员工归属租户：后台按企业隔离列表时免 join。
 type CardModifyApply struct {
@@ -1107,8 +1148,13 @@ type CompanyWXApp struct {
 	// 员工线索页，且微信一次性订阅按模板计配额，共用会串味并抢配额。
 	LeadNotifyTmplID     string    `gorm:"column:lead_notify_tmpl_id;size:128" json:"-"`
 	LeadNotifyTmplFields string    `gorm:"column:lead_notify_tmpl_fields;size:128" json:"-"`
-	CreatedAt            time.Time `gorm:"column:created_at" json:"-"`
-	UpdatedAt            time.Time `gorm:"column:updated_at" json:"-"`
+	// SourceDir 该企业专属小程序源码目录（含 project.config.json）。
+	// 客户专属小程序把品牌名编译期写进源码，多客户必须各自一份源码目录；
+	// 空串 = 回落全局 MP_SOURCE_DIR（向后兼容未配的存量企业）。
+	// 路径不是密钥，GET 接口回明文供管理员核对。
+	SourceDir string    `gorm:"column:source_dir;size:512" json:"sourceDir"`
+	CreatedAt time.Time `gorm:"column:created_at" json:"-"`
+	UpdatedAt time.Time `gorm:"column:updated_at" json:"-"`
 }
 
 // TableName 显式指定单数表名，与 migrations/0024 对齐（见 migrations_guard_test.go）。

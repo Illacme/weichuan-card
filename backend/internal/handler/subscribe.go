@@ -188,6 +188,60 @@ func notifyAudit(db *gorm.DB, cfg config.Config, n auditNotice) func() {
 	}
 }
 
+// notifyUnbound 在微信被解绑后给「被解绑者」发一条提醒。
+//
+// 为什么复用审核模板通道而不是新开一套：一次性订阅的额度是按「用户 + 模板 + AppID」
+// 计的，服务端无法在解绑瞬间请求授权，只能消费用户提前攒下的额度。管理员/员工
+// 登录时攒的是审核模板那条额度（见端上 requestUnbindSubscribe），而审核结果通知
+// 只发给申请人（另一个 openid），两者天然不挤占。若日后要换独立模板，只需改这里
+// 的 template 解析与端上的预取，一处收口。
+//
+// 与 notifyAudit 一样：所有失败只记日志，绝不影响已经写库成功的解绑本身。
+func notifyUnbound(db *gorm.DB, companyID int64, openid, who string) func() {
+	return func() {
+		// 解绑端点深埋在 admins 组内（registerWechatAdmin 无 cfg 参数），
+		// 为一条通知把 cfg 穿过四个函数签名不值得；config 是进程级单例，
+		// Load() 与调用方传参等价。
+		cfg := config.Load()
+		openid = strings.TrimSpace(openid)
+		if openid == "" {
+			return // 没绑微信（理论上解绑前都有），没有送达通道
+		}
+		tplID, fields := auditTemplate(db, companyID)
+		if tplID == "" {
+			return // 未配模板 = 功能未启用，静默跳过
+		}
+		if len(fields) != 3 {
+			log.Printf("[SUBSCRIBE] 解绑提醒模板字段配置有误：需要 3 项，实际 %d 项 %v", len(fields), fields)
+			return
+		}
+		// 模板字段：事项 / 结果 / 备注。备注里只说补救动作，不写是谁解的绑、
+		// 不写 openid / 账号名——卡片可能出现在锁屏上，不该带任何身份信息。
+		data := map[string]string{
+			fields[0]: clipRunes("微信解绑通知", 20),
+			fields[1]: clipRunes("已解绑", 5),
+			fields[2]: clipRunes("请重新用账号密码登录并绑定微信", 20),
+		}
+		page := "pages/admin/login/login"
+		if who == "employee" {
+			page = "pages/employee/login/login"
+		}
+		err := sendSubscribe(wxAppOf(db, companyID, cfg), wechat.SubscribeMsg{
+			ToUser:     openid,
+			TemplateID: tplID,
+			Page:       page,
+			Data:       data,
+		})
+		switch {
+		case err == nil:
+		case wechat.IsSubscribeNotGranted(err):
+			log.Printf("[SUBSCRIBE] 解绑提醒未送达（用户未订阅或配额已用尽）company=%d", companyID)
+		default:
+			log.Printf("[SUBSCRIBE] 解绑提醒发送失败 company=%d err=%v；%s", companyID, err, wechat.SubscribeErrHint(err))
+		}
+	}
+}
+
 // rejectRemark 驳回通知的备注。
 //
 // 管理员填了理由就用理由（那才是用户想知道的东西），没填给一句中性的说明。

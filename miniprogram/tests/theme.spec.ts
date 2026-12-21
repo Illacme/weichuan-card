@@ -23,6 +23,12 @@ import {
   variantClass,
 } from '../utils/theme'
 
+// 主题缓存 key 的这组断言按平台级源码语义验证（无锁定租户时落在 0）。
+vi.mock('../utils/tenant', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/tenant')>()
+  return { ...actual, getCompanyId: () => 0 }
+})
+
 // 小程序主题（两轴：风格 × 色系）的跨端契约守门。
 //
 // 为什么需要它：模板 id 在三个地方出现（Go 白名单 / 后台清单 / 小程序 class），

@@ -105,7 +105,20 @@
            注意 v-else-if：这里与上面 bool/int 同属一条分支链，
            写成 v-if 会让开关/整数行再多渲染一个文本框（历史回归）。 -->
       <div v-else-if="item.secret && !item.readOnly" class="secret-control">
+        <!-- PEM 私钥（代码上传密钥）是多行文本：单行 password 框粘贴会把换行吞成空格，
+             存进去后端解析不了。这类项改用多行 textarea，换行原样保留。 -->
         <el-input
+          v-if="secretMultiline"
+          :model-value="modelValue"
+          type="textarea"
+          :rows="5"
+          resize="vertical"
+          :placeholder="secretPlaceholder(item)"
+          class="text-input secret-textarea"
+          @update:model-value="(v: any) => emit('change', item.key, String(v ?? ''))"
+        />
+        <el-input
+          v-else
           :model-value="modelValue"
           type="password"
           show-password
@@ -221,6 +234,12 @@ const FIELD_HINTS: Record<string, string> = {
     '小程序端冷启动第一个请求打到这，必须是小程序能访问到的公网 https 地址（例 https://mp.example.com）。填错小程序直接连不上。',
 }
 const fieldHint = computed(() => FIELD_HINTS[props.item.key] || '')
+
+// PEM 私钥类敏感项：多行文本，必须用 textarea，否则粘贴时换行被吞成空格、
+// 后端拿到的密钥无法解析（后端 normalizeKey 兼容存量，但新配置不该再被破坏）。
+// 按 key 白名单判定，不动后端 registry / SettingItem 类型契约。
+const MULTILINE_SECRET_KEYS = new Set(['wx_upload_key'])
+const secretMultiline = computed(() => MULTILINE_SECRET_KEYS.has(props.item.key))
 
 // 示例占位：比笼统的「未设置」更能告诉用户该填成什么样。
 // 与 item.description（讲「是什么、改了会怎样」）互补：示例讲「填什么格式」。
@@ -372,6 +391,16 @@ function openPicker() {
   align-items: center;
   gap: 6px;
   width: 100%;
+}
+/* 多行 PEM 密钥：等宽字体辨认 base64/换行；清除按钮贴顶，不随 textarea 垂直居中 */
+.secret-control:has(.secret-textarea) {
+  align-items: flex-start;
+}
+.secret-textarea textarea,
+textarea.secret-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
 }
 /* 依赖联动：当前选项下暂不需要的项整行置灰（只读项另由控件 disabled 表达） */
 .row-dim {

@@ -456,6 +456,8 @@ const allMenuGroups = [
     platformOnly: true,
     items: [
       { path: '/companies', title: '企业管理' },
+      // 企业注册审核：平台小程序访客自助注册的申请队列，紧跟企业管理（都管「企业从哪来」）
+      { path: '/platform/company-registers', title: '企业注册审核' },
       // 行业运营：一个入口两个页签（行业包配置 / 行业看板数据），与「小程序设置」
       // 同款模式；两个旧路径保留为重定向，不单列菜单。紧跟「企业管理」放：
       // 选包发生在开通弹窗里，看包、看数据与开企业在同一处最省事。

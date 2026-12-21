@@ -187,6 +187,14 @@ const (
 	ActionApplyApprove = "apply.approve"
 	ActionApplyReject  = "apply.reject"
 
+	// 企业自助注册：访客提交（匿名公开端点，无 actor）+ 平台超管审核。
+	// 与 apply.* 分开——那条是员工加入已有企业，这条是创建全新企业，
+	// 出问题时先要分清是哪条队列。提交也留痕（记企业名称 + 是否自动开通），
+	// 便于追查「这台机器上谁在刷注册」。
+	ActionCompanyRegisterSubmit  = "company.register_submit"
+	ActionCompanyRegisterApprove = "company.register_approve"
+	ActionCompanyRegisterReject  = "company.register_reject"
+
 	// 备份：执行与下载。两者都是「数据离开系统边界」的动作——
 	// 执行产出一份可下载的全量副本，下载则把它带走。只读但必须留痕，
 	// 沿用 employee.export 的破例约定（见文件头）。

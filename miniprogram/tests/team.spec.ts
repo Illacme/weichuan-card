@@ -48,6 +48,11 @@ vi.mock('../utils/request', () => ({
     u ? (/^https?:\/\//i.test(u) ? u : `https://cdn.test${u.startsWith('/') ? '' : '/'}${u}`) : '',
   apiBaseUrl: () => 'https://api.test',
 }))
+// 名片墙这组用例按平台级源码语义验证（入口缓存 / 粘滞租户 key 都落在 0）。
+vi.mock('../utils/tenant', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/tenant')>()
+  return { ...actual, getCompanyId: () => 0 }
+})
 
 let wxStub: any
 let storage: Map<string, any>

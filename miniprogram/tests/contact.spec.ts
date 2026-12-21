@@ -232,7 +232,7 @@ describe('saveCard：失败分支的文案', () => {
     expect(m.content).not.toContain('同意')
   })
 
-  it('deny（通讯录权限被拒）：才引导去微信设置', async () => {
+  it('deny（通讯录权限被拒）：提示带「去设置」按钮，点了直接打开微信设置页', async () => {
     confirmAll()
     wxStub.addPhoneContact.mockImplementation((o: any) =>
       o.fail({ errMsg: 'addPhoneContact:fail auth deny' })
@@ -245,6 +245,41 @@ describe('saveCard：失败分支的文案', () => {
     const m = lastModal()
     expect(m.title).toBe('需要通讯录权限')
     expect(m.content).toContain('设置')
+    expect(m.confirmText).toBe('去设置')
+    expect(wxStub.openSetting).toHaveBeenCalledTimes(1)
+  })
+
+  it('deny 提示里点取消：不打开设置页，不多事', async () => {
+    // 「保存名片」确认要点确定才会触发 fail；失败弹窗点取消不该打开设置
+    wxStub.showModal.mockImplementation((o: any) => {
+      if (typeof o.success === 'function') o.success({ confirm: o.title === '保存名片' })
+    })
+    wxStub.addPhoneContact.mockImplementation((o: any) =>
+      o.fail({ errMsg: 'addPhoneContact:fail auth deny' })
+    )
+    const { saveCard } = await loadContact()
+
+    await saveCard({}, emp, comp)
+    await flush()
+
+    expect(lastModal().title).toBe('需要通讯录权限')
+    expect(wxStub.openSetting).not.toHaveBeenCalled()
+  })
+
+  it('旧基础库没有 openSetting：不静默吞掉点击，给一条明确路径', async () => {
+    confirmAll()
+    wxStub.openSetting = undefined
+    wxStub.addPhoneContact.mockImplementation((o: any) =>
+      o.fail({ errMsg: 'addPhoneContact:fail auth deny' })
+    )
+    const { saveCard } = await loadContact()
+
+    await saveCard({}, emp, comp)
+    await flush()
+
+    expect(wxStub.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '请在小程序设置中开启通讯录权限' })
+    )
   })
 
   it('其余失败（用户主动取消）：按「已取消」处理，不弹 modal', async () => {

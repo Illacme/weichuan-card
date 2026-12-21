@@ -70,8 +70,9 @@ func TestCompanyWXAppCredentialFlow(t *testing.T) {
 	}, adminToken)
 	require.EqualValues(t, 1, body["code"])
 
-	// 4) 半配置（只填 appid、secret 传空）= 清空 secret，
-	//    整个凭据按「没配」处理，回落全局——绝不能留一个 appid 在库里
+	// 4) 显式传空串 = 清空 secret（旧客户端行为不变），
+	//    整个凭据按「没配」处理，回落全局——绝不能留一个 appid 在库里。
+	//    注意：不传 appSecret 字段是「保持」，见下面 TestCompanyWXAppSensitiveFieldsOmitKeeps。
 	_, body = c.do("PUT", "/api/admin/companies/2/wechat", map[string]interface{}{
 		"appId": "wx-tenant-b", "appSecret": "",
 	}, adminToken)
@@ -282,4 +283,121 @@ func TestCompanyListWXConfigured(t *testing.T) {
 	}
 	require.Equal(t, map[int64]bool{1: false, 2: true, 3: false}, got,
 		"半配置（只填 appid）必须算未配置，否则列表说已配置、实际仍回落全局小程序")
+}
+
+// 敏感字段「不传 = 保持」：密钥无法回读，前端打开弹窗时框是空的，
+// 那只是「没改」而不是「清空」。用户只想换上传密钥时，AppSecret 字段
+// 根本不该出现在 payload 里——否则一次普通轮换就把企业凭据清掉、静默回落平台。
+func TestCompanyWXAppSensitiveFieldsOmitKeeps(t *testing.T) {
+	db := newSeedDB(t)
+	require.NoError(t, db.Create(&model.Company{ID: 5, Name: "戊公司", ShortName: "戊", Status: "enabled"}).Error)
+	cfg := config.Config{
+		UploadDir: t.TempDir(), UploadBaseURL: "http://final",
+		StorageDriver: "local", StoragePublic: true,
+		JWTKey: "test-jwt-key", AdminUser: "admin", AdminPass: "admin123456",
+		WXAppID: "wx-global-appid", WXAppSecret: "wx-global-secret",
+	}
+	r := buildEngine(t, db, cfg, fakeUploader{}, &fakeRefresher{})
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+	t.Cleanup(func() {
+		wxAppMu.Lock()
+		delete(wxAppCache, 5)
+		wxAppMu.Unlock()
+	})
+
+	read := func() model.CompanyWXApp {
+		var row model.CompanyWXApp
+		require.NoError(t, db.Where("company_id = ?", 5).First(&row).Error)
+		return row
+	}
+	put := func(body map[string]interface{}) {
+		t.Helper()
+		_, resp := c.do("PUT", "/api/admin/companies/5/wechat", body, adminToken)
+		require.EqualValues(t, 0, resp["code"], "响应：%v", resp)
+	}
+
+	// 先配齐两把密钥
+	put(map[string]interface{}{"appId": "wx-keep0001", "appSecret": "secret-keep", "uploadKey": "key-keep"})
+	require.Equal(t, "secret-keep", read().AppSecret)
+	require.Equal(t, "key-keep", read().UploadKey)
+
+	// 1) 两个密钥字段都不传 → 都保持（「打开弹窗只看一眼点保存」）
+	put(map[string]interface{}{"appId": "wx-keep0001"})
+	require.Equal(t, "secret-keep", read().AppSecret, "不传 appSecret 必须保持")
+	require.Equal(t, "key-keep", read().UploadKey, "不传 uploadKey 必须保持")
+
+	// 2) 只改上传密钥：appSecret 完全不出现 → Secret 原封不动（本次问题的核心场景）
+	put(map[string]interface{}{"appId": "wx-keep0001", "uploadKey": "key-new"})
+	require.Equal(t, "secret-keep", read().AppSecret, "只改上传密钥不能碰 AppSecret")
+	require.Equal(t, "key-new", read().UploadKey)
+
+	// 3) 显式清空上传密钥（空串）→ 只清这一把，AppSecret 仍在
+	put(map[string]interface{}{"appId": "wx-keep0001", "uploadKey": ""})
+	require.Equal(t, "secret-keep", read().AppSecret)
+	require.Equal(t, "", read().UploadKey)
+
+	// 4) 显式清空 AppSecret → 半配置，configured=false（回落平台全局）
+	put(map[string]interface{}{"appId": "wx-keep0001", "appSecret": ""})
+	_, resp := c.do("GET", "/api/admin/companies/5/wechat", nil, adminToken)
+	require.Equal(t, false, resp["data"].(map[string]interface{})["configured"])
+}
+
+// AppID 留空 = 清空整份企业凭据、回落平台统一版；
+// 同时拦住「AppID 删了但密钥还填着」的自相矛盾提交。
+func TestCompanyWXAppClearAllByEmptyAppID(t *testing.T) {
+	db := newSeedDB(t)
+	require.NoError(t, db.Create(&model.Company{ID: 6, Name: "己公司", ShortName: "己", Status: "enabled"}).Error)
+	cfg := config.Config{
+		UploadDir: t.TempDir(), UploadBaseURL: "http://final",
+		StorageDriver: "local", StoragePublic: true,
+		JWTKey: "test-jwt-key", AdminUser: "admin", AdminPass: "admin123456",
+		WXAppID: "wx-global-appid", WXAppSecret: "wx-global-secret",
+	}
+	r := buildEngine(t, db, cfg, fakeUploader{}, &fakeRefresher{})
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+	t.Cleanup(func() {
+		wxAppMu.Lock()
+		delete(wxAppCache, 6)
+		wxAppMu.Unlock()
+	})
+
+	read := func() model.CompanyWXApp {
+		var row model.CompanyWXApp
+		require.NoError(t, db.Where("company_id = ?", 6).First(&row).Error)
+		return row
+	}
+	put := func(body map[string]interface{}) map[string]interface{} {
+		t.Helper()
+		_, resp := c.do("PUT", "/api/admin/companies/6/wechat", body, adminToken)
+		return resp
+	}
+
+	// 配齐
+	resp := put(map[string]interface{}{"appId": "wx-clear0001", "appSecret": "secret-clear", "uploadKey": "key-clear"})
+	require.EqualValues(t, 0, resp["code"])
+	require.Equal(t, "secret-clear", read().AppSecret)
+
+	// 1) AppID 留空 + 两个密钥传空串 → 整份清空，回落平台
+	resp = put(map[string]interface{}{"appId": "", "appSecret": "", "uploadKey": ""})
+	require.EqualValues(t, 0, resp["code"], "响应：%v", resp)
+	row := read()
+	require.Equal(t, "", row.AppID)
+	require.Equal(t, "", row.AppSecret)
+	require.Equal(t, "", row.UploadKey)
+	_, resp = c.do("GET", "/api/admin/companies/6/wechat", nil, adminToken)
+	d := resp["data"].(map[string]interface{})
+	require.Equal(t, false, d["configured"])
+	require.Equal(t, false, d["uploadKeyConfigured"])
+
+	// 2) AppID 留空但密钥还填着 → 拒绝，不落库
+	resp = put(map[string]interface{}{"appId": "", "appSecret": "secret-new"})
+	require.EqualValues(t, 1, resp["code"])
+	require.Equal(t, "", read().AppID, "被拒的提交不能改库")
+
+	// 3) 幂等：从没配过的企业再清空一次仍成功（RowsAffected==0 不当失败）
+	require.NoError(t, db.Create(&model.Company{ID: 7, Name: "庚公司", ShortName: "庚", Status: "enabled"}).Error)
+	_, resp = c.do("PUT", "/api/admin/companies/7/wechat", map[string]interface{}{"appId": ""}, adminToken)
+	require.EqualValues(t, 0, resp["code"])
 }

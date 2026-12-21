@@ -33,16 +33,112 @@
   opacity: 0.75;
 }
 
-/* 新线索提醒续期条：常驻在筛选栏下方，员工每次进本页点一下攒一条订阅配额。
-   用主色淡底而非实底，避免抢走下方待联系线索卡的视觉焦点。 */
-.ele-renew {
-  margin: 8rpx 24rpx 4rpx;
-  padding: 16rpx 24rpx;
-  border-radius: 12rpx;
-  background: var(--wc-primary-soft, #f5f6f8);
-  color: var(--wc-primary);
-  font-size: 24rpx;
-  text-align: center;
+/* 新线索提醒：一张设置卡片，开关是主操作、续期是卡内次级动作。
+   白底 + 细描边，与下方线索卡同一视觉语言，不再用两条淡底色横条堆叠。 */
+.ele-notify-card {
+  margin: 12rpx 24rpx 8rpx;
+  background: var(--wc-card, #fff);
+  border: 1rpx solid var(--wc-border, #ebeef5);
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx 16rpx;
+}
+.ele-notify-main {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+.ele-notify-icon {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: var(--wc-primary-soft, #eaf1ff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+/* 铃铛：纯 CSS 轮廓（钟罩 + 底沿 + 摆锤），不靠图片或 emoji。 */
+.ele-notify-bell {
+  width: 22rpx;
+  height: 22rpx;
+  border: 3rpx solid var(--wc-primary, #409eff);
+  border-bottom: none;
+  border-radius: 22rpx 22rpx 0 0;
+  position: relative;
+}
+.ele-notify-bell::after {
+  content: '';
+  position: absolute;
+  left: -5rpx;
+  bottom: 0;
+  width: 28rpx;
+  height: 3rpx;
+  background: var(--wc-primary, #409eff);
+  border-radius: 2rpx;
+}
+.ele-notify-text {
+  flex: 1;
+  min-width: 0;
+}
+.ele-notify-title {
+  font-size: 28rpx;
+  color: var(--wc-text, #303133);
+  line-height: 1.4;
+}
+.ele-notify-sub {
+  font-size: 22rpx;
+  color: var(--wc-text-muted, #909399);
+  line-height: 1.5;
+  margin-top: 2rpx;
+}
+/* 自定义 switch：完全受 leadNotify 控制，关闭灰底、开启主色底。 */
+.ele-switch {
+  width: 76rpx;
+  height: 44rpx;
+  border-radius: 22rpx;
+  background: #dcdfe6;
+  padding: 4rpx;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.ele-switch.on {
+  background: var(--wc-primary, #409eff);
+}
+.ele-switch-knob {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.ele-switch.on .ele-switch-knob {
+  transform: translateX(32rpx);
+}
+/* 卡内续期行：细分隔线 + 弱提示 + 胶囊按钮，层级低于开关。 */
+.ele-notify-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 16rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid var(--wc-border, #ebeef5);
+}
+.ele-notify-tip {
+  font-size: 22rpx;
+  color: var(--wc-text-muted, #909399);
+}
+.ele-renew-btn {
+  font-size: 22rpx;
+  color: var(--wc-primary, #409eff);
+  border: 1rpx solid var(--wc-primary, #409eff);
+  border-radius: 20rpx;
+  padding: 4rpx 22rpx;
+  white-space: nowrap;
+}
+.ele-renew-btn.busy {
+  opacity: 0.5;
 }
 
 .ele-state {

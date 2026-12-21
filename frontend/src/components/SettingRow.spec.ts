@@ -31,7 +31,7 @@ function mountRow(item: Record<string, unknown>, modelValue = '') {
         'el-option': { template: '<option />' },
         'el-input-number': { template: '<input type="number" />' },
         // stub 要渲染 placeholder：示例占位符是「填什么格式」的引导，断言它就得看得见
-        'el-input': { template: '<input type="text" :placeholder="placeholder" />', props: ['placeholder'] },
+        'el-input': { template: '<input type="text" :data-input-type="type || \'text\'" :placeholder="placeholder" />', props: ['placeholder', 'type'] },
         'el-button': { template: '<button><slot /></button>' },
         'el-tag': { template: '<span><slot /></span>' },
         // tooltip 拍平：触发徽标 + 说明文本一起渲染，便于断言说明仍在 DOM
@@ -77,6 +77,14 @@ describe('SettingRow 控件唯一性（防 v-if 链断裂回归）', () => {
   it('可写敏感行：一个输入框 + 清除按钮，但仍只有一个输入控件', () => {
     const w = mountRow({ type: 'string', secret: true, configured: true }, 'x')
     expect(w.find('.row-control').findAll('input')).toHaveLength(1)
+  })
+
+  it('PEM 私钥项（wx_upload_key）用多行 textarea，普通密钥仍是密码框', () => {
+    const uploadKey = mountRow({ key: 'wx_upload_key', type: 'string', secret: true, configured: true }, 'x')
+    expect(uploadKey.find('.row-control input').attributes('data-input-type')).toBe('textarea')
+
+    const plain = mountRow({ key: 'wx_appsecret', type: 'string', secret: true, configured: true }, 'x')
+    expect(plain.find('.row-control input').attributes('data-input-type')).toBe('password')
   })
 
   it('只读敏感行：走普通只读框显示预览，也只有一个输入控件', () => {
@@ -139,7 +147,7 @@ describe('SettingRow 控件唯一性（防 v-if 链断裂回归）', () => {
 'el-select': { name: 'ElSelect', template: '<select :placeholder="placeholder"><slot /></select>', props: ['placeholder', 'fallbackPlacements'] },
           'el-option': { template: '<option />' },
           'el-input-number': { template: '<input type="number" />' },
-          'el-input': { template: '<input type="text" :placeholder="placeholder" />', props: ['placeholder'] },
+          'el-input': { template: '<input type="text" :data-input-type="type || \'text\'" :placeholder="placeholder" />', props: ['placeholder', 'type'] },
           'el-button': { template: '<button><slot /></button>' },
           'el-tag': { template: '<span><slot /></span>' },
           'el-tooltip': {

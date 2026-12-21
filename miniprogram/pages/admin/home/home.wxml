@@ -1,14 +1,10 @@
 <!-- 身份未确认前不渲染计数与入口，避免未登录时先闪一下管理员数据。 -->
 <view class="adm" wx:if="{{ready}}">
+  <!-- 导航栏已经有「企业管理」，内容区不再重复画大标题。 -->
   <view class="adm-head">
     <view class="adm-head-main">
-      <view class="adm-title">企业管理</view>
-      <view class="adm-sub">待办与高频操作，手机上直接处理</view>
-    </view>
-    <!-- 模板没配就不显示：让用户点一个必然失败的授权窗比没有更糟 -->
-    <view wx:if="{{reminderReady}}" class="adm-reminder {{reminderOn ? 'adm-reminder-on' : ''}}"
-      bindtap="onToggleReminder">
-      {{reminderBusy ? '处理中' : (reminderOn ? '提醒已开启' : '开启待办提醒')}}
+      <view class="adm-sub" wx:if="{{todoTotal > 0}}">今天有 {{todoTotal}} 件事等你处理</view>
+      <view class="adm-sub adm-sub-clear" wx:else>今天没有待处理事项</view>
     </view>
   </view>
 
@@ -17,75 +13,95 @@
     <text class="adm-retry" bindtap="onPullDownRefresh">重试</text>
   </view>
 
-  <view class="adm-section-title">待办</view>
-  <view class="adm-grid">
-    <!-- 线索排第一张：留资是商机，越晚联系越可能被别家接走 -->
-    <view class="adm-card" data-url="/pages/admin/leads/leads" bindtap="onCardTap">
-      <view class="adm-card-num">{{counts.leads}}</view>
-      <view class="adm-card-label">访客线索</view>
-      <view class="adm-card-desc">待联系</view>
+  <!-- 待办清单：有单才展示合计与四行清单；全 0 时切成完成态，
+       不再摆五个 0（真机截图里满屏零值观感很差）。 -->
+  <view class="adm-todo-card" wx:if="{{todoTotal > 0}}">
+    <view class="adm-todo-hd">
+      <text class="adm-todo-title">待办清单</text>
+      <text class="adm-todo-total">{{todoTotal}}</text>
     </view>
-    <view class="adm-card" data-url="/pages/admin/apply/apply?tab=open" bindtap="onCardTap">
-      <view class="adm-card-num">{{counts.pending}}</view>
-      <view class="adm-card-label">审核管理</view>
-      <view class="adm-card-desc">开通申请待处理</view>
-    </view>
-    <view class="adm-card" data-url="/pages/admin/sec/sec" bindtap="onCardTap">
-      <view class="adm-card-num">{{counts.sec}}</view>
-      <view class="adm-card-label">内容安全</view>
-      <view class="adm-card-desc">待处置违规图片</view>
-    </view>
-  </view>
-
-  <view class="adm-section-title">常用</view>
-  <view class="adm-grid">
-    <view class="adm-card" data-url="/pages/admin/stat/stat" bindtap="onCardTap">
-      <view class="adm-card-num">{{counts.visit}}</view>
-      <view class="adm-card-label">名片统计</view>
-      <view class="adm-card-desc">今日访问</view>
-    </view>
-    <view class="adm-card" data-url="/pages/admin/employees/employees" bindtap="onCardTap">
-      <view class="adm-card-num">{{counts.employees}}</view>
-      <view class="adm-card-label">员工管理</view>
-      <view class="adm-card-desc">启停 / 重置 / 授权</view>
-    </view>
-    <view class="adm-card" data-url="/pages/admin/bindings/bindings" bindtap="onCardTap">
-      <view class="adm-card-label">绑定管理</view>
-      <view class="adm-card-desc">查看与解绑微信</view>
-    </view>
-    <view class="adm-card" data-url="/pages/admin/apply/apply?tab=modify" bindtap="onCardTap">
-      <view class="adm-card-label">修改审核</view>
-      <view class="adm-card-desc">{{counts.modify}} 条待处理</view>
-    </view>
-  </view>
-
-  <view class="adm-section-title">待办清单</view>
-  <view class="adm-todos" wx:if="{{todos.length}}">
-    <view class="adm-todo {{item.count ? '' : 'adm-todo-done'}}" wx:for="{{todos}}" wx:key="key"
-      data-url="{{item.url}}" bindtap="onCardTap">
-      <view class="adm-todo-main">
-        <view class="adm-todo-label">{{item.label}}</view>
-        <view class="adm-todo-desc">{{item.desc}}</view>
+    <view class="adm-todos">
+      <view class="adm-todo {{item.count ? '' : 'adm-todo-done'}}" wx:for="{{todos}}" wx:key="key"
+        data-url="{{item.url}}" bindtap="onCardTap">
+        <view class="adm-todo-main">
+          <view class="adm-todo-label">{{item.label}}</view>
+          <view class="adm-todo-desc">{{item.desc}}</view>
+        </view>
+        <view class="adm-todo-count">{{item.count}}</view>
+        <view class="adm-todo-arrow">›</view>
       </view>
-      <view class="adm-todo-count">{{item.count}}</view>
-      <view class="adm-todo-arrow">›</view>
     </view>
   </view>
-  <view class="adm-empty" wx:else>暂无待处理事项</view>
+  <view class="adm-todo-card adm-todo-card-done" wx:else>
+    <view class="adm-done-mark">✓</view>
+    <view class="adm-done-title">全部处理完了</view>
+    <view class="adm-done-desc">新待办来了会在这里提醒你</view>
+  </view>
 
-  <view class="adm-section-title">授权状态</view>
-  <view class="adm-license adm-license-{{license.level}}" wx:if="{{license}}" bindtap="onLicenseTap">
-    <view class="adm-license-hd">
-      <text class="adm-license-title">{{license.title}}</text>
-      <text class="adm-license-tag">{{license.badge}}</text>
+  <!-- 业务结果：今日访问是数据不是待办，压扁成一行，不占首屏主角。 -->
+  <view class="adm-data-row" data-url="/pages/admin/stat/stat" bindtap="onCardTap">
+    <text class="adm-data-label">今日访问</text>
+    <text class="adm-data-value">{{counts.visit}} 次 · 查看名片统计 ›</text>
+  </view>
+
+  <view class="adm-section-title">工具与设置</view>
+  <view class="adm-tools">
+    <view class="adm-tool" data-url="/pages/admin/employees/employees" bindtap="onCardTap">
+      <text class="adm-tool-name">员工管理</text>
+      <text class="adm-tool-desc">启停 · 重置 · 授权 ›</text>
     </view>
-    <view class="adm-license-meta">{{license.edition || '授权版本'}} · 员工 {{license.seatsText}}</view>
-    <view class="adm-license-hint" wx:if="{{license.renewHint}}">查看续费说明 ›</view>
+    <view class="adm-tool" data-url="/pages/admin/bindings/bindings" bindtap="onCardTap">
+      <text class="adm-tool-name">绑定管理</text>
+      <text class="adm-tool-desc">查看与解绑微信 ›</text>
+    </view>
+    <view class="adm-tool" data-url="/pages/admin/company/company" bindtap="onCardTap">
+      <text class="adm-tool-name">企业信息</text>
+      <text class="adm-tool-desc">名称 · 电话 · 地址 ›</text>
+    </view>
+    <!-- 待办提醒是低频配置，下沉到这里。续期并入本行右侧，不再是一条无归属的孤儿。
+         模板没配就整块隐藏，不弹一个必然失败的授权窗。 -->
+    <view wx:if="{{reminderReady}}" class="adm-tool adm-tool-reminder">
+      <text class="adm-tool-name" bindtap="onToggleReminder">待办提醒</text>
+      <view class="adm-tool-right">
+        <text class="adm-tool-state {{reminderOn ? 'on' : ''}}" bindtap="onToggleReminder">{{reminderBusy ? '处理中' : (reminderOn ? '提醒已开启' : '开启提醒')}}</text>
+        <text wx:if="{{reminderOn}}" class="adm-renew {{reminderRenewing ? 'adm-renew-disabled' : ''}}" catchtap="onRenewReminder">{{reminderRenewing ? '处理中' : '续期'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 平台模式下 license=null：标题与卡片一起隐藏，不留一个空标题。 -->
+  <block wx:if="{{license}}">
+    <view class="adm-section-title">授权状态</view>
+    <view class="adm-license adm-license-{{license.level}}" bindtap="onLicenseTap">
+      <view class="adm-license-hd">
+        <text class="adm-license-title">{{license.title}}</text>
+        <text class="adm-license-tag">{{license.badge}}</text>
+      </view>
+      <view class="adm-license-meta">{{license.edition || '授权版本'}} · 员工 {{license.seatsText}}</view>
+      <view class="adm-license-hint" wx:if="{{license.renewHint}}">查看续费说明 ›</view>
+    </view>
+  </block>
+
+  <view class="adm-section-title">账号</view>
+  <view class="adm-account">
+    <view class="adm-account-hd">
+      <text class="adm-account-name">{{adminName || '当前管理员'}}</text>
+      <text class="adm-account-badge {{wxBound ? 'bound' : ''}}">{{wxBound ? '微信已绑定' : '微信未绑定'}}</text>
+    </view>
+    <view class="adm-account-meta" wx:if="{{wxBound}}">{{wxMasked}}</view>
+    <view class="adm-account-meta" wx:else>绑定后可用微信一键进入，无需每次输密码</view>
+    <view wx:if="{{wxBound && !wxSelfBound}}" class="adm-account-btn" bindtap="onBindWechat">
+      {{bindingBusy ? '处理中' : '用本机微信替换绑定'}}
+    </view>
+    <view wx:elif="{{wxSelfBound}}" class="adm-account-note">本机微信已绑定，可直接免密进入</view>
+    <view wx:else class="adm-account-btn" bindtap="onBindWechat">
+      {{bindingBusy ? '处理中' : '绑定微信'}}
+    </view>
   </view>
 
   <view class="adm-loading" wx:if="{{loading}}">正在更新计数…</view>
   <view class="adm-foot">
-    <text class="adm-logout" bindtap="onLogout">退出管理员登录</text>
+    <view class="adm-logout-btn" bindtap="onLogout">退出管理员登录</view>
     <text class="adm-note">更多配置请到电脑端管理后台</text>
   </view>
 </view>

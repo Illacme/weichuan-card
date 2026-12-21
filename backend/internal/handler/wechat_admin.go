@@ -106,6 +106,9 @@ func registerWechatAdmin(r *gin.Engine, db *gorm.DB) {
 		var companyID int64
 		var self bool
 		var action string
+		// 解绑提醒要发给「被解绑者」，必须在清列之前把 openid 留下——
+		// 一旦 UPDATE 把 wx_openid/openid 清空，就再也拿不到送达通道了。
+		var unboundOpenID string
 
 		if req.Kind == "admin" {
 			var a model.Admin
@@ -118,6 +121,7 @@ func registerWechatAdmin(r *gin.Engine, db *gorm.DB) {
 				return
 			}
 			companyID, self, action = a.CompanyID, unbindIsSelf("admin", a.ID, c), audit.ActionAdminWXUnbind
+			unboundOpenID = a.WXOpenID
 			// 一次写完成「清绑定 + 安全戳自增」：分两条 UPDATE 之间若进程挂掉，
 			// 会留下「绑已解、手机上令牌还有效」的窗口。
 			res := db.Model(&model.Admin{}).Where("id = ?", a.ID).Scopes(scope).
@@ -140,6 +144,7 @@ func registerWechatAdmin(r *gin.Engine, db *gorm.DB) {
 				return
 			}
 			companyID, self, action = e.CompanyID, unbindIsSelf("employee", e.StaffID, c), audit.ActionEmployeeWXUnbind
+			unboundOpenID = e.OpenID
 			res := db.Model(&model.Employee{}).Where("staff_id = ?", e.StaffID).Scopes(scope).
 				Updates(map[string]any{
 					"openid":        "",
@@ -156,6 +161,9 @@ func registerWechatAdmin(r *gin.Engine, db *gorm.DB) {
 			Action: action, TargetType: req.Kind, TargetID: strconv.FormatInt(req.ID, 10),
 			Detail: map[string]any{"companyId": companyID},
 		})
+		// 告知被解绑者：他的微信已不能再免密登录。通知失败只记日志，
+		// 不影响上面已经写库成功的解绑（dispatched 函数内部已吞掉所有异常）。
+		dispatch(notifyUnbound(db, companyID, unboundOpenID, req.Kind))
 		// self=true 表示解的是自己：安全戳自增后当前登录也会失效，前端据此提示重新登录。
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "msg": "已解绑", "self": self, "companyId": companyID,

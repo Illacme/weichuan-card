@@ -8,12 +8,13 @@ import Companies from './Companies.vue'
 //
 // 这个功能的失败模式很具体：企业员工扫码进的是**平台**小程序（因为该企业没配
 // AppID/AppSecret，静默回落了），客诉到来时后台完全看不出哪家没配。所以这里钉住
-// 三件事：列表能看出谁没配、点开能回填、保存时 Secret 留空有二次确认。
+// 三件事：列表能看出谁没配、点开能回填、密钥留空=保持且只有显式点「清空」才确认。
 const mocks = vi.hoisted(() => ({
   listCompanies: vi.fn(),
   createCompany: vi.fn(async () => ({ code: 0 })),
   updateCompany: vi.fn(async () => ({ code: 0 })),
   setCompanyStatus: vi.fn(async () => ({ code: 0 })),
+  setCompanyMPMode: vi.fn(async () => ({ code: 0 })),
   // 显式标注 data 为 any[]：不标会被推成 never[]，之后任何一条用例想 mock 出
   // 真实管理员列表都会撞 TS2322（"真实数据不能赋给 never"）。
   listCompanyAdmins: vi.fn(async (): Promise<{ code: number; data: any[] }> => ({ code: 0, data: [] })),
@@ -117,31 +118,58 @@ import {
 const companies = [
   {
     id: 1, name: '甲方公司', shortName: '甲方', status: 'enabled', createdAt: '2026-10-01T10:00:00',
-    employeeCount: 12, adminCount: 2, wxConfigured: true, loginCode: 'jiufang',
+    employeeCount: 12, adminCount: 2, mpMode: 'independent', wxConfigured: true, loginCode: 'jiufang',
     storageBytes: 1572864, licenseExists: true, licenseEdition: 'platform', licenseSeats: 0,
     licenseExpiresAt: '', licenseExpired: false,
   },
   {
     id: 2, name: '乙方公司', shortName: '', status: 'enabled', createdAt: '2026-10-02T10:00:00',
-    employeeCount: 3, adminCount: 1, wxConfigured: false,
+    employeeCount: 3, adminCount: 1, mpMode: 'independent', wxConfigured: false,
     storageBytes: 0, licenseExists: true, licenseEdition: 'trial', licenseSeats: 5,
     licenseExpiresAt: '2026-11-09', licenseExpired: false,
   },
   {
     id: 3, name: '丙方公司', shortName: '丙方', status: 'disabled', createdAt: '2026-10-03T10:00:00',
-    employeeCount: 0, adminCount: 0, wxConfigured: false,
+    employeeCount: 0, adminCount: 0, mpMode: 'independent', wxConfigured: false,
     storageBytes: 0, licenseExists: false, licenseEdition: '', licenseSeats: 0,
     licenseExpiresAt: '', licenseExpired: false,
   },
   {
     id: 4, name: '丁方公司', shortName: '', status: 'enabled', createdAt: '2026-10-04T10:00:00',
-    employeeCount: 8, adminCount: 1, wxConfigured: false,
+    employeeCount: 8, adminCount: 1, mpMode: 'independent', wxConfigured: false,
     storageBytes: 0, licenseExists: true, licenseEdition: 'trial', licenseSeats: 5,
     licenseExpiresAt: '2026-10-01', licenseExpired: true,
   },
 ]
 
 const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
+const ElDropdown = defineComponent({
+  name: 'ElDropdown',
+  emits: ['command'],
+  setup(_props, { slots, emit }) {
+    provide('dropdown-emit', emit)
+    return () => h('span', { class: 'el-dropdown' }, [slots.default?.(), slots.dropdown?.()])
+  },
+})
+const ElDropdownMenu = defineComponent({ name: 'ElDropdownMenu', template: `<div class="el-dropdown-menu"><slot /></div>` })
+const ElDropdownItem = defineComponent({
+  name: 'ElDropdownItem',
+  props: ['command', 'disabled'],
+  setup(props, { slots }) {
+    const emit = inject<any>('dropdown-emit', () => {})
+    return () =>
+      h(
+        'button',
+        {
+          class: 'el-dropdown-menu__item',
+          'data-command': props.command,
+          disabled: props.disabled,
+          onClick: () => emit('command', props.command),
+        },
+        slots.default?.(),
+      )
+  },
+})
 const ElAlert = defineComponent({
   name: 'ElAlert',
   props: ['type', 'title', 'description', 'closable', 'showIcon'],
@@ -149,9 +177,10 @@ const ElAlert = defineComponent({
 })
 const ElInput = defineComponent({
   name: 'ElInput',
-  props: ['modelValue', 'type', 'placeholder', 'clearable', 'showPassword'],
+  props: ['modelValue', 'type', 'placeholder', 'clearable', 'showPassword', 'rows', 'resize'],
   emits: ['update:modelValue'],
-  template: `<input class="el-input" :class="[$attrs.class]" :type="type || 'text'" :placeholder="placeholder"
+  template: `<input class="el-input" :class="[$attrs.class]" :type="type === 'textarea' ? 'text' : (type || 'text')"
+    :data-input-type="type || 'text'" :rows="rows" :placeholder="placeholder"
     :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
 })
 const ElButton = defineComponent({
@@ -178,7 +207,7 @@ const ElPagination = defineComponent({
 })
 const ElForm = defineComponent({
   name: 'ElForm',
-  props: ['model', 'rules'],
+  props: ['model', 'rules', 'labelPosition', 'labelWidth'],
   setup(props, { expose, slots }) {
     // 真跑一遍 rules（required + validator），不恒 resolve：
     // 「AppID 不以 wx 开头不许保存」必须真的在测试里被触发一次，
@@ -201,7 +230,9 @@ const ElForm = defineComponent({
     }
     expose({ validate, clearValidate: () => {} })
     // 必须渲染默认插槽，否则输入框不进 DOM，断言就是对着空气验证
-    return () => h('form', { class: 'el-form' }, slots.default ? slots.default() : [])
+    // label-position 暴露到 DOM：凭据弹窗「长标签竖排」的修法就是顶部对齐，
+    // 这是能断言到的事实，不能只靠肉眼看截图
+    return () => h('form', { class: 'el-form', 'data-label-position': props.labelPosition || 'right' }, slots.default ? slots.default() : [])
   },
 })
 const ElFormItem = defineComponent({
@@ -294,7 +325,9 @@ const ElDatePicker = defineComponent({
 })
 const ElDialog = defineComponent({
   name: 'ElDialog',
-  props: ['modelValue', 'title', 'width'],
+  // align-center 暴露成 data 属性：凭据弹窗「不垂直居中」的修法就是它，
+  // 这是能断言到的事实（否则截图里贴顶的问题没有任何量尺守住）
+  props: ['modelValue', 'title', 'width', 'alignCenter'],
   emits: ['closed'],
   setup(props, { emit }) {
     // 真实 el-dialog 在关闭动画结束后抛 closed（页面靠它对齐表单状态）。
@@ -310,7 +343,7 @@ const ElDialog = defineComponent({
   // 真渲染两个插槽：弹窗里的输入框和底部按钮都要能点到
   // 桩根节点是单元素，Vue 默认把外部传入的 class（如 resp-dialog 限高钩子）
   // 自动合并到根 div 上，无需 v-bind="$attrs"，DOM 层就能查到这个 class。
-  template: `<div v-if="modelValue" class="el-dialog"><h3>{{ title }}</h3><slot /><slot name="footer" /></div>`,
+  template: `<div v-if="modelValue" class="el-dialog" :data-align-center="String(!!alignCenter)"><h3>{{ title }}</h3><slot /><slot name="footer" /></div>`,
 })
 const TableRow = defineComponent({
   name: 'TableRow',
@@ -356,6 +389,9 @@ const mountOpts = {
   global: {
     stubs: {
       'el-card': ElCard,
+      'el-dropdown': ElDropdown,
+      'el-dropdown-menu': ElDropdownMenu,
+      'el-dropdown-item': ElDropdownItem,
       'el-alert': ElAlert,
       'el-input': ElInput,
       'el-button': ElButton,
@@ -421,6 +457,8 @@ function resetAll() {
   setActivePinia(createPinia())
   isPhoneRef.value = false
   mocks.listCompanies.mockReset()
+  mocks.setCompanyMPMode.mockReset()
+  mocks.setCompanyMPMode.mockImplementation(async () => ({ code: 0 }))
   mocks.getCompanyWXApp.mockReset()
   mocks.saveCompanyWXApp.mockReset()
   mocks.getCompanyLicense.mockReset()
@@ -477,6 +515,40 @@ function resetAll() {
 describe('企业管理 · 租户小程序凭据', () => {
   beforeEach(resetAll)
 
+  // 用户截图反馈：弹窗贴着视口顶边不居中；长标签（管理员待办提醒·模板 ID / 新线索提醒·模板 ID）
+  // 被挤成竖排、字段糊成一长条不友好。这三条量尺钉住修法：垂直居中 + 标签顶部对齐 +
+  // 分节标题；同时保证 10 个输入框的 DOM 顺序不被分组改动打乱（保存 payload 全靠它）。
+  it('凭据弹窗布局：垂直居中 + 标签顶部对齐 + 分节，且字段顺序不变', async () => {
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+
+    const dlg = dialogByTitle(w, '小程序凭据')
+    expect(dlg.attributes('data-align-center')).toBe('true')
+    expect(dlg.find('form').attributes('data-label-position')).toBe('top')
+    // 分节标题：基础凭据 / 订阅消息（三套场景各自独立） / 平台代发
+    expect(dlg.text()).toContain('基础凭据')
+    expect(dlg.text()).toContain('订阅消息（三套场景各自独立）')
+    expect(dlg.text()).toContain('平台代发')
+    // 10 个输入框：0=AppID 1=AppSecret 2=上传密钥 ... 8=新线索提醒·字段顺序 9=源码目录
+    const inputs = dlg.findAll('input.el-input')
+    expect(inputs).toHaveLength(10)
+    expect(inputs[0].attributes('placeholder')).toContain('AppID')
+    expect(inputs[9].attributes('placeholder')).toContain('源码目录')
+    expect(dlg.find('.el-switch').exists()).toBe(true)
+  })
+
+  it('凭据弹窗：上传密钥用多行 textarea，AppSecret 仍是单行密码框', async () => {
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+    const inputs = w.findAll('.el-dialog input.el-input')
+    // 上传密钥（索引 2）必须多行——PEM 私钥有换行，单行框粘贴会把换行吞成空格
+    expect(inputs[2].attributes('data-input-type')).toBe('textarea')
+    // AppSecret（索引 1）是单行密码，保持 password
+    expect(inputs[1].attributes('data-input-type')).toBe('password')
+  })
+
   it('列表把 wxConfigured 渲染成「已配置 / 未配置」标签', async () => {
     const w = await setup()
     // 只能取「小程序」列里那个标签：状态列也有 el-tag（运营中/已停用），
@@ -520,7 +592,7 @@ describe('企业管理 · 租户小程序凭据', () => {
     await flush()
     expect(w.find('.el-dialog .el-alert').attributes('data-type')).toBe('success')
 
-    await w.find('.el-dialog .el-button').trigger('click') // 取消关闭
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '取消')!.trigger('click') // 取消关闭
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: '', configured: false } }))
     await btnIn(rowOf(w, 2), '凭据').trigger('click')
     await flush()
@@ -545,6 +617,34 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect((w.findAll('.el-dialog input.el-input')[0].element as HTMLInputElement).value).toBe('wxhalf000001')
   })
 
+  // 三套订阅消息的名称必须带场景、风格统一，否则运营分不清哪个发给谁。
+  it('三套订阅场景名称统一且带应用场景，用户能区分收件人', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+    const text = w.find('.el-dialog').text()
+    for (const name of ['审核结果通知', '管理员待办提醒', '新线索提醒']) {
+      expect(text).toContain(`${name} · 模板 ID`)
+      expect(text).toContain(`${name} · 字段顺序`)
+    }
+    expect(text).not.toContain('订阅模板 ID')
+    expect(text).not.toContain('订阅字段')
+  })
+
+  // 审核结果第二项是「审核通过/未通过」这类 ≤5 字短语，必须是 phrase 类型。
+  // 旧示例 thing6,thing5,thing4 会误导运营把第二项当 thing 长文本填，照抄就发不出去。
+  it('审核结果字段示例用 phrase，且提示照抄模板实际字段名', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+    const ph = w.findAll('.el-dialog input.el-input')[4].attributes('placeholder') || ''
+    expect(ph).toContain('thing5,phrase1,thing4')
+    expect(ph).toContain('照抄模板详情')
+    expect(ph).not.toContain('thing6,thing5,thing4')
+  })
+
   it('填了 AppSecret：直接保存，不弹二次确认', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     const w = await setup()
@@ -561,7 +661,6 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
       appId: 'wxnew1234567',
       appSecret: 'secret-abc',
-      uploadKey: '',
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
@@ -569,12 +668,12 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: '',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
     })
   })
 
-  // 上传密钥与 AppSecret 同语义（留空即清空），但清掉的后果不同：
-  // AppSecret 清了整体回落平台小程序，上传密钥清了只是上传改用平台全局那把。
-  // 所以确认文案要把两件事分开说，不能混成一句「凭据已保存」。
+  // 上传密钥与 AppSecret 同为不可回读的敏感字段：留空=保持、点清空才删除。
+  // 两者清掉的后果不同：AppSecret 清了整体回落平台小程序，上传密钥清了只是改用平台全局那把。
   it('上传密钥：填了就随保存一起提交', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     const w = await setup()
@@ -601,19 +700,20 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: '',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
     })
   })
 
-  // 订阅模板（仅企业独立版小程序需要，与 AppID 绑定）：填了就随保存一起提交，
+  // 审核结果通知模板（仅企业独立版小程序需要，与 AppID 绑定）：填了就随保存一起提交，
   // 输入框的值原样进 payload。这是「企业小程序也能发审核结果通知」的关键接线。
-  it('订阅模板：填了就随保存一起提交', async () => {
+  it('审核结果通知模板：填了就随保存一起提交', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     const w = await setup()
     await btnIn(rowOf(w, 1), '凭据').trigger('click')
     await flush()
 
     const inputs = w.findAll('.el-dialog input.el-input')
-    // 顺序：0=AppID 1=AppSecret 2=上传密钥 3=订阅模板ID 4=订阅字段
+    // 顺序：0=AppID 1=AppSecret 2=上传密钥 3=审核结果通知·模板ID 4=审核结果通知·字段顺序
     await inputs[1].setValue('secret-abc')
     await inputs[3].setValue('TPL-ENTERPRISE')
     await inputs[4].setValue('thing6,thing5,thing4')
@@ -623,7 +723,6 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
       appId: 'wxok12345678',
       appSecret: 'secret-abc',
-      uploadKey: '',
       releaseEnabled: true,
       subscribeTmplId: 'TPL-ENTERPRISE',
       subscribeTmplFields: 'thing6,thing5,thing4',
@@ -631,20 +730,21 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: '',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
     })
   })
 
   // 管理员待办模板与审核模板必须分开提交：一次性订阅按模板计配额，
   // 混用会让员工收到管理员待办（或管理员收到审批结果）。
-  it('管理员待办模板：填了就随保存一起提交', async () => {
+  it('管理员待办提醒模板：填了就随保存一起提交', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     const w = await setup()
     await btnIn(rowOf(w, 1), '凭据').trigger('click')
     await flush()
 
     const inputs = w.findAll('.el-dialog input.el-input')
-    // 顺序：0=AppID 1=AppSecret 2=上传密钥 3=订阅模板ID 4=订阅字段
-    //       5=管理员待办模板ID 6=管理员待办字段
+    // 顺序：0=AppID 1=AppSecret 2=上传密钥 3=审核结果通知·模板ID 4=审核结果通知·字段顺序
+    //       5=管理员待办提醒·模板ID 6=管理员待办提醒·字段顺序
     await inputs[1].setValue('secret-abc')
     await inputs[5].setValue('TPL-ADMIN-TODO')
     await inputs[6].setValue('thing6,thing5,thing4')
@@ -654,7 +754,6 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
       appId: 'wxok12345678',
       appSecret: 'secret-abc',
-      uploadKey: '',
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
@@ -662,11 +761,13 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: 'thing6,thing5,thing4',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
     })
   })
 
-  // 订阅模板留空保存 = 清空（回落平台全局模板）。和 AppSecret 同语义，断言 payload 带空串。
-  it('订阅模板：留空保存回传空串（回落平台全局模板）', async () => {
+  // 审核结果通知模板是明文回传、打开弹窗会回填，留空=用户主动删掉，断言 payload 带空串；
+  // 这与两个不可回读的密钥字段口径不同（那两个留空=保持）。
+  it('审核结果通知模板：留空保存回传空串（回落平台全局模板）', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({
       code: 0,
       data: { appId: 'wxok12345678', configured: true, subscribeTmplId: 'OLD-TPL', subscribeTmplFields: 'thing1,phrase2,thing3' },
@@ -687,7 +788,6 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
       appId: 'wxok12345678',
       appSecret: 'secret-abc',
-      uploadKey: '',
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
@@ -695,10 +795,13 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: '',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
     })
   })
 
-  it('上传密钥：原本已配置却留空，确认文案里点名上传密钥', async () => {
+  // 本次改造的核心场景：用户只想换上传密钥，AppSecret 框是空的（密钥不可回读）。
+  // 旧实现会把空 AppSecret 当成清空并弹确认框；新实现必须整个字段都不出现在 payload。
+  it('只改上传密钥：AppSecret 不出现在 payload，且不弹确认框', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({
       code: 0,
       data: { appId: 'wxok12345678', configured: true, uploadKeyConfigured: true },
@@ -706,20 +809,59 @@ describe('企业管理 · 租户小程序凭据', () => {
     const w = await setup()
     await btnIn(rowOf(w, 1), '凭据').trigger('click')
     await flush()
-    // 已配置时的占位符要说清「留空保存 = 清空并改用平台全局密钥」
-    expect(w.findAll('.el-dialog input.el-input')[2].attributes('placeholder')).toContain('平台全局密钥')
 
+    const inputs = w.findAll('.el-dialog input.el-input')
+    // AppSecret（索引 1）保持空白；只往上传密钥（索引 2）填新值
+    await inputs[2].setValue('fake-upload-key-body')
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
+    await flush()
+
+    expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+    const payload: Record<string, unknown> = (mocks.saveCompanyWXApp.mock.calls[0] as any)[1]
+    expect(payload).not.toHaveProperty('appSecret')
+    expect(payload.uploadKey).toBe('fake-upload-key-body')
+  })
+
+  it('两把密钥都留空不动：不弹确认，payload 省略两个字段', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({
+      code: 0, data: { appId: 'wxok12345678', configured: true, uploadKeyConfigured: true },
+    }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
+    await flush()
+
+    expect(ElMessageBox.confirm).not.toHaveBeenCalled()
+    const payload: Record<string, unknown> = (mocks.saveCompanyWXApp.mock.calls[0] as any)[1]
+    expect(payload).not.toHaveProperty('appSecret')
+    expect(payload).not.toHaveProperty('uploadKey')
+  })
+
+  it('点「清空上传密钥」：占位符说明留空=保持，确认文案点名上传密钥', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({
+      code: 0,
+      data: { appId: 'wxok12345678', configured: true, uploadKeyConfigured: true },
+    }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+    // 已配置时的占位符改为「留空=保持不变」，不再说「留空保存=清空」
+    expect(w.findAll('.el-dialog input.el-input')[2].attributes('placeholder')).toContain('留空=保持不变')
+
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '清空上传密钥')!.trigger('click')
     await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
     await flush()
 
     expect(ElMessageBox.confirm).toHaveBeenCalled()
-    // 两个都空 → 一次确认里同时点名，别连弹两次窗让人机械点确定
     const msg = String(vi.mocked(ElMessageBox.confirm).mock.calls[0][0])
-    expect(msg).toContain('AppSecret')
     expect(msg).toContain('上传密钥')
+    const payload: Record<string, unknown> = (mocks.saveCompanyWXApp.mock.calls[0] as any)[1]
+    expect(payload.uploadKey).toBe('')
+    expect(payload).not.toHaveProperty('appSecret')
   })
 
-  it('Secret 留空且原本已配置：弹确认框，取消则不保存', async () => {
+  it('点「清空 AppSecret」：弹确认框，取消则不保存', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     vi.mocked(ElMessageBox.confirm).mockImplementationOnce(async () => {
       throw new Error('cancel') // 用户点了取消
@@ -728,6 +870,7 @@ describe('企业管理 · 租户小程序凭据', () => {
     await btnIn(rowOf(w, 1), '凭据').trigger('click')
     await flush()
 
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '清空 AppSecret')!.trigger('click')
     await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
     await flush()
 
@@ -735,12 +878,13 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).not.toHaveBeenCalled()
   })
 
-  it('Secret 留空且原本已配置：确认后按空串保存（清空并回落平台小程序）', async () => {
+  it('点「清空 AppSecret」：确认后只带 appSecret 空串', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     const w = await setup()
     await btnIn(rowOf(w, 1), '凭据').trigger('click')
     await flush()
 
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '清空 AppSecret')!.trigger('click')
     await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
     await flush()
 
@@ -748,7 +892,6 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
       appId: 'wxok12345678',
       appSecret: '',
-      uploadKey: '',
       releaseEnabled: true,
       subscribeTmplId: '',
       subscribeTmplFields: '',
@@ -756,7 +899,23 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: '',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
     })
+  })
+
+  // D1：整份清空是独立动作，提交空 AppID，后端回落平台统一版。
+  it('点「清空该企业全部凭据」：提交空 AppID 并提示回落平台', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text().includes('清空该企业全部凭据'))!.trigger('click')
+    await flush()
+
+    expect(ElMessageBox.confirm).toHaveBeenCalled()
+    expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, { appId: '', appSecret: '', uploadKey: '' })
+    expect(ElMessage.success).toHaveBeenCalledWith('已清空，该企业回落平台统一版')
   })
 
   // 平台代发开关是「能不能替这家企业提审/发布」的总闸。关掉后后端会拒绝一切
@@ -780,7 +939,6 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
       appId: 'wxok12345678',
       appSecret: 'secret-abc',
-      uploadKey: '',
       releaseEnabled: false,
       subscribeTmplId: '',
       subscribeTmplFields: '',
@@ -788,6 +946,39 @@ describe('企业管理 · 租户小程序凭据', () => {
       adminTodoTmplFields: '',
       leadNotifyTmplId: '',
       leadNotifyTmplFields: '',
+      sourceDir: '',
+    })
+  })
+
+  // 客户专属小程序一份源码一个品牌，源码目录按企业配。回填与提交都要走 sourceDir，
+  // 否则运营在界面填了保存不上、或只看一眼就被清空，上传时还是用全局那份。
+  it('源码目录：回包 sourceDir 回填，填写后随保存提交', async () => {
+    mocks.getCompanyWXApp.mockImplementation(async () => ({
+      code: 0,
+      data: { appId: 'wxok12345678', configured: true, sourceDir: '/www/miniprogram-langhui' },
+    }))
+    const w = await setup()
+    await btnIn(rowOf(w, 1), '凭据').trigger('click')
+    await flush()
+
+    const inputs = w.findAll('.el-dialog input.el-input')
+    expect((inputs[9].element as HTMLInputElement).value).toBe('/www/miniprogram-langhui')
+    await inputs[1].setValue('secret-abc') // 填了 Secret 才会带进 payload
+    await inputs[9].setValue('/www/miniprogram-langhui-v2')
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
+    await flush()
+
+    expect(mocks.saveCompanyWXApp).toHaveBeenCalledWith(1, {
+      appId: 'wxok12345678',
+      appSecret: 'secret-abc',
+      releaseEnabled: true,
+      subscribeTmplId: '',
+      subscribeTmplFields: '',
+      adminTodoTmplId: '',
+      adminTodoTmplFields: '',
+      leadNotifyTmplId: '',
+      leadNotifyTmplFields: '',
+      sourceDir: '/www/miniprogram-langhui-v2',
     })
   })
 
@@ -846,15 +1037,16 @@ describe('企业管理 · 租户小程序凭据', () => {
     expect(ElMessage.success).toHaveBeenCalledWith('凭据已保存')
   })
 
-  it('清空 Secret 保存后提示「已回落平台全局小程序」', async () => {
+  it('点「清空 AppSecret」保存后提示已清空，不再笼统说回落', async () => {
     mocks.getCompanyWXApp.mockImplementation(async () => ({ code: 0, data: { appId: 'wxok12345678', configured: true } }))
     const w = await setup()
     await btnIn(rowOf(w, 1), '凭据').trigger('click')
     await flush()
+    await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '清空 AppSecret')!.trigger('click')
     await w.findAll('.el-dialog .el-button').find((b: any) => b.text() === '保存')!.trigger('click')
     await flush()
 
-    expect(ElMessage.success).toHaveBeenCalledWith(expect.stringContaining('回落'))
+    expect(ElMessage.success).toHaveBeenCalledWith('已清空AppSecret')
   })
 
   it('凭据入口不受独立版企业锁定禁用（凭据是阻塞性配置）', async () => {
@@ -2216,8 +2408,10 @@ describe('企业管理 · 平台超管重置企业管理员密码', () => {
     expect(dlg!.text()).not.toContain('o****d-a')
   })
 
-  it('确认后调接口，并回显服务端生成的新初始密码', async () => {
+  it('确认后调接口，回显新初始密码，并自动复制企业名/账号/密码/白标后台地址', async () => {
     mocks.resetCompanyAdminPassword.mockImplementation(async () => 'k7m2p9xq')
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     const w = await setup()
 
     const dlg = await openAdminsDialog(w)
@@ -2236,6 +2430,61 @@ describe('企业管理 · 平台超管重置企业管理员密码', () => {
     expect(pwdDlg).toBeTruthy()
     expect(pwdDlg!.text()).toContain('k7m2p9xq')
     expect(pwdDlg!.text()).toContain('entadmin')
+
+    // 一次性密码的价值全在「当场能转交」：弹窗打开就自动复制整段交接信息
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = String(writeText.mock.calls[0][0])
+    expect(copied).toContain('企业名称：甲方公司')
+    expect(copied).toContain('管理员账号：entadmin')
+    expect(copied).toContain('管理员密码：k7m2p9xq')
+    // 客户管理员拿到密码还要知道从哪进：必须是带白标码的完整地址，别让人自己拼域名
+    expect(copied).toContain(`后台地址：${window.location.origin}/jiufang`)
+    // 顺序：企业名 → 后台地址 → 账号 → 密码，转交时一眼看清是谁、从哪进、用什么登
+    expect(copied.indexOf('企业名称：')).toBeLessThan(copied.indexOf('后台地址：'))
+    expect(copied.indexOf('后台地址：')).toBeLessThan(copied.indexOf('管理员账号：'))
+    expect(pwdDlg!.text()).toContain('后台地址')
+  })
+
+  it('白标码未配置时交接文本回落到默认登录地址，不拼出空码链接', async () => {
+    mocks.resetCompanyAdminPassword.mockImplementation(async () => 'p4b2n8wx')
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[0], id: 1, loginCode: '' }])
+    )
+    const w = await setup()
+    await openAdminsDialog(w)
+
+    await btnIn(rowOf(w, 11), '重置密码').trigger('click')
+    await flush()
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = String(writeText.mock.calls[0][0])
+    expect(copied).toContain(`后台地址：${window.location.origin}/login`)
+    expect(copied).not.toContain('/jiufang')
+    expect(copied).not.toContain(`${window.location.origin}//`)
+  })
+
+  it('剪贴板不可用时展示完整交接文本供手动复制，并提供重新复制按钮', async () => {
+    mocks.resetCompanyAdminPassword.mockImplementation(async () => 'p4ssw0rd')
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    const w = await setup()
+    await openAdminsDialog(w)
+
+    await btnIn(rowOf(w, 11), '重置密码').trigger('click')
+    await flush()
+
+    const pwdDlg = dialogByTitle(w, '密码已重置')
+    expect(pwdDlg!.text()).toContain('企业名称：甲方公司')
+    expect(pwdDlg!.text()).toContain('管理员账号：entadmin')
+    expect(pwdDlg!.text()).toContain('管理员密码：p4ssw0rd')
+    expect(pwdDlg!.text()).toContain('请手动复制')
+
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await btnIn(pwdDlg!, '重新复制').trigger('click')
+    await flush()
+    expect(writeText).toHaveBeenCalledTimes(1)
   })
 
   it('确认框点取消则不调接口（避免误点把人踢下线）', async () => {
@@ -2251,5 +2500,49 @@ describe('企业管理 · 平台超管重置企业管理员密码', () => {
 
     expect(mocks.resetCompanyAdminPassword).not.toHaveBeenCalled()
     expect(dialogByTitle(w, '密码已重置')).toBeUndefined()
+  })
+})
+
+// 小程序接入方式（迁移 0087）：平台统一版企业不该长出凭据/版本按钮。
+describe('企业管理 · 小程序接入方式', () => {
+  beforeEach(resetAll)
+
+  it('平台版：接入方式显示平台统一版，凭据/文件存储/版本收进更多', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[0], id: 9, mpMode: 'platform', loginCode: '' }]),
+    )
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 9)).toBeTruthy())
+    const row = rowOf(w, 9)
+    expect(row.text()).toContain('平台统一版')
+    expect(btnIn(row, '凭据')).toBeUndefined()
+    expect(btnIn(row, '文件存储')).toBeUndefined()
+    expect(btnIn(row, '版本')).toBeUndefined()
+    expect(btnIn(row, '更多')).toBeTruthy()
+  })
+
+  it('独立版：保留凭据/文件存储/版本直达入口，接入方式显示独立小程序', async () => {
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 1)).toBeTruthy())
+    const row = rowOf(w, 1)
+    expect(row.text()).toContain('独立小程序')
+    expect(btnIn(row, '凭据')).toBeTruthy()
+    expect(btnIn(row, '文件存储')).toBeTruthy()
+    expect(btnIn(row, '版本')).toBeTruthy()
+  })
+
+  it('平台版「更多 → 升级为独立小程序」：显式切模式后打开凭据配置', async () => {
+    mocks.listCompanies.mockImplementation(async () =>
+      paged([{ ...companies[0], id: 9, mpMode: 'platform', loginCode: '' }]),
+    )
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 9)).toBeTruthy())
+    const row = rowOf(w, 9)
+    const item = row.find('[data-command="upgrade"]')
+    expect(item.exists()).toBe(true)
+    await item.trigger('click')
+    await flush()
+    expect(mocks.setCompanyMPMode).toHaveBeenCalledWith(9, 'independent')
+    expect(dialogByTitle(w, '小程序凭据')).toBeTruthy()
   })
 })

@@ -9,6 +9,9 @@ import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { sourceLabel } from '../../../utils/track'
 import {
   loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
+  getLeadNotifySetting, openSubscribeSetting, isSubscribeMainSwitchOff,
+  subscribeGuideContent, restoredTitle, classifySubscribeFailure,
+  type SubscribeFailDetail, type SubscribeSnapshot,
 } from '../../../utils/subscribe'
 
 const LOGIN_PAGE = '/pages/employee/login/login'
@@ -57,10 +60,15 @@ Page({
     total: 0,
     hasMore: false,
     acting: 0,
-    // 新线索提醒续期：微信一次性订阅同意一次只发一条，员工每次进本页点一下
-    // 「续期」可再攒一条。没开提醒（服务端 leadNotify=false）或没配模板都不渲染。
+    // 新线索提醒开关（从「我的」页搬来这里，随 showLeadEntry 菜单开关联动：
+    // 后台关掉访客线索菜单 → 员工进不来本页 → 也就开不了提醒）。
+    // 关/开语义见 onToggleLeadNotify：按当前状态切换，微信授权只负责攒配额。
     leadNotify: false,
     leadNotifyReady: false,
+    leadNotifyBusy: false,
+    // 未绑微信不发开启请求：后端也会拦，但前端先拦省一次白授权（弹窗后才知道没绑）。
+    wechatBound: false,
+    // 续期：微信一次性订阅同意一次只发一条，已开启提醒时进本页点一下再攒一条。
     renewing: false,
   },
 
@@ -76,7 +84,12 @@ Page({
   async loadNotifyState() {
     try {
       const r = await request<any>('GET', '/api/employee/me')
-      this.setData({ leadNotify: !!(r && r.code === 0 && r.leadNotify === true) })
+      if (r && r.code === 0) {
+        this.setData({
+          leadNotify: r.leadNotify === true,
+          wechatBound: r.wechatBound === true,
+        })
+      }
     } catch {
       // 静默：拉不到开关态就不显示续期按钮，线索列表照常用。
     }
@@ -110,22 +123,165 @@ Page({
     void this.load(this.data.page + 1, false)
   },
 
-  // 续期：微信一次性订阅同意一次只发一条。员工每次进本页点一下，
-  // 在手势同步栈里请求一次订阅授权，攒下一条新线索通知的配额。
-  // 只是「攒配额」，不改服务端开关（开关在「我的」页管），也不上报后端。
+  // 新线索提醒开关：按「当前状态」切换，不再拿微信授权结果当开关命令。
+  // 微信一次性订阅的 accept/reject 只决定「有没有攒到一条通知额度」，
+  // 与用户想不想开启提醒是两件事。旧实现把 reject 直接当成「关闭」，
+  // 于是关态点「开启提醒」→ 拒了这次订阅 → 开关没开、还弹「已关闭提醒」，
+  // 用户完全开不起来（真机反馈）。现在：
+  //   · 关态 → 开启：同步栈里请求订阅授权（攒额度），accept/reject 都上报开启；
+  //     reject 只是额度没攒到，提示「可能收不到」，但开关确实开了，下次续期即可。
+  //   · 开态 → 关闭：直接上报关闭，不弹订阅授权（关闭不需要任何额度）。
+  //   · unavailable / ban：由 diagnoseSubscribeFailure 统一诊断，不再只说「稍后重试」；
+  //     能靠设置页解决就给路径，用户改不了就直说找管理员。
+  //   · reject + 微信里长期设成不接收：开关照开，但补一条设置引导，别等用户点续期才发现。
+  // requestLeadNotifySubscribe 必须在手势同步栈里调用，所以前面不能有 await。
+  onToggleLeadNotify() {
+    if (this.data.leadNotifyBusy) return
+    if (!this.data.wechatBound) {
+      wx.showToast({ title: '请先在「我的」页绑定微信', icon: 'none' })
+      return
+    }
+    this.setData({ leadNotifyBusy: true })
+    const turningOn = !this.data.leadNotify
+    // 关闭：不请求授权，直接上报，回调里也不在手势栈内（只是普通网络请求）
+    if (!turningOn) {
+      void this.submitLeadNotify(false, '已关闭提醒')
+      return
+    }
+    // 开启：授权结果只影响提示文案，不影响「要不要开启」
+    requestLeadNotifySubscribe((result, detail) => {
+      if (result === 'unavailable') {
+        this.diagnoseSubscribeFailure('开启提醒', detail)
+        return
+      }
+      if (result === 'ban') {
+        this.setData({ leadNotifyBusy: false })
+        wx.showModal({
+          title: '通知暂不可用',
+          content: '微信已停用这条通知模板，暂时收不到提醒。请联系管理员处理后再开启。',
+          showCancel: false,
+          confirmText: '知道了',
+        })
+        return
+      }
+      if (result === 'reject') {
+        // 拒绝这次订阅不等于关闭：开关照开。但若用户此前把模板长期设成
+        // 「不接收」，这次不会弹窗，开启后仍收不到——补一条可操作的引导。
+        void this.submitLeadNotify(true, '已开启，记得续期').then(() => {
+          void getLeadNotifySetting().then((setting) => {
+            if (setting === 'reject') this.guideToNotifySetting('续期', 'template')
+          })
+        })
+        return
+      }
+      void this.submitLeadNotify(true, '已开启提醒')
+    })
+  },
+
+  // 上报开关到服务端；成功才改本地态并提示。finally 里解 busy，
+  // 无论成功失败都不让开关卡在「处理中」。
+  async submitLeadNotify(accepted: boolean, successTip: string) {
+    try {
+      const r = await request<any>('POST', '/api/employee/lead-notify', { accepted })
+      if (r && r.code === 0) {
+        this.setData({ leadNotify: accepted })
+        wx.showToast({ title: successTip, icon: 'none' })
+      } else {
+        wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
+      }
+    } catch {
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ leadNotifyBusy: false })
+    }
+  },
+
+  // 失败分流：开关开启与续期共用，杜绝「一处修好了、另一处还在说稍后重试」。
+  // 先分清用户能不能自己解决：没配模板 / 模板被封禁只能找管理员；
+  // 微信设置问题则给确定路径，并把「回来点哪个按钮」写进说明里。
+  diagnoseSubscribeFailure(action: string, detail?: SubscribeFailDetail) {
+    this.setData(action === '开启提醒' ? { leadNotifyBusy: false } : { renewing: false })
+    if (detail && detail.reason === 'no-template') {
+      wx.showModal({
+        title: '通知暂不可用',
+        content: '管理员还没给企业配置新线索通知，暂时收不到提醒。请联系管理员开启后再试。',
+        showCancel: false,
+        confirmText: '知道了',
+      })
+      return
+    }
+    // failed / 旧调用方没带 detail：同时查总开关和模板级持久设置，两边都可能出问题。
+    void Promise.all([isSubscribeMainSwitchOff(), getLeadNotifySetting()]).then(([off, setting]) => {
+      const snapshot: SubscribeSnapshot = { mainSwitchOff: off, setting }
+      const failure = classifySubscribeFailure(detail, snapshot)
+      if (failure === 'main-off') {
+        this.guideToNotifySetting(action, 'main')
+        return
+      }
+      if (failure === 'template-off') {
+        this.guideToNotifySetting(action, 'template')
+        return
+      }
+      wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+    })
+  },
+
+  // 引导去微信设置页开通知：先说清进去改哪一项，确认后才拉起设置页。
+  // openSetting 必须在用户点击栈里调用——showModal 的 confirm 正是点击，符合微信要求。
+  // 回来后重新查两份状态：用户可能只开了总开关，模板仍是「不接收」。
+  guideToNotifySetting(action: string, cause: 'main' | 'template') {
+    const content = subscribeGuideContent('leadNotify', action, cause)
+    wx.showModal({
+      title: '通知没打开',
+      content,
+      confirmText: '去设置',
+      cancelText: '取消',
+      success: (r) => {
+        if (!r.confirm) return
+        void openSubscribeSetting().then(() => {
+          void Promise.all([isSubscribeMainSwitchOff(), getLeadNotifySetting()]).then(([off, setting]) => {
+            const snapshot: SubscribeSnapshot = { mainSwitchOff: off, setting }
+            wx.showToast({ title: restoredTitle('leadNotify', action, snapshot), icon: 'none' })
+          })
+        })
+      },
+    })
+  },
+
+  // 续期：仅「已开启提醒」时可见（wxml 用 leadNotify 控制）。
+  // 微信一次性订阅同意一次只发一条，进本页点一下再攒一条配额。
+  // 只是「攒配额」，不改服务端开关，也不上报后端。
+  //
+  // 失败路径与开关开启共用 diagnoseSubscribeFailure / guideToNotifySetting：
+  // 微信有两种「没弹窗」——模板长期设成不接收（success.reject）、
+  // 总开关关闭（fail.unavailable），两条都要查设置后给路径，不能只说稍后重试。
   onRenewNotify() {
     if (this.data.renewing) return
     this.setData({ renewing: true })
-    requestLeadNotifySubscribe((result) => {
-      this.setData({ renewing: false })
+    requestLeadNotifySubscribe((result, detail) => {
       if (result === 'accept') {
+        this.setData({ renewing: false })
         wx.showToast({ title: '已续期，下一条线索会通知你', icon: 'none' })
-      } else if (result === 'reject') {
-        wx.showToast({ title: '未同意，通知不会送达', icon: 'none' })
-      } else if (result === 'unavailable') {
-        wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+        return
       }
-      // ban：微信已禁用的模板，静默不提示——提示了用户也改不了。
+      if (result === 'unavailable') {
+        this.diagnoseSubscribeFailure('续期', detail)
+        return
+      }
+      if (result !== 'reject') {
+        // ban：微信已禁用的模板，静默不提示——提示了用户也改不了。
+        this.setData({ renewing: false })
+        return
+      }
+      void getLeadNotifySetting().then((setting) => {
+        this.setData({ renewing: false })
+        if (setting !== 'reject') {
+          // 本次拒绝（没勾「总是保持」）：维持短提示，不打扰。
+          wx.showToast({ title: '未同意，通知不会送达', icon: 'none' })
+          return
+        }
+        this.guideToNotifySetting('续期', 'template')
+      })
     })
   },
 

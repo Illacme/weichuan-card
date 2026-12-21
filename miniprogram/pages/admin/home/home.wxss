@@ -34,6 +34,37 @@
   color: #2f9e5f;
 }
 
+/* 续期条：只在提醒已开启时出现，弱提示 + 次级动作，不抢标题视觉。 */
+.adm-reminder-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 20rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 16rpx;
+  background: #f6f8fc;
+}
+
+.adm-reminder-strip-tip {
+  font-size: 22rpx;
+  color: #8894a8;
+}
+
+.adm-reminder-renew {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  padding: 6rpx 16rpx;
+  border: 2rpx solid #cbdcf5;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+  color: var(--wc-primary);
+}
+
+.adm-renew-disabled {
+  opacity: 0.5;
+}
+
 .adm-title {
   font-size: 40rpx;
   font-weight: 700;
@@ -108,13 +139,73 @@
   color: #999;
 }
 
-/* 待办清单：三支队列按「有没有待处理」排序由数据层保证，这里只做视觉层级。
+/* 待办聚合卡：首屏唯一主角，四支队列各显示一次，顶部只给一个合计。 */
+.adm-todo-card {
+  margin: 8rpx 32rpx 0;
+  padding: 8rpx 0 12rpx;
+  border-radius: 20rpx;
+  background: #fff;
+  border: 2rpx solid #dbe7f7;
+  box-shadow: 0 8rpx 24rpx rgba(30, 90, 160, 0.08);
+  overflow: hidden;
+}
+
+/* 全 0 完成态：正反馈，不摆零值。 */
+.adm-todo-card-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 44rpx 0 48rpx;
+}
+
+.adm-done-mark {
+  width: 88rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: #edf9f1;
+  color: #2f9e5f;
+  font-size: 48rpx;
+  font-weight: 600;
+}
+
+.adm-done-title {
+  margin-top: 20rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #18222f;
+}
+
+.adm-done-desc {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #9aa7b4;
+}
+
+.adm-todo-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 18rpx 28rpx 14rpx;
+}
+
+.adm-todo-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #18222f;
+}
+
+.adm-todo-total {
+  font-size: 52rpx;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--wc-primary);
+}
+
+/* 四支队列按「谁在等」排序由数据层保证，这里只做视觉层级。
    0 条的行降透明度但保留入口，管理员仍可从这里进历史列表。 */
 .adm-todos {
-  margin: 0 32rpx;
-  background: #fff;
-  border-radius: 20rpx;
-  box-shadow: 0 8rpx 24rpx rgba(30, 90, 160, 0.08);
   overflow: hidden;
 }
 
@@ -165,13 +256,92 @@
 }
 
 .adm-empty {
-  margin: 0 32rpx;
   padding: 40rpx 0;
   text-align: center;
-  background: #fff;
-  border-radius: 20rpx;
   font-size: 26rpx;
   color: #9aa7b4;
+}
+
+/* 业务数据行：今日访问是结果不是待办，压扁成一行降低视觉权重。 */
+.adm-data-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16rpx 32rpx 0;
+  padding: 22rpx 28rpx;
+  background: #fff;
+  border-radius: 16rpx;
+}
+
+.adm-data-label {
+  font-size: 26rpx;
+  color: #5b6675;
+}
+
+.adm-data-value {
+  font-size: 26rpx;
+  color: var(--wc-primary);
+}
+
+/* 工具与设置：低频操作统一收口，每行一处、无重复计数。 */
+.adm-tools {
+  margin: 0 32rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  overflow: hidden;
+}
+
+.adm-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 96rpx;
+  padding: 0 28rpx;
+  border-bottom: 1rpx solid #eef1f5;
+}
+
+.adm-tool:last-child {
+  border-bottom: none;
+}
+
+.adm-tool-name {
+  font-size: 28rpx;
+  color: #18222f;
+}
+
+.adm-tool-desc,
+.adm-tool-state {
+  font-size: 24rpx;
+  color: #9aa7b4;
+}
+
+.adm-tool-state.on {
+  color: #2f9e5f;
+}
+
+.adm-tool-right {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+/* 续期并入工具行右侧：轻量次级动作，不独占一条。 */
+.adm-renew {
+  padding: 6rpx 16rpx;
+  border: 2rpx solid #cbdcf5;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+  color: var(--wc-primary);
+}
+
+.adm-renew-disabled {
+  opacity: 0.5;
+}
+
+/* 无待办时的副标题弱化，避免「今天没有待处理事项」喧宾夺主。 */
+.adm-sub-clear {
+  color: #2f9e5f;
 }
 
 /* 授权只读卡：临期 / 已到期用主题色描边强调，点开只说后果与续费路径，
@@ -239,10 +409,72 @@
   text-align: center;
 }
 
-.adm-logout {
-  font-size: 26rpx;
-  color: #666;
-  text-decoration: underline;
+/* 账号区：绑定状态是身份资产，不能藏在二级页里；退出也必须是明确按钮。 */
+.adm-account {
+  margin: 0 32rpx;
+  padding: 24rpx;
+  border-radius: 20rpx;
+  background: #fff;
+  border: 2rpx solid #e8edf5;
+}
+
+.adm-account-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.adm-account-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.adm-account-badge {
+  padding: 6rpx 14rpx;
+  border-radius: 20rpx;
+  background: #f2f4f7;
+  font-size: 22rpx;
+  color: #8b95a5;
+}
+
+.adm-account-badge.bound {
+  background: #edf9f1;
+  color: #2f9e5f;
+}
+
+.adm-account-meta {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: #98a2b3;
+}
+
+.adm-account-btn {
+  display: inline-block;
+  margin-top: 18rpx;
+  padding: 12rpx 28rpx;
+  border: 2rpx solid #cbdcf5;
+  border-radius: 24rpx;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: var(--wc-primary);
+}
+
+/* 本机微信已绑定时的静态说明：只有一行淡字，不再画一个可点的替换按钮。 */
+.adm-account-note {
+  margin-top: 18rpx;
+  font-size: 22rpx;
+  color: #2f9e5f;
+}
+
+.adm-logout-btn {
+  margin: 0 auto;
+  padding: 18rpx 0;
+  border: 2rpx solid #f0d7d7;
+  border-radius: 24rpx;
+  background: #fff7f7;
+  font-size: 28rpx;
+  color: #c0392b;
 }
 
 .adm-note {

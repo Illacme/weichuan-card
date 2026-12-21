@@ -309,7 +309,9 @@ CREATE TABLE IF NOT EXISTS company (
   industry_pack_applied_at DATETIME NULL
   COMMENT '最近一次应用行业包的时间（NULL=从未应用）。用于判断某项配置是否由本次开通带出',
   industry_pack_snapshot TEXT NULL
-  COMMENT '上次成功应用行业包时的基线快照 JSON（NULL=无基线，如存量绑定）。升级时与现网行比较，客户改过的项不覆盖'
+  COMMENT '上次成功应用行业包时的基线快照 JSON（NULL=无基线，如存量绑定）。升级时与现网行比较，客户改过的项不覆盖',
+  mp_mode VARCHAR(16) NOT NULL DEFAULT 'platform'
+  COMMENT '小程序接入方式：platform=平台统一版 / independent=企业自有小程序'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sys_setting (
@@ -394,7 +396,9 @@ CREATE TABLE IF NOT EXISTS company_wx_app (
   lead_notify_tmpl_id VARCHAR(128) NOT NULL DEFAULT ''
   COMMENT '名片主人新线索提醒订阅模板 ID（仅企业独立版小程序用，与 AppID 绑定）',
   lead_notify_tmpl_fields VARCHAR(128) NOT NULL DEFAULT ''
-  COMMENT '新线索提醒模板字段名，逗号分隔，顺序=事项/摘要/备注'
+  COMMENT '新线索提醒模板字段名，逗号分隔，顺序=事项/摘要/备注',
+  source_dir VARCHAR(512) NOT NULL DEFAULT ''
+  COMMENT '该企业专属小程序源码目录（含 project.config.json）；空=回落全局 MP_SOURCE_DIR'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户小程序凭据（按企业隔离，一个企业一个小程序）';
 
 CREATE TABLE IF NOT EXISTS mp_release (
@@ -653,3 +657,25 @@ CREATE TABLE IF NOT EXISTS industry_pack_settings (
   updated_by BIGINT NOT NULL DEFAULT 0 COMMENT '操作管理员 staff_id，系统操作为 0',
   PRIMARY KEY (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='行业包运行时启用状态覆盖，未配置行表示跟随编译清单的 status';
+
+CREATE TABLE IF NOT EXISTS company_register_applies (
+  id              BIGINT       NOT NULL AUTO_INCREMENT,
+  company_name    VARCHAR(255) NOT NULL DEFAULT '' COMMENT '申请注册的企业全称',
+  short_name      VARCHAR(128) NOT NULL DEFAULT '' COMMENT '企业简称',
+  admin_username  VARCHAR(128) NOT NULL DEFAULT '' COMMENT '申请自设的管理员账号（全局唯一）',
+  password_hash   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '管理员密码 bcrypt 哈希，明文不落库',
+  openid          VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '提交者微信 openid，用于回发审核结果通知',
+  contact_name    VARCHAR(512) NOT NULL DEFAULT '' COMMENT '联系人姓名密文',
+  phone           VARCHAR(512) NOT NULL DEFAULT '' COMMENT '联系人手机号密文',
+  contact_name_bidx VARCHAR(64) NOT NULL DEFAULT '' COMMENT '联系人姓名盲索引',
+  phone_bidx      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '联系人手机号盲索引，供查重',
+  status          VARCHAR(16)  NOT NULL DEFAULT 'pending' COMMENT 'pending/approved/rejected',
+  reject_reason   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '驳回理由',
+  company_id      BIGINT       NOT NULL DEFAULT 0 COMMENT '开通后落成的企业 id，0=未开通',
+  created_at      DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_cra_status (status),
+  KEY idx_cra_phone_bidx (phone_bidx),
+  KEY idx_cra_username (admin_username),
+  KEY idx_cra_company (company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台小程序访客自助注册企业申请';

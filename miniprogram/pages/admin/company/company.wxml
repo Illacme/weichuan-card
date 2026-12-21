@@ -1,0 +1,46 @@
+<view class="aci" wx:if="{{ready}}">
+  <view class="aci-head">
+    <view class="aci-tabs">
+      <view class="aci-tab {{section === 'info' ? 'on' : ''}}" data-section="info" bindtap="onSectionChange">基础信息</view>
+      <view class="aci-tab {{section === 'intro' ? 'on' : ''}}" data-section="intro" bindtap="onSectionChange">公司简介</view>
+    </view>
+  </view>
+
+  <view class="aci-state aci-error" wx:if="{{error}}">
+    <text>{{error}}</text>
+    <text class="aci-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="aci-state" wx:elif="{{loading && !form.fullName}}">加载中…</view>
+  <block wx:elif="{{section === 'info'}}">
+    <view class="aci-card">
+      <view class="aci-row">
+        <text class="aci-label">公司全称</text>
+        <input value="{{form.fullName}}" data-field="fullName" bindinput="onInput" placeholder="必填" />
+      </view>
+      <view class="aci-row">
+        <text class="aci-label">企业简称</text>
+        <input value="{{form.shortName}}" data-field="shortName" bindinput="onInput" placeholder="顶栏展示，选填" />
+      </view>
+      <view class="aci-row">
+        <text class="aci-label">联系电话</text>
+        <input value="{{form.tel}}" data-field="tel" bindinput="onInput" placeholder="客户拨号的号码" />
+      </view>
+      <view class="aci-row">
+        <text class="aci-label">地址</text>
+        <input value="{{form.address}}" data-field="address" bindinput="onInput" placeholder="选填" />
+      </view>
+    </view>
+    <button class="aci-save" loading="{{saving}}" bindtap="onSave">{{saving ? '保存中' : '保存'}}</button>
+    <text class="aci-note">只改上面四项，LOGO 与展示样式请到电脑后台</text>
+  </block>
+  <block wx:else>
+    <view class="aci-card aci-card-intro">
+      <textarea class="aci-textarea" value="{{profile.introText}}" maxlength="{{introMax}}"
+        placeholder="显示在名片首页的简介区，留空就不显示" bindinput="onIntroInput" />
+      <text class="aci-counter">{{profile.introText.length}} / {{introMax}}</text>
+    </view>
+    <button class="aci-save" loading="{{introSaving}}" bindtap="onIntroSave">{{introSaving ? '保存中' : '保存简介'}}</button>
+    <text class="aci-note">视频与封面配置原样保留，字号请到电脑端调整</text>
+  </block>
+</view>
+<view class="aci-state" wx:else>正在校验管理员身份…</view>

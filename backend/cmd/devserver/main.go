@@ -283,6 +283,7 @@ func main() {
 	// 开通企业与行业包写路径要复制分类默认封面到平台上传存储（p/library/），
 	// 必须在解析器装配之后注册。
 	handler.RegisterCompanies(r, db, effective, refresher)
+	handler.RegisterCompanyRegister(r, db, cfg, effective, refresher) // 企业自助注册（公开提交 + 平台审核）
 	handler.RegisterIndustryPacks(r, db, effective, refresher)
 	handler.RegisterUpload(r, db, cfg, effective, refresher)
 	handler.RegisterMediaCheck(r, db, cfg, effective, refresher)

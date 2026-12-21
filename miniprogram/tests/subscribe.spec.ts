@@ -22,6 +22,11 @@ vi.mock('../utils/request', () => ({
   apiBaseUrl: () => 'https://api.test',
 }))
 vi.mock('../utils/wechat', () => ({ getOpenid: mocks.getOpenid }))
+// 这组用例按平台级源码语义验证（无锁定租户，模板缓存 key 落在 0）。
+vi.mock('../utils/tenant', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/tenant')>()
+  return { ...actual, getCompanyId: () => 0 }
+})
 vi.mock('../utils/privacy', () => ({
   ensurePrivacy: mocks.ensurePrivacy,
   needConsent: mocks.needConsent,
@@ -99,6 +104,34 @@ describe('utils/subscribe', () => {
     expect(await loadAuditTemplate()).toBe('')
     mocks.request.mockResolvedValueOnce({ code: 0, data: { auditTemplateId: 'TPL-2' } })
     expect(await loadAuditTemplate()).toBe('TPL-2')
+  })
+
+  // 页面要靠这个原因区分「管理员没配模板」和「微信调用失败」：
+  // 前者让用户找管理员，后者才去查微信通知开关。两者都叫 unavailable 会误导游。
+  it('新线索模板未配置：回调 unavailable 并带 no-template 原因，不弹窗', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadNotifyTemplateId: '' } })
+    const { loadLeadNotifyTemplate, requestLeadNotifySubscribe } = await import('../utils/subscribe')
+    await loadLeadNotifyTemplate()
+
+    const calls: any[] = []
+    requestLeadNotifySubscribe((r, detail) => calls.push([r, detail]))
+
+    expect(wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
+    expect(calls).toEqual([['unavailable', { reason: 'no-template' }]])
+  })
+
+  it('新线索订阅调用失败：回调 unavailable 并带 failed 原因，由页面查微信设置', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadNotifyTemplateId: 'TPL-LEAD' } })
+    const { loadLeadNotifyTemplate, requestLeadNotifySubscribe } = await import('../utils/subscribe')
+    await loadLeadNotifyTemplate()
+
+    const calls: any[] = []
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) =>
+      o.fail({ errMsg: 'requestSubscribeMessage:fail' })
+    )
+    requestLeadNotifySubscribe((r, detail) => calls.push([r, detail]))
+
+    expect(calls).toEqual([['unavailable', { reason: 'failed' }]])
   })
 
   it('用户拒绝订阅：不抛错、不重试', async () => {
@@ -191,6 +224,71 @@ describe('utils/subscribe', () => {
     wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-TODO': 'ban' }))
     requestAdminTodoSubscribe((r) => results.push(r))
     expect(results).toEqual(['reject', 'ban'])
+  })
+})
+
+// ---- 续期被拒后的「设置里关了」识别与设置页引导 ----
+// 微信对勾了「总是保持以上选择+拒绝」的模板不再弹窗，直接回 reject。
+// 这类用户点续期只看到「未同意」，无从下手；必须读设置状态识别、再引导去设置页。
+describe('新线索订阅设置查询与设置页引导', () => {
+  async function withLeadTmpl() {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadNotifyTemplateId: 'TPL-LEAD' } })
+    const sub = await import('../utils/subscribe')
+    await sub.loadLeadNotifyTemplate()
+    return sub
+  }
+
+  it('getLeadNotifySetting：带 withSubscriptions 查设置，返回该模板的状态', async () => {
+    const sub = await withLeadTmpl()
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { itemSettings: { 'TPL-LEAD': 'reject' } } })
+    )
+    expect(await sub.getLeadNotifySetting()).toBe('reject')
+    expect(wxStub.getSetting).toHaveBeenCalledWith(expect.objectContaining({ withSubscriptions: true }))
+  })
+
+  it('getLeadNotifySetting：没勾过「总是保持」的模板不在 itemSettings → absent', async () => {
+    const sub = await withLeadTmpl()
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { itemSettings: {} } })
+    )
+    expect(await sub.getLeadNotifySetting()).toBe('absent')
+  })
+
+  it('getLeadNotifySetting：没配模板 / 查询失败都回 absent，不当成「设置里关了」', async () => {
+    const sub = await withLeadTmpl()
+    wxStub.getSetting.mockImplementationOnce((o: any) => o.fail && o.fail({}))
+    expect(await sub.getLeadNotifySetting()).toBe('absent')
+  })
+
+  it('openSubscribeSetting：withSubscriptions 打开设置页，返回该模板改后的状态', async () => {
+    const sub = await withLeadTmpl()
+    wxStub.openSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { itemSettings: { 'TPL-LEAD': 'accept' } } })
+    )
+    expect(await sub.openSubscribeSetting()).toBe('accept')
+    expect(wxStub.openSetting).toHaveBeenCalledWith(expect.objectContaining({ withSubscriptions: true }))
+  })
+
+  // 微信 20004：用户关了「接收通知」总开关，requestSubscribeMessage 直接 fail。
+  // 这个状态用 getSetting 的 mainSwitch 读，不能靠 errCode 字符串解析（不稳）。
+  it('isSubscribeMainSwitchOff：mainSwitch=false → true（主开关关了）', async () => {
+    const sub = await import('../utils/subscribe')
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { mainSwitch: false } })
+    )
+    expect(await sub.isSubscribeMainSwitchOff()).toBe(true)
+    expect(wxStub.getSetting).toHaveBeenCalledWith(expect.objectContaining({ withSubscriptions: true }))
+  })
+
+  it('isSubscribeMainSwitchOff：mainSwitch=true / 查不到 → false（不误导游）', async () => {
+    const sub = await import('../utils/subscribe')
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({ subscriptionsSetting: { mainSwitch: true } })
+    )
+    expect(await sub.isSubscribeMainSwitchOff()).toBe(false)
+    wxStub.getSetting.mockImplementationOnce((o: any) => o.fail && o.fail({}))
+    expect(await sub.isSubscribeMainSwitchOff()).toBe(false)
   })
 })
 
@@ -290,5 +388,60 @@ describe('编辑名片页提交时订阅审核结果', () => {
     await p.onSubmit()
 
     expect(order).toEqual(['subscribe', 'submit'])
+  })
+})
+
+// 审核结果订阅的失败诊断：提交页拿到 reject/unavailable 后要能区别
+// 「没配模板 / 总开关关了 / 模板长期不接收」，否则申请人只能干等。
+describe('审核结果订阅失败诊断', () => {
+  it('请求审核订阅：accept/reject/fail 通过回调原样上报', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { auditTemplateId: 'TPL-AUDIT' } })
+    const sub = await import('../utils/subscribe')
+    await sub.loadAuditTemplate()
+
+    const got: any[] = []
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-AUDIT': 'accept' }))
+    sub.requestAuditSubscribe((r, d) => got.push([r, d]))
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.success({ 'TPL-AUDIT': 'reject' }))
+    sub.requestAuditSubscribe((r, d) => got.push([r, d]))
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => o.fail({}))
+    sub.requestAuditSubscribe((r, d) => got.push([r, d]))
+
+    expect(got).toEqual([
+      ['accept', undefined],
+      ['reject', undefined],
+      ['unavailable', { reason: 'failed' }],
+    ])
+  })
+
+  it('审核模板没配：回调带 no-template，不弹空窗', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { auditTemplateId: '' } })
+    const sub = await import('../utils/subscribe')
+    await sub.loadAuditTemplate()
+
+    const got: any[] = []
+    sub.requestAuditSubscribe((r, d) => got.push([r, d]))
+    expect(wxStub.requestSubscribeMessage).not.toHaveBeenCalled()
+    expect(got).toEqual([['unavailable', { reason: 'no-template' }]])
+  })
+
+  it('一次 getSetting 同时拿到总开关与审核模板状态', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { auditTemplateId: 'TPL-AUDIT' } })
+    const sub = await import('../utils/subscribe')
+    await sub.loadAuditTemplate()
+    wxStub.getSetting.mockImplementationOnce((o: any) =>
+      o.success({
+        subscriptionsSetting: { mainSwitch: false, itemSettings: { 'TPL-AUDIT': 'reject' } },
+      })
+    )
+
+    const snap = await sub.getSubscribeSnapshot('audit')
+    expect(snap).toEqual({ mainSwitchOff: true, setting: 'reject' })
+  })
+
+  it('审核模板的引导文案与设置页返回提示都用「审核结果通知」', async () => {
+    const { subscribeGuideContent, restoredTitle } = await import('../utils/subscribe')
+    expect(subscribeGuideContent('audit', '重新接收', 'template')).toContain('审核结果通知')
+    expect(restoredTitle('audit', '重新接收', { mainSwitchOff: false, setting: 'reject' })).toContain('审核结果通知')
   })
 })

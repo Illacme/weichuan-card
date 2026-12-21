@@ -55,6 +55,38 @@ func (a *OpenApply) AfterFind(tx *gorm.DB) error {
 	return nil
 }
 
+// ===== CompanyRegisterApply（企业注册申请）的 PII 加解密 =====
+//
+// 只挂 BeforeCreate / AfterFind：申请单一经提交不再改 PII，审核只改 status /
+// reject_reason / company_id（走显式 map UPDATE，不触发 hook）。
+
+func (a *CompanyRegisterApply) BeforeCreate(tx *gorm.DB) error {
+	var err error
+	if a.ContactNameEnc, err = pii.Encrypt(a.ContactName); err != nil {
+		return err
+	}
+	if a.PhoneEnc, err = pii.Encrypt(a.Phone); err != nil {
+		return err
+	}
+	a.ContactNameBidx = pii.BlindIndex(a.ContactName)
+	a.PhoneBidx = pii.BlindIndex(a.Phone)
+	return nil
+}
+
+func (a *CompanyRegisterApply) AfterFind(tx *gorm.DB) error {
+	dec := func(col, enc string) string {
+		v, err := pii.Decrypt(enc)
+		if err != nil {
+			log.Printf("[PII][WARN] 企业注册申请 %d 的 %s 解密失败：%v", a.ID, col, err)
+			return ""
+		}
+		return v
+	}
+	a.ContactName = dec("contactName", a.ContactNameEnc)
+	a.Phone = dec("phone", a.PhoneEnc)
+	return nil
+}
+
 // ===== CardModifyApply.Snapshot（修改快照 JSON）的整段加解密 =====
 //
 // Snapshot 是整段 JSON（{avatar,name,title,phone,landline,email}），含 PII。

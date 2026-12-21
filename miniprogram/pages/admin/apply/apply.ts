@@ -31,6 +31,16 @@ const MODIFY_LABELS: Record<string, string> = {
   avatar: '头像',
 }
 
+// 驳回理由快捷模板：chip 只显示短标签，点选后把长文案填进驳回理由输入框。
+// 文案是「发给申请人」的对外口径，所以写成完整句子；「其他」留空让用户自己写，
+// 避免把「其他」两个字当成理由发过去。
+export const REJECT_TEMPLATES: Array<{ label: string; text: string }> = [
+  { label: '资料不完整', text: '您提交的资料不完整，请补充后重新提交。' },
+  { label: '信息有误', text: '您提交的信息有误，请核对后重新提交。' },
+  { label: '重复申请', text: '检测到重复申请，请勿重复提交。' },
+  { label: '其他', text: '' },
+]
+
 function pad2(n: number): string {
   return n < 10 ? '0' + n : '' + n
 }
@@ -120,6 +130,7 @@ Page({
     rejectVisible: false,
     rejectReason: '',
     rejectId: 0,
+    rejectTemplates: REJECT_TEMPLATES,
   },
 
   // 工作台有两张审核卡：审核管理（开通队列）与修改审核（名片修改队列）。
@@ -288,6 +299,14 @@ Page({
 
   onRejectInput(e: any) {
     this.setData({ rejectReason: e.detail.value })
+  },
+
+  // 点选常用理由：只把长文案填进 textarea，仍可手动覆盖；不发任何请求、不改提交结构。
+  onRejectTemplateTap(e: any) {
+    const idx = Number(e.currentTarget.dataset.index)
+    const tpl = REJECT_TEMPLATES[idx]
+    if (!tpl) return
+    this.setData({ rejectReason: tpl.text })
   },
 
   onRejectCancel() {

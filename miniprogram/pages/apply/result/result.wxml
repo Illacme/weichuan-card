@@ -1,0 +1,18 @@
+<view class="apr">
+  <view class="apr-loading" wx:if="{{loading}}">正在查询审核结果…</view>
+
+  <block wx:else>
+    <view class="apr-card" wx:if="{{statusText}}">
+      <view class="apr-badge {{status}}">{{statusText}}</view>
+      <view class="apr-hint" wx:if="{{status === 'approved'}}">审核已通过，打开小程序即可继续办理。</view>
+      <view class="apr-hint" wx:elif="{{status === 'pending'}}">申请还在审核中，请耐心等待。</view>
+      <view class="apr-hint" wx:elif="{{status === 'rejected'}}">很遗憾本次未通过，理由如下。</view>
+      <view class="apr-reason" wx:if="{{rejectReason}}">驳回理由：{{rejectReason}}</view>
+    </view>
+
+    <view class="apr-error" wx:if="{{error}}">{{error}}</view>
+
+    <button class="apr-btn" wx:if="{{error && !statusText}}" loading="{{loading}}" bindtap="onRetry">重新查询</button>
+    <button class="apr-btn apr-btn-ghost" bindtap="backMe">返回首页</button>
+  </block>
+</view>

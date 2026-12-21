@@ -54,6 +54,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'admin.rename': '改管理员用户名',
   'admin.reset_password': '重置管理员密码',
   'admin.delete': '删除平台超管',
+  // 访客自助注册企业：提交是匿名公开端点，审核通过 / 驳回由平台超管操作
+  'company.register_submit': '提交企业注册申请',
+  'company.register_approve': '通过企业注册申请',
+  'company.register_reject': '驳回企业注册申请',
   'company.create': '新建企业',
   // 按行业包开通：与普通开通分开记，因为它是「这家企业开箱长什么样」的来源
   // （风格 / 色系 / 分类骨架都来自包），查客诉时先看这一条

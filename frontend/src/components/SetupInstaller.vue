@@ -27,53 +27,44 @@
       <section v-show="step === 1 && !confirming" class="si-pane">
         <h2 class="si-h2">选择数据库</h2>
         <p class="si-lead">
-          先选一种数据库，再填写连接信息。正式对外、要长期升级选 MySQL 8；单机小体量或先试用选 SQLite。两种都用同一个后端程序，以后换库不用换安装包。
+          先选一种数据库，再填写连接信息。正式对外、要长期升级选 MySQL 8 或 PostgreSQL；单机小体量或先试用选 SQLite。可选种类由服务端下发，几种都用同一个后端程序，以后换库不用换安装包。
         </p>
 
         <div class="si-engines">
           <div
+            v-for="id in availableEngines"
+            :key="id"
             class="si-engine"
-            :class="{ active: engine === 'mysql' }"
+            :class="{ active: engine === id }"
             role="radio"
-            :aria-checked="engine === 'mysql'"
-            @click="engine = 'mysql'"
+            :aria-checked="engine === id"
+            @click="engine = id"
           >
-            <span v-if="engine === 'mysql'" class="si-engine-check" aria-hidden="true"></span>
-            <b>MySQL 8 · 生产推荐</b>
-            <p>正式对外、要给多家客户长期升级时选它：表结构走版本化迁移，可升级可回滚，另有 binlog 增量备份。需要一台 MySQL 服务，docker compose 部署已内置。</p>
-          </div>
-          <div
-            class="si-engine"
-            :class="{ active: engine === 'sqlite' }"
-            role="radio"
-            :aria-checked="engine === 'sqlite'"
-            @click="engine = 'sqlite'"
-          >
-            <span v-if="engine === 'sqlite'" class="si-engine-check" aria-hidden="true"></span>
-            <b>SQLite · 轻量单机</b>
-            <p>零依赖，数据就是一个文件，备份即拷贝。试用、内部小体量、单台服务器长期运行都够用；不支持多副本并发写，请勿放在网络盘。</p>
+            <span v-if="engine === id" class="si-engine-check" aria-hidden="true"></span>
+            <b>{{ engineTitle(id) }}</b>
+            <p>{{ engineDesc(id) }}</p>
           </div>
         </div>
 
-        <div v-show="engine === 'mysql'" class="si-grid">
+        <div v-show="isServerEngine" class="si-grid">
           <label>主机<el-input v-model="form.dbHost" autocomplete="off" /></label>
           <label>端口<el-input v-model="form.dbPort" autocomplete="off" /></label>
           <label>用户名<el-input v-model="form.dbUser" autocomplete="off" /></label>
           <label>密码<el-input v-model="form.dbPassword" type="password" show-password autocomplete="new-password" /></label>
         </div>
-        <div v-show="engine === 'mysql'" class="si-dbrow">
+        <div v-show="isServerEngine" class="si-dbrow">
           <label class="si-field-flat"><span class="si-field-lbl">库名</span><el-input v-model="form.dbName" autocomplete="off" /></label>
-          <el-checkbox v-model="form.createDatabase" class="si-chk">
+          <el-checkbox v-show="!isPostgres" v-model="form.createDatabase" class="si-chk">
             数据库不存在时自动创建
           </el-checkbox>
-          <p v-if="mysqlNote" class="si-tip si-tip--hint si-dbnote">{{ mysqlNote }}</p>
+          <p v-if="mysqlNote && !isPostgres" class="si-tip si-tip--hint si-dbnote">{{ mysqlNote }}</p>
         </div>
 
         <!-- SSL 与后端 /setup 内置页同四档：RDS 等云数据库通常强制加密，
              不能因为向导没选项就把人逼去手写 DSN。verify-* 才要根证书。 -->
         <div v-show="engine === 'mysql'" class="si-grid si-ssl">
           <label>SSL 模式
-            <el-select v-model="form.mysqlSslMode">
+            <el-select v-model="form.mysqlSslMode" data-ssl-engine="mysql">
               <el-option label="disable（不加密，本地 / 内网）" value="disable" />
               <el-option label="require（TLS 加密，不校验证书）" value="require" />
               <el-option label="verify-ca（校验证书链）" value="verify-ca" />
@@ -86,6 +77,25 @@
           <p class="si-tip si-ssl-note">
             云数据库（如 RDS）通常要求加密：require 只加密不校验证书；verify-ca 用根证书校验证书链；
             verify-full 还校验主机名。verify-* 的根证书路径须对服务进程可见。
+          </p>
+        </div>
+
+        <!-- PostgreSQL 四档 SSL，语义与后端 pgTLSParam 逐档一致 -->
+        <div v-show="isPostgres" class="si-grid si-ssl">
+          <label>SSL 模式
+            <el-select v-model="form.pgSslMode" data-ssl-engine="postgres">
+              <el-option label="disable（不加密，本地 / 内网）" value="disable" />
+              <el-option label="require（TLS 加密，不校验证书）" value="require" />
+              <el-option label="verify-ca（校验证书链）" value="verify-ca" />
+              <el-option label="verify-full（校验证书链 + 域名）" value="verify-full" />
+            </el-select>
+          </label>
+          <label v-if="pgVerifyCert" class="wide">根证书路径
+            <el-input v-model="form.pgSslRootCert" autocomplete="off" placeholder="服务进程可读的 CA 证书文件" />
+          </label>
+          <p class="si-tip si-ssl-note">
+            云端托管 PostgreSQL（如 CloudBase PG）通常要求 require；verify-* 用根证书校验证书链（+域名），
+            根证书路径须对服务进程可见。
           </p>
         </div>
 
@@ -252,7 +262,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   fetchSetupStatus,
@@ -265,7 +275,43 @@ import {
 
 const props = defineProps<{ status: SetupStatus }>()
 
-const engine = ref<'mysql' | 'sqlite'>('mysql')
+// 引擎不限于这两种：实际渲染哪些由后端 /setup/status 的 engines 决定（见 availableEngines）。
+// 这里的联合类型只是「本组件实现了完整表单的引擎」；未知引擎仍可渲染成卡并降级到通用连接表单。
+type EngineId = 'mysql' | 'sqlite' | 'postgres' | (string & {})
+const engine = ref<EngineId>('mysql')
+
+// 卡片文案：后端只下发引擎 id，中文标题/说明属产品文案，放前端。
+// 甲骨文的未知引擎（如后端以后加的）走 fallback，不崩、仍可点。
+const ENGINE_META: Record<string, { title: string; desc: string }> = {
+  mysql: {
+    title: 'MySQL 8 · 生产推荐',
+    desc: '正式对外、要给多家客户长期升级时选它：表结构走版本化迁移，可升级可回滚，另有 binlog 增量备份。需要一台 MySQL 服务，docker compose 部署已内置。',
+  },
+  postgres: {
+    title: 'PostgreSQL · 开源关系库',
+    desc: '适合自建与国产化环境。表结构由服务启动时自动维护，四档 SSL 均可配；需一台可访问的 PostgreSQL 服务。',
+  },
+  sqlite: {
+    title: 'SQLite · 轻量单机',
+    desc: '零依赖，数据就是一个文件，备份即拷贝。试用、内部小体量、单台服务器长期运行都够用；不支持多副本并发写，请勿放在网络盘。',
+  },
+}
+
+// 后端没返回 engines（老版本）时给个保守默认，避免白屏；
+// 返回了就以它为准——这是一切的单一真值源，前端不再写死「只有两种」。
+const availableEngines = computed<string[]>(() => {
+  const list = props.status.engines
+  return Array.isArray(list) && list.length ? list : ['mysql', 'sqlite']
+})
+function engineTitle(id: string): string {
+  return ENGINE_META[id]?.title || id
+}
+function engineDesc(id: string): string {
+  return ENGINE_META[id]?.desc || '选择此数据库后填写下方连接信息。'
+}
+// 只有实现了专项表单的引擎用专有字段；未知引擎按「主机/端口/库名/用户/密码」通用表单处理。
+const isServerEngine = computed(() => engine.value === 'mysql' || engine.value === 'postgres')
+const isPostgres = computed(() => engine.value === 'postgres')
 const step = ref<1 | 2 | 3>(1)
 const testing = ref(false)
 const installing = ref(false)
@@ -292,6 +338,9 @@ const form = reactive({
   // MySQL TLS：与后端 mysqlTLSParam 四档对齐；RDS 场景必须在向导里选到
   mysqlSslMode: 'disable' as DBSSLMode,
   mysqlSslRootCert: '',
+  // PostgreSQL TLS：与后端 pgTLSParam 四档对齐（setup.ts 契约已定义）
+  pgSslMode: 'disable' as DBSSLMode,
+  pgSslRootCert: '',
   sqlitePath: '',
   adminUser: 'admin',
   adminPass: '',
@@ -311,6 +360,9 @@ const mysqlNote = computed(() => props.status.mysqlHint?.note || '')
 const mysqlVerifyCert = computed(
   () => form.mysqlSslMode === 'verify-ca' || form.mysqlSslMode === 'verify-full',
 )
+const pgVerifyCert = computed(
+  () => form.pgSslMode === 'verify-ca' || form.pgSslMode === 'verify-full',
+)
 // 预览与服务端 mysqlTLSParam 的映射逐档一致（自定义配置名即 Go 侧常量值）
 function mysqlTLSPreview(): string {
   switch (form.mysqlSslMode) {
@@ -325,12 +377,20 @@ const progressPct = computed(() => Math.round((done.value / 3) * 100))
 
 // 预览与服务端掩码口径一致：只用于给运维确认「填进去的是什么」，密码一律打星
 const dsnPreview = computed(() => {
+  const pw = form.dbPassword ? '******' : ''
   if (engine.value === 'mysql') {
-    const pw = form.dbPassword ? '******' : ''
     let query = '?charset=utf8mb4&parseTime=true'
     const tls = mysqlTLSPreview()
     if (tls) query += '&tls=' + tls
     return `${form.dbUser}:${pw}@tcp(${form.dbHost}:${form.dbPort || '3306'})/${form.dbName}${query}`
+  }
+  if (engine.value === 'postgres') {
+    // 与后端 buildPostgreSQLDSN 同形：postgres:// URL + sslmode 查询参数（密码打星）。
+    return `postgres://${form.dbUser}:${pw}@${form.dbHost}:${form.dbPort || '5432'}/${form.dbName}?sslmode=${form.pgSslMode || 'disable'}`
+  }
+  // 未知引擎（后端以后新增）：按通用 host:port/db 形态给个可读预览，不崩。
+  if (isServerEngine.value) {
+    return `${engine.value}://${form.dbUser}:${pw}@${form.dbHost}:${form.dbPort}/${form.dbName}`
   }
   return `sqlite://${form.sqlitePath}`
 })
@@ -378,6 +438,32 @@ function payload(): InstallPayload {
       ...(mysqlVerifyCert.value ? { mysqlSslRootCert: form.mysqlSslRootCert.trim() } : {}),
     }
   }
+  if (engine.value === 'postgres') {
+    return {
+      ...base,
+      engine: 'postgres',
+      dbHost: form.dbHost.trim(),
+      dbPort: form.dbPort.trim(),
+      dbUser: form.dbUser.trim(),
+      dbPassword: form.dbPassword,
+      dbName: form.dbName.trim(),
+      pgSslMode: form.pgSslMode,
+      // 与 MySQL 同口径：非 verify-* 不下发根证书
+      ...(pgVerifyCert.value ? { pgSslRootCert: form.pgSslRootCert.trim() } : {}),
+    }
+  }
+  // 未知引擎：按通用 server 表单下发，让后端决定认不认（前端不擅自吞字段）
+  if (isServerEngine.value) {
+    return {
+      ...base,
+      engine: engine.value as any,
+      dbHost: form.dbHost.trim(),
+      dbPort: form.dbPort.trim(),
+      dbUser: form.dbUser.trim(),
+      dbPassword: form.dbPassword,
+      dbName: form.dbName.trim(),
+    }
+  }
   return { ...base, engine: 'sqlite', sqlitePath: form.sqlitePath.trim() }
 }
 
@@ -397,6 +483,18 @@ function precheckStep1(): string {
     }
     if (mysqlVerifyCert.value && !form.mysqlSslRootCert.trim()) {
       return 'SSL 模式 verify-ca / verify-full 必须填写根证书路径'
+    }
+  } else if (engine.value === 'postgres') {
+    if (!form.dbHost.trim() || !form.dbUser.trim() || !form.dbName.trim()) {
+      return '请填写完整的 PostgreSQL 连接信息（主机、用户名、库名）'
+    }
+    if (pgVerifyCert.value && !form.pgSslRootCert.trim()) {
+      return 'SSL 模式 verify-ca / verify-full 必须填写根证书路径'
+    }
+  } else if (isServerEngine.value) {
+    // 未知引擎走通用 server 表单，校验口径一致
+    if (!form.dbHost.trim() || !form.dbUser.trim() || !form.dbName.trim()) {
+      return '请填写完整的数据库连接信息（主机、用户名、库名）'
     }
   } else if (!form.sqlitePath.trim()) {
     return '请填写 SQLite 数据文件路径'
@@ -561,6 +659,21 @@ async function copyEnv() {
   }
 }
 
+// 切引擎时端口跟着切：MySQL 3306 / PostgreSQL 5432；用户改过的其它连接字段保留。
+// 只在端口还是「另一个引擎的默认值」时才改，避免覆盖用户手填的端口。
+watch(engine, (next, prev) => {
+  const defaultFor = (id: string) => (id === 'postgres' ? '5432' : '3306')
+  if (prev === 'mysql' || prev === 'postgres' || prev === 'sqlite') {
+    if (form.dbPort === defaultFor(prev) || form.dbPort === '') {
+      form.dbPort = isServerEngine.value ? defaultFor(next) : form.dbPort
+    }
+  }
+  // 首次从 sqlite 切到 server 引擎时给个默认端口
+  if (isServerEngine.value && (!form.dbPort || form.dbPort === '0')) {
+    form.dbPort = defaultFor(next)
+  }
+})
+
 onMounted(() => {
   const s = props.status
   if (s.mysqlHint) {
@@ -571,8 +684,14 @@ onMounted(() => {
   }
   if (s.sqlitePath) form.sqlitePath = s.sqlitePath
   if (s.adminUser) form.adminUser = s.adminUser
-  // 编排环境预填了 MySQL 连接信息，说明 compose 里就带 MySQL，默认选中它
-  if (s.mysqlHint) engine.value = 'mysql'
+  // 编排环境预填了 MySQL 连接信息 → 默认选 MySQL；否则取后端清单第一个引擎。
+  // 单一真值源是后端的 engines，前端不再写死「默认 MySQL」。
+  if (s.mysqlHint) {
+    engine.value = 'mysql'
+  } else if (availableEngines.value.length) {
+    engine.value = availableEngines.value[0]
+    form.dbPort = engine.value === 'postgres' ? '5432' : '3306'
+  }
 })
 </script>
 
@@ -700,12 +819,17 @@ onMounted(() => {
 }
 .si-engines {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* 三种引擎排同一行，等宽；窄屏（<768px）在媒体查询里回落单列。
+     用 minmax(0,1fr) 而非裸 1fr：卡片标题是长中文串，1fr 的最小宽度是 auto，
+     长文本会撑破 grid、把第三张挤出容器——minmax(0,1fr) 允许列收缩到容器宽内。 */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
 .si-engine {
   position: relative;
+  display: flex;
+  flex-direction: column;
   border: 1px solid #ebeef5;
   border-radius: 12px;
   padding: 14px 16px;
@@ -718,7 +842,9 @@ onMounted(() => {
 }
 .si-engine b {
   display: block;
-  font-size: 15px;
+  /* 三列后每张约 200px，右上角 18px 勾选圆会压到标题尾部；留右侧空间。 */
+  padding-right: 20px;
+  font-size: 14px;
   margin-bottom: 6px;
   font-weight: 600;
 }

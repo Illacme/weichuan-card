@@ -253,8 +253,13 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 				exp = lic.ExpiresAt.Format("2006-01-02")
 				expired = now.After(lic.ExpiresAt)
 			}
+			mpMode := comp.MPMode
+			if mpMode == "" {
+				mpMode = MPModePlatform
+			}
 			data = append(data, gin.H{
 				"id": comp.ID, "name": comp.Name, "shortName": comp.ShortName, "status": comp.Status,
+				"mpMode":             mpMode,
 				"loginCode":          comp.LoginCode,
 				"localMirrorEnabled": comp.LocalMirrorEnabled,
 				"createdAt":          comp.CreatedAt,
@@ -277,6 +282,40 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			})
 		}
 		pagedOK(c, data, total, page, size)
+	})
+
+	// 顶栏企业下拉专用的轻量全量接口（与上面的企业管理列表刻意分开）。
+	//
+	// 为什么单独开一条：/api/admin/companies 是「管理页」接口，每行还要现算
+	// 员工数 / 管理员数 / 存储用量 / 授权状态，且受 maxPageSize=100 限制；
+	// 拿它喂下拉既慢又会把第 101 家及之后的企业悄悄截掉（正式站朗汇正是
+	// 第 101 家）。这里只查 company 表本身的四个短字段、不分页、不统计，
+	// 一次列全——下拉项再 heavy 也不该让运营少看到一家企业。
+	//
+	// 路由顺序：静态段 options 注册在 :id 系路由之前，避免被当成企业 id 吞掉。
+	// status 不传时包含停用企业：下拉需要把它标成「已停用」供平台查历史。
+	r.GET("/api/admin/companies/options", plat, func(c *gin.Context) {
+		q := db.Model(&model.Company{}).Select("id, name, short_name, status")
+		if cond, args := keywordCond(c.Query("keyword"), "name", "short_name"); cond != "" {
+			q = q.Where(cond, args...)
+		}
+		if cond, v := statusCond(c.Query("status"), "enabled", "disabled"); cond != "" {
+			q = q.Where(cond, v)
+		}
+		var comps []model.Company
+		if err := q.Order("id asc").Find(&comps).Error; err != nil {
+			log.Printf("[COMPANY][ERROR] 企业下拉选项查询失败：%v", err)
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "加载企业列表失败"})
+			return
+		}
+		data := make([]gin.H, 0, len(comps))
+		for _, comp := range comps {
+			data = append(data, gin.H{
+				"id": comp.ID, "name": comp.Name,
+				"shortName": comp.ShortName, "status": comp.Status,
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
 	})
 
 	// 开通企业：建租户行 + 种子企业内容三件套（公司信息/简介/首页布局）；
@@ -310,9 +349,16 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			// 逐字一致。非空 = 包的分类/外观/文案/流程开关一次性套上，且**任一项失败整体
 			// 回滚**（见 internal/handler/industry_pack.go 的文件头）。
 			IndustryPackCode string `json:"industryPackCode"`
+			// 新建默认平台统一版；显式传 independent 适用于开通时就走自有小程序。
+			MPMode string `json:"mpMode"`
 		}
 		if c.ShouldBindJSON(&req) != nil || req.Name == "" {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		mpMode, ok := normalizeMPMode(req.MPMode)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "接入方式只能是 platform 或 independent"})
 			return
 		}
 		// 登录白标码（登录页根路径 /<白标码>）：填写时才校验格式、保留名与唯一性
@@ -360,7 +406,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			}
 			pack = p
 		}
-		comp := model.Company{Name: req.Name, ShortName: resolveShortName(req.ShortName), LoginCode: req.LoginCode, Status: "enabled", CreatedAt: time.Now()}
+		comp := model.Company{Name: req.Name, ShortName: resolveShortName(req.ShortName), LoginCode: req.LoginCode, Status: "enabled", MPMode: mpMode, CreatedAt: time.Now()}
 		// 企业行 + 种子内容 + 试用授权放在**同一个事务**里。
 		//
 		// 为什么不各自 Create 了事：B4 的机制是「新租户靠这条试用授权行才受约束」，
@@ -458,7 +504,7 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			Action: audit.ActionCompanyCreate, TargetType: "company", TargetID: strconv.FormatInt(comp.ID, 10),
 			Detail: map[string]any{"name": comp.Name, "admin": req.AdminUsername},
 		}
-		data := gin.H{"id": comp.ID, "name": comp.Name, "shortName": comp.ShortName}
+		data := gin.H{"id": comp.ID, "name": comp.Name, "shortName": comp.ShortName, "mpMode": comp.MPMode}
 		if pack != nil {
 			entry.Action = audit.ActionCompanyCreateWithPack
 			entry.Detail["industryPackCode"] = pack.Code
@@ -531,6 +577,63 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 		audit.Record(db, c, audit.Entry{
 			Action: audit.ActionCompanyUpdate, TargetType: "company", TargetID: strconv.FormatInt(id, 10),
 			Detail: map[string]any{"name": req.Name, "shortName": req.ShortName, "loginCode": req.LoginCode, "localMirrorEnabled": req.LocalMirrorEnabled},
+		})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})
+	})
+
+	// 切换企业小程序接入方式（迁移 0087）。
+	// 这是显式动作，不靠「有没有填 AppID」隐式推断——那正是企业管理页长出
+	// 一堆平台版用不到按钮的根因。切回 platform 前必须先清空成对凭据，
+	// 避免界面按平台版隐藏入口、运行期却仍用企业 AppID 生成码。
+	r.PUT("/api/admin/companies/:id/mp-mode", plat, func(c *gin.Context) {
+		if writeLocked(c) {
+			return
+		}
+		id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+		var req struct {
+			MPMode string `json:"mpMode"`
+			// 从 independent 切回 platform 时，必须显式确认删除该企业的
+			// 自有小程序凭据；不传/false 一律拒绝，避免误清生产凭据。
+			ClearCredentials bool `json:"clearCredentials"`
+		}
+		if c.ShouldBindJSON(&req) != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		mode, ok := normalizeMPMode(req.MPMode)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "接入方式只能是 platform 或 independent"})
+			return
+		}
+		var cnt int64
+		if err := db.Model(&model.Company{}).Where("id = ?", id).Count(&cnt).Error; err != nil {
+			dbWriteFailed(c, "切换接入方式（查目标）", "操作失败，请稍后重试", err)
+			return
+		}
+		if cnt == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到"})
+			return
+		}
+		cleared := false
+		if mode == MPModePlatform && wxCredentialsConfigured(db, id) {
+			if !req.ClearCredentials {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该企业仍配置了自有小程序凭据；确认切回平台版请带 clearCredentials=true"})
+				return
+			}
+			if err := db.Where("company_id = ?", id).Delete(&model.CompanyWXApp{}).Error; err != nil {
+				dbWriteFailed(c, "切换接入方式（清理凭据）", "保存失败，请稍后重试", err)
+				return
+			}
+			clearWXAppCache(id)
+			cleared = true
+		}
+		if err := db.Model(&model.Company{}).Where("id = ?", id).Update("mp_mode", mode).Error; err != nil {
+			dbWriteFailed(c, "切换接入方式", "保存失败，请稍后重试", err)
+			return
+		}
+		audit.Record(db, c, audit.Entry{
+			Action: audit.ActionCompanyUpdate, TargetType: "company", TargetID: strconv.FormatInt(id, 10),
+			Detail: map[string]any{"mpMode": mode, "credentialsCleared": cleared},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})
 	})

@@ -160,6 +160,24 @@ Page({
     })
   },
 
+  // 高危动作收口：卡片上不再平铺「停用 / 重置密码」，先进 action sheet 明确选一次。
+  // 选中后仍回调原来的 onToggle / onReset，二次确认与防重入逻辑保持单一来源。
+  onMoreTap(e: any) {
+    const id = Number(e.currentTarget.dataset.id)
+    const row = this.data.list.filter((r: any) => r.staffId === id)[0]
+    if (!id || !row || this.data.acting) return
+    const toggleLabel = row.status === 'enabled' ? '停用员工' : '启用员工'
+    wx.showActionSheet({
+      itemList: [toggleLabel, '重置密码'],
+      success: (res: any) => {
+        if (this.data.acting) return
+        const evt = { currentTarget: { dataset: { id } } }
+        if (res.tapIndex === 0) this.onToggle(evt)
+        else if (res.tapIndex === 1) this.onReset(evt)
+      },
+    })
+  },
+
   async mutate(id: number, action: string) {
     this.setData({ acting: id })
     try {
@@ -185,10 +203,28 @@ Page({
         wx.showToast({ title: r.msg || '重置失败', icon: 'none' })
         return
       }
-      wx.showModal({
-        title: '新初始密码',
-        content: `员工编号 ${id}，初始密码 ${(r as any).initialPassword || '（未生成）'}。请转告本人首次登录后修改密码。`,
-        showCancel: false,
+      // 重置密码是「交接给本人」的一次性凭据：自动复制整段，
+      // 管理员不用在手机上逐字抄账号密码，也不用截图转发。
+      const row = this.data.list.filter((item: any) => item.staffId === id)[0]
+      const password = (r as any).initialPassword || '（未生成）'
+      // 字段逐行、空行分段：一整段挤在弹窗里难读，粘出去转交也不体面。
+      const lines = [`员工编号：${id}`]
+      if (row && row.phone) lines.push(`登录账号：${row.phone}`)
+      lines.push(`初始密码：${password}`)
+      const shareText = `${lines.join('\n')}\n\n首次登录后请修改密码。`
+      wx.setClipboardData({
+        data: shareText,
+        success: () => {
+          wx.showModal({
+            title: '新初始密码已复制',
+            content: `${shareText}\n\n已复制到剪贴板，可直接粘贴发给本人。`,
+            showCancel: false,
+          })
+        },
+        fail: () => {
+          // 隐私接口被拒也不能丢密码：降级为弹窗展示，管理员仍可手动抄写。
+          wx.showModal({ title: '新初始密码', content: shareText, showCancel: false })
+        },
       })
     } catch {
       wx.showToast({ title: '重置失败，请重试', icon: 'none' })

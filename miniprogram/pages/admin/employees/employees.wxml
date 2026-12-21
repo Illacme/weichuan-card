@@ -23,11 +23,14 @@
           <text>编号 {{item.staffId}}</text>
           <text wx:if="{{item.title}}"> · {{item.title}}</text>
         </view>
-        <view class="aem-actions">
-          <button class="aem-btn" data-id="{{item.staffId}}" disabled="{{acting === item.staffId}}" bindtap="onToggle">{{item.status === 'enabled' ? '停用' : '启用'}}</button>
-          <button class="aem-btn" data-id="{{item.staffId}}" disabled="{{acting === item.staffId}}" bindtap="onReset">重置密码</button>
+        <!-- 高频低危操作：两枚等宽大按钮直接露出，手机上不用凑近看。 -->
+        <view class="aem-actions aem-actions-primary">
           <button class="aem-btn aem-btn-primary" data-id="{{item.staffId}}" bindtap="onEditTap">改资料</button>
           <button class="aem-btn aem-btn-primary" data-id="{{item.staffId}}" bindtap="onEntriesTap">功能授权</button>
+        </view>
+        <!-- 停用 / 重置密码是高危动作：收进二级入口，必须再选一次，防误点。 -->
+        <view class="aem-actions aem-actions-sub">
+          <button class="aem-btn aem-btn-sub" data-id="{{item.staffId}}" bindtap="onMoreTap">停用 / 重置密码 ›</button>
         </view>
       </view>
     </block>

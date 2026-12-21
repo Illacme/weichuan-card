@@ -82,3 +82,22 @@
   margin-top: 14px;
   justify-content: flex-end;
 }
+
+/* ===== 输入框占位提示字号：全后台统一 =====
+   管理后台表单的 placeholder 常是一整句说明（字段名顺序、路径、收件人等），
+   默认跟随输入内容的 14px 会喧宾夺主。统一压到 12px，让「提示」和「已填内容」
+   一眼可分。覆盖三类输入控件：
+   - input：普通文本框 / 密码框 / 数字框、日期时间选择器的输入部分
+   - textarea：多行文本（PEM 密钥、备注）
+   - select：下拉框的占位文字（Element Plus 用独立 .el-select__placeholder）
+   只改 font-size、不动颜色，沿用 Element Plus 默认占位色。
+   权重说明：用双类选择器（.el-input .el-input__inner 等）而非裸单类，
+   因为组件样式由 unplugin-vue-components 编译期注入、顺序不可控，
+   裸类同权时胜负看注入顺序；双类 (0,2,1) 稳压组件默认的 (0,1,1)。 */
+.el-input .el-input__inner::placeholder,
+.el-textarea .el-textarea__inner::placeholder {
+  font-size: 12px;
+}
+.el-select .el-select__placeholder {
+  font-size: 12px;
+}

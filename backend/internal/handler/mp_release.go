@@ -167,6 +167,11 @@ func releaseAllowed(db *gorm.DB, companyID int64) (bool, string) {
 	if companyID <= 0 {
 		return true, ""
 	}
+	// 平台统一版企业没有「本企业版本」这个概念：版本由平台小程序统一发布。
+	// 读不到 company 行（老库 / 测试夹具）时不拦，保持迁移前行为。
+	if companyMPMode(db, companyID) == MPModePlatform {
+		return false, "该企业使用平台统一版，小程序版本请在「系统设置 → 平台小程序版本」统一发布"
+	}
 	var row model.CompanyWXApp
 	if err := db.Where("company_id = ?", companyID).First(&row).Error; err != nil {
 		// 查不到（未配凭据）视同允许：见函数注释
@@ -418,6 +423,44 @@ func mpUploadCfg(cfg config.Config) mpupload.Config {
 	}
 }
 
+// sourceDirOf 该企业上传代码用哪份源码目录。
+//
+// 客户专属小程序把品牌名编译期写进源码（app.json 标题 = 客户名），一份源码
+// 只能产出一个品牌；多客户各自一份源码目录。企业配了（company_wx_app.source_dir）
+// 用企业的，没配回落全局 MP_SOURCE_DIR（向后兼容存量企业）。
+//
+// 与 wxAppOf / uploadKeyOf 同构的三级语义，但只有两级：源码目录没有环境变量
+// 之外的第三层——它是部署侧的路径，不该让企业管理员在界面填错。
+func sourceDirOf(db *gorm.DB, cfg config.Config, companyID int64) string {
+	if companyID > 0 {
+		var row model.CompanyWXApp
+		if err := db.Where("company_id = ?", companyID).First(&row).Error; err == nil {
+			if d := strings.TrimSpace(row.SourceDir); d != "" {
+				return d
+			}
+		}
+	}
+	return strings.TrimSpace(cfg.MPSourceDir)
+}
+
+// mpUploadCfgFor 按企业组装上传环境：只有 SourceDir 按企业覆盖，其余
+// （node / miniprogram-ci 目录 / 超时）是服务器级环境，全企业共用。
+// 探活与实际上传必须都走这一函数，否则「探活说 OK、上传却用了别的目录」。
+//
+// 显式配置（系统设置 / 环境变量 / 企业 source_dir）优先；仍为空的三项
+// （node / ci 目录 / 源码目录）按服务器实际布局探测填空。源码目录按本次
+// 上传真正落地的 appid（wxAppOf，与 uploadMPRelease 同源）匹配，绝不匹配
+// 到别的企业的工程目录。探测值只在请求期内存里，不写库、不改 env。
+func mpUploadCfgFor(db *gorm.DB, cfg config.Config, companyID int64) mpupload.Config {
+	uc := mpUploadCfg(cfg)
+	uc.SourceDir = sourceDirOf(db, cfg, companyID)
+	appid := ""
+	if db != nil {
+		appid = wxAppOf(db, companyID, cfg).AppID
+	}
+	return autoDetectUploadCfg(uc, autoDetectRoots(), appid)
+}
+
 // uploadKeyOf 取该企业的小程序代码上传密钥：租户 → 平台全局。
 // 与 wxAppOf 同构的三级回落，只是最后一环没有环境变量——PEM 是多行文本，
 // 放不进一行一项的 runtime.env（见 migrations/0027 的说明）。
@@ -439,7 +482,9 @@ func uploadKeyOf(db *gorm.DB, companyID int64) string {
 // 刻意把「服务器环境」与「这把钥匙」分开列：前者要运维登服务器改，
 // 后者在界面上粘贴就行，两类人的动作完全不同。
 func uploadReadiness(db *gorm.DB, cfg config.Config, companyID int64, key string) []string {
-	problems := mpUploadCfg(cfg).Problems()
+	// 源码目录按企业选：企业配了自己那份就检查那份，别拿全局目录探活
+	// （否则企业目录不存在时探活报 OK，上传时才失败）。
+	problems := mpUploadCfgFor(db, cfg, companyID).Problems()
 	problems = append(problems, mpupload.KeyProblems(key)...)
 	return problems
 }
@@ -450,9 +495,12 @@ func uploadReadiness(db *gorm.DB, cfg config.Config, companyID int64, key string
 func syncMPReleaseUploadReadiness(c *gin.Context, db *gorm.DB, cfg config.Config) {
 	companyID, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	key := uploadKeyOf(db, companyID)
+	// 只算一次：uploadReadiness 现在带自动探测（会扫服务器目录），
+	// 算两次等于每次打开弹窗都扫两遍，白白翻倍 IO。
+	problems := uploadReadiness(db, cfg, companyID, key)
 	c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
-		"ready":    len(uploadReadiness(db, cfg, companyID, key)) == 0,
-		"problems": uploadReadiness(db, cfg, companyID, key),
+		"ready":    len(problems) == 0,
+		"problems": problems,
 		// 不回传密钥本身，只回「配没配」——与 appSecret 同策略
 		"keyConfigured": key != "",
 	}})
@@ -523,7 +571,7 @@ func uploadMPRelease(c *gin.Context, db *gorm.DB, cfg config.Config) {
 		return
 	}
 
-	if err := mpupload.Upload(c.Request.Context(), mpUploadCfg(cfg), mpupload.Request{
+	if err := mpupload.Upload(c.Request.Context(), mpUploadCfgFor(db, cfg, companyID), mpupload.Request{
 		AppID:   wc.AppID,
 		Version: version,
 		Desc:    desc,

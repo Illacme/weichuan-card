@@ -4,10 +4,8 @@ import { wxLoginCode } from '../../../utils/wechat'
 import { goAdminArea } from '../../../utils/adminEntry'
 import { hasAdminToken } from '../../../utils/adminRequest'
 import { wxEnvVersion } from '../../../utils/config'
+import { SOURCE_COMPANY_ID } from '../../../utils/sourceConfig'
 import { BUILD_HASH, BUILD_TIME } from '../../../utils/buildInfo'
-import {
-  loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
-} from '../../../utils/subscribe'
 
 // 员工「我的」页（tabBar）：未登录给登录 / 申请开通入口，已登录给名片与账号操作。
 // 数据在 onShow 拉取而非 onLoad——从登录页 / 编辑页返回时需要刷新登录态与资料。
@@ -53,17 +51,32 @@ Page({
     // 「我的」页主职是名片与账号，所以不弹窗打断，只在角标处显式提示读取失败。
     leadNew: 0,
     leadCountFailed: false,
-    // 新线索提醒：由 /api/employee/me 根级下发开关态；模板由公开接口下发，
-    // 没配模板就不渲染开关（点一个必然失败的授权窗比没有更糟）。
-    leadNotify: false,
-    leadNotifyReady: false,
-    leadNotifyBusy: false,
+    // 新线索提醒开关已搬到访客线索页（随 showLeadEntry 菜单联动），
+    // 本页只保留 leadNew 角标，不再持有开关态。
+    // 「注册我的企业名片」入口：仅平台级小程序（SOURCE_COMPANY_ID=0）且后台开放时显示。
+    // 企业自有小程序写死企业，不该出现「注册别家企业」的入口。
+    showCompanyRegister: false,
   },
   onShow() {
     // 每次显示都重读：管理员登录 / 退出 / 401 清令牌都发生在别的页面，返回本页时
     // 文案必须跟着变，只在 onLoad 算一次会出现「已退出仍显示待审申请」。
     this.setData({ adminLoggedIn: hasAdminToken() })
     this.loadMe()
+    this.loadRegisterConfig()
+  },
+  // 读公开配置决定注册入口是否显示。no-store 端点，每次 onShow 读真实值，
+  // 运营在后台开关后重新进「我的」即生效。只在平台包读，企业包恒不显示。
+  async loadRegisterConfig() {
+    if (SOURCE_COMPANY_ID !== 0) {
+      this.setData({ showCompanyRegister: false })
+      return
+    }
+    try {
+      const r = await request('GET', '/api/company-register/config')
+      this.setData({ showCompanyRegister: r && r.code === 0 && r.enabled === true })
+    } catch {
+      this.setData({ showCompanyRegister: false })
+    }
   },
   async loadMe() {
     const token = wx.getStorageSync('empToken')
@@ -71,7 +84,6 @@ Page({
       this.setData({
         me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
         showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
-        leadNotify: false, leadNotifyReady: false,
       })
       return
     }
@@ -95,11 +107,6 @@ Page({
         showAdminEntry: r.showAdminEntry === true,
         // 访客线索默认不显示：字段缺失一律 false（额外能力，0077）。
         showLeadEntry: r.showLeadEntry === true,
-        leadNotify: r.leadNotify === true,
-      })
-      // 模板 ID 预取失败静默：开关不渲染，用户看不到一个点了没反应的控件。
-      void loadLeadNotifyTemplate().then(() => {
-        this.setData({ leadNotifyReady: hasLeadNotifyTemplate() })
       })
       // 线索计数与名片信息互不阻塞：分开拉，失败只在角标处显式提示，不拖垮整页。
       // 0077：菜单默认不显示，未授权时不发这个请求——菜单都没有，拉取纯属浪费。
@@ -109,7 +116,6 @@ Page({
       this.setData({
         me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
         showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
-        leadNotify: false, leadNotifyReady: false,
       })
     }
   },
@@ -130,40 +136,6 @@ Page({
       this.setData({ leadCountFailed: true })
     }
   },
-  // 新线索提醒开关：wx.requestSubscribeMessage 必须在手势同步栈里调用，
-  // 所以先发授权请求，拿到结果后上报后端都放在微信回调里做（那里已不在手势栈，
-  // 但只是普通网络请求，不受微信限制）。同意 / 拒绝都不阻断任何业务。
-  async onToggleLeadNotify() {
-    if (this.data.leadNotifyBusy) return
-    if (!this.data.wechatBound) {
-      wx.showToast({ title: '请先在下方绑定微信', icon: 'none' })
-      return
-    }
-    this.setData({ leadNotifyBusy: true })
-    requestLeadNotifySubscribe(async (result) => {
-      try {
-        if (result === 'unavailable') {
-          wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
-          return
-        }
-        const accepted = result === 'accept'
-        // 关闭时不请求授权：用户拒绝授权本来就该把开关关掉，不该再打微信接口。
-        // 这里直接上报 accepted=false，微信授权那一下只是同步栈里走个过场。
-        const r = await request('POST', '/api/employee/lead-notify', { accepted })
-        if (r && r.code === 0) {
-          this.setData({ leadNotify: accepted })
-          wx.showToast({ title: accepted ? '提醒已开启' : '已关闭提醒', icon: 'none' })
-        } else {
-          wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
-        }
-      } catch {
-        wx.showToast({ title: '保存失败，请重试', icon: 'none' })
-      } finally {
-        this.setData({ leadNotifyBusy: false })
-      }
-    })
-  },
-
   // 绑定微信：绑定后下次可直接「微信一键登录」，不用再记密码。
   //
   // 已绑定时不再重复绑定（重复绑定只是把同一个 openid 又写一遍，没有意义），
@@ -220,6 +192,10 @@ Page({
   },
   goApply() {
     wx.navigateTo({ url: '/pages/apply/open/open' })
+  },
+  // 注册自己的企业名片（平台级小程序专属；入口由后台开关控制）
+  goCompanyRegister() {
+    wx.navigateTo({ url: '/pages/apply/company/company' })
   },
   // 隐私政策页：微信审核要求用户可在应用内查阅隐私保护指引（未登录访客同样可达）
   goPrivacy() {

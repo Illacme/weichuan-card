@@ -4,7 +4,7 @@
 //
 // 多租户（见 utils/tenant.ts）：企业内容类 GET 与自助申请 POST 自动带上
 // companyId——企业独立版恒带锁定值，平台模式带扫码/分享粘滞值，
-// 都没有则不传（后端缺省落 1 号租户朗汇）。/api/card 按员工归属企业取，
+// 都没有则不传（后端按 DEFAULT_COMPANY_ID 落缺省租户）。/api/card 按员工归属企业取，
 // /api/employee/*、/api/wechat/*、登录刷新等与租户无关，一律不注入。
 import { getCompanyId } from './tenant'
 import { DEFAULT_BASE_URL } from './config'

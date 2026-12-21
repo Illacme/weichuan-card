@@ -19,10 +19,14 @@
           <text class="abd-name">{{item.name || '未命名'}}</text>
           <text class="abd-kind">{{item.kind === 'admin' ? '管理员' : '员工'}}</text>
         </view>
-        <view class="abd-meta">{{item.companyName}} · {{item.wxOpenidMasked}}</view>
-        <view class="abd-actions">
+        <view class="abd-meta">{{item.companyName}} · {{item.wxOpenidMasked || '微信标识未展示'}}</view>
+        <view class="abd-status {{item.wechatBound ? 'bound' : ''}}">
+          {{item.wechatBound ? '已绑定微信' : '未绑定微信'}}
+        </view>
+        <view class="abd-actions" wx:if="{{item.wechatBound}}">
           <button class="abd-btn" data-kind="{{item.kind}}" data-id="{{item.id}}" data-name="{{item.name}}"
-            loading="{{acting === item.id}}" bindtap="onUnbind">解绑</button>
+            data-company="{{item.companyName}}" data-masked="{{item.wxOpenidMasked}}"
+            loading="{{acting === item.id}}" bindtap="onUnbind">解绑此微信</button>
         </view>
       </view>
     </block>

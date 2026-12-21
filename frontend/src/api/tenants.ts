@@ -9,6 +9,9 @@ export interface CompanyItem {
   name: string
   shortName: string
   status: 'enabled' | 'disabled'
+  /** 小程序接入方式（迁移 0087）：platform=平台统一版 / independent=企业自有小程序。
+   *  决定企业管理页显示哪些操作，平台版的凭据/版本入口没有意义。 */
+  mpMode?: 'platform' | 'independent'
   /** 登录页白标码（登录页根路径 /<白标码>）；命中后登录页显示该企业简称。空串 = 未配置 */
   loginCode?: string
   /** 是否开启该租户的「云对象本地镜像备份」（迁移 0056）。默认 false。 */
@@ -68,6 +71,9 @@ export interface CompanyWXApp {
   leadNotifyTmplId?: string
   /** 新线索提醒模板字段名，顺序=事项/摘要/备注 */
   leadNotifyTmplFields?: string
+  /** 该企业专属小程序源码目录（含 project.config.json）。空串 = 回落全局 MP_SOURCE_DIR。
+   *  客户专属小程序把品牌名编译期写进源码，多客户各自一份目录，上传时按企业选。 */
+  sourceDir?: string
 }
 
 export interface CompanyAdminItem {
@@ -79,7 +85,8 @@ export interface CompanyAdminItem {
   wxOpenidMasked?: string
 }
 
-// 企业列表（含员工/管理员数量），服务端分页 + 关键字（名称/简称）+ 状态筛选
+// 企业列表（含员工/管理员数量），服务端分页 + 关键字（名称/简称）+ 状态筛选。
+// 这是「企业管理」页用的重接口：每条带员工数/授权/存储等统计，且受 maxPageSize=100 限制。
 export function listCompanies(params: {
   page?: number
   size?: number
@@ -87,6 +94,29 @@ export function listCompanies(params: {
   status?: string
 } = {}): Promise<Paged<CompanyItem>> {
   return http.get('/admin/companies', { params }).then((r) => toPaged<CompanyItem>(r))
+}
+
+/**
+ * 顶栏企业下拉专用的轻量全量接口。
+ *
+ * 为什么不用上面的 listCompanies：那个接口受分页 maxPageSize=100 限制，
+ * 第 101 家起就列不出来（正式站朗汇正好是 101），且每条都带下拉用不到的统计。
+ * 本接口只回 id/名称/简称/状态，不分页、一次拉全——企业数是可控的百级，
+ * 全量也就几 KB。关键字仍走服务端过滤，与下拉的远程搜索对接。
+ */
+export interface CompanyOption {
+  id: number
+  name: string
+  shortName: string
+  status: 'enabled' | 'disabled'
+}
+
+export function listCompanyOptions(keyword?: string): Promise<CompanyOption[]> {
+  return http
+    .get<{ code: number; data?: CompanyOption[] }>('/admin/companies/options', {
+      params: keyword ? { keyword } : {},
+    })
+    .then((r) => r.data || [])
 }
 
 // 开通企业：name 必填，shortName 为企业简称（侧边栏品牌名 + 公司信息简称初始值）；
@@ -103,6 +133,8 @@ export function createCompany(payload: {
   seedCategories?: boolean
   /** 行业包 code：选了包就按行业一步到位（失败整体回滚）；留空 = 内置八类模板 */
   industryPackCode?: string
+  /** 小程序接入方式，默认 platform；开通时就走自有小程序的传 independent */
+  mpMode?: 'platform' | 'independent'
 }) {
   return http.post<{
     code: number
@@ -121,6 +153,17 @@ export function createCompany(payload: {
 // loginCode 留空表示清除该企业白标码（登录页回落全局品牌）；后端按全量覆盖写入。
 export function updateCompany(id: number, payload: { name: string; shortName?: string; loginCode?: string; localMirrorEnabled?: boolean }) {
   return http.put(`/admin/companies/${id}`, payload)
+}
+
+// 切换小程序接入方式（迁移 0087）。
+// 从 independent 切回 platform 时，必须显式确认删除该企业的自有小程序凭据；
+// 不确认后端会拒绝，避免「界面按平台版隐藏、运行期仍用企业 AppID」的半混合态。
+export function setCompanyMPMode(
+  id: number,
+  mpMode: 'platform' | 'independent',
+  clearCredentials = false,
+) {
+  return http.put(`/admin/companies/${id}/mp-mode`, { mpMode, clearCredentials })
 }
 
 // 停用 / 启用企业（停用后该企业的管理员与员工均不能登录）
@@ -158,15 +201,16 @@ export function getCompanyWXApp(id: number) {
 }
 
 // 保存租户小程序凭据。
-// 注意后端语义：appSecret 空串 = 清空该企业凭据（回落到平台全局小程序）。
-// 所以「只想改 AppID、Secret 不动」是做不到的，界面必须把这点写清楚，
-// 否则运营顺手一保存就把 Secret 清了，企业第二天就来问码怎么不对。
+// 后端用指针区分三种意图：字段不出现 = 保持原值；传空串 = 显式清空；非空 = 覆盖。
+// AppSecret / 上传密钥都不可回读，前端打开弹窗时框是空的，那只是「没改」而不是
+// 「清空」——未改动的字段必须从 payload 里整个省略，否则一次「只改上传密钥」
+// 就会把已有 AppSecret 清掉、静默回落平台小程序。
+// AppID 留空 = 清空整份企业凭据、回落平台统一版（后端显式支持）。
 // releaseEnabled 是「允许平台代发版本」开关：企业独立版的小程序归企业自己管，
 // 关掉后后台登记/提审/发布/撤回全部 403。不传 = 保持原值（后端用指针区分
 // 「没传」与「传了 false」，所以只改 AppID 的保存不会顺带关掉企业权限）。
-// uploadKey 是小程序「代码上传密钥」（.key 文件内容），语义同 appSecret：
-// 空串 = 清空并落回平台全局那把。它与 AppSecret 不是同一把钥匙——
-// 上传代码只认它，见 api/mpRelease.ts 的 uploadMPRelease。
+// uploadKey 是小程序「代码上传密钥」（.key 文件内容），语义同 appSecret。
+// 它与 AppSecret 不是同一把钥匙——上传代码只认它，见 api/mpRelease.ts 的 uploadMPRelease。
 // subscribeTmplId / subscribeTmplFields 是审核结果订阅通知的模板（仅企业独立版需要，
 // 因为模板与 AppID 绑定）：空串 = 清空并落回系统设置里的全局模板（平台模式）；
 // 企业已是独立 AppID 却只清模板不留新值，后端视为「该企业不发订阅通知」。
@@ -176,8 +220,10 @@ export function saveCompanyWXApp(
   id: number,
   payload: {
     appId: string
-    appSecret: string
+    /** 不传=保持原值；空串=显式清空；非空=覆盖 */
+    appSecret?: string
     releaseEnabled?: boolean
+    /** 不传=保持原值；空串=显式清空；非空=覆盖 */
     uploadKey?: string
     subscribeTmplId?: string
     subscribeTmplFields?: string
@@ -185,6 +231,8 @@ export function saveCompanyWXApp(
     adminTodoTmplFields?: string
     leadNotifyTmplId?: string
     leadNotifyTmplFields?: string
+    /** 空串 = 清空、回落全局 MP_SOURCE_DIR */
+    sourceDir?: string
   }
 ) {
   return http.put(`/admin/companies/${id}/wechat`, payload)

@@ -40,6 +40,9 @@ const RACY_PAGES = [
   'miniprogram/pages/admin/leads/leads.ts',
   'miniprogram/pages/admin/sec/sec.ts',
   'miniprogram/pages/admin/bindings/bindings.ts',
+  // 企业信息快改页：onShow / 下拉 / 保存后重拉同一接口，
+  // 旧响应盖回来会让刚改的电话或名称「回弹」成旧值。
+  'miniprogram/pages/admin/company/company.ts',
   // 首页不是筛选/翻页连查，而是 onLoad 首屏与 onShow 版本探针可能并发：
   // 同一组内容请求会连发两轮，旧响应盖回来就是「后台改完配置偶发滞后一拍」。
   'miniprogram/pages/index/index.ts',

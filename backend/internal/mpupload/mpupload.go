@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -327,10 +328,23 @@ func tailForError(stderr, stdout string, runErr error) string {
 // normalizeKey 归一化密钥：去首尾空白、CRLF 转 LF。
 // CRLF 必须转——PEM 的 base64 按行解析，行尾多一个 \r 会让解析失败，
 // 而用户从网页/编辑器里复制出来的密钥很可能带 \r\n。
+// 单行输入框（凭据弹窗里曾用 type=password）粘贴多行 PEM 时，换行会被吞成空格，
+// 存进库的就是「-----BEGIN ...----- MIIxxx -----END ...-----」这种一行形态。
+// Node crypto / openssl 都解析不了它，但内容本身完好——把标记后/前的空格还原成
+// 换行即可复活，免去运营重填。只在整段含 BEGIN 与 END 标记时才做，避免误改普通文本。
+var (
+	pemBeginSpaced = regexp.MustCompile(`(-----BEGIN [A-Z0-9 ]+-----)[ \t]+`)
+	pemEndSpaced   = regexp.MustCompile(`[ \t]+(-----END [A-Z0-9 ]+-----)`)
+)
+
 func normalizeKey(key string) string {
 	k := strings.TrimSpace(key)
 	k = strings.ReplaceAll(k, "\r\n", "\n")
 	k = strings.ReplaceAll(k, "\r", "\n")
+	if strings.Contains(k, "-----BEGIN ") && strings.Contains(k, "-----END ") {
+		k = pemBeginSpaced.ReplaceAllString(k, "${1}\n")
+		k = pemEndSpaced.ReplaceAllString(k, "\n${1}")
+	}
 	return strings.TrimSpace(k)
 }
 

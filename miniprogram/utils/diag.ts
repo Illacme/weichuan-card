@@ -65,7 +65,7 @@ function globalVal(key: string): unknown {
  * request.ts 已在抛出前剥过 query（第一道），这里作为独立函数再兜一层，
  * 不假设调用方传进来的 path/detail 一定干净。
  */
-function scrub(s: string): string {
+export function scrub(s: string): string {
   return s
     .split('?')[0] // query 里常见 keyword / token / 手机号
     .replace(/Bearer\s+\S+/gi, 'Bearer [已隐藏]')

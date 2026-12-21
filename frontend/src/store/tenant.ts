@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { listCompanies, type CompanyItem } from '@/api/tenants'
+import { listCompanyOptions, type CompanyOption } from '@/api/tenants'
 import { getCompanyInfo } from '@/api/content'
 import { setCompanyScope } from './companyScope'
 
@@ -17,9 +17,6 @@ import { setCompanyScope } from './companyScope'
  * 企业管理员永远只能碰自己那家。
  */
 const LS_KEY = 'admin_scope_company_id'
-
-/** 后端 maxPageSize = 100：一次尽量拉全，超出的靠关键字远程搜索。 */
-const PAGE_SIZE = 100
 
 /**
  * 企业 logo 的请求序号。平台超管连续切企业时，先发的请求可能后回来；
@@ -46,9 +43,9 @@ let fetchSeq = 0
 
 export const useTenantStore = defineStore('tenant', {
   state: () => ({
-    /** 候选企业（平台超管才有值；关键字搜索时被替换为搜索结果） */
-    companies: [] as CompanyItem[],
-    /** 满足当前关键字的企业总数（> companies.length 说明还有没拉到的） */
+    /** 候选企业（平台超管才有值；关键字搜索时被替换为搜索结果）。轻量全量接口，不受分页上限 */
+    companies: [] as CompanyOption[],
+    /** 满足当前关键字的企业总数（全量接口下 = companies.length，保留供界面/测试读取） */
     total: 0,
     loading: false,
     loaded: false,
@@ -78,7 +75,7 @@ export const useTenantStore = defineStore('tenant', {
     ownCompanyId: 0,
   }),
   getters: {
-    current: (s): CompanyItem | null => s.companies.find((c) => c.id === s.currentId) || null,
+    current: (s): CompanyOption | null => s.companies.find((c) => c.id === s.currentId) || null,
     /** 顶栏展示名：优先简称（与侧边栏品牌名同源），没设简称用全名 */
     currentName(): string {
       const c = this.current
@@ -140,10 +137,12 @@ export const useTenantStore = defineStore('tenant', {
       const seq = ++fetchSeq
       this.loading = true
       try {
-        const paged = await listCompanies({ page: 1, size: PAGE_SIZE, keyword: keyword || undefined })
+        // 轻量全量接口：一次拿全部企业（不受 maxPageSize=100 限制），
+        // 关键字仍走服务端过滤。企业管理页的重接口另有人用，这里不碰。
+        const list = await listCompanyOptions(keyword || undefined)
         if (seq !== fetchSeq) return // 已有更新的搜索，旧结果一律丢弃
-        this.companies = paged.list
-        this.total = paged.total
+        this.companies = list
+        this.total = list.length
         this.loaded = true
         this.error = false
         // 选中的企业已不存在（被删 / 换了数据库 / 关键字搜索把结果过滤掉了）：

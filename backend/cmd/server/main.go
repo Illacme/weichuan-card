@@ -456,6 +456,7 @@ func main() {
 	// 开通企业与行业包（绑包 / 换包 / 升级）会写分类默认封面（复制素材到 p/library/），
 	// 需要平台存储实例；因此放在解析器装配之后注册，不能传裸 up 或 nil。
 	handler.RegisterCompanies(r, db, effective, refresher)     // 企业管理（含按行业包开通）
+	handler.RegisterCompanyRegister(r, db, cfg, effective, refresher) // 企业自助注册（公开提交 + 平台审核）
 	handler.RegisterIndustryPacks(r, db, effective, refresher) // 行业包：清单 / 详情 / 某企业当前包 / 升级（平台超管）
 	handler.RegisterUpload(r, db, cfg, effective, refresher)   // POST /api/admin/upload + /api/employee/upload（图片异步送检）
 	handler.RegisterStorage(r, db, effective, refresher, cfg)  // 直传预签名 / 私有桶签名 / CDN 刷新 / 本地私有文件流

@@ -1,5 +1,7 @@
-import { bindCompanyFromScene, getCompanyId, tenantConfig } from './utils/tenant'
+import { bindCompanyFromScene, getCompanyId } from './utils/tenant'
 import { prefetchTheme } from './utils/themeBootstrap'
+import { initGlobalErrorReport } from './utils/errorReport'
+import { initUpdateManager } from './utils/updateManager'
 import {
   baseUrlOf,
   cacheSettings,
@@ -8,7 +10,6 @@ import {
   fetchPublicSettings,
   hasBaseUrl,
   isDevtools,
-  pinnedCompanyOf,
   resolveBaseUrl,
   wxEnvVersion,
   type PublicSettings,
@@ -33,12 +34,15 @@ const globalData = {
 // allowBackendOverride=false 时（develop 环境）不应用后台下发的 miniprogram_base_url，
 // 以免把开发者工具的测试请求又指回生产（后台下发的是生产地址）。
 // 手动 Storage 覆盖仍可在 develop / trial 下生效；release 会忽略它，避免残留调试地址劫持首连。
+//
+// 注意：后台下发的 pinned_company_id 是旧版全局设置，这里刻意**不应用**。
+// 租户身份由源码 utils/sourceConfig.ts 的 SOURCE_COMPANY_ID 编译期决定：
+// 企业自有源码写死本企业 id，平台级源码为 0（靠 scene / 分享 companyId 粘滞）。
+// 若让一个全局值覆盖源码，平台级小程序会被整站锁成一家企业，多企业能力失效。
 function applySettings(data: PublicSettings | null, allowBackendOverride: boolean) {
   if (!data) return
   const url = baseUrlOf(data)
   if (url && allowBackendOverride) globalData.baseUrl = url
-  const pinned = pinnedCompanyOf(data)
-  if (pinned > 0) tenantConfig.pinnedCompanyId = pinned
   // 缓存版本号与基址无关，develop 也应用：它只决定 ?cv=N 缓存键，
   // 让开发者工具联调时也能验证「立即刷新」绕过旧缓存。
   globalData.publicCacheVersion = cacheVersionOf(data)
@@ -47,6 +51,11 @@ function applySettings(data: PublicSettings | null, allowBackendOverride: boolea
 App({
   globalData,
   onLaunch(options: any) {
+    // 全局兜底：崩溃 / 未捕获拒绝要能出声；新版本要有可见的重启提示。
+    // 两者都只注册回调，不发起请求，绝不阻塞首屏。
+    initGlobalErrorReport()
+    initUpdateManager()
+
     // 只有「开发者工具里的 develop」才算调试模式：缓存 / 后台下发的生产基址
     // 不应把测试请求指回生产。真机上的 develop（审核版 platform=android/ios）
     // 不是调试模式，必须照常应用生产基址，否则首页连回环地址恒定失败。
@@ -67,9 +76,9 @@ App({
       })
     }
 
-    // 冷启动即尝试绑定租户（平台模式）：访客扫企业小程序码进来时，
+    // 冷启动即尝试绑定租户（平台级源码）：访客扫企业小程序码 / 点员工分享链进来时，
     // scene / query 携带 companyId，写入 Storage 粘滞（见 utils/tenant.ts）。
-    // 企业独立版（后台下发 pinnedCompanyId > 0）在此函数内被忽略，全程锁定。
+    // 企业自有源码（SOURCE_COMPANY_ID > 0）在此函数内被忽略，全程锁定本企业。
     try {
       bindCompanyFromScene(
         options && (options.scene || (options.query && options.query.scene)),

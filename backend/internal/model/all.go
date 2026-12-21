@@ -14,7 +14,7 @@ func All() []interface{} {
 		&Employee{}, &CompanyInfo{}, &CompanyProfile{},
 		&AchievementCategory{}, &ProjectCase{}, &BizService{},
 		&HomeLayout{}, &StatEvent{}, &Admin{},
-		&OpenApply{}, &CardModifyApply{},
+		&OpenApply{}, &CardModifyApply{}, &CompanyRegisterApply{},
 		&RevokedSession{}, &Company{},
 		&AuditLog{},              // 操作审计日志（后台写操作与登录失败留痕）
 		&RateLimitHit{},          // 限流计数（多副本共享，见该类型注释）

@@ -66,7 +66,17 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		cid := targetCompanyID(c)
 		var ci model.CompanyInfo
 		if db.First(&ci, "company_id = ?", cid).Error != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 0, "data": model.CompanyInfo{CompanyID: cid, CompanyNameScale: model.DefaultTextScale}})
+			// 占位企业（tenant-clone 批量建的 1~100）只有 company 行、没有 company_infos 行。
+			// 管理员在企业管理里改了企业名，进本页却全空 placeholder，会以为代码没更新。
+			// 这里只给「编辑页初始值」回显 company 名，管理员一保存就建行；
+			// 绝不写库，也不影响公开接口 handler.go 的 company 出参（那边仍是真实值）。
+			fallback := model.CompanyInfo{CompanyID: cid, CompanyNameScale: model.DefaultTextScale}
+			var comp model.Company
+			if db.First(&comp, "id = ?", cid).Error == nil {
+				fallback.FullName = comp.Name
+				fallback.ShortName = comp.ShortName
+			}
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": fallback})
 			return
 		}
 		// 档位列后加：历史行空串归一成 large（基线字号 + 显示），后台单选才不会落空

@@ -1,10 +1,11 @@
 // 小程序端「可由后台下发」的运行时配置。
 //
-// 背景：接口基址与「企业独立版锁定租户」原本分别写死在 app.ts 与 tenant.ts，
-// 改一次就得重新打包提审。现在收敛为后台「系统设置 → 小程序」维护，
-// 冷启动拉一次 /api/public/settings（公开、无需登录）覆盖：
+// 背景：接口基址原本写死在 app.ts，改一次就得重新打包提审。现在收敛为后台
+// 「系统设置 → 小程序」维护，冷启动拉一次 /api/public/settings（公开、无需登录）覆盖：
 //   - miniprogram_base_url  接口基址
-//   - pinned_company_id     企业独立版锁定租户（>0 锁定，0 = 平台模式）
+//
+// pinned_company_id 是旧版遗留下发项：解析函数仍保留给老配置核对，但新源码
+// 不再让它覆盖 utils/sourceConfig.ts 的编译期 SOURCE_COMPANY_ID（见 app.ts）。
 //
 // 内置 DEFAULT_BASE_URL 只是「还没拿到后台配置时」的引导种子：
 // 种子需能连通一次，之后即可完全由后台控制（目标域名须在微信后台配为合法域名）。
@@ -13,7 +14,7 @@
 const CACHE_KEY = 'publicSettingsCache'
 
 // 引导种子地址 —— 本仓库是**已上线部署仓**，直接内置生产域名
-// `https://weichuan.ziyuanxingqiu.cn`：首次冷启动即可连后端拉取后台下发的
+// `https://wecard.ziyuanxingqiu.cn`：首次冷启动即可连后端拉取后台下发的
 // `miniprogram_base_url`，之后由后台值接管（目标域名须在微信后台配为合法域名）。
 //
 // 历史背景（为何早期「默认留空、源码不放任何地址」）：种子基址是整条链路的**唯一入口**。
@@ -28,7 +29,7 @@ const CACHE_KEY = 'publicSettingsCache'
 //   - 本机联调：可临时把这里改回 `http://127.0.0.1:8080`，并用
 //     `PREFLIGHT_ALLOW_PRIVATE=1` 跳过该项——**别把这段改动提交**。
 // `tests/config.spec.ts` 有守门用例：出现内网 IP 或非 https 的明文地址即变红。
-export const DEFAULT_BASE_URL = 'https://weichuan.ziyuanxingqiu.cn'
+export const DEFAULT_BASE_URL = 'https://wecard.ziyuanxingqiu.cn'
 
 // ─────────────────────────────────────────────────────────────
 // 运行环境识别：开发者工具 / 体验版 / 正式版 自动选不同后端地址
@@ -190,7 +191,7 @@ export function baseUrlOf(data: PublicSettings | null): string {
     .replace(/\/+$/, '')
 }
 
-// 独立版锁定租户；未配置 / 非法返回 0（平台模式）。
+// 旧版后台下发的锁定租户；未配置 / 非法返回 0。仅供核对旧配置，app.ts 不再应用它。
 export function pinnedCompanyOf(data: PublicSettings | null): number {
   if (!data) return 0
   const n = parseInt(String(data.pinned_company_id ?? '0'), 10)

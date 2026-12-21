@@ -10,9 +10,12 @@
 如果让企业手动维护两处，第一件事就是忘了同步——启动画面顶着平台名，
 看起来像没改干净。所以以 app.json 为唯一入口，这个脚本负责自动同步镜像：
 
-    python3 scripts/sync_mp_app_name.py            # 改完 app.json 后跑，写回 brand.ts
-    python3 scripts/sync_mp_app_name.py --check    # CI / pre-push 用：只检查不同步则红
+    python3 scripts/sync_mp_app_name.py          # 改完真源码 app.json 后跑，同步 brand.ts
+    python3 scripts/sync_mp_app_name.py --check  # CI / pre-push：检查真源码是否同步
     python3 scripts/sync_mp_app_name.py --selftest # 自检：喂坏样本，证明守门会红
+    python3 scripts/sync_mp_app_name.py --root <目录> # 可选：同步其他源码包的镜像常量
+
+真源码保持平台基线；企业包的标题由 build_mp_package.py 按 profile 注入，不在这里手改。
 
 为什么要有 --selftest（防守门空转）
 ----------------------------------
@@ -30,8 +33,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parent
-APP_JSON = REPO_ROOT / "miniprogram" / "app.json"
-BRAND_TS = REPO_ROOT / "miniprogram" / "utils" / "brand.ts"
+# 唯一真源码是去客户化平台基线；客户包由 build_mp_package.py 生成，不在这里维护。
+SOURCE_ROOTS = ("miniprogram",)
 
 # 镜像常量的声明锚点。整行替换，不动周围注释。
 # 行尾用 [ \t]* 而不是 \s*：\s 会连换行一起吃掉，导致声明后的空行消失。
@@ -84,10 +87,13 @@ def replace_const(text: str, name: str) -> str:
     return out
 
 
-def sync(check_only: bool) -> int:
+def sync_root(check_only: bool, root: Path) -> int:
+    app_json = root / "app.json"
+    brand_ts = root / "utils" / "brand.ts"
+    label = root.relative_to(REPO_ROOT)
     try:
-        app_text = APP_JSON.read_text(encoding="utf-8")
-        brand_text = BRAND_TS.read_text(encoding="utf-8")
+        app_text = app_json.read_text(encoding="utf-8")
+        brand_text = brand_ts.read_text(encoding="utf-8")
         name = read_app_name(app_text)
         current = read_const(brand_text)
     except OSError as exc:
@@ -99,34 +105,45 @@ def sync(check_only: bool) -> int:
         if canonical != brand_text:
             if check_only:
                 print(
-                    f"❌ app.json 与 brand.ts 标题值一致（{name}），但镜像常量格式不规范；"
-                    "请运行 python3 scripts/sync_mp_app_name.py 规范化",
+                    f"❌ [{label}] app.json 与 brand.ts 标题值一致（{name}），但镜像常量格式不规范；"
+                    "请运行 python3 scripts/sync_mp_app_name.py --root <目录> 规范化",
                     file=sys.stderr,
                 )
                 return 1
-            BRAND_TS.write_text(canonical, encoding="utf-8")
-            print(f"✓ 标题值一致（{name}），已把镜像常量规范为单引号")
+            brand_ts.write_text(canonical, encoding="utf-8")
+            print(f"✓ [{label}] 标题值一致（{name}），已把镜像常量规范为单引号")
         else:
-            print(f"✓ app.json 标题与 brand.ts 镜像一致：{name}")
+            print(f"✓ [{label}] app.json 标题与 brand.ts 镜像一致：{name}")
         return 0
 
     if check_only:
         print(
-            f"❌ 启动标题不同步：app.json = {name!r}，brand.ts 的 CONFIGURED_APP_NAME = {current!r}\n"
-            "   企业只改 app.json 即可；镜像常量由脚本生成，不要手改 brand.ts。\n"
-            f"   修复：python3 scripts/sync_mp_app_name.py\n"
+            f"❌ [{label}] 启动标题不同步：app.json = {name!r}，brand.ts 的 CONFIGURED_APP_NAME = {current!r}\n"
+            "   源码包只改 app.json 即可；镜像常量由脚本生成，不要手改 brand.ts。\n"
+            f"   修复：python3 scripts/sync_mp_app_name.py --root {label}\n"
             f"（从仓库根目录运行；脚本位于 {HERE.relative_to(REPO_ROOT)}）",
             file=sys.stderr,
         )
         return 1
 
     new_text = replace_const(brand_text, name)
-    BRAND_TS.write_text(new_text, encoding="utf-8")
+    brand_ts.write_text(new_text, encoding="utf-8")
     # 回读确认：写盘后必须自洽，否则等于没做
-    if read_const(BRAND_TS.read_text(encoding="utf-8")) != name:
+    if read_const(brand_ts.read_text(encoding="utf-8")) != name:
         raise SyncError("写盘后回读不一致，同步失败")
-    print(f"✓ 已把 app.json 的标题 {name!r} 同步到 {BRAND_TS.relative_to(REPO_ROOT)}")
+    print(f"✓ [{label}] 已把 app.json 的标题 {name!r} 同步到 {brand_ts.relative_to(REPO_ROOT)}")
     return 0
+
+
+def sync(check_only: bool, roots: list[Path]) -> int:
+    failed = 0
+    for root in roots:
+        if not root.is_dir():
+            if check_only:
+                continue
+            raise SyncError(f"源码目录不存在：{root}")
+        failed += sync_root(check_only, root)
+    return 1 if failed else 0
 
 
 def selftest() -> int:
@@ -180,13 +197,20 @@ def selftest() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="同步 app.json 启动标题到小程序运行时常量")
-    parser.add_argument("--check", action="store_true", help="只检查不同步则退出 1（CI / pre-push 用）")
+    parser.add_argument("--check", action="store_true", help="只检查不同步则退出 1（CI / pre-push 用，默认守两套源码）")
     parser.add_argument("--selftest", action="store_true", help="自检：喂坏样本证明守门会红")
+    parser.add_argument("--root", help="只处理指定源码目录（相对仓库根，如 outputs/mp-langhui）")
     args = parser.parse_args()
     try:
         if args.selftest:
             return selftest()
-        return sync(check_only=args.check)
+        if args.root:
+            roots = [REPO_ROOT / args.root.strip().strip("/")]
+        elif args.check:
+            roots = [REPO_ROOT / r for r in SOURCE_ROOTS]
+        else:
+            roots = [REPO_ROOT / SOURCE_ROOTS[0]]
+        return sync(check_only=args.check, roots=roots)
     except SyncError as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1

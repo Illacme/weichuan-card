@@ -1,0 +1,130 @@
+.aci {
+  min-height: 100vh;
+  padding-bottom: 48rpx;
+  background: #f5f6f8;
+}
+
+.aci-head {
+  padding: 24rpx 32rpx 20rpx;
+}
+
+.aci-tabs {
+  display: flex;
+  margin-top: 24rpx;
+  background: #e9edf3;
+  border-radius: 28rpx;
+  padding: 4rpx;
+}
+
+.aci-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 24rpx;
+  font-size: 26rpx;
+  color: #66748a;
+}
+
+.aci-tab.on {
+  background: #fff;
+  color: var(--wc-primary);
+  font-weight: 600;
+  box-shadow: 0 2rpx 8rpx rgba(30, 90, 160, 0.08);
+}
+
+.aci-state {
+  padding: 80rpx 32rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: #999;
+}
+
+.aci-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c0392b;
+}
+
+.aci-retry {
+  margin-left: 20rpx;
+  color: var(--wc-primary);
+  text-decoration: underline;
+}
+
+.aci-card {
+  margin: 0 24rpx;
+  padding: 8rpx 24rpx;
+  border-radius: 16rpx;
+  background: #fff;
+}
+
+.aci-row {
+  display: flex;
+  align-items: center;
+  min-height: 100rpx;
+  border-bottom: 1rpx solid #eef1f5;
+}
+
+.aci-row:last-child {
+  border-bottom: none;
+}
+
+.aci-label {
+  width: 160rpx;
+  flex: none;
+  font-size: 28rpx;
+  color: #364152;
+}
+
+.aci-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 28rpx;
+  color: #18222f;
+}
+
+.aci-save {
+  display: block;
+  margin: 32rpx 24rpx 0;
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  line-height: 2.6;
+  color: #fff;
+  background: var(--wc-primary);
+}
+
+.aci-note {
+  display: block;
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #9aa7b4;
+}
+
+.aci-section {
+  margin: 36rpx 32rpx 12rpx;
+  font-size: 26rpx;
+  color: #8494a6;
+}
+
+.aci-card-intro {
+  padding: 20rpx 24rpx 16rpx;
+}
+
+.aci-textarea {
+  width: 100%;
+  min-height: 200rpx;
+  box-sizing: border-box;
+  font-size: 28rpx;
+  line-height: 1.6;
+  color: #18222f;
+}
+
+.aci-counter {
+  display: block;
+  margin-top: 8rpx;
+  text-align: right;
+  font-size: 22rpx;
+  color: #9aa7b4;
+}

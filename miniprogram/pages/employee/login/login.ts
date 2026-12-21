@@ -2,6 +2,7 @@ import { assetUrl, request } from '../../../utils/request'
 import { getOpenid, wxLoginCode } from '../../../utils/wechat'
 import { getCompanyId } from '../../../utils/tenant'
 import { onImgFail } from '../../../utils/thumb'
+import { loadUnbindTemplate, requestUnbindSubscribe } from '../../../utils/subscribe'
 
 // 登录成功后的收尾：存令牌 + 回到「我的」页。
 // 两个登录方式（微信一键 / 手机号密码）共用，避免一处改了另一处忘了。
@@ -34,6 +35,8 @@ Page({
   },
   onLoad() {
     this.loadBrand()
+    // 预取解绑提醒模板：登录时攒的一次性订阅额度，留给将来「微信被解绑时收到提醒」。
+    void loadUnbindTemplate(getCompanyId())
   },
   // 拉当前企业的公开信息（/api/company 会自动带 companyId）：简称优先、全称次之；
   // 两者都空时保持空串，由页面显示「员工登录」。失败不阻断登录——品牌只是装饰。
@@ -57,6 +60,8 @@ Page({
   // 用户全程不需要输入任何东西，也不需要授权弹窗（wx.login 是静默的）。
   async onWechatLogin() {
     if (this.data.wxSubmitting) return // 防连点：连点会连发两个 code，后一个必然失效
+    // 手势栈里攒一条解绑提醒额度（同步、fire-and-forget，必须早于第一个 await）
+    requestUnbindSubscribe(getCompanyId())
     this.setData({ wxSubmitting: true })
     try {
       const code = await wxLoginCode()
@@ -97,6 +102,8 @@ Page({
       wx.showToast({ title: '请输入手机号和密码', icon: 'none' })
       return
     }
+    // 手势栈里攒一条解绑提醒额度（同步、fire-and-forget，必须早于第一个 await）
+    requestUnbindSubscribe(getCompanyId())
     // 只静默采集 openid（wx.login 换取，无需弹窗）供后台核实身份；
     // 不再弹昵称授权框——昵称在申请开通时由用户显式授权填写，登录不重复索取。
     this.setData({ submitting: true })

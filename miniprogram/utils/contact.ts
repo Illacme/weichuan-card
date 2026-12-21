@@ -71,11 +71,24 @@ export async function saveCard(
         }
 
         if (msg.indexOf('deny') >= 0) {
-          // 拒绝授权：长文案用 modal，toast 单行会截断
+          // 用户已在小程序设置里明确拒绝过 scope.addPhoneContact：
+          // 微信不会再弹授权框，只能由用户自己进设置页打开。
+          // 只扔一句「请前往微信设置」等于把路径甩给用户——实测没人找得到，
+          // 所以确认按钮直接 wx.openSetting 拉起设置页，开启后重新点一次即可。
           wx.showModal({
             title: '需要通讯录权限',
-            content: '需要通讯录权限才可以保存名片，请前往微信设置开启权限',
-            showCancel: false,
+            content: '需要通讯录权限才可以保存名片。请在打开的微信设置页中允许「通讯录」，然后重新点击存入通讯录',
+            confirmText: '去设置',
+            cancelText: '取消',
+            success: (r) => {
+              if (!r.confirm) return
+              if (typeof wx.openSetting === 'function') {
+                wx.openSetting({})
+              } else {
+                // 极旧基础库没有 openSetting：至少给一条明确路径，不能静默吞掉点击
+                wx.showToast({ title: '请在小程序设置中开启通讯录权限', icon: 'none' })
+              }
+            },
           })
           return
         }

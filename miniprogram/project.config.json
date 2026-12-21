@@ -1,7 +1,7 @@
 {
   "description": "微传名片小程序（原生 + TS）",
   "miniprogramRoot": "./",
-  "projectname": "weichuan-card",
+  "projectname": "wecard-source",
   "setting": {
     "es6": true,
     "enhance": true,
@@ -35,28 +35,28 @@
   "packOptions": {
     "ignore": [
       {
-        "type": "folder",
-        "value": "tests"
+        "value": "tests",
+        "type": "folder"
       },
       {
-        "type": "folder",
-        "value": "scripts"
+        "value": "scripts",
+        "type": "folder"
       },
       {
-        "type": "file",
-        "value": "README.md"
+        "value": "README.md",
+        "type": "file"
       },
       {
-        "type": "file",
-        "value": ".DS_Store"
+        "value": ".DS_Store",
+        "type": "file"
       },
       {
-        "type": "glob",
-        "value": "**/.DS_Store"
+        "value": "**/.DS_Store",
+        "type": "glob"
       },
       {
-        "type": "file",
-        "value": "project.private.config.json"
+        "value": "project.private.config.json",
+        "type": "file"
       }
     ],
     "include": []

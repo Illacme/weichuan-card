@@ -269,6 +269,13 @@ describe('隐私保护指引正文', () => {
     expect(wxml).toContain('不含你的身份信息')
   })
 
+  it('披露诊断日志：崩溃上报的字段与脱敏边界写进政策正文', () => {
+    expect(wxml).toContain('诊断日志')
+    expect(wxml).toContain('错误摘要')
+    expect(wxml).toContain('移除手机号、令牌等敏感信息')
+    expect(wxml).toContain('不用于画像或营销')
+  })
+
   it('给出清除路径：清缓存即删本机标识，下次重新生成', () => {
     expect(wxml).toContain('清除小程序数据')
     expect(wxml).toContain('重新生成')

@@ -82,7 +82,8 @@ describe('config', () => {
 
       const got = await fetchPublicSettings()
 
-      expect(request.mock.calls[0][0].url).toBe('https://weichuan.ziyuanxingqiu.cn/api/public/settings')
+      // 客户专属小程序连正式站：默认种子基址是 wecard（不是测试站 weichuan）
+      expect(request.mock.calls[0][0].url).toBe('https://wecard.ziyuanxingqiu.cn/api/public/settings')
       expect(got?.brand_name).toBe('种子')
     })
 
