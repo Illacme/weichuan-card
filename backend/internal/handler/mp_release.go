@@ -21,7 +21,8 @@ package handler
 // 三条安全底线（都由本文件强制执行，不依赖调用方自觉）：
 //  1. 状态机白名单（model.CanTransition）：只登记过的流向才允许，非法流转一律拒绝；
 //  2. 授权功能开关（RequireFeatureFor）：按**记录自身的企业**判定，不能按 query 的
-//     默认租户——否则「5 号没买、1 号买了」也能给 5 号发布；
+//     默认租户——否则「5 号没买、1 号买了」也能给 5 号发布。id=0（平台自有小程序）
+//     走 license.Current() 的平台授权，不是「判不出来就放行」；
 //  3. 租户开关（company_wx_app.release_enabled）：企业关掉代发后一切动作拒绝；
 //  4. AppID 一致性：登记时记下用的哪个小程序，动作时重新解析凭据比对，
 //     不一致就拒绝——否则企业换过小程序后，会把审核/发布打到别的小程序上去。
@@ -71,7 +72,7 @@ const releaseDescMax = 255
 // RegisterMPRelease 挂载小程序版本发布接口（全部为平台超管专用）。
 //
 // 路由分三组：
-//   - /api/admin/companies/:id/releases    列表 + 登记 + 上传（租户维度）
+//   - /api/admin/companies/:id/releases    列表 + 登记 + 上传（租户维度，id=0 = 平台自有小程序）
 //   - /api/admin/companies/:id/releases/upload-readiness   上传前探活（只读）
 //   - /api/admin/releases/:id/{submit-audit,audit-status,release,undo-audit}
 //     动作（记录维度）
@@ -114,14 +115,22 @@ func RegisterMPRelease(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 // mpReleasePathTenant 从 /api/admin/companies/:id/... 的路径参数取企业。
 // 平台超管路由没有 query，不能用 resolveTenantForLicense（它会回落到默认租户）。
 //
-// 必须自己查企业是否存在：license.ResolveFor 对「查不到租户授权行」会回落到平台
-// 全局授权（Phase 1–3 的兼容语义），于是虚构的企业 id 反而可能拿到全局的
+// id=0 不是企业，而是**平台自有小程序**：它不落在 companies 表，凭据 / 上传密钥 /
+// 源码目录走全局配置，授权走 license.Current()（见 RequireFeatureFor）。放行 0
+// 只表示「归属明确」，绝不意味着跳过授权闸门——全局授权没开 mp_release 仍是 403。
+//
+// 其余 id 必须自己查企业是否存在：license.ResolveFor 对「查不到租户授权行」会回落到
+// 平台全局授权（Phase 1–3 的兼容语义），于是虚构的企业 id 反而可能拿到全局的
 // 「全部功能已开通」，绕过闸门一路走到 handler。查不到就 ok=false → 403。
+// 负数 / 非数字同样 ok=false：判不出归属就拒绝，不能退化成默认租户或平台授权。
 func mpReleasePathTenant(db *gorm.DB) func(*gin.Context) (int64, bool) {
 	return func(c *gin.Context) (int64, bool) {
 		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-		if err != nil || id <= 0 {
+		if err != nil || id < 0 {
 			return 0, false
+		}
+		if id == 0 {
+			return 0, true
 		}
 		var n int64
 		if err := db.Model(&model.Company{}).Where("id = ?", id).Count(&n).Error; err != nil || n == 0 {

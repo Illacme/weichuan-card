@@ -53,11 +53,17 @@ func newMPReleaseEnv(t *testing.T, companyID int64) *mpReleaseEnv {
 func newMPReleaseEnvWith(t *testing.T, companyID int64, appID, appSecret string) *mpReleaseEnv {
 	t.Helper()
 	db := newSeedDB(t)
-	require.NoError(t, db.Create(&model.Company{ID: companyID, Name: "乙公司", ShortName: "乙", Status: "enabled"}).Error)
-	// 这几个用例测的是状态机 / 租户开关 / 凭据一致性，不是付费闸门。
-	// 给被测企业配上 mp_release 授权，否则动作路由会在 RequireFeatureFor 处
-	// 提前 403，后面要断言的业务拒绝原因根本走不到。
-	require.NoError(t, license.SetTenantLicense(db, companyID, "trial", 10, nil, "mp_release"))
+	if companyID > 0 {
+		require.NoError(t, db.Create(&model.Company{ID: companyID, Name: "乙公司", ShortName: "乙", Status: "enabled"}).Error)
+		// 这几个用例测的是状态机 / 租户开关 / 凭据一致性，不是付费闸门。
+		// 给被测企业配上 mp_release 授权，否则动作路由会在 RequireFeatureFor 处
+		// 提前 403，后面要断言的业务拒绝原因根本走不到。
+		require.NoError(t, license.SetTenantLicense(db, companyID, "trial", 10, nil, "mp_release"))
+	}
+	// companyID=0 是平台自有小程序：没有 company 行、没有租户授权，
+	// RequireFeatureFor 走 license.Current()（见 license_enforce.go）。默认
+	// 全局授权为空 = 全部开通（splitFeatures 空串语义），与线上平台一致；
+	// 要测「授权被关掉」的用例自己 SetCurrent 覆盖。
 
 	uploadDir, err := os.MkdirTemp("", "weichuan-mprel-")
 	require.NoError(t, err)

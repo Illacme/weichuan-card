@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"weichuan/internal/license"
 	"weichuan/internal/model"
 	"weichuan/internal/setting"
 
@@ -96,6 +97,69 @@ const (
 func useGlobalUploadKey(t *testing.T) {
 	t.Helper()
 	require.NoError(t, setting.Upsert("wx_upload_key", testGlobalUploadKey))
+}
+
+// TestMPReleaseUploadPlatformCompanyZero 平台自有小程序（companyId=0）走后台上传。
+// 它不对应任何 company 行：凭据 / 上传密钥 / 源码目录全走全局配置，授权走
+// license.Current()。此前 mpReleasePathTenant 把 0 当成「无法确认归属」直接 403，
+// 平台版小程序永远传不上去（2026-12-21 现场踩到）。
+func TestMPReleaseUploadPlatformCompanyZero(t *testing.T) {
+	e, fake := newMPReleaseUploadEnv(t, 0, "ok")
+	useGlobalUploadKey(t)
+
+	_, body := e.c.do("POST", "/api/admin/companies/0/releases/upload",
+		map[string]interface{}{"userVersion": "1.0.0", "userDesc": "平台统一版"}, e.token)
+	require.EqualValues(t, 0, body["code"], "平台包上传响应：%v", body)
+	d := dataOf(t, body)
+	require.EqualValues(t, 0, d["companyId"])
+	require.Equal(t, "wx-global-appid", d["appId"])
+	require.Equal(t, "backend", d["source"])
+	require.Equal(t, "draft", d["status"])
+
+	// 传给 node 的必须是全局 appid / 全局源码目录 / 全局密钥
+	in, err := os.ReadFile(fake.stdin)
+	require.NoError(t, err)
+	require.Contains(t, string(in), `"appid":"wx-global-appid"`)
+	require.Contains(t, string(in), e.cfg.MPSourceDir)
+	used, err := os.ReadFile(fake.keyUsed)
+	require.NoError(t, err)
+	require.Contains(t, string(used), "fake-global-key")
+
+	// 平台包按 companyId=0 维度也能查到这条记录
+	_, body = e.c.do("GET", "/api/admin/companies/0/releases", nil, e.token)
+	require.EqualValues(t, 1, body["total"])
+}
+
+// TestMPReleaseUploadPlatformZeroStillNeedsLicense 放行 id=0 不等于绕过授权。
+// 平台包走 license.Current()；全局授权关掉 mp_release 后必须仍是 403，
+// 否则「把 URL 里的企业 id 改成 0」就成了绕开付费闸门的后门。
+func TestMPReleaseUploadPlatformZeroStillNeedsLicense(t *testing.T) {
+	e, _ := newMPReleaseUploadEnv(t, 0, "ok")
+	useGlobalUploadKey(t)
+
+	prev := license.Current()
+	license.SetCurrent(&license.Entitlement{Features: []string{"content_sec"}})
+	t.Cleanup(func() { license.SetCurrent(prev) })
+
+	_, body := e.c.do("POST", "/api/admin/companies/0/releases/upload",
+		map[string]interface{}{"userVersion": "1.0.0"}, e.token)
+	require.EqualValues(t, 403, body["code"], "平台包也必须过授权闸门：%v", body)
+	require.Contains(t, body["msg"], "mp_release")
+	require.EqualValues(t, 0, countRows(t, e.db, &model.MPRelease{}))
+}
+
+// TestMPReleasePathTenantStillRejectsInvalidIDs 放开 0 不能顺手放开「判不出归属」。
+// 负数 / 非数字 / 不存在的企业仍必须 403——那是 RequireFeatureFor 的安全底线。
+func TestMPReleasePathTenantStillRejectsInvalidIDs(t *testing.T) {
+	e, _ := newMPReleaseUploadEnv(t, 2, "ok")
+	useGlobalUploadKey(t)
+
+	for _, id := range []string{"-1", "abc", "999999"} {
+		_, body := e.c.do("POST", "/api/admin/companies/"+id+"/releases/upload",
+			map[string]interface{}{"userVersion": "9.9.9"}, e.token)
+		require.EqualValues(t, 403, body["code"], "id=%s 应被拒：%v", id, body)
+	}
+	require.EqualValues(t, 0, countRows(t, e.db, &model.MPRelease{}))
 }
 
 // TestMPReleaseUploadCreatesDraft 上传成功 → 自动建一条 draft 记录，source=backend。
