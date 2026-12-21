@@ -626,6 +626,39 @@ describe('工作台首页', () => {
     await p.onLogout()
     expect(mocks.endAdminSession).toHaveBeenCalled()
   })
+
+  // 内容安全总闸关掉后，手机的「违规图片」待办入口也要一起消失——
+  // 与 PC 后台侧栏同一口径：功能关了还留个空壳待办会误导「功能还在」。
+  it('内容安全开关关闭时，违规图片待办入口消失且不计入待办总数', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') return { code: 0, total: 5 }
+      if (path === '/api/admin/apply/modify') return { code: 0, total: 3 }
+      // 开关关掉，但 config 仍可能回历史 risky 数——必须是开关说了算，不是计数说了算
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { enabled: false, risky: 2 } }
+      if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 4 } }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.todos.map((t: any) => t.key)).toEqual(['open', 'modify', 'lead'])
+    // 关掉的队列不能混进待办总数（否则标题还是提示「有 N 件事等你处理」）
+    expect(p.data.todoTotal).toBe(12) // 5 + 3 + 4，不含 sec 的 2
+    // counts.sec 归零，避免 WXML 里任何残留引用把它又画出来
+    expect(p.data.counts.sec).toBe(0)
+  })
+
+  it('内容安全开关缺省（后端未升级不回 enabled）时待办照常显示，fail-open', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { risky: 2 } }
+      if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 1 } }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.todos.map((t: any) => t.key)).toContain('sec')
+  })
 })
 
 describe('管理员统计页', () => {
@@ -757,20 +790,42 @@ describe('员工快捷管理', () => {
 })
 
 describe('内容安全与绑定管理', () => {
-  it('待处置页只拉未下架的违规图片，下架要二次确认', async () => {
-    mocks.adminRequest.mockResolvedValueOnce({
-      code: 0,
-      data: [
-        { id: 7, url: 'https://img.cust.com/uploads/t/7/a.png', status: 'risky' },
-        { id: 8, url: 'uploads/t/8/b.png', status: 'risky' },
-      ],
-      total: 2,
+  // 总闸关掉后即使直接输页面路径/从历史记录进入，也不能看到空壳页：
+  // 提示已关闭并返回上页，且不发列表请求（发了也只会拿到历史违规图，误导功能还在）。
+  it('内容安全总闸关闭时待处置页直接返回，不拉违规列表', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { enabled: false, risky: 0 } }
+      return { code: 0, data: [], total: 0 }
     })
-    mocks.adminRequest.mockResolvedValueOnce({ code: 0 })
     const p = await load('../pages/admin/sec/sec')
     p.onShow()
     await flush()
-    expect(mocks.adminRequest.mock.calls[0][2]).toEqual(
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('已关闭') }))
+    expect(wxStub.navigateBack).toHaveBeenCalled()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1] === '/api/admin/media-checks')).toBe(false)
+  })
+
+  it('待处置页只拉未下架的违规图片，下架要二次确认', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/media-checks/config') return { code: 0, data: { enabled: true } }
+      if (path === '/api/admin/media-checks') return {
+        code: 0,
+        data: [
+          { id: 7, url: 'https://img.cust.com/uploads/t/7/a.png', status: 'risky' },
+          { id: 8, url: 'uploads/t/8/b.png', status: 'risky' },
+        ],
+        total: 2,
+      }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/sec/sec')
+    p.onShow()
+    await flush()
+    // onShow 先拉了一次 config 判总闸，列表请求不再是第一次调用：按 path 找列表那条
+    const listCall = mocks.adminRequest.mock.calls.find(
+      (c: any[]) => c[1] === '/api/admin/media-checks'
+    )
+    expect(listCall?.[2]).toEqual(
       expect.objectContaining({ status: 'risky', onlyTakedownable: 1 })
     )
     // 客户绝对域名不被二次拼接；裸相对对象键才拼平台入口。

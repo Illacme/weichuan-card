@@ -44,10 +44,23 @@ Page({
     acting: 0,
   },
 
-  onShow() {
+  async onShow() {
     if (!hasAdminToken()) {
       wx.redirectTo({ url: LOGIN_PAGE })
       return
+    }
+    // 总闸关掉后即使从链接/历史直接进入也不给空壳页：先问一次 config，
+    // enabled 严格 === false 才拦截；老后端不回该字段、或请求失败都视为开（fail-open），
+    // 避免升级过渡期把正常功能误关。
+    try {
+      const cfg = await adminRequest('GET', '/api/admin/media-checks/config', undefined, guard.next())
+      if (cfg.code === 0 && cfg.data && (cfg.data as any).enabled === false) {
+        wx.showToast({ title: '内容安全功能已关闭', icon: 'none' })
+        wx.navigateBack()
+        return
+      }
+    } catch {
+      // 拉不到开关状态不拦页面，继续正常加载（fail-open）
     }
     this.setData({ ready: true })
     void this.load(1, true)

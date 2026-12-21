@@ -12,6 +12,10 @@ export const useSettingsStore = defineStore('settings', {
     brandName: localStorage.getItem('sys_brand_name') || '',
     // 登录页白标品牌名：仅由带 co 参数的公开接口填充；为空时回落全局品牌
     loginBrandName: '',
+    // 内容安全总闸：侧栏据此决定是否显示「内容安全」菜单。
+    // 缺省 true（与后端 GetBool 的 fail-open 一致）；缓存 '0' 表示关，未设置/其它值都当开，
+    // 这样接口不可用或后端未升级时不会把已开启的功能藏掉。
+    contentSecEnabled: localStorage.getItem('sys_content_sec_enabled') !== '0',
     loaded: false,
   }),
   getters: {
@@ -36,6 +40,12 @@ export const useSettingsStore = defineStore('settings', {
         if (r.code === 0 && r.data) {
           this.brandName = r.data.brand_name || ''
           localStorage.setItem('sys_brand_name', this.brandName)
+          // 内容安全总闸：公开接口回 "true"/"false" 字符串；缺键（后端未升级）保持现状不覆盖。
+          const sec = r.data.content_sec_enabled
+          if (sec === 'true' || sec === 'false') {
+            this.contentSecEnabled = sec === 'true'
+            localStorage.setItem('sys_content_sec_enabled', sec === 'true' ? '1' : '0')
+          }
           if (loginCode) {
             this.loginBrandName = r.data.login_brand_name || ''
             // 命中（有简称可展示）就记住，退出/过期回登录页时带走；失配则清掉旧记忆，
@@ -52,6 +62,11 @@ export const useSettingsStore = defineStore('settings', {
     setBrandName(v: string) {
       this.brandName = v
       localStorage.setItem('sys_brand_name', v)
+    },
+    // 「系统设置」页保存内容安全开关后即时更新侧栏菜单，无需刷新页面
+    setContentSecEnabled(v: boolean) {
+      this.contentSecEnabled = v
+      localStorage.setItem('sys_content_sec_enabled', v ? '1' : '0')
     },
   },
 })

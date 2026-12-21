@@ -695,3 +695,22 @@ func TestLeadNotifyConfigEndpoint(t *testing.T) {
 	require.Equal(t, "", body["data"].(map[string]interface{})["leadNotifyTemplateId"],
 		"独立凭据却没配新线索模板：不回落平台模板")
 }
+
+// 新线索「留言内容」按 thing 类型显示，必须能放完整（≤20 字符），不再迁就 phrase 的 5 字限制。
+// 用户实际模板第二项是 thing2（留言内容），截成 5 字会让运营看到的通知永远半截话。
+func TestLeadNotifySummaryKeepsFullMessage(t *testing.T) {
+	_, db := setupSQLiteEngineWithDB(t)
+	sent := stubSubscribe(t, nil)
+	enableLeadNotifyTemplate(t, "thing7,thing8,thing9")
+	seedLeadNotifyEmployee(t, db, 1, 101, "o-owner-on", true, "enabled")
+
+	full := "想咨询贵公司大型设备的维保与报价" // 16 字，>5 且 <20
+	notifyEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: 101,
+		Subject: "收到新访客线索", Summary: full, Remark: "点开查看并联系",
+		Page: "pages/employee/leads/leads",
+	})()
+
+	require.Len(t, *sent, 1)
+	require.Equal(t, full, (*sent)[0].msg.Data["thing8"], "留言内容不得被截成 5 字")
+}

@@ -123,3 +123,28 @@ func TestAllSecretWritableIsMask(t *testing.T) {
 	}
 	t.Fatalf("registry 中找不到 wx_appsecret")
 }
+
+// Public() 是「未登录也能读」的白名单：内容安全总闸要供后台侧栏决定菜单显隐，
+// 必须在这里下发，否则前端只能另打一个 admin 接口（企业管理员还会 403）。
+// 钉死这个契约：关掉功能后菜单藏不藏，取决于这一个键。
+func TestPublicIncludesContentSecEnabled(t *testing.T) {
+	resetGlobal()
+	defer resetGlobal()
+	if err := Init(newTestDB(t)); err != nil {
+		t.Fatalf("Init: %v", err)
+	}
+	pub := Public()
+	got, ok := pub["content_sec_enabled"]
+	if !ok {
+		t.Fatal("Public() 缺少 content_sec_enabled：侧栏无法据此隐藏内容安全菜单")
+	}
+	if got != "true" {
+		t.Fatalf("content_sec_enabled 缺省应为 true（配了就自动生效），实际 %q", got)
+	}
+	if err := getStore().Set("content_sec_enabled", "false"); err != nil {
+		t.Fatalf("Set false: %v", err)
+	}
+	if got := Public()["content_sec_enabled"]; got != "false" {
+		t.Fatalf("关掉后 Public() 应回 false，实际 %q", got)
+	}
+}

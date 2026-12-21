@@ -389,7 +389,9 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 		}
 		data := map[string]string{
 			fields[0]: clipRunes(n.Subject, 20),
-			fields[1]: clipRunes(n.Summary, 5),
+			// 新线索模板第二项是「留言内容」（thing 类型，≤20 字符）：按 20 截断，
+			// 不再为兼容 phrase（≤5）牺牲可读性——5 字会把真实留言截成半截话。
+			fields[1]: clipRunes(n.Summary, 20),
 			fields[2]: clipRunes(n.Remark, 20),
 		}
 		sendErr := sendSubscribe(wxAppOf(db, n.CompanyID, cfg), wechat.SubscribeMsg{

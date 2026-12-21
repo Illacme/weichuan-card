@@ -232,6 +232,10 @@ function optionLabel(opt: string): string {
 const FIELD_HINTS: Record<string, string> = {
   miniprogram_base_url:
     '小程序端冷启动第一个请求打到这，必须是小程序能访问到的公网 https 地址（例 https://mp.example.com）。填错小程序直接连不上。',
+  content_sec_enabled:
+    '内容安全总闸：关掉后文字（姓名/职位/昵称）和图片都不再送检，违规内容不会自动拦截。要恢复检测，把这里重新打开；图片检测还需在下方「消息推送 Token」配好并把推送地址填到微信公众平台。',
+  wx_msg_token:
+    '图片异步检测的结论靠微信推回来，这个 Token 用来验签。要配好图片检测：① 到「审核管理 → 内容安全」页复制推送地址（本页上方也直接显示了）；② 粘到 微信公众平台 → 开发管理 → 开发设置 → 消息推送 → URL，Token 填这里同一个值、加密方式选「明文模式」、数据格式选 XML；③ 提交验证通过即生效。不配则不送检图片。',
 }
 const fieldHint = computed(() => FIELD_HINTS[props.item.key] || '')
 

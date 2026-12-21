@@ -32,6 +32,17 @@ vi.mock('@/api/settings', () => ({
     },
   })),
 }))
+vi.mock('@/api/mediaCheck', () => ({
+  getMediaCheckConfig: vi.fn().mockResolvedValue({
+    enabled: true,
+    tokenReady: true,
+    aesReady: true,
+    credReady: true,
+    pushUrl: 'https://wecard.ziyuanxingqiu.cn/api/wechat/msgpush',
+    pending: 0,
+    risky: 0,
+  }),
+}))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   ElMessageBox: { confirm: vi.fn() },
@@ -39,6 +50,7 @@ vi.mock('element-plus', () => ({
 
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { browseServerPaths, getSettings, refreshPublicCache, updateSettings } from '@/api/settings'
+import { getMediaCheckConfig } from '@/api/mediaCheck'
 import { useSettingsStore } from '@/store/settings'
 import Settings from './Settings.vue'
 import type { SettingItem } from '@/api/settings'
@@ -1155,5 +1167,69 @@ describe('主存储与档案模块的边界', () => {
     expect(src).toContain('主存储的部署期事实')
     expect(src).toContain('存储与分发 → 文件存储')
     expect(src).not.toContain('storage_driver')
+  })
+})
+
+describe('小白友好：微信组的消息推送地址提示', () => {
+  it('微信组显示推送地址 + 复制按钮 + 填到微信后台的傻瓜指引', async () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    // 本 describe 在主 describe 之外，吃不到它的 beforeEach：手动装上两个桩。
+    // restoreMocks=true 会把 mock 工厂里的 mockResolvedValue 清掉，必须在这里重灌。
+    vi.mocked(getSettings).mockResolvedValue({ code: 0, data: items.map((it) => ({ ...it })) } as any)
+    vi.mocked(getMediaCheckConfig).mockResolvedValue({
+      enabled: true,
+      tokenReady: true,
+      aesReady: true,
+      credReady: true,
+      pushUrl: 'https://wecard.ziyuanxingqiu.cn/api/wechat/msgpush',
+      pending: 0,
+      risky: 0,
+    })
+    // 跳过首配向导（否则全新部署态只渲染就绪面板，看不到配置列表）
+    localStorage.setItem('settings_wizard_seen', '1')
+    const w = mount(Settings, mountOpts)
+    await vi.waitFor(() => expect(getSettings).toHaveBeenCalled())
+    await vi.waitFor(() => expect(w.text()).toContain('https://wecard.ziyuanxingqiu.cn/api/wechat/msgpush'))
+    // 提示块要有明确的操作指引：去微信公众平台 → 消息推送 → URL
+    expect(w.text()).toContain('微信公众平台')
+    expect(w.text()).toContain('消息推送')
+    // 提供复制按钮，小白不用手抄地址
+    expect(w.findAll('button').some((b: any) => b.text().includes('复制'))).toBe(true)
+  })
+
+  it('推送地址块待在「消息推送（图片内容安全）」分区内、Token 行上方，不在组顶部', async () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    vi.mocked(getSettings).mockResolvedValue({ code: 0, data: items.map((it) => ({ ...it })) } as any)
+    vi.mocked(getMediaCheckConfig).mockResolvedValue({ pushUrl: 'https://wecard.ziyuanxingqiu.cn/api/wechat/msgpush' } as any)
+    localStorage.setItem('settings_wizard_seen', '1')
+    const w = mount(Settings, mountOpts)
+    await vi.waitFor(() => expect(w.find('.msgpush-tip').exists()).toBe(true))
+
+    // 找到「消息推送（图片内容安全）」这个分区小标题
+    const subs = w.findAll('.group-sub')
+    const pushSub = subs.find((s: any) => s.text() === '消息推送（图片内容安全）')
+    expect(pushSub, '未找到消息推送分区标题').toBeTruthy()
+
+    // 提示块必须是该标题的后续兄弟（分区内），且在 wx_msg_token 行之前
+    const tip = w.find('.msgpush-tip')
+    const tipEl = tip.element as HTMLElement
+    const subEl = pushSub!.element as HTMLElement
+    const inSameSection =
+      subEl.nextElementSibling === tipEl ||
+      Array.from({ length: 3 }).reduce<Element | null>((n) => (n ? n.nextElementSibling : null), subEl) === tipEl
+    expect(inSameSection, '推送地址块没紧跟在消息推送分区标题后面').toBe(true)
+    // 绝不能飘在「小程序凭据」标题之前（组顶部）。compareDocumentPosition 不依赖 DOM 层级。
+    const credentialSub = subs.find((s: any) => s.text() === '小程序凭据')
+    expect(credentialSub, '未找到小程序凭据标题').toBeTruthy()
+    const FOLLOWING = 4 // Node.DOCUMENT_POSITION_FOLLOWING
+    const tipAfterCredential = (credentialSub!.element as HTMLElement).compareDocumentPosition(tipEl) & FOLLOWING
+    expect(tipAfterCredential, '推送地址块跑到了小程序凭据之前（组顶部位置错误）').toBeTruthy()
+    // 提示块在 wx_msg_token 行之前（紧贴在分区标题下、Token 上方）
+    const tokenRow = w.findAll('.row').find((r: any) => r.text().includes('wx_msg_token'))
+    expect(tokenRow, '未找到 wx_msg_token 行').toBeTruthy()
+    const tipBeforeToken = tipEl.compareDocumentPosition(tokenRow!.element as HTMLElement) & FOLLOWING
+    expect(tipBeforeToken, '推送地址块应排在 wx_msg_token 行上方').toBeTruthy()
   })
 })

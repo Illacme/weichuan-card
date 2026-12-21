@@ -299,7 +299,7 @@ var registry = []def{
 		Desc: "微信公众平台 → 订阅消息 → 我的模板 里「事项提醒 / 客户提醒」类模板的 ID。留空则不发送新线索提醒（留资照常成功）。一次性订阅，员工在小程序「我的」页点「开启提醒」时授权；每条提醒消耗一次配额，员工进「访客线索」页点「续期」可再攒一条。"},
 	{Key: "wx_tmpl_lead_notify_fields", Group: "wechat", Type: "string", Value: "thing1,thing2,thing3",
 		Name: "新线索提醒模板字段",
-		Desc: "上面那个模板的三个字段名，按「事项名称、线索摘要、备注说明」的顺序用英文逗号分隔，默认 thing1,thing2,thing3。第二项文案控制在 5 个汉字内（如「1 条新线索」），这样 phrase / thing 两类字段都容得下。请照抄模板详情里实际显示的字段名。"},
+		Desc: "上面那个模板的三个字段名，按「事项名称、留言内容、备注说明」的顺序用英文逗号分隔，默认 thing1,thing2,thing3。第二项是留言内容，按 thing 类型最多显示 20 字符（不再兼容 phrase 的 5 字限制，避免留言被截成半截话）。请照抄模板详情里实际显示的字段名。"},
 
 	// ---- 访客线索 SLA ----
 	{Key: "lead_sla_days", Group: "leads", Type: "int", Value: "3",
@@ -516,6 +516,9 @@ var publicKeys = map[string]bool{
 	"miniprogram_base_url": true,
 	"pinned_company_id":    true,
 	"public_cache_version": true, // 小程序据此生成 ?cv=N 缓存键，绕过已缓存副本
+	// 内容安全总闸：后台侧栏据此决定是否显示「内容安全」菜单（关掉后藏入口）。
+	// 非敏感的功能开关，与品牌名同类供前端引导用；缺省 true 与 GetBool 一致（fail-open）。
+	"content_sec_enabled": true,
 }
 
 // Store 内存缓存 + DB 持久化的设置存储。

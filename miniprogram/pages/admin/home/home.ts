@@ -111,10 +111,14 @@ Page({
       if (lic.code === 0) ok++
       if (me.code === 0) ok++
       if (leads.code === 0) ok++
+      // 内容安全总闸：config 接口已回 enabled，关掉后手机端「违规图片」待办入口一起藏掉，
+      // 与 PC 后台侧栏同一口径（功能关了不留空壳待办）。严格 === false 判断：
+      // 老版本后端不回这个字段时 undefined 视为开（fail-open），不影响既有部署。
+      const secOff = sec.code === 0 && (sec as any).data && (sec as any).data.enabled === false
       const counts = {
         pending: open.code === 0 ? num((open as any).total) : 0,
         modify: modify.code === 0 ? num((modify as any).total) : 0,
-        sec: sec.code === 0 && (sec as any).data ? num((sec as any).data.risky) : 0,
+        sec: !secOff && sec.code === 0 && (sec as any).data ? num((sec as any).data.risky) : 0,
         employees: staff.code === 0 ? num((staff as any).total) : 0,
         leads: leads.code === 0 && (leads as any).summary
           ? num((leads as any).summary.new) : 0,
@@ -132,7 +136,9 @@ Page({
         todo('open', '开通申请', counts.pending, '客户在等', '/pages/admin/apply/apply?tab=open'),
         todo('modify', '名片修改', counts.modify, '客户在等', '/pages/admin/apply/apply?tab=modify'),
         todo('lead', '访客线索', counts.leads, '商机会流失', '/pages/admin/leads/leads'),
-        todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec'),
+        // 总闸关掉后不列入口；counts.sec 也已归零，todoTotal 自然不含它。
+        // 总闸关掉后不列入口；counts.sec 也已归零，todoTotal 自然不含它。
+        ...(secOff ? [] : [todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec')]),
       ]
       const todoTotal = counts.pending + counts.modify + counts.leads + counts.sec
       // level=none 表示没有需要展示的授权信息（平台模式下常见），

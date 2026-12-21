@@ -207,6 +207,21 @@
              小标题 + 尾部细线；无分区的组平铺 -->
         <template v-for="sec in sectionsOf(g.items)" :key="sec.label">
           <div class="group-sub">{{ sec.label }}</div>
+          <!-- 图片内容安全的推送地址提示：紧贴在「消息推送」分区的 Token 行上方，
+               和 Token/AESKey 待在一起，小白配的时候一眼看到该去微信后台填什么地址。
+               用分区内是否含 wx_msg_token 定位，不依赖中文小标题文案。
+               地址由后端按主存储访问基址推导，只展示、不可在这里改（改基址去「文件存储」）。 -->
+          <div v-if="msgPushUrl && sec.items.some((i) => i.key === 'wx_msg_token')" class="msgpush-tip">
+            <div class="msgpush-title">图片内容安全 · 推送地址</div>
+            <div class="msgpush-row">
+              <code class="msgpush-url">{{ msgPushUrl }}</code>
+              <el-button size="small" text type="primary" @click="copyMsgPushUrl">复制</el-button>
+            </div>
+            <div class="msgpush-guide">
+              配图片检测：复制上面地址 → 打开
+              <b>微信公众平台 → 开发管理 → 开发设置 → 消息推送</b> → URL 粘贴此地址、Token 填本组的「消息推送 Token」同一个值、加密方式选「明文模式」、数据格式选 <b>XML</b> → 提交验证通过即生效。不配则不送检图片。
+            </div>
+          </div>
           <SettingRow
             v-for="item in sec.items"
             :key="item.key"
@@ -368,9 +383,15 @@
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getSettings, refreshPublicCache, updateSettings, type SettingItem } from '@/api/settings'
+import { getMediaCheckConfig } from '@/api/mediaCheck'
 import { useSettingsStore } from '@/store/settings'
 import SettingRow from '@/components/SettingRow.vue'
 import { clearWizardDraft, loadWizardDraft, saveWizardDraft } from '@/utils/wizardDraft'
+
+// 图片内容安全的推送地址（由后端按主存储访问基址推导，动态变化）。
+// 放在「系统设置 → 微信」直接展示，让配 Token 的人当场就能拿到要抄到微信后台的地址，
+// 不必跳到「审核管理 → 内容安全」页找——小白最容易卡在「这地址填哪」。
+const msgPushUrl = ref('')
 
 // 分组展示顺序与中文名；与后端 setting.registry 的 group 字段对应。
 // 未登记的分组兜底显示在最后，避免后端新增分组后前端丢项。
@@ -675,6 +696,22 @@ function copyEnv(c: ReadyCheck) {
   const ok = () => ElMessage.success('已复制：' + text)
   try {
     // 非 HTTPS / 无剪贴板权限时 navigator.clipboard 不存在：把内容显示出来供手动复制
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(ok).catch(() => ElMessage.info(text))
+    } else {
+      ElMessage.info(text)
+    }
+  } catch {
+    ElMessage.info(text)
+  }
+}
+
+// 复制图片内容安全的推送地址：与 copyEnv 同款降级（无剪贴板权限时弹出来手动复制）
+function copyMsgPushUrl() {
+  const text = msgPushUrl.value
+  if (!text) return
+  const ok = () => ElMessage.success('已复制推送地址')
+  try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).then(ok).catch(() => ElMessage.info(text))
     } else {
@@ -1298,6 +1335,10 @@ async function save(): Promise<boolean> {
     if (payload.brand_name !== undefined) {
       settings.setBrandName(payload.brand_name || '')
     }
+    // 内容安全总闸变了立刻同步侧栏：关掉后菜单当场消失，不用刷新页面
+    if (payload.content_sec_enabled !== undefined) {
+      settings.setContentSecEnabled(payload.content_sec_enabled === 'true')
+    }
     // 保存成功 = 暂存的草稿已落地，再留着下次会恢复出一份「已保存过」的旧改动
     clearWizardDraft()
     const restart = r?.data?.restartKeys || []
@@ -1326,7 +1367,20 @@ async function save(): Promise<boolean> {
   }
 }
 
+// 图片内容安全的推送地址：独立异步取，不阻塞设置页主流程。
+// 它是辅助提示（配 Token 时当场能拿到要抄的地址），失败静默——非超管 / 老版本后端
+// 没有这个接口都不影响设置页本身。放在 load 里 await 会让整页等它，故单列。
+async function loadMsgPushUrl() {
+  try {
+    const mc = await getMediaCheckConfig()
+    msgPushUrl.value = (mc && mc.pushUrl) || ''
+  } catch {
+    msgPushUrl.value = ''
+  }
+}
+
 onMounted(load)
+onMounted(loadMsgPushUrl)
 </script>
 
 <style scoped>
@@ -1403,6 +1457,46 @@ onMounted(load)
   font-size: 12px;
   color: #909399;
   line-height: 1.6;
+}
+/* 图片内容安全推送地址提示：放在微信组顶部，配 Token 的人当场就能拿到要抄的地址 */
+.msgpush-tip {
+  background: #f4f9ff;
+  border: 1px solid #d9e8fb;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+.msgpush-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #303133;
+  margin-bottom: 8px;
+}
+.msgpush-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.msgpush-url {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #1d5fbf;
+  background: #fff;
+  border: 1px solid #d9e8fb;
+  border-radius: 4px;
+  padding: 4px 8px;
+  word-break: break-all;
+}
+.msgpush-guide {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.7;
+}
+.msgpush-guide b {
+  font-weight: 500;
+  color: #303133;
 }
 /* 组内分区小标题：与配置向导的 .wizard-group-title 同一形态
    （12px 500 字重 + 尾部细线），两处结构一致、看起来也像一家产品 */

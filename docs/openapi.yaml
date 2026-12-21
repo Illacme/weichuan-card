@@ -4855,10 +4855,12 @@ paths:
       summary: 公开配置（无需登录）
       description: |
         仅下发非敏感项：brand_name / miniprogram_base_url / pinned_company_id /
-        public_cache_version 等。
+        public_cache_version / content_sec_enabled 等。
         小程序冷启动与 PC 登录页取品牌名都走这个接口，因此**不能要求登录**。
         public_cache_version 是公开接口缓存版本号：端上把它作为 ?cv=N 附加到被缓存的
         公开 GET 上，后台点「立即刷新缓存」递增它后端上换缓存键绕过 CDN 旧副本。
+        content_sec_enabled 是内容安全总闸（"true"/"false"）：后台侧栏据此决定关掉功能后
+        是否隐藏「内容安全」菜单；缺省 true（fail-open，未配置该项时功能默认生效）。
         支持查询参数 ?co=<白标码>：精确匹配 enabled 企业的 login_code，
         命中则 data 额外返回 login_brand_name（该企业 short_name），用于登录页按企业区分显示简称；
         未命中（无参数 / 不匹配 / 企业停用）则不返回该键，前端回落全局 brand_name。

@@ -482,9 +482,17 @@ function menuHint(path: string, title: string) {
   return guide ? `${title}：${guide.desc}` : title
 }
 
-// 企业管理员不显示平台管理组
+// 企业管理员不显示平台管理组；内容安全总闸关掉后连「内容安全」入口一起藏掉——
+// 关了功能还留个空菜单会误导「功能还在」，点进去也是一片空记录。开关是平台级的，
+// 两类管理员都受它管（企业管理员管自己企业的图，功能整体关了也一样看不到）。
 const menuGroups = computed(() =>
-  allMenuGroups.filter((g) => !(g as { platformOnly?: boolean }).platformOnly || auth.isPlatform)
+  allMenuGroups
+    .filter((g) => !(g as { platformOnly?: boolean }).platformOnly || auth.isPlatform)
+    .map((g) => ({
+      ...g,
+      items: settings.contentSecEnabled ? g.items : g.items.filter((m) => m.path !== '/content-sec'),
+    }))
+    .filter((g) => g.items.length > 0)
 )
 
 // 切换页面时把当前菜单项滚进可视区：侧边栏可滚动后（菜单组展开会超出一屏），

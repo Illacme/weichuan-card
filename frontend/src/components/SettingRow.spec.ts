@@ -181,3 +181,21 @@ describe('SettingRow 路径类配置（浏览服务器目录按钮）', () => {
     expect(w.find('.path-browse').exists()).toBe(false)
   })
 })
+
+describe('小白友好：内容安全总闸的填写说明', () => {
+  it('content_sec_enabled 开关带 ? 提示，讲清它是文字+图片送检的总闸', () => {
+    const w = mountRow({ key: 'content_sec_enabled', type: 'bool', name: '内容安全检测' }, 'true')
+    const hint = w.find('.el-tooltip__content')
+    expect(hint.exists()).toBe(true)
+    const text = hint.text()
+    expect(text).toContain('总闸')
+    expect(text).toContain('图片')
+  })
+
+  it('wx_msg_token 的 ? 提示指明推送地址在内容安全页复制、填到微信后台', () => {
+    const w = mountRow({ key: 'wx_msg_token', type: 'string', name: '消息推送 Token' }, 'wecardok')
+    const text = w.find('.el-tooltip__content').text()
+    expect(text).toContain('内容安全')
+    expect(text).toContain('微信公众平台')
+  })
+})

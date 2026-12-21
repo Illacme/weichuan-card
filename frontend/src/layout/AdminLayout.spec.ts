@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   adminLogout: vi.fn(async () => ({ code: 0 })),
   getLicense: vi.fn(async (): Promise<any> => null),
   settingsLoad: vi.fn(),
+  // 内容安全总闸：侧栏据此决定是否显示「内容安全」菜单。用例里改它再 mount。
+  contentSecEnabled: true,
   isPhone: false,
 }))
 
@@ -31,7 +33,11 @@ const auth = {
 
 vi.mock('@/store/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/store/settings', () => ({
-  useSettingsStore: () => ({ load: mocks.settingsLoad, displayBrandName: '微传名片' }),
+  useSettingsStore: () => ({
+    load: mocks.settingsLoad,
+    displayBrandName: '微传名片',
+    get contentSecEnabled() { return mocks.contentSecEnabled },
+  }),
 }))
 vi.mock('@/api/auth', () => ({ getMe: mocks.getMe, adminLogout: mocks.adminLogout }))
 vi.mock('@/api/license', () => ({ getLicense: mocks.getLicense }))
@@ -317,6 +323,7 @@ describe('layout/AdminLayout', () => {
     mocks.getLicense.mockClear()
     mocks.getLicense.mockImplementation(async () => null)
     mocks.settingsLoad.mockClear()
+    mocks.contentSecEnabled = true
     mocks.isPhone = false
     sessionStorage.clear()
     localStorage.removeItem('admin_aside_collapsed')
@@ -333,6 +340,17 @@ describe('layout/AdminLayout', () => {
     tenant.ensureLoaded.mockClear()
     tenant.setCurrent.mockClear()
     tenant.clear.mockClear()
+  })
+
+  it('内容安全开关：开着时侧栏有「内容安全」入口，关掉后连菜单都不显示', async () => {
+    // 开着：默认可见（两类管理员都能进，企业管理员管自己企业的图）
+    expect(menuPaths(await mountLayout().then((r) => r.w))).toContain('/content-sec')
+    // 关掉：侧栏不能有入口——留着空壳菜单会误导「功能还在」，点进去也是空的
+    mocks.contentSecEnabled = false
+    const { w } = await mountLayout()
+    expect(menuPaths(w)).not.toContain('/content-sec')
+    // 其它审核菜单不受影响（别把整个审核管理组一起砍了）
+    expect(menuPaths(w)).toContain('/apply/open')
   })
 
   it('平台超管：菜单包含「平台管理」组的全部入口', async () => {
@@ -689,6 +707,7 @@ describe('layout/AdminLayout 企业作用域', () => {
     mocks.getLicense.mockClear()
     mocks.getLicense.mockImplementation(async () => null)
     mocks.settingsLoad.mockClear()
+    mocks.contentSecEnabled = true
     mocks.isPhone = false
     sessionStorage.clear()
     localStorage.removeItem('admin_aside_collapsed')

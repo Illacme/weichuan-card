@@ -136,6 +136,9 @@ export interface PublicSettings {
   /** 公开接口缓存版本号：端上把它作为 ?cv=N 附加到被缓存的 GET 上。
       后台点「立即刷新缓存」时后端递增它，端上换缓存键绕过 CDN 旧副本。 */
   public_cache_version?: string
+  /** 内容安全总闸（"true"/"false"）：供后台侧栏决定是否显示「内容安全」菜单。
+      小程序端不消费它，仅为 publicKeys ↔ PublicSettings 跨端契约对齐而声明。 */
+  content_sec_enabled?: string
 }
 
 // 取上次缓存的后台配置（同步）：冷启动首帧先用它，避免首屏请求打到旧地址。
