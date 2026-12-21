@@ -60,8 +60,9 @@ Page({
   // 用户全程不需要输入任何东西，也不需要授权弹窗（wx.login 是静默的）。
   async onWechatLogin() {
     if (this.data.wxSubmitting) return // 防连点：连点会连发两个 code，后一个必然失效
-    // 手势栈里攒一条解绑提醒额度（同步、fire-and-forget，必须早于第一个 await）
-    requestUnbindSubscribe(getCompanyId())
+    // 这里**不攒**解绑提醒额度（只在账号密码登录入口攒）：免密成功说明本就绑过、
+    // 额度首次密码登录时已攒；失败是「未绑定微信」，那种 openid 不会被解绑，
+    // 攒额度无意义，还会在错误弹窗前叠一个无关的订阅授权。
     this.setData({ wxSubmitting: true })
     try {
       const code = await wxLoginCode()

@@ -1,8 +1,13 @@
 // 解绑提醒的「攒额度」端上守门。
 //
 // 微信一次性订阅的硬约束：额度必须在用户本人在场、手势同步栈里提前攒下，
-// 服务端不能在解绑发生的瞬间临时请求授权。所以管理员/员工登录时（手势点击）
-// 要请求一次订阅，攒下的那条额度留给将来「被解绑时收到提醒」用。
+// 服务端不能在解绑发生的瞬间临时请求授权。但**只在账号密码登录入口攒**——
+// 那是「绑定产生」的唯一源头：登录成功后 bindWechat 把当前微信绑到账号，
+// 这个微信才会成为将来「可能被解绑、需要收到提醒」的对象。
+//
+// 微信免密登录入口**不攒**：它成功的前提是本就绑过（额度在首次密码登录已攒），
+// 失败恰恰是「该微信没绑管理员」——这时攒的额度属于一个未绑定的 openid，
+// 永远用不上，还会在「先用账号密码登录」的错误弹窗前叠一个无关的订阅授权。
 //
 // 注意：订阅请求是 fire-and-forget，绝不能阻断登录——用户只是登个录，
 // 不该因为拒了订阅就进不去。模板未配置时也要静默跳过（与审核订阅同口径）。
@@ -106,12 +111,26 @@ describe('解绑提醒：登录时攒一次性订阅额度', () => {
     expect(mocks.saveAdminAuth).toHaveBeenCalled()
   })
 
-  it('管理员微信一键登录：同样攒额度', async () => {
+  it('管理员微信免密登录：不弹订阅授权（成功也不攒，首次密码登录已攒过）', async () => {
     const p = await adminPage()
     await p.onWechatLogin()
     await flush()
 
-    expect(mocks.requestUnbindSubscribe).toHaveBeenCalledTimes(1)
+    expect(mocks.requestUnbindSubscribe).not.toHaveBeenCalled()
+  })
+
+  it('管理员微信免密登录失败（未绑定）：既无订阅弹窗，也不影响错误提示', async () => {
+    const p = await adminPage()
+    // 不传自定义 msg：走 loginFailure 的默认文案，它明确指引「先用账号密码登录」
+    mocks.adminRequest.mockResolvedValueOnce({ code: 3 })
+    await p.onWechatLogin()
+    await flush()
+
+    expect(mocks.requestUnbindSubscribe).not.toHaveBeenCalled()
+    // 失败分支仍要走：用户能看到「先用账号密码登录」的提示，登录流程没被破坏
+    expect(wxStub.showModal).toHaveBeenCalled()
+    const modal = wxStub.showModal.mock.calls.at(-1)?.[0] || {}
+    expect(modal.content).toContain('账号密码')
   })
 
   it('员工账号密码登录：手势栈里请求解绑订阅', async () => {
@@ -124,12 +143,25 @@ describe('解绑提醒：登录时攒一次性订阅额度', () => {
     expect(mocks.requestUnbindSubscribe).toHaveBeenCalledTimes(1)
   })
 
-  it('员工微信一键登录：同样攒额度', async () => {
+  it('员工微信免密登录：不弹订阅授权', async () => {
     const p = await employeePage()
     await p.onWechatLogin()
     await flush()
 
-    expect(mocks.requestUnbindSubscribe).toHaveBeenCalledTimes(1)
+    expect(mocks.requestUnbindSubscribe).not.toHaveBeenCalled()
+  })
+
+  it('员工微信免密登录失败（未绑定）：既无订阅弹窗，也不影响错误提示', async () => {
+    const p = await employeePage()
+    // 放在 loadBrand() 之后：onLoad 的 GET /api/company 会先消耗一次 mock
+    mocks.request.mockResolvedValueOnce({ code: 3 })
+    await p.onWechatLogin()
+    await flush()
+
+    expect(mocks.requestUnbindSubscribe).not.toHaveBeenCalled()
+    expect(wxStub.showModal).toHaveBeenCalled()
+    const modal = wxStub.showModal.mock.calls.at(-1)?.[0] || {}
+    expect(modal.title).toContain('绑定')
   })
 })
 

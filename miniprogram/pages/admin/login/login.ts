@@ -116,8 +116,9 @@ Page({
 
   async onWechatLogin() {
     if (this.data.wxSubmitting || this.data.checking) return
-    // 同上：微信登录也是一次用户手势，同样攒一条解绑提醒额度。
-    requestUnbindSubscribe(getCompanyId())
+    // 这里**不攒**解绑提醒额度：免密登录成功的前提是本就绑过微信（额度在首次
+    // 账号密码登录时已攒），失败恰恰是「该微信没绑管理员」——那种 openid 永远
+    // 不会被解绑，攒的额度纯属浪费，还会在错误弹窗前叠一个无关的订阅授权。
     this.setData({ wxSubmitting: true })
     try {
       const code = await wxLoginCode()
