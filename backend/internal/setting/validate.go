@@ -58,6 +58,43 @@ func companyEnabledOrEmpty(db *gorm.DB, value string) error {
 	return nil
 }
 
+// portalCompanyIDs 平台门户可见的企业白名单：逗号分隔的正整数 ID。
+//
+// 空串合法（门户不显示企业入口）；非空时每个 ID 都必须是**存在且启用**的企业。
+// 之所以在保存时就查库：门户是公开页面，白名单里混进停用 / 不存在的企业，
+// 访客点进去只会看到「企业不存在或已停用」，而运营在后台看不出哪里错了。
+func portalCompanyIDs(db *gorm.DB, value string) error {
+	s := strings.TrimSpace(value)
+	if s == "" {
+		return nil
+	}
+	seen := map[int64]bool{}
+	for _, part := range strings.Split(s, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			return fmt.Errorf("企业 ID 列表含空项，请用英文逗号分隔（如 2,5,9）")
+		}
+		id, err := strconv.ParseInt(p, 10, 64)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("企业 ID 必须是正整数，收到 %q", p)
+		}
+		seen[id] = true
+	}
+	if db == nil {
+		return nil // 未初始化时无从查证，放行（此时也没有门户在用这份配置）
+	}
+	for id := range seen {
+		var n int64
+		if err := db.Model(&model.Company{}).Where("id = ? AND status = ?", id, "enabled").Count(&n).Error; err != nil {
+			return fmt.Errorf("校验企业 %d 失败：%w", id, err)
+		}
+		if n == 0 {
+			return fmt.Errorf("企业 %d 不存在或已停用，不能加入平台门户白名单", id)
+		}
+	}
+	return nil
+}
+
 // intRange 整数上下限（含边界）。int 类型不允许空串，故不在此放行空值。
 func intRange(min, max int) func(db *gorm.DB, value string) error {
 	return func(_ *gorm.DB, value string) error {

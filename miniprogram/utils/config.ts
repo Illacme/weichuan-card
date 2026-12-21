@@ -139,6 +139,8 @@ export interface PublicSettings {
   /** 内容安全总闸（"true"/"false"）：供后台侧栏决定是否显示「内容安全」菜单。
       小程序端不消费它，仅为 publicKeys ↔ PublicSettings 跨端契约对齐而声明。 */
   content_sec_enabled?: string
+  /** 平台门户首页品牌区的一句话介绍（后台「系统设置 → 缺省租户/门户」可改，空串端上用内置文案）。 */
+  portal_intro_desc?: string
 }
 
 // 取上次缓存的后台配置（同步）：冷启动首帧先用它，避免首屏请求打到旧地址。

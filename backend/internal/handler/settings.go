@@ -81,6 +81,31 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		c.JSON(http.StatusOK, resp)
 	})
 
+	// 平台门户首页的企业入口（公开，无需登录）。
+	// 只回白名单里「存在且启用」的企业，字段限定为四个：门户卡片只需要名字与 LOGO。
+	// 白名单为空 = 空数组：不回落缺省租户、不列全部企业——正式站有 100 个空占位企业，
+	// 全列出来会让访客以为系统坏了（见 portal_company_ids 的 Desc）。
+	r.GET("/api/public/portal-companies", func(c *gin.Context) {
+		ids := parsePortalCompanyIDs(setting.GetString("portal_company_ids", ""))
+		out := make([]gin.H, 0, len(ids))
+		for _, id := range ids {
+			var comp model.Company
+			if db.First(&comp, "id = ? AND status = ?", id, "enabled").Error != nil {
+				continue // 白名单保存时校验过，但企业后来可能被停用——跳过而不是报错
+			}
+			var ci model.CompanyInfo
+			db.First(&ci, "company_id = ?", id)
+			out = append(out, gin.H{
+				"id":        comp.ID,
+				"name":      comp.Name,
+				"shortName": ci.ShortName,
+				"logo":      model.ResolveResourceRef(ci.Logo, publicOriginFor(id)),
+			})
+		}
+		cdnCache(c)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
+	})
+
 	plat := middleware.PlatformAdminMiddleware(db)
 	r.GET("/api/admin/settings", plat, func(c *gin.Context) {
 		items := setting.All()
@@ -168,6 +193,24 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已刷新缓存", "data": gin.H{"cacheVersion": next}})
 	})
+}
+
+// parsePortalCompanyIDs 解析门户白名单；保存时已校验过，这里只做防御性过滤，
+// 绝不让一条脏数据把整个公开接口打挂（端上宁可少显示一家企业）。
+func parsePortalCompanyIDs(raw string) []int64 {
+	var out []int64
+	seen := make(map[int64]bool)
+	for _, part := range strings.Split(raw, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
+		}
+		if n, err := strconv.ParseInt(p, 10, 64); err == nil && n > 0 && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // keysOf 取提交里的设置项 key 列表（审计用：失败时不记录值，只记动过哪些项）。

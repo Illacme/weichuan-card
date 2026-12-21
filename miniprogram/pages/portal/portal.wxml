@@ -1,0 +1,84 @@
+<!-- 平台版小程序门户首页。
+     裸启动（没有本次扫码 / 分享 companyId）时落这里：先讲清「这是什么」，
+     再让访客自己选企业，或扫码进入。企业自有小程序构建期已把落点钉到名片墙，
+     永远走不到这一页。
+
+     状态分开画：loading / error / empty / 正常列表。历史粘滞（上次访问的企业）
+     只给一个「继续访问」入口，绝不自动跳——否则用户扫过一家就再也回不到门户。 -->
+<view class="portal wc-theme {{themeClass}}">
+
+  <!-- 品牌区：平台名 + 后台可配的介绍文案（空值用端上兜底，不留白屏） -->
+  <view class="portal-hero">
+    <view class="portal-hero-mark">微</view>
+    <view class="portal-hero-text">
+      <view class="portal-brand">{{brand}}</view>
+      <view class="portal-intro">{{intro}}</view>
+    </view>
+  </view>
+
+  <!-- 快捷操作：扫码进入 + 清除本机粘滞（仅粘滞时显示）。
+       两个都是「一次性动作」，不抢企业列表的视觉重心。 -->
+  <view class="portal-actions">
+    <view class="portal-action portal-action-primary" bindtap="scan" hover-class="portal-action-hover">
+      <view class="portal-action-icon">扫</view>
+      <view class="portal-action-label">扫码进入企业</view>
+    </view>
+    <view class="portal-action portal-action-ghost" wx:if="{{stickyId > 0}}" bindtap="resetSticky" hover-class="portal-action-hover">
+      <view class="portal-action-label">清除上次记录</view>
+    </view>
+  </view>
+
+  <!-- 继续访问上次企业：只在有粘滞时出现。不重新绑定，直接进。 -->
+  <view class="portal-sticky" wx:if="{{stickyId > 0}}" bindtap="tapSticky" hover-class="portal-sticky-hover">
+    <view class="portal-sticky-dot"></view>
+    <view class="portal-sticky-label">{{stickyName}}</view>
+    <view class="portal-sticky-arrow">›</view>
+  </view>
+
+  <!-- 分区标题：企业入口。加载完且有数据时才画，避免空标题悬在加载动画上。 -->
+  <view class="portal-section-title" wx:if="{{!loading && !error && companies.length}}">选择企业</view>
+
+  <!-- 加载中：首屏给一句人话，别让用户对着空白猜 -->
+  <view class="portal-state" wx:if="{{loading}}">
+    <view class="portal-spinner"></view>
+    <view class="portal-state-text">正在加载企业…</view>
+  </view>
+
+  <!-- 网络异常：给重试入口，下拉刷新也能重来 -->
+  <view class="portal-state" wx:elif="{{error}}">
+    <view class="portal-state-text">网络异常，加载失败</view>
+    <button class="portal-retry" bindtap="load">重新加载</button>
+  </view>
+
+  <!-- 白名单为空：告诉管理员去哪配，而不是让用户对着空白 -->
+  <view class="portal-state" wx:elif="{{!companies.length}}">
+    <view class="portal-state-text">暂无可选企业</view>
+    <view class="portal-state-hint">请联系平台管理员在后台配置门户可见企业</view>
+  </view>
+
+  <!-- 企业列表：完全信任后端白名单接口，页面不做任何二次过滤。
+       一行一个企业：LOGO + 名称（有简称优先简称）+ 右箭头。 -->
+  <view class="portal-list" wx:else>
+    <view
+      class="portal-item"
+      wx:for="{{companies}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="tapCompany"
+      hover-class="portal-item-hover"
+    >
+      <image class="portal-item-logo" src="{{item.logo}}" mode="aspectFit"
+        wx:if="{{item.logo && logoFail[index] !== item.logo}}"
+        binderror="onImgFail" data-fail="logoFail" data-idx="{{index}}" data-src="{{item.logo}}" />
+      <view class="portal-item-logo portal-item-logo-ph" wx:else>{{item.shortName || item.name}}</view>
+      <view class="portal-item-body">
+        <view class="portal-item-name">{{item.shortName || item.name}}</view>
+        <view class="portal-item-sub" wx:if="{{item.shortName && item.name && item.name !== item.shortName}}">{{item.name}}</view>
+      </view>
+      <view class="portal-item-arrow">›</view>
+    </view>
+  </view>
+
+  <!-- 页脚：产品归属，弱化处理 -->
+  <view class="portal-foot">由 {{brand}} 提供服务</view>
+</view>

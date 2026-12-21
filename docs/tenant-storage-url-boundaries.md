@@ -195,7 +195,8 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | R12 | `handler/content.go:347,376` → `:775-776` | `"data": projectToMap(p)` | 后台案例详情 / 编辑，**第五十七轮已接**：`p.ResolveRefs()` + `album = model.ResolveResourceRefs(album)` |
 | R13 | `handler/content.go:239,397`（列表）/ `:255,418`（POST 回显） | `"data": list` / `"data": resp` | 后台分类 / 服务，**第五十七轮已接**（`for i := range list { list[i].ResolveRefs() }`） |
 | R14 | `handler/apply.go:109`（`/api/employee/me`）、`:842`（员工导出）、`handler/wechat_binding.go:66`（`employeeBindingRows`，后台员工列表 + `?staffIds=`） | `"data": e` / `"data": list` | 员工模型（含 `avatar`），**第五十七轮已接**（「我的」+ 导出），**第六十九轮后补**：列表这条出口漏接，新上传归一成裸键后后台头像裂图（上传成功却显示「加载失败」），已在 `employeeBindingRows` 内 `e.ResolveRefs(model.PlatformOrigin())` 收口 |
-| R15 | `handler/settings.go:73` / `handler/wechat_admin.go:91` | `"data": items` / `rows` | **核查后判定无需接**（见下） |
+| R15 | `handler/settings.go:73` / `handler/wechat_admin.go:91` | `"data": items` / `rows` | **核查后判定无需接**（见下，仅指配置元数据接口；同文件新增的门户出参另见 R16） |
+| R16 | `handler/settings.go` `/api/public/portal-companies` | `gin.H{"logo": ...}` | 平台门户白名单企业的 LOGO，**已接**：`model.ResolveResourceRef(ci.Logo, publicOriginFor(id))`，按企业归属选 origin，与 §3.1 `/api/company` 同口径。只读出参、不写库；`TestRefWiringGate` 的 sanctioned 集合已登记 `settings.go` |
 
 **第六十九轮：出参 origin 在 §3.1 与 §3.2 之间刻意不同**（不是漏点）：
 
@@ -212,11 +213,11 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 
 **R15 为什么不需要接**（这属于判断，不是漏点，所以写清依据）：
 
-- `settings.go:73` 出的是 `setting.All()`，即 `setting/setting.go` 的配置项元数据
-  （`miniprogram_base_url` / `upload_base_url` / `upload_video_max_mb` 等）。这些是
-  **基址与阈值**，不是某张图的引用；`setting.go` 里也**没有任何** logo/image/avatar 类键
-  （已 grep 确认零命中）。将来若要加「品牌 LOGO 走设置项」，那一刻它才变成资源字段，
-  必须同步 §2 与 `model/refs.go`。
+- `settings.go:73` 的 `/api/admin/settings` 出的是 `setting.All()`，即 `setting/setting.go`
+  的配置项元数据（`miniprogram_base_url` / `upload_base_url` / `upload_video_max_mb` 等）。
+  这些是**基址与阈值**，不是某张图的引用；**该接口**不携带任何 logo/image/avatar 字段。
+  注意同文件后来新增的 `/api/public/portal-companies`（R16）确实下发 `logo`——那是另一条
+  路由，已单独接入解析并登记 sanctioned，不改变本行「配置元数据接口无需接」的判断。
 - `wechat_admin.go:91` 出的是 `buildBindingRows` 产出的 `wechatBindingRow`
   （`Kind`/`ID`/`Name`/`CompanyID`/`CompanyName`/`WechatBound`/`WXOpenidMasked`/`CreatedAt`），
   `wechat_admin.go:191-228` 逐字段看过，**不含任何资源字段**。刻意不塞 `avatar` 也是隐私口径：

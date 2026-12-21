@@ -36,6 +36,9 @@ func TestRefWiringGate(t *testing.T) {
 		filepath.Join(root, "model", "refs.go"):              true, // 解析口径集中地
 		filepath.Join(root, "model", "refs_test.go"):         true, // model 解析单测
 		filepath.Join(root, "handler", "handler.go"):         true, // 9 条公开只读接口出参
+		// 平台门户白名单 /api/public/portal-companies：企业 LOGO 出参按企业归属
+		// 解析成绝对 URL，与 handler.go 的 /api/team avatar 同口径（只读、不写库）。
+		filepath.Join(root, "handler", "settings.go"):        true,
 		filepath.Join(root, "handler", "storage.go"):         true, // signHandler 用 ObjectKeyFromURL / W5 预签名用 ObjectKeyFor
 		filepath.Join(root, "handler", "ref_wiring_test.go"): true, // signHandler 回归
 		filepath.Join(root, "handler", "upload.go"):          true, // W1 上传主入口用 ObjectKeyFor 生成带前缀键

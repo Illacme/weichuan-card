@@ -12,8 +12,10 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **178 paths**，最后同步 2026-12-21。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **179 paths**，最后同步 2026-12-21。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
+> 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。
 > 178 paths 含企业自助注册链路的 6 条路径（`/api/company-register/config`、`/api/company-register/apply`、
 > `/api/company-register/progress`、`/api/admin/company-registers`、
 > `/api/admin/company-registers/{id}/approve`、`/api/admin/company-registers/{id}/reject`），

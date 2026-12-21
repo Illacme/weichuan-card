@@ -447,6 +447,16 @@ var registry = []def{
 	{Key: "content_sec_enabled", Group: "feature", Type: "bool", Value: "true",
 		Name: "内容安全检测",
 		Desc: "员工提交名片修改、访客提交开通申请时，把姓名 / 职位 / 昵称等文字送微信内容安全接口检测，命中违规直接拒绝提交；员工上传的图片也会异步送检（需配「消息推送 Token」才生效，否则收不到结论）。依赖小程序 AppID / AppSecret，未配置时自动跳过，不影响提交。"},
+	// 平台门户首页（方向 2 + 3）：企业入口白名单 + 平台介绍文案。
+	// 平台版小程序裸启动进门户，只列这里勾选的企业——正式站有 100 个空占位企业，
+	// 不能自动全列；留空 = 门户不显示企业入口，只有平台介绍和扫码入口。
+	{Key: "portal_company_ids", Group: "miniprogram", Type: "string",
+		Name:     "门户可见企业",
+		Validate: portalCompanyIDs,
+		Desc:     "平台版小程序门户首页展示哪些企业，填「企业管理」里存在且启用的企业 ID，多个用英文逗号分隔（如 101,102）；留空则不显示企业列表，访客只能扫企业码进入。只有平台版小程序受这项影响，企业自有小程序不受影响。"},
+	{Key: "portal_intro_desc", Group: "miniprogram", Type: "string",
+		Name: "门户介绍文案",
+		Desc: "平台版小程序门户首页品牌区显示的一句话介绍，留空则端上用内置文案。改完立即生效，不用重新发布小程序。"},
 	// 开启后企业管理页整体只读：列表/管理员列表可查，但新建企业、编辑企业、
 	// 启停企业、新建企业管理员一律拒绝（见 handler/companies.go 的 writeLocked）。
 	{Key: "independent_lock", Group: "feature", Type: "bool", Value: "false",
@@ -526,6 +536,8 @@ var publicKeys = map[string]bool{
 	// 内容安全总闸：后台侧栏据此决定是否显示「内容安全」菜单（关掉后藏入口）。
 	// 非敏感的功能开关，与品牌名同类供前端引导用；缺省 true 与 GetBool 一致（fail-open）。
 	"content_sec_enabled": true,
+	// 平台门户首页的介绍文案：端上拉取后写在品牌区；非敏感，缺省空串由小程序兜底。
+	"portal_intro_desc": true,
 }
 
 // Store 内存缓存 + DB 持久化的设置存储。

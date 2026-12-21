@@ -4,20 +4,23 @@
     "appid": "",
     "companyId": 0,
     "projectname": "wecard-platform",
-    "baseUrl": "https://wecard.ziyuanxingqiu.cn"
+    "baseUrl": "https://wecard.ziyuanxingqiu.cn",
+    "entryPagePath": "pages/portal/portal"
   },
   "langhui": {
     "name": "朗汇机电",
     "appid": "wx272fb6d6c900d3f1",
     "companyId": 101,
     "projectname": "wecard-langhui",
-    "baseUrl": "https://wecard.ziyuanxingqiu.cn"
+    "baseUrl": "https://wecard.ziyuanxingqiu.cn",
+    "entryPagePath": "pages/team/team"
   },
   "weichuan-test": {
     "name": "朗汇机电",
     "appid": "wxfd7b2223be49022d",
     "companyId": 1,
     "projectname": "weichuan-langhui-test",
-    "baseUrl": "https://weichuan.ziyuanxingqiu.cn"
+    "baseUrl": "https://weichuan.ziyuanxingqiu.cn",
+    "entryPagePath": "pages/team/team"
   }
 }

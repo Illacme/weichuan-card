@@ -61,6 +61,8 @@ const items: SettingItem[] = [
   { key: 'miniprogram_base_url', name: '小程序接口基址', group: 'miniprogram', type: 'string', value: '', description: '小程序基址', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'pinned_company_id', name: '独立版锁定企业', group: 'miniprogram', type: 'int', value: '0', description: '锁定租户', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'default_company_id', name: '缺省租户', group: 'miniprogram', type: 'string', value: '', description: '平台小程序裸启动时展示的企业', secret: false, restart: false, readOnly: false, envVar: 'DEFAULT_COMPANY_ID', configured: false },
+  { key: 'portal_company_ids', name: '门户可见企业', group: 'miniprogram', type: 'string', value: '', description: '平台门户展示的企业白名单', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
+  { key: 'portal_intro_desc', name: '门户介绍文案', group: 'miniprogram', type: 'string', value: '', description: '平台门户品牌区介绍', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'public_cache_ttl_seconds', name: '公开接口缓存时长', group: 'miniprogram', type: 'int', value: '0', description: '公开接口缓存时长', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'public_cache_version', name: '公开接口缓存版本', group: 'miniprogram', type: 'int', value: '1', description: '缓存版本', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'mp_register_enabled', name: '开放企业自助注册', group: 'miniprogram', type: 'bool', value: 'false', description: '平台小程序注册入口', secret: false, restart: false, readOnly: false, envVar: '', configured: true },

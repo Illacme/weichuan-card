@@ -4855,12 +4855,14 @@ paths:
       summary: 公开配置（无需登录）
       description: |
         仅下发非敏感项：brand_name / miniprogram_base_url / pinned_company_id /
-        public_cache_version / content_sec_enabled 等。
+        public_cache_version / content_sec_enabled / portal_intro_desc 等。
         小程序冷启动与 PC 登录页取品牌名都走这个接口，因此**不能要求登录**。
         public_cache_version 是公开接口缓存版本号：端上把它作为 ?cv=N 附加到被缓存的
         公开 GET 上，后台点「立即刷新缓存」递增它后端上换缓存键绕过 CDN 旧副本。
         content_sec_enabled 是内容安全总闸（"true"/"false"）：后台侧栏据此决定关掉功能后
         是否隐藏「内容安全」菜单；缺省 true（fail-open，未配置该项时功能默认生效）。
+        portal_intro_desc 是平台版小程序门户首页品牌区的一句话介绍：后台可改，
+        端上留空时有内置兜底文案；企业自有小程序不走门户，不受影响。
         支持查询参数 ?co=<白标码>：精确匹配 enabled 企业的 login_code，
         命中则 data 额外返回 login_brand_name（该企业 short_name），用于登录页按企业区分显示简称；
         未命中（无参数 / 不匹配 / 企业停用）则不返回该键，前端回落全局 brand_name。
@@ -4922,6 +4924,46 @@ paths:
                       私有桶 / 读取文件存储失败。原始域名、底层错误与内部路径只进服务端日志，
                       不会出现在无需登录的公开接口上。
 
+  /api/public/portal-companies:
+    get:
+      summary: 门户可见企业列表（无需登录）
+      description: |
+        平台版小程序门户首页的企业入口列表，只列后台「系统设置 → 小程序 →
+        门户可见企业（portal_company_ids）」白名单里勾选的企业。未勾选的企业、
+        不存在或已停用的企业都不返回——白名单是唯一真值，页面不做二次过滤。
+        返回字段只有四项（id / name / shortName / logo），不泄露管理员、凭据、
+        企业 ID 之外的经营数据；logo 已按企业归属解析为可直出的绝对 URL。
+        白名单为空时返回空数组，端上据此画「暂无可选企业」空态。
+      tags: [设置]
+      responses:
+        "200":
+          description: code=0，data 为门户可见企业数组（按白名单顺序）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                          description: 企业 ID
+                        name:
+                          type: string
+                          description: 企业全称
+                        shortName:
+                          type: string
+                          description: 企业简称（页面优先显示）
+                        logo:
+                          type: string
+                          description: 企业 LOGO 绝对 URL（按企业归属解析）
+
   /api/admin/settings:
     get:
       summary: 读取全部可配置项（平台超管）
@@ -4961,6 +5003,8 @@ paths:
           pinned_company_id 须为 0 或存在且启用的企业 ID；
           default_company_id 留空表示回退部署配置 DEFAULT_COMPANY_ID，非空必须是
           存在且启用的企业 ID（它决定平台小程序裸启动时展示哪家企业）。
+          portal_company_ids 留空表示门户不列企业，非空为逗号分隔的正整数企业 ID，
+          每个都必须存在且启用（新平台小程序门户首页的白名单，只列勾选企业）。
           平台存储驱动 / 桶 / 凭据 / 基址已迁到 storage_profiles 的 platform_primary 那一条，
           校验与自检走 /api/admin/storage-profiles/:id/check，本接口不再登记这些 key。
         回包 data.restartKeys 点名「需重启才生效」的项，前端据此提示。
