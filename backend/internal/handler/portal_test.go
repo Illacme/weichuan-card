@@ -64,6 +64,41 @@ func TestPortalCompaniesWhitelist(t *testing.T) {
 	}
 }
 
+// 只有 company 基础行、没建 company_infos 的企业（正式站易来米/锦耀即是），
+// 门户卡片不能因此退化成「全称 + 空 LOGO」。company.short_name 本来就写作
+// 「公司信息简称的初始值」，缺扩展行时拿它回退是同一事实的另一个落点，
+// 不是另造一套简称。Logo 仍来自 company_infos——缺行时留空，端上文字占位
+// 用这个简称显示，因此简称对了 Logo 位也就跟着对了。
+func TestPortalCompanyShortNameFallback(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	admin := loginAdmin(t, c)
+
+	// 企业 7：只有基础行（有 short_name），刻意不建 company_infos
+	require.NoError(t, db.Create(&model.Company{ID: 7, Name: "易来米数字科技有限公司", ShortName: "易来米", Status: "enabled", MPMode: MPModePlatform}).Error)
+	// 企业 8：有 company_infos 行且简称与基础行不同，应以 company_infos 为准（不覆盖真值）
+	require.NoError(t, db.Create(&model.Company{ID: 8, Name: "锦耀科技", ShortName: "锦耀", Status: "enabled", MPMode: MPModePlatform}).Error)
+	require.NoError(t, db.Create(&model.CompanyInfo{CompanyID: 8, ShortName: "锦耀科技(资料)", FullName: "锦耀科技"}).Error)
+
+	_, body := c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_ids": "7,8"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+
+	_, body = c.do("GET", "/api/public/portal-companies", nil, "")
+	require.EqualValues(t, 0, body["code"])
+	list := body["data"].([]interface{})
+	require.Len(t, list, 2)
+	byID := map[float64]map[string]interface{}{}
+	for _, item := range list {
+		row := item.(map[string]interface{})
+		byID[row["id"].(float64)] = row
+	}
+	// 缺扩展行：回退到 company.short_name，而不是空串（空串会让端上退回全称）
+	require.Equal(t, "易来米", byID[7]["shortName"], "缺 company_infos 时应回退 company.short_name")
+	require.Equal(t, "", byID[7]["logo"], "无资料行时 logo 为空，端上以简称文字占位兜底")
+	// 有扩展行：以 company_infos 的简称为准，不能被基础行覆盖
+	require.Equal(t, "锦耀科技(资料)", byID[8]["shortName"], "有资料行时不得被 company.short_name 覆盖")
+}
+
 func TestPortalCompanyIDsValidation(t *testing.T) {
 	r := setupSQLiteEngine(t)
 	c := newTestClient(r, t)

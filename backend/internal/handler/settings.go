@@ -95,10 +95,17 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			var ci model.CompanyInfo
 			db.First(&ci, "company_id = ?", id)
+			// 简称回退：company.short_name 本就是「公司信息简称的初始值」，
+			// 刚开通 / 没建扩展资料行的企业用它兜底，否则端上 shortName 空
+			// 会退回全称（一长串挤在 LOGO 位里）。有 company_infos 真值时不覆盖。
+			shortName := ci.ShortName
+			if shortName == "" {
+				shortName = comp.ShortName
+			}
 			out = append(out, gin.H{
 				"id":        comp.ID,
 				"name":      comp.Name,
-				"shortName": ci.ShortName,
+				"shortName": shortName,
 				"logo":      model.ResolveResourceRef(ci.Logo, publicOriginFor(id)),
 			})
 		}
