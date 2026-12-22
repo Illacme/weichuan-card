@@ -8,6 +8,7 @@ import { applyBrandTitle } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
 import { readPosterSnap, writePosterSnap } from '../../utils/postersnap'
 import { resolveThumb, syncPosterAssets } from '../../utils/posterAssetCache'
+import { currentPosterPalette } from '../../utils/themePalette'
 
 // 默认海报背景：节气会过时（立春的图在十月发很怪），商务款才能一直用。
 // 取不到清单或清单里没有这张时退回白底（BG_NONE）。
@@ -1752,6 +1753,8 @@ Page({
     })
   },
   drawContent(ctx: any, W: number, _H: number, geo: Geo) {
+    // 主色跟随两轴主题（4 风格 × 10 品牌色），默认色系下与原先手工选的蓝色一致。
+    const pal = currentPosterPalette()
     // 卡片底先画：它要压在背景之上、文字之下
     if (geo.card) {
       ctx.fillStyle = geo.light ? 'rgba(0,0,0,0.42)' : 'rgba(255,255,255,0.86)'
@@ -1762,7 +1765,7 @@ Page({
     // 主色分隔线（大字 / 画报模板）：画在文字之前，免得盖住下一行文字的笔画。
     // 不用 stroke 而用 fillRect：2px 的实心块在任何 dpr 下都不会糊。
     if (geo.rule) {
-      ctx.fillStyle = geo.light ? 'rgba(255,255,255,0.78)' : '#1a8cff'
+      ctx.fillStyle = geo.light ? 'rgba(255,255,255,0.78)' : pal.primary
       ctx.fillRect(geo.rule.x, geo.rule.y, geo.rule.w, 2)
     }
 
@@ -1778,12 +1781,12 @@ Page({
       if (!it.text) continue
       ctx.fillStyle = geo.light
         ? it.accent
-          ? '#9ad0ff'
+          ? pal.accentOnDark
           : it.dim
             ? 'rgba(255,255,255,0.82)'
             : '#ffffff'
         : it.accent
-          ? '#1a8cff'
+          ? pal.primary
           : it.dim
             ? '#666666'
             : '#222222'
