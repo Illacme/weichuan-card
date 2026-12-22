@@ -4,10 +4,27 @@
   background: #f5f6f8;
 }
 
+/* 顶部筛选栏悬浮置顶（与内容管理页一致）：上滑列表时仍可随时切换筛选。
+   毛玻璃半透明底 + 等高占位，避免浮层压住第一行卡片。 */
 .abd-tabs {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
-  padding: 20rpx 24rpx 8rpx;
+  padding: 16rpx 24rpx;
+  box-sizing: border-box;
+  background: rgba(245, 246, 248, 0.76);
+  backdrop-filter: blur(24rpx);
+  -webkit-backdrop-filter: blur(24rpx);
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4rpx 16rpx rgba(30, 90, 160, 0.04);
+}
+
+.abd-tabs-holder {
+  height: 88rpx;
 }
 
 .abd-tab {

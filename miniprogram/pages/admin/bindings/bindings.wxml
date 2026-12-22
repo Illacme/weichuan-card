@@ -4,6 +4,7 @@
       data-kind="{{item.key}}" bindtap="onKindChange">{{item.label}}</view>
     <text class="abd-count">共 {{total}} 条</text>
   </view>
+  <view class="abd-tabs-holder"></view>
 
   <view class="abd-state" wx:if="{{loading && !list.length}}">加载中…</view>
   <view class="abd-state abd-error" wx:elif="{{error}}">

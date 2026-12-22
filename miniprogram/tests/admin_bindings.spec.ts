@@ -89,4 +89,17 @@ describe('企业管理 · 绑定管理', () => {
     const json = readFileSync(resolve(HERE, '../pages/admin/bindings/bindings.json'), 'utf-8')
     expect(JSON.parse(json).navigationBarTitleText).toBe('已绑定微信')
   })
+
+  it('顶部筛选工具栏悬浮置顶且带等高占位，上滑时仍可随时切换', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/bindings/bindings.wxml'), 'utf-8')
+    const wxss = readFileSync(resolve(HERE, '../pages/admin/bindings/bindings.wxss'), 'utf-8')
+    const tabs = wxss.match(/\.abd-tabs\s*\{([^}]*)\}/)
+    expect(tabs, '缺少 .abd-tabs 样式').toBeTruthy()
+    expect(tabs![1]).toMatch(/position:\s*fixed/)
+    expect(tabs![1]).toMatch(/top:\s*0/)
+    expect(tabs![1]).toMatch(/z-index:\s*\d+/)
+    expect(tabs![1]).toMatch(/backdrop-filter:\s*blur/)
+    expect(wxss).toMatch(/\.abd-tabs-holder\s*\{[^}]*height:\s*\d+rpx/)
+    expect(wxml).toMatch(/class="abd-tabs"[\s\S]*?bindtap="onKindChange"[\s\S]*?class="abd-tabs-holder"/)
+  })
 })

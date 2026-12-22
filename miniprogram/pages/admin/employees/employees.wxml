@@ -5,6 +5,7 @@
     <text class="aem-count">共 {{total}} 人</text>
     <text class="aem-add" bindtap="onCreateTap">＋ 新增员工</text>
   </view>
+  <view class="aem-tabs-holder"></view>
 
   <view class="aem-state" wx:if="{{loading && !list.length}}">加载中…</view>
   <view class="aem-state aem-error" wx:elif="{{error}}">
@@ -104,7 +105,7 @@
     </view>
     <view class="aem-dialog-actions">
       <button class="aem-btn" bindtap="onCreateCancel">取消</button>
-      <button class="aem-btn aem-btn-primary" loading="{{createSaving}}" bindtap="onCreateSave">创建并复制账号</button>
+      <button class="aem-btn aem-btn-primary" loading="{{createSaving}}" bindtap="onCreateSave">创建账号</button>
     </view>
   </view>
 

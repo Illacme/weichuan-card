@@ -288,4 +288,32 @@ describe('管理员端新增员工', () => {
       }
     })
   })
+
+  describe('创建按钮文案与悬浮置顶工具栏', () => {
+    it('创建按钮只写「创建账号」，自动复制仍在后台完成', () => {
+      const wxml = readFileSync(resolve(HERE, '../pages/admin/employees/employees.wxml'), 'utf-8')
+      expect(wxml).toContain('>创建账号<')
+      expect(wxml).not.toContain('创建并复制账号')
+    })
+
+    it('顶部工具栏悬浮置顶且带等高占位，上滑时仍可点新增员工', () => {
+      const wxml = readFileSync(resolve(HERE, '../pages/admin/employees/employees.wxml'), 'utf-8')
+      const wxss = readFileSync(resolve(HERE, '../pages/admin/employees/employees.wxss'), 'utf-8')
+      const tabs = wxss.match(/\.aem-tabs\s*\{([^}]*)\}/)
+      expect(tabs, '缺少 .aem-tabs 样式').toBeTruthy()
+      expect(tabs![1]).toMatch(/position:\s*fixed/)
+      expect(tabs![1]).toMatch(/top:\s*0/)
+      expect(tabs![1]).toMatch(/z-index:\s*\d+/)
+      expect(tabs![1]).toMatch(/backdrop-filter:\s*blur/)
+      expect(wxss).toMatch(/\.aem-tabs-holder\s*\{[^}]*height:\s*\d+rpx/)
+      // 占位块紧跟工具栏，且新增按钮仍在工具栏中
+      expect(wxml).toMatch(/class="aem-tabs"[\s\S]*?bindtap="onCreateTap"[\s\S]*?class="aem-tabs-holder"/)
+      // 弹窗层级必须高于悬浮工具栏，否则工具栏会盖在遮罩与表单之上
+      const maskZ = Number((wxss.match(/\.aem-mask\s*\{[^}]*z-index:\s*(\d+)/) || [])[1])
+      const dialogZ = Number((wxss.match(/\.aem-dialog\s*\{[^}]*z-index:\s*(\d+)/) || [])[1])
+      const tabsZ = Number((tabs![1].match(/z-index:\s*(\d+)/) || [])[1])
+      expect(maskZ).toBeGreaterThan(tabsZ)
+      expect(dialogZ).toBeGreaterThan(tabsZ)
+    })
+  })
 })
