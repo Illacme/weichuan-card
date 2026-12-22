@@ -1,26 +1,25 @@
-/* 平台版所属企业切换条与弹层（组件作用域，不污染全局） */
+/* 平台版所属企业切换条与底部选择面板（组件作用域，不污染全局） */
 
 .cs-wrap {
   width: 100%;
 }
 
+/* 切换条作为「我的」组合卡片的头：自己不画圆角/阴影/外边距，
+   由父级 .me-entry 统一承载，使它与下方员工登录视觉上连成一体 */
 .cs-bar {
   display: flex;
   align-items: center;
-  padding: 20rpx 24rpx;
-  border-radius: var(--wc-r-card-bg, 16rpx);
+  padding: 24rpx 24rpx;
   background: #fff;
-  border: 1rpx solid #e8edf3;
-  box-shadow: var(--wc-card-shadow-soft);
+  border-bottom: 1rpx solid #edf0f5;
 }
 
 .cs-bar-empty {
   background: var(--wc-primary-soft);
-  border-color: var(--wc-primary-border);
 }
 
 .cs-bar-hover {
-  opacity: 0.9;
+  opacity: 0.88;
 }
 
 .cs-label {
@@ -71,62 +70,141 @@
   right: 0;
   top: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(15, 23, 42, 0.48);
   z-index: 900;
+  animation: cs-fade-in 0.2s ease-out;
 }
 
+/* 固定高度 + flex 纵向布局：只有高度确定，内部 scroll-view 才能真滚起来 */
 .cs-sheet {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 901;
-  max-height: 76vh;
+  height: 78vh;
+  max-height: 78vh;
   display: flex;
   flex-direction: column;
-  padding: 28rpx 24rpx 40rpx;
-  border-radius: 28rpx 28rpx 0 0;
-  background: #fff;
   box-sizing: border-box;
+  padding: 0 24rpx 28rpx;
+  padding-bottom: calc(28rpx + env(safe-area-inset-bottom));
+  border-radius: 32rpx 32rpx 0 0;
+  background: #fff;
+  box-shadow: 0 -12rpx 48rpx rgba(15, 23, 42, 0.12);
+  animation: cs-slide-up 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cs-sheet-handle {
+  flex: none;
+  width: 72rpx;
+  height: 8rpx;
+  margin: 16rpx auto 12rpx;
+  border-radius: 999rpx;
+  background: #dbe1e9;
 }
 
 .cs-sheet-hd {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20rpx;
+  padding: 8rpx 4rpx 20rpx;
 }
 
 .cs-sheet-title {
-  font-size: 32rpx;
+  font-size: 34rpx;
   font-weight: 600;
   color: #18222f;
 }
 
 .cs-sheet-close {
+  padding: 8rpx 16rpx;
   font-size: 26rpx;
   color: #8494a6;
 }
 
-.cs-search {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 18rpx 24rpx;
-  margin-bottom: 16rpx;
-  border-radius: var(--wc-r-control, 40rpx);
-  background: #f5f6f8;
-  font-size: 26rpx;
+.cs-sheet-close-hover {
+  color: var(--wc-primary);
 }
 
+/* 搜索区固定高度、不参与压缩：不再被展开的列表挤成一条 */
+.cs-search-wrap {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 76rpx;
+  padding: 0 20rpx;
+  margin-bottom: 16rpx;
+  border-radius: 999rpx;
+  background: #f3f5f8;
+  box-sizing: border-box;
+}
+
+.cs-search-icon {
+  position: relative;
+  flex: none;
+  width: 24rpx;
+  height: 24rpx;
+  margin-right: 14rpx;
+  border: 3rpx solid #9aa7b4;
+  border-radius: 50%;
+}
+
+.cs-search-icon::after {
+  content: '';
+  position: absolute;
+  right: -8rpx;
+  bottom: -6rpx;
+  width: 14rpx;
+  height: 3rpx;
+  border-radius: 2rpx;
+  background: #9aa7b4;
+  transform: rotate(45deg);
+}
+
+.cs-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 76rpx;
+  line-height: 76rpx;
+  font-size: 28rpx;
+  color: #18222f;
+}
+
+.cs-search-ph {
+  color: #a5b0bd;
+}
+
+.cs-search-clear {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44rpx;
+  height: 44rpx;
+  margin-left: 8rpx;
+  border-radius: 50%;
+  background: #dde3ea;
+  color: #64748b;
+  font-size: 28rpx;
+  line-height: 1;
+}
+
+/* height: 0 + flex: 1 是微信小程序 flex 容器中 scroll-view 可滚动的关键：
+   给 scroll-view 一个由剩余空间决定的确定高度，而不是随内容无限撑开 */
 .cs-list {
   flex: 1;
-  min-height: 160rpx;
+  height: 0;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 .cs-item {
   display: flex;
   align-items: center;
-  padding: 20rpx 12rpx;
+  padding: 22rpx 12rpx;
   border-bottom: 1rpx solid #f0f2f5;
 }
 
@@ -136,14 +214,16 @@
 
 .cs-item.on {
   background: var(--wc-primary-soft);
+  border-radius: 16rpx;
+  border-bottom-color: transparent;
 }
 
 .cs-item-logo {
-  width: 64rpx;
-  height: 64rpx;
+  width: 68rpx;
+  height: 68rpx;
   flex: none;
   margin-right: 20rpx;
-  border-radius: 12rpx;
+  border-radius: 14rpx;
 }
 
 .cs-item-logo-ph {
@@ -162,9 +242,12 @@
 }
 
 .cs-item-name {
-  font-size: 28rpx;
+  font-size: 30rpx;
   color: #18222f;
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cs-item-full {
@@ -178,14 +261,21 @@
 
 .cs-check {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44rpx;
+  height: 44rpx;
   margin-left: 16rpx;
-  font-size: 30rpx;
-  color: var(--wc-primary);
+  border-radius: 50%;
+  background: var(--wc-primary);
+  color: #fff;
+  font-size: 26rpx;
   font-weight: 600;
 }
 
 .cs-empty {
-  padding: 48rpx 24rpx;
+  padding: 64rpx 24rpx;
   text-align: center;
   font-size: 26rpx;
   color: #9aa7b4;
@@ -195,4 +285,14 @@
   margin-left: 16rpx;
   color: var(--wc-primary);
   text-decoration: underline;
+}
+
+@keyframes cs-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes cs-slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
 }

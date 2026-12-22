@@ -221,3 +221,75 @@ describe('企业切换统一收敛到「我的」唯一入口', () => {
     expect(ts).toContain('if (cid > 0) setCompanyId(cid)')
   })
 })
+
+describe('平台版「我的」布局与切换弹层体验', () => {
+  it('品牌 slogan 置顶，企业切换栏紧贴员工登录卡组成同一张卡', () => {
+    const wxml = read('pages/employee/me/me.wxml')
+    const css = read('pages/employee/me/me.wxss')
+    const guest = wxml.slice(wxml.indexOf('class="guest"'), wxml.indexOf('<!-- 已登录 -->'))
+    const brandAt = guest.indexOf('class="me-brand"')
+    const switchAt = guest.indexOf('<company-switch')
+    const staffAt = guest.indexOf('我是员工', switchAt)
+    expect(brandAt).toBeGreaterThanOrEqual(0)
+    expect(switchAt).toBeGreaterThan(brandAt)
+    expect(staffAt).toBeGreaterThan(switchAt)
+    // 切换栏与员工卡同处一个组合容器，中间不夹品牌卡或入驻卡
+    expect(guest.slice(switchAt, staffAt)).not.toContain('me-brand')
+    expect(guest.slice(switchAt, staffAt)).not.toContain('me-card-register')
+    expect(guest).toContain('class="me-entry"')
+    expect(css).toContain('.me-entry')
+  })
+
+  it('弹层有拖动条、独立搜索区、清空按钮与可滚动列表，遮罩阻止页面穿透', () => {
+    const wxml = read('components/company-switch/index.wxml')
+    const wxss = read('components/company-switch/index.wxss')
+    expect(wxml).toContain('class="cs-sheet-handle"')
+    expect(wxml).toContain('class="cs-search-wrap"')
+    expect(wxml).toContain('class="cs-search-input"')
+    expect(wxml).toContain('bindtap="onClearSearch"')
+    expect(wxml).toContain('<scroll-view class="cs-list" scroll-y enhanced')
+    expect(wxml).toContain('show-scrollbar="{{false}}"')
+    expect(wxml).toContain('catchtouchmove="noop"')
+    // 弹层固定高度 + flex 子项不压缩 + scroll-view 显式 0 基高，否则微信里滚不动
+    expect(wxss).toMatch(/\.cs-sheet\s*\{[^}]*height:\s*\d+vh/)
+    expect(wxss).toMatch(/\.cs-sheet-hd\s*\{[^}]*flex:\s*none/)
+    expect(wxss).toMatch(/\.cs-search-wrap\s*\{[^}]*flex:\s*none/)
+    expect(wxss).toMatch(/\.cs-list\s*\{[^}]*height:\s*0/)
+    expect(wxss).toMatch(/\.cs-list\s*\{[^}]*min-height:\s*0/)
+    expect(wxss).toContain('cs-slide-up')
+  })
+
+  it('首次打开拉取企业列表后缓存，重复打开不再发请求；清空搜索即时复位', async () => {
+    storage.set('bizCompanyId', '101')
+    vi.doMock('../utils/sourceConfig', () => ({ SOURCE_COMPANY_ID: 0 }))
+    const captured: any[] = []
+    vi.stubGlobal('Component', (opts: any) => captured.push(opts))
+    await import('../components/company-switch/index')
+    const opts = captured[0]
+    const inst: any = {
+      data: JSON.parse(JSON.stringify(opts.data)),
+      setData(patch: any) { Object.assign(this.data, patch) },
+      triggerEvent: vi.fn(),
+    }
+    for (const k of Object.keys(opts.methods || {})) inst[k] = opts.methods[k].bind(inst)
+    for (const k of Object.keys(opts.lifetimes || {})) inst[k] = opts.lifetimes[k].bind(inst)
+
+    await inst.attached?.()
+    await flush()
+    await inst.onOpen()
+    await flush()
+    expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/public/portal-companies')).toHaveLength(1)
+
+    inst.onSearch({ detail: { value: '星辰' } })
+    expect(inst.data.filtered.map((x: any) => x.id)).toEqual([102])
+    inst.onClearSearch()
+    expect(inst.data.keyword).toBe('')
+    expect(inst.data.filtered).toHaveLength(2)
+
+    inst.onClose()
+    await inst.onOpen()
+    await flush()
+    expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/public/portal-companies')).toHaveLength(1)
+    expect(inst.data.visible).toBe(true)
+  })
+})

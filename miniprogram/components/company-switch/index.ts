@@ -40,6 +40,8 @@ Component({
     keyword: '',
     loading: false,
     error: false,
+    // 企业列表一次拉取后缓存，重复打开弹层直接本地复用，不再每次请求网络
+    companiesLoaded: false,
   },
   lifetimes: {
     attached() {
@@ -68,6 +70,14 @@ Component({
     },
     async onOpen() {
       if (!this.data.platform) return
+      const companies = this.data.companies as PortalCompany[]
+      if (this.data.companiesLoaded && !this.data.error && companies.length > 0) {
+        this.setData({
+          visible: true, keyword: '', filtered: companies, logoFailList: [],
+          loading: false, error: false,
+        })
+        return
+      }
       this.setData({ visible: true, keyword: '', loading: true, error: false })
       await this.loadCompanies()
     },
@@ -80,16 +90,25 @@ Component({
           ...c,
           logo: assetUrl(c.logo),
         }))
-        this.setData({ companies, filtered: companies, logoFailList: [], loading: false, error: list.length === 0 })
+        this.setData({
+          companies, filtered: companies, logoFailList: [],
+          loading: false, error: list.length === 0, companiesLoaded: companies.length > 0,
+        })
       } catch {
-        this.setData({ loading: false, error: true })
+        this.setData({ loading: false, error: true, companiesLoaded: false })
       }
     },
     onClose() {
       this.setData({ visible: false })
     },
+    onClearSearch() {
+      this.setData({ keyword: '', filtered: this.data.companies, logoFailList: [] })
+    },
     onSearch(e: any) {
-      const kw = String((e && e.detail && e.detail.value) || '').trim().toLowerCase()
+      // 保留原始输入给 input.value，避免中文输入法组字时被 trim/小写回写打断；
+      // 仅用归一化后的关键词做本地过滤，不重复发请求。
+      const raw = String((e && e.detail && e.detail.value) || '')
+      const kw = raw.trim().toLowerCase()
       const companies = this.data.companies as PortalCompany[]
       const filtered = kw
         ? companies.filter((c) =>
@@ -98,7 +117,8 @@ Component({
             String(c.id) === kw
           )
         : companies
-      this.setData({ keyword: kw, filtered })
+      // 过滤后下标会重排，清掉按行号记录的 LOGO 失败标记
+      this.setData({ keyword: raw, filtered, logoFailList: [] })
     },
     async onPick(e: any) {
       const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || 0
@@ -110,7 +130,7 @@ Component({
         visible: false,
         currentId: id,
         currentName: name,
-        currentLogo: picked ? assetUrl(picked.logo) : '',
+        currentLogo: picked ? picked.logo : '',
         logoFail: '',
       })
       this.triggerEvent('change', { companyId: id, company: picked || null })

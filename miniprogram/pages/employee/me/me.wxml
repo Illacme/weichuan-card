@@ -3,23 +3,26 @@
        平台版比独立版多出品牌引导与「企业入驻」卡，差异承载的是「平台 = 选企业门户 +
        企业入驻」的产品语义，而不是在员工流程中间硬插一个按钮（见 me.ts loadRegisterConfig）。 -->
   <view class="guest" wx:if="{{!me}}">
-    <!-- 平台版先确认「我属于哪家企业」，不必先找企业名片再折返登录/申请 -->
-    <company-switch label="当前企业" bind:change="onCompanyChange" />
-
+    <!-- 平台版品牌标语置顶，先建立「这是哪个平台」的认知；
+         随后企业切换条紧贴「我是员工」卡组成同一张卡，选完企业即可直接登录。 -->
     <view class="me-brand" wx:if="{{showCompanyRegister}}">
       <view class="me-brand-title">{{portalIntro || '汇聚好企业，连接新机遇'}}</view>
       <view class="me-brand-sub">选择身份进入，或创建你的企业名片</view>
     </view>
 
-    <view class="me-card">
-      <view class="me-card-hd">
-        <text class="me-card-title">我是员工</text>
-        <text class="me-card-tag">已有账号</text>
-      </view>
-      <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
-      <view class="me-link-row" bindtap="goApply" hover-class="cell-hover">
-        <text class="me-link-label">申请开通员工账号</text>
-        <text class="me-link-hint">暂无账号？去申请 ›</text>
+    <view class="me-entry">
+      <company-switch label="当前企业" bind:change="onCompanyChange" />
+
+      <view class="me-card">
+        <view class="me-card-hd">
+          <text class="me-card-title">我是员工</text>
+          <text class="me-card-tag">已有账号</text>
+        </view>
+        <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
+        <view class="me-link-row" bindtap="goApply" hover-class="cell-hover">
+          <text class="me-link-label">申请开通员工账号</text>
+          <text class="me-link-hint">暂无账号？去申请 ›</text>
+        </view>
       </view>
     </view>
 
