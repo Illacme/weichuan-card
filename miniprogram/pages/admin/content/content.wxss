@@ -12,36 +12,41 @@
   right: 0;
   z-index: 20;
   padding: 12rpx 24rpx;
-  background: #f5f6f8;
-  border-bottom: 1rpx solid #eef1f5;
-  box-shadow: 0 6rpx 18rpx rgba(30, 90, 160, 0.05);
+  background: rgba(245, 246, 248, 0.76);
+  backdrop-filter: blur(24rpx);
+  -webkit-backdrop-filter: blur(24rpx);
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4rpx 16rpx rgba(30, 90, 160, 0.04);
 }
 
 .ac-tabs-inner {
   display: flex;
-  background: #e9edf3;
-  border-radius: 28rpx;
-  padding: 4rpx;
+  align-items: center;
 }
 
 .ac-tabs-holder {
-  height: 104rpx;
+  height: 96rpx;
 }
 
 .ac-tab {
   flex: 1;
   text-align: center;
-  padding: 16rpx 0;
-  border-radius: 24rpx;
+  padding: 14rpx 0;
+  border: 1rpx solid transparent;
+  box-sizing: border-box;
+  border-radius: 999rpx;
   font-size: 26rpx;
   color: #66748a;
 }
 
 .ac-tab.on {
-  background: #fff;
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(18rpx);
+  -webkit-backdrop-filter: blur(18rpx);
+  border: 1rpx solid rgba(255, 255, 255, 0.75);
   color: var(--wc-primary);
   font-weight: 600;
-  box-shadow: 0 2rpx 8rpx rgba(30, 90, 160, 0.08);
+  box-shadow: 0 4rpx 16rpx rgba(30, 90, 160, 0.08);
 }
 
 .ac-hint {

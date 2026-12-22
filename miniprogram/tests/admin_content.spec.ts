@@ -879,3 +879,25 @@ describe('页签悬浮导航', () => {
     expect(css).toMatch(/\.ac-tabs-holder\s*\{[^}]*height:\s*\d+rpx/)
   })
 })
+
+// 真机截图反馈：外层整条浅灰长方形背景没有意义，选中圆角胶囊加玻璃态半透明更轻盈高级。
+describe('悬浮页签玻璃态', () => {
+  it('去掉外层实心长条背景，悬浮栏与选中胶囊均为半透明毛玻璃', () => {
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    const inner = css.match(/\.ac-tabs-inner\s*\{([^}]*)\}/)
+    expect(inner).toBeTruthy()
+    expect(inner![1]).not.toMatch(/background:\s*#/)
+    expect(inner![1]).not.toContain('e9edf3')
+
+    const tabs = css.match(/\.ac-tabs\s*\{([^}]*)\}/)
+    expect(tabs).toBeTruthy()
+    expect(tabs![1]).toMatch(/background:\s*rgba\(/)
+    expect(tabs![1]).toContain('backdrop-filter')
+
+    const on = css.match(/\.ac-tab\.on\s*\{([^}]*)\}/)
+    expect(on).toBeTruthy()
+    expect(on![1]).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\./)
+    expect(on![1]).toContain('backdrop-filter')
+    expect(on![1]).toMatch(/border:\s*1rpx\s*solid\s*rgba\(/)
+  })
+})
