@@ -25,6 +25,22 @@
       </view>
       <view class="aci-logo-clear" wx:if="{{form.logo}}" bindtap="onClearLogo">移除 LOGO</view>
     </view>
+    <view class="aci-card aci-logo-card">
+      <view class="aci-logo-row">
+        <image class="aci-logo-img" wx:if="{{bgUrl && bgFail !== bgUrl}}" src="{{bgUrl}}"
+          data-fail="bgFail" data-src="{{bgUrl}}" binderror="onImgFail" mode="aspectFill" />
+        <view class="aci-logo-img aci-logo-placeholder" wx:else>背景</view>
+        <view class="aci-logo-meta">
+          <view class="aci-logo-title">首页背景图</view>
+          <view class="aci-logo-hint">{{bgUploading ? '正在上传…' : '选填，留空用默认渐变背景'}}</view>
+        </view>
+        <view class="aci-logo-btn {{bgUploading ? 'disabled' : ''}}" bindtap="onChooseBg">{{bgUploading ? '上传中' : (bgImage ? '更换' : '选择图片')}}</view>
+      </view>
+      <view class="aci-field aci-field-switch">
+        <text class="aci-label">背景压暗</text>
+        <slider min="0" max="100" value="{{bgMask}}" bindchange="onBgMaskChange" activeColor="var(--wc-primary)" />
+      </view>
+    </view>
     <view class="aci-card">
       <view class="aci-row">
         <text class="aci-label">公司全称</text>
@@ -47,6 +63,18 @@
     <text class="aci-note">LOGO 与基础信息点「保存」后生效；展示样式请到电脑后台</text>
   </block>
   <block wx:else>
+    <view class="aci-card aci-logo-card">
+      <view class="aci-logo-row">
+        <image class="aci-logo-img" wx:if="{{coverUrl && coverFail !== coverUrl}}" src="{{coverUrl}}"
+          data-fail="coverFail" data-src="{{coverUrl}}" binderror="onImgFail" mode="aspectFill" />
+        <view class="aci-logo-img aci-logo-placeholder" wx:else>封面</view>
+        <view class="aci-logo-meta">
+          <view class="aci-logo-title">首页封面 / 占位图</view>
+          <view class="aci-logo-hint">{{coverUploading ? '正在上传…' : '不配视频时显示这张图'}}</view>
+        </view>
+        <view class="aci-logo-btn {{coverUploading ? 'disabled' : ''}}" bindtap="onChooseCover">{{coverUploading ? '上传中' : (profile.cover ? '更换' : '选择图片')}}</view>
+      </view>
+    </view>
     <view class="aci-card aci-card-intro">
       <textarea class="aci-textarea" value="{{profile.introText}}" maxlength="{{introMax}}"
         placeholder="显示在名片首页的简介区，留空就不显示" bindinput="onIntroInput" />

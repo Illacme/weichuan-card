@@ -5,7 +5,21 @@ import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseRich, buildWxVideo, constrainImages, resolveRichImageSrc, type RichSegment } from '../utils/richtext'
+import { parseRich, buildWxVideo, constrainImages, resolveRichImageSrc, isRichText, type RichSegment } from '../utils/richtext'
+
+describe('isRichText（移动端富文本保护判据）', () => {
+  it('HTML 标签、图片、视频块都判为富文本', () => {
+    expect(isRichText('<p>整线交付</p>')).toBe(true)
+    expect(isRichText('见<img src="a.png" />')).toBe(true)
+    expect(isRichText('<wx-video feed-id="feed_1"></wx-video>')).toBe(true)
+  })
+
+  it('纯文本与空串不判为富文本', () => {
+    expect(isRichText('整线交付，节拍 40s')).toBe(false)
+    expect(isRichText('')).toBe(false)
+    expect(isRichText('A < B 且 C > D')).toBe(false)
+  })
+})
 
 describe('parseRich', () => {
   it('空输入返回空数组', () => {

@@ -74,6 +74,16 @@ const IMG_STYLE = 'max-width:100%;height:auto'
 // 单测与冷启动都会踩到未初始化的 app。
 export type ImageResolver = (src: string) => string
 
+// 富文本保护判据：手机端纯文本框遇到 HTML 标签会显示源码，一保存还会把
+// 图片 / <wx-video> 视频块整段冲成纯文本。这里只认「像 HTML 标签」的形态，
+// 纯文本里的数学比较（A < B）不会被误判——标签必须以字母开头且以 > 收尾。
+export function isRichText(v: unknown): boolean {
+  if (typeof v !== 'string' || !v) return false
+  // 标签名必须紧跟 < 或 </（不允许 `< B` 这类带空格的数学比较），
+  // 属性段可选但必须以 > 收尾。
+  return /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\s*>/.test(v)
+}
+
 /**
  * 把 <img src> 由「后端相对路径 / 裸对象键」翻成端上可访问的绝对 URL。
  *

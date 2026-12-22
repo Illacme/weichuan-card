@@ -23,13 +23,18 @@ import {
 const mocks = vi.hoisted(() => ({
   adminRequest: vi.fn(async (_m: string, _p: string, _d?: any, _s?: any): Promise<any> => ({})),
   hasAdminToken: vi.fn(() => true),
+  adminUploadFile: vi.fn(async (_fp: string, _name?: string): Promise<any> => ({ code: 1 })),
 }))
 
 vi.mock('../utils/adminRequest', () => ({
   adminRequest: mocks.adminRequest,
   hasAdminToken: mocks.hasAdminToken,
+  adminUploadFile: mocks.adminUploadFile,
 }))
 vi.mock('../utils/adminEntry', () => ({ LOGIN_PAGE: '/pages/admin/login/login' }))
+vi.mock('../utils/request', () => ({
+  assetUrl: (s: string) => (!s || /^https?:\/\//i.test(s) ? s : 'https://api.test' + (s.charAt(0) === '/' ? '' : '/') + s),
+}))
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PAGE = resolve(HERE, '../pages/admin/content/content')
@@ -64,6 +69,9 @@ beforeEach(() => {
   })
   mocks.hasAdminToken.mockReset()
   mocks.hasAdminToken.mockReturnValue(true)
+  mocks.adminUploadFile.mockReset()
+  mocks.adminUploadFile.mockResolvedValue({ code: 0, data: { urls: ['/uploads/t/1/new.png'] } })
+  wxStub.chooseMedia = vi.fn((o: any) => o.success({ tempFiles: [{ tempFilePath: '/tmp/picked.png' }] }))
 })
 
 async function load() {
@@ -274,6 +282,203 @@ describe('名片内容页面接线与视觉结构', () => {
     expect(wxml).toContain('bindtap="onEditorCancel"')
     expect(wxml).toContain('bindchange="onCategoryPick"')
     expect(wxml).toContain('还没有')
-    expect(wxml).not.toContain('请到电脑后台')
+    // 「请到电脑后台」只允许出现在富文本只读提示里（案例、服务各一处），
+    // 不能回到旧的整页甩锅文案；每处前面 200 字内必须能看到 ac-rich-note。
+    const notes = wxml.match(/请到电脑后台/g) || []
+    expect(notes.length).toBe((wxml.match(/ac-rich-note/g) || []).length)
+    expect(notes.length).toBeGreaterThan(0)
+    for (const m of wxml.matchAll(/请到电脑后台/g)) {
+      expect(wxml.slice(Math.max(0, m.index - 200), m.index)).toContain('ac-rich-note')
+    }
+  })
+})
+
+describe('图片上传（分类/服务图标与案例封面图集）', () => {
+  it('分类图标：选图上传后写入 editor.icon，移除后保存提交空串', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onEditTap({ currentTarget: { dataset: { kind: 'categories', id: 11 } } })
+    p.onChooseIcon()
+    await flush()
+    expect(p.data.editor.icon).toBe('/uploads/t/1/new.png')
+
+    await p.onEditorSave()
+    let put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].icon).toBe('/uploads/t/1/new.png')
+
+    p.onEditTap({ currentTarget: { dataset: { kind: 'categories', id: 11 } } })
+    p.onRemoveIcon()
+    await p.onEditorSave()
+    put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[1]
+    expect(put[2].icon).toBe('')
+  })
+
+  it('案例封面与图集：选图追加、按下标移除，保存时整组回传', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'projects' } } })
+    p.onEditTap({ currentTarget: { dataset: { kind: 'projects', id: 21 } } })
+    p.onChooseCover()
+    await flush()
+    expect(p.data.editor.cover).toBe('/uploads/t/1/new.png')
+    p.onChooseAlbum()
+    await flush()
+    expect(p.data.editor.album).toEqual(['/uploads/t/1/a.png', '/uploads/t/1/new.png'])
+    p.onRemoveAlbum({ currentTarget: { dataset: { idx: 0 } } })
+    expect(p.data.editor.album).toEqual(['/uploads/t/1/new.png'])
+
+    await p.onEditorSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].cover).toBe('/uploads/t/1/new.png')
+    expect(put[2].album).toEqual(['/uploads/t/1/new.png'])
+  })
+
+  it('预览地址过 assetUrl 拼基址，存库仍用原始相对键', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onEditTap({ currentTarget: { dataset: { kind: 'categories', id: 11 } } })
+    expect(p.data.iconPreview).toBe('https://api.test/uploads/t/1/cat.png')
+    p.onChooseIcon()
+    await flush()
+    expect(p.data.editor.icon).toBe('/uploads/t/1/new.png')
+    expect(p.data.iconPreview).toBe('https://api.test/uploads/t/1/new.png')
+    await p.onEditorSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].icon).toBe('/uploads/t/1/new.png')
+    expect(put[2].icon).not.toContain('https://api.test')
+  })
+
+  it('服务图标上传后随服务一起保存', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'services' } } })
+    p.onEditTap({ currentTarget: { dataset: { kind: 'services', id: 31 } } })
+    p.onChooseIcon()
+    await flush()
+    await p.onEditorSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].icon).toBe('/uploads/t/1/new.png')
+  })
+
+  it('上传 401 跳登录页，不把失败地址写进编辑器', async () => {
+    mocks.adminUploadFile.mockResolvedValue({ code: 401, msg: '登录失效' })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onAddTap()
+    p.onChooseIcon()
+    await flush()
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/login/login' })
+    expect(p.data.editor.icon).toBe('')
+  })
+})
+
+describe('上下移排序', () => {
+  it('上移分类后按新顺序提交全部 sort 到 /sort，不接 signal', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onMoveTap({ currentTarget: { dataset: { kind: 'categories', id: 12, dir: -1 } } })
+    await flush()
+    const call = mocks.adminRequest.mock.calls.filter((c: any[]) => c[1] === '/api/admin/categories/sort')[0]
+    expect(call[0]).toBe('PUT')
+    expect(call[2]).toEqual([{ id: 12, sort: 1 }, { id: 11, sort: 2 }])
+    expect(call[3]).toBeUndefined()
+  })
+
+  it('下移服务：只有一行时不发无意义排序请求', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'services' } } })
+    p.onMoveTap({ currentTarget: { dataset: { kind: 'services', id: 31, dir: 1 } } })
+    await flush()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1] === '/api/admin/services/sort')).toBe(false)
+  })
+
+  it('越界移动不改顺序、不发请求', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onMoveTap({ currentTarget: { dataset: { kind: 'categories', id: 11, dir: -1 } } })
+    await flush()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1].endsWith('/sort'))).toBe(false)
+  })
+})
+
+describe('富文本只读保护', () => {
+  const RICH = {
+    id: 22, categoryId: 11, name: '富文本案例', summary: '', detail: '<p>交付</p><wx-video feed-id="feed_1"></wx-video>',
+    cover: '', album: [], isHomeFeatured: false, enabled: true, sort: 2,
+  }
+
+  it('案例详情含 HTML/视频块时锁只读，保存原样回传，不被纯文本冲掉', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/projects') return { code: 0, data: [RICH] }
+      if (m === 'GET' && path === '/api/admin/categories') return { code: 0, data: CATS }
+      if (m === 'GET' && path === '/api/admin/services') return { code: 0, data: [] }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'projects' } } })
+    p.onEditTap({ currentTarget: { dataset: { kind: 'projects', id: 22 } } })
+    expect(p.data.editor.richLocked).toBe(true)
+    p.onEditorInput({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: '手打的纯文本' } })
+    await p.onEditorSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].detail).toBe(RICH.detail)
+    expect(put[2].detail).not.toBe('手打的纯文本')
+  })
+
+  it('纯文本详情仍可编辑保存', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'projects' } } })
+    p.onEditTap({ currentTarget: { dataset: { kind: 'projects', id: 21 } } })
+    expect(p.data.editor.richLocked).toBe(false)
+    p.onEditorInput({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: '新详情' } })
+    await p.onEditorSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].detail).toBe('新详情')
+  })
+
+  it('服务说明是富文本时同样锁只读并原样回传', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/services') return {
+        code: 0, data: [{ id: 32, title: '富文本服务', icon: '', content: '<p>含<br/>标签</p>', sort: 1 }],
+      }
+      return { code: 0, data: [] }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'services' } } })
+    p.onEditTap({ currentTarget: { dataset: { kind: 'services', id: 32 } } })
+    expect(p.data.editor.richLocked).toBe(true)
+    await p.onEditorSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')[0]
+    expect(put[2].content).toBe('<p>含<br/>标签</p>')
+  })
+
+  it('WXML：图片控件、排序按钮、富文本只读提示齐备，图片都挂 binderror', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    expect(wxml).toContain('bindtap="onChooseIcon"')
+    expect(wxml).toContain('bindtap="onRemoveIcon"')
+    expect(wxml).toContain('bindtap="onChooseCover"')
+    expect(wxml).toContain('bindtap="onChooseAlbum"')
+    expect(wxml).toContain('bindtap="onRemoveAlbum"')
+    expect(wxml).toContain('bindtap="onMoveTap"')
+    expect(wxml).toContain('richLocked')
+    expect(wxml).toContain('电脑后台')
+    const images = wxml.match(/<image\b[^>]*>/g) || []
+    expect(images.length).toBeGreaterThanOrEqual(3)
+    for (const tag of images) expect(tag, `预览图缺 binderror：${tag}`).toContain('binderror=')
   })
 })

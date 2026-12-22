@@ -11,7 +11,8 @@
 //     否则改一句简介就把客户配好的视频号、封面、自动播放全清空；
 //     introFontScale 归样式页管，同样绝不提交。
 // 所以流程固定为「GET 全量 → 露出关键字段 → 其余原样回传」。
-import { adminRequest, adminUploadFile, hasAdminToken } from '../../../utils/adminRequest'
+import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
+import { pickAdminImages } from '../../../utils/adminImage'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { assetUrl } from '../../../utils/request'
@@ -19,6 +20,7 @@ import { onImgFail } from '../../../utils/thumb'
 
 const EDITABLE = ['fullName', 'shortName', 'tel', 'address']
 // 简介页不露出，但 PUT 会覆盖的字段：原样回传，一个都不能漏。
+// cover 已在页面露出（首页封面 / 占位图），但仍在本清单里，保证不漏传。
 const PROFILE_PASSTHROUGH = [
   'videoSource', 'videoChannelId', 'videoChannelPlayMode', 'videoFeedId',
   'videoFeedToken', 'videoVid', 'videoUrl', 'videoFallbackUrl',
@@ -50,6 +52,15 @@ Page({
     logoUrl: '',
     logoFail: '',
     logoUploading: false,
+    coverUrl: '',
+    coverFail: '',
+    coverUploading: false,
+    bgUrl: '',
+    bgFail: '',
+    bgUploading: false,
+    bgImage: '',
+    bgMask: 0,
+    bgInitial: { image: '', mask: 0 },
     introMax: INTRO_MAX,
     loading: true,
     saving: false,
@@ -117,7 +128,26 @@ Page({
       PROFILE_PASSTHROUGH.forEach((k) => {
         if (pd[k] != null) profile[k] = pd[k]
       })
-      this.setData({ form, profile, logoUrl, logoFail: '' })
+      // 背景图与遮罩浓度在 home-layout，PUT 全是可选指针：只提交变化的两项。
+      const lr = await adminRequest('GET', '/api/admin/home-layout', undefined, sig)
+      if (!guard.isCurrent(sig)) return
+      if (lr.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (lr.code !== 0) {
+        this.setData({ error: lr.msg || '加载首页背景失败', form, profile })
+        return
+      }
+      const ld = (lr as any).data || {}
+      const bgImage = ld.bgImage == null ? '' : ld.bgImage
+      const bgMask = Number(ld.bgMask) || 0
+      this.setData({
+        form, profile, logoUrl, logoFail: '',
+        coverUrl: assetUrl(profile.cover), coverFail: '',
+        bgImage, bgUrl: assetUrl(bgImage), bgFail: '', bgMask,
+        bgInitial: { image: bgImage, mask: bgMask },
+      })
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       this.setData({ error: '网络异常，请下拉刷新重试' })
@@ -176,47 +206,55 @@ Page({
   },
 
   onChooseLogo() {
-    if (this.data.logoUploading) return
-    wx.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sizeType: ['compressed'],
-      success: (res: any) => {
-        const f = res && res.tempFiles && res.tempFiles[0]
-        if (!f || !f.tempFilePath) return
-        void this.uploadLogo(f.tempFilePath)
-      },
-    })
+    void this.pickImage('logo')
   },
 
-  async uploadLogo(filePath: string) {
-    if (this.data.logoUploading) return
-    this.setData({ logoUploading: true })
+  onChooseCover() {
+    void this.pickImage('cover')
+  },
+
+  onChooseBg() {
+    void this.pickImage('bg')
+  },
+
+  onBgMaskChange(e: any) {
+    this.setData({ bgMask: Number(e.detail && e.detail.value) || 0 })
+  },
+
+  async pickImage(kind: 'logo' | 'cover' | 'bg') {
+    const flag = kind === 'logo' ? 'logoUploading' : kind === 'cover' ? 'coverUploading' : 'bgUploading'
+    if (this.data[flag]) return
+    this.setData({ [flag]: true })
     try {
-      const r = await adminUploadFile(filePath, 'file')
-      if (r.code === 401) {
+      const r = await pickAdminImages(1)
+      if (r.canceled) return
+      if (r.loginExpired) {
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
-      if (r.code !== 0) {
+      if (!r.ok) {
         wx.showToast({ title: r.msg || '上传失败', icon: 'none' })
         return
       }
-      const url = (r.data && r.data.urls && r.data.urls[0]) || ''
-      if (!url) {
-        wx.showToast({ title: '上传结果缺少地址', icon: 'none' })
-        return
+      const url = r.urls[0]
+      if (kind === 'logo') {
+        this.setData({
+          form: { ...this.data.form, logo: url },
+          logoUrl: assetUrl(url), logoFail: '',
+        })
+        wx.showToast({ title: '已选择 LOGO，点保存生效', icon: 'none' })
+      } else if (kind === 'cover') {
+        this.setData({
+          profile: { ...this.data.profile, cover: url },
+          coverUrl: assetUrl(url), coverFail: '',
+        })
+        wx.showToast({ title: '已选择封面图，点保存简介生效', icon: 'none' })
+      } else {
+        this.setData({ bgImage: url, bgUrl: assetUrl(url), bgFail: '' })
+        wx.showToast({ title: '已选择背景图，点保存生效', icon: 'none' })
       }
-      this.setData({
-        form: { ...this.data.form, logo: url },
-        logoUrl: assetUrl(url),
-        logoFail: '',
-      })
-      wx.showToast({ title: '已选择 LOGO，点保存生效', icon: 'none' })
-    } catch {
-      wx.showToast({ title: '上传失败，请重试', icon: 'none' })
     } finally {
-      this.setData({ logoUploading: false })
+      this.setData({ [flag]: false })
     }
   },
 
@@ -253,6 +291,23 @@ Page({
       if (r.code !== 0) {
         wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
         return
+      }
+      // 背景图与遮罩只在真的变化时提交：home-layout 的 PUT 全是可选指针，
+      // 只带这两项就不会冲掉客户在 PC 配好的风格、字号、板块顺序。
+      const init = this.data.bgInitial
+      if (this.data.bgImage !== init.image || this.data.bgMask !== init.mask) {
+        const lr = await adminRequest('PUT', '/api/admin/home-layout', {
+          bgImage: String(this.data.bgImage || ''),
+          bgMask: Number(this.data.bgMask) || 0,
+        })
+        if (lr.code === 401) {
+          wx.redirectTo({ url: LOGIN_PAGE })
+          return
+        }
+        if (lr.code !== 0) {
+          wx.showToast({ title: lr.msg || '背景保存失败', icon: 'none' })
+          return
+        }
       }
       wx.showToast({ title: '已保存', icon: 'success' })
       void this.load()

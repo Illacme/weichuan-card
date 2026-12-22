@@ -28,6 +28,14 @@
           <text class="ac-label">排序</text>
           <input type="number" value="{{editor.sort}}" data-field="sort" bindinput="onEditorInput" placeholder="数字越小越靠前" />
         </view>
+        <view class="ac-field">
+          <text class="ac-label">图标</text>
+          <image class="ac-thumb" wx:if="{{iconPreview && imgFail !== iconPreview}}" src="{{iconPreview}}"
+            data-fail="imgFail" data-src="{{iconPreview}}" binderror="onImgFail" mode="aspectFill" />
+          <text class="ac-thumb-empty" wx:else>无</text>
+          <text class="ac-mini-btn" bindtap="onChooseIcon">{{imgUploading ? '上传中' : '选择图片'}}</text>
+          <text class="ac-mini-btn ac-mini-btn-muted" wx:if="{{editor.icon}}" bindtap="onRemoveIcon">移除</text>
+        </view>
         <view class="ac-field ac-field-switch">
           <text class="ac-label">启用显示</text>
           <switch checked="{{editor.enabled}}" color="var(--wc-primary)" data-field="enabled" bindchange="onEditorToggle" />
@@ -49,7 +57,30 @@
           <text class="ac-label">一句话简介</text>
           <input value="{{editor.summary}}" data-field="summary" bindinput="onEditorInput" placeholder="显示在案例卡片上" />
         </view>
+        <view class="ac-field">
+          <text class="ac-label">封面图</text>
+          <image class="ac-thumb" wx:if="{{coverPreview && imgFail !== coverPreview}}" src="{{coverPreview}}"
+            data-fail="imgFail" data-src="{{coverPreview}}" binderror="onImgFail" mode="aspectFill" />
+          <text class="ac-thumb-empty" wx:else>无</text>
+          <text class="ac-mini-btn" bindtap="onChooseCover">{{imgUploading ? '上传中' : '选择图片'}}</text>
+        </view>
         <view class="ac-field ac-field-stack">
+          <text class="ac-label">图集（最多 9 张）</text>
+          <view class="ac-album">
+            <view class="ac-album-item" wx:for="{{editor.album}}" wx:for-item="img" wx:key="*this">
+              <image class="ac-album-img" wx:if="{{albumPreview[index] && albumFail[index] !== albumPreview[index]}}" src="{{albumPreview[index]}}"
+                data-fail="albumFail" data-idx="{{index}}" data-src="{{albumPreview[index]}}" binderror="onImgFail" mode="aspectFill" />
+              <view class="ac-album-img ac-album-img-fail" wx:else>图裂</view>
+              <text class="ac-album-del" data-idx="{{index}}" bindtap="onRemoveAlbum">×</text>
+            </view>
+            <view class="ac-album-add" bindtap="onChooseAlbum">＋</view>
+          </view>
+        </view>
+        <view class="ac-field ac-field-stack" wx:if="{{editor.richLocked}}">
+          <text class="ac-label">详细介绍</text>
+          <view class="ac-rich-note">这段内容含图片 / 视频等富文本，手机上暂不支持编辑。保存其他字段时会原样保留，要改请到电脑后台。</view>
+        </view>
+        <view class="ac-field ac-field-stack" wx:else>
           <text class="ac-label">详细介绍</text>
           <textarea class="ac-textarea" value="{{editor.detail}}" data-field="detail" bindinput="onEditorInput" placeholder="案例背景、交付内容与效果" />
         </view>
@@ -72,7 +103,19 @@
           <text class="ac-label">服务名称</text>
           <input value="{{editor.title}}" data-field="title" bindinput="onEditorInput" placeholder="如：安装调试" />
         </view>
-        <view class="ac-field ac-field-stack">
+        <view class="ac-field">
+          <text class="ac-label">图标</text>
+          <image class="ac-thumb" wx:if="{{iconPreview && imgFail !== iconPreview}}" src="{{iconPreview}}"
+            data-fail="imgFail" data-src="{{iconPreview}}" binderror="onImgFail" mode="aspectFill" />
+          <text class="ac-thumb-empty" wx:else>无</text>
+          <text class="ac-mini-btn" bindtap="onChooseIcon">{{imgUploading ? '上传中' : '选择图片'}}</text>
+          <text class="ac-mini-btn ac-mini-btn-muted" wx:if="{{editor.icon}}" bindtap="onRemoveIcon">移除</text>
+        </view>
+        <view class="ac-field ac-field-stack" wx:if="{{editor.richLocked}}">
+          <text class="ac-label">服务说明</text>
+          <view class="ac-rich-note">这段内容含图片 / 视频等富文本，手机上暂不支持编辑。保存其他字段时会原样保留，要改请到电脑后台。</view>
+        </view>
+        <view class="ac-field ac-field-stack" wx:else>
           <text class="ac-label">服务说明</text>
           <textarea class="ac-textarea" value="{{editor.content}}" data-field="content" bindinput="onEditorInput" placeholder="服务内容与交付说明" />
         </view>
@@ -93,6 +136,8 @@
             <view class="ac-row-desc">排序 {{item.sort}} · {{item.enabled ? '显示中' : '已停用'}}{{item.isLocked ? ' · 已锁定' : ''}}</view>
           </view>
           <view class="ac-row-actions">
+            <text class="ac-act ac-act-move" data-kind="categories" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
+            <text class="ac-act ac-act-move" data-kind="categories" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
             <text class="ac-act" data-kind="categories" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
             <text class="ac-act ac-act-danger" data-kind="categories" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteTap">删除</text>
           </view>
@@ -107,6 +152,8 @@
             <view class="ac-row-meta">{{item.enabled ? '显示中' : '已停用'}}{{item.isHomeFeatured ? ' · 首页精选' : ''}} · 排序 {{item.sort}}</view>
           </view>
           <view class="ac-row-actions">
+            <text class="ac-act ac-act-move" data-kind="projects" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
+            <text class="ac-act ac-act-move" data-kind="projects" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
             <text class="ac-act" data-kind="projects" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
             <text class="ac-act ac-act-danger" data-kind="projects" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteTap">删除</text>
           </view>
@@ -121,6 +168,8 @@
             <view class="ac-row-meta">排序 {{item.sort}}</view>
           </view>
           <view class="ac-row-actions">
+            <text class="ac-act ac-act-move" data-kind="services" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
+            <text class="ac-act ac-act-move" data-kind="services" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
             <text class="ac-act" data-kind="services" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
             <text class="ac-act ac-act-danger" data-kind="services" data-id="{{item.id}}" data-name="{{item.title}}" bindtap="onDeleteTap">删除</text>
           </view>

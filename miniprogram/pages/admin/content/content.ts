@@ -9,8 +9,12 @@
 //   - 列表 GET 用 latestGuard 防旧响应盖新响应，写操作（POST/PUT/DELETE）绝不接 signal；
 //   - 401 立即跳登录页，不让管理员把「令牌失效」误判成「保存没生效」。
 import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
+import { pickAdminImages } from '../../../utils/adminImage'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
+import { assetUrl } from '../../../utils/request'
+import { onImgFail } from '../../../utils/thumb'
+import { isRichText } from '../../../utils/richtext'
 
 const KINDS = ['categories', 'projects', 'services'] as const
 type Kind = (typeof KINDS)[number]
@@ -39,6 +43,7 @@ function blankEditor(kind: Kind): any {
     album: [],
     isHomeFeatured: false,
     content: '',
+    richLocked: false,
   }
 }
 
@@ -60,7 +65,15 @@ Page({
     categoryNames: {} as Record<string, string>,
     editor: null as any,
     saving: false,
+    imgUploading: false,
+    imgFail: '',
+    albumFail: [] as string[],
+    iconPreview: '',
+    coverPreview: '',
+    albumPreview: [] as string[],
   },
+
+  onImgFail,
 
   onShow() {
     if (!hasAdminToken()) {
@@ -127,7 +140,10 @@ Page({
   },
 
   onAddTap() {
-    this.setData({ editor: blankEditor(this.data.section) })
+    this.setData({
+      editor: blankEditor(this.data.section),
+      imgFail: '', albumFail: [], iconPreview: '', coverPreview: '', albumPreview: [],
+    })
   },
 
   onEditTap(e: any) {
@@ -156,6 +172,7 @@ Page({
       ed.isHomeFeatured = !!row.isHomeFeatured
       ed.enabled = row.enabled !== false
       ed.sort = String(row.sort == null ? 0 : row.sort)
+      ed.richLocked = isRichText(row.detail)
       const idx = this.data.categories.findIndex((c) => Number(c.id) === ed.categoryId)
       ed.categoryIndex = idx >= 0 ? idx : 0
     } else {
@@ -163,8 +180,13 @@ Page({
       ed.icon = row.icon || ''
       ed.content = row.content || ''
       ed.sort = String(row.sort == null ? 0 : row.sort)
+      ed.richLocked = isRichText(row.content)
     }
-    this.setData({ editor: ed })
+    this.setData({
+      editor: ed, imgFail: '', albumFail: [],
+      iconPreview: assetUrl(ed.icon), coverPreview: assetUrl(ed.cover),
+      albumPreview: (Array.isArray(ed.album) ? ed.album : []).map((u: string) => assetUrl(u)),
+    })
   },
 
   onEditorCancel() {
@@ -177,6 +199,8 @@ Page({
     if (!field) return
     const ed = this.data.editor
     if (!ed) return
+    // 富文本只读：textarea 不渲染，任何试图从别处写入 detail/content 的值都要挡住。
+    if (ed.richLocked && (field === 'detail' || field === 'content')) return
     this.setData({ editor: { ...ed, [field]: e.detail && e.detail.value } })
   },
 
@@ -200,6 +224,106 @@ Page({
     const categoryId = cat ? Number(cat.id) : (Number.isInteger(idx) && idx > 0 ? idx : 0)
     const categoryIndex = cat ? idx : 0
     this.setData({ editor: { ...ed, categoryId, categoryIndex } })
+  },
+
+  async pickFor(field: 'icon' | 'cover' | 'album') {
+    if (this.data.imgUploading) return
+    const ed = this.data.editor
+    if (!ed) return
+    this.setData({ imgUploading: true })
+    try {
+      const r = await pickAdminImages(field === 'album' ? 9 : 1)
+      if (r.canceled) return
+      if (r.loginExpired) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (!r.ok) {
+        wx.showToast({ title: r.msg || '上传失败', icon: 'none' })
+        return
+      }
+      const cur = this.data.editor
+      if (!cur) return
+      if (field === 'album') {
+        const album = (Array.isArray(cur.album) ? cur.album : []).concat(r.urls).slice(0, 9)
+        this.setData({
+          editor: { ...cur, album }, albumFail: [],
+          albumPreview: album.map((u: string) => assetUrl(u)),
+        })
+      } else {
+        this.setData({
+          editor: { ...cur, [field]: r.urls[0] }, imgFail: '',
+          [field + 'Preview']: assetUrl(r.urls[0]),
+        })
+      }
+      wx.showToast({ title: '已选择，点保存生效', icon: 'none' })
+    } finally {
+      this.setData({ imgUploading: false })
+    }
+  },
+
+  onChooseIcon() {
+    void this.pickFor('icon')
+  },
+
+  onRemoveIcon() {
+    const ed = this.data.editor
+    if (!ed) return
+    this.setData({ editor: { ...ed, icon: '' }, imgFail: '', iconPreview: '' })
+  },
+
+  onChooseCover() {
+    void this.pickFor('cover')
+  },
+
+  onChooseAlbum() {
+    void this.pickFor('album')
+  },
+
+  onRemoveAlbum(e: any) {
+    const ed = this.data.editor
+    if (!ed || !Array.isArray(ed.album)) return
+    const idx = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.idx)
+    if (!Number.isInteger(idx) || idx < 0 || idx >= ed.album.length) return
+    const album = ed.album.slice()
+    album.splice(idx, 1)
+    this.setData({
+      editor: { ...ed, album }, albumFail: [],
+      albumPreview: album.map((u: string) => assetUrl(u)),
+    })
+  },
+
+  async onMoveTap(e: any) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const kind = ds.kind
+    const id = Number(ds.id)
+    const dir = Number(ds.dir)
+    if (!isKind(kind) || !id || (dir !== -1 && dir !== 1)) return
+    const list = (this.data[kind] as any[]).slice()
+    const idx = list.findIndex((x) => Number(x.id) === id)
+    const next = idx + dir
+    if (idx < 0 || next < 0 || next >= list.length) return
+    const moved = list[idx]
+    list[idx] = list[next]
+    list[next] = moved
+    const items = list.map((x, i) => ({ id: Number(x.id), sort: i + 1 }))
+    this.setData({ [kind]: list })
+    try {
+      const r = await adminRequest('PUT', '/api/admin/' + kind + '/sort', items)
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '排序保存失败', icon: 'none' })
+        void this.load()
+        return
+      }
+      wx.showToast({ title: '顺序已更新', icon: 'success' })
+    } catch {
+      wx.showToast({ title: '排序保存失败，请重试', icon: 'none' })
+      void this.load()
+    }
   },
 
   async onEditorSave() {

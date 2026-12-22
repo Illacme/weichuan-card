@@ -195,11 +195,12 @@ describe('企业简介快改', () => {
     expect(wxStub.showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: '简介不能为空' }))
   })
 
-  it('WXML 露出简介输入，但不露出任何视频/封面字段', () => {
+  it('WXML 露出简介输入与封面图，但不露出任何视频字段', () => {
     const wxml = readFileSync(resolve(HERE, '../pages/admin/company/company.wxml'), 'utf-8')
     expect(wxml).toContain('bindinput="onIntroInput"')
     expect(wxml).toContain('bindtap="onIntroSave"')
-    for (const k of ['videoSource', 'videoUrl', 'cover', 'videoAutoplay', 'introFontScale']) {
+    expect(wxml).toContain('bindtap="onChooseCover"')
+    for (const k of ['videoSource', 'videoUrl', 'videoAutoplay', 'introFontScale']) {
       expect(wxml, `不该露出 ${k}`).not.toContain(k)
     }
   })
@@ -326,5 +327,105 @@ describe('企业 LOGO 手机端选择上传', () => {
     expect(wxml).toContain('data-fail="logoFail"')
     expect(wxml).toContain('binderror="onImgFail"')
     expect(wxml).not.toContain('只改上面四项，LOGO 与展示样式请到电脑后台')
+  })
+})
+
+const FULL_LAYOUT = { bgImage: '/uploads/t/1/bg.jpg', bgMask: 20 }
+
+describe('公司首页封面图与背景图', () => {
+  function mockAll() {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/company-info') return { code: 0, data: FULL }
+      if (m === 'GET' && path === '/api/admin/company-profile') return { code: 0, data: FULL_PROFILE }
+      if (m === 'GET' && path === '/api/admin/home-layout') return { code: 0, data: FULL_LAYOUT }
+      return { code: 0 }
+    })
+  }
+
+  it('加载时把封面图过 assetUrl 预览，背景图与遮罩浓度从 home-layout 回显', async () => {
+    mockAll()
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.coverUrl).toBe(FULL_PROFILE.cover)
+    expect(p.data.bgUrl).toBe('https://api.test/uploads/t/1/bg.jpg')
+    expect(p.data.bgMask).toBe(20)
+  })
+
+  it('换封面图随简介一起保存，11 个视频/封面字段仍原样回传', async () => {
+    mockAll()
+    mocks.adminUploadFile.mockResolvedValue({ code: 0, data: { urls: ['/uploads/t/1/newcover.png'] } })
+    wxStub.chooseMedia = vi.fn((o: any) => o.success({ tempFiles: [{ tempFilePath: '/tmp/cover.png' }] }))
+    const p = await load()
+    p.onShow()
+    await flush()
+
+    p.onChooseCover()
+    await flush()
+    expect(p.data.profile.cover).toBe('/uploads/t/1/newcover.png')
+    expect(p.data.coverUrl).toBe('https://api.test/uploads/t/1/newcover.png')
+    await p.onIntroSave()
+
+    const put = mocks.adminRequest.mock.calls.filter(
+      (c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/company-profile'
+    )[0]
+    expect(put[2].cover).toBe('/uploads/t/1/newcover.png')
+    for (const k of Object.keys(FULL_PROFILE)) {
+      if (k === 'introText' || k === 'introFontScale' || k === 'cover') continue
+      expect(put[2][k], `隐藏字段 ${k} 被丢了`).toEqual((FULL_PROFILE as any)[k])
+    }
+    expect(put[2]).not.toHaveProperty('introFontScale')
+  })
+
+  it('换背景图 + 改遮罩浓度，保存时只提交 bgImage/bgMask 两个字段', async () => {
+    mockAll()
+    mocks.adminUploadFile.mockResolvedValue({ code: 0, data: { urls: ['/uploads/t/1/newbg.png'] } })
+    wxStub.chooseMedia = vi.fn((o: any) => o.success({ tempFiles: [{ tempFilePath: '/tmp/bg.png' }] }))
+    const p = await load()
+    p.onShow()
+    await flush()
+
+    p.onChooseBg()
+    await flush()
+    p.onBgMaskChange({ detail: { value: 45 } })
+    await p.onSave()
+
+    const layoutPut = mocks.adminRequest.mock.calls.filter(
+      (c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/home-layout'
+    )[0]
+    expect(layoutPut, '没有提交 home-layout').toBeTruthy()
+    expect(layoutPut[2]).toEqual({ bgImage: '/uploads/t/1/newbg.png', bgMask: 45 })
+    expect(layoutPut[2]).not.toHaveProperty('order')
+    expect(layoutPut[2]).not.toHaveProperty('styleId')
+    expect(layoutPut[2]).not.toHaveProperty('companyNameScale')
+    expect(layoutPut[2]).not.toHaveProperty('introFontScale')
+  })
+
+  it('背景图与遮罩都没改时不碰 home-layout，避免多余写入', async () => {
+    mockAll()
+    const p = await load()
+    p.onShow()
+    await flush()
+    await p.onSave()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1] === '/api/admin/home-layout')).toBe(true) // GET
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/home-layout')).toBe(false)
+  })
+
+  it('WXML 两个 tab 各自露出对应图片控件，三张预览图都挂了 binderror', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/company/company.wxml'), 'utf-8')
+    expect(wxml).toContain('bindtap="onChooseCover"')
+    expect(wxml).toContain('bindtap="onChooseBg"')
+    expect(wxml).toContain('bindchange="onBgMaskChange"')
+    const infoAt = wxml.indexOf('<block wx:elif="{{section === \'info\'}}">')
+    const introAt = wxml.indexOf('<block wx:else>', infoAt)
+    const infoBlock = wxml.slice(infoAt, introAt)
+    const introBlock = wxml.slice(introAt)
+    expect(infoBlock).toContain('onChooseBg')
+    expect(infoBlock).not.toContain('onChooseCover')
+    expect(introBlock).toContain('onChooseCover')
+    expect(introBlock).not.toContain('onChooseBg')
+    const images = wxml.match(/<image\b[^>]*>/g) || []
+    expect(images.length).toBeGreaterThanOrEqual(3)
+    for (const tag of images) expect(tag, `预览图缺 binderror：${tag}`).toContain('binderror=')
   })
 })
