@@ -79,6 +79,8 @@
     </view>
   </view>
 
-  <!-- 页脚：产品归属，弱化处理 -->
-  <view class="portal-foot">由 {{brand}} 提供服务</view>
+  <!-- 页脚：版权归属，弱化处理。
+       大写 I 单独成节点并用衬线字体（上下带横线），否则 sans 字体下 I 与后面的
+       小写 l 都是一根竖线，「Illacme」会被读成「llacme」。 -->
+  <view class="portal-foot">© 2026 <text class="portal-foot-i">I</text>llacme</view>
 </view>

@@ -239,3 +239,9 @@
   font-size: 22rpx;
   color: #c2ccd6;
 }
+/* 大写 I 用衬线体：上下带横线，与后面的无衬线小写 l 形态区分。
+   Georgia / Times New Roman 是 iOS 与 Android 都自带的两款衬线字体，
+   末位 serif 兜底。只给它换字体，字号 / 颜色继承 .portal-foot 不变。 */
+.portal-foot-i {
+  font-family: Georgia, 'Times New Roman', serif;
+}
