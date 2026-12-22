@@ -4854,7 +4854,7 @@ paths:
     get:
       summary: 公开配置（无需登录）
       description: |
-        仅下发非敏感项：brand_name / miniprogram_base_url / pinned_company_id /
+        仅下发非敏感项：brand_name / miniprogram_base_url /
         public_cache_version / content_sec_enabled / portal_intro_desc 等。
         小程序冷启动与 PC 登录页取品牌名都走这个接口，因此**不能要求登录**。
         public_cache_version 是公开接口缓存版本号：端上把它作为 ?cv=N 附加到被缓存的
@@ -4932,14 +4932,14 @@ paths:
         平台门户 → 门户企业范围（portal_company_scope）」决定，三档：
         - custom（默认）：只列 portal_company_ids 白名单里勾选的企业，白名单为空返回空数组；
         - all：列出全部运营中的企业（含自有小程序企业）；
-        - platform：只列接入方式为平台统一版（company.mp_mode=platform，含迁移前空串）的运营中企业。
+        - platform：只列接入方式为平台统一版（company.mp_mode=platform）的运营中企业。
         无论哪一档都强制 status=enabled——企业保存后被停用也会当场从门户消失；
         未知范围按 custom 处理，绝不误列全部。返回字段只有四项（id / name /
         shortName / logo），不泄露管理员、凭据、企业 ID 之外的经营数据；logo
         已按企业归属解析为可直出的绝对 URL。空数组时端上画「暂无可选企业」空态。
-        传 q / page / size 时启用服务端搜索与分页（data 仍是当前页数组，顶层附带
-        total / page / size / hasMore；q 匹配简称、全称或企业 ID，大小写不敏感，
-        size 上限 100）；三者都不传时保持旧行为返回全量数组、不带分页元信息。
+        始终执行服务端搜索与分页（data 是当前页数组，顶层固定附带
+        total / page / size / hasMore；缺省 page=1 / size=20，上限 100；
+        q 匹配简称、全称或企业 ID，大小写不敏感）。
       tags: [设置]
       parameters:
         - name: q
@@ -4965,7 +4965,7 @@ paths:
           description: 每页条数，上限 100
       responses:
         "200":
-          description: code=0，data 为门户可见企业数组（all / platform 按 id 升序，custom 按白名单顺序；传分页参数时为当前页）
+          description: code=0，data 为门户可见企业当前页数组（all / platform 按 id 升序，custom 按白名单顺序）
           content:
             application/json:
               schema:
@@ -4975,16 +4975,16 @@ paths:
                     $ref: "#/components/schemas/Code"
                   total:
                     type: integer
-                    description: 命中总数（仅传 q / page / size 时下发）
+                    description: 命中总数
                   page:
                     type: integer
-                    description: 当前页码（仅传 q / page / size 时下发）
+                    description: 当前页码
                   size:
                     type: integer
-                    description: 当前每页条数（仅传 q / page / size 时下发）
+                    description: 当前每页条数
                   hasMore:
                     type: boolean
-                    description: 是否还有下一页（仅传 q / page / size 时下发）
+                    description: 是否还有下一页
                   data:
                     type: array
                     items:
@@ -5040,7 +5040,6 @@ paths:
         - readOnly 项一律拒绝，msg 里提示改用环境变量
         - **值域校验**（类型合法 ≠ 取值合法），非法值直接 code=1 并在 msg 说明原因：
           upload_max_mb 取 1~1024；miniprogram_base_url 必须 http(s):// 开头；
-          pinned_company_id 须为 0 或存在且启用的企业 ID；
           default_company_id 留空表示回退部署配置 DEFAULT_COMPANY_ID，非空必须是
           存在且启用的企业 ID（它决定平台小程序裸启动时展示哪家企业）。
           portal_company_scope 只能是 all / platform / custom（默认 custom）：

@@ -479,7 +479,6 @@ const GROUP_ITEM_ORDER: Record<string, string[]> = {
   miniprogram: [
     'miniprogram_base_url',
     'default_company_id',
-    'pinned_company_id',
     // 平台门户三项放一起：先选范围、再（自选档）勾企业、最后介绍文案。
     // 少登记一项就会掉到分区外的平铺区，运营会以为两项配置不在一起。
     'portal_company_scope',
@@ -496,7 +495,7 @@ const GROUP_ITEM_ORDER: Record<string, string[]> = {
 // 用户在一边看懂的分区，另一边直接认出来。
 const GROUP_SECTIONS: Record<string, { label: string; keys: string[] }[]> = {
   miniprogram: [
-    { label: '接入与缺省租户', keys: ['miniprogram_base_url', 'default_company_id', 'pinned_company_id'] },
+    { label: '接入与缺省租户', keys: ['miniprogram_base_url', 'default_company_id'] },
     // 平台版小程序首页的三项：先选范围（所有/平台/自选），自选档再勾企业，
     // 介绍文案即时生效。合成一区，运营不用在十几个小程序项里翻。
     { label: '平台门户（平台版小程序首页）', keys: ['portal_company_scope', 'portal_company_ids', 'portal_intro_desc'] },
@@ -1038,10 +1037,9 @@ const WIZARD_STEPS: WizardStep[] = [
     key: 'miniprogram',
     title: '小程序接入',
     blurb: '小程序端冷启动第一个请求打到哪。必须是小程序能访问到的公网 https 地址，填错小程序直接连不上。',
-    keys: ['miniprogram_base_url', 'pinned_company_id'],
+    keys: ['miniprogram_base_url', 'default_company_id'],
 		groups: [
-			{ label: '接入地址', keys: ['miniprogram_base_url'] },
-			{ label: '独立版锁定（可选）', keys: ['pinned_company_id'] },
+			{ label: '接入与缺省租户', keys: ['miniprogram_base_url', 'default_company_id'] },
 		],
 	},
 	{

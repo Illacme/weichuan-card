@@ -17,7 +17,6 @@ python3 scripts/build_mp_package.py --check                   # CI / 发版前�
 - 真源码保持去客户化基线：标题=微传名片、`SOURCE_COMPANY_ID=0`、`DEFAULT_BASE_URL=https://wecard.ziyuanxingqiu.cn`（平台基线）。**每个 profile 必填 `baseUrl`（https 公网域名）**：测试站包注入 `https://weichuan.ziyuanxingqiu.cn`、正式站包注入 `https://wecard.ziyuanxingqiu.cn`，编译期定死，不靠运行时 Storage 覆盖——否则测试站体验版会连正式站，被微信以 `url not in domain list` 拦截。`project.config.json` 的 AppID 取 `config/mp-devtools.json` 里的本地预览值（当前 `wxfd7b2223be49022d`），只为了开发者工具能直接打开真源码预览（插件要求合法 AppID）；**产物注入时按 profile 覆盖，不参与上传**。除这一处外不要在真源码里改客户值，否则生成器会判红。
 - 平台包 `companyId=0`：访客通过员工分享链 / 企业小程序码带来的 `companyId` 粘滞识别企业，多企业互不干扰。
 - 企业包写死对应企业 id：忽略一切外部 companyId；后台企业凭据 + `source_dir` 指向生成产物上传。
-- 后台「系统设置 → 小程序 → `pinned_company_id`」是旧版全局项，新版源码不读取，请保持 `0`。
 
 新增客户只需在 profile 里加一条记录、生成产物、后台填 AppSecret / 上传密钥，不改一行代码。改平台基线标题时改 `app.json`，再运行 `python3 scripts/sync_mp_app_name.py` 同步 `utils/brand.ts`。
 
@@ -893,14 +892,13 @@ Wave2 必须等 Wave1 回来才知道图片地址，于是用户的实际等待 
 
 小程序按企业分发，`utils/tenant.ts` 是唯一决策点，两种部署形态：
 
-1. **企业独立小程序版本**（`tenantConfig.pinnedCompanyId` 设为企业 id，在 PC 后台「企业管理」查看编号）：
+1. **企业独立小程序版本**（`SOURCE_COMPANY_ID` 注入该企业 id，在 PC 后台「企业管理」查看编号）：
    整个小程序锁定为该企业的独立版本——内容 / 申请 / 分享恒带该 companyId，
    且**不读任何外部来源**（扫码 scene、分享参数、Storage 残留都不能改写），
    不存在切换多租户的行为，呈现为「该企业专属小程序」。
-   > 锁定值可由后台下发，无需改代码重新提审：在 PC 后台「系统设置 → 小程序 →
-   > `pinned_company_id`」填企业 id，小程序冷启动拉 `/api/public/settings` 覆盖
-   > （见 `utils/config.ts`）。缺省 0。
-2. **平台模式**（`pinned_company_id = 0`，默认）：
+   > 锁定值由 `config/mp-profiles.json` 按企业注入对应产物（见 `scripts/build_mp_package.py`），
+   > 不从后台公开配置读取——同一后台服务多个小程序，全局值会串号。
+2. **平台模式**（`SOURCE_COMPANY_ID = 0`，默认）：
    访客扫企业专属小程序码（scene 携带 `companyId=N`，或分享链接带 `companyId`）
    首次进入时绑定该企业并写入 Storage 粘滞，之后本机所有入口（直接打开 / 分享）均落该企业；
    无任何来源时不传 companyId，由后端缺省落 1 号租户（演示租户）。

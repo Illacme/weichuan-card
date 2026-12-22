@@ -61,7 +61,8 @@ describe('小程序单源码与配置注入', () => {
     expect(tenant).toContain('pinnedCompanyId: SOURCE_COMPANY_ID')
     const app = read('miniprogram/app.ts')
     expect(app).not.toContain('tenantConfig.pinnedCompanyId =')
-    expect(app).not.toContain('pinnedCompanyOf(')
+    expect(tenant).not.toContain('pinned_company_id')
+    expect(app).not.toContain('pinned_company_id')
   })
 
   it(

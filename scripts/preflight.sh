@@ -204,7 +204,7 @@ else
   pin="$(sed -n "s/.*SOURCE_COMPANY_ID *= *\([0-9][0-9]*\).*/\1/p" "$scf" 2>/dev/null | head -1)"
   if [ "$pin" != "0" ]; then
     fail "真源码 SOURCE_COMPANY_ID=${pin:-未找到}：必须是平台基线 0（企业 id 由 profile 注入产物）"
-  elif grep -Eq 'tenantConfig\.pinnedCompanyId *=|pinnedCompanyOf\(' "$ROOT/miniprogram/app.ts" 2>/dev/null; then
+  elif grep -Eq 'tenantConfig\.pinnedCompanyId *=' "$ROOT/miniprogram/app.ts" 2>/dev/null; then
     fail "app.ts 仍在用后台全局配置覆盖租户锁定值：平台包会被锁成一家企业、多企业串号"
   else
     if python3 "$ROOT/scripts/build_mp_package.py" --selftest >/dev/null 2>&1; then

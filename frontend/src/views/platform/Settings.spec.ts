@@ -59,7 +59,6 @@ import type { SettingItem } from '@/api/settings'
 const items: SettingItem[] = [
   { key: 'brand_name', name: '品牌名称', group: 'general', type: 'string', value: '微传名片', description: '品牌名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'miniprogram_base_url', name: '小程序接口基址', group: 'miniprogram', type: 'string', value: '', description: '小程序基址', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
-  { key: 'pinned_company_id', name: '独立版锁定企业', group: 'miniprogram', type: 'int', value: '0', description: '锁定租户', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'default_company_id', name: '缺省租户', group: 'miniprogram', type: 'string', value: '', description: '平台小程序裸启动时展示的企业', secret: false, restart: false, readOnly: false, envVar: 'DEFAULT_COMPANY_ID', configured: false },
   { key: 'portal_company_scope', name: '门户企业范围', group: 'miniprogram', type: 'string', value: 'custom', options: ['all', 'platform', 'custom'], description: '平台门户展示哪些企业', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'portal_company_ids', name: '门户可见企业', group: 'miniprogram', type: 'string', value: '', description: '平台门户展示的企业白名单', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
@@ -969,16 +968,16 @@ describe('Settings 系统设置', () => {
     expect(dialogRow(w, 'presign_put_ttl_minutes').exists()).toBe(true)
     expect(dialogRow(w, 'sign_get_ttl_minutes').exists()).toBe(true)
 
-    // 小程序步：接入地址 / 独立版锁定（可选）
+    // 小程序步：接入地址与缺省租户
     await dialogOf(w)
       .findAll('.wizard-stepchip')
       .find((c: any) => c.text().includes('小程序接入'))!
       .trigger('click')
     await nextTick()
     expect(dialogOf(w).findAll('.wizard-group-title').map((t: any) => t.text())).toEqual([
-      '接入地址',
-      '独立版锁定（可选）',
+      '接入与缺省租户',
     ])
+    expect(dialogRow(w, 'default_company_id').exists()).toBe(true)
 
     // 微信步：小程序凭据 / 小程序码缓存（原只有两项，缓存时效补齐）
     // chip 上用短名「微信配置」——全名「微信与小程序码」在等宽格子里会折行（见文件末尾的步骤条用例）

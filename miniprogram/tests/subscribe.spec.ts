@@ -187,7 +187,7 @@ describe('utils/subscribe', () => {
     expect(mocks.request).toHaveBeenCalledTimes(2)
 
     // 授权弹窗按传入的租户取模板：9 用 B，5 用 A，不串台
-    requestAuditSubscribe(9)
+    requestAuditSubscribe(undefined, 9)
     expect(wxStub.requestSubscribeMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ tmplIds: ['TPL-B'] })
     )

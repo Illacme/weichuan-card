@@ -75,7 +75,6 @@ describe('app.onLaunch · 真机 develop 的基址应用', () => {
     mocks.fetchPublicSettings.mockResolvedValue({
       miniprogram_base_url: 'https://new.example.com',
       public_cache_version: '27',
-      pinned_company_id: '0',
     })
 
     const gd = await launch()
@@ -109,17 +108,17 @@ describe('app.onLaunch · 真机 develop 的基址应用', () => {
     expect(mocks.initUpdateManager).toHaveBeenCalledTimes(1)
   })
 
-  it('后台全局 pinned_company_id 不覆盖源码编译期锁定的租户值', async () => {
+  it('租户身份只由源码编译期 SOURCE_COMPANY_ID 决定，不受后台公开配置影响', async () => {
     mocks.wxEnvVersion.mockReturnValue('release')
     mocks.isDevtools.mockReturnValue(false)
     mocks.fetchPublicSettings.mockResolvedValue({
       miniprogram_base_url: 'https://new.example.com',
-      pinned_company_id: '999',
+      portal_intro_desc: '汇聚好企业，连接新机遇',
     })
 
     await launch()
 
-    // 真源码是平台基线（0），企业包由构建脚本注入企业 id；两种情况后台全局值都必须被忽略。
+    // 真源码是平台基线（0），企业包由构建脚本注入企业 id。
     const tenant = await import('../utils/tenant')
     const source = await import('../utils/sourceConfig')
     expect(tenant.tenantConfig.pinnedCompanyId).toBe(source.SOURCE_COMPANY_ID)

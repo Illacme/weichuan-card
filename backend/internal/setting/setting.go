@@ -144,10 +144,6 @@ var registry = []def{
 		// 后端校验放行 http 是「可自愈」哲学，文案不能据此说 http 也能用——
 		// 与向导的 httpsOnly 规则、悬浮提示同一口径（2026-10-22 全量核查统一）。
 		Desc: "小程序访问后端的地址，必须是小程序能访问到的公网 https 地址（例：https://api.example.com；仅本地开发且关闭了域名校验才可用 http://）。留空则小程序用自己内置的地址——首次部署务必填对，填错小程序会连不上后端。"},
-	{Key: "pinned_company_id", Group: "miniprogram", Type: "int", Value: "0",
-		Name:     "独立版锁定企业（旧版兼容）",
-		Validate: companyEnabledOrZero,
-		Desc:     "旧版全局锁定项，请保持 0。新版源码包以 utils/sourceConfig.ts 的 SOURCE_COMPANY_ID 为租户身份：企业自有小程序在自己源码里写死企业 id，平台级小程序为 0（靠扫码 / 分享 companyId 识别企业）。同一后台会同时服务这两类小程序，这里若填非 0 会锁定旧版客户端、造成多企业串号，对新版源码已不再起作用。"},
 	// 缺省租户过去只存在于部署侧 DEFAULT_COMPANY_ID，运营在后台找不到入口。
 	// 刻意不设 Value（seed 写入空串）=「未在界面设置」：升级时正式站既有的
 	// DEFAULT_COMPANY_ID=101 继续生效，直到有人在界面显式填值才接管。
@@ -538,7 +534,6 @@ var registryByKey = func() map[string]def {
 var publicKeys = map[string]bool{
 	"brand_name":           true,
 	"miniprogram_base_url": true,
-	"pinned_company_id":    true,
 	"public_cache_version": true, // 小程序据此生成 ?cv=N 缓存键，绕过已缓存副本
 	// 内容安全总闸：后台侧栏据此决定是否显示「内容安全」菜单（关掉后藏入口）。
 	// 非敏感的功能开关，与品牌名同类供前端引导用；缺省 true 与 GetBool 一致（fail-open）。

@@ -9,13 +9,12 @@ import {
   fetchPublicSettings,
   hasBaseUrl,
   isDevtools,
-  pinnedCompanyOf,
   resolveBaseUrl,
   wxEnvVersion,
 } from '../utils/config'
 
 // 小程序端「后台下发配置」的纯逻辑测试：
-//   - 基址 / 锁定租户的归一化（去斜杠、容错非法值）
+//   - 基址的归一化（去斜杠、容错非法值）
 //   - Storage 缓存读写（冷启动首帧同步生效的关键）
 // config.ts 只在函数内部使用 wx，模块顶层无副作用，故可直接导入；
 // 这里按需给全局 wx 打桩即可覆盖缓存路径。
@@ -76,7 +75,7 @@ describe('config', () => {
 
     it('不传参 / 空串回退到 DEFAULT_BASE_URL（生产种子）并发起请求', async () => {
       const request = vi.fn((o: any) =>
-        o.success({ data: { code: 0, data: { brand_name: '种子', pinned_company_id: '0' } } })
+        o.success({ data: { code: 0, data: { brand_name: '种子' } } })
       )
       ;(globalThis as any).wx = { request }
 
@@ -89,7 +88,7 @@ describe('config', () => {
 
     it('基址可用时请求 /api/public/settings，末尾斜杠被归一（不拼双斜杠）', async () => {
       const request = vi.fn((o: any) =>
-        o.success({ data: { code: 0, data: { brand_name: '甲公司', pinned_company_id: '3' } } })
+        o.success({ data: { code: 0, data: { brand_name: '甲公司' } } })
       )
       ;(globalThis as any).wx = { request }
 
@@ -97,7 +96,6 @@ describe('config', () => {
 
       expect(request.mock.calls[0][0].url).toBe('https://card.example.com/api/public/settings')
       expect(got?.brand_name).toBe('甲公司')
-      expect(pinnedCompanyOf(got)).toBe(3)
     })
 
     it('后端返回非 0 / 网络失败时按「没拿到」处理，不抛异常', async () => {
@@ -128,20 +126,6 @@ describe('config', () => {
     })
   })
 
-  describe('pinnedCompanyOf', () => {
-    it('未配置 / 非法值一律回落 0（平台模式）', () => {
-      expect(pinnedCompanyOf(null)).toBe(0)
-      expect(pinnedCompanyOf({})).toBe(0)
-      expect(pinnedCompanyOf({ pinned_company_id: 'abc' })).toBe(0)
-      expect(pinnedCompanyOf({ pinned_company_id: '-1' })).toBe(0)
-      expect(pinnedCompanyOf({ pinned_company_id: '0' })).toBe(0)
-    })
-
-    it('正整数解析为锁定租户', () => {
-      expect(pinnedCompanyOf({ pinned_company_id: '7' })).toBe(7)
-    })
-  })
-
   describe('Storage 缓存', () => {
     it('空缓存 / 非法 JSON 返回 null，不抛异常', () => {
       expect(cachedSettings()).toBeNull()
@@ -150,10 +134,10 @@ describe('config', () => {
     })
 
     it('写入后可原样读回（下次冷启动首帧即用上次值）', () => {
-      cacheSettings({ miniprogram_base_url: 'https://api.example.com', pinned_company_id: '5' })
+      cacheSettings({ miniprogram_base_url: 'https://api.example.com', portal_intro_desc: '汇聚好企业' })
       const got = cachedSettings()
       expect(got?.miniprogram_base_url).toBe('https://api.example.com')
-      expect(pinnedCompanyOf(got)).toBe(5)
+      expect(got?.portal_intro_desc).toBe('汇聚好企业')
     })
   })
 

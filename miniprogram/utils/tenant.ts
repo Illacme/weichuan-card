@@ -13,16 +13,12 @@
 // 客户差异由 `scripts/build_mp_package.py` 按 config/mp-profiles.json 注入到产物：
 // 平台包保持 0，企业包改成对应企业 id。不要在真源码里手改客户值。
 //
-// 后台「系统设置 → 小程序 → pinned_company_id」是旧版遗留项，新源码不再让它
-// 覆盖编译期锁定值（见 app.ts）。否则一个全局值会把平台级小程序整站锁死。
-//
 // 注意：员工登录态与名片内容始终按员工归属企业走（token / staffId 维度），
 // 本模块只决定「企业内容（业绩/服务/布局）与自助申请」落在哪个租户。
 
 import { SOURCE_COMPANY_ID } from './sourceConfig'
 
-// 企业包写死企业 id；平台包为 0（走扫码 / 分享粘滞）。
-// 运行期不再接受后台全局 pinned_company_id 覆盖，防止平台包被锁成单租户。
+// 企业包写死企业 id；平台包为 0（走扫码 / 分享粘滞），不接受运行期覆盖。
 export const tenantConfig = {
   pinnedCompanyId: SOURCE_COMPANY_ID,
 }

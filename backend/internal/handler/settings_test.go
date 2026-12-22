@@ -620,7 +620,6 @@ func TestSettingsValueValidation(t *testing.T) {
 		"upload_max_mb":        "30",
 		"miniprogram_base_url": "https://api.example.com",
 		"mirror_dir":           "./storage/mirror2",
-		"pinned_company_id":    "1", // 朗汇（seed 的 1 号租户，enabled）
 	} {
 		_, body := c.do("PUT", "/api/admin/settings", map[string]string{k: v}, adminToken)
 		require.EqualValues(t, 0, body["code"], "%s=%s 应合法：%v", k, v, body["msg"])
@@ -642,14 +641,13 @@ func TestSettingsValueValidation(t *testing.T) {
 	// 基址与驱动的校验已随连接信息移进档案保存接口（validateStorageProfile），
 	// 见 storage_profile_test.go；这里只管 sys_setting 自身的项。
 
-	// 锁定租户：不存在 / 已停用的企业会让小程序全部接口报「企业不存在或已停用」
+	// 缺省租户：不存在 / 已停用的企业 / 0 都会让裸启动的平台版小程序落到空租户
+	for _, bad := range []string{"9999", "0", "-1"} {
+		_, body = c.do("PUT", "/api/admin/settings",
+			map[string]string{"default_company_id": bad}, adminToken)
+		require.EqualValues(t, 1, body["code"], "default_company_id=%s 应被拒绝", bad)
+	}
 	_, body = c.do("PUT", "/api/admin/settings",
-		map[string]string{"pinned_company_id": "9999"}, adminToken)
-	require.EqualValues(t, 1, body["code"])
-	require.Contains(t, body["msg"], "不存在或已停用")
-
-	// 0 = 平台模式（不锁定），必须放行
-	_, body = c.do("PUT", "/api/admin/settings",
-		map[string]string{"pinned_company_id": "0"}, adminToken)
-	require.EqualValues(t, 0, body["code"], "0 表示平台模式，不应被拒")
+		map[string]string{"default_company_id": "1"}, adminToken)
+	require.EqualValues(t, 0, body["code"], "存在且启用的企业 ID 应放行")
 }

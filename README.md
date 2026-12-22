@@ -101,7 +101,6 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 | --- | --- | --- |
 | 通用 | `brand_name` | 后台侧边栏 / 登录页 / 页标题品牌名 |
 | 小程序 | `miniprogram_base_url` | 小程序端接口基址（须 `http(s)://` 开头；冷启动拉 `/api/public/settings` 覆盖） |
-| 小程序 | `pinned_company_id` | 企业独立版锁定租户（>0 锁定且该企业须存在并启用，0 = 平台模式） |
 | 上传 | `upload_max_mb` | 单文件上传上限（MB，1~1024） |
 | 上传 | `upload_allow_ext` | 允许上传的扩展名（逗号分隔） |
 | 上传 | `presign_put_ttl_minutes` / `sign_get_ttl_minutes` | 直传 PUT / 私有桶 GET 签名链接有效期（分钟；填 0 或负数回落默认值 15 / 30；后者也管租户私有桶取图时的 302 跳转签名） |
@@ -136,7 +135,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 >   代码内保留**安全下限**：界面填 0 / 负数一律回落缺省值。
 > - **类型合法 ≠ 取值合法**：对「填错会造成大面积故障」的项，保存入口还会做值域校验并当场拒绝——
 >   `upload_max_mb`（1~1024）、`miniprogram_base_url`（必须 `http(s)://` 开头）、
->   `pinned_company_id`（必须是存在且启用的企业，0 = 平台模式）。
+>   `default_company_id`（必须是存在且启用的企业，留空回退部署配置）。
 >   存储驱动 / 桶 / 基址的校验已随连接信息迁到「存储与分发 → 文件存储」的保存与自检接口。
 >
 > 另：平台自身文件存储的连接信息填错时，会**降级为本地磁盘**（或沿用上一份可用实例）而不是让进程退出——

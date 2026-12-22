@@ -197,7 +197,6 @@ describe('① 公开配置白名单：setting.publicKeys ↔ 小程序 PublicSet
       'brand_name',
       'content_sec_enabled',
       'miniprogram_base_url',
-      'pinned_company_id',
       'portal_intro_desc',
       'public_cache_version',
     ])

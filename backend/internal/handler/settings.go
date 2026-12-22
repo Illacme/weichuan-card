@@ -108,8 +108,7 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				log.Printf("[PORTAL][ERROR] 查询门户企业（all）失败：%v", err)
 			}
 		case "platform":
-			// mp_mode 空串 = 迁移前老库，按缺省 platform 处理（与 companyMPMode 同口径）
-			if err := db.Where("status = ? AND (mp_mode = ? OR mp_mode = ?)", "enabled", MPModePlatform, "").
+			if err := db.Where("status = ? AND mp_mode = ?", "enabled", MPModePlatform).
 				Order("id asc").Find(&comps).Error; err != nil {
 				log.Printf("[PORTAL][ERROR] 查询门户企业（platform）失败：%v", err)
 			}
@@ -150,18 +149,12 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 		}
 
-		// 第二档：?q= 搜索 + ?page=&size= 服务端分页。
-		// 兼容旧调用：不传 page/size 时仍返回全量数组（与历史 data 同构）；
-		// 传了任一分页参数则按 pageParams 约定返回当前页 + 顶层 total/page/size/hasMore。
+		// ?q= 搜索 + ?page=&size= 服务端分页，始终返回当前页 + 顶层 total/page/size/hasMore。
 		// 搜索与分页在已按「ci.ShortName 优先、缺行回退 comp.ShortName」组装好的行上做：
 		// 既保证「搜到的名字 == 界面显示的名字」，又避开 SQLite/MySQL/PostgreSQL
 		// 的 LIKE 大小写与排序差异；ResolveResourceRef 只对当前页执行。
 		q := strings.ToLower(strings.TrimSpace(c.Query("q")))
-		paged := q != "" || c.Query("page") != "" || c.Query("size") != ""
-		page, size := 1, 0
-		if paged {
-			page, size = pageParams(c)
-		}
+		page, size := pageParams(c)
 		rows := make([]portalCompanyRow, 0, len(comps))
 		for _, comp := range comps {
 			ci := infos[comp.ID]
@@ -184,18 +177,16 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		total := len(rows)
 		hasMore := false
-		if paged {
-			start := (page - 1) * size
-			if start >= total {
-				rows = nil
-			} else {
-				end := start + size
-				if end > total {
-					end = total
-				}
-				rows = rows[start:end]
-				hasMore = end < total
+		start := (page - 1) * size
+		if start >= total {
+			rows = nil
+		} else {
+			end := start + size
+			if end > total {
+				end = total
 			}
+			rows = rows[start:end]
+			hasMore = end < total
 		}
 		out := make([]gin.H, 0, len(rows))
 		for _, r := range rows {
@@ -207,10 +198,6 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			})
 		}
 		cdnCache(c)
-		if !paged {
-			c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
-			return
-		}
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "data": out,
 			"total": total, "page": page, "size": size, "hasMore": hasMore,

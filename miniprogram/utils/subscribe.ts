@@ -399,8 +399,30 @@ export function requestLeadNotifySubscribe(
 // 不返回 Promise：微信的回调有 accept / reject / ban 三种，三种都不影响业务，
 // 调用方不需要等它，也不该等——等它等于把提交流程卡在一个可选动作上。
 //
-// 第一个参数兼容旧的数字 companyId（老页面在用）；新页面传回调，
-// 好把「没攒到额度」和「设置里长期不接收」区别开，提交后给出路。
+// 第一个参数是可选回调，第二个参数指定模板所属租户（默认当前源码/粘滞租户）；
+// 回调用于把「没攒到额度」和「设置里长期不接收」区别开，提交后给出路。
+export function requestAuditSubscribe(
+  emit?: SubscribeEmit,
+  companyId: number = defaultSubscribeCompanyId()
+): void {
+  const id = cachedPair(companyId)?.audit
+  if (!id) {
+    // 未配置 / 预取失败：不弹空窗；但告诉调用方，好在成功页给「查询进度」兜底
+    emit?.('unavailable', { reason: 'no-template' })
+    return
+  }
+  wx.requestSubscribeMessage({
+    tmplIds: [id],
+    success(res: any) {
+      const v = res && res[id]
+      emit?.(v === 'accept' ? 'accept' : v === 'ban' ? 'ban' : 'reject')
+    },
+    fail(err: any) {
+      emit?.('unavailable', failDetail(err))
+    },
+  })
+}
+
 // 解绑提醒的端上封装。
 //
 // 微信一次性订阅的额度必须在用户本人手势栈里攒，服务端无法在解绑瞬间请求授权。
@@ -417,29 +439,4 @@ export function requestUnbindSubscribe(companyId: number = defaultSubscribeCompa
   // fire-and-forget：订阅结果不影响登录，也无需引导——用户只是在登录，
   // 攒到额度最好，没攒到（拒了/没配模板）也不该打断登录流程。
   requestAuditSubscribe(undefined, companyId)
-}
-
-export function requestAuditSubscribe(
-  emitOrCompanyId?: SubscribeEmit | number,
-  companyId: number = defaultSubscribeCompanyId()
-): void {
-  const emit: SubscribeEmit | undefined =
-    typeof emitOrCompanyId === 'function' ? emitOrCompanyId : undefined
-  const cid = typeof emitOrCompanyId === 'number' ? emitOrCompanyId : companyId
-  const id = cachedPair(cid)?.audit
-  if (!id) {
-    // 未配置 / 预取失败：不弹空窗；但告诉调用方，好在成功页给「查询进度」兜底
-    emit?.('unavailable', { reason: 'no-template' })
-    return
-  }
-  wx.requestSubscribeMessage({
-    tmplIds: [id],
-    success(res: any) {
-      const v = res && res[id]
-      emit?.(v === 'accept' ? 'accept' : v === 'ban' ? 'ban' : 'reject')
-    },
-    fail(err: any) {
-      emit?.('unavailable', failDetail(err))
-    },
-  })
 }

@@ -35,10 +35,8 @@ const globalData = {
 // 以免把开发者工具的测试请求又指回生产（后台下发的是生产地址）。
 // 手动 Storage 覆盖仍可在 develop / trial 下生效；release 会忽略它，避免残留调试地址劫持首连。
 //
-// 注意：后台下发的 pinned_company_id 是旧版全局设置，这里刻意**不应用**。
 // 租户身份由源码 utils/sourceConfig.ts 的 SOURCE_COMPANY_ID 编译期决定：
 // 企业自有源码写死本企业 id，平台级源码为 0（靠 scene / 分享 companyId 粘滞）。
-// 若让一个全局值覆盖源码，平台级小程序会被整站锁成一家企业，多企业能力失效。
 function applySettings(data: PublicSettings | null, allowBackendOverride: boolean) {
   if (!data) return
   const url = baseUrlOf(data)

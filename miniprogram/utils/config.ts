@@ -4,8 +4,7 @@
 // 「系统设置 → 小程序」维护，冷启动拉一次 /api/public/settings（公开、无需登录）覆盖：
 //   - miniprogram_base_url  接口基址
 //
-// pinned_company_id 是旧版遗留下发项：解析函数仍保留给老配置核对，但新源码
-// 不再让它覆盖 utils/sourceConfig.ts 的编译期 SOURCE_COMPANY_ID（见 app.ts）。
+// 租户身份由 utils/sourceConfig.ts 的编译期 SOURCE_COMPANY_ID 决定，不从公开配置读取。
 //
 // 内置 DEFAULT_BASE_URL 只是「还没拿到后台配置时」的引导种子：
 // 种子需能连通一次，之后即可完全由后台控制（目标域名须在微信后台配为合法域名）。
@@ -132,7 +131,6 @@ export function hasBaseUrl(url?: string | null): boolean {
 export interface PublicSettings {
   brand_name?: string
   miniprogram_base_url?: string
-  pinned_company_id?: string
   /** 公开接口缓存版本号：端上把它作为 ?cv=N 附加到被缓存的 GET 上。
       后台点「立即刷新缓存」时后端递增它，端上换缓存键绕过 CDN 旧副本。 */
   public_cache_version?: string
@@ -194,13 +192,6 @@ export function baseUrlOf(data: PublicSettings | null): string {
   return String(data.miniprogram_base_url || '')
     .trim()
     .replace(/\/+$/, '')
-}
-
-// 旧版后台下发的锁定租户；未配置 / 非法返回 0。仅供核对旧配置，app.ts 不再应用它。
-export function pinnedCompanyOf(data: PublicSettings | null): number {
-  if (!data) return 0
-  const n = parseInt(String(data.pinned_company_id ?? '0'), 10)
-  return n > 0 ? n : 0
 }
 
 // 公开接口缓存版本号（供 request.ts 给被缓存的 GET 注入 ?cv=N）。
