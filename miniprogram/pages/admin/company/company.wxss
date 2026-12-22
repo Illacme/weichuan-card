@@ -126,19 +126,6 @@
   text-align: center;
 }
 
-.aci-field-switch {
-  display: flex;
-  align-items: center;
-  margin-top: 20rpx;
-  padding-top: 16rpx;
-  border-top: 1rpx solid #eef1f5;
-}
-
-.aci-field-switch slider {
-  flex: 1;
-  margin-left: 16rpx;
-}
-
 .aci-row {
   display: flex;
   align-items: center;

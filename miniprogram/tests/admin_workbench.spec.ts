@@ -535,7 +535,7 @@ describe('工作台首页', () => {
     expect(wxml).toContain('全部处理完了')
     // 待办卡自身必须以 todoTotal>0 为条件；只检查字符串存在是假守门，
     // 因为副标题也用了 todoTotal>0，改成 todos.length 会漏掉。
-    expect(wxml).toContain('<view class="adm-todo-card" wx:if="{{todoTotal > 0}}">')
+    expect(wxml).toContain('<view class="adm-todo-card" wx:elif="{{todoTotal > 0}}">')
     expect(wxml).toContain('adm-todo-card-done')
     // 完成态内不摆四行 0 值
     const doneAt = wxml.indexOf('全部处理完了')
@@ -658,6 +658,87 @@ describe('工作台首页', () => {
     p.onShow()
     await flush()
     expect(p.data.todos.map((t: any) => t.key)).toContain('sec')
+  })
+
+  // 真机反馈：有需要处理的事项时，进管理员页顶部会先闪一下「全部处理完了」，
+  // 再切成待办清单。根因是 ready=true 而 8 个 GET 还没回来时 todoTotal 恒为 0，
+  // WXML 的 wx:else 立刻渲染完成态。首轮必须先出加载态，拿到结果才判完成。
+  it('首屏待办未就绪时停在加载态，不闪「全部处理完了」', async () => {
+    let release: ((v: any) => void) | null = null
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') {
+        return new Promise<any>((resolve) => { release = resolve })
+      }
+      return { code: 0, total: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    expect(p.data.todoReady).toBe(false)
+    expect(p.data.todoTotal).toBe(0)
+    release!({ code: 0, total: 3 })
+    await flush()
+    expect(p.data.todoReady).toBe(true)
+    expect(p.data.todoTotal).toBe(3)
+  })
+
+  // 四支待办来源只要有一支没查成功，「0」就不可信，绝不能报完成态。
+  it('任一待办队列加载失败时 todoReady=false，不把「没查到」说成「全部处理完了」', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') return { code: 1, msg: '服务异常' }
+      return { code: 0, total: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.todoReady).toBe(false)
+    expect(p.data.error).toBe('')
+    // 剥掉注释再判顺序：注释里解释「不要闪全部处理完了」也会命中字面量
+    const code = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+      .replace(/<!--[\s\S]*?-->/g, '')
+    expect(code).toMatch(
+      /<view class="adm-todo-card adm-todo-card-loading" wx:if="\{\{!todoReady && !error\}\}">/
+    )
+    expect(code.indexOf('adm-todo-card-loading')).toBeLessThan(code.indexOf('全部处理完了'))
+  })
+
+  it('下拉刷新期间保留上次待办结果，不闪完成态', async () => {
+    let release: ((v: any) => void) | null = null
+    let first = true
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/apply/open') {
+        if (first) {
+          first = false
+          return { code: 0, total: 4 }
+        }
+        return new Promise<any>((resolve) => { release = resolve })
+      }
+      return { code: 0, total: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.todoReady).toBe(true)
+    expect(p.data.todoTotal).toBe(4)
+
+    p.onPullDownRefresh()
+    expect(p.data.todoReady).toBe(true)
+    expect(p.data.todoTotal).toBe(4)
+    release!({ code: 0, total: 2 })
+    await flush()
+    expect(p.data.todoTotal).toBe(2)
+  })
+
+  it('WXML 菜单顺序：企业信息在内容管理之前，并单列「页面样式」高级设置入口', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    const infoAt = wxml.indexOf('/pages/admin/company/company')
+    const contentAt = wxml.indexOf('/pages/admin/content/content')
+    const styleAt = wxml.indexOf('/pages/admin/style/style')
+    expect(infoAt, '缺少企业信息入口').toBeGreaterThan(-1)
+    expect(contentAt, '缺少内容管理入口').toBeGreaterThan(infoAt)
+    expect(styleAt, '缺少页面样式入口').toBeGreaterThan(contentAt)
+    expect(wxml).toContain('>企业信息<')
+    expect(wxml).toContain('>内容管理<')
+    expect(wxml).toContain('>页面样式<')
   })
 })
 
@@ -896,6 +977,7 @@ describe('页面注册守门', () => {
     const pages = [
       'pages/admin/home/home', 'pages/admin/stat/stat', 'pages/admin/employees/employees',
       'pages/admin/sec/sec', 'pages/admin/bindings/bindings',
+      'pages/admin/company/company', 'pages/admin/content/content', 'pages/admin/style/style',
     ]
     for (const p of pages) {
       expect(app.pages, p).toContain(p)

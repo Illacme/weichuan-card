@@ -320,6 +320,108 @@ describe('审批动作', () => {
     expect(String(created[0].content)).toContain('pwd-888')
   })
 
+  // 通过后产生的账号信息是一次性凭据：管理员要在手机上直接转交给员工，
+  // 不能靠逐字抄。复用员工管理页「重置密码」的口径：自动复制整段 + 失败降级弹窗。
+  it('通过开通申请：自动复制编号/姓名/登录账号/初始密码，弹窗说明已复制', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/admin/apply/open') {
+        return { code: 0, total: 1, data: [{ id: 9, name: '张三', phone: '13800000001', status: 'pending' }] }
+      }
+      if (path === '/api/admin/apply/open/9/approve') return { code: 0, staffId: 1024, initialPassword: 'pwd-888' }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await page()
+    p.onShow()
+    await flush()
+    wxStub.setClipboardData = vi.fn((o: any) => o && o.success && o.success({}))
+    wxStub.showModal.mockClear()
+
+    await p.onApprove({ currentTarget: { dataset: { id: 9 } } })
+    await flush()
+
+    expect(wxStub.setClipboardData).toHaveBeenCalledTimes(1)
+    const copied = wxStub.setClipboardData.mock.calls[0][0].data as string
+    expect(copied).toContain('员工编号：1024')
+    expect(copied).toContain('姓名：张三')
+    expect(copied).toContain('登录账号：13800000001')
+    expect(copied).toContain('初始密码：pwd-888')
+    expect(copied).toContain('首次登录后请修改密码')
+    expect(copied.split('\n').length).toBeGreaterThan(4)
+    const created = wxStub.showModal.mock.calls.find((c: any[]) => String(c[0].title).indexOf('已通过') === 0)
+    expect(created, '结果弹窗必须还在').toBeTruthy()
+    expect(String(created[0].content)).toContain('已复制')
+    expect(String(created[0].content)).toContain('pwd-888')
+  })
+
+  it('剪贴板被拒：仍弹窗展示完整账号信息，不让管理员丢掉一次性密码', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/admin/apply/open') {
+        return { code: 0, total: 1, data: [{ id: 9, name: '张三', phone: '13800000001', status: 'pending' }] }
+      }
+      if (path === '/api/admin/apply/open/9/approve') return { code: 0, staffId: 1024, initialPassword: 'pwd-888' }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await page()
+    p.onShow()
+    await flush()
+    // 隐私接口被拒：fail 回调必须仍能拿到密码
+    wxStub.setClipboardData = vi.fn((o: any) => o && o.fail && o.fail({}))
+    wxStub.showModal.mockClear()
+
+    await p.onApprove({ currentTarget: { dataset: { id: 9 } } })
+    await flush()
+
+    const created = wxStub.showModal.mock.calls.find((c: any[]) => String(c[0].title).indexOf('已通过') === 0)
+    expect(created, '复制失败也不能没有结果弹窗').toBeTruthy()
+    expect(String(created[0].content)).toContain('员工编号：1024')
+    expect(String(created[0].content)).toContain('初始密码：pwd-888')
+    expect(String(created[0].content)).not.toContain('已复制到剪贴板')
+  })
+
+  it('申请人没填手机时不复制出 undefined 账号', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/admin/apply/open') {
+        return { code: 0, total: 1, data: [{ id: 9, name: '张三', status: 'pending' }] }
+      }
+      if (path === '/api/admin/apply/open/9/approve') return { code: 0, staffId: 1024, initialPassword: 'pwd-888' }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await page()
+    p.onShow()
+    await flush()
+    wxStub.setClipboardData = vi.fn((o: any) => o && o.success && o.success({}))
+
+    await p.onApprove({ currentTarget: { dataset: { id: 9 } } })
+    await flush()
+
+    const copied = wxStub.setClipboardData.mock.calls[0][0].data as string
+    expect(copied).not.toContain('undefined')
+    expect(copied).not.toContain('登录账号：')
+    expect(copied).toContain('初始密码：pwd-888')
+  })
+
+  it('名片修改申请通过不复制账号信息（没有新账号）', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/admin/apply/modify') return { code: 0, data: [], total: 0 }
+      if (path === '/api/admin/apply/modify/9/approve') return { code: 0 }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await page()
+    p.onLoad({ tab: 'modify' })
+    p.onShow()
+    await flush()
+    wxStub.setClipboardData = vi.fn()
+
+    await p.onApprove({ currentTarget: { dataset: { id: 9 } } })
+    await flush()
+
+    expect(wxStub.setClipboardData).not.toHaveBeenCalled()
+  })
+
   it('取消确认就不发请求（通过是不可逆动作）', async () => {
     mocks.hasAdminToken.mockReturnValue(true)
     const p = await page()

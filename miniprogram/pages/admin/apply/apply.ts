@@ -68,12 +68,23 @@ export function decorateOpen(row: any): any {
     id: row.id,
     time: fmtTime(row.createdAt),
     name: row.name || '（未填姓名）',
+    phone: row.phone || '',
     lines,
     status: row.status,
     statusText: STATUS_TEXT[row.status] || row.status,
     pending: row.status === 'pending',
     rejectReason: row.rejectReason || '',
   }
+}
+
+// 开通通过后生成的账号是一次性凭据：管理员要在手机上直接转交给员工。
+// 与员工管理页「重置密码」同一口径——字段逐行、空行分段，粘出去就能转发。
+export function buildAccountShare(staffId: any, name: any, phone: any, password: any): string {
+  const lines = [`员工编号：${staffId}`]
+  if (name && name !== '（未填姓名）') lines.push(`姓名：${name}`)
+  if (phone) lines.push(`登录账号：${phone}`)
+  lines.push(`初始密码：${password || '（未生成）'}`)
+  return `${lines.join('\n')}\n\n首次登录后请修改密码。`
 }
 
 // decorateModify 把名片修改申请压成卡片模型。
@@ -275,10 +286,25 @@ Page({
       const staffId = (r as any).staffId
       const pwd = (r as any).initialPassword
       if (kind === 'open' && staffId) {
-        wx.showModal({
-          title: '已通过，账号已创建',
-          content: `员工编号 ${staffId}，初始密码 ${pwd || '（未生成）'}。请转告本人首次登录后修改密码。`,
-          showCancel: false,
+        const row = this.data.list.filter((x: any) => Number(x.id) === id)[0]
+        const share = buildAccountShare(staffId, row && row.name, row && row.phone, pwd)
+        wx.setClipboardData({
+          data: share,
+          success: () => {
+            wx.showModal({
+              title: '已通过，账号信息已复制',
+              content: `${share}\n\n已复制到剪贴板，可直接粘贴发给本人。`,
+              showCancel: false,
+            })
+          },
+          fail: () => {
+            // 隐私接口被拒也不能丢密码：降级为弹窗，管理员仍可手动记下。
+            wx.showModal({
+              title: '已通过，账号已创建',
+              content: `${share}\n\n复制失败，请手动记下上面的信息。`,
+              showCancel: false,
+            })
+          },
         })
       } else {
         wx.showToast({ title: '已通过', icon: 'success' })

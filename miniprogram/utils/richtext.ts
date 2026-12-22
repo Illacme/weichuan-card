@@ -84,6 +84,31 @@ export function isRichText(v: unknown): boolean {
   return /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\s*>/.test(v)
 }
 
+// 列表页只负责「快速识别 + 进入」，不展示富文本源码。把 HTML 摘要成一行纯文本：
+// 图片 / 视频块留可见占位、解码常见实体、折叠空白、按字符截断（Array.from 兼容 emoji）。
+export function plainTextPreview(v: unknown, max = 60): string {
+  if (typeof v !== 'string' || !v) return ''
+  const plain = v
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<wx-video\b[^>]*\/?>(?:[\s\S]*?<\/wx-video>)?/gi, ' [视频] ')
+    .replace(/<img\b[^>]*\/?>/gi, ' [图片] ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+  const chars = Array.from(plain)
+  if (chars.length <= max) return chars.join('')
+  return chars.slice(0, max).join('') + '…'
+}
+
 /**
  * 把 <img src> 由「后端相对路径 / 裸对象键」翻成端上可访问的绝对 URL。
  *

@@ -1,0 +1,43 @@
+<view class="aps" wx:if="{{ready}}">
+  <view class="aps-state aps-error" wx:if="{{error}}">
+    <text>{{error}}</text>
+    <text class="aps-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="aps-state" wx:elif="{{loading && !bgInitial.image && !bgInitial.mask}}">加载中…</view>
+  <block wx:else>
+    <view class="aps-intro">首页背景图与压暗浓度用于调整名片首页的视觉底图，更多展示样式仍可在电脑端管理后台设置。</view>
+
+    <view class="aps-card">
+      <view class="aps-card-hd">
+        <text class="aps-card-title">首页背景图</text>
+        <text class="aps-card-sub">选填，留空使用默认渐变背景</text>
+      </view>
+      <view class="aps-preview">
+        <image class="aps-preview-img" wx:if="{{bgUrl && bgFail !== bgUrl}}" src="{{bgUrl}}"
+          data-fail="bgFail" data-src="{{bgUrl}}" binderror="onImgFail" mode="aspectFill" />
+        <view class="aps-preview-mask" wx:if="{{bgUrl && bgFail !== bgUrl}}" style="opacity: {{bgMask / 100}}"></view>
+        <view class="aps-preview-empty" wx:else>
+          <text class="aps-preview-empty-title">默认渐变背景</text>
+          <text class="aps-preview-empty-desc">选一张底图，让名片首页更贴合企业形象</text>
+        </view>
+      </view>
+      <view class="aps-actions">
+        <view class="aps-btn {{bgUploading ? 'disabled' : ''}}" bindtap="onChooseBg">{{bgUploading ? '上传中' : (bgImage ? '更换图片' : '选择图片')}}</view>
+        <view class="aps-btn aps-btn-ghost" wx:if="{{bgImage}}" bindtap="onClearBg">移除背景</view>
+      </view>
+    </view>
+
+    <view class="aps-card">
+      <view class="aps-card-hd">
+        <text class="aps-card-title">背景压暗</text>
+        <text class="aps-card-sub">{{bgMask}}%</text>
+      </view>
+      <slider class="aps-slider" min="0" max="100" value="{{bgMask}}" bindchange="onBgMaskChange" activeColor="var(--wc-primary)" />
+      <view class="aps-slider-hint">底图偏亮、文字看不清时适当提高压暗浓度</view>
+    </view>
+
+    <button class="aps-save" loading="{{saving}}" bindtap="onSave">{{saving ? '保存中' : '保存样式'}}</button>
+    <text class="aps-note">背景图与压暗点「保存样式」后生效；其余展示样式请到电脑端管理后台</text>
+  </block>
+</view>
+<view class="aps-state" wx:else>正在校验管理员身份…</view>

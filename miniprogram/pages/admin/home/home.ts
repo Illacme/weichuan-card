@@ -39,6 +39,9 @@ Page({
     // 待办聚合：四支待处理队列只在下方清单里各显示一次，顶部只给一个合计，
     // 杜绝旧版「上面卡片、下面清单」把同一份计数画两遍的困惑。
     todoTotal: 0,
+    // 首轮待办结果是否可信。8 个 GET 回来前 todoTotal 恒为 0，不能据此渲染
+    // 「全部处理完了」；下拉刷新时不重置，保留上次结果避免闪回完成态。
+    todoReady: false,
     // 按「谁在等」排序：客户在等的审核 → 会流失的商机 → 合规兜底。
     // 不在这里聚合跨租户数据：只来自当前管理员自己企业的计数。
     todos: [] as any[],
@@ -141,6 +144,12 @@ Page({
         ...(secOff ? [] : [todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec')]),
       ]
       const todoTotal = counts.pending + counts.modify + counts.leads + counts.sec
+      const error = ok === 0 ? '工作台数据加载失败，请下拉重试' : ''
+      // 四支待办来源必须全部查成功，才敢据此判定「全部处理完了」；
+      // 任一队列失败时宁可留在加载态，也不能把「没查到」说成「没有待办」。
+      const todoReady = !error &&
+        open.code === 0 && modify.code === 0 && leads.code === 0 &&
+        (secOff || sec.code === 0)
       // level=none 表示没有需要展示的授权信息（平台模式下常见），
       // 不为一张空卡浪费移动端首屏。续费文案只在临期档由后端下发。
       const self = lic.code === 0 && (lic as any).data ? (lic as any).data.self : null
@@ -162,6 +171,7 @@ Page({
         counts,
         todos,
         todoTotal,
+        todoReady,
         license,
         // /api/admin/me 是身份自身的状态，不需要等模板预取完就能显示。
         // 模板没配时 reminderReady=false，WXML 整块不渲染。
@@ -172,11 +182,11 @@ Page({
         // 才算「本机微信已绑定」；本机没绑过就说明绑的是别处微信。
         wxSelfBound: mine.wechatBound === true && hasAdminWxBound(),
         wxMasked: mine.wxOpenidMasked || '',
-        error: ok === 0 ? '工作台数据加载失败，请下拉重试' : '',
+        error,
       })
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
-      this.setData({ error: '工作台数据加载失败，请下拉重试' })
+      this.setData({ error: '工作台数据加载失败，请下拉重试', todoReady: false })
     } finally {
       if (!guard.isCurrent(sig)) return
       this.setData({ loading: false })

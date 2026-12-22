@@ -129,49 +129,29 @@
     </view>
 
     <block wx:else>
-      <view class="ac-list" wx:if="{{section === 'categories' && categories.length}}">
-        <view class="ac-card ac-row" wx:for="{{categories}}" wx:key="id">
-          <view class="ac-row-main">
-            <view class="ac-row-title">{{item.name}}</view>
-            <view class="ac-row-desc">排序 {{item.sort}} · {{item.enabled ? '显示中' : '已停用'}}{{item.isLocked ? ' · 已锁定' : ''}}</view>
-          </view>
-          <view class="ac-row-actions">
-            <text class="ac-act ac-act-move" data-kind="categories" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
-            <text class="ac-act ac-act-move" data-kind="categories" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
-            <text class="ac-act" data-kind="categories" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
-            <text class="ac-act ac-act-danger" data-kind="categories" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteTap">删除</text>
-          </view>
-        </view>
-      </view>
+      <view class="ac-hint" wx:if="{{viewRows.length}}">按展示顺序排列 · 上移 / 下移即时生效</view>
 
-      <view class="ac-list" wx:elif="{{section === 'projects' && projects.length}}">
-        <view class="ac-card ac-row" wx:for="{{projects}}" wx:key="id">
+      <view class="ac-list" wx:if="{{viewRows.length}}">
+        <view class="ac-card ac-row" wx:for="{{viewRows}}" wx:key="id">
           <view class="ac-row-main">
-            <view class="ac-row-title">{{item.name}}</view>
-            <view class="ac-row-desc">{{categoryNames[item.categoryId] || '未分类'}}{{item.summary ? ' · ' + item.summary : ''}}</view>
-            <view class="ac-row-meta">{{item.enabled ? '显示中' : '已停用'}}{{item.isHomeFeatured ? ' · 首页精选' : ''}} · 排序 {{item.sort}}</view>
+            <view class="ac-row-hd">
+              <text class="ac-order">{{item.orderText}}</text>
+              <text class="ac-row-title">{{item.name || item.title}}</text>
+              <text class="ac-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+            </view>
+            <view class="ac-row-preview" wx:if="{{item.previewText}}">{{item.previewText}}<text class="ac-rich-tag" wx:if="{{item.richText}}">富文本 · 电脑端编辑</text></view>
+            <view class="ac-row-preview ac-row-preview-muted" wx:elif="{{item.richText}}"><text class="ac-rich-tag">图文内容 · 电脑端编辑</text></view>
+            <view class="ac-row-sub" wx:if="{{section === 'projects' && categoryNames[item.categoryId]}}">{{categoryNames[item.categoryId]}}</view>
           </view>
-          <view class="ac-row-actions">
-            <text class="ac-act ac-act-move" data-kind="projects" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
-            <text class="ac-act ac-act-move" data-kind="projects" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
-            <text class="ac-act" data-kind="projects" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
-            <text class="ac-act ac-act-danger" data-kind="projects" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteTap">删除</text>
-          </view>
-        </view>
-      </view>
-
-      <view class="ac-list" wx:elif="{{section === 'services' && services.length}}">
-        <view class="ac-card ac-row" wx:for="{{services}}" wx:key="id">
-          <view class="ac-row-main">
-            <view class="ac-row-title">{{item.title}}</view>
-            <view class="ac-row-desc">{{item.content || '暂无说明'}}</view>
-            <view class="ac-row-meta">排序 {{item.sort}}</view>
-          </view>
-          <view class="ac-row-actions">
-            <text class="ac-act ac-act-move" data-kind="services" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
-            <text class="ac-act ac-act-move" data-kind="services" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
-            <text class="ac-act" data-kind="services" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
-            <text class="ac-act ac-act-danger" data-kind="services" data-id="{{item.id}}" data-name="{{item.title}}" bindtap="onDeleteTap">删除</text>
+          <view class="ac-row-bar">
+            <view class="ac-bar-sort">
+              <text class="ac-bar-btn {{item.canUp ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑ 上移</text>
+              <text class="ac-bar-btn {{item.canDown ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓ 下移</text>
+            </view>
+            <view class="ac-bar-ops">
+              <text class="ac-bar-btn ac-bar-primary" data-kind="{{section}}" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
+              <text class="ac-bar-btn ac-bar-more" wx:if="{{!item.lockedDelete}}" data-kind="{{section}}" data-id="{{item.id}}" data-name="{{item.name || item.title}}" bindtap="onMoreTap">更多</text>
+            </view>
           </view>
         </view>
       </view>
@@ -182,7 +162,7 @@
         <view class="ac-empty-desc">添加后会自动出现在企业名片上</view>
       </view>
 
-      <button class="ac-add" bindtap="onAddTap">＋ 新增{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '案例' : '业务服务')}}</button>
+      <view class="ac-fab" bindtap="onAddTap">＋ 新增{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '案例' : '业务服务')}}</view>
     </block>
   </block>
 </view>

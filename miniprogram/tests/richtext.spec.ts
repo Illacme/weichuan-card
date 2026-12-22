@@ -5,7 +5,10 @@ import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseRich, buildWxVideo, constrainImages, resolveRichImageSrc, isRichText, type RichSegment } from '../utils/richtext'
+import {
+  parseRich, buildWxVideo, constrainImages, resolveRichImageSrc, isRichText, plainTextPreview,
+  type RichSegment,
+} from '../utils/richtext'
 
 describe('isRichText（移动端富文本保护判据）', () => {
   it('HTML 标签、图片、视频块都判为富文本', () => {
@@ -18,6 +21,39 @@ describe('isRichText（移动端富文本保护判据）', () => {
     expect(isRichText('整线交付，节拍 40s')).toBe(false)
     expect(isRichText('')).toBe(false)
     expect(isRichText('A < B 且 C > D')).toBe(false)
+  })
+})
+
+describe('plainTextPreview（列表页富文本摘要化）', () => {
+  // 真机截图里业务服务列表直接把 <p> &nbsp; <img src="/uploads/..."> 摊在卡片上，
+  // 十几行源码把编辑/删除按钮都挤歪了。列表只该给人看「这句话说了什么」。
+  it('剥离标签与 style/src，解码实体并折叠空白', () => {
+    const html = '<p> &nbsp; &nbsp; 廊坊市朗汇机电设备有限公司与华升富士达电梯合作多年</p><p style="text-align:center;">欢迎垂询</p>'
+    expect(plainTextPreview(html)).toBe('廊坊市朗汇机电设备有限公司与华升富士达电梯合作多年 欢迎垂询')
+  })
+
+  it('图片与视频块转为可见占位，不让 src 地址泄漏到列表', () => {
+    const html = '<p>专业安装团队</p><img src="/uploads/t/101/2850677d84d3cc1d3d00b2629d8f2q3.jpg" style="width:265.19px;height:353.69px;">'
+    const out = plainTextPreview(html)
+    expect(out).toContain('专业安装团队')
+    expect(out).toContain('[图片]')
+    expect(out).not.toContain('<img')
+    expect(out).not.toContain('/uploads/')
+    expect(out).not.toContain('style=')
+    expect(plainTextPreview('<wx-video feed-id="feed_1"></wx-video>')).toBe('[视频]')
+  })
+
+  it('纯文本原样保留，超长按字符截断并补省略号', () => {
+    expect(plainTextPreview('现场安装与维保')).toBe('现场安装与维保')
+    expect(plainTextPreview('一二三四五六', 4)).toBe('一二三四…')
+    expect(plainTextPreview('一二三四', 4)).toBe('一二三四')
+  })
+
+  it('空值与非字符串安全返回空串', () => {
+    expect(plainTextPreview('')).toBe('')
+    expect(plainTextPreview(null)).toBe('')
+    expect(plainTextPreview(undefined)).toBe('')
+    expect(plainTextPreview(123)).toBe('')
   })
 })
 

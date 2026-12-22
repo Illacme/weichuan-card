@@ -330,26 +330,22 @@ describe('企业 LOGO 手机端选择上传', () => {
   })
 })
 
-const FULL_LAYOUT = { bgImage: '/uploads/t/1/bg.jpg', bgMask: 20 }
-
-describe('公司首页封面图与背景图', () => {
+describe('公司首页封面图（背景图已迁至独立的「页面样式」页）', () => {
   function mockAll() {
     mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
       if (m === 'GET' && path === '/api/admin/company-info') return { code: 0, data: FULL }
       if (m === 'GET' && path === '/api/admin/company-profile') return { code: 0, data: FULL_PROFILE }
-      if (m === 'GET' && path === '/api/admin/home-layout') return { code: 0, data: FULL_LAYOUT }
       return { code: 0 }
     })
   }
 
-  it('加载时把封面图过 assetUrl 预览，背景图与遮罩浓度从 home-layout 回显', async () => {
+  it('加载时把封面图过 assetUrl 预览，不读取 home-layout', async () => {
     mockAll()
     const p = await load()
     p.onShow()
     await flush()
     expect(p.data.coverUrl).toBe(FULL_PROFILE.cover)
-    expect(p.data.bgUrl).toBe('https://api.test/uploads/t/1/bg.jpg')
-    expect(p.data.bgMask).toBe(20)
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1] === '/api/admin/home-layout')).toBe(false)
   })
 
   it('换封面图随简介一起保存，11 个视频/封面字段仍原样回传', async () => {
@@ -375,57 +371,35 @@ describe('公司首页封面图与背景图', () => {
       expect(put[2][k], `隐藏字段 ${k} 被丢了`).toEqual((FULL_PROFILE as any)[k])
     }
     expect(put[2]).not.toHaveProperty('introFontScale')
-  })
-
-  it('换背景图 + 改遮罩浓度，保存时只提交 bgImage/bgMask 两个字段', async () => {
-    mockAll()
-    mocks.adminUploadFile.mockResolvedValue({ code: 0, data: { urls: ['/uploads/t/1/newbg.png'] } })
-    wxStub.chooseMedia = vi.fn((o: any) => o.success({ tempFiles: [{ tempFilePath: '/tmp/bg.png' }] }))
-    const p = await load()
-    p.onShow()
-    await flush()
-
-    p.onChooseBg()
-    await flush()
-    p.onBgMaskChange({ detail: { value: 45 } })
-    await p.onSave()
-
-    const layoutPut = mocks.adminRequest.mock.calls.filter(
-      (c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/home-layout'
-    )[0]
-    expect(layoutPut, '没有提交 home-layout').toBeTruthy()
-    expect(layoutPut[2]).toEqual({ bgImage: '/uploads/t/1/newbg.png', bgMask: 45 })
-    expect(layoutPut[2]).not.toHaveProperty('order')
-    expect(layoutPut[2]).not.toHaveProperty('styleId')
-    expect(layoutPut[2]).not.toHaveProperty('companyNameScale')
-    expect(layoutPut[2]).not.toHaveProperty('introFontScale')
-  })
-
-  it('背景图与遮罩都没改时不碰 home-layout，避免多余写入', async () => {
-    mockAll()
-    const p = await load()
-    p.onShow()
-    await flush()
-    await p.onSave()
-    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1] === '/api/admin/home-layout')).toBe(true) // GET
     expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/home-layout')).toBe(false)
   })
 
-  it('WXML 两个 tab 各自露出对应图片控件，三张预览图都挂了 binderror', () => {
+  it('保存企业信息时不碰 home-layout，背景图归「页面样式」页管', async () => {
+    mockAll()
+    const p = await load()
+    p.onShow()
+    await flush()
+    await p.onSave()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1] === '/api/admin/home-layout')).toBe(false)
+  })
+
+  it('WXML 两个 tab 只露出 LOGO 与封面图，不再出现首页背景图与压暗', () => {
     const wxml = readFileSync(resolve(HERE, '../pages/admin/company/company.wxml'), 'utf-8')
     expect(wxml).toContain('bindtap="onChooseCover"')
-    expect(wxml).toContain('bindtap="onChooseBg"')
-    expect(wxml).toContain('bindchange="onBgMaskChange"')
+    expect(wxml).not.toContain('首页背景图')
+    expect(wxml).not.toContain('背景压暗')
+    expect(wxml).not.toContain('onChooseBg')
+    expect(wxml).not.toContain('onBgMaskChange')
     const infoAt = wxml.indexOf('<block wx:elif="{{section === \'info\'}}">')
     const introAt = wxml.indexOf('<block wx:else>', infoAt)
     const infoBlock = wxml.slice(infoAt, introAt)
     const introBlock = wxml.slice(introAt)
-    expect(infoBlock).toContain('onChooseBg')
+    expect(infoBlock).toContain('onChooseLogo')
     expect(infoBlock).not.toContain('onChooseCover')
     expect(introBlock).toContain('onChooseCover')
     expect(introBlock).not.toContain('onChooseBg')
     const images = wxml.match(/<image\b[^>]*>/g) || []
-    expect(images.length).toBeGreaterThanOrEqual(3)
+    expect(images.length).toBe(2)
     for (const tag of images) expect(tag, `预览图缺 binderror：${tag}`).toContain('binderror=')
   })
 })

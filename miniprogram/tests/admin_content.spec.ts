@@ -277,7 +277,7 @@ describe('名片内容页面接线与视觉结构', () => {
     }
     expect(wxml).toContain('bindtap="onAddTap"')
     expect(wxml).toContain('bindtap="onEditTap"')
-    expect(wxml).toContain('bindtap="onDeleteTap"')
+    expect(wxml).toContain('bindtap="onMoreTap"')
     expect(wxml).toContain('bindtap="onEditorSave"')
     expect(wxml).toContain('bindtap="onEditorCancel"')
     expect(wxml).toContain('bindchange="onCategoryPick"')
@@ -480,5 +480,128 @@ describe('富文本只读保护', () => {
     const images = wxml.match(/<image\b[^>]*>/g) || []
     expect(images.length).toBeGreaterThanOrEqual(3)
     for (const tag of images) expect(tag, `预览图缺 binderror：${tag}`).toContain('binderror=')
+  })
+})
+
+// 真机两张截图反馈：① 右侧竖排「↑↓编辑删除」把卡片撑高、操作层级平铺；
+// ② 业务服务列表把富文本 HTML 源码原样摊开，十几行把按钮挤歪。
+// 重设计原则：列表只做「识别 + 进入」，正文摘要化，高危删除收进二级动作，
+// 高频新增常驻可达。
+describe('内容管理移动端信息架构', () => {
+  const LONG_RICH =
+    '<p> &nbsp; &nbsp; 廊坊市朗汇机电设备有限公司与华升富士达电梯、迅达电梯、西子电梯合作多年</p>' +
+    '<p style="text-align:center;"><img src="/uploads/t/101/2850677d84d3cc1d3d00b2629d8f2q3.jpg" style="width:265.19px;height:353.69px;"></p>'
+
+  it('列表视图模型把富文本摘要化，绝不把裸 HTML 与图片地址带进卡片', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/services') {
+        return { code: 0, data: [{ id: 33, title: '电梯销售', icon: '', content: LONG_RICH, sort: 1 }] }
+      }
+      return { code: 0, data: [] }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'services' } } })
+    expect(p.data.viewRows).toHaveLength(1)
+    const row = p.data.viewRows[0]
+    expect(row.richText).toBe(true)
+    expect(row.previewText).toContain('廊坊市朗汇机电设备有限公司')
+    expect(row.previewText).toContain('[图片]')
+    expect(row.previewText).not.toContain('<p')
+    expect(row.previewText).not.toContain('<img')
+    expect(row.previewText).not.toContain('/uploads/')
+    // 原始数据不被加工结果改写，编辑/保存仍拿到完整正文
+    expect(p.data.services[0].content).toBe(LONG_RICH)
+    expect(row.canUp).toBe(false)
+    expect(row.canDown).toBe(false)
+  })
+
+  it('分类状态用序号与胶囊表达，锁定分类不给删除入口，首尾排序态随索引计算', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.viewRows.map((r: any) => [r.orderNo, r.canUp, r.canDown])).toEqual([
+      [1, false, true],
+      [2, true, false],
+    ])
+    expect(p.data.viewRows[0].lockedDelete).toBe(true)
+    expect(p.data.viewRows[0].badges).toContain('已锁定')
+    expect(p.data.viewRows[1].lockedDelete).toBe(false)
+  })
+
+  it('案例摘要优先一句话简介，详情为富文本时降级为纯文本摘要并标注', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'projects' } } })
+    expect(p.data.viewRows[0].previewText).toBe('节拍 45s')
+    expect(p.data.viewRows[0].badges).toContain('首页精选')
+    expect(p.data.viewRows[0].richText).toBe(false)
+
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/projects') {
+        return { code: 0, data: [{ ...PROJECTS[0], summary: '', detail: LONG_RICH }] }
+      }
+      return { code: 0, data: [] }
+    })
+    p.onPullDownRefresh()
+    await flush()
+    expect(p.data.viewRows[0].richText).toBe(true)
+    expect(p.data.viewRows[0].previewText).toContain('廊坊市朗汇机电设备有限公司')
+    expect(p.data.viewRows[0].previewText).not.toContain('<img')
+  })
+
+  it('排序后 viewRows 顺序与首尾禁用态同步更新', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onMoveTap({ currentTarget: { dataset: { kind: 'categories', id: 12, dir: -1 } } })
+    await flush()
+    expect(p.data.viewRows.map((r: any) => r.id)).toEqual([12, 11])
+    expect(p.data.viewRows[0].canUp).toBe(false)
+    expect(p.data.viewRows[0].canDown).toBe(true)
+  })
+
+  it('删除收进「更多」action sheet，选中后才走二次确认与 DELETE', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    wxStub.showActionSheet = vi.fn((o: any) => o.success({ tapIndex: 0 }))
+    p.onMoreTap({ currentTarget: { dataset: { kind: 'categories', id: 12, name: '配件加工' } } })
+    expect(wxStub.showActionSheet).toHaveBeenCalledWith(expect.objectContaining({ itemList: ['删除'] }))
+    expect(wxStub.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      title: '删除业绩分类', content: expect.stringContaining('配件加工'),
+    }))
+    const del = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'DELETE')[0]
+    expect(del[1]).toBe('/api/admin/categories/12')
+  })
+
+  it('取消 action sheet 不弹删除确认、不发 DELETE', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    wxStub.showActionSheet = vi.fn()
+    p.onMoreTap({ currentTarget: { dataset: { kind: 'categories', id: 12, name: '配件加工' } } })
+    expect(wxStub.showModal).not.toHaveBeenCalled()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[0] === 'DELETE')).toBe(false)
+  })
+
+  it('WXML 列表只用摘要与序号徽标，动作条分层、删除不直接平铺，新增按钮常驻可达', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    expect(wxml).toContain('wx:for="{{viewRows}}"')
+    expect(wxml).toContain('{{item.previewText}}')
+    expect(wxml).not.toContain('{{item.content}}')
+    expect(wxml).not.toContain('{{item.detail}}')
+    expect(wxml).toContain('ac-order')
+    expect(wxml).not.toContain('排序 {{item.sort}}')
+    expect(wxml).not.toContain('bindtap="onDeleteTap"')
+    expect(wxml).toContain('bindtap="onMoreTap"')
+    expect(wxml).toContain('ac-row-bar')
+    expect(wxml).toContain('item.canUp')
+    expect(wxml).toContain('item.canDown')
+    expect(wxml).toContain('class="ac-fab"')
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    expect(css).toMatch(/\.ac-fab\s*\{[^}]*position:\s*fixed/)
   })
 })

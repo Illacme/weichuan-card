@@ -46,6 +46,9 @@ const RACY_PAGES = [
   // 名片内容页同属连查：onShow / 下拉 / 保存或删除后重拉三份列表，
   // 旧响应盖回来会让刚改的分类或案例「回弹」成旧值。
   'miniprogram/pages/admin/content/content.ts',
+  // 页面样式页：onShow / 下拉 / 保存后重拉 home-layout，
+  // 旧响应盖回来会让刚换的背景图或压暗浓度「回弹」成旧值。
+  'miniprogram/pages/admin/style/style.ts',
   // 首页不是筛选/翻页连查，而是 onLoad 首屏与 onShow 版本探针可能并发：
   // 同一组内容请求会连发两轮，旧响应盖回来就是「后台改完配置偶发滞后一拍」。
   'miniprogram/pages/index/index.ts',

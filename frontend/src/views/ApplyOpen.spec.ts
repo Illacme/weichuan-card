@@ -81,6 +81,10 @@ function resetAll() {
   mocks.listOpenApply.mockImplementation(async () => paged(applies))
   mocks.approveOpen.mockImplementation(async () => ({ staffId: 1001, initialPassword: 'Ab3!x9Qz' }))
   mocks.rejectOpen.mockImplementation(async () => ({ code: 0 }))
+  Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: vi.fn(async () => {}) },
+    configurable: true,
+  })
   vi.mocked(ElMessage.success).mockClear()
 }
 
@@ -162,6 +166,43 @@ describe('开通审核 · 通过（建号 + 一次性初始密码）', () => {
     expect(dlg.text()).toContain('Ab3!x9Qz')
     // 密码不再二次出现（没有「再次查看」这类入口），文案必须把这件事说清
     expect(dlg.text()).toContain('仅展示一次')
+  })
+
+  // 通过后生成的是一次性凭据：运营要把账号交给员工，不能靠逐字抄。
+  // 与小程序管理员端、员工管理页「重置密码」同一口径：自动复制整段 + 弹窗保留手动复制。
+  it('通过后自动复制账号信息，弹窗同时提供「复制账号信息」按钮', async () => {
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const w = await setup()
+    await btnIn(rowOf(w, 11), '通过').trigger('click')
+    await flush()
+
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0][0] as string
+    expect(copied).toContain('员工编号：1001')
+    expect(copied).toContain('姓名：张三')
+    expect(copied).toContain('登录账号：13800000001')
+    expect(copied).toContain('初始密码：Ab3!x9Qz')
+    expect(copied).toContain('首次登录后请修改密码')
+
+    const dlg = dlgOf(w, '开通成功')
+    const copy = dlg.findAll('button.el-button').find((b: any) => b.text().includes('复制'))
+    expect(copy, '弹窗要留手动复制入口，自动复制失败时还能补救').toBeTruthy()
+    await copy!.trigger('click')
+    await flush()
+    expect(writeText).toHaveBeenCalledTimes(2)
+  })
+
+  it('剪贴板不可用时照常弹窗展示密码，不丢一次性凭据', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    const w = await setup()
+    await btnIn(rowOf(w, 11), '通过').trigger('click')
+    await flush()
+
+    const dlg = dlgOf(w, '开通成功')
+    expect(dlg.exists()).toBe(true)
+    expect(dlg.text()).toContain('1001')
+    expect(dlg.text()).toContain('Ab3!x9Qz')
   })
 
   it('通过后立刻刷新列表，该行变「已处理」——不给第二次点击的机会', async () => {

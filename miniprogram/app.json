@@ -28,7 +28,8 @@
     "pages/admin/sec/sec",
     "pages/admin/bindings/bindings",
     "pages/admin/company/company",
-    "pages/admin/content/content"
+    "pages/admin/content/content",
+    "pages/admin/style/style"
   ],
   "entryPagePath": "pages/team/team",
   "window": {

@@ -3,7 +3,8 @@
   <!-- 导航栏已经有「企业管理」，内容区不再重复画大标题。 -->
   <view class="adm-head">
     <view class="adm-head-main">
-      <view class="adm-sub" wx:if="{{todoTotal > 0}}">今天有 {{todoTotal}} 件事等你处理</view>
+      <view class="adm-sub" wx:if="{{!todoReady && !error}}">正在加载待办…</view>
+      <view class="adm-sub" wx:elif="{{todoTotal > 0}}">今天有 {{todoTotal}} 件事等你处理</view>
       <view class="adm-sub adm-sub-clear" wx:else>今天没有待处理事项</view>
     </view>
   </view>
@@ -13,9 +14,15 @@
     <text class="adm-retry" bindtap="onPullDownRefresh">重试</text>
   </view>
 
-  <!-- 待办清单：有单才展示合计与四行清单；全 0 时切成完成态，
-       不再摆五个 0（真机截图里满屏零值观感很差）。 -->
-  <view class="adm-todo-card" wx:if="{{todoTotal > 0}}">
+  <!-- 待办清单：首轮未就绪前先出中性骨架，绝不用未查完的 todoTotal=0 误报「全部处理完了」；
+       下拉刷新保留上次结果，也不闪回完成态。有单才展示合计与四行清单，全 0 才切完成态。 -->
+  <view class="adm-todo-card adm-todo-card-loading" wx:if="{{!todoReady && !error}}">
+    <view class="adm-todo-skeleton-hd"></view>
+    <view class="adm-todo-skeleton-row"></view>
+    <view class="adm-todo-skeleton-row"></view>
+    <view class="adm-todo-skeleton-row"></view>
+  </view>
+  <view class="adm-todo-card" wx:elif="{{todoTotal > 0}}">
     <view class="adm-todo-hd">
       <text class="adm-todo-title">待办清单</text>
       <text class="adm-todo-total">{{todoTotal}}</text>
@@ -44,15 +51,19 @@
     <text class="adm-data-value">{{counts.visit}} 次 · 查看名片统计 ›</text>
   </view>
 
-  <view class="adm-section-title">名片内容</view>
+  <view class="adm-section-title">名片设置</view>
   <view class="adm-tools">
+    <view class="adm-tool" data-url="/pages/admin/company/company" bindtap="onCardTap">
+      <text class="adm-tool-name">企业信息</text>
+      <text class="adm-tool-desc">LOGO · 名称 · 电话 · 地址 ›</text>
+    </view>
     <view class="adm-tool" data-url="/pages/admin/content/content" bindtap="onCardTap">
       <text class="adm-tool-name">内容管理</text>
       <text class="adm-tool-desc">业绩分类 · 案例 · 服务 ›</text>
     </view>
-    <view class="adm-tool" data-url="/pages/admin/company/company" bindtap="onCardTap">
-      <text class="adm-tool-name">企业信息</text>
-      <text class="adm-tool-desc">LOGO · 名称 · 电话 · 地址 ›</text>
+    <view class="adm-tool" data-url="/pages/admin/style/style" bindtap="onCardTap">
+      <text class="adm-tool-name">页面样式</text>
+      <text class="adm-tool-desc">首页背景 · 高级展示 ›</text>
     </view>
   </view>
 
@@ -110,7 +121,7 @@
   <view class="adm-loading" wx:if="{{loading}}">正在更新计数…</view>
   <view class="adm-foot">
     <view class="adm-logout-btn" bindtap="onLogout">退出管理员登录</view>
-    <text class="adm-note">主题配色、视频与微信凭据请到电脑端管理后台</text>
+    <text class="adm-note">展示风格、视频与微信凭据请到电脑端管理后台</text>
   </view>
 </view>
 <view class="adm-pending" wx:else>正在校验管理员身份…</view>

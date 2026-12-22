@@ -137,8 +137,9 @@
           <span class="pwd">{{ okResult.initialPassword }}</span>
         </el-descriptions-item>
       </el-descriptions>
-      <p class="tip">初始密码仅展示一次，请线下通知员工登录后尽快修改。</p>
+      <p class="tip">初始密码仅展示一次，已自动复制；没复制成功可点下面的「复制账号信息」。</p>
       <template #footer>
+        <el-button @click="copyAccount">复制账号信息</el-button>
         <el-button type="primary" @click="okVisible = false">知道了</el-button>
       </template>
     </el-dialog>
@@ -169,6 +170,46 @@ const rejectId = ref<number | null>(null)
 
 const okVisible = ref(false)
 const okResult = ref({ staffId: 0, initialPassword: '' })
+const okText = ref('')
+
+// 通过建号产生的是一次性凭据：运营要把账号交给员工，不能靠逐字抄。
+// 与小程序管理员端、员工管理页「重置密码」同一口径：字段逐行、空行分段。
+function accountShareText(row: any, staffId: number, password: string): string {
+  const lines = [`员工编号：${staffId}`]
+  if (row?.name) lines.push(`姓名：${row.name}`)
+  if (row?.phone) lines.push(`登录账号：${row.phone}`)
+  lines.push(`初始密码：${password || '（未生成）'}`)
+  return `${lines.join('\n')}\n\n首次登录后请修改密码。`
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* 非安全上下文 / 拒绝授权 → 降级 */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+async function copyAccount() {
+  if (await copyText(okText.value)) ElMessage.success('账号信息已复制')
+  else ElMessage.info('复制失败，请手动选择密码窗里的文字复制')
+}
 
 function statusText(s: string) {
   return s === 'pending' ? '待审核' : s === 'approved' ? '已通过' : '已驳回'
@@ -182,7 +223,10 @@ async function approve(row: any) {
   try {
     const r = await approveOpen(row.id)
     okResult.value = { staffId: r.staffId, initialPassword: r.initialPassword }
+    okText.value = accountShareText(row, r.staffId, r.initialPassword)
     okVisible.value = true
+    // 自动复制旧账号信息；失败不打扰，弹窗里还有手动复制按钮。
+    if (await copyText(okText.value)) ElMessage.success('账号信息已复制，可直接粘贴发给员工')
     await load()
   } catch {
     /* 拦截器已提示（已处理等） */

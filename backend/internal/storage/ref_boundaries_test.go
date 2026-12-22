@@ -299,6 +299,7 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/admin/company/company.ts": true,
 		"pages/admin/content/content.ts": true,
 		"pages/admin/sec/sec.ts":         true,
+		"pages/admin/style/style.ts":     true,
 		"pages/apply/open/open.ts":       true,
 		"pages/employee/edit/edit.ts":    true,
 		"pages/employee/login/login.ts":  true,

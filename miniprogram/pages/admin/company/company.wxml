@@ -25,22 +25,6 @@
       </view>
       <view class="aci-logo-clear" wx:if="{{form.logo}}" bindtap="onClearLogo">移除 LOGO</view>
     </view>
-    <view class="aci-card aci-logo-card">
-      <view class="aci-logo-row">
-        <image class="aci-logo-img" wx:if="{{bgUrl && bgFail !== bgUrl}}" src="{{bgUrl}}"
-          data-fail="bgFail" data-src="{{bgUrl}}" binderror="onImgFail" mode="aspectFill" />
-        <view class="aci-logo-img aci-logo-placeholder" wx:else>背景</view>
-        <view class="aci-logo-meta">
-          <view class="aci-logo-title">首页背景图</view>
-          <view class="aci-logo-hint">{{bgUploading ? '正在上传…' : '选填，留空用默认渐变背景'}}</view>
-        </view>
-        <view class="aci-logo-btn {{bgUploading ? 'disabled' : ''}}" bindtap="onChooseBg">{{bgUploading ? '上传中' : (bgImage ? '更换' : '选择图片')}}</view>
-      </view>
-      <view class="aci-field aci-field-switch">
-        <text class="aci-label">背景压暗</text>
-        <slider min="0" max="100" value="{{bgMask}}" bindchange="onBgMaskChange" activeColor="var(--wc-primary)" />
-      </view>
-    </view>
     <view class="aci-card">
       <view class="aci-row">
         <text class="aci-label">公司全称</text>
@@ -60,7 +44,7 @@
       </view>
     </view>
     <button class="aci-save" loading="{{saving}}" bindtap="onSave">{{saving ? '保存中' : '保存'}}</button>
-    <text class="aci-note">LOGO 与基础信息点「保存」后生效；展示样式请到电脑后台</text>
+    <text class="aci-note">LOGO 与基础信息点「保存」后生效；首页背景等页面样式请到「页面样式」</text>
   </block>
   <block wx:else>
     <view class="aci-card aci-logo-card">

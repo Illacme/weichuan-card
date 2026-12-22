@@ -150,6 +150,43 @@
   overflow: hidden;
 }
 
+/* 首轮待办加载骨架：贴近清单态高度，避免「全部处理完了」闪现与布局跳动。 */
+.adm-todo-card-loading {
+  padding: 24rpx 28rpx;
+}
+
+.adm-todo-skeleton-hd,
+.adm-todo-skeleton-row {
+  border-radius: 10rpx;
+  background: linear-gradient(90deg, #eef2f7 25%, #f6f8fb 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: adm-shimmer 1.4s ease-in-out infinite;
+}
+
+.adm-todo-skeleton-hd {
+  width: 40%;
+  height: 36rpx;
+  margin-bottom: 24rpx;
+}
+
+.adm-todo-skeleton-row {
+  height: 76rpx;
+  margin-bottom: 16rpx;
+}
+
+.adm-todo-skeleton-row:last-child {
+  margin-bottom: 0;
+}
+
+@keyframes adm-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 /* 全 0 完成态：正反馈，不摆零值。 */
 .adm-todo-card-done {
   display: flex;

@@ -14,7 +14,7 @@ import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { assetUrl } from '../../../utils/request'
 import { onImgFail } from '../../../utils/thumb'
-import { isRichText } from '../../../utils/richtext'
+import { isRichText, plainTextPreview } from '../../../utils/richtext'
 
 const KINDS = ['categories', 'projects', 'services'] as const
 type Kind = (typeof KINDS)[number]
@@ -51,6 +51,43 @@ function isKind(v: unknown): v is Kind {
   return KINDS.indexOf(v as Kind) >= 0
 }
 
+// 列表只做「识别 + 进入」：原始行原样保留给 CRUD，另算一份视图行给 WXML。
+// 视图行只承担三件事：① 序号与特殊态胶囊（默认「显示中」不占位置）；
+// ② 正文摘要化（富文本绝不把 <p>/<img src> 摊在卡片里）；
+// ③ 首尾排序禁用态与锁定分类的删除入口收口。
+function buildViewRows(kind: Kind, list: any[]): any[] {
+  return list.map((row, index) => {
+    const view: any = {
+      ...row,
+      index,
+      orderNo: index + 1,
+      orderText: index + 1 < 10 ? '0' + (index + 1) : String(index + 1),
+      canUp: index > 0,
+      canDown: index < list.length - 1,
+      badges: [],
+      previewText: '',
+      richText: false,
+      lockedDelete: false,
+    }
+    if (kind === 'categories') {
+      if (row.enabled === false) view.badges.push('已停用')
+      if (row.isLocked) view.badges.push('已锁定')
+      view.lockedDelete = !!row.isLocked
+    } else if (kind === 'projects') {
+      if (row.enabled === false) view.badges.push('已停用')
+      if (row.isHomeFeatured) view.badges.push('首页精选')
+      view.richText = isRichText(row.detail)
+      const body = plainTextPreview(row.detail, 60)
+      // 一句话简介优先；缺简介时退到详细介绍的纯文本摘要
+      view.previewText = row.summary ? plainTextPreview(row.summary, 60) : body
+    } else {
+      view.richText = isRichText(row.content)
+      view.previewText = plainTextPreview(row.content, 60)
+    }
+    return view
+  })
+}
+
 const guard = latestGuard()
 
 Page({
@@ -63,6 +100,7 @@ Page({
     projects: [] as any[],
     services: [] as any[],
     categoryNames: {} as Record<string, string>,
+    viewRows: [] as any[],
     editor: null as any,
     saving: false,
     imgUploading: false,
@@ -96,6 +134,11 @@ Page({
     void this.load()
   },
 
+  syncViewRows() {
+    const kind = this.data.section as Kind
+    this.setData({ viewRows: buildViewRows(kind, (this.data[kind] as any[]) || []) })
+  },
+
   async load() {
     const sig = guard.next()
     this.setData({ loading: true, error: '' })
@@ -124,6 +167,7 @@ Page({
         categoryNames[String(c.id)] = c.name
       })
       this.setData({ categories, projects, services, categoryNames })
+      this.syncViewRows()
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       this.setData({ error: '网络异常，请下拉刷新重试' })
@@ -137,6 +181,7 @@ Page({
     const section = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.section
     if (!isKind(section)) return
     this.setData({ section, editor: null })
+    this.syncViewRows()
   },
 
   onAddTap() {
@@ -307,7 +352,7 @@ Page({
     list[idx] = list[next]
     list[next] = moved
     const items = list.map((x, i) => ({ id: Number(x.id), sort: i + 1 }))
-    this.setData({ [kind]: list })
+    this.setData({ [kind]: list, viewRows: buildViewRows(kind, list) })
     try {
       const r = await adminRequest('PUT', '/api/admin/' + kind + '/sort', items)
       if (r.code === 401) {
@@ -401,6 +446,17 @@ Page({
     } finally {
       this.setData({ saving: false })
     }
+  },
+
+  // 删除是低频高危操作，收进「更多」action sheet，必须多一步明确选择才进二次确认。
+  onMoreTap(e: any) {
+    wx.showActionSheet({
+      itemList: ['删除'],
+      itemColor: '#C0392B',
+      success: (r: any) => {
+        if (r && r.tapIndex === 0) this.onDeleteTap(e)
+      },
+    })
   },
 
   onDeleteTap(e: any) {
