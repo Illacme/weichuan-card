@@ -1,0 +1,41 @@
+<!-- 平台版「所属企业」切换条：仅 SOURCE_COMPANY_ID=0 时渲染。
+     未选择企业时高亮提示，避免静默落到后端缺省租户；选中后立刻写粘滞并派发 change。 -->
+<view class="cs-wrap" wx:if="{{platform}}">
+  <view class="cs-bar {{currentId ? '' : 'cs-bar-empty'}}" bindtap="onOpen" hover-class="cs-bar-hover">
+    <text class="cs-label">{{label}}</text>
+    <view class="cs-current">
+      <image class="cs-logo" wx:if="{{currentLogo && logoFail !== currentLogo}}" src="{{currentLogo}}"
+        mode="aspectFit" binderror="onImgFail" data-fail="logoFail" data-src="{{currentLogo}}" />
+      <text class="cs-name">{{currentName || '请选择所属企业'}}</text>
+    </view>
+    <text class="cs-action">{{currentId ? '切换' : '选择'}} ›</text>
+  </view>
+
+  <view class="cs-mask" wx:if="{{visible}}" bindtap="onClose" catchtouchmove="noop"></view>
+  <view class="cs-sheet" wx:if="{{visible}}">
+    <view class="cs-sheet-hd">
+      <text class="cs-sheet-title">选择所属企业</text>
+      <text class="cs-sheet-close" bindtap="onClose">关闭</text>
+    </view>
+    <input class="cs-search" value="{{keyword}}" bindinput="onSearch" placeholder="搜索企业简称或名称" />
+    <scroll-view class="cs-list" scroll-y>
+      <view class="cs-empty" wx:if="{{loading}}">正在加载企业…</view>
+      <view class="cs-empty" wx:elif="{{error}}">
+        <text>企业列表加载失败</text>
+        <text class="cs-retry" bindtap="loadCompanies">重新加载</text>
+      </view>
+      <view class="cs-empty" wx:elif="{{!filtered.length}}">没有匹配的企业</view>
+      <view class="cs-item {{currentId === item.id ? 'on' : ''}}" wx:for="{{filtered}}" wx:key="id"
+        data-id="{{item.id}}" bindtap="onPick" hover-class="cs-item-hover">
+        <image class="cs-item-logo" wx:if="{{item.logo && logoFailList[index] !== item.logo}}" src="{{item.logo}}"
+          mode="aspectFit" binderror="onImgFail" data-fail="logoFailList" data-idx="{{index}}" data-src="{{item.logo}}" />
+        <view class="cs-item-logo cs-item-logo-ph" wx:else>企</view>
+        <view class="cs-item-text">
+          <view class="cs-item-name">{{item.shortName || item.name}}</view>
+          <view class="cs-item-full" wx:if="{{item.shortName && item.name && item.name !== item.shortName}}">{{item.name}}</view>
+        </view>
+        <text class="cs-check" wx:if="{{currentId === item.id}}">✓</text>
+      </view>
+    </scroll-view>
+  </view>
+</view>

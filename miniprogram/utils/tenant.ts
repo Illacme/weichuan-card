@@ -77,6 +77,20 @@ export function bindCompanyFromScene(scene: string | undefined | null, queryComp
   if (cid > 0) wx.setStorageSync(STORAGE_KEY, String(cid))
 }
 
+// 平台模式下由用户在「所属企业」选择器里主动切换 / 门户选企业时写入粘滞。
+// 独立模式直接忽略——锁定租户不接受任何外部改写。
+// 传 0 / 非正整数表示清空粘滞，回到「走后端缺省租户」。
+export function setCompanyId(id: number): void {
+  if (isPinned()) return
+  const n = Number(id)
+  if (!Number.isInteger(n) || n < 0) return
+  if (n === 0) {
+    wx.removeStorageSync(STORAGE_KEY)
+    return
+  }
+  wx.setStorageSync(STORAGE_KEY, String(n))
+}
+
 // 清掉粘滞绑定（联调 / 测试用：恢复「走后端缺省租户」行为）。
 // 独立模式下无意义（不存在绑定），但仍允许清 Storage 残留。
 export function resetCompanyBinding(): void {

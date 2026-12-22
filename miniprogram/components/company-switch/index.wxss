@@ -1,0 +1,198 @@
+/* 平台版所属企业切换条与弹层（组件作用域，不污染全局） */
+
+.cs-wrap {
+  width: 100%;
+}
+
+.cs-bar {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 24rpx;
+  border-radius: var(--wc-r-card-bg, 16rpx);
+  background: #fff;
+  border: 1rpx solid #e8edf3;
+  box-shadow: var(--wc-card-shadow-soft);
+}
+
+.cs-bar-empty {
+  background: var(--wc-primary-soft);
+  border-color: var(--wc-primary-border);
+}
+
+.cs-bar-hover {
+  opacity: 0.9;
+}
+
+.cs-label {
+  flex: none;
+  margin-right: 20rpx;
+  font-size: 24rpx;
+  color: #8494a6;
+}
+
+.cs-current {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cs-logo {
+  width: 40rpx;
+  height: 40rpx;
+  flex: none;
+  margin-right: 12rpx;
+  border-radius: 8rpx;
+}
+
+.cs-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--wc-primary-deep);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-bar-empty .cs-name {
+  color: var(--wc-primary);
+}
+
+.cs-action {
+  flex: none;
+  margin-left: 16rpx;
+  font-size: 24rpx;
+  color: var(--wc-primary);
+}
+
+.cs-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 900;
+}
+
+.cs-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 901;
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  padding: 28rpx 24rpx 40rpx;
+  border-radius: 28rpx 28rpx 0 0;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.cs-sheet-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.cs-sheet-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #18222f;
+}
+
+.cs-sheet-close {
+  font-size: 26rpx;
+  color: #8494a6;
+}
+
+.cs-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18rpx 24rpx;
+  margin-bottom: 16rpx;
+  border-radius: var(--wc-r-control, 40rpx);
+  background: #f5f6f8;
+  font-size: 26rpx;
+}
+
+.cs-list {
+  flex: 1;
+  min-height: 160rpx;
+}
+
+.cs-item {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 12rpx;
+  border-bottom: 1rpx solid #f0f2f5;
+}
+
+.cs-item-hover {
+  background: #f7f9fc;
+}
+
+.cs-item.on {
+  background: var(--wc-primary-soft);
+}
+
+.cs-item-logo {
+  width: 64rpx;
+  height: 64rpx;
+  flex: none;
+  margin-right: 20rpx;
+  border-radius: 12rpx;
+}
+
+.cs-item-logo-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wc-primary-chip);
+  color: var(--wc-primary);
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.cs-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.cs-item-name {
+  font-size: 28rpx;
+  color: #18222f;
+  font-weight: 500;
+}
+
+.cs-item-full {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #9aa7b4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-check {
+  flex: none;
+  margin-left: 16rpx;
+  font-size: 30rpx;
+  color: var(--wc-primary);
+  font-weight: 600;
+}
+
+.cs-empty {
+  padding: 48rpx 24rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #9aa7b4;
+}
+
+.cs-retry {
+  margin-left: 16rpx;
+  color: var(--wc-primary);
+  text-decoration: underline;
+}

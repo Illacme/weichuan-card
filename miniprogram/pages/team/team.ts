@@ -24,7 +24,7 @@ import { thumbnailURL, onThumbError, onImgFail } from '../../utils/thumb'
 import { FALLBACK_BRAND, applyBrandTitle, startupBrandName } from '../../utils/brand'
 import { mapTeamList, teamParams, hasMoreOf } from '../../utils/team'
 import { readEntryStaff, writeEntryStaff, clearEntryStaff } from '../../utils/entry'
-import { getCompanyId } from '../../utils/tenant'
+import { getCompanyId, setCompanyId } from '../../utils/tenant'
 import { SOURCE_COMPANY_ID } from '../../utils/sourceConfig'
 import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded } from '../../utils/latest'
@@ -162,6 +162,9 @@ Page({
     // 先算租户与搜索态：缓存命中时不需要量状态栏 / 绑主题 / 建请求守门。
     // 这几步加起来在弱机上正好是一帧，而这一页注定要被 reLaunch 掉。
     const cid = parseInt((query && query.companyId) || '0', 10)
+    // 门户选企业 / 扫码进入名片墙即写粘滞：用户不必再点开某位员工名片才绑定租户，
+    // 直接去「我的」登录或申请也能落到刚选的企业（独立版内部忽略，不受影响）。
+    if (cid > 0) setCompanyId(cid)
     const kw = ((query && query.keyword) || '').trim()
     const skipEntryCache = String((query && query.skipEntryCache) || '') === '1'
     const entryKey = cid > 0 ? cid : getCompanyId()

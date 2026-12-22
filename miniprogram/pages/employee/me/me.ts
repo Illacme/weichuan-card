@@ -87,6 +87,11 @@ Page({
       this.setData({ showCompanyRegister: false })
     }
   },
+  // 平台版切换所属企业：组件自身已更新当前企业名与粘滞，这里只刷新与租户相关的
+  // 公开配置（注册开关 / 门户介绍文案），保证返回企业名片墙时也落同一租户。
+  onCompanyChange() {
+    void this.loadRegisterConfig()
+  },
   async loadPortalIntro() {
     try {
       const r = await request('GET', '/api/public/settings')

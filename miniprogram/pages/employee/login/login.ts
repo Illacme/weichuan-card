@@ -51,6 +51,12 @@ Page({
       })
       .catch(() => {})
   },
+  // 平台版切换所属企业后：品牌区与解绑订阅模板都要按新租户刷新，
+  // 否则界面还显示上一家、订阅却取新模板，两套口径打架。
+  async onCompanyChange() {
+    void this.loadBrand()
+    void loadUnbindTemplate(getCompanyId())
+  },
   // 企业 LOGO 加载失败：记下失败地址（见 utils/thumb.ts），WXML 据此回落渐变磁贴
   onImgFail,
   onInput(e: any) {
