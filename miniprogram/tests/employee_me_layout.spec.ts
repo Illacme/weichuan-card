@@ -77,6 +77,8 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     const guest = guestBlock()
     expect(guest).toContain('class="me-card"')
     expect(guest).toContain('我是员工')
+    expect(guest).toContain('<text class="me-card-tag">已有账号</text>')
+    expect(guest).not.toContain('<text class="me-card-tag">加入已有企业</text>')
     expect(guest).toContain('bindtap="goLogin"')
     expect(guest).toContain('bindtap="goApply"')
     expect(guest).toContain('me-link-row')

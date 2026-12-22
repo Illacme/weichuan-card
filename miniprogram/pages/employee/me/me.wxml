@@ -14,7 +14,7 @@
     <view class="me-card">
       <view class="me-card-hd">
         <text class="me-card-title">我是员工</text>
-        <text class="me-card-tag">加入已有企业</text>
+        <text class="me-card-tag">已有账号</text>
       </view>
       <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
       <view class="me-link-row" bindtap="goApply" hover-class="cell-hover">
