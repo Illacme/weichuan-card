@@ -224,6 +224,22 @@ func New(db *gorm.DB) *gin.Engine {
 		// 端上拿 0 去拼「点某人」的 companyId 就会把访客带到别家。
 		var ci model.CompanyInfo
 		db.First(&ci, "company_id = ?", cid)
+		// 简称 / 全称回退：白名单里刚开通的空企业只有 company 基础行、没有
+		// company_infos 扩展行，ci 两字段都空会让端上把大字回落到产品名「微传名片」，
+		// 和顶栏导航标题重复（2026-12-22 真机反馈）。口径与门户接口
+		// /api/public/portal-companies 一致：ci 有真值以 ci 为准，缺行才回退基础行。
+		shortName, fullName := ci.ShortName, ci.FullName
+		if shortName == "" {
+			var comp model.Company
+			if db.First(&comp, "id = ?", cid).Error == nil {
+				shortName, fullName = comp.ShortName, comp.Name
+			}
+		} else if fullName == "" {
+			var comp model.Company
+			if db.First(&comp, "id = ?", cid).Error == nil {
+				fullName = comp.Name
+			}
+		}
 		// 落地页策略（谁来决定裸启动去哪个页面）：企业可以在后台选「名片墙」或
 		// 「直接进某个员工的名片」，见 handler/mp_entry.go。端上拿到 entry 后若为
 		// staff 就 reLaunch 到该员工名片，不再渲染这一页。
@@ -235,8 +251,8 @@ func New(db *gorm.DB) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"company": gin.H{
-				"id": cid, "fullName": ci.FullName,
-				"shortName": ci.ShortName, "logo": model.ResolveResourceRef(ci.Logo, origin),
+				"id": cid, "fullName": fullName,
+				"shortName": shortName, "logo": model.ResolveResourceRef(ci.Logo, origin),
 			},
 			"entry": gin.H{"mode": entryMode, "staffId": entryStaffID},
 			"data":  data, "total": total,

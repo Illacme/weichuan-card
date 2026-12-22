@@ -741,3 +741,50 @@ describe('名片墙 · 返回按钮（按页面栈决定有无）', () => {
     expect(wxss).not.toContain('.team-nav-back-text')
   })
 })
+
+// 空态页（2026-12-22 真机反馈）：从门户点进一家还没员工开通名片的企业时，
+// 页面同时出现「顶栏产品名 + 大字抬头产品名」两处重复、一个点了没结果的搜索框、
+// 以及没有任何返回出口。四件事必须一起改：
+//  1. 后端补简称回退，顶栏拿到企业简称（后端守门见 team_company_fallback_test.go）；
+//  2. 空态不画大字抬头（顶栏已有企业简称，再画一次就是重复）；
+//  3. 空态不画搜索框（没有可搜的名单；但搜索无结果态要保留，让用户能改词）；
+//  4. 平台包给「返回企业列表」出口，直达门户；企业包没有门户，不给这个键。
+describe('名片墙 · 空态页（无名片可展示）', () => {
+  const PAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../pages/team')
+  const WXML = readFileSync(resolve(PAGE_DIR, 'team.wxml'), 'utf8')
+  const TS = readFileSync(resolve(PAGE_DIR, 'team.ts'), 'utf8')
+
+  it('空态运行时：平台包 data.emptyExit=true，点它 reLaunch 回门户', async () => {
+    mocks.request.mockResolvedValueOnce(teamResp({ data: [], total: 0 }))
+    const p = await page()
+
+    expect(p.data.total).toBe(0)
+    expect(p.data.emptyExit).toBe(true)
+    p.onEmptyExit()
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
+  })
+
+  it('源码接线：大字抬头与搜索框都受「有内容或在搜索态」约束，空态两者都不画', () => {
+    // hero 大字：空态（total=0 且非搜索）收掉，避免和顶栏企业简称重复
+    expect(WXML).toMatch(/class="team-hero[^"]*" wx:if="\{\{[^}]*total > 0[^}]*activeKeyword/)
+    // 搜索框：同样的门禁，空态不画；搜索无结果（activeKeyword 非空）仍保留可改词
+    expect(WXML).toMatch(/class="team-search[^"]*" wx:if="\{\{[^}]*total > 0[^}]*activeKeyword/)
+  })
+
+  it('空态插画 + 返回出口：有专门的空态视觉，且返回键绑定 goPortal 之外的单一出口', () => {
+    // 空态图形用 CSS 画，不引入图片资源；返回按钮文案明确，绑定 onEmptyExit
+    expect(WXML).toContain('team-empty-art')
+    expect(WXML).toMatch(/bindtap="onEmptyExit"/)
+    expect(WXML).toContain('返回企业列表')
+    // 出口只在平台包出现，判据走编译期 SOURCE_COMPANY_ID，不靠运行时租户
+    expect(TS).toContain('SOURCE_COMPANY_ID')
+    expect(TS).toMatch(/emptyExit:\s*SOURCE_COMPANY_ID\s*===\s*0/)
+    expect(TS).toContain('onEmptyExit')
+    expect(TS).toMatch(/reLaunch\(\{ url: '\/pages\/portal\/portal' \}\)/)
+  })
+
+  it('空态文案说清「不是坏了，是还没人」，不用「该公司」这种疏离说法', () => {
+    expect(WXML).toContain('还没有可展示的名片')
+    expect(WXML).not.toContain('该公司还没有可展示的名片')
+  })
+})

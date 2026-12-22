@@ -135,18 +135,85 @@
 /* 空态 / 截断提示 / 通用说明文案 */
 .team-empty {
   background: #fff;
-  padding: 120rpx 48rpx;
+  padding: 96rpx 48rpx 120rpx;
   text-align: center;
 }
 .team-empty-title {
-  font-size: 30rpx;
+  margin-top: 40rpx;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #5f6f80;
 }
 .team-hint {
-  margin-top: 12rpx;
+  margin-top: 14rpx;
   font-size: 24rpx;
   color: #9aa7b4;
   line-height: 1.6;
+}
+
+/* 空态插画：CSS 画的空名片夹（外壳 + 头像圆 + 两行文字占位）。
+   全部走中性灰，不硬编码主色（theme 守门禁 legacy 主色值），
+   也不引图片资源——空态本身不该再发一次网络请求。 */
+.team-empty-art {
+  position: relative;
+  width: 200rpx;
+  height: 260rpx;
+  margin: 0 auto;
+  box-sizing: border-box;
+  border: 4rpx solid #dfe5ec;
+  border-radius: 20rpx;
+  background: #f7f9fb;
+  box-shadow: 0 12rpx 32rpx rgba(27, 42, 58, .06);
+}
+.team-empty-art-top {
+  position: absolute;
+  left: 28rpx;
+  right: 28rpx;
+  top: 32rpx;
+  height: 16rpx;
+  border-radius: 8rpx;
+  background: #e6ebf1;
+}
+.team-empty-art-avatar {
+  position: absolute;
+  left: 28rpx;
+  top: 76rpx;
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: #e6ebf1;
+}
+.team-empty-art-line {
+  position: absolute;
+  left: 100rpx;
+  height: 14rpx;
+  border-radius: 7rpx;
+  background: #e6ebf1;
+}
+.team-empty-art-line-a { top: 84rpx; right: 28rpx; }
+.team-empty-art-line-b { top: 116rpx; right: 56rpx; }
+.team-empty-art-bottom {
+  position: absolute;
+  left: 28rpx;
+  right: 28rpx;
+  bottom: 40rpx;
+  height: 60rpx;
+  border-radius: 12rpx;
+  background: #edf1f5;
+}
+/* 空态唯一出口：描边按钮，视觉上弱于主操作但清晰可点。
+   颜色走主题变量，切色系时跟随，不写死主色。 */
+.team-empty-exit {
+  display: inline-block;
+  margin-top: 48rpx;
+  padding: 16rpx 48rpx;
+  border: 1rpx solid var(--wc-primary);
+  border-radius: var(--wc-r-control);
+  color: var(--wc-primary);
+  font-size: 28rpx;
+}
+.team-empty-exit-hover {
+  opacity: .6;
 }
 
 /* 搜索框：贴在抬头下方，白底与宫格连成一片，避免出现「三明治」式色带 */

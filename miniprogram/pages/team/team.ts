@@ -25,6 +25,7 @@ import { FALLBACK_BRAND, applyBrandTitle, startupBrandName } from '../../utils/b
 import { mapTeamList, teamParams, hasMoreOf } from '../../utils/team'
 import { readEntryStaff, writeEntryStaff, clearEntryStaff } from '../../utils/entry'
 import { getCompanyId } from '../../utils/tenant'
+import { SOURCE_COMPANY_ID } from '../../utils/sourceConfig'
 import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
@@ -115,6 +116,11 @@ Page({
     // 裸启动（扫码 / 直接打开）与改道进来时栈里没有可返回的页面，
     // 画一个点了没反应的返回比不画更糟。见 onLoad 里怎么判定。
     canBack: false,
+    // 空态「返回企业列表」出口：只在平台包显示。企业包源码锁死一家企业、
+    // 首屏就是名片墙，根本没有「企业列表」可回，给这个键等于死键。
+    // 判据用编译期 SOURCE_COMPANY_ID，不用运行时 companyId（平台包裸启动是 0，
+    // 但一旦粘滞过某企业就 >0，用它判断会让出口时有时无）。
+    emptyExit: SOURCE_COMPANY_ID === 0,
   },
 
   // 搜索 / 清空 / 下拉刷新共用一个守门：连续换关键字时，旧关键字的响应晚回
@@ -143,6 +149,13 @@ Page({
       delta: 1,
       fail: () => wx.reLaunch({ url: '/pages/index/index' }),
     })
+  },
+
+  // 空态出口：平台包从门户点进一家空企业时，栈里只有本页（门户是 reLaunch 进来的），
+  // navigateBack 无处可退。直接 reLaunch 回门户，让访客重新选一家企业。
+  onEmptyExit() {
+    if (!this.data.emptyExit) return
+    wx.reLaunch({ url: '/pages/portal/portal' })
   },
 
   onLoad(query: any) {
