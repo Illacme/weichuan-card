@@ -196,7 +196,10 @@ describe('员工管理：高危入口要看得见，重置密码一键转交', (
     expect(copied).toContain('员工编号：12')
     expect(copied).toContain('登录账号：13900000001')
     expect(copied).toContain('初始密码：Abc12345')
-    expect(copied).toContain('员工编号：12\n登录账号：13900000001\n初始密码：Abc12345')
+    // 统一交接口径会补上姓名与改密提示，但三项关键字段顺序不变：
+    // 编号 → 登录账号 → 初始密码（姓名插在编号之后，是给员工看的上下文）。
+    expect(copied).toMatch(/员工编号：12\n(?:[^\n]*\n)*登录账号：13900000001\n初始密码：Abc12345/)
+    expect(copied).toContain('姓名：张三')
     // 「已复制」是给管理员的操作提示，不该跟着剪贴板一起发给员工
     expect(copied).not.toContain('已复制到剪贴板')
     const modal = wxStub.showModal.mock.calls[0][0]

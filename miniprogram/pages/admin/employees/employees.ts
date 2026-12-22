@@ -1,16 +1,21 @@
 // 小程序端「企业管理 → 员工管理」。
 //
-// 只放手机上能两下点完的动作：启停、重置密码、四项功能授权、少数字段快改。
-// 新建、批量导出、删除等高输入或破坏性操作留 PC——不是「还没做」，
-// 是刻意不把风险操作塞进 375px 屏。
-// 快改只露出姓名 / 手机 / 职位 / 座机四个字段：手机号同时是登录账号，必须校验非空；
-// phone2 / email / avatar 不露出但会原样回传，避免整对象保存时被后端清空。
+// 手机上闭环：新增员工、启停、重置密码、五项功能授权、少数字段快改。
+// 新增只露出六个常用字段（姓名/手机/职位/座机/备用手机/邮箱）：手机号同时是登录账号，
+// 必填；头像不露出但创建时显式传空串，后端 normalizeResourceRef 会收敛。
+// 快改只露出姓名 / 手机 / 职位 / 座机四个字段，phone2 / email / avatar 不露出但
+// 会原样回传，避免整对象保存时被后端清空。
+//
+// 新增员工与重置密码都会回一次性初始密码：统一自动复制完整交接文本，
+// 剪贴板被拒时降级弹窗展示，绝不让管理员逐字抄或截图转发。
 //
 // 所有请求走 adminRequest（adminToken），租户边界由 JWT 保证；
 // 列表 GET 接 latestGuard，写操作不接 signal（取消点击不等于撤销后端动作）。
 import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
+import { accountShareText, copyAccountShare } from '../../../utils/accountShare'
+import { clearUnsavedAlert, syncUnsavedAlert } from '../../../utils/unsavedGuard'
 
 const ENTRY_KEYS = ['showPosterEntry', 'showTeamEntry', 'showStatEntry', 'showAdminEntry', 'showLeadEntry']
 
@@ -33,7 +38,22 @@ function blankEdit(): any {
   }
 }
 
+function blankCreate(): any {
+  return { name: '', phone: '', phone2: '', email: '', title: '', landline: '' }
+}
+
+const CREATE_FIELDS = ['name', 'phone', 'phone2', 'email', 'title', 'landline']
 const guard = latestGuard()
+
+// 弹层草稿快照：改动后按返回键由微信原生确认拦一下，取消/保存后立即解除。
+let createInitial = ''
+let editInitial = ''
+
+function snapshot(obj: any, fields: string[]): string {
+  const out: any = {}
+  fields.forEach((k) => { out[k] = obj && obj[k] != null ? obj[k] : '' })
+  return JSON.stringify(out)
+}
 
 Page({
   data: {
@@ -60,6 +80,9 @@ Page({
     editVisible: false,
     editId: 0,
     editForm: blankEdit(),
+    createVisible: false,
+    createForm: blankCreate(),
+    createSaving: false,
   },
 
   onShow() {
@@ -72,7 +95,17 @@ Page({
   },
 
   onUnload() {
+    clearUnsavedAlert()
+    createInitial = ''
+    editInitial = ''
     guard.cancel()
+  },
+
+  syncLeaveAlert() {
+    const dirty =
+      (this.data.createVisible && snapshot(this.data.createForm, CREATE_FIELDS) !== createInitial) ||
+      (this.data.editVisible && snapshot(this.data.editForm, Object.keys(blankEdit())) !== editInitial)
+    syncUnsavedAlert(dirty)
   },
 
   onPullDownRefresh() {
@@ -108,6 +141,7 @@ Page({
       const r = await adminRequest('GET', '/api/admin/employees', query, sig)
       if (!guard.isCurrent(sig)) return
       if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -131,6 +165,69 @@ Page({
     } finally {
       if (!guard.isCurrent(sig)) return
       this.setData({ loading: false, loadingMore: false })
+    }
+  },
+
+  onCreateTap() {
+    if (this.data.createSaving) return
+    const form = blankCreate()
+    createInitial = snapshot(form, CREATE_FIELDS)
+    clearUnsavedAlert()
+    this.setData({ createVisible: true, createForm: form })
+  },
+
+  onCreateInput(e: any) {
+    const field = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.field
+    if (CREATE_FIELDS.indexOf(field) < 0) return
+    this.setData({ createForm: { ...this.data.createForm, [field]: e.detail && e.detail.value } })
+    this.syncLeaveAlert()
+  },
+
+  onCreateCancel() {
+    createInitial = ''
+    clearUnsavedAlert()
+    this.setData({ createVisible: false, createForm: blankCreate() })
+  },
+
+  async onCreateSave() {
+    if (this.data.createSaving) return
+    const form = this.data.createForm
+    if (!String(form.name || '').trim() || !String(form.phone || '').trim()) {
+      wx.showToast({ title: '姓名与手机不能为空', icon: 'none' })
+      return
+    }
+    this.setData({ createSaving: true })
+    try {
+      // 写操作不接 signal：取消点击不等于撤销后端动作。
+      const r = await adminRequest('POST', '/api/admin/employees', {
+        name: String(form.name).trim(),
+        phone: String(form.phone || '').trim(),
+        phone2: String(form.phone2 || ''),
+        email: String(form.email || ''),
+        title: String(form.title || ''),
+        landline: String(form.landline || ''),
+        avatar: '',
+      })
+      if (r.code === 401) {
+        clearUnsavedAlert()
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '创建失败', icon: 'none' })
+        return
+      }
+      const share = accountShareText((r as any).staffId, form.name, form.phone, (r as any).initialPassword)
+      createInitial = ''
+      clearUnsavedAlert()
+      this.setData({ createVisible: false, createForm: blankCreate() })
+      wx.showToast({ title: '已新增员工', icon: 'success' })
+      copyAccountShare(share, '新增成功，账号信息已复制', '新增成功，账号信息如下')
+      void this.load(1, true)
+    } catch {
+      wx.showToast({ title: '创建失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ createSaving: false })
     }
   },
 
@@ -207,25 +304,9 @@ Page({
       // 管理员不用在手机上逐字抄账号密码，也不用截图转发。
       const row = this.data.list.filter((item: any) => item.staffId === id)[0]
       const password = (r as any).initialPassword || '（未生成）'
-      // 字段逐行、空行分段：一整段挤在弹窗里难读，粘出去转交也不体面。
-      const lines = [`员工编号：${id}`]
-      if (row && row.phone) lines.push(`登录账号：${row.phone}`)
-      lines.push(`初始密码：${password}`)
-      const shareText = `${lines.join('\n')}\n\n首次登录后请修改密码。`
-      wx.setClipboardData({
-        data: shareText,
-        success: () => {
-          wx.showModal({
-            title: '新初始密码已复制',
-            content: `${shareText}\n\n已复制到剪贴板，可直接粘贴发给本人。`,
-            showCancel: false,
-          })
-        },
-        fail: () => {
-          // 隐私接口被拒也不能丢密码：降级为弹窗展示，管理员仍可手动抄写。
-          wx.showModal({ title: '新初始密码', content: shareText, showCancel: false })
-        },
-      })
+      // 与新增员工 / 开通审核同一口径：编号 + 姓名 + 登录账号 + 初始密码。
+      const shareText = accountShareText(id, row && row.name, row && row.phone, password)
+      copyAccountShare(shareText, '新初始密码已复制', '新初始密码')
     } catch {
       wx.showToast({ title: '重置失败，请重试', icon: 'none' })
     } finally {
@@ -241,6 +322,8 @@ Page({
     Object.keys(form).forEach((k) => {
       form[k] = row[k] == null ? '' : row[k]
     })
+    editInitial = snapshot(form, Object.keys(blankEdit()))
+    clearUnsavedAlert()
     this.setData({ editVisible: true, editId: id, editForm: form })
   },
 
@@ -248,9 +331,12 @@ Page({
     const field = e.currentTarget.dataset.field
     if (!(field in this.data.editForm)) return
     this.setData({ editForm: { ...this.data.editForm, [field]: e.detail.value } })
+    this.syncLeaveAlert()
   },
 
   onEditCancel() {
+    editInitial = ''
+    clearUnsavedAlert()
     this.setData({ editVisible: false, editId: 0, editForm: blankEdit() })
   },
 
@@ -270,6 +356,8 @@ Page({
         wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
         return
       }
+      editInitial = ''
+      clearUnsavedAlert()
       this.setData({ editVisible: false, editId: 0 })
       wx.showToast({ title: '已保存', icon: 'success' })
       void this.load(1, true)

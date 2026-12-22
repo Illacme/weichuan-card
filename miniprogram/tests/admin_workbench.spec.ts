@@ -941,8 +941,15 @@ describe('页面注册守门', () => {
     for (const f of ['name', 'phone', 'title', 'landline']) {
       expect(wxml).toContain(`data-field="${f}"`)
     }
+    // 「快改只露四项」限制的是修改弹层；新增员工弹层另有 phone2 / email，
+    // 所以只在这个块里判隐藏字段，不能扫整个 WXML。
+    const editAt = wxml.indexOf('<!-- 少数字段快改')
+    const createAt = wxml.indexOf('<!-- 新增员工')
+    expect(editAt).toBeGreaterThan(-1)
+    expect(createAt).toBeGreaterThan(editAt)
+    const editBlock = wxml.slice(editAt, createAt)
     for (const f of ['phone2', 'email', 'avatar']) {
-      expect(wxml).not.toContain(`data-field="${f}"`)
+      expect(editBlock).not.toContain(`data-field="${f}"`)
       expect(ts).toContain(f)
     }
     expect(ts).toContain("`/api/admin/employees/${id}`")

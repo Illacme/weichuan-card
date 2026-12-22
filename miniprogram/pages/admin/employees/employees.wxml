@@ -3,6 +3,7 @@
     <view wx:for="{{statuses}}" wx:key="key" class="aem-tab {{status === item.key ? 'on' : ''}}"
       data-status="{{item.key}}" bindtap="onStatusChange">{{item.label}}</view>
     <text class="aem-count">共 {{total}} 人</text>
+    <text class="aem-add" bindtap="onCreateTap">＋ 新增员工</text>
   </view>
 
   <view class="aem-state" wx:if="{{loading && !list.length}}">加载中…</view>
@@ -63,6 +64,40 @@
     <view class="aem-dialog-actions">
       <button class="aem-btn" bindtap="onEditCancel">取消</button>
       <button class="aem-btn aem-btn-primary" loading="{{acting === editId}}" bindtap="onEditSave">保存</button>
+    </view>
+  </view>
+
+  <!-- 新增员工：创建即回一次性初始密码，保存后自动复制整段交接文本 -->
+  <view class="aem-mask" wx:if="{{createVisible}}" bindtap="onCreateCancel"></view>
+  <view class="aem-dialog" wx:if="{{createVisible}}">
+    <view class="aem-dialog-title">新增员工</view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">姓名</text>
+      <input value="{{createForm.name}}" data-field="name" bindinput="onCreateInput" placeholder="必填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">手机</text>
+      <input value="{{createForm.phone}}" data-field="phone" bindinput="onCreateInput" placeholder="登录账号，必填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">职位</text>
+      <input value="{{createForm.title}}" data-field="title" bindinput="onCreateInput" placeholder="选填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">座机</text>
+      <input value="{{createForm.landline}}" data-field="landline" bindinput="onCreateInput" placeholder="选填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">备用手机</text>
+      <input value="{{createForm.phone2}}" data-field="phone2" bindinput="onCreateInput" placeholder="选填" />
+    </view>
+    <view class="aem-edit-row">
+      <text class="aem-edit-label">邮箱</text>
+      <input value="{{createForm.email}}" data-field="email" bindinput="onCreateInput" placeholder="选填" />
+    </view>
+    <view class="aem-dialog-actions">
+      <button class="aem-btn" bindtap="onCreateCancel">取消</button>
+      <button class="aem-btn aem-btn-primary" loading="{{createSaving}}" bindtap="onCreateSave">创建并复制账号</button>
     </view>
   </view>
 

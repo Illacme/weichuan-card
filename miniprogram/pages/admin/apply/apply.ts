@@ -14,6 +14,7 @@
 import { adminRequest, hasAdminToken, clearAdminAuth } from '../../../utils/adminRequest'
 import { LOGIN_PAGE, endAdminSession } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded, type RequestSignal } from '../../../utils/latest'
+import { accountShareText } from '../../../utils/accountShare'
 
 const STATUS_TEXT: Record<string, string> = {
   pending: '待审核',
@@ -79,12 +80,10 @@ export function decorateOpen(row: any): any {
 
 // 开通通过后生成的账号是一次性凭据：管理员要在手机上直接转交给员工。
 // 与员工管理页「重置密码」同一口径——字段逐行、空行分段，粘出去就能转发。
+// 保留导出名给既有守门测试：文本真值统一在 utils/accountShare，
+// 新增员工 / 重置密码 / 开通审核三条链路共用同一份口径。
 export function buildAccountShare(staffId: any, name: any, phone: any, password: any): string {
-  const lines = [`员工编号：${staffId}`]
-  if (name && name !== '（未填姓名）') lines.push(`姓名：${name}`)
-  if (phone) lines.push(`登录账号：${phone}`)
-  lines.push(`初始密码：${password || '（未生成）'}`)
-  return `${lines.join('\n')}\n\n首次登录后请修改密码。`
+  return accountShareText(staffId, name, phone, password)
 }
 
 // decorateModify 把名片修改申请压成卡片模型。

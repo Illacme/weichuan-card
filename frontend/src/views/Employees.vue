@@ -313,16 +313,15 @@
       </template>
     </el-dialog>
 
-    <!-- 重置密码结果 -->
-    <el-dialog v-model="pwdVisible" title="重置密码成功" width="420px" class="resp-dialog">
-      <el-descriptions :column="1" border>
-        <el-descriptions-item label="员工编号">{{ pwdResult.staffId }}</el-descriptions-item>
-        <el-descriptions-item label="新初始密码">
-          <span class="pwd">{{ pwdResult.initialPassword }}</span>
-        </el-descriptions-item>
-      </el-descriptions>
-      <p class="tip">初始密码仅展示一次，请通知员工登录后尽快修改。</p>
+    <!-- 新增员工 / 重置密码的一次性凭据：整段交接文本自动复制，手抄只作兜底 -->
+    <el-dialog v-model="pwdVisible" :title="pwdTitle" width="460px" class="resp-dialog">
+      <pre class="pwd-share">{{ pwdShare }}</pre>
+      <p class="tip">
+        {{ pwdAutoCopied ? '账号信息已复制，可直接粘贴发给员工。' : '剪贴板不可用，请手动复制下方内容。' }}
+        初始密码仅展示一次，请通知员工登录后尽快修改。
+      </p>
       <template #footer>
+        <el-button @click="copyAccount">复制账号信息</el-button>
         <el-button type="primary" @click="pwdVisible = false">知道了</el-button>
       </template>
     </el-dialog>
@@ -330,7 +329,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted } from 'vue'
 import { Refresh, Plus, Search, Download } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -353,6 +352,7 @@ import WechatBindingCell from '@/components/WechatBindingCell.vue'
 import { useServerTable } from '@/composables/useServerTable'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { formatDateTime } from '@/utils/datetime'
+import { accountShareText, copyText } from '@/utils/accountShare'
 
 const {
   rows,
@@ -390,7 +390,38 @@ const rules: FormRules = {
 }
 
 const pwdVisible = ref(false)
-const pwdResult = ref({ staffId: 0, initialPassword: '' })
+const pwdTitle = ref('新增员工成功')
+const pwdAutoCopied = ref(false)
+const pwdResult = ref({ staffId: 0, initialPassword: '', name: '', phone: '' })
+
+// 一次性凭据的完整交接文本：编号 + 姓名 + 登录账号 + 初始密码 + 改密提示。
+// 与小程序管理员端、开通审核页共用同一口径，运营拿到即可原样转交。
+const pwdShare = computed(() => accountShareText(
+  pwdResult.value.staffId,
+  pwdResult.value.name,
+  pwdResult.value.phone,
+  pwdResult.value.initialPassword
+))
+
+function presentPwd(title: string, staffId: number, password: string, name: string, phone: string) {
+  pwdTitle.value = title
+  pwdResult.value = { staffId, initialPassword: password, name, phone }
+  pwdVisible.value = true
+  // 弹窗一出现就复制；失败时弹窗里仍保留完整文本和手动复制按钮。
+  void nextTick(() => {
+    void copyText(pwdShare.value).then((ok) => {
+      pwdAutoCopied.value = ok
+      if (ok) ElMessage.success('账号信息已复制，可直接粘贴发给员工')
+      else ElMessage.info('剪贴板不可用，请手动复制下方内容')
+    })
+  })
+}
+
+async function copyAccount() {
+  pwdAutoCopied.value = await copyText(pwdShare.value)
+  if (pwdAutoCopied.value) ElMessage.success('账号信息已复制')
+  else ElMessage.info('复制失败，请手动选择下方文字复制')
+}
 
 // 名片预览：先开弹窗展示资料（不等二维码），再异步拉小程序码
 const previewVisible = ref(false)
@@ -457,8 +488,7 @@ async function submit() {
       await load()
     } else {
       const r = await createEmployee({ ...form })
-      pwdResult.value = { staffId: r.staffId, initialPassword: r.initialPassword }
-      pwdVisible.value = true
+      presentPwd('新增员工成功', r.staffId, r.initialPassword, form.name, form.phone)
       dialogVisible.value = false
       await load()
     }
@@ -561,8 +591,7 @@ async function reset(row: any) {
   actingId.value = row.staffId
   try {
     const pwd = await resetPassword(row.staffId)
-    pwdResult.value = { staffId: row.staffId, initialPassword: pwd }
-    pwdVisible.value = true
+    presentPwd('重置密码成功', row.staffId, pwd, row.name, row.phone)
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -672,11 +701,19 @@ onMounted(load)
   flex-shrink: 0;
   color: #909399;
 }
-.pwd {
-  font-family: monospace;
-  font-size: 16px;
-  letter-spacing: 1px;
-  color: #e6a23c;
+.pwd-share {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: #f7f8fa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #303133;
+  max-height: 320px;
+  overflow: auto;
 }
 .tip {
   color: #909399;

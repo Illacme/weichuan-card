@@ -156,6 +156,7 @@ import { useServerTable } from '@/composables/useServerTable'
 import ImageThumb from '@/components/ImageThumb.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { formatDateTime } from '@/utils/datetime'
+import { accountShareText, copyText } from '@/utils/accountShare'
 
 const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) =>
   listOpenApply(q)
@@ -172,39 +173,8 @@ const okVisible = ref(false)
 const okResult = ref({ staffId: 0, initialPassword: '' })
 const okText = ref('')
 
-// 通过建号产生的是一次性凭据：运营要把账号交给员工，不能靠逐字抄。
-// 与小程序管理员端、员工管理页「重置密码」同一口径：字段逐行、空行分段。
-function accountShareText(row: any, staffId: number, password: string): string {
-  const lines = [`员工编号：${staffId}`]
-  if (row?.name) lines.push(`姓名：${row.name}`)
-  if (row?.phone) lines.push(`登录账号：${row.phone}`)
-  lines.push(`初始密码：${password || '（未生成）'}`)
-  return `${lines.join('\n')}\n\n首次登录后请修改密码。`
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    /* 非安全上下文 / 拒绝授权 → 降级 */
-  }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch {
-    return false
-  }
-}
+// 一次性凭据的交接文本与剪贴板逻辑统一在 utils/accountShare，
+// 与小程序管理员端、员工管理页「新增 / 重置密码」同一口径。
 
 async function copyAccount() {
   if (await copyText(okText.value)) ElMessage.success('账号信息已复制')
@@ -223,7 +193,7 @@ async function approve(row: any) {
   try {
     const r = await approveOpen(row.id)
     okResult.value = { staffId: r.staffId, initialPassword: r.initialPassword }
-    okText.value = accountShareText(row, r.staffId, r.initialPassword)
+    okText.value = accountShareText(r.staffId, row?.name, row?.phone, r.initialPassword)
     okVisible.value = true
     // 自动复制旧账号信息；失败不打扰，弹窗里还有手动复制按钮。
     if (await copyText(okText.value)) ElMessage.success('账号信息已复制，可直接粘贴发给员工')

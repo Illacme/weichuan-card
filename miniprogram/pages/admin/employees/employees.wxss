@@ -30,6 +30,16 @@
   color: #999;
 }
 
+.aem-add {
+  margin-left: 20rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 24rpx;
+  background: rgba(var(--wc-primary-rgb), 0.10);
+  color: var(--wc-primary);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
 .aem-state {
   padding: 80rpx 32rpx;
   text-align: center;

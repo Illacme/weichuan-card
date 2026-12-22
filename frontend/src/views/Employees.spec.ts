@@ -56,7 +56,7 @@ vi.mock('@/composables/useBreakpoint', async () => {
   return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
 })
 vi.mock('element-plus', () => ({
-  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
 }))
 // 图标仅作为 prop 值传递（:prefix-icon）或模板渲染（UploadField 的「从素材库选择」），桩成普通对象即可
@@ -658,5 +658,72 @@ describe('Employees · 操作列宽度与授权弹窗提示文案', () => {
       const next = dialog.indexOf('</el-form-item>', at)
       expect(dialog.slice(at, next), `${label} 缺少功能提示`).toContain('class="field-tip"')
     }
+  })
+})
+
+describe('Employees · 一次性账号信息自动复制', () => {
+  beforeEach(() => {
+    isPhoneRef.value = false
+    vi.mocked(listEmployees).mockClear()
+    vi.mocked(createEmployee).mockClear()
+    vi.mocked(resetPassword).mockClear()
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn(async (_text: string) => {}) },
+      configurable: true,
+    })
+  })
+
+  it('新增员工成功即自动复制完整交接文本，弹窗保留手动复制入口', async () => {
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const w = mountEmployees()
+    await flushLoad(w)
+    await w.findAll('button.el-button').find((b) => b.text() === '新增员工')!.trigger('click')
+    await nextTick()
+    const inputs = w.findAll('.el-dialog input.el-input')
+    await inputs[0].setValue('赵六')
+    await inputs[1].setValue('13600000004')
+    await w.findAll('.el-dialog button.el-button').find((b) => b.text() === '保存')!.trigger('click')
+
+    await vi.waitFor(() => expect(vi.mocked(createEmployee)).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    const copied = writeText.mock.calls[0][0] as string
+    expect(copied).toContain('员工编号：99')
+    expect(copied).toContain('姓名：赵六')
+    expect(copied).toContain('登录账号：13600000004')
+    expect(copied).toContain('初始密码：init123')
+    expect(copied).toContain('首次登录后请修改密码')
+    expect(w.text()).toContain('姓名：赵六')
+    const dialog = w.findAll('.el-dialog').find((d) => d.text().includes('init123'))
+    expect(dialog!.findAll('button.el-button').some((b) => b.text().includes('复制'))).toBe(true)
+  })
+
+  it('重置密码也走同一交接口径，自动复制姓名与登录账号', async () => {
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const w = mountEmployees()
+    await flushLoad(w)
+    await w.findAll('button.el-button').find((b) => b.text() === '重置密码')!.trigger('click')
+    await vi.waitFor(() => expect(vi.mocked(resetPassword)).toHaveBeenCalledWith(1))
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    const copied = writeText.mock.calls[0][0] as string
+    expect(copied).toContain('员工编号：1')
+    expect(copied).toContain('姓名：张三')
+    expect(copied).toContain('登录账号：13800000001')
+    expect(copied).toContain('初始密码：reset123')
+  })
+
+  it('剪贴板不可用时弹窗照常展示完整账号信息，不让管理员丢密码', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    const w = mountEmployees()
+    await flushLoad(w)
+    await w.findAll('button.el-button').find((b) => b.text() === '新增员工')!.trigger('click')
+    await nextTick()
+    const inputs = w.findAll('.el-dialog input.el-input')
+    await inputs[0].setValue('赵六')
+    await inputs[1].setValue('13600000004')
+    await w.findAll('.el-dialog button.el-button').find((b) => b.text() === '保存')!.trigger('click')
+    await vi.waitFor(() => expect(w.text()).toContain('init123'))
+    expect(w.text()).toContain('首次登录后请修改密码')
   })
 })
