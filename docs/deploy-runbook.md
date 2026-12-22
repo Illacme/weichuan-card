@@ -1594,7 +1594,7 @@ curl -sI "https://<域名>/theme-previews/default--default.thumb.png?cb=$RANDOM"
 `/api/services`。它们全是公开只读，内容**只由 URL 参数决定**（`staffId` / `companyId`），
 没有登录态、没有任何访客相关字段——所以可以交给边缘缓存。
 
-显式开启后，后端给 5 条公开只读接口发头（`handler/pagination.go` 的 `cdnCache`）：
+显式开启后，后端给 6 条公开只读接口发头（`handler/pagination.go` 的 `cdnCache`）：
 
 ```
 Cache-Control: public, max-age=60, s-maxage=60
@@ -1607,6 +1607,17 @@ Cache-Control: public, max-age=60, s-maxage=60
 | `/api/projects` | `companyId` + `categoryId` + `limit` | 成功分支 |
 | `/api/services` | `companyId` + `limit` | 成功分支 |
 | `/api/achievements` | `companyId` | 成功分支 |
+| `/api/public/portal-companies` | `portal_company_scope` + `q` + `page` + `size` + `cv` | 成功分支 |
+
+**nginx 反代缓存（2026-12-23 起）**：`deploy/baota/apply_public_api_cache.py` 在两站
+`extension/<域名>/*.conf` 落 `public-api-cache.conf`，用 6 条精确 `location =`
+指定独立 `api_cache` 区（`proxy_cache_path` 在 `/www/server/nginx/conf/proxy.conf`）；
+缓存键 `$scheme$host$request_uri`，按域名与完整查询串隔离；`proxy_cache_lock on`
+防击穿；带 `Authorization` 的请求 `proxy_cache_bypass`；**不设 `proxy_cache_valid`、
+不 ignore `Cache-Control`**，TTL 完全听源站——后台设 0 时发 `no-store` → nginx 与
+EdgeOne 都不缓存；设正数时只缓存成功响应。响应头 `X-Cache-Status` 可直连源站核对
+`MISS/HIT/BYPASS`；本机另有 `/purge-api/<路径>?<参数>` 单条清理入口，日常失效仍优先
+用后台「立即刷新缓存」递增 `?cv=N`。
 
 **为什么两个 TTL 都发**：`s-maxage` 才是共享缓存（CDN / 反代）读的那个字段，但各家
 实现取哪个并不统一——只发 `s-maxage`，遇到只读 `max-age` 的地方就等于没配，表现为
