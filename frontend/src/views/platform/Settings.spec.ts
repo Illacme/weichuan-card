@@ -61,6 +61,7 @@ const items: SettingItem[] = [
   { key: 'miniprogram_base_url', name: '小程序接口基址', group: 'miniprogram', type: 'string', value: '', description: '小程序基址', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'pinned_company_id', name: '独立版锁定企业', group: 'miniprogram', type: 'int', value: '0', description: '锁定租户', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'default_company_id', name: '缺省租户', group: 'miniprogram', type: 'string', value: '', description: '平台小程序裸启动时展示的企业', secret: false, restart: false, readOnly: false, envVar: 'DEFAULT_COMPANY_ID', configured: false },
+  { key: 'portal_company_scope', name: '门户企业范围', group: 'miniprogram', type: 'string', value: 'custom', options: ['all', 'platform', 'custom'], description: '平台门户展示哪些企业', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'portal_company_ids', name: '门户可见企业', group: 'miniprogram', type: 'string', value: '', description: '平台门户展示的企业白名单', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'portal_intro_desc', name: '门户介绍文案', group: 'miniprogram', type: 'string', value: '', description: '平台门户品牌区介绍', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'public_cache_ttl_seconds', name: '公开接口缓存时长', group: 'miniprogram', type: 'int', value: '0', description: '公开接口缓存时长', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
@@ -198,6 +199,13 @@ const ElTooltip = defineComponent({
   props: ['content', 'placement'],
   template: `<span class="el-tooltip"><slot /><span class="el-tooltip__content">{{ content }}</span></span>`,
 })
+// 门户企业多选：本文件只关心它接入了设置页草稿链，控件自身行为由 PortalCompanyPicker.spec.ts 覆盖
+const PortalCompanyPickerStub = defineComponent({
+  name: 'PortalCompanyPicker',
+  props: ['modelValue', 'disabled'],
+  emits: ['update:modelValue'],
+  template: `<div class="portal-company-picker-stub" @click="$emit('update:modelValue', '101,102')">{{ modelValue }}</div>`,
+})
 
 const mountOpts = {
   global: {
@@ -215,6 +223,7 @@ const mountOpts = {
       'el-button': ElButton,
       'el-dialog': ElDialog,
       'el-tooltip': ElTooltip,
+      'PortalCompanyPicker': PortalCompanyPickerStub,
     },
   },
 }
@@ -343,6 +352,59 @@ describe('Settings 系统设置', () => {
     expect(rowOf(w, 'jwt_key').text()).toContain('敏感')
     // 环境变量名提示（只读项只告诉改法）
     expect(rowOf(w, 'db_dsn').text()).toContain('DB_DSN')
+  })
+
+  it('平台门户分区把范围、可见企业、介绍文案三项放在一起，可见企业用企业选择器而非手填 ID', async () => {
+    const { w } = await setup()
+    // 用户反馈过「在系统设置里找不到门户配置」：门户三项必须同处一个显眼分区。
+    // 曾因新增 portal_company_scope 时漏登记分区键，它掉到分区外平铺区——
+    // 用 DOM 顺序断言把「三项都在同一分区内」钉死，而不是只查分区标题存在。
+    const card = w.findAll('.group-card').find((c: any) => c.find('.group-title').text() === '小程序')!
+    const children = Array.from(card.element.children) as HTMLElement[]
+    const subIdx = children.findIndex((el) => el.classList.contains('group-sub') && el.textContent!.includes('平台门户'))
+    expect(subIdx, '找不到「平台门户」分区标题').toBeGreaterThanOrEqual(0)
+    const nextSub = children.findIndex((el, i) => i > subIdx && el.classList.contains('group-sub'))
+    const end = nextSub < 0 ? children.length : nextSub
+    const keysInSection = children
+      .slice(subIdx + 1, end)
+      .filter((el) => el.classList.contains('row'))
+      .map((el) => el.getAttribute('data-key'))
+    expect(keysInSection).toEqual(['portal_company_scope', 'portal_company_ids', 'portal_intro_desc'])
+    expect(rowOf(w, 'portal_company_ids').find('.portal-company-picker-stub').exists()).toBe(true)
+    expect(rowOf(w, 'portal_company_ids').find('input.el-input').exists()).toBe(false)
+    expect(rowOf(w, 'portal_intro_desc').find('input.el-input').exists()).toBe(true)
+
+    // 控件改动走草稿 → 保存载荷仍是后端认的逗号串
+    await rowOf(w, 'portal_company_ids').find('.portal-company-picker-stub').trigger('click')
+    await nextTick()
+    await saveButton(w).trigger('click')
+    await nextTick()
+    expect(updateSettings).toHaveBeenCalledWith({ portal_company_ids: '101,102' })
+  })
+
+  it('门户企业范围切到 all / platform 时收起白名单选择器，切回 custom 再显示', async () => {
+    const { w } = await setup()
+    const scope = selectOf(w, 'portal_company_scope')
+    expect(scope.exists(), '门户企业范围应是枚举下拉，不是手填文本框').toBe(true)
+    expect(scope.findAll('option').map((o: any) => o.attributes('value'))).toEqual(['', 'all', 'platform', 'custom'])
+    // 默认 custom：白名单选择器在场
+    expect(rowExists(w, 'portal_company_ids')).toBe(true)
+
+    await scope.setValue('all')
+    await nextTick()
+    expect(rowExists(w, 'portal_company_ids'), 'all 模式下不该再让运营勾白名单').toBe(false)
+    // 范围改动本身要能保存，且保存的是新值（切回 custom 后与初始相同就不 dirty 了）
+    await saveButton(w).trigger('click')
+    await nextTick()
+    expect(updateSettings).toHaveBeenCalledWith({ portal_company_scope: 'all' })
+
+    await scope.setValue('platform')
+    await nextTick()
+    expect(rowExists(w, 'portal_company_ids'), 'platform 模式下不该再让运营勾白名单').toBe(false)
+
+    await scope.setValue('custom')
+    await nextTick()
+    expect(rowExists(w, 'portal_company_ids')).toBe(true)
   })
 
   it('数据统计组渲染 stat_retention_days 为整数输入框（默认 0 = 永不清理）', async () => {
@@ -650,9 +712,11 @@ describe('Settings 系统设置', () => {
         .map((s: any) => s.text())
     // 微信组：凭据 / 小程序码 / 消息推送 / 订阅消息。后两区此前因夹具缺项从未被测到。
     expect(subs('微信')).toEqual(['小程序凭据', '小程序码', '消息推送（图片内容安全）', '订阅消息（审核结果通知）', '订阅消息（管理员待办提醒）', '订阅消息（新线索提醒）'])
-    // 无分区元数据的组（通用 / 小程序 / 令牌 / 只读 / 开关）不画小标题
+    // 小程序组现在按「接入 / 平台门户 / 自助注册 / 缓存」分堆——
+    // 门户两项此前混在十几个小程序项里，用户反馈过「在系统设置里找不到」
+    expect(subs('小程序')).toEqual(['接入与缺省租户', '平台门户（平台版小程序首页）', '企业自助注册', '公开接口缓存'])
+    // 无分区元数据的组（通用 / 令牌 / 只读 / 开关）不画小标题
     expect(subs('通用')).toEqual([])
-    expect(subs('小程序')).toEqual([])
   })
 
   it('配置向导：默认落在第一个未完成步骤，条件显隐与主列表一致', async () => {

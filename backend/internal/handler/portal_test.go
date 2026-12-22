@@ -69,6 +69,64 @@ func TestPortalCompaniesWhitelist(t *testing.T) {
 // 「公司信息简称的初始值」，缺扩展行时拿它回退是同一事实的另一个落点，
 // 不是另造一套简称。Logo 仍来自 company_infos——缺行时留空，端上文字占位
 // 用这个简称显示，因此简称对了 Logo 位也就跟着对了。
+// 门户企业范围三档（all / platform / custom）：无论哪一档都只列运营中的企业。
+// 这是运营在后台主动选的范围，不能靠「白名单保存时校验过」来兜底——
+// 企业后来被停用、或范围从白名单切成 all 后，接口每次都要自己卡 enabled。
+func TestPortalCompanyScope(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	admin := loginAdmin(t, c)
+
+	require.NoError(t, db.Create(&model.Company{ID: 2, Name: "甲公司", ShortName: "甲", Status: "enabled", MPMode: MPModePlatform}).Error)
+	require.NoError(t, db.Create(&model.Company{ID: 3, Name: "乙公司", ShortName: "乙", Status: "enabled", MPMode: MPModeIndependent}).Error)
+	require.NoError(t, db.Create(&model.Company{ID: 4, Name: "丙公司", ShortName: "丙", Status: "disabled", MPMode: MPModePlatform}).Error)
+	// 迁移前老库 / 测试夹具的 mp_mode 空串按缺省 platform 处理（与 companyMPMode 同口径）
+	require.NoError(t, db.Create(&model.Company{ID: 5, Name: "丁公司", ShortName: "丁", Status: "enabled", MPMode: ""}).Error)
+
+	idsOf := func() []float64 {
+		_, body := c.do("GET", "/api/public/portal-companies", nil, "")
+		require.EqualValues(t, 0, body["code"], "%v", body)
+		list, ok := body["data"].([]interface{})
+		require.True(t, ok, "data 应为数组：%v", body)
+		ids := make([]float64, 0, len(list))
+		for _, item := range list {
+			ids = append(ids, item.(map[string]interface{})["id"].(float64))
+		}
+		return ids
+	}
+
+	// 缺省（未配置）→ custom，且白名单未配 → 空列表，不能偷偷回落 all
+	require.Empty(t, idsOf(), "缺省范围必须保持原行为：只列白名单")
+
+	// all：所有运营中的企业，含独立版；停用企业（4）一律不出现。
+	// 1 号是 loginAdmin 自带的平台企业，也算在内。
+	_, body := c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_scope": "all"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	require.Equal(t, []float64{1, 2, 3, 5}, idsOf())
+
+	// platform：只列平台统一版；独立版（3）与停用（4）都不出现；
+	// mp_mode 空串（5）按缺省 platform 归入
+	_, body = c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_scope": "platform"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	require.Equal(t, []float64{1, 2, 5}, idsOf())
+
+	// custom：只列白名单，不混入白名单外的企业
+	_, body = c.do("PUT", "/api/admin/settings", map[string]string{
+		"portal_company_scope": "custom",
+		"portal_company_ids":   "2,3",
+	}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	require.Equal(t, []float64{2, 3}, idsOf())
+
+	// custom 也不能靠「保存时校验过」兜底：白名单里的企业后来被停用要当场跳过
+	require.NoError(t, db.Model(&model.Company{}).Where("id = ?", 3).Update("status", "disabled").Error)
+	require.Equal(t, []float64{2}, idsOf())
+
+	// 未知值保存时被拒，不能让拼错的 scope 静默变成「列全部」
+	_, body = c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_scope": "everything"}, admin)
+	require.EqualValues(t, 1, body["code"], "非法范围应被拒：%v", body)
+}
+
 func TestPortalCompanyShortNameFallback(t *testing.T) {
 	r, db := setupSQLiteEngineWithDB(t)
 	c := newTestClient(r, t)

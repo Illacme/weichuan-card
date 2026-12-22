@@ -426,7 +426,8 @@ const GROUP_BLURBS: Record<string, string> = {
     '主存储的部署期事实：服务器上传目录、备份存储目录、备份存储开关与 CDN 刷新这几项改完要重启。p/ 平台对象（素材采用 / 小程序码）与未绑定文件存储的企业始终走启动期配置指定的那份存储，不受企业绑定影响。驱动 / 桶 / 凭据 / 访问基址已收进「存储与分发 → 文件存储」的「主存储」一行，可在那里直接自检，保存即生效、无需重启；只有本页这两个目录改动才需重启。要给企业换桶、设全局默认或迁移历史文件，同样到「存储与分发」——那边新上传下一个请求即生效。',
   upload:
     '文件存哪定了，再限制单文件大小、类型与临时链接时效。默认值已可用：「直传链接有效期」管直传预签名（对象存储下公私桶都会走），「签名下载链接有效期」用于把对象地址换成限时链接（小程序临时地址、第三方临时下载），与桶是否私有无关。',
-  miniprogram: '小程序端如何找到后端、是否锁定为单一企业版，以及公开内容接口的缓存策略。首次部署必配「小程序接口基址」；改了内容想立刻生效用顶部「立即刷新缓存」。',
+  miniprogram:
+    '小程序端如何找到后端、平台版门户展示哪些企业，以及公开内容接口的缓存策略。首次部署必配「小程序接口基址」；平台版小程序的门户白名单与介绍文案在「平台门户」分区，改完即时生效；改了内容想立刻生效用顶部「立即刷新缓存」。',
   wechat:
     '微信凭据（小程序码与微信登录用）、小程序码的缓存时长，以及消息推送（图片内容安全靠它把结论推回来，不配则图片不送检）。',
   leads: '线索 SLA 超时天数：停在「待联系」超过这个天数后，系统给已开启待办提醒的管理员发一条订阅消息；0 = 关闭。',
@@ -475,12 +476,33 @@ const GROUP_ITEM_ORDER: Record<string, string[]> = {
     'wx_tmpl_admin_todo_fields',
   ],
   mpupload: ['mp_node_bin', 'mp_ci_module_dir', 'mp_source_dir', 'mp_upload_timeout_sec'],
+  miniprogram: [
+    'miniprogram_base_url',
+    'default_company_id',
+    'pinned_company_id',
+    // 平台门户三项放一起：先选范围、再（自选档）勾企业、最后介绍文案。
+    // 少登记一项就会掉到分区外的平铺区，运营会以为两项配置不在一起。
+    'portal_company_scope',
+    'portal_company_ids',
+    'portal_intro_desc',
+    'mp_register_enabled',
+    'mp_register_auto_approve',
+    'public_cache_ttl_seconds',
+  ],
 }
 
 // 组内分区：项多的组按「在配什么」再分堆，小标题让人不用逐行读描述。
 // 与配置向导 steps 的 groups 元数据是同一套结构——主列表与向导结构一致，
 // 用户在一边看懂的分区，另一边直接认出来。
 const GROUP_SECTIONS: Record<string, { label: string; keys: string[] }[]> = {
+  miniprogram: [
+    { label: '接入与缺省租户', keys: ['miniprogram_base_url', 'default_company_id', 'pinned_company_id'] },
+    // 平台版小程序首页的三项：先选范围（所有/平台/自选），自选档再勾企业，
+    // 介绍文案即时生效。合成一区，运营不用在十几个小程序项里翻。
+    { label: '平台门户（平台版小程序首页）', keys: ['portal_company_scope', 'portal_company_ids', 'portal_intro_desc'] },
+    { label: '企业自助注册', keys: ['mp_register_enabled', 'mp_register_auto_approve'] },
+    { label: '公开接口缓存', keys: ['public_cache_ttl_seconds'] },
+  ],
   storage: [
     {
       label: '主存储 · 指向与部署目录',
@@ -920,6 +942,12 @@ interface DepState {
 function depState(key: string): DepState {
   if (key === 'wx_appsecret') {
     return { focus: wxAppidFilled.value, dim: !wxAppidFilled.value }
+  }
+  // 白名单选择器只在「自选企业」档有意义：all / platform 下让运营继续勾
+  // 一堆根本不生效的企业是最容易误解的体验（改了没反应）。用 depState
+  // 而不是单独 v-if，主列表与向导自动共用同一套显隐规则。
+  if (key === 'portal_company_ids') {
+    return { focus: false, dim: draft.portal_company_scope !== 'custom' }
   }
   return { focus: false, dim: false }
 }

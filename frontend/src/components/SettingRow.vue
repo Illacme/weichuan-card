@@ -99,6 +99,15 @@
         controls-position="right"
         @change="(v: any) => emit('change', item.key, String(v ?? 0))"
       />
+      <!-- 门户可见企业：后台原本是手填「101,102」ID 串，运营看不懂也容易填错。
+           改用企业简称多选控件；对后端仍提交逗号串，草稿 / 保存链路保持通用。
+           放在分支链里（而不是最后另起 v-if），避免这行同时渲染两个控件。 -->
+      <PortalCompanyPicker
+        v-else-if="portalCompanyPicker"
+        :model-value="modelValue"
+        :disabled="item.readOnly"
+        @update:model-value="(v: string) => emit('change', item.key, v)"
+      />
       <!-- 敏感文本：可写项用密码框（只显示掩码，留空不提交，可点「清除」）。
            只读项例外：后端给的是「可辨认预览」（保留结构与首尾、遮住中段），
            用密码框会把预览变成圆点、反而什么都看不清，故用普通只读框原样显示。
@@ -174,6 +183,7 @@
 import { computed, ref } from 'vue'
 import type { SettingItem } from '@/api/settings'
 import PathPickerDialog from '@/components/PathPickerDialog.vue'
+import PortalCompanyPicker from '@/components/PortalCompanyPicker.vue'
 
 const props = defineProps<{
   item: SettingItem
@@ -199,6 +209,10 @@ const emit = defineEmits<{
 function typeLabel(t: string) {
   return { int: '整数', bool: '开关', string: '文本', string_slice: '列表' }[t] || t
 }
+
+// 同一事实一个名字：这项的值仍然是 string（后端 registry 不改），
+// 只是换一个控件按企业名称选择，避免让运营猜企业 ID。
+const portalCompanyPicker = computed(() => props.item.key === 'portal_company_ids')
 
 // 有安全下限的整数项：界面先拦一道（后端也会拒绝，但能在选数时就提示更直观）。
 // 例如上传上限填 0 会让所有上传失败，报错还指向文件而不是配置。

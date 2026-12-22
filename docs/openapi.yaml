@@ -4928,16 +4928,19 @@ paths:
     get:
       summary: 门户可见企业列表（无需登录）
       description: |
-        平台版小程序门户首页的企业入口列表，只列后台「系统设置 → 小程序 →
-        门户可见企业（portal_company_ids）」白名单里勾选的企业。未勾选的企业、
-        不存在或已停用的企业都不返回——白名单是唯一真值，页面不做二次过滤。
-        返回字段只有四项（id / name / shortName / logo），不泄露管理员、凭据、
-        企业 ID 之外的经营数据；logo 已按企业归属解析为可直出的绝对 URL。
-        白名单为空时返回空数组，端上据此画「暂无可选企业」空态。
+        平台版小程序门户首页的企业入口列表。展示范围由后台「系统设置 → 小程序 →
+        平台门户 → 门户企业范围（portal_company_scope）」决定，三档：
+        - custom（默认）：只列 portal_company_ids 白名单里勾选的企业，白名单为空返回空数组；
+        - all：列出全部运营中的企业（含自有小程序企业）；
+        - platform：只列接入方式为平台统一版（company.mp_mode=platform，含迁移前空串）的运营中企业。
+        无论哪一档都强制 status=enabled——企业保存后被停用也会当场从门户消失；
+        未知范围按 custom 处理，绝不误列全部。返回字段只有四项（id / name /
+        shortName / logo），不泄露管理员、凭据、企业 ID 之外的经营数据；logo
+        已按企业归属解析为可直出的绝对 URL。空数组时端上画「暂无可选企业」空态。
       tags: [设置]
       responses:
         "200":
-          description: code=0，data 为门户可见企业数组（按白名单顺序）
+          description: code=0，data 为门户可见企业数组（all / platform 按 id 升序，custom 按白名单顺序）
           content:
             application/json:
               schema:
@@ -5003,8 +5006,11 @@ paths:
           pinned_company_id 须为 0 或存在且启用的企业 ID；
           default_company_id 留空表示回退部署配置 DEFAULT_COMPANY_ID，非空必须是
           存在且启用的企业 ID（它决定平台小程序裸启动时展示哪家企业）。
+          portal_company_scope 只能是 all / platform / custom（默认 custom）：
+          自定义档按 portal_company_ids 白名单列企业，全部 / 平台档按企业状态和
+          接入方式自动取数，无需白名单。
           portal_company_ids 留空表示门户不列企业，非空为逗号分隔的正整数企业 ID，
-          每个都必须存在且启用（新平台小程序门户首页的白名单，只列勾选企业）。
+          每个都必须存在且启用；仅在门户企业范围 = custom 时生效。
           平台存储驱动 / 桶 / 凭据 / 基址已迁到 storage_profiles 的 platform_primary 那一条，
           校验与自检走 /api/admin/storage-profiles/:id/check，本接口不再登记这些 key。
         回包 data.restartKeys 点名「需重启才生效」的项，前端据此提示。

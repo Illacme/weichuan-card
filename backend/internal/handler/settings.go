@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"log"
 	"net/http"
 	"path/filepath"
 	"sort"
@@ -82,19 +83,43 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	})
 
 	// 平台门户首页的企业入口（公开，无需登录）。
-	// 只回白名单里「存在且启用」的企业，字段限定为四个：门户卡片只需要名字与 LOGO。
-	// 白名单为空 = 空数组：不回落缺省租户、不列全部企业——正式站有 100 个空占位企业，
-	// 全列出来会让访客以为系统坏了（见 portal_company_ids 的 Desc）。
+	// 字段限定为四个：门户卡片只需要名字与 LOGO，status / mp_mode / login_code 一律不外泄。
+	//
+	// 范围由 portal_company_scope 决定（all / platform / custom，缺省 custom）：
+	//   - custom 只列白名单，白名单为空 = 空数组。绝不自动全列——正式站有 100 个空占位企业；
+	//   - all / platform 是运营显式选的，按 id 升序返回全部 / 平台统一版企业；
+	//   - 三种范围都强制 status=enabled：保存时校验过不代表后来没被停用。
+	// 未知范围（老库写入了拼错的值）按 custom 处理——宁可不列，也不能误列全部。
 	r.GET("/api/public/portal-companies", func(c *gin.Context) {
-		ids := parsePortalCompanyIDs(setting.GetString("portal_company_ids", ""))
-		out := make([]gin.H, 0, len(ids))
-		for _, id := range ids {
-			var comp model.Company
-			if db.First(&comp, "id = ? AND status = ?", id, "enabled").Error != nil {
-				continue // 白名单保存时校验过，但企业后来可能被停用——跳过而不是报错
+		scope := strings.TrimSpace(setting.GetString("portal_company_scope", "custom"))
+		if scope == "" {
+			scope = "custom" // oneOf 允许空串 = 未设置，走缺省白名单行为
+		}
+		var comps []model.Company
+		switch scope {
+		case "all":
+			if err := db.Where("status = ?", "enabled").Order("id asc").Find(&comps).Error; err != nil {
+				log.Printf("[PORTAL][ERROR] 查询门户企业（all）失败：%v", err)
 			}
+		case "platform":
+			// mp_mode 空串 = 迁移前老库，按缺省 platform 处理（与 companyMPMode 同口径）
+			if err := db.Where("status = ? AND (mp_mode = ? OR mp_mode = ?)", "enabled", MPModePlatform, "").
+				Order("id asc").Find(&comps).Error; err != nil {
+				log.Printf("[PORTAL][ERROR] 查询门户企业（platform）失败：%v", err)
+			}
+		default:
+			for _, id := range parsePortalCompanyIDs(setting.GetString("portal_company_ids", "")) {
+				var comp model.Company
+				if db.First(&comp, "id = ? AND status = ?", id, "enabled").Error != nil {
+					continue // 白名单保存时校验过，但企业后来可能被停用——跳过而不是报错
+				}
+				comps = append(comps, comp)
+			}
+		}
+		out := make([]gin.H, 0, len(comps))
+		for _, comp := range comps {
 			var ci model.CompanyInfo
-			db.First(&ci, "company_id = ?", id)
+			db.First(&ci, "company_id = ?", comp.ID)
 			// 简称回退：company.short_name 本就是「公司信息简称的初始值」，
 			// 刚开通 / 没建扩展资料行的企业用它兜底，否则端上 shortName 空
 			// 会退回全称（一长串挤在 LOGO 位里）。有 company_infos 真值时不覆盖。
@@ -106,7 +131,7 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"id":        comp.ID,
 				"name":      comp.Name,
 				"shortName": shortName,
-				"logo":      model.ResolveResourceRef(ci.Logo, publicOriginFor(id)),
+				"logo":      model.ResolveResourceRef(ci.Logo, publicOriginFor(comp.ID)),
 			})
 		}
 		cdnCache(c)

@@ -42,6 +42,12 @@ function mountRow(item: Record<string, unknown>, modelValue = '') {
         // stub 掉服务端路径选择器弹窗：它内部含输入框（用于「直接输入路径」），
         // 会干扰「行内只有一个输入控件」的断言；弹窗本身在测试中不开（visible=false）
         'PathPickerDialog': { template: '<span class="path-picker-stub" />' },
+        // 门户企业多选是专用控件：这里只验证分支接入，控件自身行为由 PortalCompanyPicker.spec.ts 覆盖
+        'PortalCompanyPicker': {
+          name: 'PortalCompanyPicker',
+          props: ['modelValue', 'disabled'],
+          template: '<div class="portal-company-picker-stub" />',
+        },
       },
     },
   })
@@ -179,6 +185,24 @@ describe('SettingRow 路径类配置（浏览服务器目录按钮）', () => {
   it('只读项即便带 pathKind 也不渲染浏览按钮', () => {
     const w = mountRow({ key: 'mp_source_dir', type: 'string', pathKind: 'source_dir', readOnly: true })
     expect(w.find('.path-browse').exists()).toBe(false)
+  })
+})
+
+describe('小白友好：门户可见企业不再手填 ID 串', () => {
+  it('portal_company_ids 走专用多选控件，不渲染手填文本框', () => {
+    const w = mountRow({ key: 'portal_company_ids', type: 'string', name: '门户可见企业' }, '101,102')
+    expect(w.find('.portal-company-picker-stub').exists()).toBe(true)
+    expect(w.find('.row-control input').exists()).toBe(false)
+    // 控件回写仍走 SettingRow 统一的 change(key, value)，草稿/保存逻辑不用为它开特例
+    const picker = w.findComponent({ name: 'PortalCompanyPicker' })
+    picker.vm.$emit('update:modelValue', '101,103')
+    expect(w.emitted('change')).toEqual([['portal_company_ids', '101,103']])
+  })
+
+  it('其它 string 项不受影响，仍是普通文本框', () => {
+    const w = mountRow({ key: 'portal_intro_desc', type: 'string' }, '汇聚好企业')
+    expect(w.find('.portal-company-picker-stub').exists()).toBe(false)
+    expect(w.find('.row-control input').exists()).toBe(true)
   })
 })
 
