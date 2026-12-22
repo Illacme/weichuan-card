@@ -57,12 +57,17 @@ describe('门户首页：页面与构建注入', () => {
     expect(ts).not.toMatch(/filter\([^)]*companyId/)
   })
 
-  it('页脚为 © 2026 Illacme，整个品牌名统一用衬线体（大写 I 与小写 l 同族且可区分）', () => {
+  it('页脚年份取当前系统年份（不写死），整个品牌名统一用衬线体（大写 I 与小写 l 同族且可区分）', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     const wxss = read('miniprogram/pages/portal/portal.wxss')
+    const ts = read('miniprogram/pages/portal/portal.ts')
     // 旧文案必须彻底移除
     expect(wxml).not.toContain('提供服务')
-    expect(wxml).toContain('© 2026')
+    // 年份必须动态：WXML 里只能是插值，四位数字面量写死必然在跨年后失真；
+    // 真正的年份计算在页面 TS 里，取系统时钟，不依赖后端、不缓存。
+    expect(wxml).toMatch(/©\s*\{\{\s*year\s*\}\}/)
+    expect(wxml).not.toMatch(/©\s*(19|20)\d{2}/)
+    expect(ts).toMatch(/year\s*:\s*String\(new Date\(\)\.getFullYear\(\)\)/)
     // 整个 Illacme 在**同一个** text 节点里用衬线类，字体统一才协调；
     // 不能只给首字母 I 换字体、其余留 sans（两种字体混排看着不协调）。
     expect(wxml).toMatch(/class="portal-foot-brand">Illacme<\/text>/)

@@ -33,6 +33,9 @@ interface PortalCompany {
 
 Page({
   data: {
+    // 页脚版权年份取系统时钟，不写死：跨年不用重发小程序。
+    // onLoad 里再刷新一次，避免小程序进程跨年未重启时停留在旧年份。
+    year: String(new Date().getFullYear()),
     intro: DEFAULT_INTRO,
     brand: startupBrandName(),
     companies: [] as PortalCompany[],
@@ -56,6 +59,9 @@ Page({
     }
 
     bindTheme(this)
+    // 每次进页面都取一次系统年份：小程序进程可能跨年未重启，
+    // data 初始化只在模块加载时算一次，这里兜住跨年那一夜。
+    this.setData({ year: String(new Date().getFullYear()) })
     const sticky = getCompanyId()
     if (sticky > 0) {
       this.setData({ stickyId: sticky, stickyName: '继续访问上次企业' })

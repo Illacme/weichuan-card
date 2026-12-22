@@ -82,5 +82,5 @@
   <!-- 页脚：版权归属，弱化处理。
        整个 Illacme 用同一个衬线字体：大写 I 上下带横线，小写 l 带顶部弯钩，
        二者同族但形态可分；整词同字体也比只给首字母换字体协调。 -->
-  <view class="portal-foot">© 2026 <text class="portal-foot-brand">Illacme</text></view>
+  <view class="portal-foot">© {{year}} <text class="portal-foot-brand">Illacme</text></view>
 </view>
