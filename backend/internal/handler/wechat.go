@@ -170,14 +170,28 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少 code"})
 			return
 		}
-		wc := tenantWC(req.CompanyID)
-		if wc.AppID == "" || wc.AppSecret == "" {
+		// 两套凭据自动匹配：企业自有小程序与平台版小程序的 code 都能换取对应 openid。
+		// 逐套尝试时微信自己校验 appid 与 code 是否同属一个小程序，不信任客户端 companyId。
+		candidates := candidateWXApps(db, cfg, req.CompanyID)
+		if len(candidates) == 0 {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未配置小程序 AppID / WX_APPSECRET"})
 			return
 		}
-		openid, _, err := code2Session(wc, req.Code)
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": redactWXSecretText(err.Error())})
+		var openid string
+		var lastErr error
+		for _, wc := range candidates {
+			if got, _, err := code2Session(wc, req.Code); err == nil && got != "" {
+				openid = got
+				break
+			} else {
+				lastErr = err
+			}
+		}
+		if openid == "" {
+			if lastErr == nil {
+				lastErr = fmt.Errorf("微信身份换取失败")
+			}
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": redactWXSecretText(lastErr.Error())})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "openid": openid})

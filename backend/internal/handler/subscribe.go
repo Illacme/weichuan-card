@@ -271,6 +271,20 @@ type adminTodoNotice struct {
 	Page string
 }
 
+// wxSourceOf 按绑定时记录的 AppID 判断 openid 属于企业小程序还是平台小程序，
+// 返回可直接喂给 wxAppOf / adminTodoTemplate / leadNotifyTemplate 的租户维度：
+// 企业自有 AppID → 企业维度；平台 AppID → 0（全局）。
+// 老数据没有 AppID 记录时沿用企业维度，升级不会突然打断既有绑定。
+func wxSourceOf(db *gorm.DB, cfg config.Config, companyID int64, boundAppID string) int64 {
+	if boundAppID == "" || companyID <= 0 {
+		return companyID
+	}
+	if wxAppOf(db, companyID, cfg).AppID == boundAppID {
+		return companyID
+	}
+	return 0
+}
+
 // notifyAdminTodo 给本企业所有「已开启待办提醒」的管理员下发一条通知。
 //
 // 发不出去不是故障：微信一次性订阅按模板计配额，且没有查配额接口——
@@ -290,21 +304,24 @@ func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
 		if len(admins) == 0 {
 			return
 		}
-		tplID, fields := adminTodoTemplate(db, n.CompanyID)
-		if tplID == "" {
-			return // 未配置模板 = 功能未启用
-		}
-		if len(fields) != 3 {
-			log.Printf("[SUBSCRIBE] 待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
-			return
-		}
-		data := map[string]string{
-			fields[0]: clipRunes(n.Subject, 20),
-			fields[1]: clipRunes(n.Summary, 20),
-			fields[2]: clipRunes(n.Remark, 20),
-		}
 		for _, a := range admins {
-			err := sendSubscribe(wxAppOf(db, n.CompanyID, cfg), wechat.SubscribeMsg{
+			// 同一个企业的两位管理员可能分别从企业版/平台版小程序绑定：
+			// openid 与模板都按 AppID 隔离，必须逐个按绑定来源选同源模板与凭据。
+			source := wxSourceOf(db, cfg, n.CompanyID, a.WXAppID)
+			tplID, fields := adminTodoTemplate(db, source)
+			if tplID == "" {
+				continue // 该来源未配模板 = 这一路不启用
+			}
+			if len(fields) != 3 {
+				log.Printf("[SUBSCRIBE] 待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
+				continue
+			}
+			data := map[string]string{
+				fields[0]: clipRunes(n.Subject, 20),
+				fields[1]: clipRunes(n.Summary, 20),
+				fields[2]: clipRunes(n.Remark, 20),
+			}
+			err := sendSubscribe(wxAppOf(db, source, cfg), wechat.SubscribeMsg{
 				ToUser:     a.WXOpenID,
 				TemplateID: tplID,
 				Page:       n.Page,
@@ -365,7 +382,7 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 			return
 		}
 		var emp model.Employee
-		res := db.Select("staff_id, company_id, openid, status, lead_notify").
+		res := db.Select("staff_id, company_id, openid, open_app_id, status, lead_notify").
 			Where("staff_id = ? AND company_id = ? AND lead_notify = ? AND openid <> ? AND status = ?",
 				n.StaffID, n.CompanyID, true, "", "enabled").
 			Limit(1).Find(&emp)
@@ -379,7 +396,8 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 		if res.RowsAffected == 0 {
 			return
 		}
-		tplID, fields := leadNotifyTemplate(db, n.CompanyID)
+		source := wxSourceOf(db, cfg, n.CompanyID, emp.OpenAppID)
+		tplID, fields := leadNotifyTemplate(db, source)
 		if tplID == "" {
 			return // 未配置模板 = 功能未启用
 		}
@@ -394,7 +412,7 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 			fields[1]: clipRunes(n.Summary, 20),
 			fields[2]: clipRunes(n.Remark, 20),
 		}
-		sendErr := sendSubscribe(wxAppOf(db, n.CompanyID, cfg), wechat.SubscribeMsg{
+		sendErr := sendSubscribe(wxAppOf(db, source, cfg), wechat.SubscribeMsg{
 			ToUser:     emp.OpenID,
 			TemplateID: tplID,
 			Page:       n.Page,
@@ -475,8 +493,8 @@ func RegisterSubscribe(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"data": gin.H{
-				"auditTemplateId":     tplID,
-				"adminTodoTemplateId": adminTodoTplID,
+				"auditTemplateId":      tplID,
+				"adminTodoTemplateId":  adminTodoTplID,
 				"leadNotifyTemplateId": leadNotifyTplID,
 			},
 		})

@@ -145,7 +145,7 @@ func adminWXBindHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到管理员"})
 			return
 		}
-		openid, fail := resolveOpenID(db, cfg, a.CompanyID, req.Code)
+		openid, appID, fail := resolveOpenIDWithApp(db, cfg, a.CompanyID, req.Code)
 		if fail != nil {
 			c.JSON(http.StatusOK, fail)
 			return
@@ -165,8 +165,10 @@ func adminWXBindHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 		// MySQL 把值更新成相同内容时 RowsAffected=0，不能当成失败：
 		// 否则端上拿不到成功回执、hasAdminWxBound 无法置位，工作台会把
 		// 本机微信误判成「别处微信」继续提示替换绑定。
-		if a.WXOpenID != openid {
-			res := db.Model(&model.Admin{}).Where("id = ?", a.ID).Update("wx_openid", openid)
+		if a.WXOpenID != openid || a.WXAppID != appID {
+			res := db.Model(&model.Admin{}).Where("id = ?", a.ID).Updates(map[string]any{
+				"wx_openid": openid, "wx_app_id": appID,
+			})
 			if res.Error != nil || res.RowsAffected == 0 {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "绑定失败"})
 				return
@@ -212,7 +214,7 @@ func adminTodoSubscribeHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少 code"})
 				return
 			}
-			openid, fail := resolveOpenID(db, cfg, a.CompanyID, code)
+			openid, appID, fail := resolveOpenIDWithApp(db, cfg, a.CompanyID, code)
 			if fail != nil {
 				c.JSON(http.StatusOK, fail)
 				return
@@ -231,6 +233,7 @@ func adminTodoSubscribeHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 				return
 			}
 			updates["wx_openid"] = openid
+			updates["wx_app_id"] = appID
 		}
 		// 重复点「开启」时值没变，RowsAffected 可能是 0——那不是失败。
 		if err := db.Model(&model.Admin{}).Where("id = ?", a.ID).Updates(updates).Error; err != nil {

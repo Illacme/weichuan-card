@@ -11,12 +11,14 @@ import (
 // 小程序名片「座机」行优先展示本人的，为空时回退到公司总机。
 // CompanyID 为租户外键：员工归属企业；登录令牌携带该值实现后台按租户隔离。
 type Employee struct {
-	StaffID      int64  `gorm:"primaryKey;autoIncrement;column:staff_id" json:"staffId"`
-	CompanyID    int64  `gorm:"column:company_id;index" json:"companyId"`
-	Title        string `gorm:"column:title" json:"title"`       // 职位（对外展示）
-	Avatar       string `gorm:"column:avatar" json:"avatar"`     // 头像
-	Landline     string `gorm:"column:landline" json:"landline"` // 座机（办公号，按业务电话处理，不加密）
-	OpenID       string `gorm:"column:openid" json:"openid"`     // 微信 openid（登录时采集，供后台核实身份）
+	StaffID   int64  `gorm:"primaryKey;autoIncrement;column:staff_id" json:"staffId"`
+	CompanyID int64  `gorm:"column:company_id;index" json:"companyId"`
+	Title     string `gorm:"column:title" json:"title"`       // 职位（对外展示）
+	Avatar    string `gorm:"column:avatar" json:"avatar"`     // 头像
+	Landline  string `gorm:"column:landline" json:"landline"` // 座机（办公号，按业务电话处理，不加密）
+	OpenID    string `gorm:"column:openid" json:"openid"`     // 微信 openid（登录时采集，供后台核实身份）
+	// OpenAppID：openid 所属小程序的 AppID（与 Admin.WXAppID 同口径，下发新线索提醒用）。
+	OpenAppID    string `gorm:"column:open_app_id;index" json:"-"`
 	PasswordHash string `gorm:"column:password_hash" json:"-"`
 	Status       string `gorm:"column:status;default:enabled" json:"status"` // enabled / disabled
 	TokenVersion int    `gorm:"column:token_version;default:0" json:"-"`     // 安全戳：改密/禁用自增，令旧令牌失效
@@ -914,6 +916,9 @@ type Admin struct {
 	// 与 Employee.OpenID 同构（明文列、覆盖写），但绝不出现在任何响应体里——
 	// 它是「持有这个微信号即可签发管理员令牌」的凭据，泄露等于口令泄露。
 	WXOpenID string `gorm:"column:wx_openid;index" json:"-"`
+	// WXAppID：wx_openid 所属小程序的 AppID（两套凭据自动匹配时记录命中哪套）。
+	// 下发订阅消息时必须用同一个 AppID 的凭据与模板，否则 openid 跨小程序对不上。
+	WXAppID string `gorm:"column:wx_app_id;index" json:"-"`
 	// TodoSubscribe 是否在小程序里同意过「管理员待办提醒」。
 	//
 	// 为什么不能只看 WXOpenID：绑定微信是为了免密登录，那是被动能力；
@@ -1146,8 +1151,8 @@ type CompanyWXApp struct {
 	// LeadNotifyTmplID / LeadNotifyTmplFields 是「名片主人新线索提醒」模板。
 	// 第三套模板，与审核结果、管理员待办都不共用：收件人是员工本人、跳转页是
 	// 员工线索页，且微信一次性订阅按模板计配额，共用会串味并抢配额。
-	LeadNotifyTmplID     string    `gorm:"column:lead_notify_tmpl_id;size:128" json:"-"`
-	LeadNotifyTmplFields string    `gorm:"column:lead_notify_tmpl_fields;size:128" json:"-"`
+	LeadNotifyTmplID     string `gorm:"column:lead_notify_tmpl_id;size:128" json:"-"`
+	LeadNotifyTmplFields string `gorm:"column:lead_notify_tmpl_fields;size:128" json:"-"`
 	// SourceDir 该企业专属小程序源码目录（含 project.config.json）。
 	// 客户专属小程序把品牌名编译期写进源码，多客户必须各自一份源码目录；
 	// 空串 = 回落全局 MP_SOURCE_DIR（向后兼容未配的存量企业）。

@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS employees (
   lead_notify TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '是否明确同意接收新访客线索提醒（0=不发，1=按一次性订阅发送）',
   show_lead_entry TINYINT(1) NOT NULL DEFAULT 0
-  COMMENT '是否显示员工「我的」页访客线索入口：1=显示，0=隐藏（缺省）'
+  COMMENT '是否显示员工「我的」页访客线索入口：1=显示，0=隐藏（缺省）',
+  open_app_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'openid 所属小程序 AppID，空=老数据按企业口径处理',
+  INDEX idx_emp_open_app_id (open_app_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_infos (
@@ -239,7 +241,9 @@ CREATE TABLE IF NOT EXISTS admins (
   INDEX idx_admin_company (company_id),
   INDEX idx_admins_wx_openid (wx_openid),
   todo_subscribe TINYINT(1) NOT NULL DEFAULT 0
-  COMMENT '是否在小程序里同意过管理员待办提醒（0=不发，1=按一次性订阅发送）'
+  COMMENT '是否在小程序里同意过管理员待办提醒（0=不发，1=按一次性订阅发送）',
+  wx_app_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'wx_openid 所属小程序 AppID，空=老数据按企业口径处理',
+  INDEX idx_admins_wx_app_id (wx_app_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (

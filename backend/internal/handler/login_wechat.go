@@ -43,18 +43,56 @@ var code2Session = wechat.Code2Session
 // 属于另一个小程序，拿去匹配员工必然对不上——所以绑定场景一律用员工自己的企业，
 // 不信任客户端传来的值（见 wechatBindHandler）。
 func resolveOpenID(db *gorm.DB, cfg config.Config, companyID int64, code string) (string, gin.H) {
-	wc := wxAppOf(db, companyID, cfg)
-	if wc.AppID == "" || wc.AppSecret == "" {
-		return "", gin.H{"code": 1, "msg": "未配置小程序 AppID / WX_APPSECRET，暂不能使用微信登录"}
+	openid, _, fail := resolveOpenIDWithApp(db, cfg, companyID, code)
+	return openid, fail
+}
+
+// candidateWXApps 返回按优先级去重的候选凭据：先企业自有，再平台全局。
+//
+// 企业管理员可能从朗汇独立版小程序（企业 AppID）登录，也可能从平台版小程序
+// （平台 AppID）登录；同一自然人在两套小程序里的 openid 不同。微信会校验
+// appid 与 code 是否同属一个小程序，所以用 code 逐套尝试即可自动识别来源，
+// 不必也不该信任客户端传来的 companyId（它可以被伪造）。
+// 两套凭据相同时只保留一套——同一个 code 调第二次会被微信判成「已使用」。
+func candidateWXApps(db *gorm.DB, cfg config.Config, companyID int64) []wechat.Config {
+	out := []wechat.Config{}
+	seen := map[string]bool{}
+	for _, cid := range []int64{companyID, 0} {
+		wc := wxAppOf(db, cid, cfg)
+		if wc.AppID == "" || wc.AppSecret == "" {
+			continue
+		}
+		key := wc.AppID + "\x00" + wc.AppSecret
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, wc)
 	}
-	openid, _, err := code2Session(wc, code)
-	if err != nil {
-		// 不把微信的原始错误码直接甩给用户（对用户没有意义），但必须留在服务端日志里，
+	return out
+}
+
+// resolveOpenIDWithApp 逐套尝试凭据换取 openid，返回命中的 openid 与 AppID。
+// 必须把 AppID 一起返回并记到绑定记录上：下发订阅消息时用错小程序凭据/模板，
+// 用户就永远收不到提醒，且日志里只看到「模板不存在」，极难往绑定链路上想。
+func resolveOpenIDWithApp(db *gorm.DB, cfg config.Config, companyID int64, code string) (string, string, gin.H) {
+	apps := candidateWXApps(db, cfg, companyID)
+	if len(apps) == 0 {
+		return "", "", gin.H{"code": 1, "msg": "未配置小程序 AppID / WX_APPSECRET，暂不能使用微信登录"}
+	}
+	var lastErr error
+	for _, wc := range apps {
+		openid, _, err := code2Session(wc, code)
+		if err == nil && strings.TrimSpace(openid) != "" {
+			return openid, wc.AppID, nil
+		}
+		lastErr = err
+		// 不把微信原始错误码甩给用户（对用户没有意义），但必须留服务端日志：
 		// 否则「一键登录一直失败」只能靠猜是凭据错、code 过期还是网络问题。
-		log.Printf("[WECHAT-LOGIN] code2session 失败 company=%d err=%v", companyID, err)
-		return "", gin.H{"code": 1, "msg": "微信登录失败，请重试"}
+		log.Printf("[WECHAT-LOGIN] code2session 尝试失败 company=%d appid=%s err=%v", companyID, wc.AppID, err)
 	}
-	return openid, nil
+	log.Printf("[WECHAT-LOGIN] 所有候选凭据均未匹配 code company=%d err=%v", companyID, lastErr)
+	return "", "", gin.H{"code": 1, "msg": "微信登录失败，请重试"}
 }
 
 // wechatLoginHandler 一键登录。
@@ -153,7 +191,7 @@ func wechatBindHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 		}
 		// 凭据取员工自己的企业，不取客户端传的 companyId：绑定是已登录场景，
 		// 身份是确定的，没有任何理由相信入参（用错凭据会把别家小程序的 openid 绑进来）。
-		openid, fail := resolveOpenID(db, cfg, me.CompanyID, req.Code)
+		openid, appID, fail := resolveOpenIDWithApp(db, cfg, me.CompanyID, req.Code)
 		if fail != nil {
 			c.JSON(http.StatusOK, fail)
 			return
@@ -174,14 +212,14 @@ func wechatBindHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 		// 幂等短路：重复绑定同一个微信时 MySQL 的 RowsAffected 只数「值真的变了」的行，
 		// 原样 UPDATE 会返回 0。若一律当失败，员工再点一次就会看到「绑定失败」，
 		// 但其实早就绑好了。没有状态变化也不必再记一条审计。
-		if me.OpenID == openid {
+		if me.OpenID == openid && me.OpenAppID == appID {
 			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已绑定，下次可直接微信一键登录"})
 			return
 		}
-		rebind := me.OpenID != ""
+		rebind := me.OpenID != "" && me.OpenID != openid
 		res := db.Model(&model.Employee{}).
 			Where("staff_id = ?", me.StaffID).
-			Update("openid", openid)
+			Updates(map[string]any{"openid": openid, "open_app_id": appID})
 		if res.Error != nil || res.RowsAffected == 0 {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "绑定失败"})
 			return
