@@ -78,6 +78,17 @@
     <view class="aem-edit-row">
       <text class="aem-edit-label">手机</text>
       <input value="{{createForm.phone}}" data-field="phone" bindinput="onCreateInput" placeholder="登录账号，必填" />
+      <!-- 与申请开通员工账号页一致：默认只露一个手机号框，点右侧「+ 备用手机号」展开 -->
+      <view class="add-sub" wx:if="{{!showCreatePhone2}}" bindtap="onToggleCreatePhone2">
+        <text class="add-sub-plus">+</text>
+        <text class="add-sub-text">备用手机号</text>
+      </view>
+    </view>
+    <!-- 备用手机号（选填）：空 label 与其它行左缘对齐，「×」收起并清空 -->
+    <view class="aem-edit-row" wx:if="{{showCreatePhone2}}">
+      <text class="aem-edit-label"></text>
+      <input value="{{createForm.phone2}}" data-field="phone2" bindinput="onCreateInput" placeholder="备用手机号" />
+      <view class="del-sub" bindtap="onToggleCreatePhone2"><text class="del-sub-x">×</text></view>
     </view>
     <view class="aem-edit-row">
       <text class="aem-edit-label">职位</text>
@@ -86,10 +97,6 @@
     <view class="aem-edit-row">
       <text class="aem-edit-label">座机</text>
       <input value="{{createForm.landline}}" data-field="landline" bindinput="onCreateInput" placeholder="选填" />
-    </view>
-    <view class="aem-edit-row">
-      <text class="aem-edit-label">备用手机</text>
-      <input value="{{createForm.phone2}}" data-field="phone2" bindinput="onCreateInput" placeholder="选填" />
     </view>
     <view class="aem-edit-row">
       <text class="aem-edit-label">邮箱</text>

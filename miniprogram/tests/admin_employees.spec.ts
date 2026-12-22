@@ -194,4 +194,98 @@ describe('管理员端新增员工', () => {
       expect(wxml, `缺少字段 ${field}`).toContain(`data-field="${field}"`)
     }
   })
+
+  describe('备用手机号交互与申请开通页一致', () => {
+    it('默认收起，点主手机号右侧「+ 备用手机号」展开后可填写并随创建提交', async () => {
+      mocks.adminRequest.mockImplementation(async (m: string, path: string, body?: any) => {
+        if (m === 'POST' && path === '/api/admin/employees') {
+          return { code: 0, staffId: 99, initialPassword: 'init123' }
+        }
+        if (m === 'GET' && path === '/api/admin/employees') return { code: 0, data: [ROW], total: 1 }
+        return { code: 0 }
+      })
+      const p = await load()
+      p.onShow()
+      await flush()
+      p.onCreateTap()
+      expect(p.data.showCreatePhone2).toBe(false)
+
+      p.onToggleCreatePhone2()
+      expect(p.data.showCreatePhone2).toBe(true)
+      p.onCreateInput({ currentTarget: { dataset: { field: 'phone2' } }, detail: { value: '13900000009' } })
+      fillCreate(p)
+      await p.onCreateSave()
+      await flush()
+
+      const post = mocks.adminRequest.mock.calls.filter(
+        (c: any[]) => c[0] === 'POST' && c[1] === '/api/admin/employees'
+      )[0]
+      expect(post[2].phone2).toBe('13900000009')
+    })
+
+    it('收起时清空已填备用号并同步解除离开确认，避免暗数据', async () => {
+      const p = await load()
+      p.onShow()
+      await flush()
+      p.onCreateTap()
+      p.onToggleCreatePhone2()
+      p.onCreateInput({ currentTarget: { dataset: { field: 'phone2' } }, detail: { value: '13900000009' } })
+      expect(wxStub.enableAlertBeforeUnload).toHaveBeenCalledTimes(1)
+
+      p.onToggleCreatePhone2()
+      expect(p.data.showCreatePhone2).toBe(false)
+      expect(p.data.createForm.phone2).toBe('')
+      expect(wxStub.disableAlertBeforeUnload).toHaveBeenCalled()
+    })
+
+    it('取消与创建成功后复位展开态，下次新增仍是单手机号', async () => {
+      mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+        if (m === 'POST' && path === '/api/admin/employees') {
+          return { code: 0, staffId: 99, initialPassword: 'init123' }
+        }
+        if (m === 'GET' && path === '/api/admin/employees') return { code: 0, data: [ROW], total: 1 }
+        return { code: 0 }
+      })
+      const p = await load()
+      p.onShow()
+      await flush()
+      p.onCreateTap()
+      p.onToggleCreatePhone2()
+      p.onCreateCancel()
+      expect(p.data.showCreatePhone2).toBe(false)
+
+      p.onCreateTap()
+      expect(p.data.showCreatePhone2).toBe(false)
+      p.onToggleCreatePhone2()
+      fillCreate(p)
+      await p.onCreateSave()
+      await flush()
+      expect(p.data.showCreatePhone2).toBe(false)
+    })
+
+    it('WXML 用「+ 备用手机号」按钮与 × 收起行，不再常驻备用手机标签行', () => {
+      const wxml = readFileSync(resolve(HERE, '../pages/admin/employees/employees.wxml'), 'utf-8')
+      const open = readFileSync(resolve(HERE, '../pages/apply/open/open.wxml'), 'utf-8')
+      const createAt = wxml.indexOf('<!-- 新增员工')
+      const createBlock = wxml.slice(createAt, wxml.indexOf('<!-- 五项授权'))
+      expect(createBlock).toContain('bindtap="onToggleCreatePhone2"')
+      expect(createBlock).toContain('class="add-sub"')
+      expect(createBlock).toContain('class="add-sub-plus"')
+      expect(createBlock).toContain('class="add-sub-text">备用手机号')
+      expect(createBlock).toMatch(/wx:if="\{\{showCreatePhone2\}\}"/)
+      expect(createBlock).toMatch(/class="del-sub"[^>]*bindtap="onToggleCreatePhone2"/)
+      expect(createBlock).toContain('class="del-sub-x">×')
+      // 「+ 备用手机号」按钮出现在主手机号行内，而不是单独一行
+      const phoneAt = createBlock.indexOf('data-field="phone"')
+      const addAt = createBlock.indexOf('class="add-sub"')
+      expect(addAt).toBeGreaterThan(phoneAt)
+      expect(createBlock.slice(phoneAt, addAt)).not.toContain('</view>')
+      // 常驻的「备用手机」标签行已移除；展开行与申请开通页同样用空 label 对齐
+      expect(createBlock).not.toContain('>备用手机<')
+      expect(createBlock).not.toContain('aem-edit-label">备用手机')
+      for (const token of ['add-sub-plus', 'add-sub-text', 'del-sub-x', '备用手机号']) {
+        expect(open, `申请开通页缺少 ${token}，说明两端口径不一致`).toContain(token)
+      }
+    })
+  })
 })

@@ -1,8 +1,9 @@
 // 小程序端「企业管理 → 员工管理」。
 //
 // 手机上闭环：新增员工、启停、重置密码、五项功能授权、少数字段快改。
-// 新增只露出六个常用字段（姓名/手机/职位/座机/备用手机/邮箱）：手机号同时是登录账号，
-// 必填；头像不露出但创建时显式传空串，后端 normalizeResourceRef 会收敛。
+// 新增露出姓名/手机/职位/座机/邮箱，备用手机号由主手机号行右侧「+ 备用手机号」
+// 展开（与申请开通员工账号页同一交互，默认收起，收起时清空避免暗数据）：
+// 手机号同时是登录账号，必填；头像不露出但创建时显式传空串，后端 normalizeResourceRef 会收敛。
 // 快改只露出姓名 / 手机 / 职位 / 座机四个字段，phone2 / email / avatar 不露出但
 // 会原样回传，避免整对象保存时被后端清空。
 //
@@ -82,6 +83,9 @@ Page({
     editForm: blankEdit(),
     createVisible: false,
     createForm: blankCreate(),
+    // 备用手机号输入框是否展开：与 pages/apply/open 一致，默认收起，
+    // 由「手机」行右侧「+ 备用手机号」切换，收起时清空 createForm.phone2
+    showCreatePhone2: false,
     createSaving: false,
   },
 
@@ -173,7 +177,18 @@ Page({
     const form = blankCreate()
     createInitial = snapshot(form, CREATE_FIELDS)
     clearUnsavedAlert()
-    this.setData({ createVisible: true, createForm: form })
+    this.setData({ createVisible: true, createForm: form, showCreatePhone2: false })
+  },
+
+  // 「+ 备用手机号」/「×」：与申请开通员工账号页同一交互。
+  // 收起时顺手清空已填内容，避免「看不见但仍被提交」的暗数据；
+  // 清空后草稿可能回到初始态，因此同步一次离开确认。
+  onToggleCreatePhone2() {
+    const show = !this.data.showCreatePhone2
+    const createForm = { ...this.data.createForm }
+    if (!show) createForm.phone2 = ''
+    this.setData({ showCreatePhone2: show, createForm })
+    this.syncLeaveAlert()
   },
 
   onCreateInput(e: any) {
@@ -186,7 +201,7 @@ Page({
   onCreateCancel() {
     createInitial = ''
     clearUnsavedAlert()
-    this.setData({ createVisible: false, createForm: blankCreate() })
+    this.setData({ createVisible: false, createForm: blankCreate(), showCreatePhone2: false })
   },
 
   async onCreateSave() {
@@ -220,7 +235,7 @@ Page({
       const share = accountShareText((r as any).staffId, form.name, form.phone, (r as any).initialPassword)
       createInitial = ''
       clearUnsavedAlert()
-      this.setData({ createVisible: false, createForm: blankCreate() })
+      this.setData({ createVisible: false, createForm: blankCreate(), showCreatePhone2: false })
       wx.showToast({ title: '已新增员工', icon: 'success' })
       copyAccountShare(share, '新增成功，账号信息已复制', '新增成功，账号信息如下')
       void this.load(1, true)
