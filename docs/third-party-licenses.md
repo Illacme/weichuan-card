@@ -1,6 +1,6 @@
 # 第三方依赖许可清单（自动生成）
 
-> 生成日期：2026-11-28　·　随依赖版本变动会失效，交付前请重新生成一次。
+> 生成日期：2026-12-23　·　随依赖版本变动会失效，交付前请重新生成一次。
 >
 > 本软件（微传名片）为专有商业软件，许可见 [../LICENSE](../LICENSE)。
 > **本清单中的第三方组件不因该许可而改变**——它们各自仍受其原始许可约束。
@@ -74,7 +74,7 @@ BSD 家族按第三条款（不得以作者名义背书）区分 2-Clause / 3-Cl
 > 只含 `go list -deps ./...` 命中的模块，即真正链进 `cmd/server` / `cmd/devserver` 的那些；
 > 仅测试期使用的模块（如 `github.com/stretchr/testify`）不随产物分发，故不在表内。
 
-## 前端 npm 依赖（运行时 127 个，随 `npm run build` 产物分发）
+## 前端 npm 依赖（运行时 126 个，随 `npm run build` 产物分发）
 
 | 包                                  | 版本      | 许可           |
 |------------------------------------|---------|--------------|
@@ -124,7 +124,7 @@ BSD 家族按第三条款（不得以作者名义背书）区分 2-Clause / 3-Cl
 | agent-base                         | 6.0.2   | MIT          |
 | async-validator                    | 4.2.5   | MIT          |
 | asynckit                           | 0.4.0   | MIT          |
-| axios                              | 1.20.0  | MIT          |
+| axios                              | 1.23.0  | MIT          |
 | call-bind-apply-helpers            | 1.0.2   | MIT          |
 | combined-stream                    | 1.0.8   | MIT          |
 | compute-scroll-into-view           | 1.0.20  | MIT          |
@@ -190,7 +190,6 @@ BSD 家族按第三条款（不得以作者名义背书）区分 2-Clause / 3-Cl
 | postcss                            | 8.5.30  | MIT          |
 | preact                             | 10.29.8 | MIT          |
 | prismjs                            | 1.30.0  | MIT          |
-| proxy-from-env                     | 2.1.0   | MIT          |
 | scroll-into-view-if-needed         | 2.2.31  | MIT          |
 | slate                              | 0.72.8  | MIT          |
 | slate-history                      | 0.66.0  | MIT          |
