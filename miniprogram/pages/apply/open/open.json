@@ -1,7 +1,6 @@
 {
   "navigationBarTitleText": "申请开通",
   "usingComponents": {
-    "privacy-consent": "/components/privacy-consent/index",
-    "company-switch": "/components/company-switch/index"
+    "privacy-consent": "/components/privacy-consent/index"
   }
 }

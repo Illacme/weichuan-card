@@ -1,6 +1,3 @@
 {
-  "navigationBarTitleText": "登录",
-  "usingComponents": {
-    "company-switch": "/components/company-switch/index"
-  }
+  "navigationBarTitleText": "登录"
 }

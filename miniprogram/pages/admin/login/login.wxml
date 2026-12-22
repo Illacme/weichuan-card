@@ -7,7 +7,7 @@
         <view class="admlogin-glyph"></view>
       </view>
       <view class="admlogin-title">企业管理员登录</view>
-      <view class="admlogin-sub">用 PC 后台账号登录，随时处理待审申请</view>
+      <view class="admlogin-sub">用 PC 后台账号登录，管理企业名片与待办</view>
     </view>
 
     <!-- 默认登录：白底圆角卡片，账号 / 密码两行 + 主按钮 -->

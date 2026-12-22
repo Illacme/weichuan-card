@@ -164,32 +164,50 @@ describe('共享企业切换组件', () => {
   })
 })
 
-describe('三页接入与门户选企业即粘滞', () => {
-  it('登录页注册并使用切换组件，切换后刷新品牌与解绑订阅模板', () => {
+describe('企业切换统一收敛到「我的」唯一入口', () => {
+  it('员工登录页不再放切换栏，只读继承当前企业上下文', () => {
     const json = JSON.parse(read('pages/employee/login/login.json'))
-    expect(json.usingComponents['company-switch']).toBe('/components/company-switch/index')
+    expect(json.usingComponents || {}).not.toHaveProperty('company-switch')
     const wxml = read('pages/employee/login/login.wxml')
-    expect(wxml).toContain('<company-switch')
-    expect(wxml).toContain('bind:change="onCompanyChange"')
+    expect(wxml).not.toContain('<company-switch')
+    expect(wxml).not.toContain('onCompanyChange')
     const ts = read('pages/employee/login/login.ts')
-    expect(ts).toContain('async onCompanyChange(')
-    expect(ts).toContain('this.loadBrand()')
+    expect(ts).not.toContain('onCompanyChange(')
     expect(ts).toContain('loadUnbindTemplate(getCompanyId())')
   })
 
-  it('申请开通页用切换组件替换静态「申请加入」行，切换后刷新目标企业', () => {
+  it('申请开通页恢复只读「申请加入」行，不再重复切换栏', () => {
     const json = JSON.parse(read('pages/apply/open/open.json'))
-    expect(json.usingComponents['company-switch']).toBe('/components/company-switch/index')
+    expect(json.usingComponents || {}).not.toHaveProperty('company-switch')
     const wxml = read('pages/apply/open/open.wxml')
-    expect(wxml).toContain('<company-switch')
-    expect(wxml).toContain('bind:change="onCompanyChange"')
-    expect(wxml).toContain('wx:elif="{{companyName}}"')
+    expect(wxml).not.toContain('<company-switch')
+    expect(wxml).toContain('class="company-value"')
+    expect(wxml).toContain('wx:if="{{companyName}}"')
     const ts = read('pages/apply/open/open.ts')
-    expect(ts).toContain('onCompanyChange(')
-    expect(ts).toContain('this.loadCompany()')
+    expect(ts).not.toContain('onCompanyChange(')
   })
 
-  it('「我的」未登录态接入切换组件，让员工不必先找企业名片', () => {
+  it('管理员登录页不加切换栏，多企业 code:3 明确引导回「我的」选企业', async () => {
+    const json = JSON.parse(read('pages/admin/login/login.json'))
+    expect(json.usingComponents || {}).not.toHaveProperty('company-switch')
+    const wxml = read('pages/admin/login/login.wxml')
+    expect(wxml).not.toContain('<company-switch')
+    expect(wxml).toContain('管理企业名片与待办')
+    expect(wxml).not.toContain('随时处理待审申请')
+
+    vi.resetModules()
+    vi.stubGlobal('Page', () => {})
+    const { loginFailure } = await import('../pages/admin/login/login')
+    const multi = loginFailure(3, '该微信绑定了多个企业管理员账号，请用账号密码登录')
+    expect(multi.title).toBe('需要选择所属企业')
+    expect(multi.content).toContain('我的')
+    expect(multi.content).toContain('选择所属企业')
+    const unbound = loginFailure(3, '该微信还没有绑定管理员账号，请先用账号密码登录')
+    expect(unbound.title).toBe('免密登录不可用')
+    expect(unbound.content).toContain('账号密码登录')
+  })
+
+  it('「我的」未登录态保留唯一切换入口', () => {
     const json = JSON.parse(read('pages/employee/me/me.json'))
     expect(json.usingComponents['company-switch']).toBe('/components/company-switch/index')
     const wxml = read('pages/employee/me/me.wxml')

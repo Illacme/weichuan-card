@@ -2,7 +2,6 @@ import { request, apiBaseUrl, assetUrl } from '../../../utils/request'
 import { getOpenid } from '../../../utils/wechat'
 import { ensurePrivacy, needConsent } from '../../../utils/privacy'
 import { onImgFail } from '../../../utils/thumb'
-import { SOURCE_COMPANY_ID } from '../../../utils/sourceConfig'
 import {
   loadAuditTemplate,
   requestAuditSubscribe,
@@ -41,8 +40,6 @@ Page({
     // 备用手机号输入框是否展开：默认收起（多数人只有一个号），
     // 由「手机」行右侧「+ 备用手机号」按钮切换；编辑/回填场景见 loadMe
     showPhone2: false,
-    // 平台版显示「申请加入」企业切换条；独立版锁定单租户，只显示静态企业名
-    platform: SOURCE_COMPANY_ID === 0,
     // 申请目标企业名（GET /api/company）：让访客知道在申请加入哪家企业
     companyName: '',
     saving: false,
@@ -99,10 +96,6 @@ Page({
         }
       })
       .catch(() => {})
-  },
-  // 平台版切换所属企业后刷新申请目标企业名，保证表单顶部与实际提交租户一致
-  onCompanyChange() {
-    this.loadCompany()
   },
   // 头像预览加载失败：记下失败的地址，WXML 据此换成「加载失败」占位（见 utils/thumb.ts）
   onImgFail,

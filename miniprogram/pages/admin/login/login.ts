@@ -28,6 +28,14 @@ export function loginFailure(code: number, msg?: string): { title: string; conte
     }
   }
   if (code === 3) {
+    // 管理员绑定企业，同一微信可能管理多家企业。后端按「我的」页选中的企业收窄，
+    // 命中多条时引导回「我的」选企业，或用账号密码直接进绑定企业。
+    if (msg && msg.includes('多个')) {
+      return {
+        title: '需要选择所属企业',
+        content: '你在多家企业都是管理员，请先在「我的」选择所属企业，或用账号密码登录',
+      }
+    }
     return {
       title: '免密登录不可用',
       content: msg || '该微信还没有绑定管理员账号，请先用账号密码登录',
