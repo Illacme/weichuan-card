@@ -55,6 +55,35 @@
   gap: 12rpx;
 }
 
+/* 长按手柄独占 touchmove：不拦截列表其它区域的正常滚动 */
+.ac-drag-handle {
+  flex: none;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 10rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  letter-spacing: -4rpx;
+  color: #b9c4d2;
+  background: #f5f7fa;
+  user-select: none;
+}
+
+.ac-drag-handle.dragging {
+  color: var(--wc-primary);
+  background: rgba(var(--wc-primary-rgb), 0.10);
+}
+
+.ac-row-dragging {
+  position: relative;
+  z-index: 2;
+  border: 2rpx solid rgba(var(--wc-primary-rgb), 0.35);
+  box-shadow: 0 12rpx 32rpx rgba(30, 90, 160, 0.18);
+  transform: scale(1.015);
+}
+
 .ac-order {
   flex: none;
   min-width: 44rpx;
@@ -141,14 +170,15 @@
 }
 
 .ac-bar-btn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 88rpx;
-  min-height: 56rpx;
-  padding: 12rpx 16rpx;
-  border-radius: 12rpx;
-  text-align: center;
+  height: 48rpx;
+  padding: 0 16rpx;
+  border-radius: 10rpx;
   font-size: 24rpx;
-  line-height: 32rpx;
+  line-height: 1;
   color: #66748a;
   background: #f5f7fa;
 }

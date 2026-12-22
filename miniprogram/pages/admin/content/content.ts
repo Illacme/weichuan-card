@@ -54,8 +54,8 @@ function isKind(v: unknown): v is Kind {
 // 列表只做「识别 + 进入」：原始行原样保留给 CRUD，另算一份视图行给 WXML。
 // 视图行只承担三件事：① 序号与特殊态胶囊（默认「显示中」不占位置）；
 // ② 正文摘要化（富文本绝不把 <p>/<img src> 摊在卡片里）；
-// ③ 首尾排序禁用态与锁定分类的删除入口收口。
-function buildViewRows(kind: Kind, list: any[]): any[] {
+// ③ 首尾排序禁用态、拖拽高亮与锁定分类的删除入口收口。
+function buildViewRows(kind: Kind, list: any[], dragId = 0): any[] {
   return list.map((row, index) => {
     const view: any = {
       ...row,
@@ -64,6 +64,7 @@ function buildViewRows(kind: Kind, list: any[]): any[] {
       orderText: index + 1 < 10 ? '0' + (index + 1) : String(index + 1),
       canUp: index > 0,
       canDown: index < list.length - 1,
+      dragging: !!dragId && Number(row.id) === Number(dragId),
       badges: [],
       previewText: '',
       richText: false,
@@ -90,6 +91,17 @@ function buildViewRows(kind: Kind, list: any[]): any[] {
 
 const guard = latestGuard()
 
+// 按住拖动的瞬时状态不入 data：它只在一次手势内有效，松手即清。
+// DEFAULT_ROW_HEIGHT 是 px 兜底值（约 320rpx），真机测量到真实行高后覆盖。
+const DEFAULT_ROW_HEIGHT = 160
+let dragState: {
+  kind: Kind
+  origin: any[]
+  index: number
+  startY: number
+  rowHeight: number
+} | null = null
+
 Page({
   data: {
     ready: false,
@@ -102,6 +114,8 @@ Page({
     categoryNames: {} as Record<string, string>,
     viewRows: [] as any[],
     editor: null as any,
+    dragActive: false,
+    dragId: 0,
     saving: false,
     imgUploading: false,
     imgFail: '',
@@ -124,6 +138,7 @@ Page({
 
   onUnload() {
     guard.cancel()
+    dragState = null
   },
 
   onPullDownRefresh() {
@@ -136,7 +151,7 @@ Page({
 
   syncViewRows() {
     const kind = this.data.section as Kind
-    this.setData({ viewRows: buildViewRows(kind, (this.data[kind] as any[]) || []) })
+    this.setData({ viewRows: buildViewRows(kind, (this.data[kind] as any[]) || [], this.data.dragId) })
   },
 
   async load() {
@@ -180,7 +195,8 @@ Page({
   onSectionChange(e: any) {
     const section = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.section
     if (!isKind(section)) return
-    this.setData({ section, editor: null })
+    dragState = null
+    this.setData({ section, editor: null, dragActive: false, dragId: 0 })
     this.syncViewRows()
   },
 
@@ -338,7 +354,35 @@ Page({
     })
   },
 
-  async onMoveTap(e: any) {
+  // 排序统一走 1-based 全量提交；rollback 是拖拽前的列表快照，
+  // 失败时先本地回滚，避免用户看到「拖成功了」但刷新后又弹回旧顺序。
+  async applySort(kind: Kind, list: any[], rollback?: any[]) {
+    const items = list.map((x, i) => ({ id: Number(x.id), sort: i + 1 }))
+    const revert = () => {
+      if (!rollback) return
+      this.setData({ [kind]: rollback }, () => this.syncViewRows())
+    }
+    try {
+      const r = await adminRequest('PUT', '/api/admin/' + kind + '/sort', items)
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '排序保存失败', icon: 'none' })
+        revert()
+        void this.load()
+        return
+      }
+      wx.showToast({ title: '顺序已更新', icon: 'success' })
+    } catch {
+      wx.showToast({ title: '排序保存失败，请重试', icon: 'none' })
+      revert()
+      void this.load()
+    }
+  },
+
+  onMoveTap(e: any) {
     const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
     const kind = ds.kind
     const id = Number(ds.id)
@@ -351,24 +395,71 @@ Page({
     const moved = list[idx]
     list[idx] = list[next]
     list[next] = moved
-    const items = list.map((x, i) => ({ id: Number(x.id), sort: i + 1 }))
     this.setData({ [kind]: list, viewRows: buildViewRows(kind, list) })
+    void this.applySort(kind, list)
+  },
+
+  // 按住 ⋮⋮ 拖动：catchtouchmove 只绑在手柄上，页面其余区域照常滚动。
+  // 手指跨过半行即换位，viewRows 实时重排；松手才提交一次 /sort。
+  onDragStart(e: any) {
+    if (this.data.editor || dragState) return
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const kind = this.data.section
+    const idx = Number(ds.idx)
+    const list = (this.data[kind] as any[]) || []
+    if (!Number.isInteger(idx) || idx < 0 || idx >= list.length || list.length < 2) return
+    const y = e && e.touches && e.touches[0] ? Number(e.touches[0].clientY) : 0
+    dragState = { kind, origin: list.slice(), index: idx, startY: y, rowHeight: DEFAULT_ROW_HEIGHT }
+    this.setData({ dragActive: true, dragId: Number(list[idx].id) })
+    this.syncViewRows()
+    if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' })
+    this.measureRows()
+  },
+
+  measureRows() {
+    if (typeof wx.createSelectorQuery !== 'function') return
     try {
-      const r = await adminRequest('PUT', '/api/admin/' + kind + '/sort', items)
-      if (r.code === 401) {
-        wx.redirectTo({ url: LOGIN_PAGE })
-        return
-      }
-      if (r.code !== 0) {
-        wx.showToast({ title: r.msg || '排序保存失败', icon: 'none' })
-        void this.load()
-        return
-      }
-      wx.showToast({ title: '顺序已更新', icon: 'success' })
+      wx.createSelectorQuery().selectAll('.ac-row').boundingClientRect((rects: any[]) => {
+        if (!dragState || !Array.isArray(rects) || rects.length < 2) return
+        const heights = rects.map((r) => Number(r && r.height) || 0).filter((h) => h > 0)
+        if (heights.length) {
+          dragState.rowHeight = heights.reduce((a, b) => a + b, 0) / heights.length
+        }
+      }).exec()
     } catch {
-      wx.showToast({ title: '排序保存失败，请重试', icon: 'none' })
-      void this.load()
+      // 模拟器不支持节点查询时用默认行高兜底，不影响拖拽主流程
     }
+  },
+
+  onDragMove(e: any) {
+    if (!dragState || !e || !e.touches || !e.touches[0]) return
+    const y = Number(e.touches[0].clientY)
+    if (!Number.isFinite(y)) return
+    const kind = dragState.kind
+    if (kind !== this.data.section) return
+    const list = (this.data[kind] as any[]).slice()
+    const step = Math.round((y - dragState.startY) / dragState.rowHeight)
+    const target = Math.max(0, Math.min(list.length - 1, dragState.index + step))
+    if (target === dragState.index) return
+    const moved = list.splice(dragState.index, 1)[0]
+    list.splice(target, 0, moved)
+    dragState.index = target
+    dragState.startY = y
+    this.setData({ [kind]: list })
+    this.syncViewRows()
+  },
+
+  onDragEnd() {
+    const state = dragState
+    if (!state) return
+    dragState = null
+    this.setData({ dragActive: false, dragId: 0 })
+    this.syncViewRows()
+    const list = (this.data[state.kind] as any[]) || []
+    const changed = list.length === state.origin.length &&
+      list.some((x, i) => Number(x.id) !== Number(state.origin[i] && state.origin[i].id))
+    if (!changed) return
+    void this.applySort(state.kind, list, state.origin)
   },
 
   async onEditorSave() {

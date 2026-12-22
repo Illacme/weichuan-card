@@ -1,5 +1,5 @@
 <view class="ac" wx:if="{{ready}}">
-  <view class="ac-tabs">
+  <view class="ac-tabs" wx:if="{{!editor}}">
     <view class="ac-tab {{section === 'categories' ? 'on' : ''}}" data-section="categories" bindtap="onSectionChange">业绩分类</view>
     <view class="ac-tab {{section === 'projects' ? 'on' : ''}}" data-section="projects" bindtap="onSectionChange">案例</view>
     <view class="ac-tab {{section === 'services' ? 'on' : ''}}" data-section="services" bindtap="onSectionChange">业务服务</view>
@@ -129,12 +129,15 @@
     </view>
 
     <block wx:else>
-      <view class="ac-hint" wx:if="{{viewRows.length}}">按展示顺序排列 · 上移 / 下移即时生效</view>
+      <view class="ac-hint" wx:if="{{viewRows.length}}">按展示顺序排列 · 按住 ⋮⋮ 拖动，或用上移 / 下移调整</view>
 
       <view class="ac-list" wx:if="{{viewRows.length}}">
-        <view class="ac-card ac-row" wx:for="{{viewRows}}" wx:key="id">
+        <view class="ac-card ac-row {{item.dragging ? 'ac-row-dragging' : ''}}" wx:for="{{viewRows}}" wx:key="id">
           <view class="ac-row-main">
             <view class="ac-row-hd">
+              <view class="ac-drag-handle {{item.dragging ? 'dragging' : ''}}" data-idx="{{index}}"
+                bindlongpress="onDragStart" catchtouchmove="onDragMove"
+                bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">⋮⋮</view>
               <text class="ac-order">{{item.orderText}}</text>
               <text class="ac-row-title">{{item.name || item.title}}</text>
               <text class="ac-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>

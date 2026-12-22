@@ -605,3 +605,123 @@ describe('内容管理移动端信息架构', () => {
     expect(css).toMatch(/\.ac-fab\s*\{[^}]*position:\s*fixed/)
   })
 })
+
+// 真机反馈：① 顺序调整除上移/下移外还应支持按住拖动；
+// ② 进入编辑页后顶部页签仍可点，一点就退出编辑丢掉未保存内容；
+// ③ 「上移下移编辑更多」按钮太高，文字在按钮里偏上。
+describe('长按拖拽排序与编辑态隔离', () => {
+  function dragEvent(clientY: number, idx = 0) {
+    return { currentTarget: { dataset: { idx } }, touches: [{ clientY }] }
+  }
+
+  it('长按手柄激活拖拽态并给触觉反馈，单行列表不进入拖拽', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    wxStub.vibrateShort = vi.fn()
+    p.onDragStart(dragEvent(100, 1))
+    expect(p.data.dragActive).toBe(true)
+    expect(p.data.dragId).toBe(12)
+    expect(wxStub.vibrateShort).toHaveBeenCalled()
+
+    p.onDragEnd()
+    expect(p.data.dragActive).toBe(false)
+    expect(p.data.dragId).toBe(0)
+
+    p.onSectionChange({ currentTarget: { dataset: { section: 'services' } } })
+    p.onDragStart(dragEvent(100, 0))
+    expect(p.data.dragActive).toBe(false)
+    expect(wxStub.vibrateShort).toHaveBeenCalledTimes(1)
+  })
+
+  it('拖动跨行实时重排 viewRows，序号与首尾禁用态同步，松手才提交全量 sort', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    mocks.adminRequest.mockClear()
+    p.onDragStart(dragEvent(100, 1))
+    // 默认行高 160px，向上拖 180px 跨过一行
+    p.onDragMove(dragEvent(-80, 1))
+    expect(p.data.viewRows.map((r: any) => r.id)).toEqual([12, 11])
+    expect(p.data.viewRows[0].orderNo).toBe(1)
+    expect(p.data.viewRows[0].canUp).toBe(false)
+    expect(p.data.viewRows[0].canDown).toBe(true)
+    expect(p.data.viewRows[0].dragging).toBe(true)
+    expect(mocks.adminRequest).not.toHaveBeenCalled()
+
+    p.onDragEnd()
+    await flush()
+    const call = mocks.adminRequest.mock.calls.filter((c: any[]) => c[1] === '/api/admin/categories/sort')[0]
+    expect(call[0]).toBe('PUT')
+    expect(call[2]).toEqual([{ id: 12, sort: 1 }, { id: 11, sort: 2 }])
+    expect(call[3]).toBeUndefined()
+    expect(p.data.dragActive).toBe(false)
+  })
+
+  it('按住后没换位就松手，不发无意义排序请求', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    mocks.adminRequest.mockClear()
+    p.onDragStart(dragEvent(100, 0))
+    p.onDragMove(dragEvent(120, 0))
+    p.onDragEnd()
+    await flush()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[1].endsWith('/sort'))).toBe(false)
+  })
+
+  it('拖拽排序失败回滚到拖拽前顺序并重新加载', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    mocks.adminRequest.mockClear()
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'PUT' && path === '/api/admin/categories/sort') return { code: 1, msg: '排序保存失败' }
+      if (m === 'GET' && path === '/api/admin/categories') return { code: 0, data: CATS }
+      return { code: 0, data: [] }
+    })
+    p.onDragStart(dragEvent(100, 1))
+    p.onDragMove(dragEvent(-80, 1))
+    p.onDragEnd()
+    await flush()
+    expect(p.data.viewRows.map((r: any) => r.id)).toEqual([11, 12])
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '排序保存失败' }))
+  })
+
+  it('拖拽排序 401 跳登录页', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'PUT' && path === '/api/admin/categories/sort') return { code: 401, msg: '登录失效' }
+      if (m === 'GET' && path === '/api/admin/categories') return { code: 0, data: CATS }
+      return { code: 0, data: [] }
+    })
+    p.onDragStart(dragEvent(100, 1))
+    p.onDragMove(dragEvent(-80, 1))
+    p.onDragEnd()
+    await flush()
+    expect(wxStub.redirectTo).toHaveBeenCalledWith({ url: '/pages/admin/login/login' })
+  })
+
+  it('编辑态隐藏顶部页签，取消编辑后页签恢复；动作按钮垂直居中且高度收紧', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    expect(wxml).toContain('class="ac-tabs" wx:if="{{!editor}}"')
+    expect(wxml).toContain('bindlongpress="onDragStart"')
+    expect(wxml).toContain('catchtouchmove="onDragMove"')
+    expect(wxml).toContain('bindtouchend="onDragEnd"')
+    expect(wxml).toContain('bindtouchcancel="onDragEnd"')
+    expect(wxml).toContain('按住')
+    expect(css).toMatch(/\.ac-bar-btn\s*\{[^}]*display:\s*inline-flex/)
+    expect(css).toMatch(/\.ac-bar-btn\s*\{[^}]*align-items:\s*center/)
+    expect(css).toMatch(/\.ac-bar-btn\s*\{[^}]*justify-content:\s*center/)
+    const btn = css.match(/\.ac-bar-btn\s*\{([^}]*)\}/)
+    expect(btn).toBeTruthy()
+    const height = btn![1].match(/(?:min-)?height:\s*(\d+)rpx/)
+    expect(height).toBeTruthy()
+    expect(Number(height![1])).toBeLessThanOrEqual(52)
+    // 不再用 padding 撑高按钮导致文字偏上
+    expect(btn![1]).not.toMatch(/padding:\s*\d+rpx\s+\d+rpx/)
+  })
+})
