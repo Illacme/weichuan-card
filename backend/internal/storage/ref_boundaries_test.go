@@ -293,6 +293,10 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 	require.NoError(t, err)
 
 	want := map[string]bool{
+		// 平台版「所属企业」切换组件：企业 LOGO 来自 /api/public/portal-companies
+		// 与 /api/company，后端已解析为绝对 URL，assetUrl 对绝对 URL 原样返回、
+		// 只兜底老数据的相对键；与门户页 /api/team 同一口径。
+		"components/company-switch/index.ts": true,
 		// 第一百二十一轮：小程序内容安全页预览送检图。MediaCheck.URL 是送检时的
 		// 绝对地址（换域名后仍是旧绝对 URL，assetUrl 原样返回），裸相对键则按
 		// C1 拼 baseUrl；与后台 ContentSec.vue 的 ImageThumb 同一口径。
