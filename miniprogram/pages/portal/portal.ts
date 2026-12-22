@@ -14,12 +14,13 @@
 //     历史粘滞（本机上次访问的企业）不自动跳，只在顶部给「继续访问」入口——
 //     否则用户一旦扫过某家企业就再也回不到门户，等于没解决默认落错企业的问题；
 //  3. 租户绑定复用 utils/tenant 的 bindCompanyFromScene，页面里不另写 scene 解析。
-import { request, assetUrl } from '../../utils/request'
-import { fetchPublicSettings } from '../../utils/config'
+import { request, assetUrl, apiBaseUrl } from '../../utils/request'
+import { fetchPublicSettings, wxEnvVersion } from '../../utils/config'
 import { bindCompanyFromScene, getCompanyId, resetCompanyBinding } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
 import { startupBrandName } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
+import { BUILD_HASH, BUILD_TIME } from '../../utils/buildInfo'
 
 // 后台没配介绍文案时的端上兜底。不写空串：门户第一屏需要一句话说明「这是什么」。
 const DEFAULT_INTRO = '选择企业，查看他们的名片与服务'
@@ -47,6 +48,12 @@ Page({
     // 本机上次访问的企业（仅用于展示「继续访问」入口，绝不自动跳转）
     stickyId: 0,
     stickyName: '',
+    // 版本诊断：门户页没有「我的」tab，真机排查「改了没生效」只能在这里长按页脚。
+    // 弹窗样式复用全局 .diag-*（与「我的」页同款），内容贴合门户自己。
+    diagVisible: false,
+    diagGroups: [] as Array<{ label: string; rows: Array<{ k: string; v: string }> }>,
+    diagText: '',
+    diagCopied: false,
   },
 
   onLoad(query: any) {
@@ -133,5 +140,57 @@ Page({
   onPullDownRefresh() {
     this.load()
     wx.stopPullDownRefresh()
+  },
+
+  // 长按页脚版权行弹版本诊断：区分「前端包旧（Hash 对不上盖章）」与
+  // 「后端配置旧（缓存版本没刷新）」。门户不读名片页的 /api/home-layout，
+  // 只读自己用到的公开设置 + 白名单，失败不阻断弹窗（诊断本身要永远能开）。
+  async onDiagnoseLongPress() {
+    const app = getApp() as any
+    const cv = (app && app.globalData && app.globalData.publicCacheVersion) || 1
+    const groups: Array<{ label: string; rows: Array<{ k: string; v: string }> }> = [
+      {
+        label: '前端包',
+        rows: [
+          { k: 'Hash', v: `${BUILD_HASH}${BUILD_HASH === 'dev' ? '（未盖章）' : ''}` },
+          { k: '盖章日期', v: BUILD_TIME || '—' },
+        ],
+      },
+      {
+        label: '运行环境',
+        rows: [
+          { k: '环境', v: wxEnvVersion() },
+          { k: '后端', v: apiBaseUrl() },
+          { k: '缓存版本', v: String(cv) },
+        ],
+      },
+    ]
+    try {
+      const settings = await fetchPublicSettings()
+      groups.push({
+        label: '门户配置',
+        rows: [
+          { k: '介绍文案', v: settings && settings.portal_intro_desc ? settings.portal_intro_desc : '(空)' },
+          { k: '可见企业', v: String(this.data.companies.length) },
+        ],
+      })
+    } catch {
+      groups.push({ label: '门户配置', rows: [{ k: '读取结果', v: '请求失败' }] })
+    }
+    const text = groups
+      .map((g) => `[${g.label}]\n${g.rows.map((row) => `  ${row.k}: ${row.v}`).join('\n')}`)
+      .join('\n\n')
+    this.setData({ diagVisible: true, diagGroups: groups, diagText: text, diagCopied: false })
+  },
+  closeDiagnose() {
+    this.setData({ diagVisible: false })
+  },
+  copyDiagnose() {
+    const text = this.data.diagText
+    if (!text) return
+    wx.setClipboardData({
+      data: text,
+      success: () => this.setData({ diagCopied: true }),
+    })
   },
 })

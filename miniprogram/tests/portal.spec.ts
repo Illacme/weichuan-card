@@ -78,4 +78,28 @@ describe('门户首页：页面与构建注入', () => {
     expect(block![1]).toMatch(/font-family:[^;]*serif/)
     expect(wxss).not.toContain('.portal-foot-i')
   })
+
+  // 门户页没有「我的」tab，版本诊断只能挂在页脚版权行长按：
+  // 真机排查「改了没生效」时一眼区分前端包旧（Hash）/后端配置旧（缓存版本）。
+  // 复用全局 .diag-* 样式，不另造一套弹窗；内容贴合门户自己（不读名片页的 /api/home-layout）。
+  it('页脚版权行长按弹版本诊断：含前端包 Hash 与缓存版本，复用全局弹窗样式', () => {
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    // 页脚那一行必须挂长按，且就挂在版权节点上（不是别处的隐藏入口）
+    expect(wxml).toMatch(/class="portal-foot"[^>]*bindlongpress="onDiagnoseLongPress"/)
+    // 弹窗节点复用全局 diag 类，与「我的」页同款，用户一眼认识
+    expect(wxml).toContain('class="mask" wx:if="{{diagVisible}}"')
+    expect(wxml).toContain('class="diag-dialog" wx:if="{{diagVisible}}"')
+    expect(wxml).toContain('bindtap="closeDiagnose"')
+    expect(wxml).toContain('bindtap="copyDiagnose"')
+    // 诊断内容：前端包 Hash（核对是否新包）+ 缓存版本（核对后端配置）+ 一键复制
+    expect(ts).toContain('BUILD_HASH')
+    expect(ts).toMatch(/k:\s*'Hash'/)
+    expect(ts).toMatch(/缓存版本/)
+    expect(ts).toContain('onDiagnoseLongPress')
+    expect(ts).toContain('copyDiagnose')
+    expect(ts).toContain('wx.setClipboardData')
+    // 门户诊断读自己的公开配置，绝不拉名片页的 /api/home-layout（禁调用，注释里提到不算）
+    expect(ts).not.toMatch(/request\(\s*['"]GET['"]\s*,\s*['"]\/api\/home-layout['"]/)
+  })
 })

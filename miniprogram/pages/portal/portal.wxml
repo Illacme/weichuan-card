@@ -81,6 +81,27 @@
 
   <!-- 页脚：版权归属，弱化处理。
        整个 Illacme 用同一个衬线字体：大写 I 上下带横线，小写 l 带顶部弯钩，
-       二者同族但形态可分；整词同字体也比只给首字母换字体协调。 -->
-  <view class="portal-foot">© {{year}} <text class="portal-foot-brand">Illacme</text></view>
+       二者同族但形态可分；整词同字体也比只给首字母换字体协调。
+       门户页没有「我的」tab，版本诊断只能挂这里长按（真机排查包版本用）。 -->
+  <view class="portal-foot" bindlongpress="onDiagnoseLongPress">© {{year}} <text class="portal-foot-brand">Illacme</text></view>
+</view>
+
+<!-- 版本诊断弹窗：复用全局 .diag-* 样式，与「我的」页同款。
+     前端包 Hash 判断是否新包、缓存版本判断后端配置是否刷新，一键复制给排查方。 -->
+<view class="mask" wx:if="{{diagVisible}}" bindtap="closeDiagnose"></view>
+<view class="diag-dialog" wx:if="{{diagVisible}}">
+  <view class="diag-title">版本诊断</view>
+  <view class="diag-hint">长按页脚版权行可再次打开 · 复制后粘贴给排查方</view>
+  <scroll-view class="diag-body" scroll-y>
+    <view class="diag-group" wx:for="{{diagGroups}}" wx:for-item="g" wx:key="label">
+      <view class="diag-group-label">{{g.label}}</view>
+      <view class="diag-row" wx:for="{{g.rows}}" wx:for-item="row" wx:key="k">
+        <text class="diag-k">{{row.k}}</text>
+        <text class="diag-v">{{row.v}}</text>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="diag-actions">
+    <button class="primary-btn" bindtap="copyDiagnose">{{diagCopied ? '已复制' : '复制诊断信息'}}</button>
+  </view>
 </view>
