@@ -98,8 +98,11 @@ describe('共享企业切换组件', () => {
     expect(compWxss).toContain('.cs-sheet')
   })
 
-  it('列表只用门户白名单接口，不自己造企业范围', () => {
-    expect(compTs).toContain('/api/public/portal-companies')
+  it('列表只用门户白名单共享缓存，不自己造企业范围', () => {
+    const shared = read('utils/portalCompanies.ts')
+    expect(shared).toContain('/api/public/portal-companies')
+    expect(compTs).toContain('fetchPortalCompanies')
+    expect(compTs).toContain('cachedPortalCompanies')
     expect(compTs).toContain('setCompanyId')
     expect(compTs).toContain("triggerEvent('change'")
     expect(compTs).not.toContain('/api/admin/companies')

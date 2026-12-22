@@ -310,10 +310,11 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/employee/me/me.ts":        true,
 		"pages/index/index.ts":           true,
 		"pages/mydata/mydata.ts":         true,
-		// 平台门户首页：企业 LOGO 来自 /api/public/portal-companies，后端已按
-		// 企业归属解析成绝对 URL（公网域名原样、裸键补 /uploads/），与 /api/team
-		// 的 avatar 同一口径。assetUrl 对绝对 URL 原样返回，只兜底老数据的相对键。
-		"pages/portal/portal.ts":         true,
+		// 平台门户可见企业共享缓存：门户首页与「我的」切换组件共用，企业 LOGO
+		// 来自 /api/public/portal-companies，后端已按企业归属解析成绝对 URL
+		//（公网域名原样、裸键补 /uploads/），与 /api/team 的 avatar 同一口径。
+		// assetUrl 对绝对 URL 原样返回，只兜底老数据的相对键。
+		"utils/portalCompanies.ts":       true,
 		"pages/poster/poster.ts":         true,
 		"pages/project/detail/detail.ts": true,
 		"pages/project/list/list.ts":     true,

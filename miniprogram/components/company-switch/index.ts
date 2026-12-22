@@ -9,16 +9,10 @@
 // 由页面刷新品牌 / 订阅模板 / 申请目标企业。独立版由编译期 SOURCE_COMPANY_ID 锁死，
 // 整条不渲染、不发任何请求。
 import { request, assetUrl } from '../../utils/request'
+import { cachedPortalCompanies, fetchPortalCompanies, type PortalCompany } from '../../utils/portalCompanies'
 import { getCompanyId, setCompanyId } from '../../utils/tenant'
 import { SOURCE_COMPANY_ID } from '../../utils/sourceConfig'
 import { onImgFail } from '../../utils/thumb'
-
-interface PortalCompany {
-  id: number
-  name: string
-  shortName: string
-  logo: string
-}
 
 Component({
   options: { addGlobalClass: true },
@@ -40,8 +34,6 @@ Component({
     keyword: '',
     loading: false,
     error: false,
-    // 企业列表一次拉取后缓存，重复打开弹层直接本地复用，不再每次请求网络
-    companiesLoaded: false,
   },
   lifetimes: {
     attached() {
@@ -70,11 +62,12 @@ Component({
     },
     async onOpen() {
       if (!this.data.platform) return
-      const companies = this.data.companies as PortalCompany[]
-      if (this.data.companiesLoaded && !this.data.error && companies.length > 0) {
+      // 与门户页共享同一份按 cv 失效的缓存：同会话从门户进来后打开弹层零网络
+      const cached = cachedPortalCompanies()
+      if (cached !== null) {
         this.setData({
-          visible: true, keyword: '', filtered: companies, logoFailList: [],
-          loading: false, error: false,
+          visible: true, keyword: '', companies: cached, filtered: cached,
+          logoFailList: [], loading: false, error: false,
         })
         return
       }
@@ -84,18 +77,13 @@ Component({
     async loadCompanies() {
       if (!this.data.platform) return
       try {
-        const r: any = await request('GET', '/api/public/portal-companies')
-        const list = r && r.code === 0 && Array.isArray(r.data) ? r.data : []
-        const companies = list.map((c: PortalCompany) => ({
-          ...c,
-          logo: assetUrl(c.logo),
-        }))
+        const companies = await fetchPortalCompanies(this.data.error)
         this.setData({
           companies, filtered: companies, logoFailList: [],
-          loading: false, error: list.length === 0, companiesLoaded: companies.length > 0,
+          loading: false, error: false,
         })
       } catch {
-        this.setData({ loading: false, error: true, companiesLoaded: false })
+        this.setData({ loading: false, error: true })
       }
     },
     onClose() {

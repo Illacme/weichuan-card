@@ -359,15 +359,16 @@ describe('⑤ 缓存版本号端到端契约：下发 → 端上接收 → 请�
     expect(app, '必须 import cacheVersionOf').toMatch(/cacheVersionOf/)
   })
 
-  it('request.ts 只对五条被缓存的 GET 注入 cv，且排除版本探针与详情接口', () => {
+  it('request.ts 只对六条被缓存的 GET 注入 cv，且排除版本探针与详情接口', () => {
     const req = readClean(MP_REQUEST)
-    // 五条精确前缀必须都在名单里
+    // 六条精确前缀必须都在名单里
     for (const p of [
       '/api/card',
       '/api/achievements',
       '/api/projects',
       '/api/services',
       '/api/home-layout',
+      '/api/public/portal-companies',
     ]) {
       expect(req, `缺缓存 GET 前缀 ${p}`).toContain(`'${p}'`)
     }

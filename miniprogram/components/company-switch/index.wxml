@@ -32,7 +32,7 @@
         <text>企业列表加载失败</text>
         <text class="cs-retry" bindtap="loadCompanies">重新加载</text>
       </view>
-      <view class="cs-empty" wx:elif="{{!filtered.length}}">没有匹配的企业</view>
+      <view class="cs-empty" wx:elif="{{!filtered.length}}">{{companies.length ? '没有匹配的企业' : '暂无可选企业'}}</view>
       <view class="cs-item {{currentId === item.id ? 'on' : ''}}" wx:for="{{filtered}}" wx:key="id"
         data-id="{{item.id}}" bindtap="onPick" hover-class="cs-item-hover" hover-stay-time="{{60}}">
         <image class="cs-item-logo" wx:if="{{item.logo && logoFailList[index] !== item.logo}}" src="{{item.logo}}"

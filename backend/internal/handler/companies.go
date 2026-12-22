@@ -665,6 +665,11 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			dbWriteFailed(c, "更新企业状态", "操作失败，请稍后重试", err)
 			return
 		}
+		// 门户可见企业列表强制 status=enabled 且可挂 CDN 缓存；停用/启用后立即递增
+		// 公开缓存版本，端上下次请求带新 ?cv=N 绕过旧副本，不必等 TTL 到期。
+		if _, err := setting.Bump(setting.KeyPublicCacheVersion); err != nil {
+			log.Printf("[COMPANY][ERROR] 企业状态变更后刷新公开缓存版本失败：%v", err)
+		}
 		audit.Record(db, c, audit.Entry{
 			Action: audit.ActionCompanyStatus, TargetType: "company", TargetID: strconv.FormatInt(id, 10),
 			Detail: map[string]any{"status": req.Status},

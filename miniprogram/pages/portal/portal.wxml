@@ -47,7 +47,7 @@
   <!-- 网络异常：给重试入口，下拉刷新也能重来 -->
   <view class="portal-state" wx:elif="{{error}}">
     <view class="portal-state-text">网络异常，加载失败</view>
-    <button class="portal-retry" bindtap="load">重新加载</button>
+    <button class="portal-retry" bindtap="onRetry">重新加载</button>
   </view>
 
   <!-- 白名单为空：告诉管理员去哪配，而不是让用户对着空白 -->
@@ -67,7 +67,7 @@
       bindtap="tapCompany"
       hover-class="portal-item-hover"
     >
-      <image class="portal-item-logo" src="{{item.logo}}" mode="aspectFit"
+      <image class="portal-item-logo" src="{{item.logo}}" mode="aspectFit" lazy-load
         wx:if="{{item.logo && logoFail[index] !== item.logo}}"
         binderror="onImgFail" data-fail="logoFail" data-idx="{{index}}" data-src="{{item.logo}}" />
       <view class="portal-item-logo portal-item-logo-ph" wx:else>{{item.shortName || item.name}}</view>

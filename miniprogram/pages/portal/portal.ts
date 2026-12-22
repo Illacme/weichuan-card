@@ -14,8 +14,9 @@
 //     历史粘滞（本机上次访问的企业）不自动跳，只在顶部给「继续访问」入口——
 //     否则用户一旦扫过某家企业就再也回不到门户，等于没解决默认落错企业的问题；
 //  3. 租户绑定复用 utils/tenant 的 bindCompanyFromScene，页面里不另写 scene 解析。
-import { request, assetUrl, apiBaseUrl } from '../../utils/request'
+import { apiBaseUrl } from '../../utils/request'
 import { fetchPublicSettings, wxEnvVersion } from '../../utils/config'
+import { cachedPortalCompanies, fetchPortalCompanies, type PortalCompany } from '../../utils/portalCompanies'
 import { bindCompanyFromScene, getCompanyId, resetCompanyBinding } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
 import { startupBrandName } from '../../utils/brand'
@@ -25,12 +26,9 @@ import { BUILD_HASH, BUILD_TIME } from '../../utils/buildInfo'
 // 后台没配介绍文案时的端上兜底。不写空串：门户第一屏需要一句话说明「这是什么」。
 const DEFAULT_INTRO = '选择企业，查看他们的名片与服务'
 
-interface PortalCompany {
-  id: number
-  name: string
-  shortName: string
-  logo: string
-}
+// 一次 setData 最多推进 100 条：企业多时先让首屏可见，再分批补齐，
+// 避免单帧把上百条节点一次性压进渲染层造成卡顿。
+const BATCH_SIZE = 100
 
 Page({
   data: {
@@ -78,24 +76,35 @@ Page({
 
   // 介绍文案走公开设置：后台改了立即生效，不用重发小程序。
   // 失败静默：门户是入口页，文案拿不到也要把企业列表画出来。
-  load() {
+  load(force = false) {
     fetchPublicSettings().then((settings) => {
       const intro = settings && String(settings.portal_intro_desc || '').trim()
       if (intro) this.setData({ intro })
     })
-    request<{ code: number; data?: PortalCompany[] }>('GET', '/api/public/portal-companies')
-      .then((res) => {
-        if (!res || res.code !== 0 || !Array.isArray(res.data)) {
-          this.setData({ loading: false, error: true })
-          return
-        }
-        const companies = res.data.map((c) => ({
-          ...c,
-          logo: assetUrl(c.logo),
-        }))
-        this.setData({ companies, loading: false, error: false })
-      })
+    const cached = cachedPortalCompanies()
+    if (!force && cached !== null) {
+      this.renderCompanies(cached)
+      return
+    }
+    fetchPortalCompanies(force)
+      .then((companies) => this.renderCompanies(companies))
       .catch(() => this.setData({ loading: false, error: true }))
+  },
+  // 分批推进列表：先画首屏 100 条，再让出事件循环逐批补齐，
+  // 企业多时不会把全部 WXML 节点挤在同一帧渲染。
+  renderCompanies(companies: PortalCompany[]) {
+    this.setData({ companies: companies.slice(0, BATCH_SIZE), loading: false, error: false })
+    let offset = BATCH_SIZE
+    const next = () => {
+      if (offset >= companies.length) return
+      offset = Math.min(offset + BATCH_SIZE, companies.length)
+      this.setData({ companies: companies.slice(0, offset) })
+      if (offset < companies.length) setTimeout(next, 0)
+    }
+    if (companies.length > BATCH_SIZE) setTimeout(next, 0)
+  },
+  onRetry() {
+    this.load(true)
   },
 
   // 从企业列表进入：写粘滞（幂等），再进名片墙。
@@ -138,7 +147,7 @@ Page({
 
   // 下拉刷新：门户内容随时可能变（后台改白名单 / 文案）
   onPullDownRefresh() {
-    this.load()
+    this.load(true)
     wx.stopPullDownRefresh()
   },
 

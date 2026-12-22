@@ -108,18 +108,44 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				log.Printf("[PORTAL][ERROR] 查询门户企业（platform）失败：%v", err)
 			}
 		default:
-			for _, id := range parsePortalCompanyIDs(setting.GetString("portal_company_ids", "")) {
-				var comp model.Company
-				if db.First(&comp, "id = ? AND status = ?", id, "enabled").Error != nil {
-					continue // 白名单保存时校验过，但企业后来可能被停用——跳过而不是报错
+			// 白名单一次 IN 查全，再按白名单顺序重排：保留 custom 的展示顺序，
+			// 同时把「每家一次 db.First」的 N 次 SQL 压成 1 次。
+			ids := parsePortalCompanyIDs(setting.GetString("portal_company_ids", ""))
+			if len(ids) > 0 {
+				var found []model.Company
+				if err := db.Where("id IN ? AND status = ?", ids, "enabled").Find(&found).Error; err != nil {
+					log.Printf("[PORTAL][ERROR] 查询门户企业（custom）失败：%v", err)
 				}
-				comps = append(comps, comp)
+				byID := make(map[int64]model.Company, len(found))
+				for _, comp := range found {
+					byID[comp.ID] = comp
+				}
+				// 白名单保存时校验过，但企业后来可能被停用——不在结果里即跳过
+				for _, id := range ids {
+					if comp, ok := byID[id]; ok {
+						comps = append(comps, comp)
+					}
+				}
+			}
+		}
+		// company_infos 同样一次 IN 批量取回建 map，避免循环里每家一次查询的 N+1。
+		infos := make(map[int64]model.CompanyInfo)
+		if len(comps) > 0 {
+			cids := make([]int64, 0, len(comps))
+			for _, comp := range comps {
+				cids = append(cids, comp.ID)
+			}
+			var rows []model.CompanyInfo
+			if err := db.Where("company_id IN ?", cids).Find(&rows).Error; err != nil {
+				log.Printf("[PORTAL][ERROR] 查询门户企业资料失败：%v", err)
+			}
+			for _, ci := range rows {
+				infos[ci.CompanyID] = ci
 			}
 		}
 		out := make([]gin.H, 0, len(comps))
 		for _, comp := range comps {
-			var ci model.CompanyInfo
-			db.First(&ci, "company_id = ?", comp.ID)
+			ci := infos[comp.ID]
 			// 简称回退：company.short_name 本就是「公司信息简称的初始值」，
 			// 刚开通 / 没建扩展资料行的企业用它兜底，否则端上 shortName 空
 			// 会退回全称（一长串挤在 LOGO 位里）。有 company_infos 真值时不覆盖。
@@ -195,7 +221,24 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			msg = "保存成功；其中 " + strconv.Itoa(len(restartKeys)) + " 项需重启服务后生效：" +
 				strings.Join(restartKeys, "、")
 		}
-		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": msg, "data": gin.H{"restartKeys": restartKeys}})
+		// 门户企业范围 / 白名单决定 /api/public/portal-companies 的响应体；
+		// 这条公开接口开启 CDN 缓存后，仅靠 TTL 会让运营改完白名单还要等旧副本过期。
+		// 保存这两项时自动递增公开缓存版本，端上下次请求带新 ?cv=N 直接回源。
+		cacheVersion := 0
+		for k := range req {
+			if k == "portal_company_scope" || k == "portal_company_ids" {
+				v, err := setting.Bump(setting.KeyPublicCacheVersion)
+				if err != nil {
+					log.Printf("[SETTINGS][ERROR] 门户企业范围变更后刷新缓存版本失败：%v", err)
+				} else {
+					cacheVersion = int(v)
+				}
+				break
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": msg, "data": gin.H{
+			"restartKeys": restartKeys, "cacheVersion": cacheVersion,
+		}})
 	})
 
 	// 立即刷新公开接口缓存：把缓存版本号原子 +1。

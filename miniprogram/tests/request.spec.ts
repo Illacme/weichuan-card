@@ -119,11 +119,11 @@ describe('request 基础行为', () => {
   })
 })
 
-// 公开接口缓存键注入（第一百一十四轮）：五条被缓存的 GET 带 ?cv=N，
+// 公开接口缓存键注入（第一百一十四轮）：六条被缓存的 GET 带 ?cv=N，
 // 后台「立即刷新缓存」递增 N → 端上换缓存键绕过 CDN 旧副本。
 // 探针 / 详情 / 后台接口一律不带，否则版本检测被污染或无谓浪费回源。
 describe('公开接口缓存版本号 ?cv=N 注入', () => {
-  it('五条被缓存的 GET 都注入 cv，值来自 globalData.publicCacheVersion', async () => {
+  it('六条被缓存的 GET 都注入 cv，值来自 globalData.publicCacheVersion', async () => {
     const { calls } = installWxWithCacheVersion(7)
     const { request } = await loadRequest()
 
@@ -133,10 +133,11 @@ describe('公开接口缓存版本号 ?cv=N 注入', () => {
       '/api/projects',
       '/api/services',
       '/api/home-layout',
+      '/api/public/portal-companies',
     ]) {
       request('GET', p)
     }
-    expect(calls).toHaveLength(5)
+    expect(calls).toHaveLength(6)
     for (const c of calls) {
       expect(c.url, `${c.url} 应带 cv=7`).toContain('cv=7')
     }

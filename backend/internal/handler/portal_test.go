@@ -8,12 +8,14 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 	"testing"
 
 	"weichuan/internal/model"
 	"weichuan/internal/setting"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestPortalCompaniesWhitelist(t *testing.T) {
@@ -180,6 +182,91 @@ func TestPortalIntroPublicSetting(t *testing.T) {
 	v, present := pub["portal_intro_desc"]
 	require.True(t, present, "门户介绍文案应随公开设置下发：%v", pub)
 	require.Equal(t, "", v, "缺省介绍文案为空，端上自有兜底")
+}
+
+// 企业多起来时不能让白名单逐 ID db.First + 每家再查 company_infos 退化成 2N+1 次 SQL。
+// 这里用 8 家非连续白名单验证「按白名单顺序返回」且「整次请求只发 2 条 SELECT」。
+func TestPortalCompaniesBatchQueries(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	admin := loginAdmin(t, c)
+
+	ids := []int64{12, 7, 25, 3, 18, 9, 31, 14}
+	for _, id := range ids {
+		require.NoError(t, db.Create(&model.Company{
+			ID: id, Name: "企业" + strconv.FormatInt(id, 10), ShortName: "简" + strconv.FormatInt(id, 10),
+			Status: "enabled", MPMode: MPModePlatform,
+		}).Error)
+	}
+	// 部分企业有资料行，部分没有，覆盖简称回退与 LOGO 拼装
+	for _, id := range []int64{7, 18, 31} {
+		require.NoError(t, db.Create(&model.CompanyInfo{
+			CompanyID: id, ShortName: "资料" + strconv.FormatInt(id, 10), FullName: "资料全称",
+		}).Error)
+	}
+
+	_, body := c.do("PUT", "/api/admin/settings", map[string]string{
+		"portal_company_scope": "custom",
+		"portal_company_ids":   "12,7,25,3,18,9,31,14",
+	}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+
+	queries := 0
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register("count_portal_queries", func(_ *gorm.DB) {
+		queries++
+	}))
+
+	code, body := c.do("GET", "/api/public/portal-companies", nil, "")
+	require.Equal(t, http.StatusOK, code)
+	require.EqualValues(t, 0, body["code"])
+	list, ok := body["data"].([]interface{})
+	require.True(t, ok)
+	got := make([]float64, 0, len(list))
+	for _, item := range list {
+		row := item.(map[string]interface{})
+		got = append(got, row["id"].(float64))
+		if row["id"].(float64) == 7 || row["id"].(float64) == 18 || row["id"].(float64) == 31 {
+			require.Equal(t, "资料"+strconv.Itoa(int(row["id"].(float64))), row["shortName"])
+		} else {
+			require.Equal(t, "简"+strconv.Itoa(int(row["id"].(float64))), row["shortName"])
+		}
+	}
+	require.Equal(t, []float64{12, 7, 25, 3, 18, 9, 31, 14}, got, "custom 必须保持白名单展示顺序")
+	require.Equal(t, 2, queries, "8 家企业只应发 2 条 SELECT（companies + company_infos），不得 N+1")
+}
+
+// 门户企业列表可挂 CDN 缓存，改范围 / 白名单 / 企业启用状态后必须自动递增
+// public_cache_version，端上下次请求带新 ?cv=N 绕过旧副本（不必等 TTL 到期）。
+func TestPortalCacheVersionBumpsOnScopeAndCompanyStatus(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	admin := loginAdmin(t, c)
+	require.NoError(t, setting.Init(db))
+	before := setting.GetInt(setting.KeyPublicCacheVersion, 1)
+	t.Cleanup(func() { require.NoError(t, setting.Upsert(setting.KeyPublicCacheVersion, "1")) })
+
+	// 无关设置不动版本号
+	_, body := c.do("PUT", "/api/admin/settings", map[string]string{"portal_intro_desc": "汇聚好企业，连接新机遇"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	require.EqualValues(t, before, setting.GetInt(setting.KeyPublicCacheVersion, 1))
+
+	// 改门户范围 → +1
+	_, body = c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_scope": "all"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	require.EqualValues(t, before+1, setting.GetInt(setting.KeyPublicCacheVersion, 1))
+	require.EqualValues(t, before+1, body["data"].(map[string]interface{})["cacheVersion"])
+
+	// 改白名单 → +1
+	_, body = c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_ids": "1"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+	require.EqualValues(t, before+2, setting.GetInt(setting.KeyPublicCacheVersion, 1))
+
+	// 停用 / 启用企业 → 各 +1（all / platform 两档都按 status=enabled 过滤）
+	for _, status := range []string{"disabled", "enabled"} {
+		_, body = c.do("POST", "/api/admin/companies/1/status", map[string]string{"status": status}, admin)
+		require.EqualValues(t, 0, body["code"], "%v", body)
+	}
+	require.EqualValues(t, before+4, setting.GetInt(setting.KeyPublicCacheVersion, 1))
 }
 
 func keysOfMap(m map[string]interface{}) []string {
