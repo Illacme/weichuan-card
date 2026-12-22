@@ -1581,9 +1581,14 @@ curl -sI "https://<域名>/theme-previews/default--default.thumb.png?cb=$RANDOM"
 
 ### 5.2.7 公开只读接口：默认关闭的可选短缓存
 
-> **当前基线（2026-12-13 起）**：`public_cache_ttl_seconds` 默认 `0`，五条公开 GET
+> **当前基线（2026-12-13 起）**：`public_cache_ttl_seconds` 默认 `0`，公开 GET
 > 一律发 `no-store`，新装**不需要**在 EdgeOne 建任何公开接口缓存规则。下面 60 秒是
 > **显式开启后**的行为，保留为可选能力的配置与验收说明。
+>
+> **线上运行值（2026-12-23 起）**：两站均已在后台「系统设置 → 小程序 → 公开接口缓存时长」
+> 显式设为 `60` 秒（含 `/api/public/portal-companies` 在内的 6 条公开 GET 发
+> `Cache-Control: public, max-age=60, s-maxage=60`；错误响应仍不发缓存头）。新装默认值
+> 仍为 0；后台改内容后不想等 TTL 过期，点「立即刷新缓存」递增 `?cv=N` 即可绕过旧副本。
 
 名片页首屏是**4 个接口并发**：`/api/card`、`/api/home-layout`、`/api/achievements`、
 `/api/services`。它们全是公开只读，内容**只由 URL 参数决定**（`staffId` / `companyId`），
