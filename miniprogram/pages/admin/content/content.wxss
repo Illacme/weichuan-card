@@ -78,27 +78,6 @@
   gap: 12rpx;
 }
 
-/* 长按手柄独占 touchmove：不拦截列表其它区域的正常滚动 */
-.ac-drag-handle {
-  flex: none;
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 10rpx;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 24rpx;
-  letter-spacing: -4rpx;
-  color: #b9c4d2;
-  background: #f5f7fa;
-  user-select: none;
-}
-
-.ac-drag-handle.dragging {
-  color: var(--wc-primary);
-  background: rgba(var(--wc-primary-rgb), 0.10);
-}
-
 .ac-row-dragging {
   position: relative;
   z-index: 2;
@@ -140,6 +119,25 @@
   background: #f2f5f9;
   font-size: 20rpx;
   color: #8494a6;
+}
+
+/* 业绩分类无摘要，状态放到名称下方一行，既填补留白也让标题更舒展 */
+.ac-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-height: 36rpx;
+  margin-top: 14rpx;
+}
+
+.ac-badge-lock {
+  background: rgba(var(--wc-primary-rgb), 0.08);
+  color: var(--wc-primary);
+}
+
+.ac-badge-soft {
+  background: #f5f7fa;
+  color: #9aa7b4;
 }
 
 .ac-row-preview {
@@ -185,11 +183,60 @@
   border-top: 1rpx solid #eef1f5;
 }
 
-.ac-bar-sort,
+/* 排序三图标成套：⋮⋮ 长按拖动 | ↑ | ↓，细线分隔，去掉文字更克制 */
+.ac-bar-sort {
+  display: flex;
+  align-items: center;
+  padding: 4rpx;
+  border-radius: 12rpx;
+  background: #f5f7fa;
+}
+
 .ac-bar-ops {
   display: flex;
   align-items: center;
   gap: 8rpx;
+}
+
+.ac-drag-handle {
+  flex: none;
+  width: 56rpx;
+  height: 48rpx;
+  border-radius: 10rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  letter-spacing: -4rpx;
+  color: #8494a6;
+  user-select: none;
+}
+
+.ac-drag-handle.dragging {
+  color: var(--wc-primary);
+  background: rgba(var(--wc-primary-rgb), 0.10);
+}
+
+.ac-bar-sep {
+  flex: none;
+  width: 1rpx;
+  height: 24rpx;
+  background: #dfe5ed;
+}
+
+.ac-bar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56rpx;
+  height: 48rpx;
+  font-size: 30rpx;
+  line-height: 1;
+  color: #66748a;
+}
+
+.ac-bar-icon.disabled {
+  opacity: 0.28;
 }
 
 .ac-bar-btn {

@@ -1,7 +1,7 @@
 <view class="ac" wx:if="{{ready}}">
   <view class="ac-tabs" wx:if="{{!editor}}">
     <view class="ac-tab {{section === 'categories' ? 'on' : ''}}" data-section="categories" bindtap="onSectionChange">业绩分类</view>
-    <view class="ac-tab {{section === 'projects' ? 'on' : ''}}" data-section="projects" bindtap="onSectionChange">案例</view>
+    <view class="ac-tab {{section === 'projects' ? 'on' : ''}}" data-section="projects" bindtap="onSectionChange">项目案例</view>
     <view class="ac-tab {{section === 'services' ? 'on' : ''}}" data-section="services" bindtap="onSectionChange">业务服务</view>
   </view>
 
@@ -15,7 +15,7 @@
     <!-- 编辑器：与列表互斥，同屏只保留一个主操作，避免误点保存/删除 -->
     <view class="ac-card ac-editor" wx:if="{{editor}}">
       <view class="ac-editor-hd">
-        <text class="ac-editor-title">{{editor.id ? '编辑' : '新增'}}{{editor.kind === 'categories' ? '业绩分类' : (editor.kind === 'projects' ? '案例' : '业务服务')}}</text>
+        <text class="ac-editor-title">{{editor.id ? '编辑' : '新增'}}{{editor.kind === 'categories' ? '业绩分类' : (editor.kind === 'projects' ? '项目案例' : '业务服务')}}</text>
         <text class="ac-editor-close" bindtap="onEditorCancel">取消</text>
       </view>
 
@@ -136,12 +136,15 @@
           <view class="ac-row-main">
             <view class="ac-row-body">
               <view class="ac-row-hd">
-                <view class="ac-drag-handle {{item.dragging ? 'dragging' : ''}}" data-idx="{{index}}"
-                  bindlongpress="onDragStart" catchtouchmove="onDragMove"
-                  bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">⋮⋮</view>
                 <text class="ac-order">{{item.orderText}}</text>
                 <text class="ac-row-title">{{item.name || item.title}}</text>
-                <text class="ac-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+                <block wx:if="{{section !== 'categories'}}">
+                  <text class="ac-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+                </block>
+              </view>
+              <view class="ac-row-meta" wx:if="{{section === 'categories'}}">
+                <text class="ac-badge ac-badge-lock" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+                <text class="ac-badge ac-badge-soft" wx:if="{{!item.badges.length}}">显示中</text>
               </view>
               <view class="ac-row-preview" wx:if="{{item.previewText}}">{{item.previewText}}<text class="ac-rich-tag" wx:if="{{item.richText}}">富文本 · 电脑端编辑</text></view>
               <view class="ac-row-preview ac-row-preview-muted" wx:elif="{{item.richText}}"><text class="ac-rich-tag">图文内容 · 电脑端编辑</text></view>
@@ -155,8 +158,13 @@
           </view>
           <view class="ac-row-bar">
             <view class="ac-bar-sort">
-              <text class="ac-bar-btn {{item.canUp ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑ 上移</text>
-              <text class="ac-bar-btn {{item.canDown ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓ 下移</text>
+              <view class="ac-drag-handle {{item.dragging ? 'dragging' : ''}}" data-idx="{{index}}"
+                bindlongpress="onDragStart" catchtouchmove="onDragMove"
+                bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">⋮⋮</view>
+              <view class="ac-bar-sep"></view>
+              <text class="ac-bar-icon {{item.canUp ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
+              <view class="ac-bar-sep"></view>
+              <text class="ac-bar-icon {{item.canDown ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="1" bindtap="onMoveTap">↓</text>
             </view>
             <view class="ac-bar-ops">
               <text class="ac-bar-btn ac-bar-primary" data-kind="{{section}}" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
@@ -168,11 +176,11 @@
 
       <view class="ac-empty" wx:else>
         <view class="ac-empty-icon">＋</view>
-        <view class="ac-empty-title">还没有{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '案例' : '业务服务')}}</view>
+        <view class="ac-empty-title">还没有{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '项目案例' : '业务服务')}}</view>
         <view class="ac-empty-desc">添加后会自动出现在企业名片上</view>
       </view>
 
-      <view class="ac-fab" bindtap="onAddTap">＋ 新增{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '案例' : '业务服务')}}</view>
+      <view class="ac-fab" bindtap="onAddTap">＋ {{section === 'categories' ? '新增业绩分类' : (section === 'projects' ? '新增项目案例' : '新增业务服务')}}</view>
     </block>
   </block>
 </view>

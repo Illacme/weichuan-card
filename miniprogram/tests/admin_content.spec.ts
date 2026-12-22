@@ -800,3 +800,50 @@ describe('内容列表主图缩略图', () => {
     expect(css).toMatch(/\.ac-row-thumb\s*\{[^}]*width:\s*\d+rpx/)
   })
 })
+
+// 真机反馈：① 页签与新增按钮叫「项目案例」，与 PC 后台统一；
+// ② 拖拽手柄应和上移/下移放一起，去掉「上移/下移」文字，三个图标成套呈现；
+// ③ 业绩分类名称下方留白偏大，把锁定/停用状态挪到下方一行占位。
+describe('文案统一、排序图标组与分类状态行', () => {
+  it('页签、新增按钮、编辑器标题与空态统一为「项目案例」', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    expect(wxml).toContain('>项目案例</view>')
+    expect(wxml).toContain('新增项目案例')
+    expect(wxml).toContain("'项目案例' : '业务服务'")
+    expect(wxml).not.toContain("'案例' : '业务服务'")
+  })
+
+  it('排序三图标同处一组：拖拽手柄 + 上移 + 下移，去掉上下移文字', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    const sort = wxml.match(/<view class="ac-bar-sort">([\s\S]*?)<\/view>\s*<view class="ac-bar-ops">/)
+    expect(sort).toBeTruthy()
+    const group = sort![1]
+    expect(group).toContain('bindlongpress="onDragStart"')
+    expect(group).toContain('catchtouchmove="onDragMove"')
+    expect(group).toContain('data-dir="-1"')
+    expect(group).toContain('data-dir="1"')
+    expect(group.match(/bindtap="onMoveTap"/g) || []).toHaveLength(2)
+    expect(group).not.toContain('上移')
+    expect(group).not.toContain('下移')
+    expect(group).toContain('ac-bar-sep')
+    // 手柄已从标题行移入动作条排序组
+    const hd = wxml.match(/<view class="ac-row-hd">([\s\S]*?)<\/view>\s*<view class="ac-row-meta"/)
+    expect(hd).toBeTruthy()
+    expect(hd![1]).not.toContain('onDragStart')
+    expect(css).toMatch(/\.ac-bar-sep\s*\{[^}]*width:\s*1rpx/)
+  })
+
+  it('业绩分类徽标移到名称下方独立状态行，空状态补「显示中」占位', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    expect(wxml).toContain('class="ac-row-meta" wx:if="{{section === \'categories\'}}"')
+    expect(wxml).toContain('显示中')
+    expect(wxml).toContain('ac-badge-lock')
+    // 标题行的徽标仅服务案例与服务，不再挤占分类名
+    const hd = wxml.match(/<view class="ac-row-hd">([\s\S]*?)<\/view>\s*<view class="ac-row-meta"/)
+    expect(hd).toBeTruthy()
+    expect(hd![1]).toContain("wx:if=\"{{section !== 'categories'}}\"")
+    expect(css).toMatch(/\.ac-row-meta\s*\{[^}]*margin-top:/)
+  })
+})
