@@ -4,12 +4,28 @@
   background: #f5f6f8;
 }
 
+/* 悬浮页签：上滑列表时也能随时切换；fixed 不依赖各端 sticky 兼容 */
 .ac-tabs {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: 12rpx 24rpx;
+  background: #f5f6f8;
+  border-bottom: 1rpx solid #eef1f5;
+  box-shadow: 0 6rpx 18rpx rgba(30, 90, 160, 0.05);
+}
+
+.ac-tabs-inner {
   display: flex;
-  margin: 24rpx 24rpx 20rpx;
   background: #e9edf3;
   border-radius: 28rpx;
   padding: 4rpx;
+}
+
+.ac-tabs-holder {
+  height: 104rpx;
 }
 
 .ac-tab {

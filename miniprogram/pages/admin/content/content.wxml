@@ -1,9 +1,12 @@
 <view class="ac" wx:if="{{ready}}">
   <view class="ac-tabs" wx:if="{{!editor}}">
-    <view class="ac-tab {{section === 'categories' ? 'on' : ''}}" data-section="categories" bindtap="onSectionChange">业绩分类</view>
-    <view class="ac-tab {{section === 'projects' ? 'on' : ''}}" data-section="projects" bindtap="onSectionChange">项目案例</view>
-    <view class="ac-tab {{section === 'services' ? 'on' : ''}}" data-section="services" bindtap="onSectionChange">业务服务</view>
+    <view class="ac-tabs-inner">
+      <view class="ac-tab {{section === 'categories' ? 'on' : ''}}" data-section="categories" bindtap="onSectionChange">业绩分类</view>
+      <view class="ac-tab {{section === 'projects' ? 'on' : ''}}" data-section="projects" bindtap="onSectionChange">项目案例</view>
+      <view class="ac-tab {{section === 'services' ? 'on' : ''}}" data-section="services" bindtap="onSectionChange">业务服务</view>
+    </view>
   </view>
+  <view class="ac-tabs-holder" wx:if="{{!editor}}"></view>
 
   <view class="ac-state ac-error" wx:if="{{error}}">
     <text>{{error}}</text>

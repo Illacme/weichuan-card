@@ -847,3 +847,35 @@ describe('文案统一、排序图标组与分类状态行', () => {
     expect(css).toMatch(/\.ac-row-meta\s*\{[^}]*margin-top:/)
   })
 })
+
+// 真机反馈：内容列表较长时上滑后够不到页签，页签栏改为悬浮导航常驻顶部。
+// 用 fixed 而非 sticky：默认导航栏下定位稳定，不依赖各端 sticky 兼容；
+// 配套等高占位块避免首屏内容被遮，编辑态两者一并隐藏。
+describe('页签悬浮导航', () => {
+  it('页签栏与占位块都在编辑态隐藏，页签胶囊独立成组', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    expect(wxml).toContain('<view class="ac-tabs" wx:if="{{!editor}}">')
+    expect(wxml).toContain('<view class="ac-tabs-inner">')
+    expect(wxml).toContain('<view class="ac-tabs-holder" wx:if="{{!editor}}"></view>')
+    const tabs = wxml.match(/<view class="ac-tabs" wx:if="\{\{!editor\}\}">([\s\S]*?)<\/view>\s*<view class="ac-tabs-holder"/)
+    expect(tabs).toBeTruthy()
+    for (const s of ['categories', 'projects', 'services']) {
+      expect(tabs![1]).toContain(`data-section="${s}"`)
+    }
+    expect(wxml.indexOf('class="ac-tabs"')).toBeLessThan(wxml.indexOf('class="ac-tabs-holder"'))
+  })
+
+  it('页签栏固定顶部且层级高于列表与悬浮新增按钮，占位块有确定高度', () => {
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    const tabs = css.match(/\.ac-tabs\s*\{([^}]*)\}/)
+    expect(tabs).toBeTruthy()
+    expect(tabs![1]).toMatch(/position:\s*fixed/)
+    expect(tabs![1]).toMatch(/top:\s*0/)
+    const z = tabs![1].match(/z-index:\s*(\d+)/)
+    expect(z).toBeTruthy()
+    const fab = css.match(/\.ac-fab\s*\{[^}]*z-index:\s*(\d+)/)
+    expect(fab).toBeTruthy()
+    expect(Number(z![1])).toBeGreaterThan(Number(fab![1]))
+    expect(css).toMatch(/\.ac-tabs-holder\s*\{[^}]*height:\s*\d+rpx/)
+  })
+})
