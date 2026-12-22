@@ -132,7 +132,7 @@
     </view>
 
     <block wx:else>
-      <view class="ac-hint" wx:if="{{viewRows.length}}">按展示顺序排列 · 按住 ⋮⋮ 拖动，或用上移 / 下移调整</view>
+      <view class="ac-hint" wx:if="{{viewRows.length}}">按展示顺序排列 · 按住左侧把手拖动，或用上移 / 下移调整</view>
 
       <view class="ac-list" wx:if="{{viewRows.length}}">
         <view class="ac-card ac-row {{item.dragging ? 'ac-row-dragging' : ''}}" wx:for="{{viewRows}}" wx:key="id">
@@ -163,7 +163,11 @@
             <view class="ac-bar-sort">
               <view class="ac-drag-handle {{item.dragging ? 'dragging' : ''}}" data-idx="{{index}}"
                 bindlongpress="onDragStart" catchtouchmove="onDragMove"
-                bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">⋮⋮</view>
+                bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">
+                <view class="ac-drag-dot"></view><view class="ac-drag-dot"></view>
+                <view class="ac-drag-dot"></view><view class="ac-drag-dot"></view>
+                <view class="ac-drag-dot"></view><view class="ac-drag-dot"></view>
+              </view>
               <view class="ac-bar-sep"></view>
               <text class="ac-bar-icon {{item.canUp ? '' : 'disabled'}}" data-kind="{{section}}" data-id="{{item.id}}" data-dir="-1" bindtap="onMoveTap">↑</text>
               <view class="ac-bar-sep"></view>

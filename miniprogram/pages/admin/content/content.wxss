@@ -219,23 +219,36 @@
   gap: 8rpx;
 }
 
+/* 2×3 六点把手：CSS 绘制，不依赖 ⋮⋮ 字形在手机字体下的渲染差异 */
 .ac-drag-handle {
   flex: none;
   width: 56rpx;
   height: 48rpx;
   border-radius: 10rpx;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   justify-content: center;
-  font-size: 26rpx;
-  letter-spacing: -4rpx;
-  color: #8494a6;
+  gap: 0 8rpx;
   user-select: none;
 }
 
+.ac-drag-dot {
+  flex: none;
+  width: 6rpx;
+  height: 6rpx;
+  margin: 3rpx 0;
+  border-radius: 50%;
+  background: #9aa7b4;
+}
+
 .ac-drag-handle.dragging {
-  color: var(--wc-primary);
   background: rgba(var(--wc-primary-rgb), 0.10);
+}
+
+.ac-drag-handle.dragging .ac-drag-dot {
+  background: var(--wc-primary);
 }
 
 .ac-bar-sep {

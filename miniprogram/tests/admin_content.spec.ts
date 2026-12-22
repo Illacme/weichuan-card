@@ -901,3 +901,33 @@ describe('悬浮页签玻璃态', () => {
     expect(on![1]).toMatch(/border:\s*1rpx\s*solid\s*rgba\(/)
   })
 })
+
+// 真机反馈：拖动图标用 ⋮⋮ 字符 + 负字距渲染异常，手机字体下容易糊成单列三点；
+// 改用 CSS 绘制 2×3 六点把手，跨端一致；同时把兜底行高校到贴近真机卡片高度，
+// 避免拖了很远才换位。
+describe('拖拽六点把手与跟手行高', () => {
+  it('WXML 手柄由 6 个圆点绘制，不依赖 ⋮⋮ 字形，提示文案也不依赖该字符', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    const handle = wxml.match(/bindtouchcancel="onDragEnd">([\s\S]*?)<\/view>\s*<view class="ac-bar-sep"/)
+    expect(handle).toBeTruthy()
+    expect((handle![1].match(/class="ac-drag-dot"/g) || [])).toHaveLength(6)
+    expect(handle![1]).not.toContain('⋮')
+    expect(wxml).not.toContain('⋮⋮')
+    expect(wxml).toContain('按住左侧把手拖动')
+  })
+
+  it('CSS 六点把手排成 2×3 圆点，激活时随主色高亮；兜底行高贴合真机卡片', () => {
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    const handle = css.match(/\.ac-drag-handle\s*\{([^}]*)\}/)
+    expect(handle).toBeTruthy()
+    expect(handle![1]).toMatch(/flex-wrap:\s*wrap/)
+    expect(handle![1]).not.toContain('letter-spacing')
+    expect(css).toMatch(/\.ac-drag-dot\s*\{[^}]*border-radius:\s*50%/)
+    expect(css).toMatch(/\.ac-drag-handle\.dragging \.ac-drag-dot\s*\{[^}]*var\(--wc-primary\)/)
+    const ts = readFileSync(PAGE + '.ts', 'utf-8')
+    const h = ts.match(/DEFAULT_ROW_HEIGHT\s*=\s*(\d+)/)
+    expect(h).toBeTruthy()
+    expect(Number(h![1])).toBeGreaterThanOrEqual(80)
+    expect(Number(h![1])).toBeLessThanOrEqual(120)
+  })
+})

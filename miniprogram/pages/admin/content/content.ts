@@ -104,8 +104,9 @@ function buildViewRows(kind: Kind, list: any[], dragId = 0): any[] {
 const guard = latestGuard()
 
 // 按住拖动的瞬时状态不入 data：它只在一次手势内有效，松手即清。
-// DEFAULT_ROW_HEIGHT 是 px 兜底值（约 320rpx），真机测量到真实行高后覆盖。
-const DEFAULT_ROW_HEIGHT = 160
+// DEFAULT_ROW_HEIGHT 是 px 兜底值（约 192rpx，贴合真机卡片高度），
+// 真机测量到实际行高后覆盖；兜底过大需要拖很远才换位，手感会发钝。
+const DEFAULT_ROW_HEIGHT = 96
 let dragState: {
   kind: Kind
   origin: any[]
