@@ -45,8 +45,31 @@
   background: #fff;
 }
 
+/* 左文右图：缩略图固定 96rpx，不撑高卡片；无图时不占位，列表保持紧凑 */
 .ac-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+
+.ac-row-body {
+  flex: 1;
   min-width: 0;
+}
+
+.ac-row-thumb {
+  flex: none;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 10rpx;
+  overflow: hidden;
+  background: #f2f5f9;
+}
+
+.ac-row-thumb-img {
+  display: block;
+  width: 96rpx;
+  height: 96rpx;
 }
 
 .ac-row-hd {

@@ -725,3 +725,78 @@ describe('长按拖拽排序与编辑态隔离', () => {
     expect(btn![1]).not.toMatch(/padding:\s*\d+rpx\s+\d+rpx/)
   })
 })
+
+// 真机体验建议：列表页带主图缩略图，识别速度明显快于纯文字。
+// 三类主图字段不同（案例 cover / 分类与服务 icon），统一走左文右图，
+// 有图才显示，缩略图失败回退原图、原图再失败才隐藏，不留白块。
+describe('内容列表主图缩略图', () => {
+  it('三类内容按字段取主图：案例封面优先、缺封面回退图集首图，分类/服务取图标', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.viewRows.map((r: any) => r.thumb)).toEqual([
+      'https://api.test/uploads/t/1/cat_thumb.png',
+      '',
+    ])
+    expect(p.data.viewRows[0].thumbFull).toBe('https://api.test/uploads/t/1/cat.png')
+
+    p.onSectionChange({ currentTarget: { dataset: { section: 'projects' } } })
+    expect(p.data.viewRows[0].thumb).toBe('https://api.test/uploads/t/1/cover_thumb.png')
+    expect(p.data.viewRows[0].thumbFull).toBe('https://api.test/uploads/t/1/cover.png')
+
+    p.onSectionChange({ currentTarget: { dataset: { section: 'services' } } })
+    expect(p.data.viewRows[0].thumb).toBe('https://api.test/uploads/t/1/svc_thumb.png')
+
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/projects') {
+        return { code: 0, data: [{ ...PROJECTS[0], cover: '', album: ['/uploads/t/1/a.png'] }] }
+      }
+      return { code: 0, data: [] }
+    })
+    p.onPullDownRefresh()
+    await flush()
+    p.onSectionChange({ currentTarget: { dataset: { section: 'projects' } } })
+    expect(p.data.viewRows[0].thumb).toBe('https://api.test/uploads/t/1/a_thumb.png')
+    expect(p.data.viewRows[0].thumbFull).toBe('https://api.test/uploads/t/1/a.png')
+  })
+
+  it('缩略图加载失败先回退原图，原图也失败才记入 thumbFail 隐藏', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    const e = (src: string, full: string, thumb: string) => ({
+      currentTarget: { dataset: { fail: 'thumbFail', idx: 0, src, full, thumb } },
+    })
+    p.onListThumbError(e(
+      'https://api.test/uploads/t/1/cat_thumb.png',
+      'https://api.test/uploads/t/1/cat.png',
+      'https://api.test/uploads/t/1/cat_thumb.png',
+    ))
+    expect(p.data.viewRows[0].thumb).toBe('https://api.test/uploads/t/1/cat.png')
+    expect(p.data.thumbFail).toEqual([])
+
+    p.onListThumbError(e(
+      'https://api.test/uploads/t/1/cat.png',
+      'https://api.test/uploads/t/1/cat.png',
+      'https://api.test/uploads/t/1/cat_thumb.png',
+    ))
+    expect(p.data.thumbFail).toEqual(['https://api.test/uploads/t/1/cat.png'])
+  })
+
+  it('WXML 左文右图且带兜底，CSS 有缩略图尺寸，不把裸字段摊到列表', () => {
+    const wxml = readFileSync(PAGE + '.wxml', 'utf-8')
+    const css = readFileSync(PAGE + '.wxss', 'utf-8')
+    expect(wxml).toContain('ac-row-body')
+    expect(wxml).toContain('ac-row-thumb')
+    expect(wxml).toContain('item.thumb')
+    expect(wxml).toContain('thumbFail[index]')
+    expect(wxml).toContain('binderror="onListThumbError"')
+    expect(wxml).toContain('data-fail="thumbFail"')
+    const tags = wxml.match(/<image\b[^>]*>/g) || []
+    const thumbTag = tags.filter((t) => t.includes('onListThumbError'))[0]
+    expect(thumbTag).toContain('data-src=')
+    expect(thumbTag).toContain('mode="aspectFill"')
+    expect(css).toMatch(/\.ac-row-main\s*\{[^}]*display:\s*flex/)
+    expect(css).toMatch(/\.ac-row-thumb\s*\{[^}]*width:\s*\d+rpx/)
+  })
+})

@@ -134,17 +134,24 @@
       <view class="ac-list" wx:if="{{viewRows.length}}">
         <view class="ac-card ac-row {{item.dragging ? 'ac-row-dragging' : ''}}" wx:for="{{viewRows}}" wx:key="id">
           <view class="ac-row-main">
-            <view class="ac-row-hd">
-              <view class="ac-drag-handle {{item.dragging ? 'dragging' : ''}}" data-idx="{{index}}"
-                bindlongpress="onDragStart" catchtouchmove="onDragMove"
-                bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">⋮⋮</view>
-              <text class="ac-order">{{item.orderText}}</text>
-              <text class="ac-row-title">{{item.name || item.title}}</text>
-              <text class="ac-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+            <view class="ac-row-body">
+              <view class="ac-row-hd">
+                <view class="ac-drag-handle {{item.dragging ? 'dragging' : ''}}" data-idx="{{index}}"
+                  bindlongpress="onDragStart" catchtouchmove="onDragMove"
+                  bindtouchend="onDragEnd" bindtouchcancel="onDragEnd">⋮⋮</view>
+                <text class="ac-order">{{item.orderText}}</text>
+                <text class="ac-row-title">{{item.name || item.title}}</text>
+                <text class="ac-badge" wx:for="{{item.badges}}" wx:for-item="badge" wx:key="*this">{{badge}}</text>
+              </view>
+              <view class="ac-row-preview" wx:if="{{item.previewText}}">{{item.previewText}}<text class="ac-rich-tag" wx:if="{{item.richText}}">富文本 · 电脑端编辑</text></view>
+              <view class="ac-row-preview ac-row-preview-muted" wx:elif="{{item.richText}}"><text class="ac-rich-tag">图文内容 · 电脑端编辑</text></view>
+              <view class="ac-row-sub" wx:if="{{section === 'projects' && categoryNames[item.categoryId]}}">{{categoryNames[item.categoryId]}}</view>
             </view>
-            <view class="ac-row-preview" wx:if="{{item.previewText}}">{{item.previewText}}<text class="ac-rich-tag" wx:if="{{item.richText}}">富文本 · 电脑端编辑</text></view>
-            <view class="ac-row-preview ac-row-preview-muted" wx:elif="{{item.richText}}"><text class="ac-rich-tag">图文内容 · 电脑端编辑</text></view>
-            <view class="ac-row-sub" wx:if="{{section === 'projects' && categoryNames[item.categoryId]}}">{{categoryNames[item.categoryId]}}</view>
+            <view class="ac-row-thumb" wx:if="{{item.thumb && thumbFail[index] !== item.thumb}}">
+              <image class="ac-row-thumb-img" src="{{item.thumb}}" mode="aspectFill"
+                data-fail="thumbFail" data-idx="{{index}}" data-full="{{item.thumbFull}}"
+                data-src="{{item.thumb}}" data-thumb="{{item.thumb}}" binderror="onListThumbError" />
+            </view>
           </view>
           <view class="ac-row-bar">
             <view class="ac-bar-sort">

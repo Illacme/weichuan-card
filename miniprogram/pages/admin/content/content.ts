@@ -13,7 +13,7 @@ import { pickAdminImages } from '../../../utils/adminImage'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { assetUrl } from '../../../utils/request'
-import { onImgFail } from '../../../utils/thumb'
+import { onImgFail, thumbnailURL } from '../../../utils/thumb'
 import { isRichText, plainTextPreview } from '../../../utils/richtext'
 
 const KINDS = ['categories', 'projects', 'services'] as const
@@ -51,12 +51,22 @@ function isKind(v: unknown): v is Kind {
   return KINDS.indexOf(v as Kind) >= 0
 }
 
+// 主图按类型取：案例封面优先、缺封面回退图集首图；分类与服务取图标。
+function primaryImage(kind: Kind, row: any): string {
+  if (kind === 'projects') {
+    return row.cover || (Array.isArray(row.album) && row.album[0]) || ''
+  }
+  return row.icon || ''
+}
+
 // 列表只做「识别 + 进入」：原始行原样保留给 CRUD，另算一份视图行给 WXML。
-// 视图行只承担三件事：① 序号与特殊态胶囊（默认「显示中」不占位置）；
+// 视图行只承担四件事：① 序号与特殊态胶囊（默认「显示中」不占位置）；
 // ② 正文摘要化（富文本绝不把 <p>/<img src> 摊在卡片里）；
-// ③ 首尾排序禁用态、拖拽高亮与锁定分类的删除入口收口。
+// ③ 主图缩略图（先派生 _thumb，加载失败再回退原图）；
+// ④ 首尾排序禁用态、拖拽高亮与锁定分类的删除入口收口。
 function buildViewRows(kind: Kind, list: any[], dragId = 0): any[] {
   return list.map((row, index) => {
+    const raw = primaryImage(kind, row)
     const view: any = {
       ...row,
       index,
@@ -65,6 +75,8 @@ function buildViewRows(kind: Kind, list: any[], dragId = 0): any[] {
       canUp: index > 0,
       canDown: index < list.length - 1,
       dragging: !!dragId && Number(row.id) === Number(dragId),
+      thumbFull: raw ? assetUrl(raw) : '',
+      thumb: raw ? assetUrl(thumbnailURL(raw)) : '',
       badges: [],
       previewText: '',
       richText: false,
@@ -113,6 +125,7 @@ Page({
     services: [] as any[],
     categoryNames: {} as Record<string, string>,
     viewRows: [] as any[],
+    thumbFail: [] as string[],
     editor: null as any,
     dragActive: false,
     dragId: 0,
@@ -126,6 +139,25 @@ Page({
   },
 
   onImgFail,
+
+  // 列表主图两级兜底：缩略图不存在先换原图，原图也坏了才记进 thumbFail 隐藏，
+  // 避免出现裂图或整块空白占位。
+  onListThumbError(e: any) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const idx = Number(ds.idx)
+    const src = String(ds.src || '')
+    const full = String(ds.full || '')
+    const thumb = String(ds.thumb || '')
+    if (!Number.isInteger(idx) || idx < 0 || !this.data.viewRows[idx]) return
+    if (src === thumb && full && full !== thumb) {
+      if (this.data.viewRows[idx].thumb === full) return
+      const rows = this.data.viewRows.slice()
+      rows[idx] = { ...rows[idx], thumb: full }
+      this.setData({ viewRows: rows })
+      return
+    }
+    onImgFail.call(this, { currentTarget: { dataset: { fail: ds.fail || 'thumbFail', idx, src } } })
+  },
 
   onShow() {
     if (!hasAdminToken()) {
@@ -181,7 +213,7 @@ Page({
       categories.forEach((c) => {
         categoryNames[String(c.id)] = c.name
       })
-      this.setData({ categories, projects, services, categoryNames })
+      this.setData({ categories, projects, services, categoryNames, thumbFail: [] })
       this.syncViewRows()
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
@@ -196,7 +228,7 @@ Page({
     const section = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.section
     if (!isKind(section)) return
     dragState = null
-    this.setData({ section, editor: null, dragActive: false, dragId: 0 })
+    this.setData({ section, editor: null, dragActive: false, dragId: 0, thumbFail: [] })
     this.syncViewRows()
   },
 
