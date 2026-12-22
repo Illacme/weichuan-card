@@ -274,6 +274,13 @@
   font-weight: 600;
 }
 
+.cs-more {
+  padding: 24rpx 12rpx 8rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #9aa7b4;
+}
+
 .cs-empty {
   padding: 64rpx 24rpx;
   text-align: center;

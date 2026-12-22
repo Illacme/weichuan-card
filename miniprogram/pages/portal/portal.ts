@@ -16,21 +16,25 @@
 //  3. 租户绑定复用 utils/tenant 的 bindCompanyFromScene，页面里不另写 scene 解析。
 import { apiBaseUrl } from '../../utils/request'
 import { fetchPublicSettings, wxEnvVersion } from '../../utils/config'
-import { cachedPortalCompanies, fetchPortalCompanies, type PortalCompany } from '../../utils/portalCompanies'
+import { fetchPortalCompaniesPage, PORTAL_PAGE_SIZE, type PortalCompany } from '../../utils/portalCompanies'
 import { bindCompanyFromScene, getCompanyId, resetCompanyBinding } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
 import { startupBrandName } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
+import { latestGuard, isSuperseded } from '../../utils/latest'
 import { BUILD_HASH, BUILD_TIME } from '../../utils/buildInfo'
 
 // 后台没配介绍文案时的端上兜底。不写空串：门户第一屏需要一句话说明「这是什么」。
 const DEFAULT_INTRO = '选择企业，查看他们的名片与服务'
 
-// 一次 setData 最多推进 100 条：企业多时先让首屏可见，再分批补齐，
-// 避免单帧把上百条节点一次性压进渲染层造成卡顿。
-const BATCH_SIZE = 100
+// 输入防抖：避免中文输入法每敲一个字就发一次服务端搜索
+const SEARCH_DEBOUNCE_MS = 180
+let searchTimer: any = null
 
 Page({
+  // 搜索重置与触底加载会连发同一接口：换关键词时若上一轮（尤其是加载更多）
+  // 的响应后回来，会把新关键词的列表覆盖成旧企业。用序号守门丢弃旧响应。
+  guard: null as any,
   data: {
     // 页脚版权年份取系统时钟，不写死：跨年不用重发小程序。
     // onLoad 里再刷新一次，避免小程序进程跨年未重启时停留在旧年份。
@@ -38,6 +42,11 @@ Page({
     intro: DEFAULT_INTRO,
     brand: startupBrandName(),
     companies: [] as PortalCompany[],
+    keyword: '',
+    page: 1,
+    total: 0,
+    hasMore: false,
+    loadingMore: false,
     // 按位记下加载失败的企业 LOGO（数组形态，见 utils/thumb.onImgFail）：
     // 坏图隐藏后露出同位置的简称占位，不留裂图；换一批企业时地址变了自愈。
     logoFail: [] as string[],
@@ -81,27 +90,72 @@ Page({
       const intro = settings && String(settings.portal_intro_desc || '').trim()
       if (intro) this.setData({ intro })
     })
-    const cached = cachedPortalCompanies()
-    if (!force && cached !== null) {
-      this.renderCompanies(cached)
-      return
-    }
-    fetchPortalCompanies(force)
-      .then((companies) => this.renderCompanies(companies))
-      .catch(() => this.setData({ loading: false, error: true }))
+    this.setData({ companies: [], page: 1, total: 0, hasMore: false, logoFail: [] })
+    void this.fetchPage(1, true, force)
   },
-  // 分批推进列表：先画首屏 100 条，再让出事件循环逐批补齐，
-  // 企业多时不会把全部 WXML 节点挤在同一帧渲染。
-  renderCompanies(companies: PortalCompany[]) {
-    this.setData({ companies: companies.slice(0, BATCH_SIZE), loading: false, error: false })
-    let offset = BATCH_SIZE
-    const next = () => {
-      if (offset >= companies.length) return
-      offset = Math.min(offset + BATCH_SIZE, companies.length)
-      this.setData({ companies: companies.slice(0, offset) })
-      if (offset < companies.length) setTimeout(next, 0)
+  // 服务端分页：首屏只拉一页（PORTAL_PAGE_SIZE），触底再拉下一页；
+  // 相同 (cv, q, page, size) 直接命中共享缓存，零网络。
+  async fetchPage(page: number, reset: boolean, force = false) {
+    // 加载更多在途时不允许再追加；但搜索重置必须能打断它，
+    // 否则「上滑到一半换关键词」会被静默吞掉，列表停在旧关键词上。
+    if (!reset && this.data.loadingMore) return
+    if (!this.guard) this.guard = latestGuard()
+    const guard = this.guard
+    const sig = guard.next()
+    this.setData(reset ? { loading: true, error: false, loadingMore: false } : { loadingMore: true })
+    try {
+      const res = await fetchPortalCompaniesPage({
+        q: this.data.keyword,
+        page,
+        size: PORTAL_PAGE_SIZE,
+        force,
+      })
+      if (!guard.isCurrent(sig)) return
+      const list = reset ? res.list : (this.data.companies || []).concat(res.list)
+      this.setData({
+        companies: list,
+        page: res.page,
+        total: res.total,
+        hasMore: res.hasMore,
+        loading: false,
+        loadingMore: false,
+        error: false,
+      })
+    } catch (e) {
+      if (isSuperseded(e) || !guard.isCurrent(sig)) return
+      this.setData({ loading: false, loadingMore: false, error: reset })
+      if (!reset) wx.showToast({ title: '加载更多失败，请上滑重试', icon: 'none' })
     }
-    if (companies.length > BATCH_SIZE) setTimeout(next, 0)
+  },
+  onSearchInput(e: any) {
+    const raw = String((e && e.detail && e.detail.value) || '')
+    this.setData({ keyword: raw })
+    if (searchTimer) clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      searchTimer = null
+      this.load()
+    }, SEARCH_DEBOUNCE_MS)
+  },
+  onClearSearch() {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    this.setData({ keyword: '' })
+    this.load()
+  },
+  // 触底加载更多（仅在有下一页且未在途时触发）
+  onReachBottom() {
+    if (this.data.hasMore && !this.data.loading && !this.data.loadingMore) {
+      void this.fetchPage(this.data.page + 1, false)
+    }
+  },
+  onUnload() {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    this.guard?.cancel()
   },
   onRetry() {
     this.load(true)

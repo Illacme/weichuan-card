@@ -90,6 +90,12 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	//   - all / platform 是运营显式选的，按 id 升序返回全部 / 平台统一版企业；
 	//   - 三种范围都强制 status=enabled：保存时校验过不代表后来没被停用。
 	// 未知范围（老库写入了拼错的值）按 custom 处理——宁可不列，也不能误列全部。
+	// 搜索/分页在组装好的这四项行上做，ResolveResourceRef 只跑当前页。
+	type portalCompanyRow struct {
+		comp      model.Company
+		shortName string
+		logo      string
+	}
 	r.GET("/api/public/portal-companies", func(c *gin.Context) {
 		scope := strings.TrimSpace(setting.GetString("portal_company_scope", "custom"))
 		if scope == "" {
@@ -135,33 +141,80 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			for _, comp := range comps {
 				cids = append(cids, comp.ID)
 			}
-			var rows []model.CompanyInfo
-			if err := db.Where("company_id IN ?", cids).Find(&rows).Error; err != nil {
+			var infoRows []model.CompanyInfo
+			if err := db.Where("company_id IN ?", cids).Find(&infoRows).Error; err != nil {
 				log.Printf("[PORTAL][ERROR] 查询门户企业资料失败：%v", err)
 			}
-			for _, ci := range rows {
+			for _, ci := range infoRows {
 				infos[ci.CompanyID] = ci
 			}
 		}
-		out := make([]gin.H, 0, len(comps))
+
+		// 第二档：?q= 搜索 + ?page=&size= 服务端分页。
+		// 兼容旧调用：不传 page/size 时仍返回全量数组（与历史 data 同构）；
+		// 传了任一分页参数则按 pageParams 约定返回当前页 + 顶层 total/page/size/hasMore。
+		// 搜索与分页在已按「ci.ShortName 优先、缺行回退 comp.ShortName」组装好的行上做：
+		// 既保证「搜到的名字 == 界面显示的名字」，又避开 SQLite/MySQL/PostgreSQL
+		// 的 LIKE 大小写与排序差异；ResolveResourceRef 只对当前页执行。
+		q := strings.ToLower(strings.TrimSpace(c.Query("q")))
+		paged := q != "" || c.Query("page") != "" || c.Query("size") != ""
+		page, size := 1, 0
+		if paged {
+			page, size = pageParams(c)
+		}
+		rows := make([]portalCompanyRow, 0, len(comps))
 		for _, comp := range comps {
 			ci := infos[comp.ID]
-			// 简称回退：company.short_name 本就是「公司信息简称的初始值」，
-			// 刚开通 / 没建扩展资料行的企业用它兜底，否则端上 shortName 空
-			// 会退回全称（一长串挤在 LOGO 位里）。有 company_infos 真值时不覆盖。
 			shortName := ci.ShortName
 			if shortName == "" {
 				shortName = comp.ShortName
 			}
+			rows = append(rows, portalCompanyRow{comp: comp, shortName: shortName, logo: ci.Logo})
+		}
+		if q != "" {
+			matched := rows[:0]
+			for _, r := range rows {
+				if strings.Contains(strings.ToLower(r.shortName), q) ||
+					strings.Contains(strings.ToLower(r.comp.Name), q) ||
+					strconv.FormatInt(r.comp.ID, 10) == q {
+					matched = append(matched, r)
+				}
+			}
+			rows = matched
+		}
+		total := len(rows)
+		hasMore := false
+		if paged {
+			start := (page - 1) * size
+			if start >= total {
+				rows = nil
+			} else {
+				end := start + size
+				if end > total {
+					end = total
+				}
+				rows = rows[start:end]
+				hasMore = end < total
+			}
+		}
+		out := make([]gin.H, 0, len(rows))
+		for _, r := range rows {
 			out = append(out, gin.H{
-				"id":        comp.ID,
-				"name":      comp.Name,
-				"shortName": shortName,
-				"logo":      model.ResolveResourceRef(ci.Logo, publicOriginFor(comp.ID)),
+				"id":        r.comp.ID,
+				"name":      r.comp.Name,
+				"shortName": r.shortName,
+				"logo":      model.ResolveResourceRef(r.logo, publicOriginFor(r.comp.ID)),
 			})
 		}
 		cdnCache(c)
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
+		if !paged {
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": out})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"code": 0, "data": out,
+			"total": total, "page": page, "size": size, "hasMore": hasMore,
+		})
 	})
 
 	plat := middleware.PlatformAdminMiddleware(db)

@@ -35,8 +35,16 @@
     <view class="portal-sticky-arrow">›</view>
   </view>
 
+  <!-- 服务端搜索：输入防抖 180ms 后按 q 重新拉第一页，与「我的」切换组件共用缓存 -->
+  <view class="portal-search">
+    <view class="portal-search-icon"></view>
+    <input class="portal-search-input" value="{{keyword}}" bindinput="onSearchInput"
+      confirm-type="search" placeholder="搜索企业简称、名称或 ID" placeholder-class="portal-search-ph" />
+    <view class="portal-search-clear" wx:if="{{keyword}}" bindtap="onClearSearch">×</view>
+  </view>
+
   <!-- 分区标题：企业入口。加载完且有数据时才画，避免空标题悬在加载动画上。 -->
-  <view class="portal-section-title" wx:if="{{!loading && !error && companies.length}}">选择企业</view>
+  <view class="portal-section-title" wx:if="{{!loading && !error && companies.length}}">选择企业<text class="portal-section-count" wx:if="{{total > 0}}"> · 共 {{total}} 家</text></view>
 
   <!-- 加载中：首屏给一句人话，别让用户对着空白猜 -->
   <view class="portal-state" wx:if="{{loading}}">
@@ -50,10 +58,10 @@
     <button class="portal-retry" bindtap="onRetry">重新加载</button>
   </view>
 
-  <!-- 白名单为空：告诉管理员去哪配，而不是让用户对着空白 -->
+  <!-- 白名单为空 / 搜索无结果：给对应的下一步，而不是让用户对着空白 -->
   <view class="portal-state" wx:elif="{{!companies.length}}">
-    <view class="portal-state-text">暂无可选企业</view>
-    <view class="portal-state-hint">请联系平台管理员在后台配置门户可见企业</view>
+    <view class="portal-state-text">{{keyword ? '没有匹配的企业' : '暂无可选企业'}}</view>
+    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称或 ID 试试' : '请联系平台管理员在后台配置门户可见企业'}}</view>
   </view>
 
   <!-- 企业列表：完全信任后端白名单接口，页面不做任何二次过滤。
@@ -77,6 +85,13 @@
       </view>
       <view class="portal-item-arrow">›</view>
     </view>
+  </view>
+
+  <!-- 分页状态条：上滑加载更多 / 已加载全部 -->
+  <view class="portal-more" wx:if="{{!loading && !error && companies.length}}">
+    <text wx:if="{{loadingMore}}">正在加载更多…</text>
+    <text wx:elif="{{hasMore}}">上滑加载更多</text>
+    <text wx:else>已加载全部 {{total}} 家企业</text>
   </view>
 
   <!-- 页脚：版权归属，弱化处理。

@@ -38,8 +38,7 @@ describe('门户首页：页面与构建注入', () => {
     const ts = read('miniprogram/pages/portal/portal.ts')
     const shared = read('miniprogram/utils/portalCompanies.ts')
     expect(shared).toContain('/api/public/portal-companies')
-    expect(ts).toContain('fetchPortalCompanies')
-    expect(ts).toContain('cachedPortalCompanies')
+    expect(ts).toContain('fetchPortalCompaniesPage')
     expect(ts).toContain('bindCompanyFromScene')
     expect(ts).toContain('reLaunch')
     expect(ts).toContain('/pages/team/team')
@@ -48,11 +47,16 @@ describe('门户首页：页面与构建注入', () => {
     expect(ts).not.toMatch(/parseCompanyId\s*\(/)
   })
 
-  it('企业多时分批渲染并懒加载 LOGO，避免首屏一次性塞满节点与图片请求', () => {
+  it('服务端分页：搜索防抖、触底加载更多、懒加载 LOGO，不拉全量', () => {
     const ts = read('miniprogram/pages/portal/portal.ts')
     const wxml = read('miniprogram/pages/portal/portal.wxml')
-    expect(ts).toContain('BATCH_SIZE = 100')
-    expect(ts).toContain('renderCompanies')
+    expect(ts).toContain('fetchPortalCompaniesPage')
+    expect(ts).toContain('SEARCH_DEBOUNCE_MS = 180')
+    expect(ts).toContain('onReachBottom')
+    expect(ts).toContain('onSearchInput')
+    expect(wxml).toContain('bindinput="onSearchInput"')
+    expect(wxml).toContain('bindtap="onClearSearch"')
+    expect(wxml).toContain('上滑加载更多')
     expect(wxml).toMatch(/<image[^>]*lazy-load[^>]*>/)
   })
 

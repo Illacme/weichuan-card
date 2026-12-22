@@ -269,6 +269,97 @@ func TestPortalCacheVersionBumpsOnScopeAndCompanyStatus(t *testing.T) {
 	require.EqualValues(t, before+4, setting.GetInt(setting.KeyPublicCacheVersion, 1))
 }
 
+// 第二档：q 搜索 + page/size 服务端分页。
+// 兼容旧调用（不传 page/size 仍返回全量数组）；传分页参数时遵循 pagination.go
+// 的统一信封 { code, data:[...], total, page, size, hasMore }。
+func TestPortalCompaniesSearchAndPagination(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	admin := loginAdmin(t, c)
+
+	// 1 号是 loginAdmin 自带的平台企业；再建 5 家，含资料行简称覆盖与英文名
+	seeded := []struct {
+		id        int64
+		name      string
+		shortName string
+		ciShort   string
+	}{
+		{2, "甲公司", "甲", ""},
+		{3, "乙公司", "乙", "乙资料"}, // ci.ShortName 覆盖基础行
+		{4, "Alpha 科技", "Alpha", ""},
+		{5, "beta 智能", "beta", ""},
+		{6, "星辰科技", "星辰", ""},
+	}
+	for _, s := range seeded {
+		require.NoError(t, db.Create(&model.Company{
+			ID: s.id, Name: s.name, ShortName: s.shortName, Status: "enabled", MPMode: MPModePlatform,
+		}).Error)
+		if s.ciShort != "" {
+			require.NoError(t, db.Create(&model.CompanyInfo{CompanyID: s.id, ShortName: s.ciShort}).Error)
+		}
+	}
+	_, body := c.do("PUT", "/api/admin/settings", map[string]string{"portal_company_scope": "all"}, admin)
+	require.EqualValues(t, 0, body["code"], "%v", body)
+
+	get := func(path string) ([]float64, map[string]interface{}) {
+		t.Helper()
+		code, body := c.do("GET", path, nil, "")
+		require.Equal(t, http.StatusOK, code)
+		require.EqualValues(t, 0, body["code"], "%v", body)
+		list, ok := body["data"].([]interface{})
+		require.True(t, ok, "%v", body)
+		ids := make([]float64, 0, len(list))
+		for _, item := range list {
+			ids = append(ids, item.(map[string]interface{})["id"].(float64))
+		}
+		return ids, body
+	}
+
+	// 旧调用不传分页参数：全量数组，不额外塞分页元信息
+	ids, body := get("/api/public/portal-companies")
+	require.Equal(t, []float64{1, 2, 3, 4, 5, 6}, ids)
+	_, hasTotal := body["total"]
+	require.False(t, hasTotal, "未传分页参数时保持旧响应形状")
+
+	// 分页：按 id 升序切页，total 始终是全量命中数
+	ids, body = get("/api/public/portal-companies?page=2&size=2")
+	require.Equal(t, []float64{3, 4}, ids)
+	require.EqualValues(t, 6, body["total"])
+	require.EqualValues(t, 2, body["page"])
+	require.EqualValues(t, 2, body["size"])
+	require.EqualValues(t, true, body["hasMore"])
+
+	ids, body = get("/api/public/portal-companies?page=3&size=2")
+	require.Equal(t, []float64{5, 6}, ids)
+	require.EqualValues(t, false, body["hasMore"])
+
+	ids, body = get("/api/public/portal-companies?page=4&size=2")
+	require.Empty(t, ids)
+	require.EqualValues(t, 6, body["total"])
+	require.EqualValues(t, false, body["hasMore"])
+
+	// size 超上限按 pageParams 截断到 100
+	_, body = get("/api/public/portal-companies?page=1&size=500")
+	require.EqualValues(t, 100, body["size"])
+
+	// 搜索：匹配简称（含 company_infos 覆盖值）、全称、ID，大小写不敏感
+	ids, body = get("/api/public/portal-companies?q=%E4%B9%99") // 乙
+	require.Equal(t, []float64{3}, ids, "应命中 ci.ShortName 覆盖值「乙资料」")
+	require.EqualValues(t, 1, body["total"])
+
+	ids, _ = get("/api/public/portal-companies?q=ALPHA")
+	require.Equal(t, []float64{4}, ids, "英文搜索应大小写不敏感")
+
+	ids, _ = get("/api/public/portal-companies?q=5")
+	require.Equal(t, []float64{5}, ids, "数字应命中企业 ID")
+
+	// 搜索 + 分页叠加：total 是搜索命中数，不是全量企业数
+	ids, body = get("/api/public/portal-companies?q=%E7%A7%91%E6%8A%80&page=2&size=1") // 科技
+	require.Equal(t, []float64{6}, ids)
+	require.EqualValues(t, 2, body["total"], "Alpha 科技/星辰科技 共 2 家")
+	require.EqualValues(t, false, body["hasMore"])
+}
+
 func keysOfMap(m map[string]interface{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

@@ -4937,10 +4937,35 @@ paths:
         未知范围按 custom 处理，绝不误列全部。返回字段只有四项（id / name /
         shortName / logo），不泄露管理员、凭据、企业 ID 之外的经营数据；logo
         已按企业归属解析为可直出的绝对 URL。空数组时端上画「暂无可选企业」空态。
+        传 q / page / size 时启用服务端搜索与分页（data 仍是当前页数组，顶层附带
+        total / page / size / hasMore；q 匹配简称、全称或企业 ID，大小写不敏感，
+        size 上限 100）；三者都不传时保持旧行为返回全量数组、不带分页元信息。
       tags: [设置]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 搜索企业简称、全称或 ID（大小写不敏感）
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 页码，从 1 开始
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+          description: 每页条数，上限 100
       responses:
         "200":
-          description: code=0，data 为门户可见企业数组（all / platform 按 id 升序，custom 按白名单顺序）
+          description: code=0，data 为门户可见企业数组（all / platform 按 id 升序，custom 按白名单顺序；传分页参数时为当前页）
           content:
             application/json:
               schema:
@@ -4948,6 +4973,18 @@ paths:
                 properties:
                   code:
                     $ref: "#/components/schemas/Code"
+                  total:
+                    type: integer
+                    description: 命中总数（仅传 q / page / size 时下发）
+                  page:
+                    type: integer
+                    description: 当前页码（仅传 q / page / size 时下发）
+                  size:
+                    type: integer
+                    description: 当前每页条数（仅传 q / page / size 时下发）
+                  hasMore:
+                    type: boolean
+                    description: 是否还有下一页（仅传 q / page / size 时下发）
                   data:
                     type: array
                     items:

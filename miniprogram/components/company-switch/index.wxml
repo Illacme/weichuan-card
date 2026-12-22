@@ -26,7 +26,8 @@
         placeholder="搜索企业简称、全称或 ID" placeholder-class="cs-search-ph" />
       <view class="cs-search-clear" wx:if="{{keyword}}" bindtap="onClearSearch">×</view>
     </view>
-    <scroll-view class="cs-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-with-animation>
+    <scroll-view class="cs-list" scroll-y enhanced show-scrollbar="{{false}}" scroll-with-animation
+      bindscrolltolower="onLoadMore">
       <view class="cs-empty" wx:if="{{loading}}">正在加载企业…</view>
       <view class="cs-empty" wx:elif="{{error}}">
         <text>企业列表加载失败</text>
@@ -43,6 +44,11 @@
           <view class="cs-item-full" wx:if="{{item.shortName && item.name && item.name !== item.shortName}}">{{item.name}}</view>
         </view>
         <view class="cs-check" wx:if="{{currentId === item.id}}">✓</view>
+      </view>
+      <view class="cs-more" wx:if="{{!loading && !error && filtered.length}}">
+        <text wx:if="{{loadingMore}}">正在加载更多…</text>
+        <text wx:elif="{{hasMore}}">上滑加载更多</text>
+        <text wx:else>已加载全部 {{total}} 家企业</text>
       </view>
     </scroll-view>
   </view>

@@ -25,20 +25,33 @@ vi.mock('../utils/request', () => ({
 let wxStub: any
 let storage: Map<string, any>
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules()
+  const { clearPortalCompaniesCache } = await import('../utils/portalCompanies')
+  clearPortalCompaniesCache()
   const installed = installWx()
   wxStub = installed.wx
   storage = installed.storage
   mocks.request.mockReset()
   mocks.request.mockImplementation(async (_m: string, path: string) => {
-    if (path === '/api/public/portal-companies') {
+    if (path.indexOf('/api/public/portal-companies') === 0) {
+      const all = [
+        { id: 101, name: '朗汇机电有限公司', shortName: '朗汇机电', logo: '' },
+        { id: 102, name: '星辰智能科技有限公司', shortName: '星辰智能', logo: '' },
+      ]
+      const query = decodeURIComponent(path.split('?')[1] || '')
+      const q = (query.match(/(?:^|&)q=([^&]*)/) || [])[1] || ''
+      const page = Number((query.match(/(?:^|&)page=(\d+)/) || [])[1] || 1)
+      const size = Number((query.match(/(?:^|&)size=(\d+)/) || [])[1] || 50)
+      const matched = q ? all.filter((c) => c.shortName.includes(q) || c.name.includes(q)) : all
+      const start = (page - 1) * size
       return {
         code: 0,
-        data: [
-          { id: 101, name: '朗汇机电有限公司', shortName: '朗汇机电', logo: '' },
-          { id: 102, name: '星辰智能科技有限公司', shortName: '星辰智能', logo: '' },
-        ],
+        data: matched.slice(start, start + size),
+        total: matched.length,
+        page,
+        size,
+        hasMore: start + size < matched.length,
       }
     }
     if (path === '/api/company') return { code: 0, data: { shortName: '朗汇机电', name: '朗汇机电有限公司', logo: '' } }
@@ -47,6 +60,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.doUnmock('../utils/sourceConfig')
   vi.unstubAllGlobals()
 })
@@ -101,8 +115,7 @@ describe('共享企业切换组件', () => {
   it('列表只用门户白名单共享缓存，不自己造企业范围', () => {
     const shared = read('utils/portalCompanies.ts')
     expect(shared).toContain('/api/public/portal-companies')
-    expect(compTs).toContain('fetchPortalCompanies')
-    expect(compTs).toContain('cachedPortalCompanies')
+    expect(compTs).toContain('fetchPortalCompaniesPage')
     expect(compTs).toContain('setCompanyId')
     expect(compTs).toContain("triggerEvent('change'")
     expect(compTs).not.toContain('/api/admin/companies')
@@ -281,18 +294,79 @@ describe('平台版「我的」布局与切换弹层体验', () => {
     await flush()
     await inst.onOpen()
     await flush()
-    expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/public/portal-companies')).toHaveLength(1)
+    expect(mocks.request.mock.calls.filter((c: any[]) => String(c[1]).indexOf('/api/public/portal-companies') === 0)).toHaveLength(1)
 
     inst.onSearch({ detail: { value: '星辰' } })
     expect(inst.data.filtered.map((x: any) => x.id)).toEqual([102])
     inst.onClearSearch()
+    await flush()
     expect(inst.data.keyword).toBe('')
     expect(inst.data.filtered).toHaveLength(2)
 
     inst.onClose()
     await inst.onOpen()
     await flush()
-    expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/public/portal-companies')).toHaveLength(1)
+    expect(mocks.request.mock.calls.filter((c: any[]) => String(c[1]).indexOf('/api/public/portal-companies') === 0)).toHaveLength(1)
     expect(inst.data.visible).toBe(true)
+  })
+
+  it('弹层搜索防抖走服务端 q，触底按页加载更多', async () => {
+    const wxml = read('components/company-switch/index.wxml')
+    expect(wxml).toContain('bindscrolltolower="onLoadMore"')
+    expect(wxml).toContain('上滑加载更多')
+
+    vi.useFakeTimers()
+    const all = Array.from({ length: 60 }, (_, i) => ({
+      id: 200 + i, name: '企业 ' + (200 + i), shortName: '企' + (200 + i), logo: '',
+    }))
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path.indexOf('/api/public/portal-companies') === 0) {
+        const query = decodeURIComponent(path.split('?')[1] || '')
+        const q = (query.match(/(?:^|&)q=([^&]*)/) || [])[1] || ''
+        const page = Number((query.match(/(?:^|&)page=(\d+)/) || [])[1] || 1)
+        const size = Number((query.match(/(?:^|&)size=(\d+)/) || [])[1] || 50)
+        const matched = q ? all.filter((c) => c.shortName.includes(q) || c.name.includes(q)) : all
+        const start = (page - 1) * size
+        return {
+          code: 0, data: matched.slice(start, start + size),
+          total: matched.length, page, size, hasMore: start + size < matched.length,
+        }
+      }
+      return { code: 0 }
+    })
+
+    vi.doMock('../utils/sourceConfig', () => ({ SOURCE_COMPANY_ID: 0 }))
+    const captured: any[] = []
+    vi.stubGlobal('Component', (opts: any) => captured.push(opts))
+    await import('../components/company-switch/index')
+    const opts = captured[0]
+    const inst: any = {
+      data: JSON.parse(JSON.stringify(opts.data)),
+      setData(patch: any) { Object.assign(this.data, patch) },
+      triggerEvent: vi.fn(),
+    }
+    for (const k of Object.keys(opts.methods || {})) inst[k] = opts.methods[k].bind(inst)
+    for (const k of Object.keys(opts.lifetimes || {})) inst[k] = opts.lifetimes[k].bind(inst)
+
+    await inst.onOpen()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.companies).toHaveLength(50)
+    expect(inst.data.total).toBe(60)
+    expect(inst.data.hasMore).toBe(true)
+    const callsBefore = mocks.request.mock.calls.length
+
+    inst.onLoadMore()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.companies).toHaveLength(60)
+    expect(inst.data.hasMore).toBe(false)
+    expect(mocks.request.mock.calls.length).toBe(callsBefore + 1)
+
+    inst.onSearch({ detail: { value: '企205' } })
+    expect(mocks.request.mock.calls.length).toBe(callsBefore + 1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(mocks.request.mock.calls.length).toBe(callsBefore + 2)
+    expect(mocks.request.mock.calls[callsBefore + 1][1]).toContain('q=%E4%BC%81205')
+    expect(inst.data.filtered.map((x: any) => x.id)).toEqual([205])
+    inst.onClose()
   })
 })

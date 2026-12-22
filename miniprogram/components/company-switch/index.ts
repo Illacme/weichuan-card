@@ -9,10 +9,17 @@
 // 由页面刷新品牌 / 订阅模板 / 申请目标企业。独立版由编译期 SOURCE_COMPANY_ID 锁死，
 // 整条不渲染、不发任何请求。
 import { request, assetUrl } from '../../utils/request'
-import { cachedPortalCompanies, fetchPortalCompanies, type PortalCompany } from '../../utils/portalCompanies'
+import {
+  fetchPortalCompaniesPage,
+  PORTAL_PAGE_SIZE,
+  type PortalCompany,
+} from '../../utils/portalCompanies'
 import { getCompanyId, setCompanyId } from '../../utils/tenant'
 import { SOURCE_COMPANY_ID } from '../../utils/sourceConfig'
 import { onImgFail } from '../../utils/thumb'
+
+// 搜索防抖：先用当前已加载页做即时本地过滤，180ms 后再走服务端搜索
+const SEARCH_DEBOUNCE_MS = 180
 
 Component({
   options: { addGlobalClass: true },
@@ -32,12 +39,19 @@ Component({
     // 按行号记下加载失败的企业 LOGO 地址，失败即回落到「企」字占位
     logoFailList: [] as string[],
     keyword: '',
+    page: 1,
+    total: 0,
+    hasMore: false,
     loading: false,
+    loadingMore: false,
     error: false,
   },
   lifetimes: {
     attached() {
       void this.refresh()
+    },
+    detached() {
+      this.clearSearchTimer()
     },
   },
   methods: {
@@ -60,41 +74,62 @@ Component({
         this.setData({ currentId: cid, currentName: '企业 ' + cid, currentLogo: '', logoFail: '' })
       }
     },
+    clearSearchTimer() {
+      if (this._searchTimer) {
+        clearTimeout(this._searchTimer)
+        this._searchTimer = null
+      }
+    },
     async onOpen() {
       if (!this.data.platform) return
-      // 与门户页共享同一份按 cv 失效的缓存：同会话从门户进来后打开弹层零网络
-      const cached = cachedPortalCompanies()
-      if (cached !== null) {
-        this.setData({
-          visible: true, keyword: '', companies: cached, filtered: cached,
-          logoFailList: [], loading: false, error: false,
-        })
-        return
-      }
+      // 与门户页共享同一份按 (cv, q, page, size) 失效的分页缓存：
+      // 同会话从门户进来后打开弹层，首屏直接命中缓存、零网络。
       this.setData({ visible: true, keyword: '', loading: true, error: false })
-      await this.loadCompanies()
+      await this.loadPage(1, true)
     },
-    async loadCompanies() {
-      if (!this.data.platform) return
+    async loadPage(page: number, reset: boolean, force = false) {
+      if (!this.data.platform || this.data.loadingMore) return
+      this.setData(reset ? { loading: true, error: false, loadingMore: false } : { loadingMore: true })
       try {
-        const companies = await fetchPortalCompanies(this.data.error)
+        const res = await fetchPortalCompaniesPage({
+          q: this.data.keyword,
+          page,
+          size: PORTAL_PAGE_SIZE,
+          force: force || this.data.error,
+        })
+        const list = reset ? res.list : (this.data.companies as PortalCompany[]).concat(res.list)
         this.setData({
-          companies, filtered: companies, logoFailList: [],
-          loading: false, error: false,
+          companies: list,
+          filtered: list,
+          page: res.page,
+          total: res.total,
+          hasMore: res.hasMore,
+          logoFailList: reset ? [] : this.data.logoFailList,
+          loading: false,
+          loadingMore: false,
+          error: false,
         })
       } catch {
-        this.setData({ loading: false, error: true })
+        this.setData({ loading: false, loadingMore: false, error: reset })
+      }
+    },
+    onLoadMore() {
+      if (this.data.hasMore && !this.data.loading && !this.data.loadingMore) {
+        void this.loadPage(this.data.page + 1, false)
       }
     },
     onClose() {
+      this.clearSearchTimer()
       this.setData({ visible: false })
     },
     onClearSearch() {
-      this.setData({ keyword: '', filtered: this.data.companies, logoFailList: [] })
+      this.clearSearchTimer()
+      this.setData({ keyword: '' })
+      void this.loadPage(1, true)
     },
     onSearch(e: any) {
       // 保留原始输入给 input.value，避免中文输入法组字时被 trim/小写回写打断；
-      // 仅用归一化后的关键词做本地过滤，不重复发请求。
+      // 先用已加载页即时本地过滤，防抖 180ms 后再走服务端 q 搜索（覆盖未加载的企业）。
       const raw = String((e && e.detail && e.detail.value) || '')
       const kw = raw.trim().toLowerCase()
       const companies = this.data.companies as PortalCompany[]
@@ -107,10 +142,16 @@ Component({
         : companies
       // 过滤后下标会重排，清掉按行号记录的 LOGO 失败标记
       this.setData({ keyword: raw, filtered, logoFailList: [] })
+      this.clearSearchTimer()
+      this._searchTimer = setTimeout(() => {
+        this._searchTimer = null
+        void this.loadPage(1, true)
+      }, SEARCH_DEBOUNCE_MS)
     },
     async onPick(e: any) {
       const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || 0
       if (id <= 0) return
+      this.clearSearchTimer()
       const picked = (this.data.companies as PortalCompany[]).find((c) => c.id === id)
       const name = (picked && (picked.shortName || picked.name)) || ('企业 ' + id)
       setCompanyId(id)

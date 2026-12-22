@@ -1,10 +1,11 @@
-// 平台版门户可见企业列表：门户首页与「我的」企业切换组件共用同一份数据缓存。
+// 平台版门户可见企业列表：门户首页与「我的」企业切换组件共用同一份分页缓存。
 //
-// 两处消费的是同一个公开接口 /api/public/portal-companies（范围由后台
+// 两处消费 /api/public/portal-companies?q=&page=&size=...（范围由后台
 // portal_company_scope 决定，强制 status=enabled），页面不做任何二次范围过滤。
-// 缓存按公开缓存版本号 cv 作键：后台改白名单 / 企业启用状态 / 点「立即刷新缓存」
-// 时 cv 自动递增，缓存随之失效；同一会话从门户进名片墙、再进「我的」点切换，
-// 不会重复请求。请求层已为这条 GET 自动附加 ?cv=N，可安全开启 CDN 缓存。
+// 缓存按 (公开缓存版本 cv, q, page, size) 作键：后台改白名单 / 企业启用状态 /
+// 点「立即刷新缓存」时 cv 自动递增，缓存随之失效；同会话从门户进名片墙、再进
+// 「我的」点切换，相同查询直接命中，不会重复请求。请求层已为这条 GET 自动附加
+// ?cv=N，可安全开启 CDN 缓存。
 import { request, assetUrl } from './request'
 
 export interface PortalCompany {
@@ -14,8 +15,19 @@ export interface PortalCompany {
   logo: string
 }
 
+export interface PortalCompaniesPage {
+  list: PortalCompany[]
+  total: number
+  page: number
+  size: number
+  hasMore: boolean
+}
+
+export const PORTAL_PAGE_SIZE = 50
+const MAX_CACHE_ENTRIES = 24
+
 let cacheCv = 0
-let cacheList: PortalCompany[] | null = null
+let cache = new Map<string, PortalCompaniesPage>()
 
 function cacheVersion(): number {
   const app = typeof getApp === 'function' ? (getApp() as any) : null
@@ -23,27 +35,59 @@ function cacheVersion(): number {
   return typeof v === 'number' && v > 0 ? v : 1
 }
 
-// 命中返回数组（含合法空数组），未命中返回 null，便于调用方区分「没缓存」与「空白名单」
-export function cachedPortalCompanies(): PortalCompany[] | null {
-  return cacheCv === cacheVersion() ? cacheList : null
+function cacheKey(q: string, page: number, size: number): string {
+  return `${q}|${page}|${size}`
+}
+
+// 命中返回分页结果，未命中返回 null，便于调用方区分「无缓存」与「空结果」
+export function cachedPortalCompaniesPage(
+  opts: { q?: string; page?: number; size?: number } = {},
+): PortalCompaniesPage | null {
+  if (cacheCv !== cacheVersion()) return null
+  const key = cacheKey((opts.q || '').trim().toLowerCase(), opts.page || 1, opts.size || PORTAL_PAGE_SIZE)
+  return cache.get(key) || null
 }
 
 export function clearPortalCompaniesCache(): void {
   cacheCv = 0
-  cacheList = null
+  cache.clear()
 }
 
-export async function fetchPortalCompanies(force = false): Promise<PortalCompany[]> {
+export async function fetchPortalCompaniesPage(
+  opts: { q?: string; page?: number; size?: number; force?: boolean } = {},
+): Promise<PortalCompaniesPage> {
   const cv = cacheVersion()
-  if (!force && cacheCv === cv && cacheList !== null) return cacheList
-  const r: any = await request('GET', '/api/public/portal-companies')
-  const list = r && r.code === 0 && Array.isArray(r.data) ? r.data : null
-  if (!list) throw new Error('portal companies unavailable')
-  const companies: PortalCompany[] = list.map((c: PortalCompany) => ({
-    ...c,
-    logo: assetUrl(c.logo),
-  }))
-  cacheCv = cv
-  cacheList = companies
-  return companies
+  const q = (opts.q || '').trim()
+  const page = Math.max(1, Number(opts.page) || 1)
+  const size = Math.max(1, Number(opts.size) || PORTAL_PAGE_SIZE)
+  const key = cacheKey(q.toLowerCase(), page, size)
+  if (cacheCv !== cv) {
+    cacheCv = cv
+    cache.clear()
+  }
+  if (!opts.force) {
+    const hit = cache.get(key)
+    if (hit) return hit
+  }
+  let path = `/api/public/portal-companies?page=${page}&size=${size}`
+  if (q) path += '&q=' + encodeURIComponent(q)
+  const r: any = await request('GET', path)
+  if (!r || r.code !== 0 || !Array.isArray(r.data)) {
+    throw new Error('portal companies unavailable')
+  }
+  const result: PortalCompaniesPage = {
+    list: r.data.map((c: PortalCompany) => ({ ...c, logo: assetUrl(c.logo) })),
+    total: Number(r.total) || 0,
+    page: Number(r.page) || page,
+    size: Number(r.size) || size,
+    hasMore: Boolean(r.hasMore),
+  }
+  // 有界缓存：用户连续输入不同关键词时只保留最近 24 页，避免无界增长
+  cache.delete(key)
+  cache.set(key, result)
+  if (cache.size > MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  return result
 }
