@@ -343,6 +343,13 @@ def check_all(profiles: dict, cfg_map: dict) -> None:
         raise BuildError("真源码代码文件为空，守门失去意义")
     # --check 不复制整套代码：只在临时目录里复制五个配置点做注入验证，
     # 避免批量删除触发安全拦截；代码逐字节一致由 build_one() 落盘时校验。
+    # outputs/ 是 gitignore 目录：本地开发时它一定存在，但 CI 全新 checkout 没有，
+    # TemporaryDirectory(dir=OUTPUTS) 会直接 FileNotFoundError（2026-12-22 CI 实测）。
+    # 自检不产出交付物，建一个空目录是安全的——不在这里 mkdir，守门在 CI 上恒红。
+    # outputs/ 是 gitignore 目录：本地开发时它一定存在，但 CI 全新 checkout 没有，
+    # TemporaryDirectory(dir=OUTPUTS) 会直接 FileNotFoundError（2026-12-22 CI 实测）。
+    # 自检不产出交付物，建一个空目录是安全的——不在这里 mkdir，守门在 CI 上恒红。
+    OUTPUTS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mp-check-", dir=OUTPUTS) as tmp:
         for key, cfg in cfg_map.items():
             out = Path(tmp) / key

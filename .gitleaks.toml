@@ -30,4 +30,11 @@ regexes = [
     '''SENSITIVE-WX-SECRET-123''',
     # 接口字段映射文档里的 JWT 占位示例（eyJhbGci... 是公开的 JWT 头，后面跟 .... 占位）
     '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.+''',
+    # mpupload/normalize_key_test.go：验证「被吞换行的 PEM 能还原」用的正文占位。
+    # 只放 Body 里的两个假串（MIIabc / MIIxyz），不放整类 PEM，真实私钥照样会被拦。
+    '''-----BEGIN RSA PRIVATE KEY----- MIIabc -----END RSA PRIVATE KEY-----''',
+    '''-----BEGIN PRIVATE KEY----- MIIxyz -----END PRIVATE KEY-----''',
+    # miniprogram/tests/error_report.spec.ts：scrubReportText 的脱敏夹具，
+    # 断言这段假 token 绝不出现在上报文本里。假 body=abcdefghij，真实 JWT 不会命中。
+    '''eyJhbGciOiJIUzI1NiJ9\.abcdefghij''',
 ]
