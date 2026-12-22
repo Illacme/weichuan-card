@@ -347,6 +347,29 @@ describe('工作台首页', () => {
     expect(mocks.adminRequest).not.toHaveBeenCalledWith('POST', '/api/admin/wechat/subscribe', expect.anything())
   })
 
+  it('微信报模板不匹配（20001）：明确提示联系平台管理员核对模板，不再弹「授权未完成」', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: false } } : { code: 0 }
+    )
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) =>
+      emit('unavailable', { reason: 'failed', errCode: 20001, errMsg: 'No template data return' })
+    )
+    wxStub.showModal = vi.fn()
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+
+    p.onToggleReminder()
+    await flush()
+
+    expect(wxStub.showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: '授权未完成，请稍后重试' }))
+    expect(wxStub.showModal).toHaveBeenCalledTimes(1)
+    const modal = wxStub.showModal.mock.calls[0][0]
+    expect(modal.content).toContain('20001')
+    expect(modal.content).toContain('模板')
+    expect(modal.showCancel).toBe(false)
+  })
+
   it('绑定入口：未绑定时取新 code 绑定，成功后刷新身份并记住免密状态', async () => {
     let meCalls = 0
     mocks.adminRequest.mockImplementation(async (_m: string, path: string, data?: any) => {

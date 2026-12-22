@@ -131,7 +131,7 @@ describe('utils/subscribe', () => {
     )
     requestLeadNotifySubscribe((r, detail) => calls.push([r, detail]))
 
-    expect(calls).toEqual([['unavailable', { reason: 'failed' }]])
+    expect(calls).toEqual([['unavailable', { reason: 'failed', errMsg: 'requestSubscribeMessage:fail' }]])
   })
 
   it('用户拒绝订阅：不抛错、不重试', async () => {
@@ -443,5 +443,52 @@ describe('审核结果订阅失败诊断', () => {
     const { subscribeGuideContent, restoredTitle } = await import('../utils/subscribe')
     expect(subscribeGuideContent('audit', '重新接收', 'template')).toContain('审核结果通知')
     expect(restoredTitle('audit', '重新接收', { mainSwitchOff: false, setting: 'reject' })).toContain('审核结果通知')
+  })
+})
+
+// 真机反馈：平台版小程序里粘滞了企业租户后，点「开启提醒」只弹「授权未完成，请稍后重试」，
+// 且微信设置页里根本没有「通知管理」。根因是模板与 AppID 绑定，而 fail 的 errCode 被吞掉。
+describe('订阅模板 AppID 对齐与微信错误码诊断', () => {
+  it('平台包默认订阅租户恒为 0，不受粘滞企业影响（模板与当前 AppID 绑定）', async () => {
+    const { defaultSubscribeCompanyId } = await import('../utils/subscribe')
+    expect(defaultSubscribeCompanyId()).toBe(0)
+  })
+
+  it('fail 带出微信 errCode/errMsg，20004/20001/10003 分别精准分流', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { adminTodoTemplateId: 'TPL-TODO' } })
+    const sub = await import('../utils/subscribe')
+    await sub.loadAdminTodoTemplate()
+
+    const got: any[] = []
+    wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) =>
+      o.fail({ errCode: 20004, errMsg: 'requestSubscribeMessage:fail the main switch is switched off' })
+    )
+    sub.requestAdminTodoSubscribe((r, d) => got.push([r, d]))
+    expect(got[0][0]).toBe('unavailable')
+    expect(got[0][1]).toEqual({
+      reason: 'failed',
+      errCode: 20004,
+      errMsg: 'requestSubscribeMessage:fail the main switch is switched off',
+    })
+    const snap = { mainSwitchOff: false, setting: 'absent' as const }
+    expect(sub.classifySubscribeFailure(got[0][1], snap)).toBe('main-off')
+    expect(sub.classifySubscribeFailure({ reason: 'failed', errCode: 20001 }, snap)).toBe('template-invalid')
+    expect(sub.classifySubscribeFailure({ reason: 'failed', errCode: 10003 }, snap)).toBe('network')
+  })
+
+  it('兜底提示带微信错误码，不再只说「授权未完成，请稍后重试」', async () => {
+    const { subscribeFailureMessage } = await import('../utils/subscribe')
+    const msg = subscribeFailureMessage({ reason: 'failed', errCode: 20001, errMsg: 'No template data return' })
+    expect(msg).toContain('20001')
+    expect(msg).toContain('模板')
+    expect(msg).not.toContain('请稍后重试')
+  })
+
+  it('引导文案解释设置页为何没有「通知管理」，并给出总开关路径', async () => {
+    const { subscribeGuideContent } = await import('../utils/subscribe')
+    const content = subscribeGuideContent('adminTodo', '开启提醒', 'main')
+    expect(content).toContain('设置 → 通知管理')
+    expect(content).toContain('没有「通知管理」')
+    expect(content).toContain('新消息通知')
   })
 })

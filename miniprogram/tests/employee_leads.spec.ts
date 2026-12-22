@@ -237,7 +237,7 @@ describe('员工端访客线索页 · 新线索提醒开关', () => {
     )
     expect(post).toHaveLength(0)
     expect(p.data.leadNotify).toBe(false)
-    expect(lastToast()).toContain('稍后重试')
+    expect(lastToast()).toContain('新消息通知')
   })
 
   // 真机反馈：关了再开，仍只看到「授权未完成，请稍后重试」。
@@ -525,7 +525,7 @@ describe('员工端访客线索页 · 新线索提醒开关', () => {
 
     expect(wxStub.showModal).not.toHaveBeenCalled()
     expect(mocks.openSubscribeSetting).not.toHaveBeenCalled()
-    expect(lastToast()).toContain('稍后重试')
+    expect(lastToast()).toContain('新消息通知')
   })
 
   // 产品体验守门：提醒设置收敛成一张卡片 + 开关控件，不再是两条裸提示条。

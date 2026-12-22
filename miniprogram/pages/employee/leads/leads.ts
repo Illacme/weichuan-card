@@ -10,7 +10,7 @@ import { sourceLabel } from '../../../utils/track'
 import {
   loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
   getLeadNotifySetting, openSubscribeSetting, isSubscribeMainSwitchOff,
-  subscribeGuideContent, restoredTitle, classifySubscribeFailure,
+  subscribeGuideContent, restoredTitle, classifySubscribeFailure, subscribeFailureMessage,
   type SubscribeFailDetail, type SubscribeSnapshot,
 } from '../../../utils/subscribe'
 
@@ -222,7 +222,12 @@ Page({
         this.guideToNotifySetting(action, 'template')
         return
       }
-      wx.showToast({ title: '授权未完成，请稍后重试', icon: 'none' })
+      const content = subscribeFailureMessage(detail)
+      if (failure === 'template-invalid') {
+        wx.showModal({ title: '订阅模板不可用', content, showCancel: false, confirmText: '知道了' })
+        return
+      }
+      wx.showToast({ title: content, icon: 'none' })
     })
   },
 
