@@ -1,0 +1,140 @@
+<view class="ac" wx:if="{{ready}}">
+  <view class="ac-tabs">
+    <view class="ac-tab {{section === 'categories' ? 'on' : ''}}" data-section="categories" bindtap="onSectionChange">业绩分类</view>
+    <view class="ac-tab {{section === 'projects' ? 'on' : ''}}" data-section="projects" bindtap="onSectionChange">案例</view>
+    <view class="ac-tab {{section === 'services' ? 'on' : ''}}" data-section="services" bindtap="onSectionChange">业务服务</view>
+  </view>
+
+  <view class="ac-state ac-error" wx:if="{{error}}">
+    <text>{{error}}</text>
+    <text class="ac-retry" bindtap="onRetry">重试</text>
+  </view>
+  <view class="ac-state" wx:elif="{{loading && !categories.length && !projects.length && !services.length}}">加载中…</view>
+
+  <block wx:else>
+    <!-- 编辑器：与列表互斥，同屏只保留一个主操作，避免误点保存/删除 -->
+    <view class="ac-card ac-editor" wx:if="{{editor}}">
+      <view class="ac-editor-hd">
+        <text class="ac-editor-title">{{editor.id ? '编辑' : '新增'}}{{editor.kind === 'categories' ? '业绩分类' : (editor.kind === 'projects' ? '案例' : '业务服务')}}</text>
+        <text class="ac-editor-close" bindtap="onEditorCancel">取消</text>
+      </view>
+
+      <block wx:if="{{editor.kind === 'categories'}}">
+        <view class="ac-field">
+          <text class="ac-label">分类名称</text>
+          <input value="{{editor.name}}" data-field="name" bindinput="onEditorInput" placeholder="如：自动化产线" />
+        </view>
+        <view class="ac-field">
+          <text class="ac-label">排序</text>
+          <input type="number" value="{{editor.sort}}" data-field="sort" bindinput="onEditorInput" placeholder="数字越小越靠前" />
+        </view>
+        <view class="ac-field ac-field-switch">
+          <text class="ac-label">启用显示</text>
+          <switch checked="{{editor.enabled}}" color="var(--wc-primary)" data-field="enabled" bindchange="onEditorToggle" />
+        </view>
+      </block>
+
+      <block wx:elif="{{editor.kind === 'projects'}}">
+        <view class="ac-field">
+          <text class="ac-label">案例名称</text>
+          <input value="{{editor.name}}" data-field="name" bindinput="onEditorInput" placeholder="必填" />
+        </view>
+        <view class="ac-field">
+          <text class="ac-label">所属分类</text>
+          <picker range="{{categories}}" range-key="name" value="{{editor.categoryIndex}}" bindchange="onCategoryPick">
+            <view class="ac-picker">{{editor.categoryId ? categoryNames[editor.categoryId] || '未选择' : '未选择分类'}} ›</view>
+          </picker>
+        </view>
+        <view class="ac-field">
+          <text class="ac-label">一句话简介</text>
+          <input value="{{editor.summary}}" data-field="summary" bindinput="onEditorInput" placeholder="显示在案例卡片上" />
+        </view>
+        <view class="ac-field ac-field-stack">
+          <text class="ac-label">详细介绍</text>
+          <textarea class="ac-textarea" value="{{editor.detail}}" data-field="detail" bindinput="onEditorInput" placeholder="案例背景、交付内容与效果" />
+        </view>
+        <view class="ac-field ac-field-switch">
+          <text class="ac-label">首页精选</text>
+          <switch checked="{{editor.isHomeFeatured}}" color="var(--wc-primary)" data-field="isHomeFeatured" bindchange="onEditorToggle" />
+        </view>
+        <view class="ac-field ac-field-switch">
+          <text class="ac-label">启用显示</text>
+          <switch checked="{{editor.enabled}}" color="var(--wc-primary)" data-field="enabled" bindchange="onEditorToggle" />
+        </view>
+        <view class="ac-field">
+          <text class="ac-label">排序</text>
+          <input type="number" value="{{editor.sort}}" data-field="sort" bindinput="onEditorInput" placeholder="数字越小越靠前" />
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="ac-field">
+          <text class="ac-label">服务名称</text>
+          <input value="{{editor.title}}" data-field="title" bindinput="onEditorInput" placeholder="如：安装调试" />
+        </view>
+        <view class="ac-field ac-field-stack">
+          <text class="ac-label">服务说明</text>
+          <textarea class="ac-textarea" value="{{editor.content}}" data-field="content" bindinput="onEditorInput" placeholder="服务内容与交付说明" />
+        </view>
+        <view class="ac-field">
+          <text class="ac-label">排序</text>
+          <input type="number" value="{{editor.sort}}" data-field="sort" bindinput="onEditorInput" placeholder="数字越小越靠前" />
+        </view>
+      </block>
+
+      <button class="ac-save" loading="{{saving}}" bindtap="onEditorSave">{{saving ? '保存中' : '保存'}}</button>
+    </view>
+
+    <block wx:else>
+      <view class="ac-list" wx:if="{{section === 'categories' && categories.length}}">
+        <view class="ac-card ac-row" wx:for="{{categories}}" wx:key="id">
+          <view class="ac-row-main">
+            <view class="ac-row-title">{{item.name}}</view>
+            <view class="ac-row-desc">排序 {{item.sort}} · {{item.enabled ? '显示中' : '已停用'}}{{item.isLocked ? ' · 已锁定' : ''}}</view>
+          </view>
+          <view class="ac-row-actions">
+            <text class="ac-act" data-kind="categories" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
+            <text class="ac-act ac-act-danger" data-kind="categories" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteTap">删除</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="ac-list" wx:elif="{{section === 'projects' && projects.length}}">
+        <view class="ac-card ac-row" wx:for="{{projects}}" wx:key="id">
+          <view class="ac-row-main">
+            <view class="ac-row-title">{{item.name}}</view>
+            <view class="ac-row-desc">{{categoryNames[item.categoryId] || '未分类'}}{{item.summary ? ' · ' + item.summary : ''}}</view>
+            <view class="ac-row-meta">{{item.enabled ? '显示中' : '已停用'}}{{item.isHomeFeatured ? ' · 首页精选' : ''}} · 排序 {{item.sort}}</view>
+          </view>
+          <view class="ac-row-actions">
+            <text class="ac-act" data-kind="projects" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
+            <text class="ac-act ac-act-danger" data-kind="projects" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onDeleteTap">删除</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="ac-list" wx:elif="{{section === 'services' && services.length}}">
+        <view class="ac-card ac-row" wx:for="{{services}}" wx:key="id">
+          <view class="ac-row-main">
+            <view class="ac-row-title">{{item.title}}</view>
+            <view class="ac-row-desc">{{item.content || '暂无说明'}}</view>
+            <view class="ac-row-meta">排序 {{item.sort}}</view>
+          </view>
+          <view class="ac-row-actions">
+            <text class="ac-act" data-kind="services" data-id="{{item.id}}" bindtap="onEditTap">编辑</text>
+            <text class="ac-act ac-act-danger" data-kind="services" data-id="{{item.id}}" data-name="{{item.title}}" bindtap="onDeleteTap">删除</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="ac-empty" wx:else>
+        <view class="ac-empty-icon">＋</view>
+        <view class="ac-empty-title">还没有{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '案例' : '业务服务')}}</view>
+        <view class="ac-empty-desc">添加后会自动出现在企业名片上</view>
+      </view>
+
+      <button class="ac-add" bindtap="onAddTap">＋ 新增{{section === 'categories' ? '业绩分类' : (section === 'projects' ? '案例' : '业务服务')}}</button>
+    </block>
+  </block>
+</view>
+<view class="ac-state" wx:else>正在校验管理员身份…</view>

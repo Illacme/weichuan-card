@@ -1,19 +1,21 @@
 // 小程序端「企业管理 → 企业信息」关键字段快改。
 //
-// 只放手机上能两下改完的四个字段：全称 / 简称 / 电话 / 地址。
-// LOGO、简介、视频、展示档位等高输入或归属于别的设置页的配置留 PC。
+// 露出五项：企业 LOGO（选图 + 管理员鉴权上传）、全称 / 简称 / 电话 / 地址，以及公司简介。
+// 视频、展示档位等高输入或归属于别的设置页的配置留 PC。
 //
 // 后端两个 PUT 都是**全字段覆盖**：
-//   - company-info：logo 本页不露出，但必须原样回传，否则改个电话就把 LOGO 清空；
+//   - company-info：logo 走本页上传/移除，未改动时必须原样回传，否则改个电话就把 LOGO 清空；
 //     companyNameScale 归「小程序设置 → 名片页面样式」管，后端只在显式提交时写，
 //     这里绝不补默认值，否则会把客户选好的展示档位静默冲掉。
 //   - company-profile：11 个视频 / 封面字段同样不露出但必须原样回传，
 //     否则改一句简介就把客户配好的视频号、封面、自动播放全清空；
 //     introFontScale 归样式页管，同样绝不提交。
 // 所以流程固定为「GET 全量 → 露出关键字段 → 其余原样回传」。
-import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
+import { adminRequest, adminUploadFile, hasAdminToken } from '../../../utils/adminRequest'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
+import { assetUrl } from '../../../utils/request'
+import { onImgFail } from '../../../utils/thumb'
 
 const EDITABLE = ['fullName', 'shortName', 'tel', 'address']
 // 简介页不露出，但 PUT 会覆盖的字段：原样回传，一个都不能漏。
@@ -45,12 +47,17 @@ Page({
     section: 'info', // info | intro：两个标签互斥呈现，同屏只有一个保存动作
     form: blankForm(),
     profile: blankProfile(),
+    logoUrl: '',
+    logoFail: '',
+    logoUploading: false,
     introMax: INTRO_MAX,
     loading: true,
     saving: false,
     introSaving: false,
     error: '',
   },
+
+  onImgFail,
 
   onShow() {
     if (!hasAdminToken()) {
@@ -92,6 +99,7 @@ Page({
       Object.keys(form).forEach((k) => {
         form[k] = d[k] == null ? '' : d[k]
       })
+      const logoUrl = assetUrl(form.logo)
 
       const pr = await adminRequest('GET', '/api/admin/company-profile', undefined, sig)
       if (!guard.isCurrent(sig)) return
@@ -109,7 +117,7 @@ Page({
       PROFILE_PASSTHROUGH.forEach((k) => {
         if (pd[k] != null) profile[k] = pd[k]
       })
-      this.setData({ form, profile })
+      this.setData({ form, profile, logoUrl, logoFail: '' })
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       this.setData({ error: '网络异常，请下拉刷新重试' })
@@ -165,6 +173,60 @@ Page({
     } finally {
       this.setData({ introSaving: false })
     }
+  },
+
+  onChooseLogo() {
+    if (this.data.logoUploading) return
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sizeType: ['compressed'],
+      success: (res: any) => {
+        const f = res && res.tempFiles && res.tempFiles[0]
+        if (!f || !f.tempFilePath) return
+        void this.uploadLogo(f.tempFilePath)
+      },
+    })
+  },
+
+  async uploadLogo(filePath: string) {
+    if (this.data.logoUploading) return
+    this.setData({ logoUploading: true })
+    try {
+      const r = await adminUploadFile(filePath, 'file')
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '上传失败', icon: 'none' })
+        return
+      }
+      const url = (r.data && r.data.urls && r.data.urls[0]) || ''
+      if (!url) {
+        wx.showToast({ title: '上传结果缺少地址', icon: 'none' })
+        return
+      }
+      this.setData({
+        form: { ...this.data.form, logo: url },
+        logoUrl: assetUrl(url),
+        logoFail: '',
+      })
+      wx.showToast({ title: '已选择 LOGO，点保存生效', icon: 'none' })
+    } catch {
+      wx.showToast({ title: '上传失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ logoUploading: false })
+    }
+  },
+
+  onClearLogo() {
+    this.setData({
+      form: { ...this.data.form, logo: '' },
+      logoUrl: '',
+      logoFail: '',
+    })
+    wx.showToast({ title: '已移除 LOGO，点保存生效', icon: 'none' })
   },
 
   async onSave() {

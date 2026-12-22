@@ -12,6 +12,19 @@
   </view>
   <view class="aci-state" wx:elif="{{loading && !form.fullName}}">加载中…</view>
   <block wx:elif="{{section === 'info'}}">
+    <view class="aci-card aci-logo-card">
+      <view class="aci-logo-row">
+        <image class="aci-logo-img" wx:if="{{logoUrl && logoFail !== logoUrl}}" src="{{logoUrl}}"
+          data-fail="logoFail" data-src="{{logoUrl}}" binderror="onImgFail" mode="aspectFit" />
+        <view class="aci-logo-img aci-logo-placeholder" wx:else>LOGO</view>
+        <view class="aci-logo-meta">
+          <view class="aci-logo-title">企业 LOGO</view>
+          <view class="aci-logo-hint">{{logoUploading ? '正在上传…' : '建议方形图，用于门户与企业名片'}}</view>
+        </view>
+        <view class="aci-logo-btn {{logoUploading ? 'disabled' : ''}}" bindtap="onChooseLogo">{{logoUploading ? '上传中' : (form.logo ? '更换' : '选择图片')}}</view>
+      </view>
+      <view class="aci-logo-clear" wx:if="{{form.logo}}" bindtap="onClearLogo">移除 LOGO</view>
+    </view>
     <view class="aci-card">
       <view class="aci-row">
         <text class="aci-label">公司全称</text>
@@ -31,7 +44,7 @@
       </view>
     </view>
     <button class="aci-save" loading="{{saving}}" bindtap="onSave">{{saving ? '保存中' : '保存'}}</button>
-    <text class="aci-note">只改上面四项，LOGO 与展示样式请到电脑后台</text>
+    <text class="aci-note">LOGO 与基础信息点「保存」后生效；展示样式请到电脑后台</text>
   </block>
   <block wx:else>
     <view class="aci-card aci-card-intro">

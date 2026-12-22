@@ -90,7 +90,7 @@ async function tryRefresh(): Promise<string | null> {
 // 只有同一页面连续重查的 GET 才传。**写操作（审批 / 驳回）绝不接 signal**——
 // 取消一次提交只会让管理员以为没点动，而后端可能已经执行了。
 export function adminRequest<T = any>(
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   data?: any,
   signal?: RequestSignal
@@ -99,7 +99,7 @@ export function adminRequest<T = any>(
 }
 
 function doAdminRequest<T>(
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   data: any,
   token: string,
@@ -188,5 +188,68 @@ function doAdminRequest<T>(
         }
       }
     }
+  })
+}
+
+// 管理员鉴权上传（企业 LOGO 等）：走普通上传 POST /api/admin/upload，
+// 后端 AuthMiddleware(db,"admin") 从 Authorization 头取令牌，按 JWT 里的 company_id
+// 落带归属前缀的对象键并返回 data.urls。与员工通道完全隔离，不复用公开 /api/apply/open/avatar。
+export function adminUploadFile(
+  filePath: string,
+  name = 'file'
+): Promise<ApiResult<{ urls: string[] }>> {
+  return doAdminUpload<{ urls: string[] }>(filePath, name, wx.getStorageSync(ADMIN_TOKEN_KEY), false)
+}
+
+function doAdminUpload<T>(
+  filePath: string,
+  name: string,
+  token: string,
+  retried: boolean
+): Promise<ApiResult<T>> {
+  return new Promise((resolve, reject) => {
+    wx.uploadFile({
+      url: apiBaseUrl() + '/api/admin/upload',
+      filePath,
+      name,
+      header: token ? { Authorization: 'Bearer ' + token } : {},
+      success: (res: any) => {
+        const badStatus = typeof res.statusCode === 'number' && res.statusCode >= 400
+        if (badStatus) {
+          reject(new Error(`上传失败（HTTP ${res.statusCode}）`))
+          return
+        }
+        let result: any
+        try {
+          result = typeof res.data === 'string' ? JSON.parse(res.data) : res.data
+        } catch {
+          reject(new Error('上传结果无法解析'))
+          return
+        }
+        if (typeof result !== 'object' || result === null) {
+          reject(new Error(`上传失败（HTTP ${res.statusCode ?? '-'}）`))
+          return
+        }
+        if (result.code === 401 && !retried) {
+          if (!adminRefreshing) {
+            adminRefreshing = tryRefresh().finally(() => {
+              adminRefreshing = null
+            })
+          }
+          adminRefreshing.then((newToken) => {
+            if (newToken) {
+              doAdminUpload<T>(filePath, name, newToken, true).then(resolve, reject)
+            } else {
+              clearAdminAuth()
+              resolve(result)
+            }
+          })
+          return
+        }
+        if (result.code === 401) clearAdminAuth()
+        resolve(result)
+      },
+      fail: (err: any) => reject(err),
+    })
   })
 }

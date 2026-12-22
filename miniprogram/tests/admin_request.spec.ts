@@ -206,4 +206,73 @@ describe('管理员通道的可选 signal（只给连续重查的 GET）', () =>
     expect(r.code).toBe(0)
     expect((r as any).ok).toBe(true)
   })
+
+  it('支持 DELETE：内容管理删除走同一套管理员令牌与 401 刷新', async () => {
+    const { adminRequest } = await mod()
+    storage.set('adminToken', 'admin-tk')
+    const calls: any[] = []
+    wxStub.request = vi.fn((o: any) => {
+      calls.push(o)
+      o.success({ statusCode: 200, data: { code: 0 } })
+    })
+
+    await adminRequest('DELETE', '/api/admin/categories/7')
+    expect(calls[0].method).toBe('DELETE')
+    expect(calls[0].url).toBe('https://api.test/api/admin/categories/7')
+    expect(calls[0].header.Authorization).toBe('Bearer admin-tk')
+  })
+})
+
+describe('管理员上传通道 adminUploadFile', () => {
+  it('带 adminToken 传 file 到 /api/admin/upload，解析 wx.uploadFile 的字符串 JSON 返回', async () => {
+    const { adminUploadFile } = await mod()
+    storage.set('adminToken', 'admin-tk')
+    storage.set('empToken', 'emp-tk')
+    const calls: any[] = []
+    wxStub.uploadFile = vi.fn((o: any) => {
+      calls.push(o)
+      o.success({ statusCode: 200, data: JSON.stringify({ code: 0, data: { urls: ['/uploads/t/1/x.png'] } }) })
+    })
+
+    const r = await adminUploadFile('/tmp/logo.png', 'file')
+    expect(r.code).toBe(0)
+    expect((r.data as any).urls).toEqual(['/uploads/t/1/x.png'])
+    expect(calls[0].url).toBe('https://api.test/api/admin/upload')
+    expect(calls[0].name).toBe('file')
+    expect(calls[0].filePath).toBe('/tmp/logo.png')
+    expect(calls[0].header.Authorization).toBe('Bearer admin-tk')
+  })
+
+  it('401 时用 adminRefreshToken 单飞刷新后重传一次', async () => {
+    const { adminUploadFile } = await mod()
+    storage.set('adminToken', 'old-tk')
+    storage.set('adminRefreshToken', 'admin-rt')
+    let refreshCalls = 0
+    const uploads: string[] = []
+    wxStub.request = vi.fn((o: any) => {
+      refreshCalls += 1
+      o.success({ statusCode: 200, data: { code: 0, token: 'new-tk' } })
+    })
+    wxStub.uploadFile = vi.fn((o: any) => {
+      uploads.push(o.header.Authorization)
+      if (o.header.Authorization === 'Bearer old-tk') {
+        o.success({ statusCode: 200, data: JSON.stringify({ code: 401, msg: '登录失效' }) })
+        return
+      }
+      o.success({ statusCode: 200, data: JSON.stringify({ code: 0, data: { urls: ['/uploads/t/1/y.png'] } }) })
+    })
+
+    const r = await adminUploadFile('/tmp/logo.png')
+    expect(refreshCalls).toBe(1)
+    expect(uploads).toEqual(['Bearer old-tk', 'Bearer new-tk'])
+    expect(r.code).toBe(0)
+    expect(storage.get('adminToken')).toBe('new-tk')
+  })
+
+  it('网关兜底 HTML 按上传失败 reject，不把错误页当业务信封', async () => {
+    const { adminUploadFile } = await mod()
+    storage.set('adminToken', 'admin-tk')
+    wxStub.uploadFile = vi.fn((o: any) => o.success({ statusCode: 502, data: '<html>502</html>' }))
+    await expect(adminUploadFile('/tmp/logo.png')).rejects.toThrow('HTTP 502')
+  })
 })

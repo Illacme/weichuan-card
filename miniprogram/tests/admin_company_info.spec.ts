@@ -20,13 +20,18 @@ import {
 const mocks = vi.hoisted(() => ({
   adminRequest: vi.fn(async (_m: string, _p: string, _d?: any, _s?: any): Promise<any> => ({})),
   hasAdminToken: vi.fn(() => true),
+  adminUploadFile: vi.fn(async (_fp: string, _name?: string): Promise<any> => ({ code: 1 })),
 }))
 
 vi.mock('../utils/adminRequest', () => ({
   adminRequest: mocks.adminRequest,
   hasAdminToken: mocks.hasAdminToken,
+  adminUploadFile: mocks.adminUploadFile,
 }))
 vi.mock('../utils/adminEntry', () => ({ LOGIN_PAGE: '/pages/admin/login/login' }))
+vi.mock('../utils/request', () => ({
+  assetUrl: (s: string) => (!s || /^https?:\/\//i.test(s) ? s : 'https://api.test' + (s.charAt(0) === '/' ? '' : '/') + s),
+}))
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 let wxStub: any
@@ -40,6 +45,8 @@ beforeEach(() => {
   mocks.adminRequest.mockResolvedValue({ code: 0 })
   mocks.hasAdminToken.mockReset()
   mocks.hasAdminToken.mockReturnValue(true)
+  mocks.adminUploadFile.mockReset()
+  mocks.adminUploadFile.mockResolvedValue({ code: 1, msg: '未选择文件' })
 })
 
 async function load() {
@@ -254,5 +261,70 @@ describe('企业信息标签切换', () => {
     expect(wxml, '页面内不该再出现一遍企业信息标题').not.toContain('>企业信息<')
     // 标题去掉后标签栏必须保留，不能连入口一起删了
     expect(wxml).toContain('class="aci-tabs"')
+  })
+})
+
+describe('企业 LOGO 手机端选择上传', () => {
+  it('选图 → 管理员鉴权上传到 /api/admin/upload → 预览回填，保存时把新 logo 随其余字段一起 PUT', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/company-info') return { code: 0, data: FULL }
+      if (m === 'GET' && path === '/api/admin/company-profile') return { code: 0, data: FULL_PROFILE }
+      return { code: 0 }
+    })
+    mocks.adminUploadFile.mockResolvedValue({ code: 0, data: { urls: ['/uploads/t/1/newlogo.png'] } })
+    wxStub.chooseMedia = vi.fn((o: any) => o.success({ tempFiles: [{ tempFilePath: '/tmp/picked.png' }] }))
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.logoUrl).toBe('https://api.test/uploads/t/1/logo.png')
+
+    p.onChooseLogo()
+    await flush()
+
+    expect(wxStub.chooseMedia).toHaveBeenCalledWith(expect.objectContaining({ count: 1, mediaType: ['image'] }))
+    expect(mocks.adminUploadFile).toHaveBeenCalledWith('/tmp/picked.png', 'file')
+    expect(p.data.form.logo).toBe('/uploads/t/1/newlogo.png')
+    expect(p.data.logoUrl).toBe('https://api.test/uploads/t/1/newlogo.png')
+
+    await p.onSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/company-info')[0]
+    expect(put[2].logo).toBe('/uploads/t/1/newlogo.png')
+    expect(put[2]).not.toHaveProperty('companyNameScale')
+  })
+
+  it('上传失败时不改 form.logo，避免旧 LOGO 被静默清空', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0, data: FULL })
+    mocks.adminUploadFile.mockResolvedValue({ code: 1, msg: '上传失败' })
+    wxStub.chooseMedia = vi.fn((o: any) => o.success({ tempFiles: [{ tempFilePath: '/tmp/bad.png' }] }))
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onChooseLogo()
+    await flush()
+    expect(p.data.form.logo).toBe(FULL.logo)
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '上传失败' }))
+  })
+
+  it('移除 LOGO 后保存会提交空 logo，而不是保留旧值', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/company-info') return { code: 0, data: FULL }
+      return { code: 0, data: FULL_PROFILE }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onClearLogo()
+    await p.onSave()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT' && c[1] === '/api/admin/company-info')[0]
+    expect(put[2].logo).toBe('')
+  })
+
+  it('WXML 露出 LOGO 预览、选图与移除入口，且预览图挂了 binderror', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/company/company.wxml'), 'utf-8')
+    expect(wxml).toContain('bindtap="onChooseLogo"')
+    expect(wxml).toContain('bindtap="onClearLogo"')
+    expect(wxml).toContain('data-fail="logoFail"')
+    expect(wxml).toContain('binderror="onImgFail"')
+    expect(wxml).not.toContain('只改上面四项，LOGO 与展示样式请到电脑后台')
   })
 })

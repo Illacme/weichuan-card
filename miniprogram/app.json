@@ -27,7 +27,8 @@
     "pages/admin/employees/employees",
     "pages/admin/sec/sec",
     "pages/admin/bindings/bindings",
-    "pages/admin/company/company"
+    "pages/admin/company/company",
+    "pages/admin/content/content"
   ],
   "entryPagePath": "pages/team/team",
   "window": {

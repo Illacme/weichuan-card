@@ -44,6 +44,18 @@
     <text class="adm-data-value">{{counts.visit}} 次 · 查看名片统计 ›</text>
   </view>
 
+  <view class="adm-section-title">名片内容</view>
+  <view class="adm-tools">
+    <view class="adm-tool" data-url="/pages/admin/content/content" bindtap="onCardTap">
+      <text class="adm-tool-name">内容管理</text>
+      <text class="adm-tool-desc">业绩分类 · 案例 · 服务 ›</text>
+    </view>
+    <view class="adm-tool" data-url="/pages/admin/company/company" bindtap="onCardTap">
+      <text class="adm-tool-name">企业信息</text>
+      <text class="adm-tool-desc">LOGO · 名称 · 电话 · 地址 ›</text>
+    </view>
+  </view>
+
   <view class="adm-section-title">工具与设置</view>
   <view class="adm-tools">
     <view class="adm-tool" data-url="/pages/admin/employees/employees" bindtap="onCardTap">
@@ -53,10 +65,6 @@
     <view class="adm-tool" data-url="/pages/admin/bindings/bindings" bindtap="onCardTap">
       <text class="adm-tool-name">绑定管理</text>
       <text class="adm-tool-desc">查看与解绑微信 ›</text>
-    </view>
-    <view class="adm-tool" data-url="/pages/admin/company/company" bindtap="onCardTap">
-      <text class="adm-tool-name">企业信息</text>
-      <text class="adm-tool-desc">名称 · 电话 · 地址 ›</text>
     </view>
     <!-- 待办提醒是低频配置，下沉到这里。续期并入本行右侧，不再是一条无归属的孤儿。
          模板没配就整块隐藏，不弹一个必然失败的授权窗。 -->
@@ -102,7 +110,7 @@
   <view class="adm-loading" wx:if="{{loading}}">正在更新计数…</view>
   <view class="adm-foot">
     <view class="adm-logout-btn" bindtap="onLogout">退出管理员登录</view>
-    <text class="adm-note">更多配置请到电脑端管理后台</text>
+    <text class="adm-note">主题配色、视频与微信凭据请到电脑端管理后台</text>
   </view>
 </view>
 <view class="adm-pending" wx:else>正在校验管理员身份…</view>
