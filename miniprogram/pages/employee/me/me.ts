@@ -2,7 +2,7 @@ import { request, assetUrl, apiBaseUrl } from '../../../utils/request'
 import { onImgFail } from '../../../utils/thumb'
 import { wxLoginCode } from '../../../utils/wechat'
 import { goAdminArea } from '../../../utils/adminEntry'
-import { hasAdminToken } from '../../../utils/adminRequest'
+import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { wxEnvVersion } from '../../../utils/config'
 import { SOURCE_COMPANY_ID } from '../../../utils/sourceConfig'
 import { BUILD_HASH, BUILD_TIME } from '../../../utils/buildInfo'
@@ -56,27 +56,71 @@ Page({
     // 「注册我的企业名片」入口：仅平台级小程序（SOURCE_COMPANY_ID=0）且后台开放时显示。
     // 企业自有小程序写死企业，不该出现「注册别家企业」的入口。
     showCompanyRegister: false,
+    // 平台版未登录态品牌引导文案，读后台「门户介绍文案」，留空回退内置 slogan
+    portalIntro: '',
+    // 企业管理入口的待办角标：与工作台同口径（开通申请 / 名片修改 / 线索 / 违规图片），
+    // 四支来源全部成功才置 adminTodoReady，避免把「没查到」误报成「0 项待办」。
+    adminTodoTotal: 0,
+    adminTodoReady: false,
   },
   onShow() {
     // 每次显示都重读：管理员登录 / 退出 / 401 清令牌都发生在别的页面，返回本页时
-    // 文案必须跟着变，只在 onLoad 算一次会出现「已退出仍显示待审申请」。
+    // 文案必须跟着变，只在 onLoad 算一次会出现「已退出仍显示旧入口」。
     this.setData({ adminLoggedIn: hasAdminToken() })
     this.loadMe()
     this.loadRegisterConfig()
+    void this.loadAdminTodoBadge()
   },
-  // 读公开配置决定注册入口是否显示。no-store 端点，每次 onShow 读真实值，
-  // 运营在后台开关后重新进「我的」即生效。只在平台包读，企业包恒不显示。
+  // 读公开配置决定注册入口是否显示、品牌引导文案是否跟随后台。
+  // no-store 端点，每次 onShow 读真实值，运营在后台开关后重新进「我的」即生效。
+  // 只在平台包读，企业包恒不显示。
   async loadRegisterConfig() {
     if (SOURCE_COMPANY_ID !== 0) {
-      this.setData({ showCompanyRegister: false })
+      this.setData({ showCompanyRegister: false, portalIntro: '' })
       return
     }
+    void this.loadPortalIntro()
     try {
       const r = await request('GET', '/api/company-register/config')
       this.setData({ showCompanyRegister: r && r.code === 0 && r.enabled === true })
     } catch {
       this.setData({ showCompanyRegister: false })
     }
+  },
+  async loadPortalIntro() {
+    try {
+      const r = await request('GET', '/api/public/settings')
+      this.setData({ portalIntro: r && typeof r.portal_intro_desc === 'string' ? r.portal_intro_desc : '' })
+    } catch {
+      this.setData({ portalIntro: '' })
+    }
+  },
+  // 企业管理入口待办角标：仅 adminToken 存在时才查，口径与 pages/admin/home/home.ts 一致。
+  // 用 adminRequest（adminToken 通道），绝不碰员工 empToken；任一来源失败就不显示数字，
+  // 避免「读取失败」被说成「没有待办」。
+  async loadAdminTodoBadge() {
+    if (!hasAdminToken()) {
+      this.setData({ adminTodoTotal: 0, adminTodoReady: false })
+      return
+    }
+    const one = (path: string, query?: any) =>
+      adminRequest('GET', path, query).catch(() => ({ code: -1 }))
+    const [open, modify, sec, leads] = await Promise.all([
+      one('/api/admin/apply/open', { page: 1, size: 1, status: 'pending' }),
+      one('/api/admin/apply/modify', { page: 1, size: 1, status: 'pending' }),
+      one('/api/admin/media-checks/config'),
+      one('/api/admin/leads', { page: 1, size: 1 }),
+    ])
+    const secOff = sec.code === 0 && (sec as any).data && (sec as any).data.enabled === false
+    const ready = open.code === 0 && modify.code === 0 && leads.code === 0 &&
+      (secOff || sec.code === 0)
+    const num = (v: any) => Number(v) || 0
+    const total = ready
+      ? num((open as any).total) + num((modify as any).total)
+        + (secOff ? 0 : num((sec as any).data && (sec as any).data.risky))
+        + ((leads as any).summary ? num((leads as any).summary.new) : 0)
+      : 0
+    this.setData({ adminTodoTotal: total, adminTodoReady: ready })
   },
   async loadMe() {
     const token = wx.getStorageSync('empToken')

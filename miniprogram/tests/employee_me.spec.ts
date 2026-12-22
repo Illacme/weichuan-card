@@ -60,12 +60,12 @@ function lastToast(): string {
   return calls.length ? calls[calls.length - 1][0].title : ''
 }
 
-// 「我的」页 onShow 会读公开注册开关（GET /api/company-register/config），
+// 「我的」页 onShow 会读平台包公开配置（注册开关 + 门户介绍文案），
 // 这是与登录态无关的常驻请求。断言「未登录不发业务请求」时要把它排除，
 // 只校验没有资料 / 线索等真正需要登录态的请求。
 function businessCalls(): any[] {
   return mocks.request.mock.calls.filter(
-    (args: any[]) => args[1] !== '/api/company-register/config'
+    (args: any[]) => args[1] !== '/api/company-register/config' && args[1] !== '/api/public/settings'
   )
 }
 

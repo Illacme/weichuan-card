@@ -1,21 +1,35 @@
 <view class="me">
-  <!-- 未登录：登录 / 申请开通 两个入口（B9：员工「我的」页含登录与申请开通表单） -->
-  <view class="section guest" wx:if="{{!me}}">
-    <view class="guest-tip">登录后可管理自己的名片、查看访客数据</view>
-    <button class="primary-btn" bindtap="goLogin">员工登录</button>
-    <button class="plain-btn" bindtap="goApply">申请开通员工账号</button>
-    <view class="guest-hint">暂无账号？提交开通申请，超管审核通过后即可登录</view>
-    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示（见 me.ts loadRegisterConfig）。
-         与上方「申请开通员工账号」是两回事：那是加入已有企业，这是创建全新企业。 -->
-    <block wx:if="{{showCompanyRegister}}">
-      <view style="height: 1rpx; background: #eee; margin: 24rpx 0 8rpx;"></view>
-      <button class="primary-btn" bindtap="goCompanyRegister">注册我的企业名片</button>
-      <view class="guest-hint">没有企业？免费创建自己的企业名片，开通后即可定制</view>
-    </block>
-    <!-- 隐私政策入口：未登录访客也要能查阅（微信审核要求应用内可查阅隐私指引） -->
-    <view class="cell" bindtap="goPrivacy" hover-class="cell-hover">
-      <text class="cell-label muted">隐私政策</text>
-      <text class="cell-arrow">›</text>
+  <!-- 未登录：按「我是员工 / 我还没有企业」两种身份分卡，不再三个等权大按钮并排。
+       平台版比独立版多出品牌引导与「企业入驻」卡，差异承载的是「平台 = 选企业门户 +
+       企业入驻」的产品语义，而不是在员工流程中间硬插一个按钮（见 me.ts loadRegisterConfig）。 -->
+  <view class="guest" wx:if="{{!me}}">
+    <view class="me-brand" wx:if="{{showCompanyRegister}}">
+      <view class="me-brand-title">{{portalIntro || '汇聚好企业，连接新机遇'}}</view>
+      <view class="me-brand-sub">选择身份进入，或创建你的企业名片</view>
+    </view>
+
+    <view class="me-card">
+      <view class="me-card-hd">
+        <text class="me-card-title">我是员工</text>
+        <text class="me-card-tag">加入已有企业</text>
+      </view>
+      <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
+      <view class="me-link-row" bindtap="goApply" hover-class="cell-hover">
+        <text class="me-link-label">申请开通员工账号</text>
+        <text class="me-link-hint">暂无账号？去申请 ›</text>
+      </view>
+    </view>
+
+    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示。
+         与「申请开通员工账号」是两回事：那是加入已有企业，这是创建全新企业。 -->
+    <view class="me-card me-card-register" wx:if="{{showCompanyRegister}}" bindtap="goCompanyRegister"
+      hover-class="me-card-hover">
+      <view class="me-card-hd">
+        <text class="me-card-title">我还没有企业</text>
+        <text class="me-card-tag">免费创建</text>
+      </view>
+      <view class="me-register-action">注册我的企业名片<text class="me-register-arrow">›</text></view>
+      <view class="me-register-hint">开通后即可定制企业名片与员工账号</view>
     </view>
   </view>
 
@@ -127,23 +141,29 @@
     </view>
   </block>
 
-  <!-- 企业管理员入口：管理员未必是员工（老板通常不建员工号），所以这一组放在
+  <!-- 企业管理入口：管理员未必是员工（老板通常不建员工号），所以这一组放在
        登录态判断之外——否则「没登录为员工」的人根本进不了入口。
-       文案按**管理员**登录态分两档（2026-11-15 真机反馈）：未登录时这一行实际是
-       登录入口，写成「待审申请」会让绝大多数普通用户以为是自己提交的申请在待审、
-       或以为自己可以去审核别人；只有已登录管理员才显示「待审申请 / 快捷审核」。
+       小程序企业管理员早已不是「快捷审核」：登录后直达企业管理工作台，覆盖待办、
+       企业信息、内容管理、页面样式、员工与绑定管理。因此未登录显示「管理员登录」，
+       已登录显示「企业管理工作台」并透出待办数（与员工侧线索角标同一套语言）。
        判据用 adminToken（hasAdminToken），不用员工 me——两套身份通道严格分离。
        显示控制：已登录员工按 showAdminEntry（后台「功能授权」勾选，默认关）决定是否显示；
        未登录访客保留入口——老板/管理员通常不建员工号，拿不到员工授权，关掉会把他们
        锁在门外。管理员本人走 PC 后台或用微信免密，不经这个员工菜单。 -->
-  <view class="group-label" wx:if="{{!me || showAdminEntry}}">企业管理员<text class="group-hint" wx:if="{{!adminLoggedIn}}"> · 仅管理员使用</text></view>
+  <view class="group-label" wx:if="{{!me || showAdminEntry}}">企业管理<text class="group-hint" wx:if="{{!adminLoggedIn}}"> · 仅管理员使用</text></view>
   <view class="section cells" wx:if="{{!me || showAdminEntry}}">
     <view class="cell" bindtap="goAdminApply" hover-class="cell-hover">
-      <text class="cell-label">{{adminLoggedIn ? '待审申请' : '管理员登录'}}</text>
-      <text class="cell-value">{{adminLoggedIn ? '快捷审核' : '用 PC 后台账号'}}</text>
+      <text class="cell-label">{{adminLoggedIn ? '企业管理工作台' : '管理员登录'}}</text>
+      <text class="cell-value danger" wx:if="{{adminLoggedIn && adminTodoReady && adminTodoTotal > 0}}">{{adminTodoTotal}} 项待办</text>
+      <text class="cell-value" wx:elif="{{adminLoggedIn}}">{{adminTodoReady ? '进入工作台' : '查看工作台'}}</text>
+      <text class="cell-value" wx:else>用 PC 后台账号</text>
       <text class="cell-arrow">›</text>
     </view>
   </view>
+
+  <!-- 隐私政策入口：未登录访客也要能查阅（微信审核要求应用内可查阅隐私指引）。
+       沉到页面底部合规区，不再与业务按钮混在同一张卡。 -->
+  <view class="me-privacy" wx:if="{{!me}}" bindtap="goPrivacy">隐私政策 ›</view>
 
   <!-- 修改密码弹窗 -->
   <view class="mask" wx:if="{{pwdVisible}}" bindtap="closePwd"></view>

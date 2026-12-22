@@ -257,25 +257,24 @@ describe('静态守门', () => {
 
   // 2026-11-15 真机反馈：未登录时这一行其实是**登录入口**，固定写成「待审申请」
   // 会让绝大多数普通用户以为是自己提交的申请在待审 / 自己能去审核别人。
-  // 只有已登录管理员才该看到「待审申请 · 快捷审核」。
+  // 2026-12-22 升级：管理员早已不局限审核，登录后直达企业管理工作台，因此已登录档
+  // 改为「企业管理工作台」并透出待办数，不再出现「待审申请 / 快捷审核」旧文案。
   it('管理员入口按 adminToken 分两档文案，未登录不显示「待审申请」', () => {
-    // 量尺自己有读数：先证明抓到的是「我的」页管理员这一组，而不是空串或别处
     expect(meWXML).toContain('bindtap="goAdminApply"')
     expect(meWXML).toContain('管理员登录')
-    expect(meWXML).toContain('待审申请')
-    const adminBlock = meWXML.slice(meWXML.indexOf('企业管理员'))
+    const adminBlock = meWXML.slice(meWXML.indexOf('>企业管理'))
     expect(adminBlock).toContain('goAdminApply')
     expect(adminBlock).toContain('cell-label')
 
     // 两档文案必须由 adminLoggedIn 驱动，且「管理员登录」落在未登录那一档
-    expect(meWXML).toContain("{{adminLoggedIn ? '待审申请' : '管理员登录'}}")
-    expect(meWXML).toContain("{{adminLoggedIn ? '快捷审核' : '用 PC 后台账号'}}")
-    // 老实现（固定文案）必须被抓住，不能只靠「文件里出现过新词」就放行
-    expect(meWXML).not.toContain('<text class="cell-label">待审申请</text>')
+    expect(meWXML).toContain("{{adminLoggedIn ? '企业管理工作台' : '管理员登录'}}")
+    expect(meWXML).toContain('{{adminTodoTotal}} 项待办')
+    expect(meWXML).not.toContain('<text class="cell-value">快捷审核')
+    expect(meWXML).not.toContain('<text class="cell-value">待审申请')
     expect(meWXML).toContain('仅管理员使用')
     expect(meWXML).toContain('wx:if="{{!adminLoggedIn}}"')
 
-    // 状态由管理员令牌在 onShow 重读：只在 onLoad 算一次会「已退出仍显示待审申请」，
+    // 状态由管理员令牌在 onShow 重读：只在 onLoad 算一次会「已退出仍显示旧入口」，
     // 拿员工 me 推则会让普通员工看到管理员入口文案（两套身份通道不能混）。
     const onShowAt = meTS.indexOf('onShow()')
     const loadMeAt = meTS.indexOf('async loadMe()')

@@ -1,0 +1,116 @@
+/* 「我的」页未登录态专属样式：按身份分卡，主次清晰，平台版与独立版差异成体系。 */
+
+.guest {
+  padding: 24rpx 24rpx 0;
+}
+
+/* 平台版品牌引导：后台「门户介绍文案」可配，留空回退内置 slogan */
+.me-brand {
+  padding: 32rpx 28rpx;
+  margin-bottom: 20rpx;
+  border-radius: var(--wc-r-card);
+  background: var(--wc-primary-soft);
+  border: 1rpx solid var(--wc-primary-border);
+  text-align: center;
+}
+
+.me-brand-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: var(--wc-primary-deep);
+  letter-spacing: 1rpx;
+}
+
+.me-brand-sub {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #7c8a9a;
+}
+
+.me-card {
+  margin-bottom: 20rpx;
+  padding: 28rpx 24rpx 12rpx;
+  border-radius: var(--wc-r-card);
+  background: #fff;
+  box-shadow: var(--wc-card-shadow-soft);
+}
+
+.me-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+}
+
+.me-card-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #18222f;
+}
+
+.me-card-tag {
+  font-size: 22rpx;
+  color: var(--wc-primary);
+  background: var(--wc-primary-chip);
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+}
+
+/* 覆盖全局 .primary-btn 的 margin-top，避免卡片内多出一道空隙 */
+.me-primary {
+  margin-top: 0;
+  line-height: 2.6;
+}
+
+.me-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 4rpx 14rpx;
+}
+
+.me-link-label {
+  font-size: 28rpx;
+  color: #334155;
+}
+
+.me-link-hint {
+  font-size: 24rpx;
+  color: var(--wc-primary);
+}
+
+/* 企业入驻卡：仅平台版显示，用浅主色底与员工卡形成身份区隔 */
+.me-card-register {
+  background: var(--wc-primary-soft);
+  border: 1rpx solid var(--wc-primary-border);
+}
+
+.me-card-hover {
+  opacity: 0.9;
+}
+
+.me-register-action {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--wc-primary-deep);
+  padding: 8rpx 4rpx 12rpx;
+}
+
+.me-register-arrow {
+  margin-left: 12rpx;
+  color: var(--wc-primary);
+}
+
+.me-register-hint {
+  font-size: 24rpx;
+  color: #7c8a9a;
+  padding: 0 4rpx 16rpx;
+}
+
+/* 合规入口沉底，不与业务卡片混排 */
+.me-privacy {
+  margin: 32rpx 0 48rpx;
+  text-align: center;
+  font-size: 24rpx;
+  color: #b2b2b2;
+}
