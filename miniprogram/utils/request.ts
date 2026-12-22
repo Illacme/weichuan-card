@@ -135,7 +135,7 @@ function cacheVersion(): number {
 // 同时给被 HTTP 缓存的六条公开 GET 补 cv=缓存版本号（见 cachedGetPath）。
 function withTenantAndCache(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data: any): any {
   let out = data
-  // 缓存版本号：只对那五条被缓存的 GET 注入；探针 / 详情 / 后台接口一律不碰。
+  // 缓存版本号：只对那六条被缓存的 GET 注入；探针 / 详情 / 后台接口一律不碰。
   if (method === 'GET' && cachedGetPath(path)) {
     out = { ...(out || {}), cv: cacheVersion() }
   }

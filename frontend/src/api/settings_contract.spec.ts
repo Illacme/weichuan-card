@@ -382,6 +382,59 @@ describe('⑤ 缓存版本号端到端契约：下发 → 端上接收 → 请�
     expect(req).toContain('cv: cacheVersion()')
   })
 
+  it('三层缓存清单双向对账：后端 cdnCache ↔ 小程序 cv 前缀 ↔ nginx 精确 location', () => {
+    // 任意一层漏接都会导致「只缓存了 5 条」或「nginx 缓存了后端没发头的接口」，
+    // 以前三处各写各的、全靠人肉同步，故用源码级双向相等钉死。
+    const cachedRoutes = (file: string): string[] => {
+      const src = readFileSync(resolve(REPO, file), 'utf8')
+      const out: string[] = []
+      const re = /r\.GET\("(\/api\/[^"]+)"[^\n]*\{/g
+      let m: RegExpExecArray | null
+      while ((m = re.exec(src)) !== null) {
+        let depth = 0
+        let end = -1
+        for (let i = m.index + m[0].length - 1; i < src.length; i++) {
+          if (src[i] === '{') depth++
+          else if (src[i] === '}') {
+            depth--
+            if (depth === 0) {
+              end = i
+              break
+            }
+          }
+        }
+        if (end < 0) throw new Error(`无法定位路由块：${file} ${m[1]}`)
+        if (/^\s*cdnCache\(c\)\s*$/m.test(src.slice(m.index, end + 1))) out.push(m[1])
+      }
+      return out
+    }
+    const quotedList = (src: string, name: string): string[] => {
+      const block = src.match(new RegExp(`(?:const\\s+)?${name}\\s*=\\s*\\[([\\s\\S]*?)\\]`))
+      if (!block) throw new Error(`找不到清单 ${name}`)
+      return [...block[1].matchAll(/'(\/api\/[^']+)'/g)].map((x) => x[1])
+    }
+    const backend = [
+      ...cachedRoutes('backend/internal/handler/handler.go'),
+      ...cachedRoutes('backend/internal/handler/settings.go'),
+    ].sort()
+    const mini = quotedList(readFileSync(MP_REQUEST, 'utf8'), 'CACHED_GET_PREFIXES').sort()
+    const nginx = quotedList(
+      readFileSync(resolve(REPO, 'deploy/baota/apply_public_api_cache.py'), 'utf8'),
+      'PUBLIC_PATHS',
+    ).sort()
+    expect(backend.length).toBeGreaterThanOrEqual(6)
+    expect(backend).toEqual([
+      '/api/achievements',
+      '/api/card',
+      '/api/home-layout',
+      '/api/projects',
+      '/api/public/portal-companies',
+      '/api/services',
+    ])
+    expect(mini).toEqual(backend)
+    expect(nginx).toEqual(backend)
+  })
+
   it('前端设置页有「立即刷新缓存」按钮且调用独立接口（不混进通用设置保存）', () => {
     const vue = readFileSync(resolve(REPO, 'frontend/src/views/platform/Settings.vue'), 'utf8')
     expect(vue).toContain('立即刷新缓存')

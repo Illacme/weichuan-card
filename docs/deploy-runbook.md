@@ -1126,7 +1126,7 @@ weichuan.ziyuanxingqiu.cn {
 **EdgeOne 上必须重新取证的三个点**（CF 时代的结论不能直接搬）：
 
 1. 同一张预览图换两个 `?v=` 打两次，应各自 MISS——证明查询串进缓存键，否则 `?v=` 构建戳失效、旧图回来；
-2. §5.2.7 五条公开接口**默认**应发 `no-store`、不被边缘缓存；若显式开启 TTL，才按该节验证 `public, max-age=<TTL>, s-maxage=<TTL>` 与命中；
+2. §5.2.7 六条公开接口**默认**应发 `no-store`、不被边缘缓存；若显式开启 TTL，才按该节验证 `public, max-age=<TTL>, s-maxage=<TTL>` 与命中；
    **EdgeOne 没有 `cf-cache-status` 头**，不要拿「看不到 CF 头」当「没生效」，判据是
    `Cache-Control` 原样透传 + 重复请求命中（响应头顺序变化 / 零回源 / age 递增）；
 3. 管理端接口与错误分支不得被缓存（无 `Cache-Control`、每次都回源）。
@@ -1649,7 +1649,7 @@ EdgeOne 都不缓存；设正数时只缓存成功响应。响应头 `X-Cache-St
 
 | 约束 | 当前做法 | 破了的后果 |
 |---|---|---|
-| 只缓存五条公开 GET | 在 EdgeOne 缓存规则里按**精确路径**加 `/api/card`、`/api/home-layout`、`/api/projects`、`/api/services`、`/api/achievements` | 用 `/api/*` 兜底会把管理端接口圈进来；一旦有人给管理端 GET 加缓存头就是跨租户串号 |
+| 只缓存六条公开 GET | 在 EdgeOne 缓存规则里按**精确路径**加 `/api/card`、`/api/home-layout`、`/api/projects`、`/api/services`、`/api/achievements`、`/api/public/portal-companies` | 用 `/api/*` 兜底会把管理端接口圈进来；一旦有人给管理端 GET 加缓存头就是跨租户串号 |
 | 用「等于」不用「通配符」 | `/api/projects*` 会连带覆盖 `/api/projects/:id` | 详情接口刻意不缓存，改完要立刻验 |
 | 查询串参与缓存键 | 确认 EdgeOne 缓存键包含 query string | `?staffId=1/2` 折叠成同一对象，甲的名片发给乙的访客 |
 | 只缓存成功响应 | 后端只在 `code==0` 发头；错误分支无 `Cache-Control` | 故障被缓存 60 秒 |

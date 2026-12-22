@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"weichuan/internal/config"
 	"weichuan/internal/model"
 	"weichuan/internal/repository"
 	"weichuan/internal/setting"
@@ -171,6 +172,9 @@ func TestPublicListCapacity(t *testing.T) {
 // 缓存住才是灾难。这条最容易在改造时破：只要有人把 cdnCache 提到 error 分支之前。
 func TestPublicListCacheHeader(t *testing.T) {
 	r, db := setupPublicEngine(t)
+	// /api/public/portal-companies 由 settings.go 注册，不在这张引擎的默认路由里，
+	// 单独补登记，确保六条发 cdnCache 的公开 GET 都在同一处受验。
+	RegisterSettings(r, db, config.Config{})
 	// 本用例验的是「显式开启缓存后的头语义」，不是产品默认；产品默认已是 0。
 	require.NoError(t, setting.Init(db))
 	require.NoError(t, setting.Upsert(setting.KeyPublicCacheTTL, "60"))
@@ -209,13 +213,14 @@ func TestPublicListCacheHeader(t *testing.T) {
 	}
 
 	// 名片页首屏就是这 4 个接口并发（card / home-layout / achievements / services），
-	// 加 /api/projects 共 5 条，全部必须可被边缘缓存。
+	// 加 /api/projects 与 /api/public/portal-companies 共 6 条，全部必须可被边缘缓存。
 	for _, p := range []string{
 		"/api/projects",
 		"/api/services",
 		"/api/achievements",
 		"/api/card?staffId=" + strconv.FormatInt(cardStaffEnabled, 10),
 		"/api/home-layout",
+		"/api/public/portal-companies",
 	} {
 		cached(p)
 	}
