@@ -17,8 +17,11 @@ import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { assetUrl } from '../../../utils/request'
 import { onImgFail } from '../../../utils/thumb'
+import { clearUnsavedAlert, syncUnsavedAlert } from '../../../utils/unsavedGuard'
 
 const EDITABLE = ['fullName', 'shortName', 'tel', 'address']
+const FORM_COMPARE = EDITABLE.concat(['logo'])
+const PROFILE_COMPARE = ['introText', 'cover']
 // 简介页不露出，但 PUT 会覆盖的字段：原样回传，一个都不能漏。
 // cover 已在页面露出（首页封面 / 占位图），但仍在本清单里，保证不漏传。
 const PROFILE_PASSTHROUGH = [
@@ -42,6 +45,18 @@ function blankProfile(): any {
 }
 
 const guard = latestGuard()
+
+// 从后端拉回的初值快照：只比对本页露出的可编辑字段，改回原值自动解除返回拦截。
+let formInitial = ''
+let profileInitial = ''
+
+function snapshot(obj: any, fields: string[]): string {
+  const out: any = {}
+  fields.forEach((k) => {
+    out[k] = obj && obj[k] != null ? obj[k] : ''
+  })
+  return JSON.stringify(out)
+}
 
 Page({
   data: {
@@ -74,7 +89,15 @@ Page({
   },
 
   onUnload() {
+    clearUnsavedAlert()
     guard.cancel()
+  },
+
+  syncLeaveAlert() {
+    const dirty =
+      snapshot(this.data.form, FORM_COMPARE) !== formInitial ||
+      snapshot(this.data.profile, PROFILE_COMPARE) !== profileInitial
+    syncUnsavedAlert(dirty)
   },
 
   onPullDownRefresh() {
@@ -92,6 +115,7 @@ Page({
       const r = await adminRequest('GET', '/api/admin/company-info', undefined, sig)
       if (!guard.isCurrent(sig)) return
       if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -109,6 +133,7 @@ Page({
       const pr = await adminRequest('GET', '/api/admin/company-profile', undefined, sig)
       if (!guard.isCurrent(sig)) return
       if (pr.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -126,6 +151,9 @@ Page({
         form, profile, logoUrl, logoFail: '',
         coverUrl: assetUrl(profile.cover), coverFail: '',
       })
+      formInitial = snapshot(form, FORM_COMPARE)
+      profileInitial = snapshot(profile, PROFILE_COMPARE)
+      this.syncLeaveAlert()
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       this.setData({ error: '网络异常，请下拉刷新重试' })
@@ -145,12 +173,14 @@ Page({
     const field = e.currentTarget.dataset.field
     if (EDITABLE.indexOf(field) < 0) return
     this.setData({ form: { ...this.data.form, [field]: e.detail.value } })
+    this.syncLeaveAlert()
   },
 
   onIntroInput(e: any) {
     const value = String(e.detail.value || '')
     const introText = value.length > INTRO_MAX ? value.slice(0, INTRO_MAX) : value
     this.setData({ profile: { ...this.data.profile, introText } })
+    this.syncLeaveAlert()
   },
 
   async onIntroSave() {
@@ -167,6 +197,7 @@ Page({
       // 写操作不接 signal：取消点击不等于撤销后端动作。
       const r = await adminRequest('PUT', '/api/admin/company-profile', body)
       if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -174,6 +205,7 @@ Page({
         wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
         return
       }
+      clearUnsavedAlert()
       wx.showToast({ title: '已保存', icon: 'success' })
       void this.load()
     } catch {
@@ -199,6 +231,7 @@ Page({
       const r = await pickAdminImages(1)
       if (r.canceled) return
       if (r.loginExpired) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -220,6 +253,7 @@ Page({
         })
         wx.showToast({ title: '已选择封面图，点保存简介生效', icon: 'none' })
       }
+      this.syncLeaveAlert()
     } finally {
       this.setData({ [flag]: false })
     }
@@ -231,6 +265,7 @@ Page({
       logoUrl: '',
       logoFail: '',
     })
+    this.syncLeaveAlert()
     wx.showToast({ title: '已移除 LOGO，点保存生效', icon: 'none' })
   },
 
@@ -252,6 +287,7 @@ Page({
         logo: String(form.logo || ''),
       })
       if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -259,6 +295,7 @@ Page({
         wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
         return
       }
+      clearUnsavedAlert()
       wx.showToast({ title: '已保存', icon: 'success' })
       void this.load()
     } catch {

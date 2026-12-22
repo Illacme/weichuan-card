@@ -12,6 +12,7 @@ import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { assetUrl } from '../../../utils/request'
 import { onImgFail } from '../../../utils/thumb'
+import { clearUnsavedAlert, syncUnsavedAlert } from '../../../utils/unsavedGuard'
 
 const guard = latestGuard()
 
@@ -41,7 +42,14 @@ Page({
   },
 
   onUnload() {
+    clearUnsavedAlert()
     guard.cancel()
+  },
+
+  // 与 bgInitial 快照比对：改回原值自动解除拦截，不留「明明没改却拦返回」的误伤。
+  syncLeaveAlert() {
+    const init = this.data.bgInitial
+    syncUnsavedAlert(this.data.bgImage !== init.image || this.data.bgMask !== init.mask)
   },
 
   onPullDownRefresh() {
@@ -59,6 +67,7 @@ Page({
       const r = await adminRequest('GET', '/api/admin/home-layout', undefined, sig)
       if (!guard.isCurrent(sig)) return
       if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -76,6 +85,7 @@ Page({
         bgMask,
         bgInitial: { image: bgImage, mask: bgMask },
       })
+      this.syncLeaveAlert()
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       this.setData({ error: '网络异常，请下拉刷新重试' })
@@ -96,6 +106,7 @@ Page({
       const r = await pickAdminImages(1)
       if (r.canceled) return
       if (r.loginExpired) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -105,6 +116,7 @@ Page({
       }
       const url = r.urls[0]
       this.setData({ bgImage: url, bgUrl: assetUrl(url), bgFail: '' })
+      this.syncLeaveAlert()
       wx.showToast({ title: '已选择背景图，点保存生效', icon: 'none' })
     } finally {
       this.setData({ bgUploading: false })
@@ -113,11 +125,13 @@ Page({
 
   onClearBg() {
     this.setData({ bgImage: '', bgUrl: '', bgFail: '' })
+    this.syncLeaveAlert()
     wx.showToast({ title: '已移除背景图，点保存生效', icon: 'none' })
   },
 
   onBgMaskChange(e: any) {
     this.setData({ bgMask: Number(e.detail && e.detail.value) || 0 })
+    this.syncLeaveAlert()
   },
 
   async onSave() {
@@ -135,6 +149,7 @@ Page({
         bgMask: Number(this.data.bgMask) || 0,
       })
       if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
@@ -142,6 +157,7 @@ Page({
         wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
         return
       }
+      clearUnsavedAlert()
       wx.showToast({ title: '已保存', icon: 'success' })
       void this.load()
     } catch {

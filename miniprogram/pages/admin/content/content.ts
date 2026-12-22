@@ -15,6 +15,7 @@ import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { assetUrl } from '../../../utils/request'
 import { onImgFail, thumbnailURL } from '../../../utils/thumb'
 import { isRichText, plainTextPreview } from '../../../utils/richtext'
+import { clearUnsavedAlert, syncUnsavedAlert } from '../../../utils/unsavedGuard'
 
 const KINDS = ['categories', 'projects', 'services'] as const
 type Kind = (typeof KINDS)[number]
@@ -115,6 +116,22 @@ let dragState: {
   rowHeight: number
 } | null = null
 
+// 编辑器打开时的字段快照：只比对真正可编辑的字段，改回原值自动解除返回确认。
+const EDITABLE_FIELDS = [
+  'id', 'kind', 'name', 'title', 'sort', 'icon', 'isLocked', 'enabled',
+  'categoryId', 'summary', 'detail', 'cover', 'album', 'isHomeFeatured', 'content',
+]
+let editorInitial = ''
+
+function editorSnapshot(ed: any): string {
+  if (!ed) return ''
+  const o: any = {}
+  EDITABLE_FIELDS.forEach((k) => {
+    o[k] = ed[k]
+  })
+  return JSON.stringify(o)
+}
+
 Page({
   data: {
     ready: false,
@@ -170,8 +187,14 @@ Page({
   },
 
   onUnload() {
+    clearUnsavedAlert()
     guard.cancel()
     dragState = null
+    editorInitial = ''
+  },
+
+  syncLeaveAlert() {
+    syncUnsavedAlert(editorSnapshot(this.data.editor) !== editorInitial)
   },
 
   onPullDownRefresh() {
@@ -229,13 +252,18 @@ Page({
     const section = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.section
     if (!isKind(section)) return
     dragState = null
+    editorInitial = ''
+    clearUnsavedAlert()
     this.setData({ section, editor: null, dragActive: false, dragId: 0, thumbFail: [] })
     this.syncViewRows()
   },
 
   onAddTap() {
+    const ed = blankEditor(this.data.section)
+    editorInitial = editorSnapshot(ed)
+    clearUnsavedAlert()
     this.setData({
-      editor: blankEditor(this.data.section),
+      editor: ed,
       imgFail: '', albumFail: [], iconPreview: '', coverPreview: '', albumPreview: [],
     })
   },
@@ -276,6 +304,8 @@ Page({
       ed.sort = String(row.sort == null ? 0 : row.sort)
       ed.richLocked = isRichText(row.content)
     }
+    editorInitial = editorSnapshot(ed)
+    clearUnsavedAlert()
     this.setData({
       editor: ed, imgFail: '', albumFail: [],
       iconPreview: assetUrl(ed.icon), coverPreview: assetUrl(ed.cover),
@@ -284,6 +314,8 @@ Page({
   },
 
   onEditorCancel() {
+    editorInitial = ''
+    clearUnsavedAlert()
     this.setData({ editor: null })
   },
 
@@ -296,6 +328,7 @@ Page({
     // 富文本只读：textarea 不渲染，任何试图从别处写入 detail/content 的值都要挡住。
     if (ed.richLocked && (field === 'detail' || field === 'content')) return
     this.setData({ editor: { ...ed, [field]: e.detail && e.detail.value } })
+    this.syncLeaveAlert()
   },
 
   onEditorToggle(e: any) {
@@ -305,6 +338,7 @@ Page({
     const ed = this.data.editor
     if (!ed) return
     this.setData({ editor: { ...ed, [field]: !!(e.detail && e.detail.value) } })
+    this.syncLeaveAlert()
   },
 
   onCategoryPick(e: any) {
@@ -318,6 +352,7 @@ Page({
     const categoryId = cat ? Number(cat.id) : (Number.isInteger(idx) && idx > 0 ? idx : 0)
     const categoryIndex = cat ? idx : 0
     this.setData({ editor: { ...ed, categoryId, categoryIndex } })
+    this.syncLeaveAlert()
   },
 
   async pickFor(field: 'icon' | 'cover' | 'album') {
@@ -350,6 +385,7 @@ Page({
           [field + 'Preview']: assetUrl(r.urls[0]),
         })
       }
+      this.syncLeaveAlert()
       wx.showToast({ title: '已选择，点保存生效', icon: 'none' })
     } finally {
       this.setData({ imgUploading: false })
@@ -364,6 +400,7 @@ Page({
     const ed = this.data.editor
     if (!ed) return
     this.setData({ editor: { ...ed, icon: '' }, imgFail: '', iconPreview: '' })
+    this.syncLeaveAlert()
   },
 
   onChooseCover() {
@@ -385,6 +422,7 @@ Page({
       editor: { ...ed, album }, albumFail: [],
       albumPreview: album.map((u: string) => assetUrl(u)),
     })
+    this.syncLeaveAlert()
   },
 
   // 排序统一走 1-based 全量提交；rollback 是拖拽前的列表快照，
@@ -562,6 +600,8 @@ Page({
         wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
         return
       }
+      editorInitial = ''
+      clearUnsavedAlert()
       wx.showToast({ title: '已保存', icon: 'success' })
       this.setData({ editor: null })
       void this.load()

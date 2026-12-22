@@ -154,10 +154,145 @@
   color: #999;
 }
 
-.ale-foot {
-  padding: 8rpx 40rpx 40rpx;
+.ale-follow {
+  margin-top: 14rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 10rpx;
+  background: #f7f8fa;
+  font-size: 24rpx;
+  color: #666;
+  line-height: 1.55;
+}
+
+.ale-owner {
+  display: block;
+  color: var(--wc-primary);
+}
+
+.ale-note-view {
+  display: block;
+  margin-top: 4rpx;
+}
+
+.ale-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(12, 24, 42, 0.42);
+}
+
+.ale-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  background: #fff;
+  border-radius: 28rpx 28rpx 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -12rpx 48rpx rgba(16, 32, 56, 0.14);
+}
+
+.ale-sheet-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 32rpx 16rpx;
+  border-bottom: 1rpx solid #eef0f4;
+}
+
+.ale-sheet-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+.ale-sheet-close {
+  width: 48rpx;
+  height: 48rpx;
   text-align: center;
+  line-height: 44rpx;
+  font-size: 40rpx;
+  color: #999;
+}
+
+.ale-sheet-body {
+  padding: 20rpx 32rpx 8rpx;
+}
+
+.ale-field-label {
+  margin: 16rpx 0 12rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #555;
+}
+
+.ale-count {
+  margin-left: 12rpx;
   font-size: 22rpx;
-  color: #b0b0b0;
-  line-height: 1.6;
+  font-weight: 400;
+  color: #aaa;
+}
+
+.ale-chip-row {
+  display: flex;
+  gap: 12rpx;
+}
+
+.ale-chip {
+  flex: 1;
+  height: 60rpx;
+  line-height: 60rpx;
+  text-align: center;
+  border-radius: 12rpx;
+  background: #f2f3f5;
+  color: #666;
+  font-size: 24rpx;
+}
+
+.ale-chip.on {
+  background: rgba(var(--wc-primary-rgb), 0.12);
+  color: var(--wc-primary);
+  font-weight: 600;
+  border: 1rpx solid rgba(var(--wc-primary-rgb), 0.35);
+}
+
+.ale-owner-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 76rpx;
+  padding: 0 20rpx;
+  border-radius: 12rpx;
+  background: #f7f8fa;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.ale-arrow {
+  color: #aaa;
+  font-size: 36rpx;
+}
+
+.ale-note-input {
+  width: 100%;
+  height: 180rpx;
+  padding: 16rpx 20rpx;
+  box-sizing: border-box;
+  border-radius: 12rpx;
+  background: #f7f8fa;
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.5;
+}
+
+.ale-sheet-ft {
+  display: flex;
+  gap: 16rpx;
+  padding: 20rpx 32rpx 28rpx;
+}
+
+.ale-sheet-ft .ale-btn {
+  flex: 1;
+  margin: 0;
 }

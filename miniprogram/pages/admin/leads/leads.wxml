@@ -28,12 +28,17 @@
           <text> · {{item.timeText}}</text>
           <text wx:if="{{item.staffName}}"> · 来自 {{item.staffName}}</text>
         </view>
+        <view class="ale-follow" wx:if="{{item.ownerName || item.note}}">
+          <text class="ale-owner" wx:if="{{item.ownerName}}">负责人：{{item.ownerName}}</text>
+          <text class="ale-note-view" wx:if="{{item.note}}">备注：{{item.note}}</text>
+        </view>
         <view class="ale-actions">
           <button class="ale-btn" data-phone="{{item.phone}}" bindtap="onCall">拨号</button>
-          <button class="ale-btn ale-btn-primary" data-id="{{item.id}}"
+          <button class="ale-btn" data-id="{{item.id}}"
             disabled="{{acting === item.id}}" bindtap="onFollow">
             {{acting === item.id ? '处理中' : '改状态'}}
           </button>
+          <button class="ale-btn ale-btn-primary" data-id="{{item.id}}" bindtap="onFollowEdit">跟进</button>
         </view>
       </view>
     </block>
@@ -41,9 +46,35 @@
     <view class="ale-more" wx:elif="{{loading}}">加载中…</view>
     <view class="ale-more" wx:elif="{{!hasMore}}">没有更多了</view>
   </block>
+</view>
 
-  <!-- 备注与负责人指派留在 PC：长文本和两个下拉在手机屏上点错的代价是丢单 -->
-  <view class="ale-foot" wx:if="{{list.length}}">
-    备注与负责人指派请在电脑后台「访客线索」中处理
+<!-- 跟进弹层：状态 + 负责人指派 + 备注一次提交，全字段回传避免冲掉旧备注 -->
+<view class="ale-mask" wx:if="{{follow}}" bindtap="onFollowCancel"></view>
+<view class="ale-sheet" wx:if="{{follow}}">
+  <view class="ale-sheet-hd">
+    <text class="ale-sheet-title">跟进「{{follow.name}}」</text>
+    <text class="ale-sheet-close" bindtap="onFollowCancel">×</text>
+  </view>
+  <view class="ale-sheet-body">
+    <view class="ale-field-label">跟进状态</view>
+    <view class="ale-chip-row">
+      <view wx:for="{{statuses}}" wx:for-item="st" wx:key="key" wx:if="{{st.key !== 'all'}}"
+        class="ale-chip {{follow.status === st.key ? 'on' : ''}}"
+        data-status="{{st.key}}" bindtap="onFollowStatus">{{st.label}}</view>
+    </view>
+    <view class="ale-field-label">负责人</view>
+    <view class="ale-owner-pick" bindtap="onFollowOwner">
+      <text>{{followOwnerName || '未分配'}}</text>
+      <text class="ale-arrow">›</text>
+    </view>
+    <view class="ale-field-label">跟进备注<text class="ale-count">{{follow.note.length}}/500</text></view>
+    <textarea class="ale-note-input" value="{{follow.note}}" maxlength="500"
+      placeholder="记录沟通结果与下一步安排" bindinput="onFollowNote" />
+  </view>
+  <view class="ale-sheet-ft">
+    <button class="ale-btn" bindtap="onFollowCancel">取消</button>
+    <button class="ale-btn ale-btn-primary" disabled="{{followSaving}}" bindtap="onFollowSave">
+      {{followSaving ? '保存中' : '保存跟进'}}
+    </button>
   </view>
 </view>

@@ -4,6 +4,9 @@
 // ① 未登录先闪数据；② 切筛选时旧响应盖新列表；③ 改状态时把备注写成空串
 // （PUT /follow 是全字段覆盖，列表 DTO 不带备注原文，必须先取详情再提交）。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   installPageCapture,
   capturedPage,
@@ -49,6 +52,8 @@ beforeEach(() => {
   installApp({ myStaffId: 0 })
   // harness 不预置拨号：这里补一个记录器，断言「用的是列表行号码」。
   wxStub.makePhoneCall = vi.fn()
+  wxStub.enableAlertBeforeUnload = vi.fn()
+  wxStub.disableAlertBeforeUnload = vi.fn()
   mocks.adminRequest.mockReset()
   mocks.adminRequest.mockResolvedValue({ code: 0, data: [], total: 0 })
   mocks.hasAdminToken.mockReset()
@@ -160,5 +165,106 @@ describe('访客线索页', () => {
     expect(wxStub.makePhoneCall).toHaveBeenCalledWith(
       expect.objectContaining({ phoneNumber: '13800138000' })
     )
+  })
+})
+
+// P0：访客线索闭环下沉小程序——管理员在手机上就能指派负责人、写跟进备注，
+// 不必再回电脑后台。PUT /follow 是全字段覆盖，任何一次提交都必须带齐
+// status / ownerAdminId / note，否则会把别人写的备注冲掉。
+describe('访客线索跟进弹层（备注 + 负责人指派）', () => {
+  const DETAIL = { ...ROW, status: 'new', ownerAdminId: 2, ownerName: '王管理', note: '已加微信，等报价' }
+  const OWNERS = [{ id: 2, username: '王管理' }, { id: 5, username: '李管理' }]
+
+  function mockFollowEnv() {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: [{ ...ROW, note: DETAIL.note }], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/leads/7') return { code: 0, data: DETAIL }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: OWNERS }
+      return { code: 0 }
+    })
+  }
+
+  it('进入跟进弹层先取详情与负责人列表，回显状态、负责人和备注原文', async () => {
+    mockFollowEnv()
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowEdit({ currentTarget: { dataset: { id: 7 } } })
+    await flush()
+    expect(p.data.follow).toEqual(expect.objectContaining({
+      id: 7, status: 'new', ownerAdminId: 2, note: '已加微信，等报价',
+    }))
+    expect(p.data.owners).toEqual(OWNERS)
+    expect(wxStub.enableAlertBeforeUnload).not.toHaveBeenCalled()
+  })
+
+  it('改状态、改负责人、写备注后整表提交，成功后关闭弹层并刷新列表', async () => {
+    mockFollowEnv()
+    const saved = { status: 'following', ownerAdminId: 5, note: '已电话确认，下周到访' }
+    mocks.adminRequest.mockImplementation(async (m: string, path: string, body?: any) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: [{ ...ROW, ...saved }], total: 1, summary: { following: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/leads/7') return { code: 0, data: DETAIL }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: OWNERS }
+      if (m === 'PUT' && path === '/api/admin/leads/7/follow') return { code: 0 }
+      return { code: 0, data: [] }
+    })
+    wxStub.showActionSheet = vi.fn((o: any) => o.success({ tapIndex: 2 })) // 未分配 / 王管理 / 李管理
+
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowEdit({ currentTarget: { dataset: { id: 7 } } })
+    await flush()
+
+    p.onFollowStatus({ currentTarget: { dataset: { status: 'following' } } })
+    p.onFollowOwner()
+    expect(wxStub.showActionSheet.mock.calls[0][0].itemList).toEqual(['未分配', '王管理', '李管理'])
+    p.onFollowNote({ detail: { value: saved.note } })
+    expect(wxStub.enableAlertBeforeUnload).toHaveBeenCalledTimes(1)
+
+    await p.onFollowSave()
+    await flush()
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')
+    expect(put).toHaveLength(1)
+    expect(put[0][1]).toBe('/api/admin/leads/7/follow')
+    expect(put[0][2]).toEqual(saved)
+    expect(p.data.follow).toBeNull()
+    expect(wxStub.disableAlertBeforeUnload).toHaveBeenCalled()
+    expect(p.data.list[0].status).toBe('following')
+  })
+
+  it('备注超过 500 字截断；取消跟进弹层丢弃改动并关闭离开确认', async () => {
+    mockFollowEnv()
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowEdit({ currentTarget: { dataset: { id: 7 } } })
+    await flush()
+    p.onFollowNote({ detail: { value: '字'.repeat(520) } })
+    expect(p.data.follow.note.length).toBe(500)
+    expect(wxStub.enableAlertBeforeUnload).toHaveBeenCalled()
+    wxStub.disableAlertBeforeUnload.mockClear()
+    p.onFollowCancel()
+    expect(p.data.follow).toBeNull()
+    expect(wxStub.disableAlertBeforeUnload).toHaveBeenCalled()
+  })
+
+  it('WXML 提供跟进弹层与卡片负责人/备注展示，不再让用户回电脑后台', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../pages/admin/leads/leads.wxml'), 'utf8'
+    )
+    expect(wxml).toContain('bindtap="onFollowEdit"')
+    expect(wxml).toContain('bindtap="onFollowStatus"')
+    expect(wxml).toContain('bindtap="onFollowOwner"')
+    expect(wxml).toContain('bindinput="onFollowNote"')
+    expect(wxml).toContain('bindtap="onFollowSave"')
+    expect(wxml).toContain('bindtap="onFollowCancel"')
+    expect(wxml).toContain('item.ownerName')
+    expect(wxml).toContain('item.note')
+    expect(wxml).not.toContain('请在电脑后台')
   })
 })

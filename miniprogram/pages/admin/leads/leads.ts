@@ -1,15 +1,16 @@
 // 小程序端「企业管理 → 访客线索」。
 //
-// 手机端只做决策型动作：看谁留了电话、一键拨号、改状态。
-// 负责人指派与备注编辑留 PC——两个下拉 + 长文本在 375px 屏上点错的代价是丢单，
-// 不是「还没做」。
+// 手机端闭环：一键拨号、快捷改状态，以及完整跟进弹层（状态 + 负责人指派 + 备注）。
+// 不再要求管理员回电脑后台写备注或派单——线索跟进慢一拍就会丢单。
 //
-// 改状态必须「先取详情再整表提交」：PUT /api/admin/leads/:id/follow 是全字段覆盖，
-// 而列表 DTO 不带备注原文（避免列表批量解密），直接拿列表行提交会把备注写成空串。
+// 改状态与跟进保存都必须「先取详情再整表提交」：PUT /api/admin/leads/:id/follow
+// 是全字段覆盖，任何一次提交都要带齐 status / ownerAdminId / note，
+// 缺字段会把别人在电脑端写的备注静默清空。
 import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
 import { sourceLabel } from '../../../utils/track'
+import { clearUnsavedAlert, syncUnsavedAlert } from '../../../utils/unsavedGuard'
 
 // 与前端 api/leads.ts 的 LEAD_STATUS_LABELS 同口径：后端只回英文键。
 const STATUS_LABELS: { [k: string]: string } = {
@@ -22,6 +23,17 @@ const STATUS_LABELS: { [k: string]: string } = {
 // 只列「往前推」的三档：已成交 / 已放弃 仍可改回，但要走完整 actionSheet，
 // 不让误触把一条已成交线索一键打回待联系。
 const FOLLOW_ACTIONS = ['following', 'won', 'lost']
+const STATUS_KEYS = ['new', 'following', 'won', 'lost']
+const NOTE_MAX = 500
+
+function followSnapshot(f: any): string {
+  if (!f) return ''
+  return JSON.stringify({
+    status: f.status,
+    ownerAdminId: Number(f.ownerAdminId) || 0,
+    note: String(f.note || ''),
+  })
+}
 
 function pad(n: number): string {
   return n < 10 ? '0' + n : '' + n
@@ -35,6 +47,7 @@ function timeText(iso: string): string {
 }
 
 const guard = latestGuard()
+let followInitial = ''
 
 Page({
   data: {
@@ -57,6 +70,10 @@ Page({
     total: 0,
     hasMore: false,
     acting: 0,
+    owners: [] as any[],
+    follow: null as any,
+    followOwnerName: '',
+    followSaving: false,
   },
 
   onShow() {
@@ -66,9 +83,12 @@ Page({
     }
     this.setData({ ready: true })
     void this.load(1, true)
+    void this.loadOwners()
   },
 
   onUnload() {
+    clearUnsavedAlert()
+    followInitial = ''
     guard.cancel()
   },
 
@@ -154,6 +174,140 @@ Page({
       wx.showToast({ title: '操作失败，请重试', icon: 'none' })
     } finally {
       this.setData({ acting: 0 })
+    }
+  },
+
+  async loadOwners() {
+    try {
+      const r = await adminRequest('GET', '/api/admin/lead-owners')
+      if (r.code === 401) {
+        clearUnsavedAlert()
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code === 0) {
+        this.setData({ owners: Array.isArray((r as any).data) ? (r as any).data : [] })
+      }
+    } catch {
+      // 负责人列表拉取失败不挡列表查看，打开跟进弹层时再提示
+    }
+  },
+
+  syncFollowAlert() {
+    syncUnsavedAlert(followSnapshot(this.data.follow) !== followInitial)
+  },
+
+  onFollowEdit(e: any) {
+    const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
+    if (!id || this.data.followSaving) return
+    void this.openFollow(id)
+  },
+
+  async openFollow(id: number) {
+    const row = this.data.list.find((x: any) => Number(x.id) === id)
+    if (!row) return
+    try {
+      // 先取详情：别的管理员可能刚改过备注，拿旧列表覆盖会静默丢内容。
+      const d = await adminRequest('GET', `/api/admin/leads/${id}`)
+      if (d.code === 401) {
+        clearUnsavedAlert()
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      const detail = d.code === 0 && (d as any).data && !Array.isArray((d as any).data)
+        ? (d as any).data
+        : row
+      const ownerAdminId = Number(detail.ownerAdminId) || 0
+      const owner = this.data.owners.find((o: any) => Number(o.id) === ownerAdminId)
+      const follow = {
+        id,
+        name: String(detail.name || row.name || ''),
+        status: STATUS_KEYS.indexOf(detail.status) >= 0 ? detail.status : 'new',
+        ownerAdminId,
+        note: String(detail.note || ''),
+      }
+      followInitial = followSnapshot(follow)
+      clearUnsavedAlert()
+      this.setData({
+        follow,
+        followOwnerName: owner ? String(owner.username || '') : String(detail.ownerName || ''),
+      })
+    } catch {
+      wx.showToast({ title: '读取线索失败，请重试', icon: 'none' })
+    }
+  },
+
+  onFollowStatus(e: any) {
+    const status = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.status
+    const f = this.data.follow
+    if (!f || STATUS_KEYS.indexOf(status) < 0) return
+    this.setData({ follow: { ...f, status } })
+    this.syncFollowAlert()
+  },
+
+  onFollowOwner() {
+    const f = this.data.follow
+    if (!f) return
+    const owners = this.data.owners
+    wx.showActionSheet({
+      itemList: ['未分配'].concat(owners.map((o: any) => String(o.username || `管理员${o.id}`))),
+      success: (res: any) => {
+        const idx = Number(res && res.tapIndex)
+        const owner = idx > 0 ? owners[idx - 1] : null
+        const ownerAdminId = owner ? Number(owner.id) || 0 : 0
+        this.setData({
+          follow: { ...this.data.follow, ownerAdminId },
+          followOwnerName: owner ? String(owner.username || '') : '',
+        })
+        this.syncFollowAlert()
+      },
+      fail: () => {},
+    })
+  },
+
+  onFollowNote(e: any) {
+    const f = this.data.follow
+    if (!f) return
+    const note = String(e && e.detail && e.detail.value || '').slice(0, NOTE_MAX)
+    this.setData({ follow: { ...f, note } })
+    this.syncFollowAlert()
+  },
+
+  onFollowCancel() {
+    followInitial = ''
+    clearUnsavedAlert()
+    this.setData({ follow: null })
+  },
+
+  async onFollowSave() {
+    const f = this.data.follow
+    if (!f || this.data.followSaving) return
+    const payload = {
+      status: STATUS_KEYS.indexOf(f.status) >= 0 ? f.status : 'new',
+      ownerAdminId: Number(f.ownerAdminId) || 0,
+      note: String(f.note || '').slice(0, NOTE_MAX),
+    }
+    this.setData({ followSaving: true })
+    try {
+      const r = await adminRequest('PUT', `/api/admin/leads/${f.id}/follow`, payload)
+      if (r.code === 401) {
+        clearUnsavedAlert()
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
+        return
+      }
+      followInitial = ''
+      clearUnsavedAlert()
+      this.setData({ follow: null })
+      wx.showToast({ title: '已保存', icon: 'success' })
+      void this.load(1, true)
+    } catch {
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ followSaving: false })
     }
   },
 
