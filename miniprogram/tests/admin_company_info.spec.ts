@@ -403,3 +403,54 @@ describe('公司首页封面图（背景图已迁至独立的「页面样式」�
     for (const tag of images) expect(tag, `预览图缺 binderror：${tag}`).toContain('binderror=')
   })
 })
+
+// 用户反馈：企业信息页顶部标签栏与内容管理页顶部切换栏风格不统一。
+// 统一为内容管理页的「悬浮置顶 + 双层毛玻璃」样式，固定栏与等高占位块成对出现，
+// 上滑列表时也能随时切换「基础信息 / 公司简介」。
+describe('顶部标签栏与内容管理页统一样式', () => {
+  const wxml = readFileSync(resolve(HERE, '../pages/admin/company/company.wxml'), 'utf-8')
+  const css = readFileSync(resolve(HERE, '../pages/admin/company/company.wxss'), 'utf-8')
+  const contentCss = readFileSync(resolve(HERE, '../pages/admin/content/content.wxss'), 'utf-8')
+
+  function rule(src: string, selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const m = src.match(new RegExp(escaped + '\\s*\\{([^}]*)\\}'))
+    return m ? m[1].replace(/\s+/g, ' ').trim() : ''
+  }
+
+  it('WXML 采用悬浮栏 + 内层胶囊组 + 等高占位块，不再是静态 head 包裹', () => {
+    expect(wxml).toContain('<view class="aci-tabs">')
+    expect(wxml).toContain('<view class="aci-tabs-inner">')
+    expect(wxml).toContain('<view class="aci-tabs-holder"></view>')
+    expect(wxml).not.toContain('class="aci-head"')
+    const tabs = wxml.match(/<view class="aci-tabs">([\s\S]*?)<\/view>\s*<view class="aci-tabs-holder"><\/view>/)
+    expect(tabs).toBeTruthy()
+    for (const s of ['info', 'intro']) expect(tabs![1]).toContain(`data-section="${s}"`)
+    expect(wxml.indexOf('class="aci-tabs"')).toBeLessThan(wxml.indexOf('class="aci-tabs-holder"'))
+  })
+
+  it('标签栏固定顶部、玻璃态半透明，且五组关键规则逐项对齐内容管理页', () => {
+    const tabs = rule(css, '.aci-tabs')
+    expect(tabs).toMatch(/position:\s*fixed/)
+    expect(tabs).toMatch(/top:\s*0/)
+    expect(tabs).toMatch(/z-index:\s*20/)
+    expect(tabs).toMatch(/background:\s*rgba\(/)
+    expect(tabs).toContain('backdrop-filter')
+
+    const pairs: [string, string][] = [
+      ['.ac-tabs', '.aci-tabs'],
+      ['.ac-tabs-inner', '.aci-tabs-inner'],
+      ['.ac-tabs-holder', '.aci-tabs-holder'],
+      ['.ac-tab', '.aci-tab'],
+      ['.ac-tab.on', '.aci-tab.on'],
+    ]
+    for (const [ac, aci] of pairs) {
+      expect(rule(css, aci), `${aci} 应与 ${ac} 声明一致`).toBe(rule(contentCss, ac))
+    }
+  })
+
+  it('不再保留旧实心灰底胶囊样式，去掉无用的 .aci-head 规则', () => {
+    expect(css).not.toContain('e9edf3')
+    expect(css).not.toMatch(/\.aci-head\s*\{/)
+  })
+})
