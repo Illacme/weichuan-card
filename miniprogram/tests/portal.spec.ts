@@ -57,19 +57,20 @@ describe('门户首页：页面与构建注入', () => {
     expect(ts).not.toMatch(/filter\([^)]*companyId/)
   })
 
-  it('页脚为 © 2026 Illacme，且首个大写 I 用衬线体（上下带横线）与小写 l 区分', () => {
+  it('页脚为 © 2026 Illacme，整个品牌名统一用衬线体（大写 I 与小写 l 同族且可区分）', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     const wxss = read('miniprogram/pages/portal/portal.wxss')
     // 旧文案必须彻底移除
     expect(wxml).not.toContain('提供服务')
     expect(wxml).toContain('© 2026')
-    expect(wxml).toContain('llacme')
-    // 首个大写 I 单独用衬线类包裹，后面两个才是小写 l——否则 sans 下 I 与 l 都是竖线，
-    // 「Illacme」会被读成「llacme」。必须单独成节点才能只给 I 换字体。
-    expect(wxml).toMatch(/class="portal-foot-i">I<\/text>llacme/)
-    // 衬线字体族：大写 I 上下带横线，与后面的无衬线小写 l 形态不同
-    const block = wxss.match(/\.portal-foot-i\s*\{([^}]*)\}/)
-    expect(block, '.portal-foot-i 样式块应存在').not.toBeNull()
+    // 整个 Illacme 在**同一个** text 节点里用衬线类，字体统一才协调；
+    // 不能只给首字母 I 换字体、其余留 sans（两种字体混排看着不协调）。
+    expect(wxml).toMatch(/class="portal-foot-brand">Illacme<\/text>/)
+    expect(wxml).not.toContain('portal-foot-i')
+    // 衬线字体族：大写 I 上下带横线，衬线体里与小写 l 形态仍可分
+    const block = wxss.match(/\.portal-foot-brand\s*\{([^}]*)\}/)
+    expect(block, '.portal-foot-brand 样式块应存在').not.toBeNull()
     expect(block![1]).toMatch(/font-family:[^;]*serif/)
+    expect(wxss).not.toContain('.portal-foot-i')
   })
 })
