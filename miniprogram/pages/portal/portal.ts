@@ -41,12 +41,16 @@ Page({
     year: String(new Date().getFullYear()),
     intro: DEFAULT_INTRO,
     brand: startupBrandName(),
+    // 品牌区首字跟随 brand：app.json 换白标名时不会留下写死的「微」字
+    brandMark: startupBrandName().slice(0, 1) || '微',
     companies: [] as PortalCompany[],
     keyword: '',
     page: 1,
     total: 0,
     hasMore: false,
     loadingMore: false,
+    // 搜索在途只亮局部状态，保留旧列表，不闪全屏 spinner
+    searching: false,
     // 按位记下加载失败的企业 LOGO（数组形态，见 utils/thumb.onImgFail）：
     // 坏图隐藏后露出同位置的简称占位，不留裂图；换一批企业时地址变了自愈。
     logoFail: [] as string[],
@@ -75,34 +79,62 @@ Page({
     bindTheme(this)
     // 每次进页面都取一次系统年份：小程序进程可能跨年未重启，
     // data 初始化只在模块加载时算一次，这里兜住跨年那一夜。
-    this.setData({ year: String(new Date().getFullYear()) })
+    this.setData({
+      year: String(new Date().getFullYear()),
+      brandMark: (this.data.brand || '').slice(0, 1) || '微',
+    })
     const sticky = getCompanyId()
     if (sticky > 0) {
       this.setData({ stickyId: sticky, stickyName: '继续访问上次企业' })
+      void this.resolveStickyName(sticky)
     }
     this.load()
   },
 
+  // 按企业 ID 反查门户可见企业简称，让「继续访问」明确告诉用户会进哪家；
+  // 命中共享缓存（q=id, size=1），不在门户范围或请求失败时保留通用文案，不阻断首屏。
+  async resolveStickyName(id: number) {
+    try {
+      const res = await fetchPortalCompaniesPage({ q: String(id), page: 1, size: 1 })
+      const first = res.list[0]
+      const name = first && (first.shortName || first.name)
+      if (name) this.setData({ stickyName: '继续访问 ' + name })
+    } catch {
+      // 静默：通用文案兜底
+    }
+  },
+
   // 介绍文案走公开设置：后台改了立即生效，不用重发小程序。
   // 失败静默：门户是入口页，文案拿不到也要把企业列表画出来。
-  load(force = false) {
+  // silent=true 供搜索使用：保留旧列表与局部 searching，不闪全屏 spinner。
+  load(force = false, silent = false) {
     fetchPublicSettings().then((settings) => {
       const intro = settings && String(settings.portal_intro_desc || '').trim()
       if (intro) this.setData({ intro })
     })
-    this.setData({ companies: [], page: 1, total: 0, hasMore: false, logoFail: [] })
-    void this.fetchPage(1, true, force)
+    if (silent) {
+      this.setData({ page: 1, total: 0, hasMore: false, logoFail: [], searching: true })
+    } else {
+      this.setData({ companies: [], page: 1, total: 0, hasMore: false, logoFail: [] })
+    }
+    void this.fetchPage(1, true, force, silent)
   },
   // 服务端分页：首屏只拉一页（PORTAL_PAGE_SIZE），触底再拉下一页；
   // 相同 (cv, q, page, size) 直接命中共享缓存，零网络。
-  async fetchPage(page: number, reset: boolean, force = false) {
+  async fetchPage(page: number, reset: boolean, force = false, silent = false) {
     // 加载更多在途时不允许再追加；但搜索重置必须能打断它，
     // 否则「上滑到一半换关键词」会被静默吞掉，列表停在旧关键词上。
     if (!reset && this.data.loadingMore) return
     if (!this.guard) this.guard = latestGuard()
     const guard = this.guard
     const sig = guard.next()
-    this.setData(reset ? { loading: true, error: false, loadingMore: false } : { loadingMore: true })
+    if (reset) {
+      this.setData(silent
+        ? { searching: true, error: false, loadingMore: false }
+        : { loading: true, error: false, loadingMore: false })
+    } else {
+      this.setData({ loadingMore: true })
+    }
     try {
       const res = await fetchPortalCompaniesPage({
         q: this.data.keyword,
@@ -119,12 +151,14 @@ Page({
         hasMore: res.hasMore,
         loading: false,
         loadingMore: false,
+        searching: false,
         error: false,
       })
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
-      this.setData({ loading: false, loadingMore: false, error: reset })
+      this.setData({ loading: false, loadingMore: false, searching: false, error: reset && !silent })
       if (!reset) wx.showToast({ title: '加载更多失败，请上滑重试', icon: 'none' })
+      else if (silent) wx.showToast({ title: '搜索失败，请重试', icon: 'none' })
     }
   },
   onSearchInput(e: any) {
@@ -133,8 +167,15 @@ Page({
     if (searchTimer) clearTimeout(searchTimer)
     searchTimer = setTimeout(() => {
       searchTimer = null
-      this.load()
+      this.load(false, true)
     }, SEARCH_DEBOUNCE_MS)
+  },
+  onSearchConfirm() {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    this.load(false, true)
   },
   onClearSearch() {
     if (searchTimer) {
@@ -142,7 +183,7 @@ Page({
       searchTimer = null
     }
     this.setData({ keyword: '' })
-    this.load()
+    this.load(false, true)
   },
   // 触底加载更多（仅在有下一页且未在途时触发）
   onReachBottom() {
@@ -187,7 +228,14 @@ Page({
         const id = getCompanyId()
         if (id > 0) {
           wx.reLaunch({ url: '/pages/team/team?companyId=' + id })
+        } else {
+          wx.showToast({ title: '未识别到企业二维码', icon: 'none' })
         }
+      },
+      fail: (err: any) => {
+        const msg = String((err && err.errMsg) || '')
+        if (msg.indexOf('cancel') >= 0) return
+        wx.showToast({ title: '扫码失败，请重试', icon: 'none' })
       },
     })
   },
@@ -198,11 +246,10 @@ Page({
     wx.navigateTo({ url: '/pages/employee/me/me' })
   },
 
-  // 清除本机粘滞并刷新：让用户能从「上次企业」回到门户重新选。
+  // 清除本机粘滞：只改粘滞态，不重拉门户企业列表。
   resetSticky() {
     resetCompanyBinding()
     this.setData({ stickyId: 0, stickyName: '' })
-    this.load()
   },
 
   // 下拉刷新：门户内容随时可能变（后台改白名单 / 文案）

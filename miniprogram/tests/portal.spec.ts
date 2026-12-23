@@ -107,6 +107,47 @@ describe('门户首页：页面与构建注入', () => {
     expect(wxss).not.toContain('.portal-foot-i')
   })
 
+  // P1：续访卡显示具体企业简称，清除收进同一张卡（catchtap 防止冒泡进入企业）
+  it('续访卡展示企业简称，清除粘滞与进入企业收在同一张卡', () => {
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    expect(ts).toContain('resolveStickyName')
+    expect(ts).toContain('fetchPortalCompaniesPage')
+    expect(ts).toMatch(/stickyName:\s*'继续访问 '/)
+    expect(wxml).toMatch(/class="portal-sticky"[\s\S]*?bindtap="tapSticky"/)
+    expect(wxml).toMatch(/catchtap="resetSticky"/)
+    expect(wxml).not.toContain('portal-action-ghost')
+  })
+
+  // P1：搜索不闪全屏 loading、回车即搜、空结果一键清空，扫码失败有反馈
+  it('搜索保留旧列表 + 局部 searching，支持回车与清空关键词', () => {
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    expect(ts).toMatch(/load\(force = false, silent = false\)/)
+    expect(ts).toContain('onSearchConfirm')
+    expect(wxml).toContain('bindconfirm="onSearchConfirm"')
+    expect(wxml).toContain('searching')
+    expect(wxml).toContain('清空搜索')
+  })
+
+  it('扫码失败与未识别企业码都给出提示，不静默', () => {
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    expect(ts).toMatch(/wx\.scanCode\(\{[\s\S]*fail:/)
+    expect(ts).toContain('扫码失败，请重试')
+    expect(ts).toContain('未识别到企业二维码')
+  })
+
+  // P1：品牌首字跟随 brand；空态给出扫码/注册引导而非「联系管理员」
+  it('品牌区首字跟随 brand，空态可扫码或注册企业名片', () => {
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    expect(ts).toContain('brandMark')
+    expect(wxml).toContain('{{brandMark}}')
+    expect(wxml).not.toContain('portal-hero-mark">微<')
+    expect(wxml).toContain('注册我的企业名片')
+    expect(wxml).not.toContain('请联系平台管理员在后台配置门户可见企业')
+  })
+
   // 门户页没有「我的」tab，版本诊断只能挂在页脚版权行长按：
   // 真机排查「改了没生效」时一眼区分前端包旧（Hash）/后端配置旧（缓存版本）。
   // 复用全局 .diag-* 样式，不另造一套弹窗；内容贴合门户自己（不读名片页的 /api/home-layout）。

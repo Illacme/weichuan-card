@@ -242,4 +242,59 @@ describe('门户页服务端分页与防抖搜索', () => {
     expect(inst.data.companies.map((c: any) => c.id)).toEqual([205])
     expect(inst.data.page).toBe(1)
   })
+
+  it('P1：搜索在途保留旧列表不闪全屏 loading；续访解析企业简称；清粘滞不重载列表', async () => {
+    vi.useFakeTimers()
+    const pendingSearch: Array<(v: any) => void> = []
+    const all = Array.from({ length: 60 }, (_, i) => ({
+      id: 200 + i, name: '企业 ' + (200 + i), shortName: '企' + (200 + i), logo: '',
+    }))
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      const query = decodeURIComponent(path.split('?')[1] || '')
+      const q = (query.match(/(?:^|&)q=([^&]*)/) || [])[1] || ''
+      const page = Number((query.match(/(?:^|&)page=(\d+)/) || [])[1] || 1)
+      const size = Number((query.match(/(?:^|&)size=(\d+)/) || [])[1] || 50)
+      if (q) return await new Promise((resolve) => pendingSearch.push(resolve))
+      const matched = all
+      const start = (page - 1) * size
+      return {
+        code: 0, data: matched.slice(start, start + size),
+        total: matched.length, page, size, hasMore: start + size < matched.length,
+      }
+    })
+    await import('../pages/portal/portal')
+    const inst = makePortalInstance()
+    inst.load()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.companies).toHaveLength(50)
+    expect(inst.data.loading).toBe(false)
+
+    inst.onSearchInput({ detail: { value: '企205' } })
+    await vi.advanceTimersByTimeAsync(200)
+    expect(pendingSearch).toHaveLength(1)
+    // 搜索在途：旧列表仍在，不画全屏 spinner，只有局部 searching
+    expect(inst.data.companies).toHaveLength(50)
+    expect(inst.data.loading).toBe(false)
+    expect(inst.data.searching).toBe(true)
+
+    pendingSearch[0]({ code: 0, data: [all[5]], total: 1, page: 1, size: 50, hasMore: false })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.searching).toBe(false)
+    expect(inst.data.companies.map((c: any) => c.id)).toEqual([205])
+
+    // 续访名称按企业 ID 走服务端搜索解析
+    mocks.request.mockImplementationOnce(async () => ({
+      code: 0, data: [{ id: 101, name: '朗汇机电有限公司', shortName: '朗汇机电', logo: '' }],
+      total: 1, page: 1, size: 1, hasMore: false,
+    }))
+    await inst.resolveStickyName(101)
+    expect(inst.data.stickyName).toBe('继续访问 朗汇机电')
+
+    // 清粘滞只改粘滞态，不重拉企业列表
+    const callsBefore = mocks.request.mock.calls.length
+    inst.resetSticky()
+    expect(inst.data.stickyId).toBe(0)
+    expect(inst.data.stickyName).toBe('')
+    expect(mocks.request).toHaveBeenCalledTimes(callsBefore)
+  })
 })

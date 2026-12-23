@@ -9,7 +9,7 @@
 
   <!-- 品牌区：平台名 + 后台可配的介绍文案（空值用端上兜底，不留白屏） -->
   <view class="portal-hero">
-    <view class="portal-hero-mark">微</view>
+    <view class="portal-hero-mark">{{brandMark}}</view>
     <view class="portal-hero-text">
       <view class="portal-brand">{{brand}}</view>
       <view class="portal-intro">{{intro}}</view>
@@ -19,22 +19,19 @@
     <view class="portal-me" bindtap="goMe" hover-class="portal-me-hover">我的</view>
   </view>
 
-  <!-- 快捷操作：扫码进入 + 清除本机粘滞（仅粘滞时显示）。
-       两个都是「一次性动作」，不抢企业列表的视觉重心。 -->
+  <!-- 快捷操作：扫码进入。清除粘滞收进下方的续访卡，不抢企业列表视觉重心。 -->
   <view class="portal-actions">
     <view class="portal-action portal-action-primary" bindtap="scan" hover-class="portal-action-hover">
       <view class="portal-action-icon">扫</view>
       <view class="portal-action-label">扫码进入企业</view>
     </view>
-    <view class="portal-action portal-action-ghost" wx:if="{{stickyId > 0}}" bindtap="resetSticky" hover-class="portal-action-hover">
-      <view class="portal-action-label">清除上次记录</view>
-    </view>
   </view>
 
-  <!-- 继续访问上次企业：只在有粘滞时出现。不重新绑定，直接进。 -->
+  <!-- 继续访问上次企业：显示具体企业简称，清除与进入收在同一张卡（catchtap 防冒泡）。 -->
   <view class="portal-sticky" wx:if="{{stickyId > 0}}" bindtap="tapSticky" hover-class="portal-sticky-hover">
     <view class="portal-sticky-dot"></view>
     <view class="portal-sticky-label">{{stickyName}}</view>
+    <view class="portal-sticky-clear" catchtap="resetSticky">清除</view>
     <view class="portal-sticky-arrow">›</view>
   </view>
 
@@ -42,9 +39,11 @@
   <view class="portal-search">
     <view class="portal-search-icon"></view>
     <input class="portal-search-input" value="{{keyword}}" bindinput="onSearchInput"
-      confirm-type="search" placeholder="搜索企业简称、名称或 ID" placeholder-class="portal-search-ph" />
+      bindconfirm="onSearchConfirm" confirm-type="search"
+      placeholder="搜索企业简称、名称或 ID" placeholder-class="portal-search-ph" />
     <view class="portal-search-clear" wx:if="{{keyword}}" bindtap="onClearSearch">×</view>
   </view>
+  <view class="portal-search-status" wx:if="{{searching}}">正在搜索…</view>
 
   <!-- 分区标题：企业入口。加载完且有数据时才画，避免空标题悬在加载动画上。 -->
   <view class="portal-section-title" wx:if="{{!loading && !error && companies.length}}">选择企业<text class="portal-section-count" wx:if="{{total > 0}}"> · 共 {{total}} 家</text></view>
@@ -64,7 +63,14 @@
   <!-- 白名单为空 / 搜索无结果：给对应的下一步，而不是让用户对着空白 -->
   <view class="portal-state" wx:elif="{{!companies.length}}">
     <view class="portal-state-text">{{keyword ? '没有匹配的企业' : '暂无可选企业'}}</view>
-    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称或 ID 试试' : '请联系平台管理员在后台配置门户可见企业'}}</view>
+    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称或 ID 试试' : '企业列表由平台后台配置，也可直接扫码或注册企业名片'}}</view>
+    <view class="portal-state-actions">
+      <button class="portal-state-btn" wx:if="{{keyword}}" bindtap="onClearSearch">清空搜索</button>
+      <block wx:else>
+        <button class="portal-state-btn portal-state-btn-primary" bindtap="scan">扫码进入企业</button>
+        <button class="portal-state-btn" bindtap="goMe">注册我的企业名片</button>
+      </block>
+    </view>
   </view>
 
   <!-- 企业列表：完全信任后端白名单接口，页面不做任何二次过滤。
