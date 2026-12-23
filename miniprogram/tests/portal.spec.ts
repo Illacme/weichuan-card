@@ -113,6 +113,8 @@ describe('门户首页：页面与构建注入', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     expect(ts).toContain('resolveStickyName')
     expect(ts).toContain('fetchPortalCompaniesPage')
+    // 主区显示企业全称（全称缺失时才回退简称），比简称更饱满
+    expect(ts).toMatch(/first\.name\s*\|\|\s*first\.shortName/)
     expect(wxml).toMatch(/class="portal-sticky"[\s\S]*?bindtap="tapSticky"/)
     expect(wxml).toMatch(/catchtap="resetSticky"/)
     expect(wxml).not.toContain('portal-action-ghost')
@@ -140,6 +142,18 @@ describe('门户首页：页面与构建注入', () => {
       expect(navMe![1]).toContain(prop)
     }
     expect(wxss).toMatch(/\.portal-me-text\s*\{[^}]*color:\s*var\(--wc-primary\)/)
+    // 「我的」胶囊与标题栏标题统一微下移，与微信右上角系统胶囊（关闭按钮）垂直居中对齐；
+    // 企业名片页 .custom-nav 用完全相同的偏移值，两页切换不跳动。
+    const offset = (css: string, selector: string) => {
+      const block = css.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}'))
+      return (block && block[1].match(/transform:\s*translateY\(([^)]+)\)/) || [])[1] || ''
+    }
+    const portalOffset = offset(wxss, '.portal-me')
+    const indexOffset = offset(indexWxss, '.custom-nav .nav-me')
+    expect(portalOffset, '门户「我的」未设下移对齐').toBeTruthy()
+    expect(indexOffset, '企业名片「我的」未设下移对齐').toBe(portalOffset)
+    expect(offset(wxss, '.portal-nav-title')).toBe(portalOffset)
+    expect(offset(indexWxss, '.custom-nav .nav-title')).toBe(portalOffset)
     // 用户图标抽到全局 .wc-user-icon 复用，门户与名片墙像素级一致、不重复内嵌 base64
     expect(read('miniprogram/pages/index/index.wxml')).toContain('class="nav-me-user-icon wc-user-icon"')
     expect(wxml).toContain('class="portal-me-user-icon wc-user-icon"')
