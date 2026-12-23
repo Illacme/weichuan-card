@@ -37,20 +37,20 @@
     </view>
   </view>
 
-  <!-- 最近访问：整张卡只有「进入上家企业」一个主行动；「清除记录」以卡内底部细分隔
-       操作条整合（同卡不同区），既有整体感，又不与箭头并排争抢视觉中心或误触。 -->
+  <!-- 上次访问的企业：这是用户本机上次自己打开的企业，不是系统或他人的推荐。
+       主区点击进入该企业；卡内底部只给「换一家企业」一个主动切换动作（清本机粘滞），
+       不用「不是这家？清除记录」这类容易联想到浏览历史/推荐流的措辞。 -->
   <view class="portal-sticky" wx:if="{{stickyId > 0}}">
     <view class="portal-sticky-main" bindtap="tapSticky" hover-class="portal-sticky-hover">
       <view class="portal-sticky-icon"></view>
       <view class="portal-sticky-body">
-        <view class="portal-sticky-kicker">最近访问 · 继续浏览</view>
-        <view class="portal-sticky-name">{{stickyName || '上次访问的企业'}}</view>
+        <view class="portal-sticky-kicker">上次访问的企业</view>
+        <view class="portal-sticky-name">{{stickyName || '继续进入'}}</view>
       </view>
       <view class="portal-sticky-arrow">›</view>
     </view>
     <view class="portal-sticky-bar">
-      <text class="portal-sticky-bar-hint">不是这家？</text>
-      <text class="portal-sticky-clear" catchtap="resetSticky">清除记录</text>
+      <text class="portal-sticky-clear" catchtap="resetSticky">换一家企业</text>
     </view>
   </view>
 

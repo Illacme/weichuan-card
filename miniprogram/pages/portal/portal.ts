@@ -95,15 +95,15 @@ Page({
     })
     const sticky = getCompanyId()
     if (sticky > 0) {
-      // stickyName 只存企业简称，「最近访问」与兜底文案由 WXML 负责，
-      // 卡片主标题不会把「继续访问」和企业简称挤在一行被截断。
+      // stickyName 只存企业简称，「上次访问的企业」标签与兜底文案由 WXML 负责，
+      // 卡片主标题不会把标签和企业简称挤在一行被截断。
       this.setData({ stickyId: sticky, stickyName: '' })
       void this.resolveStickyName(sticky)
     }
     this.load()
   },
 
-  // 按企业 ID 反查门户可见企业简称，让「最近访问」卡明确告诉用户会进哪家；
+  // 按企业 ID 反查门户可见企业简称，让「上次访问的企业」卡明确告诉用户会进哪家；
   // 命中共享缓存（q=id, size=1），不在门户范围或请求失败时保留通用文案，不阻断首屏。
   async resolveStickyName(id: number) {
     try {

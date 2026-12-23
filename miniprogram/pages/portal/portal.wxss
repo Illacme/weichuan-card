@@ -129,8 +129,8 @@
   opacity: 0.85;
 }
 
-/* ===== 最近访问上次企业 ===== */
-/* 单卡双区：上方主区点击进入企业，下方细分隔操作条承接「清除记录」，
+/* ===== 上次访问的企业 ===== */
+/* 单卡双区：上方主区点击进入企业，下方细分隔操作条承接「换一家企业」，
    同卡整合、层级分明，不在卡片外挂游离文字。 */
 .portal-sticky {
   margin: 20rpx 40rpx 0;
@@ -203,7 +203,8 @@
   color: #c8d2dc;
   line-height: 1;
 }
-/* 卡内底部轻操作条：细分隔 + 极浅底色，低频「清除」不与主行动抢焦点、不易误触 */
+/* 卡内底部轻操作条：细分隔 + 极浅底色，单一「换一家企业」主动切换动作，
+   不与主行动抢焦点、不易误触 */
 .portal-sticky-bar {
   display: flex;
   align-items: center;
@@ -213,11 +214,7 @@
   background: #fafbfd;
   font-size: 22rpx;
 }
-.portal-sticky-bar-hint {
-  color: #a9b4c0;
-}
 .portal-sticky-clear {
-  margin-left: 8rpx;
   color: var(--wc-primary);
 }
 
