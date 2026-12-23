@@ -7,27 +7,29 @@
      只给一个「继续访问」入口，绝不自动跳——否则用户扫过一家就再也回不到门户。 -->
 <view class="portal wc-theme {{themeClass}}">
 
-  <!-- 品牌区：左上角「我的」+ 平台名 + 后台可配的介绍文案（空值用端上兜底，不留白屏） -->
-  <view class="portal-hero">
-    <!-- app.json 无 tabBar：门户必须自带「我的」入口。位置与样式和企业名片左上角
-         .custom-nav .nav-me 胶囊完全一致（白底 + 主色用户图标 + 主色「我的」），
-         访客在门户与名片墙之间切换时身份入口不换地方、不换长相。 -->
-    <view class="portal-hero-nav">
+  <!-- 自定义标题栏（navigationStyle=custom）：「我的」胶囊固定在白色标题栏左侧，
+       与企业名片/名片墙的顶栏同一水平带；标题居中，右侧留给微信系统胶囊。
+       app.json 无 tabBar，门户必须自带「我的」入口，访客才能员工登录 / 申请开通 / 自助注册。 -->
+  <view class="portal-custom-nav" style="padding-top: {{statusBarHeight}}px;">
+    <view class="portal-nav-inner">
       <view class="portal-me" bindtap="goMe" hover-class="portal-me-hover">
         <view class="portal-me-user-icon wc-user-icon"></view>
         <text class="portal-me-text">我的</text>
       </view>
-    </view>
-    <view class="portal-hero-body">
-      <view class="portal-hero-mark">{{brandMark}}</view>
-      <view class="portal-hero-text">
-        <view class="portal-brand">{{brand}}</view>
-        <view class="portal-intro">{{intro}}</view>
-      </view>
+      <view class="portal-nav-title">{{brand}}</view>
     </view>
   </view>
 
-  <!-- 快捷操作：扫码进入。清除粘滞收进下方续访卡的卡外辅助行，不抢企业列表视觉重心。 -->
+  <!-- 品牌区：平台名 + 后台可配的介绍文案（空值用端上兜底，不留白屏） -->
+  <view class="portal-hero">
+    <view class="portal-hero-mark">{{brandMark}}</view>
+    <view class="portal-hero-text">
+      <view class="portal-brand">{{brand}}</view>
+      <view class="portal-intro">{{intro}}</view>
+    </view>
+  </view>
+
+  <!-- 快捷操作：扫码进入。清除粘滞整合进下方续访卡的底部操作条，不抢企业列表视觉重心。 -->
   <view class="portal-actions">
     <view class="portal-action portal-action-primary" bindtap="scan" hover-class="portal-action-hover">
       <view class="portal-action-icon">扫</view>
@@ -35,10 +37,10 @@
     </view>
   </view>
 
-  <!-- 最近访问：整张卡只有「进入上家企业」一个主行动；「清除记录」降级为卡片外的
-       轻文字链，避免与主行动并排争抢视觉中心，也消除想继续访问却误点清除的风险。 -->
-  <view class="portal-sticky-wrap" wx:if="{{stickyId > 0}}">
-    <view class="portal-sticky" bindtap="tapSticky" hover-class="portal-sticky-hover">
+  <!-- 最近访问：整张卡只有「进入上家企业」一个主行动；「清除记录」以卡内底部细分隔
+       操作条整合（同卡不同区），既有整体感，又不与箭头并排争抢视觉中心或误触。 -->
+  <view class="portal-sticky" wx:if="{{stickyId > 0}}">
+    <view class="portal-sticky-main" bindtap="tapSticky" hover-class="portal-sticky-hover">
       <view class="portal-sticky-icon"></view>
       <view class="portal-sticky-body">
         <view class="portal-sticky-kicker">最近访问 · 继续浏览</view>
@@ -46,7 +48,10 @@
       </view>
       <view class="portal-sticky-arrow">›</view>
     </view>
-    <view class="portal-sticky-foot">不是这家？<text class="portal-sticky-clear" catchtap="resetSticky">清除记录</text></view>
+    <view class="portal-sticky-bar">
+      <text class="portal-sticky-bar-hint">不是这家？</text>
+      <text class="portal-sticky-clear" catchtap="resetSticky">清除记录</text>
+    </view>
   </view>
 
   <!-- 服务端搜索：输入防抖 180ms 后按 q 重新拉第一页，与「我的」切换组件共用缓存 -->

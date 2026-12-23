@@ -39,6 +39,8 @@ Page({
     // 页脚版权年份取系统时钟，不写死：跨年不用重发小程序。
     // onLoad 里再刷新一次，避免小程序进程跨年未重启时停留在旧年份。
     year: String(new Date().getFullYear()),
+    // 自定义标题栏状态栏避让（navigationStyle=custom）
+    statusBarHeight: 20,
     intro: DEFAULT_INTRO,
     brand: startupBrandName(),
     // 品牌区首字跟随 brand：app.json 换白标名时不会留下写死的「微」字
@@ -68,6 +70,14 @@ Page({
   },
 
   onLoad(query: any) {
+    // 自定义标题栏：按设备状态栏高度避让，避免「我的」胶囊被刘海/状态栏压住
+    let sb = 20
+    try {
+      const info = wx.getSystemInfoSync()
+      if (info && info.statusBarHeight) sb = info.statusBarHeight
+    } catch {}
+    this.setData({ statusBarHeight: sb })
+
     // 本次扫码 / 分享明确指定了企业：app.ts 的 onLaunch 已经把它写进粘滞，
     // 这里直接送进名片墙，不渲染门户（避免一帧企业列表闪过）。
     const fromQuery = Number((query && query.companyId) || 0)

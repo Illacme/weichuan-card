@@ -118,13 +118,18 @@ describe('门户首页：页面与构建注入', () => {
     expect(wxml).not.toContain('portal-action-ghost')
   })
 
-  // 「我的」与企业名片左上角同款、同位置：白底胶囊 + 主色用户图标 + 主色「我的」，
-  // 放在品牌区左上角独立一行，不挤在品牌文案右侧。
-  it('「我的」放左上角，样式与企业名片 .nav-me 胶囊保持一致', () => {
+  // 「我的」在自定义标题栏左侧（原生标题栏已关闭），与名片墙/名片页顶栏同一水平带，
+  // 胶囊样式也与企业名片 .custom-nav .nav-me 一致：白底 + 主色用户图标 + 主色「我的」。
+  it('「我的」在自定义标题栏左侧，样式与企业名片 .nav-me 胶囊保持一致', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     const wxss = read('miniprogram/pages/portal/portal.wxss')
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    const json = JSON.parse(read('miniprogram/pages/portal/portal.json'))
     const indexWxss = read('miniprogram/pages/index/index.wxss')
-    expect(wxml).toMatch(/class="portal-hero"[\s\S]*?class="portal-hero-nav"[\s\S]*?class="portal-me"[\s\S]*?class="portal-hero-body"/)
+    expect(json.navigationStyle).toBe('custom')
+    expect(ts).toContain('statusBarHeight')
+    expect(wxml).toMatch(/class="portal-custom-nav"[\s\S]*?class="portal-nav-inner"[\s\S]*?class="portal-me"[\s\S]*?class="portal-nav-title"/)
+    expect(wxml.indexOf('portal-custom-nav')).toBeLessThan(wxml.indexOf('class="portal-hero"'))
     expect(wxml).toMatch(/class="portal-me"[\s\S]*?portal-me-user-icon[\s\S]*?portal-me-text[\s\S]*?我的/)
     const me = wxss.match(/\.portal-me\s*\{([^}]*)\}/)
     expect(me, '门户 .portal-me 样式块应存在').not.toBeNull()
@@ -141,21 +146,20 @@ describe('门户首页：页面与构建注入', () => {
     expect(read('miniprogram/app.wxss')).toMatch(/\.wc-user-icon\s*\{[^}]*data:image\/png;base64/)
   })
 
-  // 续访卡的产品设计：整卡只有「进入上家企业」一个主行动；
-  // 「清除」降级为卡片外的轻文字链，避免与箭头并排争抢视觉中心或误触。
-  it('续访卡主行动与清除分层：卡片外轻文字链「不是这家？清除记录」', () => {
+  // 续访卡的产品设计：整卡只有一个主行动「进入上家企业」；
+  // 「清除记录」以卡片内底部细分隔操作条整合，同卡不同区，不与箭头并排、不易误触。
+  it('续访卡把「清除记录」以卡内底部操作条整合，与主行动同卡分层', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     const wxss = read('miniprogram/pages/portal/portal.wxss')
-    const card = wxml.match(/<view class="portal-sticky-wrap"[\s\S]*?<!-- 服务端搜索/)![0]
-    expect(card).toMatch(/class="portal-sticky"[\s\S]*?bindtap="tapSticky"/)
+    const card = wxml.match(/<view class="portal-sticky"[\s\S]*?<!-- 服务端搜索/)![0]
+    expect(card).toMatch(/class="portal-sticky-main"[\s\S]*?bindtap="tapSticky"/)
     expect(card).toContain('最近访问')
     expect(card).toContain('{{stickyName || \'上次访问的企业\'}}')
-    expect(card).toContain('不是这家？')
-    expect(card).toMatch(/class="portal-sticky-clear"[^>]*catchtap="resetSticky">清除记录<\/text>/)
-    // 清除必须在主卡点击区之外：不能与箭头同处一行
-    expect(card.indexOf('portal-sticky-arrow')).toBeLessThan(card.indexOf('portal-sticky-foot'))
+    expect(card).toMatch(/class="portal-sticky-bar"[\s\S]*?不是这家？[\s\S]*?class="portal-sticky-clear"[^>]*catchtap="resetSticky">清除记录<\/text>/)
+    // 清除操作条在主行动区之后、同属一张卡片
+    expect(card.indexOf('portal-sticky-arrow')).toBeLessThan(card.indexOf('portal-sticky-bar'))
     expect(wxss).toMatch(/\.portal-sticky\s*\{[^}]*background:\s*#fff/)
-    expect(wxss).toMatch(/\.portal-sticky-foot\s*\{[^}]*text-align:\s*center/)
+    expect(wxss).toMatch(/\.portal-sticky-bar\s*\{[^}]*border-top:\s*1rpx solid/)
   })
 
   // P1：搜索不闪全屏 loading、回车即搜、空结果一键清空，扫码失败有反馈

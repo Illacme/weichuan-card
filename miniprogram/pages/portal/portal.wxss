@@ -9,22 +9,42 @@
   padding-bottom: 60rpx;
 }
 
-/* ===== 品牌区 + 左上角「我的」 ===== */
+/* ===== 自定义标题栏：与名片墙/名片页同带，「我的」固定左侧 ===== */
+.portal-custom-nav {
+  background: #fff;
+  border-bottom: 1rpx solid #edf1f6;
+}
+.portal-nav-inner {
+  position: relative;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 24rpx;
+}
+/* 标题严格居中，左右各避让 170rpx 给「我的」胶囊与微信系统胶囊留位 */
+.portal-nav-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 170rpx;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2937;
+  pointer-events: none;
+}
+
+/* ===== 品牌区 ===== */
 .portal-hero {
   display: flex;
-  flex-direction: column;
-  padding: 24rpx 40rpx 48rpx;
+  align-items: center;
+  padding: 40rpx 40rpx 48rpx;
   background: linear-gradient(135deg, var(--wc-primary-grad), var(--wc-primary));
   color: #fff;
-}
-.portal-hero-nav {
-  display: flex;
-  align-items: center;
-  margin-bottom: 36rpx;
-}
-.portal-hero-body {
-  display: flex;
-  align-items: center;
 }
 .portal-hero-mark {
   width: 96rpx;
@@ -110,19 +130,20 @@
 }
 
 /* ===== 最近访问上次企业 ===== */
-.portal-sticky-wrap {
-  margin: 20rpx 40rpx 0;
-}
-/* 与企业列表卡片同一视觉语言：白底 + 轻描边 + 阴影，左侧圆形「历史」标记，
-   主标题为企业简称，右侧只留一个箭头——整卡只有「继续访问」一个主行动。 */
+/* 单卡双区：上方主区点击进入企业，下方细分隔操作条承接「清除记录」，
+   同卡整合、层级分明，不在卡片外挂游离文字。 */
 .portal-sticky {
-  display: flex;
-  align-items: center;
-  padding: 24rpx 28rpx;
+  margin: 20rpx 40rpx 0;
   background: #fff;
   border: 2rpx solid var(--wc-primary-border);
   border-radius: var(--wc-radius-card);
   box-shadow: var(--wc-card-shadow);
+  overflow: hidden;
+}
+.portal-sticky-main {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 28rpx;
 }
 .portal-sticky-hover {
   opacity: 0.8;
@@ -182,11 +203,17 @@
   color: #c8d2dc;
   line-height: 1;
 }
-/* 清除降级为卡片外的轻文字链：低频破坏性操作不与主行动抢焦点、不易误触 */
-.portal-sticky-foot {
-  padding: 14rpx 8rpx 0;
-  text-align: center;
+/* 卡内底部轻操作条：细分隔 + 极浅底色，低频「清除」不与主行动抢焦点、不易误触 */
+.portal-sticky-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 12rpx 28rpx;
+  border-top: 1rpx solid #eef2f7;
+  background: #fafbfd;
   font-size: 22rpx;
+}
+.portal-sticky-bar-hint {
   color: #a9b4c0;
 }
 .portal-sticky-clear {
