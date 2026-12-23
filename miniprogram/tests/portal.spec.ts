@@ -60,10 +60,23 @@ describe('门户首页：页面与构建注入', () => {
     expect(wxml).toMatch(/<image[^>]*lazy-load[^>]*>/)
   })
 
-  it('门户介绍文案读公开设置，空串有端上兜底', () => {
+  it('门户介绍文案读公开设置，空串有端上兜底且兜底与选定 slogan 一致', () => {
     const ts = read('miniprogram/pages/portal/portal.ts')
     expect(ts).toContain('portal_intro_desc')
     expect(ts).toMatch(/DEFAULT_INTRO|内置|兜底/)
+    expect(ts).toContain("DEFAULT_INTRO = '汇聚好企业，连接新机遇'")
+    expect(ts).not.toContain('选择企业，查看他们的名片与服务')
+  })
+
+  // app.json 无 tabBar，门户若不给出「我的」入口，平台版访客就无法员工登录 /
+  // 申请开通 / 自助注册企业名片——即便这些页面与开关（mp_register_enabled）都已就绪。
+  it('门户提供「我的」入口，员工登录 / 申请开通 / 企业自助注册可达', () => {
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    expect(wxml).toMatch(/bindtap="goMe"/)
+    expect(wxml).toContain('我的')
+    expect(ts).toContain('goMe')
+    expect(ts).toContain('/pages/employee/me/me')
   })
 
   it('门户不展示无关企业：页面自己不做过滤，信任后端白名单接口', () => {

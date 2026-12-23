@@ -25,7 +25,7 @@ import { latestGuard, isSuperseded } from '../../utils/latest'
 import { BUILD_HASH, BUILD_TIME } from '../../utils/buildInfo'
 
 // 后台没配介绍文案时的端上兜底。不写空串：门户第一屏需要一句话说明「这是什么」。
-const DEFAULT_INTRO = '选择企业，查看他们的名片与服务'
+const DEFAULT_INTRO = '汇聚好企业，连接新机遇'
 
 // 输入防抖：避免中文输入法每敲一个字就发一次服务端搜索
 const SEARCH_DEBOUNCE_MS = 180
@@ -190,6 +190,12 @@ Page({
         }
       },
     })
+  },
+
+  // 门户页没有 tabBar：必须给「我的」入口，否则平台版访客无法员工登录 /
+  // 申请开通 / 自助注册企业名片（这些页面与 mp_register_enabled 都已就绪）。
+  goMe() {
+    wx.navigateTo({ url: '/pages/employee/me/me' })
   },
 
   // 清除本机粘滞并刷新：让用户能从「上次企业」回到门户重新选。

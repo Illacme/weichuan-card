@@ -14,6 +14,9 @@
       <view class="portal-brand">{{brand}}</view>
       <view class="portal-intro">{{intro}}</view>
     </view>
+    <!-- app.json 无 tabBar：门户必须自带「我的」入口，员工登录 / 申请开通 /
+         自助注册企业名片才可达，不能让访客卡在选企业这一步。 -->
+    <view class="portal-me" bindtap="goMe" hover-class="portal-me-hover">我的</view>
   </view>
 
   <!-- 快捷操作：扫码进入 + 清除本机粘滞（仅粘滞时显示）。
