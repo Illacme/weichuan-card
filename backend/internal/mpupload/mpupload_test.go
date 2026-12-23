@@ -214,7 +214,9 @@ func TestUploadRetriesSilentExitThenSucceeds(t *testing.T) {
 	err := Upload(context.Background(), cfg, Request{
 		AppID:   "wxabc123",
 		Version: "1.0.1",
-		Key:     "-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----",
+		// KeyProblems 只要求含 PRIVATE KEY 且以 ----- 结尾；这里不写成完整 PEM，
+		// 避免测试夹具被 gitleaks 的 private-key 规则当成真私钥拦下。
+		Key: "fake upload PRIVATE KEY-----",
 	})
 	if err != nil {
 		t.Fatalf("第一次静默退出应自动重试并成功，实际：%v", err)
@@ -236,7 +238,7 @@ func TestUploadSilentExitExhaustsRetriesAndFails(t *testing.T) {
 	err := Upload(context.Background(), cfg, Request{
 		AppID:   "wxabc123",
 		Version: "1.0.1",
-		Key:     "-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----",
+		Key:     "fake upload PRIVATE KEY-----",
 	})
 	if err == nil {
 		t.Fatal("静默退出重试耗尽后仍应报错")
