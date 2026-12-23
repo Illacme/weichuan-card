@@ -147,20 +147,20 @@ describe('门户首页：页面与构建注入', () => {
   })
 
   // 续访卡的产品设计：这是「用户本机上次自己打开的企业」，不是系统/他人的推荐；
-  // 文案必须避免「不是这家」「清除记录」这类让人联想到浏览历史或推荐流的措辞，
-  // 统一用「上次访问的企业」+ 卡内底部「换一家企业」表达用户主动切换意图。
-  it('续访卡文案明确是本机上次访问，卡内底部用「换一家企业」承载清除粘滞', () => {
+  // 主区标明「上次访问的企业」，卡内底部用直白的「清除访问记录」清除本机粘滞，
+  // 避免「不是这家？」「最近访问」这类让人联想到推荐流的措辞。
+  it('续访卡文案明确是本机上次访问，卡内底部用「清除访问记录」清除粘滞', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     const wxss = read('miniprogram/pages/portal/portal.wxss')
     const card = wxml.match(/<view class="portal-sticky"[\s\S]*?<!-- 服务端搜索/)![0]
     expect(card).toMatch(/class="portal-sticky-main"[\s\S]*?bindtap="tapSticky"/)
     expect(card).toContain('上次访问的企业')
     expect(card).toContain("{{stickyName || '继续进入'}}")
-    expect(card).toMatch(/class="portal-sticky-clear"[^>]*catchtap="resetSticky">换一家企业<\/text>/)
+    expect(card).toMatch(/class="portal-sticky-clear"[^>]*catchtap="resetSticky">清除访问记录<\/text>/)
     expect(card).not.toContain('不是这家')
-    expect(card).not.toContain('清除记录')
+    expect(card).not.toContain('换一家企业')
     expect(card).not.toContain('最近访问')
-    // 换企业操作条在主行动区之后、同属一张卡片
+    // 清除操作条在主行动区之后、同属一张卡片
     expect(card.indexOf('portal-sticky-arrow')).toBeLessThan(card.indexOf('portal-sticky-bar'))
     expect(wxss).toMatch(/\.portal-sticky\s*\{[^}]*background:\s*#fff/)
     expect(wxss).toMatch(/\.portal-sticky-bar\s*\{[^}]*border-top:\s*1rpx solid/)
