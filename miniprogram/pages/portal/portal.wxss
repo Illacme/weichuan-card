@@ -9,13 +9,22 @@
   padding-bottom: 60rpx;
 }
 
-/* ===== 品牌区 ===== */
+/* ===== 品牌区 + 左上角「我的」 ===== */
 .portal-hero {
   display: flex;
-  align-items: center;
-  padding: 72rpx 40rpx 48rpx;
+  flex-direction: column;
+  padding: 24rpx 40rpx 48rpx;
   background: linear-gradient(135deg, var(--wc-primary-grad), var(--wc-primary));
   color: #fff;
+}
+.portal-hero-nav {
+  display: flex;
+  align-items: center;
+  margin-bottom: 36rpx;
+}
+.portal-hero-body {
+  display: flex;
+  align-items: center;
 }
 .portal-hero-mark {
   width: 96rpx;
@@ -46,19 +55,19 @@
   line-height: 1.5;
   color: rgba(255, 255, 255, 0.88);
 }
-/* 「我的」入口：贴品牌区右上角，弱于选企业主任务但一眼可达。 */
+/* 「我的」胶囊：与企业名片左上角 .custom-nav .nav-me 同款
+   （白底 + 主色描边 + 全局共享用户图标 + 主色文字）。 */
 .portal-me {
-  flex: none;
-  align-self: flex-start;
-  margin-left: 16rpx;
-  padding: 0 22rpx;
-  height: 52rpx;
-  line-height: 52rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.2);
-  border: 1rpx solid rgba(255, 255, 255, 0.45);
-  font-size: 24rpx;
-  color: #fff;
+  display: flex;
+  align-items: center;
+  padding: 6rpx 20rpx;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1rpx solid rgba(var(--wc-primary-rgb), 0.45);
+  border-radius: 28rpx;
+}
+.portal-me-text {
+  font-size: 26rpx;
+  color: var(--wc-primary);
 }
 .portal-me-hover {
   opacity: 0.8;
@@ -100,50 +109,89 @@
   opacity: 0.85;
 }
 
-/* ===== 继续访问上次企业 ===== */
+/* ===== 最近访问上次企业 ===== */
+.portal-sticky-wrap {
+  margin: 20rpx 40rpx 0;
+}
+/* 与企业列表卡片同一视觉语言：白底 + 轻描边 + 阴影，左侧圆形「历史」标记，
+   主标题为企业简称，右侧只留一个箭头——整卡只有「继续访问」一个主行动。 */
 .portal-sticky {
   display: flex;
   align-items: center;
-  margin: 20rpx 40rpx 0;
   padding: 24rpx 28rpx;
-  background: var(--wc-primary-soft);
+  background: #fff;
   border: 2rpx solid var(--wc-primary-border);
   border-radius: var(--wc-radius-card);
+  box-shadow: var(--wc-card-shadow);
 }
 .portal-sticky-hover {
   opacity: 0.8;
 }
-.portal-sticky-dot {
-  width: 14rpx;
-  height: 14rpx;
+.portal-sticky-icon {
+  position: relative;
+  width: 64rpx;
+  height: 64rpx;
   flex: none;
-  margin-right: 18rpx;
+  margin-right: 22rpx;
   border-radius: 50%;
-  background: var(--wc-primary);
+  background: var(--wc-primary-soft);
 }
-.portal-sticky-label {
+.portal-sticky-icon::before {
+  content: '';
+  position: absolute;
+  left: 16rpx;
+  top: 16rpx;
+  width: 32rpx;
+  height: 32rpx;
+  box-sizing: border-box;
+  border: 3rpx solid var(--wc-primary);
+  border-radius: 50%;
+}
+.portal-sticky-icon::after {
+  content: '';
+  position: absolute;
+  left: 30rpx;
+  top: 21rpx;
+  width: 3rpx;
+  height: 12rpx;
+  background: var(--wc-primary);
+  border-radius: 2rpx;
+  transform-origin: bottom center;
+}
+.portal-sticky-body {
   flex: 1;
   min-width: 0;
-  font-size: 28rpx;
-  color: var(--wc-primary-deep);
+}
+.portal-sticky-kicker {
+  font-size: 22rpx;
+  color: var(--wc-primary);
+  opacity: 0.82;
+}
+.portal-sticky-name {
+  margin-top: 4rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #2b3745;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.portal-sticky-clear {
-  flex: none;
-  margin-left: 16rpx;
-  padding: 6rpx 18rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1rpx solid var(--wc-primary-border);
-  font-size: 22rpx;
-  color: var(--wc-primary-deep);
-}
 .portal-sticky-arrow {
-  font-size: 40rpx;
-  color: var(--wc-primary);
+  margin-left: 16rpx;
+  font-size: 44rpx;
+  color: #c8d2dc;
   line-height: 1;
+}
+/* 清除降级为卡片外的轻文字链：低频破坏性操作不与主行动抢焦点、不易误触 */
+.portal-sticky-foot {
+  padding: 14rpx 8rpx 0;
+  text-align: center;
+  font-size: 22rpx;
+  color: #a9b4c0;
+}
+.portal-sticky-clear {
+  margin-left: 8rpx;
+  color: var(--wc-primary);
 }
 
 /* ===== 分区标题 ===== */

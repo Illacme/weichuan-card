@@ -85,20 +85,22 @@ Page({
     })
     const sticky = getCompanyId()
     if (sticky > 0) {
-      this.setData({ stickyId: sticky, stickyName: '继续访问上次企业' })
+      // stickyName 只存企业简称，「最近访问」与兜底文案由 WXML 负责，
+      // 卡片主标题不会把「继续访问」和企业简称挤在一行被截断。
+      this.setData({ stickyId: sticky, stickyName: '' })
       void this.resolveStickyName(sticky)
     }
     this.load()
   },
 
-  // 按企业 ID 反查门户可见企业简称，让「继续访问」明确告诉用户会进哪家；
+  // 按企业 ID 反查门户可见企业简称，让「最近访问」卡明确告诉用户会进哪家；
   // 命中共享缓存（q=id, size=1），不在门户范围或请求失败时保留通用文案，不阻断首屏。
   async resolveStickyName(id: number) {
     try {
       const res = await fetchPortalCompaniesPage({ q: String(id), page: 1, size: 1 })
       const first = res.list[0]
       const name = first && (first.shortName || first.name)
-      if (name) this.setData({ stickyName: '继续访问 ' + name })
+      if (name) this.setData({ stickyName: name })
     } catch {
       // 静默：通用文案兜底
     }

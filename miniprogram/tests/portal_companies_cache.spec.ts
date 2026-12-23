@@ -288,7 +288,7 @@ describe('门户页服务端分页与防抖搜索', () => {
       total: 1, page: 1, size: 1, hasMore: false,
     }))
     await inst.resolveStickyName(101)
-    expect(inst.data.stickyName).toBe('继续访问 朗汇机电')
+    expect(inst.data.stickyName).toBe('朗汇机电')
 
     // 清粘滞只改粘滞态，不重拉企业列表
     const callsBefore = mocks.request.mock.calls.length

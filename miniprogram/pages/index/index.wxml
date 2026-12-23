@@ -44,7 +44,7 @@
             binderror="onImgFail" data-fail="meAvatarFail" data-src="{{meAvatar}}" /></view>
           <!-- 无头像时显示默认用户图标；文字固定「我的」——不显示姓名，避免与名片卡信息重复。
                头像加载失败也落到这个默认图标（比一个空圆或裂图好认）。 -->
-          <view class="nav-me-user-icon" wx:else></view>
+          <view class="nav-me-user-icon wc-user-icon" wx:else></view>
           <text class="nav-me-text">我的</text>
         </view>
         <!-- 企业简称居中展示（pointer-events:none 不挡「我的」点击）。
