@@ -44,6 +44,12 @@ const (
 	DefaultTimeout = 5 * time.Minute
 	// 结果行前缀。miniprogram-ci 会往 stdout 打编译进度，不能假设 stdout 只有我们的 JSON。
 	resultSentinel = "__WEICHUAN_MP_UPLOAD__"
+	// silentExitMaxAttempts 遇到「node 正常退出但 stdout 没打结果行」时的总尝试次数。
+	// 这是 miniprogram-ci 的已知偶发（退出码 0、stdout 无结果标记、stderr 只有编译进度），
+	// 重跑一次通常就成功；所以这里不把一次静默退出当终局，自动重试。
+	silentExitMaxAttempts = 3
+	// silentExitBackoff 重试前的等待，给微信侧 / 编译缓存一点喘息时间。
+	silentExitBackoff = 2 * time.Second
 )
 
 // Config 上传所需的服务端环境。全部可由环境变量 / 配置文件注入。
@@ -249,6 +255,45 @@ func Upload(ctx context.Context, c Config, req Request) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout())
 	defer cancel()
 
+	// 静默退出重试：node 正常退出却没打结果行 = miniprogram-ci 已知偶发
+	// （exit 0、stdout 只有编译进度）。一次失败不代表代码没传上去，也不该让
+	// 运营手动再点一次「上传」；这里最多试 silentExitMaxAttempts 次。
+	var lastErr error
+	for attempt := 1; attempt <= silentExitMaxAttempts; attempt++ {
+		err := runUploadOnce(ctx, c, scriptPath, payload)
+		if err == nil {
+			return nil
+		}
+		if !isSilentExit(err) {
+			// 参数错、微信业务错（如密钥不对 / 40164）、超时等都不重试：
+			// 重试只会重复烧编译时间，还掩盖真正的原因。
+			return err
+		}
+		lastErr = err
+		if attempt < silentExitMaxAttempts {
+			select {
+			case <-ctx.Done():
+				return lastErr
+			case <-time.After(silentExitBackoff):
+			}
+		}
+	}
+	return lastErr
+}
+
+// silentExitError 标记「node 正常退出但 stdout 没打结果行」这一类可重试错误。
+type silentExitError struct{ msg string }
+
+func (e *silentExitError) Error() string { return e.msg }
+
+// isSilentExit 判断是否属于可自动重试的静默退出。
+func isSilentExit(err error) bool {
+	_, ok := err.(*silentExitError)
+	return ok
+}
+
+// runUploadOnce 跑一次 node 上传脚本。
+func runUploadOnce(ctx context.Context, c Config, scriptPath string, payload []byte) error {
 	cmd := exec.CommandContext(ctx, c.nodeBin(), scriptPath)
 	cmd.Dir = strings.TrimSpace(c.SourceDir)
 	cmd.Stdin = bytes.NewReader(payload)
@@ -271,8 +316,9 @@ func Upload(ctx context.Context, c Config, req Request) error {
 	}
 	res, ok := parseResult(stdout.Bytes())
 	if !ok {
-		// node 正常退出却没打结果行：脚本被换掉 / node 版本异常之类，不能当成功
-		return fmt.Errorf("上传结果无法解析（stdout 未见结果标记），stdout 尾部：%s", tailForError(stdout.String(), "", nil))
+		// node 正常退出却没打结果行：脚本被换掉 / node 版本异常 / miniprogram-ci 静默退出。
+		// 门类上算可重试（见 Upload 的重试循环），但错误文案要保持原有信息量。
+		return &silentExitError{msg: fmt.Sprintf("上传结果无法解析（stdout 未见结果标记），stdout 尾部：%s", tailForError(stdout.String(), "", nil))}
 	}
 	if !res.OK {
 		return fmt.Errorf("上传失败：%s", res.Error)

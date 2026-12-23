@@ -188,3 +188,60 @@ func TestNormalizeKeyStripsCRLF(t *testing.T) {
 		t.Errorf("应去掉首尾空白并把 CRLF 转成 LF\n期望：%q\n实际：%q", want, got)
 	}
 }
+
+// 静默退出：node 以 0 退出但不打结果行（miniprogram-ci 已知偶发）。
+// 第一次静默退出、第二次成功 → 应自动重试并最终成功。
+func TestUploadRetriesSilentExitThenSucceeds(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _ := env(t, fakeNode(t, dir))
+
+	// 让假 node 第一次静默退出、第二次走成功分支：用计数器文件控制。
+	counter := filepath.Join(dir, "attempts")
+	script := "#!/bin/sh\n" +
+		"n=0; [ -f \"" + counter + "\" ] && n=$(cat \"" + counter + "\")\n" +
+		"n=$((n+1)); echo $n > \"" + counter + "\"\n" +
+		"if [ \"$n\" = \"1\" ]; then\n" +
+		"  echo 'child process stdout: getCodeFiles: count: 150'\n" +
+		"  exit 0\n" +
+		"fi\n" +
+		"printf '%s{\"ok\":true}\\n' '__WEICHUAN_MP_UPLOAD__'\n"
+	node := filepath.Join(dir, "flaky-node")
+	if err := os.WriteFile(node, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg.NodeBin = node
+
+	err := Upload(context.Background(), cfg, Request{
+		AppID:   "wxabc123",
+		Version: "1.0.1",
+		Key:     "-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----",
+	})
+	if err != nil {
+		t.Fatalf("第一次静默退出应自动重试并成功，实际：%v", err)
+	}
+}
+
+// 静默退出连续 silentExitMaxAttempts 次仍失败 → 必须报错，不能当成功。
+func TestUploadSilentExitExhaustsRetriesAndFails(t *testing.T) {
+	dir := t.TempDir()
+	cfg, _ := env(t, fakeNode(t, dir))
+
+	node := filepath.Join(dir, "always-silent-node")
+	script := "#!/bin/sh\necho 'compiling...'\nexit 0\n"
+	if err := os.WriteFile(node, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg.NodeBin = node
+
+	err := Upload(context.Background(), cfg, Request{
+		AppID:   "wxabc123",
+		Version: "1.0.1",
+		Key:     "-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----",
+	})
+	if err == nil {
+		t.Fatal("静默退出重试耗尽后仍应报错")
+	}
+	if !strings.Contains(err.Error(), "上传结果无法解析") {
+		t.Errorf("应保留原错误文案，实际：%v", err)
+	}
+}
