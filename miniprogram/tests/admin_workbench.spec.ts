@@ -143,11 +143,21 @@ describe('工作台首页', () => {
     expect(p.data.adminName).toBe('周老板')
     expect(p.data.wxBound).toBe(true)
     expect(p.data.wxMasked).toBe('oX***abcd')
-    // 八个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
-    expect(mocks.adminRequest).toHaveBeenCalledTimes(8)
+    // 平台超管口径：/api/admin/me 不回 isPlatform 时按企业管理员处理
+    expect(p.data.isPlatform).toBe(false)
+    expect(p.data.registerPending).toBe(0)
+    // 九个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(9)
     for (const c of mocks.adminRequest.mock.calls) {
       expect(c[3]).toEqual(SIGNAL)
     }
+    // 平台维度计数与企业维度同批发出，但只有平台超管的结果落地
+    expect(mocks.adminRequest).toHaveBeenCalledWith(
+      'GET',
+      '/api/admin/company-registers',
+      { page: 1, size: 1, status: 'pending' },
+      SIGNAL,
+    )
   })
 
   // 订阅授权必须在手势里同步发起；拿到 code 与上报后端都放在微信回调里，
@@ -765,6 +775,82 @@ describe('工作台首页', () => {
   })
 })
 
+describe('平台超管工作台', () => {
+  it('isPlatform=true 时落 registerPending，WXML 平台管理区块只在平台超管渲染', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/me') {
+        return { code: 0, data: { isPlatform: true, username: '平台运营', todoSubscribed: true } }
+      }
+      if (path === '/api/admin/company-registers') return { code: 0, data: [], total: 3 }
+      return { code: 0, total: 0, data: {} }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.isPlatform).toBe(true)
+    expect(p.data.registerPending).toBe(3)
+    // 企业维度队列对平台超管为空，不能把「没查到」说成「全部处理完了」
+    expect(p.data.todoTotal).toBe(0)
+
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    const start = wxml.indexOf('<!-- 平台超管专属区块')
+    const end = wxml.indexOf('<!--', start + 1)
+    expect(start, '缺少平台管理区块').toBeGreaterThan(-1)
+    const blockEnd = wxml.indexOf('</block>', start)
+    expect(blockEnd).toBeGreaterThan(start)
+    const block = wxml.slice(start, blockEnd)
+    expect(block).toContain('wx:if="{{isPlatform}}"')
+    expect(block).toContain('企业注册审核')
+    expect(block).toContain('/pages/admin/company-register/company-register')
+    expect(block).toContain('registerPending')
+    // 待办提醒开关沿用工作台原有行，平台超管同样可用
+    expect(wxml).toContain('bindtap="onToggleReminder"')
+  })
+
+  it('企业管理员（isPlatform=false）即使接口意外回总数也不展示平台计数', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/me') return { code: 0, data: { isPlatform: false } }
+      if (path === '/api/admin/company-registers') return { code: 0, data: [], total: 9 }
+      return { code: 0, total: 0, data: {} }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.isPlatform).toBe(false)
+    expect(p.data.registerPending).toBe(0)
+  })
+
+  it('平台超管提醒模板缺失：文案指向平台管理员配置，不说「联系平台管理员开启」', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { isPlatform: true, todoSubscribed: false } } : { code: 0 }
+    )
+    mocks.hasAdminTodoTemplate.mockReturnValue(false)
+    mocks.loadAdminTodoTemplate.mockResolvedValue('')
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.reminderReady).toBe(false)
+    p.diagnoseReminderFailure('开启', { reason: 'no-template' } as any)
+    expect(wxStub.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      title: '通知暂不可用',
+      content: expect.stringContaining('平台还没配置注册提醒模板'),
+    }))
+  })
+
+  it('企业管理员提醒模板缺失仍沿用企业口径文案', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
+      path === '/api/admin/me' ? { code: 0, data: { isPlatform: false, todoSubscribed: false } } : { code: 0 }
+    )
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    p.diagnoseReminderFailure('开启', { reason: 'no-template' } as any)
+    expect(wxStub.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('联系平台管理员开启'),
+    }))
+  })
+})
+
 describe('管理员统计页', () => {
   it('切范围重查并把 insight 三个漏斗字段落到 view', async () => {
     mocks.adminRequest.mockResolvedValue({
@@ -1008,6 +1094,8 @@ describe('页面注册守门', () => {
       'pages/admin/home/home', 'pages/admin/stat/stat', 'pages/admin/employees/employees',
       'pages/admin/sec/sec', 'pages/admin/bindings/bindings',
       'pages/admin/company/company', 'pages/admin/content/content', 'pages/admin/style/style',
+      // 平台超管注册审核页：工作台「平台管理」区块与待办通知都跳这里
+      'pages/admin/company-register/company-register',
     ]
     for (const p of pages) {
       expect(app.pages, p).toContain(p)

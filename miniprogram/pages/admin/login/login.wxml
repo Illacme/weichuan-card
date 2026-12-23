@@ -6,7 +6,7 @@
       <view class="admlogin-tile">
         <view class="admlogin-glyph"></view>
       </view>
-      <view class="admlogin-title">企业管理员登录</view>
+      <view class="admlogin-title">管理员登录</view>
       <view class="admlogin-sub">用 PC 后台账号登录，管理企业名片与待办</view>
     </view>
 
@@ -14,11 +14,11 @@
     <view class="admlogin-card">
       <view class="admlogin-field">
         <text class="admlogin-label">账号</text>
-        <input value="{{username}}" data-field="username" bindinput="onInput" placeholder="后台登录用户名" />
+        <input value="{{username}}" data-field="username" bindinput="onInput" placeholder="后台用户名" />
       </view>
       <view class="admlogin-field">
         <text class="admlogin-label">密码</text>
-        <input value="{{password}}" data-field="password" bindinput="onInput" password placeholder="后台登录密码" />
+        <input value="{{password}}" data-field="password" bindinput="onInput" password placeholder="后台密码" />
       </view>
       <button class="admlogin-submit" loading="{{submitting}}" disabled="{{checking || submitting}}" bindtap="onSubmit">登录</button>
     </view>

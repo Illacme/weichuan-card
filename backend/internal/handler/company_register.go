@@ -86,7 +86,7 @@ func RegisterCompanyRegister(r *gin.Engine, db *gorm.DB, cfg config.Config, res 
 	r.GET("/api/company-register/config", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, gin.H{
-			"code": 0,
+			"code":        0,
 			"enabled":     setting.GetBool("mp_register_enabled", false),
 			"autoApprove": setting.GetBool("mp_register_auto_approve", false),
 		})
@@ -220,12 +220,17 @@ func RegisterCompanyRegister(r *gin.Engine, db *gorm.DB, cfg config.Config, res 
 				return
 			}
 			// 审核结果通知：自动开通也发一条，告诉申请人可以登录定制了。
+			// CompanyID 必须传 0（平台模板）：申请人是平台版小程序的访客，openid 属于
+			// 平台小程序；若传新建企业 id，企业一旦配了自有凭据就会走企业模板/企业
+			// AppID 下发，openid 跨小程序对不上，通知静默失败。
 			dispatch(notifyAudit(db, cfg, auditNotice{
-				CompanyID: companyID, OpenID: req.OpenID,
-				Subject:   "企业名片开通", Approved: true,
-				Remark:    "已开通，请登录后台定制",
-				Page:      "pages/apply/result/result?kind=company-register",
+				CompanyID: 0, OpenID: req.OpenID,
+				Subject: "企业名片开通", Approved: true,
+				Remark: "已开通，请登录后台定制",
+				Page:   "pages/apply/result/result?kind=company-register",
 			}))
+			// 平台超管也要知道「有企业自动开通了」，方便及时联系跟进配置。
+			notifyPlatformNewRegister(db, cfg, app, true)
 			audit.Record(db, c, audit.Entry{
 				Action: audit.ActionCompanyRegisterApprove, TargetType: "company_register",
 				TargetID: strconv.FormatInt(app.ID, 10),
@@ -252,9 +257,12 @@ func RegisterCompanyRegister(r *gin.Engine, db *gorm.DB, cfg config.Config, res 
 			log.Printf("[COMPANY-REGISTER][WARN] 进度查询凭证签发失败 applyId=%d err=%v", app.ID, err)
 			queryToken = ""
 		}
-		// 不发管理员待办提醒：注册申请无归属企业，而 notifyAdminTodo 按企业查收件人，
-		// company_id=0 会被它直接跳过（发了也是 no-op）。审核入口在 PC 后台注册审核页，
-		// 超管进后台即可看到队列；后续若要推送平台超管，需单独扩展待办收件人解析。
+		// 平台超管待办：注册申请无归属企业，走平台超管收件人（company_id=0、
+		// 显式开启待办提醒且绑了微信），由 notifyPlatformAdminTodo 单独解析。
+		// 规则同其他待办：发不出去只记日志，绝不阻断已写库成功的申请。
+		// 摘要用企业名是刻意的：这是**公开表单里填的企业名**，不含联系人/手机等 PII，
+		// 超管在锁屏上就能分辨是哪家，不必点进去猜。
+		notifyPlatformNewRegister(db, cfg, app, false)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "msg": "已提交，等待审核", "autoApproved": false, "queryToken": queryToken,
 		})
@@ -360,7 +368,7 @@ func RegisterCompanyRegister(r *gin.Engine, db *gorm.DB, cfg config.Config, res 
 			return
 		}
 		dispatch(notifyAudit(db, cfg, auditNotice{
-			CompanyID: companyID, OpenID: app.OpenID,
+			CompanyID: 0, OpenID: app.OpenID,
 			Subject: "企业名片开通", Approved: true,
 			Remark: "已通过，请登录后台定制",
 			Page:   "pages/apply/result/result?kind=company-register",
@@ -416,6 +424,25 @@ func RegisterCompanyRegister(r *gin.Engine, db *gorm.DB, cfg config.Config, res 
 	})
 }
 
+// notifyPlatformNewRegister 把一条企业自助注册申请推给平台超管（平台待办模板）。
+//
+// 两个时机：人工审核模式落 pending 后（告诉超管「有新企业待审核」）；
+// 自动开通后（告诉超管「有新企业已开通」，便于及时联系跟进配置）。
+// 收件人是 company_id=0 且显式开过待办提醒的平台超管，见 notifyPlatformAdminTodo。
+// 跳转页是平台超管专属的注册审核页（小程序端）；PC 后台对应「企业注册审核」页。
+func notifyPlatformNewRegister(db *gorm.DB, cfg config.Config, app model.CompanyRegisterApply, auto bool) {
+	subject, summary, remark := "企业注册待审核", app.CompanyName, "点击查看并处理"
+	if auto {
+		subject, summary, remark = "企业已自助开通", app.CompanyName, "点击查看并跟进配置"
+	}
+	dispatchPlatformAdminTodo(db, cfg, adminTodoNotice{
+		Subject: subject,
+		Summary: summary,
+		Remark:  remark,
+		Page:    "pages/admin/company-register/company-register",
+	})
+}
+
 // validAdminUsername 管理员账号字符集：字母 / 数字 / 下划线 / 连字符，长度 3~32。
 // 与后台登录校验保持同一口径，避免「注册时能建、登录时过不了」。
 func validAdminUsername(s string) bool {
@@ -434,11 +461,11 @@ func validAdminUsername(s string) bool {
 
 // provisionRegisteredCompany 把一条注册申请落成真实企业。
 //
-//  reuse 后台「开通企业」的种子三件套（公司信息 / 简介 / 首页布局）+ 业绩分类骨架
-//  + 试用授权，行为与 companies.go 的 POST /api/admin/companies 一致，但：
-//   - 不套行业包（自助注册是通用空白版，运营后续在后台自行选包）；
-//   - 管理员账号密码来自申请人自设，密码哈希已在申请里，无需再次 hash；
-//   - mp_mode 固定 platform——自助注册建的是平台统一版租户。
+//	reuse 后台「开通企业」的种子三件套（公司信息 / 简介 / 首页布局）+ 业绩分类骨架
+//	+ 试用授权，行为与 companies.go 的 POST /api/admin/companies 一致，但：
+//	 - 不套行业包（自助注册是通用空白版，运营后续在后台自行选包）；
+//	 - 管理员账号密码来自申请人自设，密码哈希已在申请里，无需再次 hash；
+//	 - mp_mode 固定 platform——自助注册建的是平台统一版租户。
 //
 // 整段在**同一事务**里：企业建成却少了试用授权 / 管理员，会留下一个「不受约束」
 // 或「没人能登录」的租户，宁可整体回滚让运营重试。

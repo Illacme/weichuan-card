@@ -1,0 +1,197 @@
+/* 平台超管注册审核页：类名统一 rcr- 前缀（register），页面级样式，
+   不进 app.wxss（新增全局类要跑 audit_class_collision.py）。 */
+.rcr {
+  padding-bottom: 40rpx;
+}
+
+.rcr-intro {
+  padding: 20rpx 24rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #666;
+  background: #fff;
+}
+
+.rcr-filters {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 24rpx;
+  flex-wrap: wrap;
+}
+
+.rcr-chip {
+  padding: 8rpx 26rpx;
+  margin-right: 16rpx;
+  margin-bottom: 12rpx;
+  border-radius: 28rpx;
+  background: #f0f2f5;
+  color: #666;
+  font-size: 26rpx;
+}
+
+.rcr-chip.on {
+  background: var(--wc-primary);
+  color: #fff;
+}
+
+.rcr-count {
+  margin-left: auto;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.rcr-state {
+  padding: 80rpx 32rpx;
+  text-align: center;
+  color: #999;
+  font-size: 28rpx;
+}
+
+.rcr-error {
+  color: #e64340;
+}
+
+.rcr-card {
+  background: #fff;
+  margin: 16rpx 24rpx;
+  padding: 24rpx;
+  border-radius: 16rpx;
+}
+
+.rcr-card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rcr-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1a1a1a;
+  word-break: break-all;
+}
+
+.rcr-status {
+  font-size: 24rpx;
+  color: #999;
+  flex-shrink: 0;
+  margin-left: 16rpx;
+}
+
+.rcr-status.pending {
+  color: #ff9500;
+}
+
+.rcr-status.approved {
+  color: #07c160;
+}
+
+.rcr-status.rejected {
+  color: #e64340;
+}
+
+.rcr-time {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.rcr-line {
+  margin-top: 8rpx;
+  font-size: 28rpx;
+  color: #444;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.rcr-reason {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: #e64340;
+  line-height: 1.5;
+}
+
+.rcr-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20rpx;
+}
+
+.rcr-btn {
+  min-width: 160rpx;
+  margin: 0 0 0 16rpx;
+  font-size: 28rpx;
+  line-height: 2.2;
+}
+
+.rcr-more {
+  padding: 28rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.rcr-logout {
+  margin: 48rpx 24rpx 0;
+  text-align: center;
+  font-size: 26rpx;
+  color: #999;
+}
+
+.rcr-dialog {
+  position: fixed;
+  left: 48rpx;
+  right: 48rpx;
+  top: 30%;
+  z-index: 11;
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 32rpx;
+}
+
+.rcr-dialog-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  text-align: center;
+  margin-bottom: 20rpx;
+}
+
+.rcr-tpl-hint {
+  font-size: 24rpx;
+  color: #999;
+  margin-bottom: 12rpx;
+}
+
+.rcr-tpls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.rcr-tpl {
+  padding: 10rpx 20rpx;
+  font-size: 26rpx;
+  line-height: 1.4;
+  color: #576b95;
+  background: #f0f3fa;
+  border: 1rpx solid #dfe5f2;
+  border-radius: 999rpx;
+}
+
+.rcr-textarea {
+  width: 100%;
+  height: 160rpx;
+  font-size: 28rpx;
+  line-height: 1.5;
+  background: #f7f8fa;
+  border-radius: 12rpx;
+  padding: 16rpx;
+  box-sizing: border-box;
+}
+
+.rcr-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20rpx;
+}

@@ -218,3 +218,145 @@ func TestCompanyRegisterDedup(t *testing.T) {
 	require.EqualValues(t, 1, body["code"])
 }
 
+// seedPlatformTodoAdmin 建一个「开启了待办提醒」的平台超管（company_id=0）。
+func seedPlatformTodoAdmin(t *testing.T, db *gorm.DB, username, openid string, subscribed bool) {
+	t.Helper()
+	require.NoError(t, db.Create(&model.Admin{
+		CompanyID: 0, Username: username, PasswordHash: "unused",
+		WXOpenID: openid, TodoSubscribe: subscribed,
+	}).Error)
+}
+
+// 人工审核落 pending 后，平台超管必须收到待办（收件人口径：company_id=0 且显式开过提醒）。
+// 未开启提醒的平台超管、企业管理员（company_id>0）都不能收到——后者本来也收不到
+// 平台模板（企业维度解析，未配企业模板即视为关闭）。
+func TestCompanyRegisterNotifiesPlatformAdminOnPending(t *testing.T) {
+	c, db := setupRegisterEngine(t)
+	enableAdminTodoTemplate(t, "thing7,thing8,thing9")
+	sent := stubSubscribe(t, nil)
+	seedPlatformTodoAdmin(t, db, "plat-on", "o-plat-on", true)
+	seedPlatformTodoAdmin(t, db, "plat-off", "o-plat-off", false)
+	seedTodoAdmin(t, db, 1, "o-tenant-admin", true)
+
+	_, body := c.do("POST", "/api/company-register/apply", regPayload("平台提醒企业", "platnotify", "13000000041"), "")
+	require.EqualValues(t, 0, body["code"], "提交应成功：%v", body)
+
+	require.Len(t, *sent, 1, "只发给开启提醒的平台超管")
+	m := (*sent)[0].msg
+	require.Equal(t, "o-plat-on", m.ToUser)
+	require.Equal(t, "TPL-TODO", m.TemplateID)
+	require.Equal(t, "pages/admin/company-register/company-register", m.Page)
+	require.Equal(t, "企业注册待审核", m.Data["thing7"])
+	require.Equal(t, "平台提醒企业", m.Data["thing8"])
+	require.Equal(t, "点击查看并处理", m.Data["thing9"])
+}
+
+// 自动开通路径：申请人收到结果通知（平台模板），平台超管也收到「已开通」提醒。
+// 申请人 openid 属于平台小程序，模板与凭据必须走 CompanyID=0——
+// 即使新企业将来配了自有凭据，也不能拿企业模板去发平台 openid。
+func TestCompanyRegisterAutoApproveNotifiesApplicantAndPlatform(t *testing.T) {
+	c, db := setupRegisterEngine(t)
+	require.NoError(t, setting.Upsert("mp_register_auto_approve", "true"))
+	enableAuditTemplate(t, "thing1,phrase2,thing3")
+	enableAdminTodoTemplate(t, "")
+	sent := stubSubscribe(t, nil)
+	seedPlatformTodoAdmin(t, db, "plat-auto", "o-plat-auto", true)
+	_, body := c.do("POST", "/api/company-register/apply", regPayload("自动通知企业", "autonotify", "13000000042"), "")
+	require.EqualValues(t, 0, body["code"], "自动开通应成功：%v", body)
+
+	// 两条：一条审核结果给申请人（o-reg-openid-001），一条待办给平台超管。
+	var audit, todo *sentMsg
+	for i := range *sent {
+		switch (*sent)[i].msg.ToUser {
+		case "o-reg-openid-001":
+			audit = &(*sent)[i]
+		case "o-plat-auto":
+			todo = &(*sent)[i]
+		}
+	}
+	require.NotNil(t, audit, "申请人必须收到审核结果通知")
+	require.Equal(t, "TPL-AUDIT", audit.msg.TemplateID)
+	require.Equal(t, "pages/apply/result/result?kind=company-register", audit.msg.Page)
+	require.Equal(t, "企业名片开通", audit.msg.Data["thing1"])
+	require.Equal(t, "审核通过", audit.msg.Data["phrase2"])
+
+	require.NotNil(t, todo, "平台超管必须收到已开通提醒")
+	require.Equal(t, "TPL-TODO", todo.msg.TemplateID)
+	require.Equal(t, "企业已自助开通", todo.msg.Data["thing1"])
+	require.Equal(t, "自动通知企业", todo.msg.Data["thing2"])
+}
+
+// 审批通过路径：申请人用平台模板收到「已通过」；驳回路径已有测试覆盖。
+func TestCompanyRegisterApprovedNotifiesApplicantWithPlatformTemplate(t *testing.T) {
+	c, db := setupRegisterEngine(t)
+	platToken := loginAdmin(t, c)
+	// 模板字段用非默认名字，钉住「按配置顺序填」。
+	enableAuditTemplate(t, "thing1,phrase2,thing3")
+	sent := stubSubscribe(t, nil)
+
+	_, body := c.do("POST", "/api/company-register/apply", regPayload("审批通过通知企业", "approvenotify", "13000000043"), "")
+	require.EqualValues(t, 0, body["code"])
+	var app model.CompanyRegisterApply
+	require.NoError(t, db.First(&app, "admin_username = ?", "approvenotify").Error)
+
+	_, body = c.do("POST", fmt.Sprintf("/api/admin/company-registers/%d/approve", app.ID), nil, platToken)
+	require.EqualValues(t, 0, body["code"], "审核通过应成功：%v", body)
+	require.Len(t, *sent, 1, "审批通过应发出一条结果通知")
+	m := (*sent)[0].msg
+	require.Equal(t, "o-reg-openid-001", m.ToUser)
+	require.Equal(t, "TPL-AUDIT", m.TemplateID)
+	require.Equal(t, "pages/apply/result/result?kind=company-register", m.Page)
+	require.Equal(t, "审核通过", m.Data["phrase2"])
+	require.Equal(t, "已通过，请登录后台定制", m.Data["thing3"])
+}
+
+// 注册进度查询：待审核 / 已通过 / 已驳回三态各回对应文案与驳回理由。
+func TestCompanyRegisterProgressEndpoint(t *testing.T) {
+	c, db := setupRegisterEngine(t)
+	platToken := loginAdmin(t, c)
+
+	_, body := c.do("POST", "/api/company-register/apply", regPayload("进度查询企业", "progressq", "13000000044"), "")
+	require.EqualValues(t, 0, body["code"])
+	token := body["queryToken"].(string)
+	require.NotEmpty(t, token, "人工审核必须签发进度查询凭证")
+
+	// pending
+	_, body = c.do("GET", "/api/company-register/progress?token="+token, nil, "")
+	require.EqualValues(t, 0, body["code"])
+	d := body["data"].(map[string]interface{})
+	require.Equal(t, "pending", d["status"])
+	require.Equal(t, "审核中，请稍后再查", d["statusText"])
+
+	// 无凭证 → 拒；伪造凭证 → 拒
+	_, body = c.do("GET", "/api/company-register/progress", nil, "")
+	require.EqualValues(t, 1, body["code"])
+	_, body = c.do("GET", "/api/company-register/progress?token=bogus", nil, "")
+	require.EqualValues(t, 1, body["code"])
+
+	var app model.CompanyRegisterApply
+	require.NoError(t, db.First(&app, "admin_username = ?", "progressq").Error)
+
+	// 驳回后查：状态 rejected + 理由
+	_, body = c.do("POST", fmt.Sprintf("/api/admin/company-registers/%d/reject", app.ID),
+		map[string]interface{}{"reason": "企业名不合规"}, platToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/company-register/progress?token="+token, nil, "")
+	require.EqualValues(t, 0, body["code"])
+	d = body["data"].(map[string]interface{})
+	require.Equal(t, "rejected", d["status"])
+	require.Equal(t, "企业名不合规", d["rejectReason"])
+
+	// 再提交一条并通过，查 approved
+	_, body = c.do("POST", "/api/company-register/apply", regPayload("进度通过企业", "progressok", "13000000045"), "")
+	require.EqualValues(t, 0, body["code"])
+	token2 := body["queryToken"].(string)
+	var app2 model.CompanyRegisterApply
+	require.NoError(t, db.First(&app2, "admin_username = ?", "progressok").Error)
+	_, body = c.do("POST", fmt.Sprintf("/api/admin/company-registers/%d/approve", app2.ID), nil, platToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/company-register/progress?token="+token2, nil, "")
+	require.EqualValues(t, 0, body["code"])
+	d = body["data"].(map[string]interface{})
+	require.Equal(t, "approved", d["status"])
+	require.Equal(t, "已开通，请用注册时设置的管理员账号密码登录后台", d["statusText"])
+}

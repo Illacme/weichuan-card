@@ -7797,3 +7797,38 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 **验证**：前端 133 文件 2290 用例全绿 + vue-tsc + eslint。
 反向验证：MySQL 卡改回「适合生产与多人使用」→ 报红缺「版本化迁移」。文档里引用的
 `statDateExpr`/`sqlQuote`/binlog/VACUUM INTO/integrity_check/迁移数量均逐项核对过源码。
+
+## 第一百三十九轮：企业自助注册审核通知闭环（2026-12-23）
+
+用户原话：「同意，并且企业在自助注册待审核状态时，能查询到审核状态，已自动通过审核或审批通过
+审批不通过时也能收到具体的审核通知」。审核进度查询（`/api/company-register/progress` +
+成功页 `kind=company-register` + 申请页「查询注册进度」按钮）此前已存在并有
+`TestCompanyRegisterProgress` 守门；本轮补的是**通知链路**与**平台超管的可达性**。
+
+三个真缺口：
+1. **平台超管永远收不到注册待办**——`notifyAdminTodo` 开头 `if n.CompanyID <= 0 { return }`，
+   按 `company_id = ?` 查收件人；平台超管 `company_id` 恒为 0，企业注册申请无归属企业，
+   人工审核模式落 pending 后代码里只剩一行注释「后续若要推送平台超管，需单独扩展待办收件人解析」。
+2. **审核结果通知的凭据/模板选错源**——自动开通与审批通过分支把 `notifyAudit` 的
+   `CompanyID` 传成新建企业 id；新企业一旦配了自有微信凭据，就会用企业模板 + 企业 AppID 去发
+   属于平台版小程序的 openid，跨 AppID 静默失败。申请人自始至终是平台版小程序访客，
+   应固定 `CompanyID: 0`（平台模板 + 平台凭据）。
+3. **平台超管在小程序里没有审核入口**——企业维度工作台对 `company_id=0` 全是空集合/403，
+   待办通知点进去没地方落。
+
+改动：
+
+| 端 | 改动 |
+|---|---|
+| 后端 | `subscribe.go` 新增 `notifyPlatformAdminTodo` / `dispatchPlatformAdminTodo`：收件人 `company_id=0 AND todo_subscribe=true AND wx_openid<>''`，按每条 admin 的 `WXAppID` 走 `wxSourceOf` + `adminTodoTemplate`（平台全局模板），留空/字段数不对跳过，43101 只记日志；`company_register.go` 新增 `notifyPlatformNewRegister`，pending 落库后发「企业注册待审核 / 点击查看并处理」，自动开通后发「企业已自助开通 / 点击查看并跟进配置」，跳 `pages/admin/company-register/company-register`；两处 `notifyAudit` 的 `CompanyID` 改 0。 |
+| 小程序 | 新建平台超管「企业注册审核」页 `pages/admin/company-register/company-register`（四件套，adminToken 通道、无令牌当帧跳登录、401 清令牌、`latestGuard` 防旧响应、四档筛选、分页、通过二次确认、驳回用页内输入框 + 快捷模板）；`app.json` 注册；工作台 `home.ts` 增 `isPlatform`/`registerPending`（`/api/admin/me.isPlatform` 为真才计 `/api/admin/company-registers` 的 pending 总数），`home.wxml` 只在 `isPlatform` 时渲染「平台管理 → 企业注册审核」区块；平台超管的待办提醒开关复用原有工具行，模板缺失文案按 `isPlatform` 区分。 |
+| 守门 | `latest.spec.ts` 的 `RACY_PAGES` 登记新页；`admin_workbench.spec.ts` 请求数 8→9 并断言平台维度调用参数、新增「平台超管工作台」4 个用例（含 `isPlatform=false` 不展示/不计数、两种 `no-template` 文案）、`app.json` 页面清单补新页；新建 `admin_company_register.spec.ts` 14 用例（鉴权/加载/筛选/分页/通过/驳回/失败不谎报/退出/四件套）。后端 `company_register_test.go` 新增 4 用例：pending 只发开启提醒的平台超管（企业管理员与未开启者不收）、自动开通同时发申请人与平台、人工通过申请人走平台模板、进度三态与凭证伪造拒绝。 |
+
+**取舍**：`notifyPlatformAdminTodo` 与 `notifyAdminTodo` 的发送循环刻意重复而不是抽公共函数——
+两者只差收件人查询与 `source` 固定为 0，抽出来会让 `notifyAdminTodo`（线上大量在用）承担回归面；
+摘要用企业名是公开表单字段、不含 PII，锁屏可见。
+
+**验证**：`go build ./...`、`go vet ./internal/handler/`、`go test ./internal/handler/ -run 'TestCompanyRegister|TestNotifyAdminTodo|TestSubscribe'` 通过；
+`npx vitest run` 全量 166 文件通过；`scripts/check_openapi.py` 179 paths / 178 路由 0 缺失。
+待办：平台版小程序的「管理员待办通知」模板字段与 AppID 需在正式环境核对，平台超管需在小程序工作台
+点一次「开启待办提醒」才会进入收件人集合（与既有口径一致）。

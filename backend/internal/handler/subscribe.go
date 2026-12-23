@@ -346,6 +346,68 @@ func dispatchAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) {
 	dispatch(notifyAdminTodo(db, cfg, n))
 }
 
+// notifyPlatformAdminTodo 给平台超管（company_id = 0）里「显式开启待办提醒」的
+// 账号下发一条通知。
+//
+// 为什么不能复用 notifyAdminTodo：那条按 company_id 查收件人，而平台超管的
+// company_id 恒为 0，函数开头 `n.CompanyID <= 0` 就直接 return —— 企业自助注册
+// 的申请没有归属企业，让平台超管永远收不到「有人注册了」的提醒。
+//
+// 收件人口径与 notifyAdminTodo 完全一致：只看 todo_subscribe（主动意愿）+ 已绑
+// 微信（送达通道，wx_openid 非空）。只绑过微信未免密登录不算同意收推送。
+// 模板与凭据按绑定来源选：平台超管只可能从平台版小程序绑定 → source=0 → 全局模板。
+func notifyPlatformAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
+	return func() {
+		if db == nil {
+			return
+		}
+		var admins []model.Admin
+		if err := db.Where("company_id = ? AND todo_subscribe = ? AND wx_openid <> ?",
+			0, true, "").Find(&admins).Error; err != nil {
+			log.Printf("[SUBSCRIBE] 查询平台超管待办提醒收件人失败 err=%v", err)
+			return
+		}
+		if len(admins) == 0 {
+			return
+		}
+		for _, a := range admins {
+			source := wxSourceOf(db, cfg, 0, a.WXAppID)
+			tplID, fields := adminTodoTemplate(db, source)
+			if tplID == "" {
+				continue // 未配平台待办模板 = 这一路不启用
+			}
+			if len(fields) != 3 {
+				log.Printf("[SUBSCRIBE] 平台待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
+				continue
+			}
+			data := map[string]string{
+				fields[0]: clipRunes(n.Subject, 20),
+				fields[1]: clipRunes(n.Summary, 20),
+				fields[2]: clipRunes(n.Remark, 20),
+			}
+			err := sendSubscribe(wxAppOf(db, source, cfg), wechat.SubscribeMsg{
+				ToUser:     a.WXOpenID,
+				TemplateID: tplID,
+				Page:       n.Page,
+				Data:       data,
+			})
+			switch {
+			case err == nil:
+			case wechat.IsSubscribeNotGranted(err):
+				log.Printf("[SUBSCRIBE] 平台待办提醒未送达（用户未订阅或配额已用尽）admin=%d", a.ID)
+			default:
+				log.Printf("[SUBSCRIBE] 平台待办提醒发送失败 admin=%d err=%v；%s",
+					a.ID, err, wechat.SubscribeErrHint(err))
+			}
+		}
+	}
+}
+
+// dispatchPlatformAdminTodo 异步投递一条平台超管待办提醒。
+func dispatchPlatformAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) {
+	dispatch(notifyPlatformAdminTodo(db, cfg, n))
+}
+
 // employeeLeadNotice 一条「名片主人收到新线索」的素材。
 //
 // 与 adminTodoNotice 刻意分开：收件人是**单个员工**（不是全企业管理员），

@@ -1,0 +1,67 @@
+<!-- ready 未确认前不渲染列表：无令牌时当帧 redirectTo 登录页，避免闪一下数据。 -->
+<view class="rcr" wx:if="{{ready}}">
+  <view class="rcr-intro">
+    平台级小程序访客提交的自助注册申请。通过后会新建企业、创建申请人自设的管理员账号并落试用授权；
+    申请人会收到审核结果通知，并在提交页查到进度。
+  </view>
+
+  <view class="rcr-filters">
+    <view class="rcr-chip {{status === 'pending' ? 'on' : ''}}" data-status="pending" bindtap="onStatusChange">待审核</view>
+    <view class="rcr-chip {{status === 'approved' ? 'on' : ''}}" data-status="approved" bindtap="onStatusChange">已通过</view>
+    <view class="rcr-chip {{status === 'rejected' ? 'on' : ''}}" data-status="rejected" bindtap="onStatusChange">已驳回</view>
+    <view class="rcr-chip {{status === 'all' ? 'on' : ''}}" data-status="all" bindtap="onStatusChange">全部</view>
+    <text class="rcr-count">共 {{total}} 条</text>
+  </view>
+
+  <view class="rcr-state" wx:if="{{loading && !list.length}}">加载中…</view>
+
+  <view class="rcr-state rcr-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <button class="plain-btn" bindtap="onRetry">重试</button>
+  </view>
+
+  <view class="rcr-state" wx:elif="{{!list.length}}">
+    {{status === 'pending' ? '没有待审核的注册申请' : '还没有注册申请记录'}}
+  </view>
+
+  <block wx:else>
+    <view class="rcr-card" wx:for="{{list}}" wx:key="id">
+      <view class="rcr-card-hd">
+        <text class="rcr-name">{{item.name}}</text>
+        <text class="rcr-status {{item.status}}">{{item.statusText}}</text>
+      </view>
+      <view class="rcr-time">提交时间：{{item.time}}</view>
+      <view class="rcr-line" wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
+      <view class="rcr-reason" wx:if="{{item.rejectReason}}">驳回理由：{{item.rejectReason}}</view>
+
+      <view class="rcr-actions" wx:if="{{item.pending}}">
+        <button class="plain-btn rcr-btn" data-id="{{item.id}}" disabled="{{acting === item.id}}" bindtap="onRejectTap">驳回</button>
+        <button class="primary-btn rcr-btn" data-id="{{item.id}}" disabled="{{acting === item.id}}" bindtap="onApprove">通过</button>
+      </view>
+    </view>
+
+    <view class="rcr-more" wx:if="{{moreError}}" bindtap="onRetryMore">{{moreError}}，点击重试</view>
+    <view class="rcr-more" wx:elif="{{loadingMore}}">加载更多…</view>
+    <view class="rcr-more" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
+
+  <view class="rcr-logout" bindtap="onLogout">退出管理员登录</view>
+
+  <!-- 驳回理由：页内输入框（wx.showModal 的 editable 在低版本基础库会吞输入） -->
+  <view class="mask" wx:if="{{rejectVisible}}" bindtap="onRejectCancel"></view>
+  <view class="rcr-dialog" wx:if="{{rejectVisible}}">
+    <view class="rcr-dialog-title">驳回理由</view>
+    <view class="rcr-tpl-hint">常用理由 · 点选填入后可再改</view>
+    <view class="rcr-tpls">
+      <view class="rcr-tpl" wx:for="{{rejectTemplates}}" wx:key="label" data-index="{{index}}"
+        bindtap="onRejectTemplateTap">{{item.label}}</view>
+    </view>
+    <textarea class="rcr-textarea" value="{{rejectReason}}" maxlength="200" placeholder="选填，会随通知发给申请人"
+      bindinput="onRejectInput" />
+    <view class="rcr-dialog-actions">
+      <button class="plain-btn rcr-btn" bindtap="onRejectCancel">取消</button>
+      <button class="primary-btn rcr-btn" loading="{{acting === rejectId}}" bindtap="onRejectConfirm">确认驳回</button>
+    </view>
+  </view>
+</view>
+<view class="rcr-state" wx:else>正在校验管理员身份…</view>

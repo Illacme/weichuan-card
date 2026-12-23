@@ -22,6 +22,7 @@
     "pages/admin/login/login",
     "pages/admin/home/home",
     "pages/admin/apply/apply",
+    "pages/admin/company-register/company-register",
     "pages/admin/stat/stat",
     "pages/admin/leads/leads",
     "pages/admin/employees/employees",

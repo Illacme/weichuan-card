@@ -62,6 +62,11 @@ Page({
     wxSelfBound: false,
     wxMasked: '',
     bindingBusy: false,
+    // 平台超管（company_id=0）：工作台为企业管理员设计，平台超管另有平台管理区块
+    // （企业注册审核队列 + 待办提醒开关）。身份由 /api/admin/me 下发，不靠猜。
+    isPlatform: false,
+    // 平台维度计数只在 isPlatform 时拉取；企业管理员恒 0 且不展示。
+    registerPending: 0,
   },
 
   onShow() {
@@ -93,7 +98,7 @@ Page({
     const one = (path: string, query?: any) =>
       adminRequest('GET', path, query, sig).catch(() => ({ code: -1 }))
     try {
-      const [open, modify, sec, staff, stats, lic, me, leads] = await Promise.all([
+      const [open, modify, sec, staff, stats, lic, me, leads, registers] = await Promise.all([
         one('/api/admin/apply/open', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/apply/modify', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/media-checks/config'),
@@ -103,8 +108,17 @@ Page({
         one('/api/admin/me'),
         // size=1 只为拿根级 summary：待联系数在 summary.new，不受分页影响。
         one('/api/admin/leads', { page: 1, size: 1 }),
+        // 平台维度：仅平台超管可读（/api/admin/company-registers 挂平台超管中间件）；
+        // 企业管理员调用会失败，单靠 catch 兜底不影响主流程，但白烧一次 403 请求。
+        one('/api/admin/company-registers', { page: 1, size: 1, status: 'pending' }),
       ])
       if (!guard.isCurrent(sig)) return
+      const mine = me.code === 0 && (me as any).data ? (me as any).data : {}
+      const isPlatform = mine.isPlatform === true
+      // 平台超管没有企业维度的待办（开通申请 / 名片修改 / 线索 / 违规图片都按企业归属），
+      // 企业管理员口子对他是空集合——本页自动提示「全部处理完了」会误报。
+      // 平台超管单独口径：只统计企业注册待审核，其余计数一律视为「不适用」。
+      const registerPending = isPlatform && registers.code === 0 ? num((registers as any).total) : 0
       let ok = 0
       if (open.code === 0) ok++
       if (modify.code === 0) ok++
@@ -114,6 +128,7 @@ Page({
       if (lic.code === 0) ok++
       if (me.code === 0) ok++
       if (leads.code === 0) ok++
+      if (registers.code === 0) ok++
       // 内容安全总闸：config 接口已回 enabled，关掉后手机端「违规图片」待办入口一起藏掉，
       // 与 PC 后台侧栏同一口径（功能关了不留空壳待办）。严格 === false 判断：
       // 老版本后端不回这个字段时 undefined 视为开（fail-open），不影响既有部署。
@@ -140,7 +155,6 @@ Page({
         todo('modify', '名片修改', counts.modify, '客户在等', '/pages/admin/apply/apply?tab=modify'),
         todo('lead', '访客线索', counts.leads, '商机会流失', '/pages/admin/leads/leads'),
         // 总闸关掉后不列入口；counts.sec 也已归零，todoTotal 自然不含它。
-        // 总闸关掉后不列入口；counts.sec 也已归零，todoTotal 自然不含它。
         ...(secOff ? [] : [todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec')]),
       ]
       const todoTotal = counts.pending + counts.modify + counts.leads + counts.sec
@@ -166,13 +180,14 @@ Page({
             : self.level === 'warn' ? '临期' : '有效',
         seatsText: self.seats > 0 ? `${num(self.seatsUsed)}/${num(self.seats)}` : `${num(self.seatsUsed)}/不限`,
       } : null
-      const mine = me.code === 0 && (me as any).data ? (me as any).data : {}
       this.setData({
         counts,
         todos,
         todoTotal,
         todoReady,
         license,
+        isPlatform,
+        registerPending,
         // /api/admin/me 是身份自身的状态，不需要等模板预取完就能显示。
         // 模板没配时 reminderReady=false，WXML 整块不渲染。
         reminderOn: !!mine.todoSubscribed,
@@ -273,9 +288,12 @@ Page({
   diagnoseReminderFailure(action: string, detail?: SubscribeFailDetail) {
     this.setData(action === '续期' ? { reminderRenewing: false } : { reminderBusy: false })
     if (detail && detail.reason === 'no-template') {
+      const content = this.data.isPlatform
+        ? '平台还没配置注册提醒模板，暂时收不到新注册提醒。请联系运营在后台配置后再试。'
+        : '管理员还没给企业配置待办通知，暂时收不到提醒。请联系平台管理员开启后再试。'
       wx.showModal({
         title: '通知暂不可用',
-        content: '管理员还没给企业配置待办通知，暂时收不到提醒。请联系平台管理员开启后再试。',
+        content,
         showCancel: false,
         confirmText: '知道了',
       })

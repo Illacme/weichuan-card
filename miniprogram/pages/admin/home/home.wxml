@@ -51,6 +51,18 @@
     <text class="adm-data-value">{{counts.visit}} 次 · 查看名片统计 ›</text>
   </view>
 
+  <!-- 平台超管专属区块：企业自助注册待审核队列。企业管理员进不来（isPlatform=false），
+       这个平台维度内容对他们不展示，避免工作台出现「看起来能用点了却是 403」的入口。 -->
+  <block wx:if="{{isPlatform}}">
+    <view class="adm-section-title">平台管理</view>
+    <view class="adm-tools">
+      <view class="adm-tool" data-url="/pages/admin/company-register/company-register" bindtap="onCardTap">
+        <text class="adm-tool-name">企业注册审核</text>
+        <text class="adm-tool-desc">{{registerPending > 0 ? '待审核 ' + registerPending + ' 条 ›' : '无待审核 ›'}}</text>
+      </view>
+    </view>
+  </block>
+
   <view class="adm-section-title">名片设置</view>
   <view class="adm-tools">
     <view class="adm-tool" data-url="/pages/admin/company/company" bindtap="onCardTap">

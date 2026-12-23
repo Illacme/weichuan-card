@@ -285,4 +285,12 @@ describe('静态守门', () => {
     expect(loginWXML).toContain('{{checking || wxSubmitting}}')
     expect(loginWXML).toContain('正在验证管理员身份')
   })
+
+  // 平台超管与企业管理员共用这一页（账号全局唯一，登录后由 /api/admin/me 的 isPlatform
+  // 区分落地页内容），所以主标题用中性口径「管理员登录」，不写死「企业管理员」。
+  it('主标题是中性口径「管理员登录」，副标题保留 PC 后台账号说明', () => {
+    expect(loginWXML).toContain('<view class="admlogin-title">管理员登录</view>')
+    expect(loginWXML).not.toContain('企业管理员登录')
+    expect(loginWXML).toContain('用 PC 后台账号登录，管理企业名片与待办')
+  })
 })
