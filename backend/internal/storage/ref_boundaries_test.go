@@ -327,7 +327,10 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/project/detail/detail.ts": true,
 		"pages/project/list/list.ts":     true,
 		"pages/team/team.ts":             true,
-		"tests/company_video.spec.ts":    true,
+		// 企业名片页契约用例：断言精选项目封面与 LOGO 都经 assetUrl/thumbnailURL
+		// 拼成绝对地址，故同样出现在本清单里（非页面消费点）。
+		"tests/company_card.spec.ts":  true,
+		"tests/company_video.spec.ts": true,
 		// 第一百三十轮：缩略图本地缓存把 assetUrl 的结果当缓存键。
 		// 绝对 CDN URL 原样返回，键里带完整 URL，换 base 后自然不再命中旧缓存。
 		"tests/poster.spec.ts":      true,
