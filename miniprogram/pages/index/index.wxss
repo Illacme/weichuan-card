@@ -266,3 +266,14 @@
   color: var(--wc-text, #222);
   word-break: break-all;
 }
+
+/* 0092：预热码图的隐藏载体，不占布局也不渲染可见内容 */
+.code-prefetch {
+  position: fixed;
+  left: -9999rpx;
+  top: -9999rpx;
+  width: 1rpx;
+  height: 1rpx;
+  opacity: 0;
+  pointer-events: none;
+}

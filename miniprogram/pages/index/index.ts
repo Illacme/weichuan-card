@@ -177,6 +177,9 @@ Page({
     codeUrl: '',
     codeLoading: false,
     codeFail: '',
+    // 0092：首屏后台静默预热两张码，点击弹层时直接出图（隐藏 image 先暖图缓存）
+    codePrefetchStaff: '',
+    codePrefetchCompany: '',
     codeErr: '',
     // 简介最多显示行数 0~8，0 = 不截断（缺省，等于加配置前的全文显示）
     introClamp: 0,
@@ -650,6 +653,10 @@ Page({
         loading: false,
       })
       this.trackVisit()
+      // 0092：小程序码预热——首屏数据齐了就在后台静默取员工码与企业码，
+      // 后端 720h 内存缓存命中后仅一次轻量请求，用户点头像/Logo 时弹层秒开。
+      // 不 await，绝不拖慢首屏；失败静默，下次点击仍按原链路重试。
+      void this.warmCodes()
     } catch (e) {
       // 被后一轮请求取消：静默退出，不能把旧错误态写到新页面上。
       if (isSuperseded(e)) return
@@ -762,9 +769,17 @@ Page({
     const kind = (e && e.detail && e.detail.kind) === 'company' ? 'company' : 'staff'
     const seq = ((this as any)._codeSeq || 0) + 1
     ;(this as any)._codeSeq = seq
-    this.setData({ codeVisible: true, codeKind: kind, codeUrl: '', codeFail: '', codeErr: '', codeLoading: true })
     const company = this.data.company as any
     const companyId = (company && (company.companyId || company.id)) || getCompanyId()
+    const id = kind === 'company' ? companyId : this.data.staffId
+    const cacheKey = kind + ':' + id
+    // 预热已拿到链接：零请求直接出图，隐藏 <image> 也已在后台暖过图缓存
+    const cached = ((this as any)._codeCache || {})[cacheKey]
+    if (cached) {
+      this.setData({ codeVisible: true, codeKind: kind, codeUrl: cached, codeFail: '', codeErr: '', codeLoading: false })
+      return
+    }
+    this.setData({ codeVisible: true, codeKind: kind, codeUrl: '', codeFail: '', codeErr: '', codeLoading: true })
     const url = kind === 'company'
       ? '/api/wechat/wxacode?companyId=' + companyId
       : '/api/wechat/wxacode?staffId=' + this.data.staffId
@@ -775,6 +790,10 @@ Page({
       // 必须绝对 URL（与海报页一致走 assetUrl），否则弹层恒显示「暂未能生成码」。
       const got = assetUrl(res && res.code === 0 && res.data ? res.data.url : '')
       const err = got ? '' : (res && res.msg) || '小程序码获取失败'
+      if (got) {
+        if (!(this as any)._codeCache) (this as any)._codeCache = {}
+        ;(this as any)._codeCache[cacheKey] = got
+      }
       this.setData({ codeUrl: got, codeErr: err, codeLoading: false })
       if (err) wx.showToast({ title: err.slice(0, 30), icon: 'none' })
     }).catch(() => {
@@ -782,6 +801,44 @@ Page({
       this.setData({ codeLoading: false, codeErr: '小程序码获取失败' })
       wx.showToast({ title: '小程序码获取失败', icon: 'none' })
     })
+  },
+  // 0092：首屏后台预热员工码 / 企业码。微信出码一次 cache miss 要 1s+（调微信 +
+  // 写对象存储 + 刷 CDN），首屏闲时提前触发后，点击弹层基本都落在后端 720h 缓存上；
+  // 端上再缓存绝对 URL 并用隐藏 <image> 暖图缓存，把「等码」从秒级压到近乎即时。
+  // 只缓存成功结果；失败静默，点击时仍按原链路重试并提示可读原因。
+  async warmCodes() {
+    if (this.data.showCardCodeEntry === false) return
+    const staffId = this.data.staffId
+    const company = this.data.company as any
+    const companyId = (company && (company.companyId || company.id)) || getCompanyId()
+    const jobs: Array<Promise<void>> = []
+    if (staffId > 0) jobs.push(this.warmOneCode('staff', staffId, '/api/wechat/wxacode?staffId=' + staffId))
+    if (companyId > 0) jobs.push(this.warmOneCode('company', companyId, '/api/wechat/wxacode?companyId=' + companyId))
+    await Promise.all(jobs)
+  },
+  async warmOneCode(kind: string, id: number, url: string) {
+    const key = kind + ':' + id
+    if (((this as any)._codeCache || {})[key]) return
+    try {
+      const res: any = await request<any>('GET', url)
+      const got = assetUrl(res && res.code === 0 && res.data ? res.data.url : '')
+      if (!got) return
+      if (!(this as any)._codeCache) (this as any)._codeCache = {}
+      ;(this as any)._codeCache[key] = got
+      this.setData(kind === 'company' ? { codePrefetchCompany: got } : { codePrefetchStaff: got })
+    } catch {
+      // 预热是纯旁路优化：失败不提示、不污染缓存，用户点击时再正式取码
+    }
+  },
+  // 预热图加载失败：清掉这条端上缓存与隐藏载体，用户点击时走正式链路重试，
+  // 不污染弹层的 codeFail（弹层未打开，不该先显示错误信息）
+  onPrefetchFail(e: any) {
+    const d = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const field = d.fail === 'codePrefetchCompany' ? 'codePrefetchCompany' : 'codePrefetchStaff'
+    const url = d.src || ''
+    const cache = (this as any)._codeCache || {}
+    for (const k of Object.keys(cache)) if (cache[k] === url) delete cache[k]
+    this.setData({ [field]: '' })
   },
   closeCode() {
     ;(this as any)._codeSeq = ((this as any)._codeSeq || 0) + 1
@@ -796,7 +853,6 @@ Page({
     this.closeCode()
     wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + cid })
   },
-  noop() {},
   // 保存码图片到相册：与海报页同一套隐私授权 + 权限失败引导链路
   async saveCode() {
     const url = this.data.codeUrl

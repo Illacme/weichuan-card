@@ -184,6 +184,12 @@
   </view>
 </block>
 
+<!-- 0092：首屏后台预热码图，隐藏 <image> 提前暖好图缓存，点击弹层即时出图 -->
+<image class="code-prefetch" wx:if="{{codePrefetchStaff}}" src="{{codePrefetchStaff}}" mode="aspectFit"
+  binderror="onPrefetchFail" data-fail="codePrefetchStaff" data-src="{{codePrefetchStaff}}" />
+<image class="code-prefetch" wx:if="{{codePrefetchCompany}}" src="{{codePrefetchCompany}}" mode="aspectFit"
+  binderror="onPrefetchFail" data-fail="codePrefetchCompany" data-src="{{codePrefetchCompany}}" />
+
 <!-- 0090：头像 / 企业 Logo（无 Logo 是企业简称）点击弹出的小程序码弹层。
      一套 DOM 承接员工码与企业码，按 codeKind 切换标题与副标题；保存走隐私授权。
      0092：弹层背景跟随后台 codeModalStyle，企业简称可点进企业名片页。 -->

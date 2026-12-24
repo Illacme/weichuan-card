@@ -623,14 +623,13 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-radius: 14rpx; border: 2rpx solid #fff;
   color: #fff; font-size: 16rpx; line-height: 1;
 }
-/* pill 档：LOGO / 简称兜底的位置与尺寸一字不动，只把「码」药丸抬到宿主
-   右上角外侧（药丸高 28rpx、top:-26rpx，底边离槽位 2rpx，四风格顶部留白
-   均 ≥36rpx，徽标仍完整落在卡片内），既压不到横版 LOGO 的末字，也不挤动布局。
-   corner / dot / none 零变化。 */
+/* pill 档：LOGO / 简称兜底的位置与尺寸一字不动，只把「码」药丸略抬到宿主
+   右上角（药丸高 28rpx、top:-16rpx，压在槽位顶部 12rpx 空白区，不碰居中排版的
+   LOGO 末字），既不像悬空标签，也不挤动布局。corner / dot / none 零变化。 */
 .emp-card .ec-logo-slot.ec-logo-slot-pill .ec-code-badge.ec-code-badge-pill,
 .emp-card .ec-logo-fallback.ec-logo-fallback-pill .ec-code-badge.ec-code-badge-pill {
   right: -2rpx;
-  top: -26rpx;
+  top: -16rpx;
 }
 .emp-card .ec-logo-slot-small { width: 110rpx; height: 36rpx; }
 .emp-card .ec-logo-slot-medium { width: 150rpx; height: 44rpx; }

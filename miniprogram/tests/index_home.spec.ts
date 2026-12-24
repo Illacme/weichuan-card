@@ -1223,6 +1223,33 @@ describe('精选案例循环效果的接线守门（源码级）', () => {
     expect(p.data.codeUrl).toBe('https://cdn.test/uploads/p/wxacode/42.jpg')
   })
 
+  it('0092：首屏静默预热两张码，点击弹层直接命中端上缓存不再等请求', async () => {
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path.indexOf('/api/wechat/wxacode?') === 0) {
+        return { code: 0, data: { url: path.indexOf('companyId=') > 0
+          ? '/uploads/p/wxacode/company_7.jpg'
+          : '/uploads/p/wxacode/42.jpg' } }
+      }
+      if (path.indexOf('/api/card') === 0) return card()
+      if (path.indexOf('/api/achievements') === 0) return ach()
+      if (path.indexOf('/api/services') === 0) return services
+      if (path.indexOf('/api/home-layout') === 0) return layout
+      return {}
+    })
+    const p = await page()
+    expect(p.data.codePrefetchStaff).toBe('https://cdn.test/uploads/p/wxacode/42.jpg')
+    expect(p.data.codePrefetchCompany).toBe('https://cdn.test/uploads/p/wxacode/company_7.jpg')
+    const codeCalls = () => mocks.request.mock.calls.filter(([, u]) => String(u).indexOf('/api/wechat/wxacode') === 0).length
+    const before = codeCalls()
+    p.onShowCode({ detail: { kind: 'staff' } })
+    expect(p.data.codeLoading).toBe(false)
+    expect(p.data.codeUrl).toBe('https://cdn.test/uploads/p/wxacode/42.jpg')
+    p.onShowCode({ detail: { kind: 'company' } })
+    expect(p.data.codeLoading).toBe(false)
+    expect(p.data.codeUrl).toBe('https://cdn.test/uploads/p/wxacode/company_7.jpg')
+    expect(codeCalls(), '预热命中后点击不应再发请求').toBe(before)
+  })
+
   it('后端出码失败时把可读原因显示到弹层，而不是笼统一句「暂未能生成码」', async () => {
     mocks.request.mockImplementation(async (_m: string, path: string) => {
       if (path.indexOf('/api/wechat/wxacode?') === 0) {
