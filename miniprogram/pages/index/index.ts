@@ -168,6 +168,9 @@ Page({
     showContactAddress: true,
     // 0090：头像 / Logo（无 Logo 用简称）点击弹码入口，缺省开启
     showCardCodeEntry: true,
+    // 0092：入口标识与弹层背景，缺省 corner / classic = 0090 原观感
+    cardCodeBadgeStyle: 'corner',
+    codeModalStyle: 'classic',
     // 一套弹层承接员工码与企业码：kind 决定请求参数与弹层标题
     codeVisible: false,
     codeKind: 'staff',
@@ -630,6 +633,8 @@ Page({
         showContactEmail,
         showContactAddress,
         showCardCodeEntry: layout.showCardCodeEntry !== false,
+        cardCodeBadgeStyle: layout.cardCodeBadgeStyle || 'corner',
+        codeModalStyle: layout.codeModalStyle || 'classic',
         introClamp,
         introClamped,
         variantClass: vfClass,
@@ -781,6 +786,15 @@ Page({
   closeCode() {
     ;(this as any)._codeSeq = ((this as any)._codeSeq || 0) + 1
     this.setData({ codeVisible: false, codeLoading: false })
+  },
+  // 企业码弹窗里的企业简称可点进企业门户页（独立企业名片页）：
+  // 先收起弹层，再按当前租户跳企业名片页，访客可继续看简介 / 项目 / 员工。
+  goCompanyPortal() {
+    const company = this.data.company as any
+    const cid = (company && (company.companyId || company.id)) || getCompanyId()
+    if (!(cid > 0)) return
+    this.closeCode()
+    wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + cid })
   },
   noop() {},
   // 保存码图片到相册：与海报页同一套隐私授权 + 权限失败引导链路

@@ -112,6 +112,12 @@ Component({
       type: Boolean,
       value: true,
     },
+    // 0092：弹码开启时的入口标识样式，缺省 corner = 0090 既有扫码角标；
+    // none 表示不显示任何标识，头像与 LOGO 仍可点击弹码。
+    cardCodeBadgeStyle: {
+      type: String,
+      value: 'corner',
+    },
   },
   data: {
     // 邮箱是否「长」：超过半栏可用宽度 → 走 long 档（右列≤60% + 邮箱地址右对齐）

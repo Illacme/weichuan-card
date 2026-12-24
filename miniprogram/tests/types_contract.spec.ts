@@ -136,7 +136,8 @@ describe('小程序类型契约与 Go 模型对账', () => {
     // 顺序必须与 tsFields 的排序结果一致（toEqual 比的是数组），
     // 分组注释只起说明作用，不能改变元素先后。
     expect(tsFields('HomeLayoutResp')).toEqual([
-      'bgGradientStrength', 'bgImage', 'bgMask', 'brandColorId', 'categoryLimit',
+      'bgGradientStrength', 'bgImage', 'bgMask', 'brandColorId', 'cardCodeBadgeStyle', 'categoryLimit',
+      'codeModalStyle',
       'coverNameAlign', 'coverNameFont', 'coverNameSize', 'coverNameStyle', 'coverNameWeight',
       'featDotAlign', 'featDotColor', 'featDotSize', 'featDotStyle',
       'featuredCount', 'featuredEffect', 'featuredRatio',

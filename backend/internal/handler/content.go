@@ -753,6 +753,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		showProfileBlock, showServiceBlock, showMoreCases := true, true, true
 		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
 		showCardCodeEntry := true
+		cardCodeBadgeStyle := model.DefaultCardCodeBadge
+		codeModalStyle := model.DefaultCodeModal
 		introClamp := 0
 		var leadEntryTitle string
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
@@ -806,6 +808,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			showContactPhone, showContactLandline = hl.ShowContactPhone, hl.ShowContactLandline
 			showContactEmail, showContactAddress = hl.ShowContactEmail, hl.ShowContactAddress
 			showCardCodeEntry = hl.ShowCardCodeEntry
+			cardCodeBadgeStyle = model.NormalizeCardCodeBadgeStyle(hl.CardCodeBadgeStyle)
+			codeModalStyle = model.NormalizeCodeModalStyle(hl.CodeModalStyle)
 			introClamp = clampInt(hl.IntroClamp, 0, model.MaxIntroClamp)
 			leadEntryTitle = normalizeModuleTitle(hl.LeadEntryTitle)
 			// 两轴：优先读 style_id / brand_color_id；0042 已回填存量行，
@@ -854,6 +858,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showContactPhone": showContactPhone, "showContactLandline": showContactLandline,
 			"showContactEmail": showContactEmail, "showContactAddress": showContactAddress,
 			"showCardCodeEntry": showCardCodeEntry,
+			"cardCodeBadgeStyle": cardCodeBadgeStyle,
+			"codeModalStyle":     codeModalStyle,
 			"introClamp":        introClamp,
 			"leadEntryTitle":   leadEntryTitle,
 			"templates":        mptemplate.All(),
@@ -945,6 +951,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			ShowContactAddress    *bool `json:"showContactAddress"`
 			// 0090：头像 / Logo 点击弹码开关，同样必须用 *bool 防局部更新冲掉 false。
 			ShowCardCodeEntry *bool `json:"showCardCodeEntry"`
+			// 0092：入口标识样式与弹层背景；*string 区分「本次不提交」与「显式提交空串」。
+			CardCodeBadgeStyle *string `json:"cardCodeBadgeStyle"`
+			CodeModalStyle     *string `json:"codeModalStyle"`
 			// 0 是合法值（= 不截断），不能拿「非零才提交」判断，故同样用指针。
 			IntroClamp *int `json:"introClamp"`
 			// 空串是合法值（= 回落默认名），是否提交看指针而不是看内容。
@@ -1478,6 +1487,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.ShowCardCodeEntry != nil {
 				upd["show_card_code_entry"] = *req.ShowCardCodeEntry
+			}
+			if req.CardCodeBadgeStyle != nil {
+				upd["card_code_badge_style"] = model.NormalizeCardCodeBadgeStyle(*req.CardCodeBadgeStyle)
+			}
+			if req.CodeModalStyle != nil {
+				upd["code_modal_style"] = model.NormalizeCodeModalStyle(*req.CodeModalStyle)
 			}
 			if req.ShowProfileBlock != nil {
 				upd["show_profile_block"] = *req.ShowProfileBlock

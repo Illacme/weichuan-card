@@ -14,7 +14,7 @@
       <image class="ec-avatar" src="{{employee.avatar}}" mode="aspectFill" lazy-load wx:if="{{employee.avatar && avatarFail !== employee.avatar}}"
         binderror="onImgFail" data-fail="avatarFail" data-src="{{employee.avatar}}" />
       <view class="ec-avatar" wx:else />
-      <view class="ec-code-badge" wx:if="{{showCardCodeEntry !== false}}" />
+      <view class="ec-code-badge ec-code-badge-{{cardCodeBadgeStyle || 'corner'}}" wx:if="{{showCardCodeEntry !== false && cardCodeBadgeStyle !== 'none'}}">{{cardCodeBadgeStyle === 'pill' ? '码' : ''}}</view>
     </view>
     <view class="ec-info">
       <view class="ec-line1">
@@ -39,7 +39,7 @@
             style="{{logoW ? 'width:' + logoW + 'rpx;' : ''}}"
             bindload="onLogoLoad"
             binderror="onImgFail" data-fail="logoFail" data-src="{{company.logo}}" />
-          <view class="ec-code-badge" wx:if="{{showCardCodeEntry !== false}}" />
+          <view class="ec-code-badge ec-code-badge-{{cardCodeBadgeStyle || 'corner'}}" wx:if="{{showCardCodeEntry !== false && cardCodeBadgeStyle !== 'none'}}">{{cardCodeBadgeStyle === 'pill' ? '码' : ''}}</view>
         </view>
         <!-- 无 LOGO 或 LOGO 加载失败时，用企业简称做可点击的企业码兜底（用户定稿）：
              不占 LOGO 的档位规则，也不与下方公司全称重复——简称短、药丸形态在行尾更稳。 -->
@@ -49,7 +49,7 @@
           bindtap="onShowCode" data-kind="company" hover-class="ec-code-hover"
         >
           <text class="ec-logo-fallback-name">{{company.shortName}}</text>
-          <view class="ec-code-badge" />
+          <view class="ec-code-badge ec-code-badge-{{cardCodeBadgeStyle || 'corner'}}" wx:if="{{cardCodeBadgeStyle !== 'none'}}">{{cardCodeBadgeStyle === 'pill' ? '码' : ''}}</view>
         </view>
       </view>
       <!-- 0079：公司名与「查看案例」都可关。两者都关时整行移除，不留一条空行。

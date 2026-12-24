@@ -754,6 +754,8 @@ describe('content/MpSettings', () => {
       showContactEmail: true,
       showContactAddress: true,
       showCardCodeEntry: true,
+      cardCodeBadgeStyle: 'corner',
+      codeModalStyle: 'classic',
       introClamp: 0,
       leadEntryTitle: '',
     })

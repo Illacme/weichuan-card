@@ -204,6 +204,8 @@ Page({
         // 模板没配时 reminderReady=false，WXML 整块不渲染。
         reminderOn: !!mine.todoSubscribed,
         adminName: mine.username || '',
+        // 企业码弹层副标题填企业简称，与员工名片页弹层同口径
+        companyName: mine.companyShortName || mine.companyName || '',
         wxBound: mine.wechatBound === true,
         // 服务端说绑了 + 本机确实绑过（免密登录或密码登录后绑定成功置位）
         // 才算「本机微信已绑定」；本机没绑过就说明绑的是别处微信。
@@ -250,6 +252,12 @@ Page({
   closeCode() {
     ;(this as any)._codeSeq = ((this as any)._codeSeq || 0) + 1
     this.setData({ codeVisible: false, codeLoading: false })
+  },
+  goCompanyPortal() {
+    const cid = getCompanyId()
+    if (!(cid > 0)) return
+    this.closeCode()
+    wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + cid })
   },
   noop() {},
   async saveCode() {

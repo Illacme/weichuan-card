@@ -247,6 +247,10 @@ export type HomeLayoutResp = Envelope & {
   showContactAddress?: boolean
   /** 0090：头像 / Logo（无 Logo 用简称）点击弹码入口，缺省 true */
   showCardCodeEntry?: boolean
+  /** 0092：入口标识样式 corner/dot/pill/none，缺省 corner */
+  cardCodeBadgeStyle?: 'corner' | 'dot' | 'pill' | 'none'
+  /** 0092：弹层背景 classic/brand/frost/ink，缺省 classic；码区恒为纯白安全区 */
+  codeModalStyle?: 'classic' | 'brand' | 'frost' | 'ink'
   /** 公司简介最多显示行数 0~8，0（缺省）= 不截断 */
   introClamp?: number
   /** 留资入口标题，空串/缺省 = 用默认名「留下联系方式」 */

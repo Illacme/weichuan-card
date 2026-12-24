@@ -80,7 +80,7 @@
     <!-- 0090：管理员拿企业码做线下物料（易拉宝 / 台卡 / 宣传册）。平台超管无自有企业，整块隐藏。 -->
     <view wx:if="{{!isPlatform}}" class="adm-tool" bindtap="onShowCompanyCode">
       <text class="adm-tool-name">企业码</text>
-      <text class="adm-tool-desc">扫码进入企业名片墙 · 可保存图片 ›</text>
+      <text class="adm-tool-desc">扫码进入企业名片页 · 可保存图片 ›</text>
     </view>
   </view>
 
@@ -148,7 +148,8 @@
   <view class="code-modal-mask"></view>
   <view class="code-modal-card" catchtap="noop">
     <view class="code-modal-title">企业码</view>
-    <view class="code-modal-sub">{{companyName || '扫码进入企业名片墙'}}</view>
+    <view class="code-modal-sub code-modal-sub-link" bindtap="goCompanyPortal"
+      hover-class="code-modal-sub-hover">{{companyName || '扫码进入企业名片页'}}</view>
     <view class="code-modal-img-wrap">
       <image class="code-modal-img" wx:if="{{codeUrl && codeFail !== codeUrl}}" src="{{codeUrl}}" mode="widthFix"
         binderror="onImgFail" data-fail="codeFail" data-src="{{codeUrl}}" />

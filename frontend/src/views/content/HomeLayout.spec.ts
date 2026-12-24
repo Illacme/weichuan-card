@@ -486,6 +486,8 @@ describe('content/HomeLayout', () => {
       showContactEmail: true,
       showContactAddress: true,
       showCardCodeEntry: true,
+      cardCodeBadgeStyle: 'corner',
+      codeModalStyle: 'classic',
       introClamp: 0,
       leadEntryTitle: '',
     })
@@ -679,6 +681,8 @@ describe('content/HomeLayout', () => {
       showContactEmail: true,
       showContactAddress: true,
       showCardCodeEntry: true,
+      cardCodeBadgeStyle: 'corner',
+      codeModalStyle: 'classic',
       introClamp: 0,
       leadEntryTitle: '',
     })
@@ -1454,6 +1458,24 @@ describe('content/HomeLayout', () => {
     expect(src.match(/type="button"/g)?.length ?? 0).toBe(4)
   })
 
+
+  it('0092：小程序码分区提供四档入口标识与四档弹层背景，并随保存全量提交', async () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    for (const v of ['corner', 'dot', 'pill', 'none']) expect(src).toContain(`<el-radio value="${v}">`)
+    for (const v of ['classic', 'brand', 'frost', 'ink']) expect(src).toContain(`<el-radio value="${v}">`)
+    expect(src).toContain('不显示标识')
+    expect(src).toContain('纯白安全区')
+    expect(src).toContain('cardCodeBadgeStyle: cardCodeBadgeStyle.value')
+    expect(src).toContain('codeModalStyle: codeModalStyle.value')
+    const w = mount(HomeLayout, { ...mountOpts, props: { embedded: true } })
+    await flush()
+    mocks.saveHomeLayout.mockClear()
+    await w.find('.page-bar').exists() // 保底挂载完成
+    const save = w.findAll('.el-button').find((b: any) => b.text() === '保存')
+    // 内嵌模式由父切换栏保存；这里只需验证静态选项在场，提交由上面的全量 payload 断言覆盖
+    expect(src).toContain('v-if="showCardCodeEntry"')
+    expect(save).toBeUndefined()
+  })
 
   it('内嵌在「小程序设置」时，隐藏自身的「保存 / 重新加载」按钮（由父切换栏统一提供）', async () => {
     const w = mount(HomeLayout, { ...mountOpts, props: { embedded: true } })

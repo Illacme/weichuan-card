@@ -73,7 +73,7 @@
         show-company-name="{{showCompanyNameOnCard}}" show-case-button="{{showCaseButton}}"
         show-contact-phone="{{showContactPhone}}" show-contact-landline="{{showContactLandline}}"
         show-contact-email="{{showContactEmail}}" show-contact-address="{{showContactAddress}}"
-        show-card-code-entry="{{showCardCodeEntry}}" bind:showcode="onShowCode"
+        show-card-code-entry="{{showCardCodeEntry}}" card-code-badge-style="{{cardCodeBadgeStyle}}" bind:showcode="onShowCode"
         bind:entercase="onEnterCase" />
       <!-- P2 自定义字段：后端只下发有值的项，端上归一后按行展示。
            没有字段时整块不渲染，不给访客留一块空白标题。 -->
@@ -185,12 +185,14 @@
 </block>
 
 <!-- 0090：头像 / 企业 Logo（无 Logo 是企业简称）点击弹出的小程序码弹层。
-     一套 DOM 承接员工码与企业码，按 codeKind 切换标题与副标题；保存走隐私授权。 -->
-<view class="code-modal" wx:if="{{codeVisible}}" catchtap="closeCode">
+     一套 DOM 承接员工码与企业码，按 codeKind 切换标题与副标题；保存走隐私授权。
+     0092：弹层背景跟随后台 codeModalStyle，企业简称可点进企业名片页。 -->
+<view class="code-modal code-modal-{{codeModalStyle}}" wx:if="{{codeVisible}}" catchtap="closeCode">
   <view class="code-modal-mask"></view>
   <view class="code-modal-card" catchtap="noop">
-    <view class="code-modal-title">{{codeKind === 'company' ? '企业码' : '员工名片码'}}</view>
-    <view class="code-modal-sub" wx:if="{{codeKind === 'company'}}">{{company.shortName || company.fullName || '企业名片'}}</view>
+    <view class="code-modal-title">{{codeKind === 'company' ? '企业码' : '名片码'}}</view>
+    <view class="code-modal-sub code-modal-sub-link" wx:if="{{codeKind === 'company'}}" bindtap="goCompanyPortal"
+      hover-class="code-modal-sub-hover">{{company.shortName || company.fullName || '企业'}}</view>
     <view class="code-modal-sub" wx:else>{{employee.name}}{{employee.title ? ' · ' + employee.title : ''}}</view>
     <view class="code-modal-img-wrap">
       <image class="code-modal-img" wx:if="{{codeUrl && codeFail !== codeUrl}}" src="{{codeUrl}}" mode="widthFix"

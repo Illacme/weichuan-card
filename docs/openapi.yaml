@@ -837,6 +837,21 @@ paths:
                     description: >-
                       名片首页是否允许点员工头像弹员工码、点企业 Logo（无 Logo 时为企业简称）弹企业码（0090）。
                       默认 true；关闭后头像与 Logo 恢复为静态展示，不弹码。
+                  cardCodeBadgeStyle:
+                    type: string
+                    enum: [corner, dot, pill, none]
+                    default: corner
+                    description: >-
+                      弹码开启时的入口标识样式（0092）。corner=主题色扫码角标（缺省，存量零突变）、
+                      dot=极简圆点、pill=「码」字小药丸、none=不显示任何标识（头像与 LOGO 仍可点击弹码）。
+                  codeModalStyle:
+                    type: string
+                    enum: [classic, brand, frost, ink]
+                    default: classic
+                    description: >-
+                      小程序码弹层背景样式（0092）。classic=纯白卡片浅主题码衬底（缺省）、
+                      brand=主题浅渐变、frost=磨砂浅卡片、ink=深墨蓝卡片；
+                      无论哪档，码图始终落在纯白安全区上保证扫码识别率。
                   introClamp:
                     type: integer
                     minimum: 0
@@ -4344,6 +4359,14 @@ paths:
                 showCardCodeEntry:
                   type: boolean
                   description: 头像 / Logo（无 Logo 用简称）点击弹码入口是否开启（0090），默认 true；指针语义，不传保持原值
+                cardCodeBadgeStyle:
+                  type: string
+                  enum: [corner, dot, pill, none]
+                  description: 入口标识样式（0092），默认 corner；非法值归一为 corner，指针语义，不传保持原值
+                codeModalStyle:
+                  type: string
+                  enum: [classic, brand, frost, ink]
+                  description: 小程序码弹层背景（0092），默认 classic；非法值归一为 classic，指针语义，不传保持原值
                 introClamp:
                   type: integer
                   minimum: 0

@@ -615,13 +615,33 @@
       <el-divider content-position="left">小程序码</el-divider>
 
       <p class="desc desc-tight">
-        名片首页第一屏的<strong>员工头像</strong>可点开员工名片码，<strong>企业 LOGO</strong>（未配 LOGO 时为企业简称）可点开企业码，
+        名片首页第一屏的<strong>员工头像</strong>可点开名片码，<strong>企业 LOGO</strong>（未配 LOGO 时为企业简称）可点开企业码，
         便于线下出示给对方扫码，或保存图片用于台卡、易拉宝等印刷物料。
       </p>
       <el-form-item label="点击弹码">
         <el-switch v-model="showCardCodeEntry" active-text="开启" inactive-text="关闭" />
         <div class="bg-hint">默认开启，纯增量交互不改变静态观感；关掉后头像与 LOGO 恢复静态展示。</div>
       </el-form-item>
+      <template v-if="showCardCodeEntry">
+        <el-form-item label="入口标识">
+          <el-radio-group v-model="cardCodeBadgeStyle">
+            <el-radio value="corner">扫码角标</el-radio>
+            <el-radio value="dot">极简圆点</el-radio>
+            <el-radio value="pill">「码」小药丸</el-radio>
+            <el-radio value="none">不显示标识</el-radio>
+          </el-radio-group>
+          <div class="bg-hint">默认「扫码角标」与既有观感一致；选「不显示标识」后头像与 LOGO 仍可点击弹码，适合熟悉入口的老员工与追求纯净版面的企业。</div>
+        </el-form-item>
+        <el-form-item label="弹窗背景">
+          <el-radio-group v-model="codeModalStyle">
+            <el-radio value="classic">纯净白</el-radio>
+            <el-radio value="brand">品牌浅渐变</el-radio>
+            <el-radio value="frost">磨砂玻璃</el-radio>
+            <el-radio value="ink">深墨蓝</el-radio>
+          </el-radio-group>
+          <div class="bg-hint">默认「纯净白」；无论选哪一档，小程序码本身始终落在纯白安全区上，不影响扫码识别。</div>
+        </el-form-item>
+      </template>
 
       <el-divider content-position="left">访客留资</el-divider>
 
@@ -697,6 +717,8 @@ import {
   type FeatDotColor,
   type FeatDotSize,
   type FeatDotAlign,
+  type CardCodeBadgeStyle,
+  type CodeModalStyle,
 } from '@/api/content'
 import UploadField from '@/components/UploadField.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
@@ -751,6 +773,9 @@ const logoAlign = ref<LogoAlign>('center')
 const showLeadEntry = ref(true)
 // 0090：头像 / Logo（无 Logo 用简称）点击弹码开关，默认开
 const showCardCodeEntry = ref(true)
+// 0092：入口标识与弹层背景，缺省 corner / classic = 0090 原观感
+const cardCodeBadgeStyle = ref<CardCodeBadgeStyle>('corner')
+const codeModalStyle = ref<CodeModalStyle>('classic')
 const leadPromiseDays = ref(0)
 // 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：缺省 default = 跟随风格 /
 // 系统字体 / 原字重，不能写成 left 或 serif——那会让存量租户升级当天集体变版式。
@@ -1052,6 +1077,8 @@ async function load() {
     // 天数用 ?? 而不是 ||：0 是合法值（= 不承诺），|| 会把它和「没配置」混为一谈。
     showLeadEntry.value = d?.showLeadEntry !== false
     showCardCodeEntry.value = d?.showCardCodeEntry !== false
+    cardCodeBadgeStyle.value = d?.cardCodeBadgeStyle || 'corner'
+    codeModalStyle.value = d?.codeModalStyle || 'classic'
     leadPromiseDays.value = d?.leadPromiseDays ?? 0
     coverNameAlign.value = (d?.coverNameAlign || 'default') as CoverNameAlign
     coverNameFont.value = (d?.coverNameFont || 'default') as CoverNameFont
@@ -1126,6 +1153,8 @@ async function save() {
       logoAlign: logoAlign.value,
       showLeadEntry: showLeadEntry.value,
       showCardCodeEntry: showCardCodeEntry.value,
+      cardCodeBadgeStyle: cardCodeBadgeStyle.value,
+      codeModalStyle: codeModalStyle.value,
       leadPromiseDays: leadPromiseDays.value,
       coverNameAlign: coverNameAlign.value,
       coverNameFont: coverNameFont.value,

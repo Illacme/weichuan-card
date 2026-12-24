@@ -79,6 +79,48 @@ describe('员工头像 / 企业 Logo 弹码契约', () => {
     expect(ts).toContain('wx.saveImageToPhotosAlbum')
   })
 
+  it('0092：弹窗文案简化为「名片码」，企业简称可点进企业门户页', () => {
+    const wxml = read('pages/index/index.wxml')
+    const ts = read('pages/index/index.ts')
+    expect(wxml).toContain("{{codeKind === 'company' ? '企业码' : '名片码'}}")
+    expect(wxml).not.toContain('员工名片码')
+    expect(wxml).toMatch(/class="code-modal-sub code-modal-sub-link"[^>]*bindtap="goCompanyPortal"/)
+    expect(wxml).toMatch(/\{\{company\.shortName \|\| company\.fullName \|\| '企业'\}\}/)
+    expect(ts).toContain('goCompanyPortal()')
+    expect(ts).toContain("'/pages/company-card/company-card?companyId=' + cid")
+    expect(ts).toContain('this.closeCode()')
+    const adminWxml = read('pages/admin/home/home.wxml')
+    const adminTs = read('pages/admin/home/home.ts')
+    expect(adminWxml).toContain('bindtap="goCompanyPortal"')
+    expect(adminWxml).not.toContain('扫码进入企业名片墙')
+    expect(adminTs).toContain('mine.companyShortName')
+  })
+
+  it('0092：入口标识四档与弹层背景四档全链路接上，码区恒为纯白安全区', () => {
+    const wxml = read('components/employee-card/index.wxml')
+    const ts = read('components/employee-card/index.ts')
+    const home = read('pages/index/index.wxml')
+    const homeTs = read('pages/index/index.ts')
+    const app = read('app.wxss')
+    const layout = read('utils/types.ts')
+    expect(ts).toContain("cardCodeBadgeStyle:")
+    expect(ts).toContain("value: 'corner'")
+    const badges = wxml.match(/cardCodeBadgeStyle !== 'none'/g) || []
+    expect(badges.length, '头像 / LOGO / 简称兜底三处入口都要遵守 none 档').toBe(3)
+    expect(wxml).toContain("cardCodeBadgeStyle === 'pill' ? '码' : ''")
+    expect(wxml).toContain("ec-code-badge-{{cardCodeBadgeStyle || 'corner'}}")
+    expect(home).toContain('card-code-badge-style="{{cardCodeBadgeStyle}}"')
+    expect(home).toContain('class="code-modal code-modal-{{codeModalStyle}}"')
+    expect(homeTs).toContain("cardCodeBadgeStyle: layout.cardCodeBadgeStyle || 'corner'")
+    expect(homeTs).toContain("codeModalStyle: layout.codeModalStyle || 'classic'")
+    for (const cls of ['.ec-code-badge-dot', '.ec-code-badge-pill', '.code-modal-brand', '.code-modal-frost', '.code-modal-ink']) {
+      expect(app, `缺 ${cls} 样式`).toContain(cls)
+    }
+    expect(app).toMatch(/\.code-modal-ink \.code-modal-img-wrap\s*\{[^}]*background:\s*#fff/)
+    expect(layout).toContain("cardCodeBadgeStyle?: 'corner' | 'dot' | 'pill' | 'none'")
+    expect(layout).toContain("codeModalStyle?: 'classic' | 'brand' | 'frost' | 'ink'")
+  })
+
   it('角标与简称兜底徽标走主题 token，不写死颜色', () => {
     const wxss = read('app.wxss')
     expect(wxss).toContain('.ec-code-badge')

@@ -721,6 +721,41 @@ func ClampLeadPromiseDays(v int) int {
 	return v
 }
 
+// 0092：小程序码入口标识样式与弹层背景枚举。
+const (
+	CardCodeBadgeCorner = "corner" // 主题色圆形扫码角标（缺省，存量零突变）
+	CardCodeBadgeDot    = "dot"    // 右下角极简圆点
+	CardCodeBadgePill   = "pill"   // 右下角「码」小药丸
+	CardCodeBadgeNone   = "none"   // 不显示任何标识，头像与 LOGO 仍可点击弹码
+	DefaultCardCodeBadge = CardCodeBadgeCorner
+
+	CodeModalClassic = "classic" // 纯白卡片 + 浅主题码衬底（缺省）
+	CodeModalBrand   = "brand"   // 主题浅渐变卡片 + 白底码安全区
+	CodeModalFrost   = "frost"   // 磨砂浅卡片 + 白底码安全区
+	CodeModalInk     = "ink"     // 深墨蓝卡片 + 白底码安全区
+	DefaultCodeModal = CodeModalClassic
+)
+
+// NormalizeCardCodeBadgeStyle 归一入口标识档；空串与非法值落回 corner（原观感）。
+func NormalizeCardCodeBadgeStyle(v string) string {
+	switch v {
+	case CardCodeBadgeCorner, CardCodeBadgeDot, CardCodeBadgePill, CardCodeBadgeNone:
+		return v
+	default:
+		return DefaultCardCodeBadge
+	}
+}
+
+// NormalizeCodeModalStyle 归一弹层背景档；空串与非法值落回 classic（原观感）。
+func NormalizeCodeModalStyle(v string) string {
+	switch v {
+	case CodeModalClassic, CodeModalBrand, CodeModalFrost, CodeModalInk:
+		return v
+	default:
+		return DefaultCodeModal
+	}
+}
+
 // HomeLayout 小程序展示配置（按租户隔离，company_id 唯一）。
 //
 // 名字里的 Home 是历史包袱：它最早只装首页板块顺序与首页背景，现在还承载详情页
@@ -870,6 +905,9 @@ type HomeLayout struct {
 	// 同样刻意不写 gorm default:true tag，理由与上面九个开关完全一致——
 	// GORM 会省略带 default 的 bool 零值，导致客户关掉后存不进 false。
 	ShowCardCodeEntry bool `gorm:"column:show_card_code_entry" json:"showCardCodeEntry"`
+	// 0092：弹码开启时的入口标识样式与弹层背景，缺省 corner / classic = 0090 原观感。
+	CardCodeBadgeStyle string `gorm:"column:card_code_badge_style;default:'corner'" json:"cardCodeBadgeStyle"`
+	CodeModalStyle     string `gorm:"column:code_modal_style;default:'classic'" json:"codeModalStyle"`
 	// IntroClamp 公司简介最多显示行数 0~8，0=不截断（缺省，等于加配置前的全文显示）。
 	// 工程 / 咨询类简介常上千字，零售门店几十字，一个档位无法同时满足，故给行数上限。
 	IntroClamp int `gorm:"column:intro_clamp;default:0" json:"introClamp"`

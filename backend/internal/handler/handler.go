@@ -488,6 +488,8 @@ func New(db *gorm.DB) *gin.Engine {
 		showProfileBlock, showServiceBlock, showMoreCases := true, true, true
 		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
 		showCardCodeEntry := true
+		cardCodeBadgeStyle := model.DefaultCardCodeBadge
+		codeModalStyle := model.DefaultCodeModal
 		introClamp := 0
 		var leadEntryTitle string
 		// 风格系统 v2 第 1 期：模块变体组合。空/脏值一律回落空 map（零突变），
@@ -533,6 +535,8 @@ func New(db *gorm.DB) *gin.Engine {
 			showContactPhone, showContactLandline = l.ShowContactPhone, l.ShowContactLandline
 			showContactEmail, showContactAddress = l.ShowContactEmail, l.ShowContactAddress
 			showCardCodeEntry = l.ShowCardCodeEntry
+			cardCodeBadgeStyle = model.NormalizeCardCodeBadgeStyle(l.CardCodeBadgeStyle)
+			codeModalStyle = model.NormalizeCodeModalStyle(l.CodeModalStyle)
 			introClamp = clampInt(l.IntroClamp, 0, model.MaxIntroClamp)
 			// 与三个模块标题同一归一：trim + 按 rune 截 32 字。读侧也归一一次，
 			// 挡住绕过后台直接写库的脏值把端上标题撑破版式。
@@ -586,6 +590,8 @@ func New(db *gorm.DB) *gin.Engine {
 			"showContactEmail":      showContactEmail,
 			"showContactAddress":    showContactAddress,
 			"showCardCodeEntry":     showCardCodeEntry,
+			"cardCodeBadgeStyle":    cardCodeBadgeStyle,
+			"codeModalStyle":        codeModalStyle,
 			"introClamp":            introClamp,
 			"leadEntryTitle":        leadEntryTitle,
 			"serviceTitle":          serviceTitle,

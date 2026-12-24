@@ -248,6 +248,9 @@ export interface ThemeTemplate {
   previewSoft: string
 }
 
+export type CardCodeBadgeStyle = 'corner' | 'dot' | 'pill' | 'none'
+export type CodeModalStyle = 'classic' | 'brand' | 'frost' | 'ink'
+
 export interface HomeLayoutData {
   order: string[]
   bgImage: string
@@ -346,6 +349,10 @@ export interface HomeLayoutData {
   showContactAddress: boolean
   /** 0090：头像 / 企业 Logo（无 Logo 用企业简称）点击弹码入口，默认 true */
   showCardCodeEntry: boolean
+  /** 0092：弹码开启时的入口标识样式，默认 corner */
+  cardCodeBadgeStyle: CardCodeBadgeStyle
+  /** 0092：小程序码弹层背景，默认 classic；码区恒为纯白安全区 */
+  codeModalStyle: CodeModalStyle
   /** 公司简介最多显示行数 0~8，默认 0 = 不截断（= 加配置前的全文显示） */
   introClamp: number
   /** 留资入口标题，默认空串 = 端上回落「留下联系方式」 */
@@ -405,6 +412,8 @@ export function getHomeLayout() {
           showContactEmail: true,
           showContactAddress: true,
           showCardCodeEntry: true,
+          cardCodeBadgeStyle: 'corner',
+          codeModalStyle: 'classic',
           introClamp: 0,
           leadEntryTitle: '',
           templates: [],
