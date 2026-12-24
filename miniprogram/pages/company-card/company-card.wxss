@@ -2,34 +2,53 @@
    类名一律 cc- 前缀：与 team- / ec- / mp- 各页隔离，避免全局样式串页。
    颜色一律走 --wc-* 主题 token，四套风格 × 10 配色切色时自动跟随。 */
 
+/* 整页主题渐变壳：与员工名片页 .page（index.wxss）逐字同源——
+   顶部品牌主色原色 → 12% 微降 → 48% 浅蓝 → 底部浅调。
+   扫企业码与扫员工码必须是同一套色系，不能一页蓝、一页白。 */
+.cc-shell {
+  min-height: 100vh;
+  background-color: #fff;
+  background-image: linear-gradient(180deg,
+    rgba(var(--wc-primary-rgb), 1) 0,
+    rgba(var(--wc-primary-rgb), 0.9) 12%,
+    var(--wc-primary-soft) 48%,
+    var(--wc-primary-tint));
+}
+
 .cc-custom-nav {
   position: fixed;
   left: 0;
   right: 0;
   top: 0;
   z-index: 100;
-  /* 首屏沿用风格模板主题浅色，与品牌头渐变起点同色，
-     不再露出全局固定灰底 #f5f5f5（四风格 × 10 配色下会脱节） */
-  background: var(--wc-primary-soft);
-  transition: background 0.2s ease;
+  /* 与首页 .custom-nav 同口径：透明融入上面的整页主题渐变 */
+  background: transparent;
 }
-.cc-nav-solid {
-  background: var(--wc-primary-soft);
-  backdrop-filter: blur(12rpx);
-  border-bottom: 1rpx solid var(--wc-primary-border);
+/* 滚动遮罩与首页 .nav-mask 逐字同源：近白向下渐隐、随 navMask 连续渐显 */
+.cc-nav-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(100% + 80rpx);
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(247,251,255,0.92) 48%, rgba(247,251,255,0) 100%);
+  box-shadow: 0 8rpx 24rpx rgba(30,90,160,0.05);
+  transition: opacity .25s ease-out;
 }
 .cc-nav-inner {
   height: 44px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  padding: 0 24rpx;
   position: relative;
+  z-index: 1;
 }
+/* 返回箭头与「我的」同为 flex 项（与首页 .nav-me 完全相同的高度计算方式）。
+   历史教训：曾用 position:absolute; top:0; bottom:0 把胶囊拉满 44px 导航条，
+   比首页内容高度的胶囊高出约一截，真机对照一眼看出「我的太高」。 */
 .cc-nav-back {
-  position: absolute;
-  left: 24rpx;
-  top: 0;
-  bottom: 0;
   display: flex;
   align-items: center;
   padding-right: 16rpx;
@@ -38,24 +57,24 @@
 .cc-nav-back-arrow {
   width: 18rpx;
   height: 18rpx;
-  border-left: 4rpx solid var(--wc-primary-deep);
-  border-bottom: 4rpx solid var(--wc-primary-deep);
+  border-left: 4rpx solid #fff;
+  border-bottom: 4rpx solid #fff;
   transform: rotate(45deg);
 }
-/* 「我的」胶囊：与首页 .nav-me / 门户 .portal-me 逐项同款，
-   translateY(8rpx) 对齐右侧微信系统胶囊的高度（用户真机反馈的对齐要求）。 */
+.cc-nav-back.scrolled .cc-nav-back-arrow {
+  border-left-color: #333;
+  border-bottom-color: #333;
+}
+/* 「我的」胶囊：与首页 .nav-me / 门户 .portal-me 逐项同款——
+   内容高度 + 6rpx 上下内边距、居中于 44px 导航条，再 translateY(8rpx)
+   与右侧微信系统胶囊垂直中心齐平。 */
 .cc-nav-me {
-  position: absolute;
-  left: 24rpx;
-  top: 0;
-  bottom: 0;
   display: flex;
   align-items: center;
   padding: 6rpx 20rpx;
   background: rgba(255, 255, 255, 0.75);
   border: 1rpx solid rgba(var(--wc-primary-rgb), 0.45);
   border-radius: 28rpx;
-  box-sizing: border-box;
   transform: translateY(8rpx);
 }
 .cc-nav-me-hover { opacity: 0.8; }
@@ -63,17 +82,34 @@
   font-size: 26rpx;
   color: var(--wc-primary);
 }
+/* 与首页 .nav-title 逐字同源：绝对居中、左右各留 170rpx 避让胶囊、
+   默认反白且同步 translateY(8rpx) 与「我的」对齐，滚动后切 #333 */
 .cc-nav-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 170rpx;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
   font-size: 32rpx;
   font-weight: 600;
-  color: var(--wc-primary-deep);
+  color: #fff;
+  pointer-events: none;
+  transition: color .18s ease;
+  transform: translateY(8rpx);
 }
+.cc-nav-title.scrolled { color: #333; }
 .cc-nav-spacer {
-  background: var(--wc-primary-soft);
+  background: transparent;
 }
 
 .cc-page {
   padding-bottom: 60rpx;
+  position: relative;
+  z-index: 1;
 }
 
 /* 企业主体卡片 = 品牌头 + 影像 + 简介/联系，一张卡内完成「门面」叙事。

@@ -1,6 +1,10 @@
 <!-- 独立企业名片页：扫企业码的第一屏。
      先把「这家企业是谁」讲清楚（LOGO / 全称 / 简介 / 电话 / 地址），
      再由访客自己点某位员工的名片；与员工名片码的「直接见某个人」严格区分。 -->
+<!-- 整页主题渐变壳：与员工名片页（pages/index）逐字同源的
+     主色原色 → 浅蓝 → 浅灰背景，让顶栏、卡片浮层与员工名片页完全同一套色系。 -->
+<view class="cc-shell wc-theme {{themeClass}}">
+
 <view class="wc-boot wc-theme {{themeClass}} {{bootFade ? 'wc-boot-off' : ''}}" wx:if="{{bootVisible}}"
   bindtransitionend="onBootFadeEnd" catchtouchmove="noop">
   <view class="wc-boot-inner">
@@ -10,11 +14,13 @@
   </view>
 </view>
 
-<!-- 自定义导航：与名片墙/名片页同高同节奏，标题等数据回来再出现，弱网不闪平台名 -->
-<view class="cc-custom-nav wc-theme {{themeClass}} {{navSolid ? 'cc-nav-solid' : ''}}"
-  style="padding-top: {{statusBarHeight}}px;">
+<!-- 自定义顶栏：与首页逐字同源——透明融入整页主题渐变，白色居中企业简称，
+     左上角「我的」胶囊位置/样式与首页完全一致，滚动后渐显白色悬浮遮罩并切深色文字 -->
+<view class="cc-custom-nav wc-theme {{themeClass}}" style="padding-top: {{statusBarHeight}}px;">
+  <view class="cc-nav-mask" style="opacity: {{navMask}}"></view>
   <view class="cc-nav-inner">
-    <view class="cc-nav-back" wx:if="{{canBack}}" bindtap="goBack" hover-class="cc-nav-back-hover" aria-label="返回">
+    <view class="cc-nav-back {{navMask >= 0.5 ? 'scrolled' : ''}}" wx:if="{{canBack}}" bindtap="goBack"
+      hover-class="cc-nav-back-hover" aria-label="返回">
       <view class="cc-nav-back-arrow"></view>
     </view>
     <!-- 扫码直接落地（无上一级页面）时左上角提供「我的」入口，
@@ -24,8 +30,7 @@
       <view class="wc-user-icon"></view>
       <text class="cc-nav-me-text">我的</text>
     </view>
-    <!-- 首屏由品牌头自己承担企业身份，导航不重复显示企业名；下滑后才渐显 -->
-    <view class="cc-nav-title" wx:if="{{navSolid && !booting && navTitle}}">{{navTitle}}</view>
+    <view class="cc-nav-title {{navMask >= 0.5 ? 'scrolled' : ''}}" wx:if="{{!booting && navTitle}}">{{navTitle}}</view>
   </view>
 </view>
 <view class="cc-nav-spacer" style="height: {{navHeight}}px;"></view>
@@ -160,4 +165,6 @@
       查看全部 {{total}} 位同事
     </view>
   </view>
+</view>
+
 </view>

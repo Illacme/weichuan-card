@@ -122,8 +122,8 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     navTitle: startupBrandName(),
-    // 顶部初始透明、不显示重复的企业名；下滑越过品牌头后再渐显玻璃态导航
-    navSolid: false,
+    // 与首页同款：顶部遮罩透明度 0→1 随 scrollTop 连续渐显，滚过 navHeight 恰好为 1
+    navMask: 0,
     canBack: false,
     error: false,
     errorDiag: [] as string[],
@@ -141,10 +141,17 @@ Page({
       this.setData({ bootVisible: false, bootFade: false })
     }
   },
-  // 仅跨越阈值时写一次 setData，避免滑动过程中频繁重渲染
-  onPageScroll(e: any) {
-    const solid = Number(e && e.scrollTop) > 140
-    if (solid !== this.data.navSolid) this.setData({ navSolid: solid })
+  // 与首页 onPageScroll 逐字同口径：把 scrollTop 映射到顶部遮罩透明度，
+  // 滚过顶栏下沿（navHeight）时恰好浮现；带 0.01 死区避免高频无效渲染。
+  onPageScroll(e: { scrollTop: number }) {
+    const navH = this.data.navHeight || 64
+    let o = e.scrollTop / navH
+    if (o < 0) o = 0
+    if (o > 1) o = 1
+    if (Math.abs(o - this.data._lastMask) >= 0.01) {
+      this.setData({ navMask: o })
+      this.data._lastMask = o
+    }
   },
   noop() {},
 

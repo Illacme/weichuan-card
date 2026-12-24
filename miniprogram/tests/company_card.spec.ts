@@ -159,16 +159,18 @@ describe('企业名片页：企业视频与封面占位（0091 A 口径）', () 
 })
 
 describe('企业名片页：高端品牌头、克制头像兜底与播放键收窄', () => {
-  it('顶部导航初始透明不重复企业名，滚动后才渐显标题', () => {
+  it('顶部导航与员工名片页同构：透明融入主题渐变、白色标题、滚动后渐显白遮罩', () => {
     const ts = read('pages/company-card/company-card.ts')
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
-    expect(ts).toContain('navSolid: false')
+    expect(ts).toContain('navMask: 0')
     expect(ts).toContain('onPageScroll(')
-    expect(wxml).toContain("navSolid ? 'cc-nav-solid' : ''")
-    expect(wxml).toMatch(/class="cc-nav-title"[^>]*wx:if="\{\{navSolid/)
-    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*var\(--wc-primary-soft\)/)
-    expect(wxss).toMatch(/\.cc-nav-solid\s*\{[^}]*backdrop-filter/)
+    expect(wxml).toContain('class="cc-nav-mask" style="opacity: {{navMask}}"')
+    expect(wxml).toMatch(/class="cc-nav-title \{\{navMask >= 0\.5 \? 'scrolled' : ''\}\}"[^>]*wx:if="\{\{!booting && navTitle\}\}"/)
+    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*transparent/)
+    expect(wxss).toMatch(/\.cc-nav-mask\s*\{[^}]*rgba\(255,255,255,0\.98\)/)
+    expect(wxss).toMatch(/\.cc-nav-title\s*\{[^}]*color:\s*#fff/)
+    expect(wxss).toMatch(/\.cc-nav-title\.scrolled\s*\{[^}]*color:\s*#333/)
   })
 
   it('企业主体卡上半部有主题浅渐变与材质 LOGO 底座，且不出现冗余类型徽标', () => {
@@ -181,27 +183,35 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     expect(wxss).not.toContain('.cc-badge')
   })
 
-  it('顶部标题栏随风格模板主题色变化，不再露全局固定灰底', () => {
+  it('整页背景与员工名片页逐字同源：顶部主色原色 → 浅蓝 → 浅灰，不露灰底', () => {
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
-    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*var\(--wc-primary-soft\)/)
-    expect(wxss).toMatch(/\.cc-nav-spacer\s*\{[^}]*background:\s*var\(--wc-primary-soft\)/)
-    expect(wxss).toMatch(/\.cc-nav-solid\s*\{[^}]*border-bottom:\s*1rpx solid var\(--wc-primary-border\)/)
-    expect(wxss).toMatch(/\.cc-nav-title\s*\{[^}]*color:\s*var\(--wc-primary-deep\)/)
-    expect(wxss).toMatch(/\.cc-nav-back-arrow\s*\{[^}]*border-left:\s*4rpx solid var\(--wc-primary-deep\)/)
-    expect(wxml).toContain('navSolid ? \'cc-nav-solid\' : \'\'')
+    const home = read('pages/index/index.wxss')
+    expect(wxml).toContain('<view class="cc-shell wc-theme {{themeClass}}">')
+    const shell = /\.cc-shell\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    expect(shell).toContain('rgba(var(--wc-primary-rgb), 1) 0')
+    expect(shell).toContain('rgba(var(--wc-primary-rgb), 0.9) 12%')
+    expect(shell).toContain('var(--wc-primary-soft) 48%')
+    expect(shell).toContain('var(--wc-primary-tint)')
+    expect(home).toContain('rgba(var(--wc-primary-rgb), var(--top-alpha, 1)) 0')
+    expect(wxss).toMatch(/\.cc-nav-spacer\s*\{[^}]*background:\s*transparent/)
   })
 
   it('左上角「我的」与首页/门户同款胶囊，仅在无返回键的扫码落地页出现', () => {
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
     const ts = read('pages/company-card/company-card.ts')
-    expect(wxml).toMatch(/class="cc-nav-back"[^>]*wx:if="\{\{canBack\}\}"/)
+    expect(wxml).toMatch(/class="cc-nav-back[^"]*"[^>]*wx:if="\{\{canBack\}\}"/)
     expect(wxml).toMatch(/class="cc-nav-me"[^>]*wx:if="\{\{!canBack\}\}"[^>]*bindtap="goMe"/)
     expect(wxml).toContain('wc-user-icon')
     expect(wxml).toContain('>我的<')
-    expect(wxss).toMatch(/\.cc-nav-me\s*\{[^}]*transform:\s*translateY\(8rpx\)/)
-    expect(wxss).toMatch(/\.cc-nav-me\s*\{[^}]*border:\s*1rpx solid rgba\(var\(--wc-primary-rgb\), 0\.45\)/)
+    const navMe = /\.cc-nav-me\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    expect(navMe).toContain('transform: translateY(8rpx)')
+    expect(navMe).toContain('border: 1rpx solid rgba(var(--wc-primary-rgb), 0.45)')
+    // 胶囊必须走内容高度的 flex 项居中，不能被 absolute top/bottom 拉满整条 44px 导航条
+    expect(navMe).not.toContain('position: absolute')
+    expect(navMe).not.toContain('top: 0')
+    expect(wxss).toMatch(/\.cc-nav-title\s*\{[^}]*transform:\s*translateY\(8rpx\)/)
     expect(ts).toContain("goMe() {")
     expect(ts).toContain("'/pages/employee/me/me'")
   })
