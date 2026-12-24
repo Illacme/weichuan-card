@@ -3,9 +3,11 @@
        平台版比独立版多出品牌标语与「注册我的企业名片」入口，承载「平台 = 选企业门户 +
        企业入驻」的产品语义，但不重复说明操作（见 me.ts loadRegisterConfig）。 -->
   <view class="guest" wx:if="{{!me}}">
-    <!-- 平台版品牌标语置顶，只留一句 slogan；企业切换条紧贴员工登录卡组成同一张卡 -->
+    <!-- 平台版品牌标语置顶，保留原有 slogan + 副标题双层引导；
+         整体上移靠 .guest 顶距收紧实现，不改模块自身呼吸感 -->
     <view class="me-brand" wx:if="{{showCompanyRegister}}">
       <view class="me-brand-title">{{portalIntro || '汇聚好企业，连接新机遇'}}</view>
+      <view class="me-brand-sub">选择身份进入，或创建你的企业名片</view>
     </view>
 
     <view class="me-entry">
@@ -20,11 +22,17 @@
       </view>
     </view>
 
-    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示；单行行动入口，不堆标签与说明 -->
-    <view class="me-card me-card-register" wx:if="{{showCompanyRegister}}" bindtap="goCompanyRegister"
-      hover-class="me-card-hover">
-      <view class="me-register-action">注册我的企业名片<text class="me-register-arrow">›</text></view>
-    </view>
+    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示。
+         独立「企业入驻」分区 + 带图标的浅主色横条，与上方白色员工卡里的次级文字链
+         在分区、背景、形态上三重区分，不再上下紧挨着用同一套样式。 -->
+    <block wx:if="{{showCompanyRegister}}">
+      <view class="group-label">企业入驻</view>
+      <view class="me-card me-card-register" bindtap="goCompanyRegister" hover-class="me-card-hover">
+        <view class="me-register-icon">企</view>
+        <view class="me-register-action">注册我的企业名片</view>
+        <text class="me-register-arrow">›</text>
+      </view>
+    </block>
   </view>
 
   <!-- 已登录 -->

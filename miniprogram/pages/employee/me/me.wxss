@@ -1,14 +1,15 @@
 /* 「我的」页未登录态专属样式：按身份分卡，主次清晰，平台版与独立版差异成体系。 */
 
 .guest {
-  padding: 24rpx 24rpx 0;
+  /* 与首页首卡同距（16rpx 20rpx），让平台品牌卡整体上移、紧贴微信胶囊区下方 */
+  padding: 16rpx 20rpx 0;
 }
 
 /* 平台版品牌引导置顶：后台「门户介绍文案」可配，留空回退内置 slogan。
-   浅主色渐变天光 + 更舒展的留白，作为页面第一眼，而不是夹在切换栏与员工卡之间 */
+   保留原有 slogan + 副标题与舒展留白，作为页面第一眼的品牌门面 */
 .me-brand {
-  padding: 36rpx 28rpx 30rpx;
-  margin-bottom: 20rpx;
+  padding: 48rpx 28rpx 36rpx;
+  margin-bottom: 24rpx;
   border-radius: var(--wc-r-card);
   background: linear-gradient(150deg, var(--wc-primary-soft) 0%, #fff 88%);
   border: 1rpx solid var(--wc-primary-border);
@@ -21,6 +22,12 @@
   color: var(--wc-primary-deep);
   letter-spacing: 2rpx;
   line-height: 1.4;
+}
+
+.me-brand-sub {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #7c8a9a;
 }
 
 /* 企业切换条 + 员工登录卡合为一张卡：切换栏是卡片头，员工操作紧随其下，
@@ -71,10 +78,12 @@
   color: #9aa7b4;
 }
 
-/* 企业入驻卡：仅平台版显示，用浅主色底与员工卡形成身份区隔 */
+/* 企业入驻卡：独立分区 + 带图标的浅主色横条，和白底员工卡彻底区分形态 */
 .me-card-register {
-  padding: 24rpx 28rpx;
-  background: var(--wc-primary-soft);
+  display: flex;
+  align-items: center;
+  padding: 20rpx 24rpx;
+  background: linear-gradient(120deg, var(--wc-primary-soft) 0%, #fff 92%);
   border: 1rpx solid var(--wc-primary-border);
 }
 
@@ -82,10 +91,24 @@
   opacity: 0.9;
 }
 
-.me-register-action {
+.me-register-icon {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 16rpx;
+  margin-right: 18rpx;
+  flex-shrink: 0;
+  background: var(--wc-primary-tint);
+  color: var(--wc-primary-deep);
+  font-size: 26rpx;
+  font-weight: 600;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+}
+
+.me-register-action {
+  flex: 1;
+  min-width: 0;
   font-size: 30rpx;
   font-weight: 600;
   color: var(--wc-primary-deep);

@@ -87,17 +87,20 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     expect(guest).not.toContain('style="height: 1rpx')
   })
 
-  it('企业入驻独立成卡，仅平台版且后台开放时显示，单行行动不堆四角标签与说明', () => {
+  it('品牌模块保留原 slogan + 副标题且上移，企业入驻独立分区与带图标横条不撞员工卡样式', () => {
     const guest = guestBlock()
     expect(guest).toContain('class="me-brand" wx:if="{{showCompanyRegister}}"')
     expect(guest).toContain('{{portalIntro || \'汇聚好企业，连接新机遇\'}}')
-    expect(guest).not.toContain('选择身份进入')
-    expect(guest).toContain('class="me-card me-card-register" wx:if="{{showCompanyRegister}}"')
+    expect(guest).toContain('选择身份进入，或创建你的企业名片')
+    expect(guest, '企业入驻独立分区，不与员工卡上下紧挨').toContain('<view class="group-label">企业入驻</view>')
+    expect(guest).toContain('class="me-card me-card-register"')
+    expect(guest).toContain('me-register-icon')
     expect(guest).toContain('bindtap="goCompanyRegister"')
     expect(guest).toContain('注册我的企业名片')
     expect(guest).not.toContain('我还没有企业')
     expect(guest).not.toContain('免费创建')
     expect(guest).not.toContain('开通后即可定制')
+    expect(guest.indexOf('bindtap="goApply"')).toBeLessThan(guest.indexOf('>企业入驻<'))
   })
 
   it('隐私政策沉到页面底部合规区，不与业务按钮混在同一张卡', () => {
@@ -123,9 +126,13 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
 
   it('页面级样式落地，平台引导卡与入驻卡有独立视觉层级', () => {
     const css = readFileSync(WXSS_PATH, 'utf-8')
-    for (const sel of ['.me-brand', '.me-card', '.me-card-register', '.me-link-row', '.me-privacy']) {
+    for (const sel of ['.me-brand', '.me-brand-sub', '.me-card', '.me-card-register',
+      '.me-register-icon', '.me-link-row', '.me-privacy']) {
       expect(css, `缺少 ${sel}`).toContain(sel)
     }
+    expect(css).toMatch(/\.guest\s*\{[^}]*padding:\s*16rpx 20rpx 0/)
+    expect(css).toMatch(/\.me-brand\s*\{[^}]*padding:\s*48rpx 28rpx 36rpx/)
+    expect(css).toMatch(/\.me-card-register\s*\{[^}]*display:\s*flex/)
     expect(css).toMatch(/\.me-primary\s*\{[^}]*margin-top:\s*0/)
   })
 })
