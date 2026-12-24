@@ -56,6 +56,15 @@ Page({
     // 「注册我的企业名片」入口：仅平台级小程序（SOURCE_COMPANY_ID=0）且后台开放时显示。
     // 企业自有小程序写死企业，不该出现「注册别家企业」的入口。
     showCompanyRegister: false,
+    // 独立版（SOURCE_COMPANY_ID !== 0）未登录首屏的企业身份锚点。
+    // 独立版不走 company-switch，由本页读一次 /api/company 取本企业简称与 LOGO 作卡头；
+    // 平台版由企业切换条承担身份选择，不读这一份（避免与用户粘滞选择打架）。
+    isStandalone: SOURCE_COMPANY_ID !== 0,
+    orgName: '',
+    orgLogo: '',
+    orgInitial: '',
+    // LOGO 加载失败记 URL（见 utils/thumb.ts onImgFail），失败退到首字占位
+    orgLogoFail: '',
     // 平台版未登录态品牌引导文案，读后台「门户介绍文案」，留空回退内置 slogan
     portalIntro: '',
     // 企业管理入口的待办角标：与工作台同口径（开通申请 / 名片修改 / 线索 / 违规图片），
@@ -69,6 +78,7 @@ Page({
     this.setData({ adminLoggedIn: hasAdminToken() })
     this.loadMe()
     this.loadRegisterConfig()
+    void this.loadOrgIdentity()
     void this.loadAdminTodoBadge()
   },
   // 读公开配置决定注册入口是否显示、品牌引导文案是否跟随后台。
@@ -85,6 +95,28 @@ Page({
       this.setData({ showCompanyRegister: r && r.code === 0 && r.enabled === true })
     } catch {
       this.setData({ showCompanyRegister: false })
+    }
+  },
+  // 独立版未登录首屏的企业身份行：仅编译期锁死单企业时读本企业公开信息。
+  // 成功一次即缓存到实例（企业身份编进包里不会变，onShow 反复触发不必重拉）；
+  // 读不到（接口失败 / 无企业名）静默不渲染整行——它只是归属锚点，不阻塞登录 / 申请。
+  async loadOrgIdentity() {
+    if (SOURCE_COMPANY_ID === 0) return
+    if ((this as any)._orgLoaded) return
+    try {
+      const r: any = await request('GET', '/api/company')
+      const d = (r && r.code === 0 && r.data) || {}
+      const name = String(d.shortName || d.name || '').trim()
+      if (!name) return
+      ;(this as any)._orgLoaded = true
+      this.setData({
+        orgName: name,
+        orgLogo: d.logo ? assetUrl(d.logo) : '',
+        orgInitial: name.slice(0, 1),
+        orgLogoFail: '',
+      })
+    } catch {
+      // 静默：企业身份行缺失时仍保留登录 / 申请主链路
     }
   },
   // 平台版切换所属企业：组件自身已更新当前企业名与粘滞，这里只刷新与租户相关的

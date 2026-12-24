@@ -4,14 +4,28 @@
        企业入驻」的产品语义，但不重复说明操作（见 me.ts loadRegisterConfig）。 -->
   <view class="guest" wx:if="{{!me}}">
     <!-- 平台版品牌标语置顶，保留原有 slogan + 副标题双层引导；
-         整体上移靠 .guest 顶距收紧实现，不改模块自身呼吸感 -->
+         整体上移靠 .guest 顶距收紧实现，不改模块自身呼吸感。
+         副标题不再写「创建你的企业名片」——下方「企业入驻」已是同一动作，同屏不重复说两遍 -->
     <view class="me-brand" wx:if="{{showCompanyRegister}}">
       <view class="me-brand-title">{{portalIntro || '汇聚好企业，连接新机遇'}}</view>
-      <view class="me-brand-sub">选择身份进入，或创建你的企业名片</view>
+      <view class="me-brand-sub">让每一次企业连接，从一张名片开始</view>
     </view>
 
     <view class="me-entry">
       <company-switch label="当前企业" bind:change="onCompanyChange" />
+
+      <!-- 独立版（编译期锁死单企业，不做企业切换）未登录首屏的企业身份行：
+           放在唯一卡片的卡头位置（与平台版切换条同位），LOGO + 企业名 + 欢迎语，
+           给单企业小程序一个明确归属锚点。读 /api/company 失败时整行不渲染 -->
+      <view class="me-org" wx:if="{{isStandalone && orgName}}">
+        <image class="me-org-logo" wx:if="{{orgLogo && orgLogoFail !== orgLogo}}" src="{{orgLogo}}" mode="aspectFit"
+          binderror="onImgFail" data-fail="orgLogoFail" data-src="{{orgLogo}}" />
+        <view class="me-org-logo me-org-logo-ph" wx:else>{{orgInitial}}</view>
+        <view class="me-org-info">
+          <view class="me-org-name">{{orgName}}</view>
+          <view class="me-org-sub">欢迎回来</view>
+        </view>
+      </view>
 
       <view class="me-card">
         <!-- 左主（登录）+ 右次（新员工申请加入）双行动并排，
@@ -24,8 +38,7 @@
     </view>
 
     <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示。
-         独立「企业入驻」分区 + 带图标的浅主色横条，与上方白色员工卡里的次级文字链
-         在分区、背景、形态上三重区分，不再上下紧挨着用同一套样式。 -->
+         独立「企业入驻」分区 + 白卡浅色图标横条：退回普通卡片形态，饱和主色只留给「员工登录」。 -->
     <block wx:if="{{showCompanyRegister}}">
       <view class="group-label">企业入驻</view>
       <view class="me-card me-card-register" bindtap="goCompanyRegister" hover-class="me-card-hover">

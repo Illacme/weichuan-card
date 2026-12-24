@@ -93,7 +93,9 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     const guest = guestBlock()
     expect(guest).toContain('class="me-brand" wx:if="{{showCompanyRegister}}"')
     expect(guest).toContain('{{portalIntro || \'汇聚好企业，连接新机遇\'}}')
-    expect(guest).toContain('选择身份进入，或创建你的企业名片')
+    expect(guest).toContain('让每一次企业连接，从一张名片开始')
+    // 文案去重：副标题不再与下方「注册我的企业名片」说同一个动作
+    expect(guest).not.toContain('或创建你的企业名片')
     expect(guest, '企业入驻独立分区，不与员工卡上下紧挨').toContain('<view class="group-label">企业入驻</view>')
     expect(guest).toContain('class="me-card me-card-register"')
     expect(guest).toContain('me-register-icon')
@@ -112,32 +114,103 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     expect(WXML.indexOf('class="me-privacy"')).toBeGreaterThan(WXML.indexOf('bindtap="goAdminApply"'))
   })
 
-  it('独立版不发门户介绍请求，平台版读 portal_intro_desc 并回填', async () => {
+  it('平台版读 portal_intro_desc 并回填，不读独立版企业身份接口', async () => {
     mocks.request.mockImplementation(async (_m: string, path: string) => {
       if (path === '/api/public/settings') return { code: 0, portal_intro_desc: '汇聚好企业，连接新机遇' }
       if (path === '/api/company-register/config') return { code: 0, enabled: true }
+      if (path === '/api/company') return { code: 0, data: { shortName: '不该被读到', name: '不该被读到' } }
       return {}
     })
     const p = await page()
     p.onShow()
     await flush()
+    expect(p.data.isStandalone).toBe(false)
     expect(p.data.showCompanyRegister).toBe(true)
     expect(p.data.portalIntro).toBe('汇聚好企业，连接新机遇')
+    expect(p.data.orgName).toBe('')
     expect(mocks.request.mock.calls.some((c: any[]) => c[1] === '/api/public/settings')).toBe(true)
+    expect(mocks.request.mock.calls.some((c: any[]) => c[1] === '/api/company')).toBe(false)
   })
 
-  it('页面级样式落地，平台引导卡与入驻卡有独立视觉层级', () => {
+  it('独立版未登录首屏补企业身份行：读 /api/company 回填简称/LOGO/首字并缓存，不碰平台版配置接口', async () => {
+    vi.doMock('../utils/sourceConfig', () => ({ SOURCE_COMPANY_ID: 101 }))
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/company') {
+        return { code: 0, data: { shortName: '朗汇机电', name: '朗汇机电有限公司', logo: '/p/logo.png' } }
+      }
+      return {}
+    })
+    const p = await page()
+    p.onShow()
+    await flush()
+    expect(p.data.isStandalone).toBe(true)
+    expect(p.data.showCompanyRegister).toBe(false)
+    expect(p.data.orgName).toBe('朗汇机电')
+    expect(p.data.orgLogo).toBe('https://cdn.test/p/logo.png')
+    expect(p.data.orgInitial).toBe('朗')
+    expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/company').length).toBe(1)
+    expect(mocks.request.mock.calls.some((c: any[]) => c[1] === '/api/public/settings')).toBe(false)
+    expect(mocks.request.mock.calls.some((c: any[]) => c[1] === '/api/company-register/config')).toBe(false)
+
+    // 成功一次即缓存到页面实例：再次 onShow 不再重复请求
+    p.onShow()
+    await flush()
+    expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/company').length).toBe(1)
+  })
+
+  it('独立版企业身份读取失败时静默隐藏身份行，不阻塞登录/申请入口', async () => {
+    vi.doMock('../utils/sourceConfig', () => ({ SOURCE_COMPANY_ID: 101 }))
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/company') throw new Error('offline')
+      return {}
+    })
+    const p = await page()
+    p.onShow()
+    await flush()
+    expect(p.data.orgName).toBe('')
+    expect(p.data.orgLogo).toBe('')
+    expect(p.data.showCompanyRegister).toBe(false)
+  })
+
+  it('独立版身份行位于唯一卡片卡头（切换条同位、登录卡上方），LOGO 失败退到首字占位', () => {
+    const guest = guestBlock()
+    expect(guest).toContain('class="me-org" wx:if="{{isStandalone && orgName}}"')
+    expect(guest).toContain('class="me-org-logo"')
+    expect(guest).toContain('binderror="onImgFail" data-fail="orgLogoFail"')
+    expect(guest).toContain('{{orgName}}')
+    expect(guest).toContain('{{orgInitial}}')
+    expect(guest).toContain('欢迎回来')
+    const orgAt = guest.indexOf('class="me-org"')
+    expect(orgAt).toBeGreaterThan(guest.indexOf('<company-switch'))
+    expect(orgAt).toBeLessThan(guest.indexOf('class="me-card"'))
+  })
+
+  it('页面级样式落地：统一 20rpx 栅格与圆角卡，品牌卡去描边、入驻卡退回白卡、小字提亮', () => {
     const css = readFileSync(WXSS_PATH, 'utf-8')
     for (const sel of ['.me-brand', '.me-brand-sub', '.me-card', '.me-card-register',
-      '.me-register-icon', '.me-actions', '.me-apply-btn', '.me-privacy']) {
+      '.me-register-icon', '.me-actions', '.me-apply-btn', '.me-privacy',
+      '.me-org', '.me-org-logo', '.me-org-logo-ph', '.me-org-name', '.me-org-sub']) {
       expect(css, `缺少 ${sel}`).toContain(sel)
     }
-    expect(css).toMatch(/\.guest\s*\{[^}]*padding:\s*16rpx 20rpx 0/)
+    // 1. 栅格统一：页面左右 20rpx，嵌入的 .guest 不再叠一层横向 padding；已登录 .section 改圆角卡
+    expect(css).toMatch(/\.me\s*\{[^}]*padding:\s*0 20rpx/)
+    expect(css).toMatch(/\.guest\s*\{[^}]*padding:\s*16rpx 0 0/)
+    expect(css).toMatch(/\.me \.section\s*\{[^}]*border-radius:\s*var\(--wc-r-card\)/)
+    expect(css).toMatch(/\.me \.section\s*\{[^}]*box-shadow:\s*var\(--wc-card-shadow-soft\)/)
+    // 2. 视觉分层：品牌卡去主色描边改柔阴影；入驻卡白底；主按钮仍是唯一饱和色
     expect(css).toMatch(/\.me-brand\s*\{[^}]*padding:\s*48rpx 28rpx 36rpx/)
+    expect(css).toMatch(/\.me-brand\s*\{[^}]*box-shadow:\s*var\(--wc-card-shadow-soft\)/)
+    expect(css, '品牌卡不再用主色描边').not.toMatch(/\.me-brand\s*\{[^}]*border:\s*1rpx solid/)
     expect(css).toMatch(/\.me-card-register\s*\{[^}]*display:\s*flex/)
-    expect(css).toMatch(/\.me-actions\s*\{[^}]*display:\s*flex/)
-    expect(css).toMatch(/\.me-primary\s*\{[^}]*flex:\s*1/)
+    expect(css).toMatch(/\.me-card-register\s*\{[^}]*background:\s*#fff/)
+    expect(css).not.toMatch(/\.me-card-register\s*\{[^}]*linear-gradient/)
+    // 次级行动按钮更克制：28rpx / 500，与主按钮等高
     expect(css).toMatch(/\.me-apply-btn\s*\{[^}]*background:\s*var\(--wc-primary-tint\)/)
+    expect(css).toMatch(/\.me-apply-btn\s*\{[^}]*font-size:\s*28rpx/)
+    expect(css).toMatch(/\.me-privacy\s*\{[^}]*color:\s*#8a94a0/)
+    expect(css).not.toMatch(/\.me-privacy\s*\{[^}]*color:\s*#b2b2b2/)
+    // 登录主按钮保持白底改前的主按钮语义
+    expect(css).toMatch(/\.me-primary\s*\{[^}]*flex:\s*1/)
     expect(css).toMatch(/\.me-primary\s*\{[^}]*margin-top:\s*0/)
   })
 })

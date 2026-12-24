@@ -1,18 +1,33 @@
 /* 「我的」页未登录态专属样式：按身份分卡，主次清晰，平台版与独立版差异成体系。 */
 
-.guest {
-  /* 与首页首卡同距（16rpx 20rpx），让平台品牌卡整体上移、紧贴微信胶囊区下方 */
-  padding: 16rpx 20rpx 0;
+/* 全页统一栅格：左右 20rpx（与首页 .emp-card 同距）。
+   此前全局 .me 24rpx 与 .guest 20rpx 叠加成 44rpx，登录后 .section 又是 24rpx 方角白块，
+   分组标题 / 卡片 / 合规小字各走各的内容线；现在卡片、标题、进入口共用一条 20rpx 外线 */
+.me {
+  padding: 0 20rpx;
 }
 
-/* 平台版品牌引导置顶：后台「门户介绍文案」可配，留空回退内置 slogan。
-   保留原有 slogan + 副标题与舒展留白，作为页面第一眼的品牌门面 */
+/* 已登录区局部覆盖全局方角 .section：圆角白卡 + 柔阴影，与未登录卡片同一种语言 */
+.me .section {
+  margin: 16rpx 0;
+  border-radius: var(--wc-r-card);
+  background: #fff;
+  box-shadow: var(--wc-card-shadow-soft);
+}
+
+.guest {
+  /* 与首页首卡同距（顶 16rpx），平台品牌卡 / 独立版身份行整体上移 */
+  padding: 16rpx 0 0;
+}
+
+/* 平台版品牌门面：保留 slogan + 副标题与舒展留白，但去掉主色描边、只留柔和渐变，
+   不再和下方卡片抢同一档视觉重量——饱和主色只留给「员工登录」实心按钮 */
 .me-brand {
   padding: 48rpx 28rpx 36rpx;
-  margin-bottom: 24rpx;
+  margin-bottom: 20rpx;
   border-radius: var(--wc-r-card);
-  background: linear-gradient(150deg, var(--wc-primary-soft) 0%, #fff 88%);
-  border: 1rpx solid var(--wc-primary-border);
+  background: linear-gradient(165deg, var(--wc-primary-soft) 0%, #fff 74%);
+  box-shadow: var(--wc-card-shadow-soft);
   text-align: center;
 }
 
@@ -30,14 +45,62 @@
   color: #7c8a9a;
 }
 
-/* 企业切换条 + 员工登录卡合为一张卡：切换栏是卡片头，员工操作紧随其下，
-   中间不留 24rpx 的断裂空白，选完企业一眼就能点「员工登录」 */
+/* 企业切换条 + 员工登录卡（独立版为身份行 + 登录卡）合为一张卡：
+   卡头是身份信息，员工操作紧随其下，中间不留断裂空白 */
 .me-entry {
   margin-bottom: 20rpx;
   border-radius: var(--wc-r-card);
   background: #fff;
   box-shadow: var(--wc-card-shadow-soft);
   overflow: hidden;
+}
+
+/* 独立版未登录首屏的企业身份行：做唯一卡片的卡头（与平台版企业切换条同位），
+   LOGO + 企业简称 + 欢迎语，给单企业小程序一个清晰的归属锚点 */
+.me-org {
+  display: flex;
+  align-items: center;
+  padding: 24rpx 24rpx;
+  border-bottom: 1rpx solid #edf0f5;
+}
+
+.me-org-logo {
+  width: 72rpx;
+  height: 72rpx;
+  flex: none;
+  margin-right: 18rpx;
+  border-radius: 16rpx;
+  background: var(--wc-primary-tint);
+}
+
+.me-org-logo-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--wc-primary-soft) 0%, var(--wc-primary-tint) 100%);
+  color: var(--wc-primary-deep);
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.me-org-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.me-org-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2a35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-org-sub {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #8a94a0;
 }
 
 .me-entry > .me-card {
@@ -49,7 +112,7 @@
 
 .me-card {
   margin-bottom: 20rpx;
-  padding: 28rpx 24rpx 12rpx;
+  padding: 24rpx;
   border-radius: var(--wc-r-card);
   background: #fff;
   box-shadow: var(--wc-card-shadow-soft);
@@ -67,7 +130,10 @@
   flex: 1;
   min-width: 0;
   margin-top: 0;
-  line-height: 2.6;
+  padding: 0;
+  height: 84rpx;
+  line-height: 84rpx;
+  font-size: 30rpx;
 }
 
 .me-apply-btn {
@@ -75,24 +141,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 24rpx;
+  height: 84rpx;
+  padding: 0 26rpx;
   border-radius: var(--wc-r-control);
   border: 1rpx solid var(--wc-primary-border);
   background: var(--wc-primary-tint);
   color: var(--wc-primary-deep);
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 500;
-  line-height: 2.6;
   box-sizing: border-box;
 }
 
-/* 企业入驻卡：独立分区 + 带图标的浅主色横条，和白底员工卡彻底区分形态 */
+/* 企业入驻卡：退回白卡 + 浅色图标横条，靠蓝色图标收呼应，
+   不再整条铺饱和蓝渐变，避免与主按钮、品牌卡争夺第一视觉 */
 .me-card-register {
   display: flex;
   align-items: center;
-  padding: 20rpx 24rpx;
-  background: linear-gradient(120deg, var(--wc-primary-soft) 0%, #fff 92%);
-  border: 1rpx solid var(--wc-primary-border);
+  padding: 22rpx 24rpx;
+  background: #fff;
+  box-shadow: var(--wc-card-shadow-soft);
 }
 
 .me-card-hover {
@@ -118,20 +185,20 @@
   flex: 1;
   min-width: 0;
   font-size: 30rpx;
-  font-weight: 600;
-  color: var(--wc-primary-deep);
+  font-weight: 500;
+  color: #1f2a35;
 }
 
 .me-register-arrow {
   margin-left: 12rpx;
   font-size: 34rpx;
-  color: var(--wc-primary);
+  color: #c2c9d2;
 }
 
-/* 合规入口沉底，不与业务卡片混排 */
+/* 合规入口沉底，不与业务卡片混排；颜色从 #b2b2b2 提亮，小字对比度不再发虚 */
 .me-privacy {
   margin: 28rpx 0 40rpx;
   text-align: center;
   font-size: 24rpx;
-  color: #b2b2b2;
+  color: #8a94a0;
 }
