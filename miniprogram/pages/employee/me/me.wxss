@@ -55,27 +55,35 @@
   box-shadow: var(--wc-card-shadow-soft);
 }
 
-/* 去掉卡头标题与四角标签后，主按钮就是身份入口，卡片更短更干净 */
+/* 去掉卡头标题与四角标签后，主次双行动并排：左实心登录、右浅主题底申请加入，
+   等高但不同视觉权重，一屏完成「已有账号 / 新员工」两条路径的选择 */
+.me-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 16rpx;
+}
+
 .me-primary {
+  flex: 1;
+  min-width: 0;
   margin-top: 0;
   line-height: 2.6;
 }
 
-.me-link-row {
+.me-apply-btn {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 20rpx 8rpx 8rpx;
-}
-
-.me-link-label {
-  font-size: 28rpx;
-  color: #334155;
-}
-
-.me-link-arrow {
-  font-size: 32rpx;
-  color: #9aa7b4;
+  justify-content: center;
+  padding: 0 24rpx;
+  border-radius: var(--wc-r-control);
+  border: 1rpx solid var(--wc-primary-border);
+  background: var(--wc-primary-tint);
+  color: var(--wc-primary-deep);
+  font-size: 30rpx;
+  font-weight: 500;
+  line-height: 2.6;
+  box-sizing: border-box;
 }
 
 /* 企业入驻卡：独立分区 + 带图标的浅主色横条，和白底员工卡彻底区分形态 */

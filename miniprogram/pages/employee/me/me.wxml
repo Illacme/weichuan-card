@@ -14,10 +14,11 @@
       <company-switch label="当前企业" bind:change="onCompanyChange" />
 
       <view class="me-card">
-        <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
-        <view class="me-link-row" bindtap="goApply" hover-class="cell-hover">
-          <text class="me-link-label">申请开通员工账号</text>
-          <text class="me-link-arrow">›</text>
+        <!-- 左主（登录）+ 右次（新员工申请加入）双行动并排，
+             右侧用浅主题底次级按钮，和主按钮等高但不同重，告别压在下面的细文字链 -->
+        <view class="me-actions">
+          <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
+          <view class="me-apply-btn" bindtap="goApply" hover-class="cell-hover">申请加入企业</view>
         </view>
       </view>
     </view>

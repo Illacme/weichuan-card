@@ -73,16 +73,18 @@ function guestBlock(): string {
 }
 
 describe('未登录态按身份分卡（平台版 / 独立版）', () => {
-  it('去掉「我是员工 / 已有账号」卡头行，员工登录是唯一主按钮、申请为次级链接', () => {
+  it('去掉「我是员工 / 已有账号」卡头行，左侧登录主按钮 + 右侧「申请加入企业」次级按钮', () => {
     const guest = guestBlock()
     expect(guest).toContain('class="me-card"')
     expect(guest).not.toContain('我是员工')
     expect(guest).not.toContain('已有账号')
     expect(guest).not.toContain('暂无账号？去申请')
+    expect(guest).not.toContain('申请开通员工账号')
+    expect(guest).toContain('class="me-actions"')
     expect(guest).toContain('bindtap="goLogin"')
-    expect(guest).toContain('bindtap="goApply"')
-    expect(guest).toContain('me-link-row')
-    expect(guest).toContain('me-link-arrow')
+    expect(guest).toContain('class="me-apply-btn" bindtap="goApply"')
+    expect(guest).toContain('申请加入企业')
+    expect(guest.indexOf('bindtap="goLogin"')).toBeLessThan(guest.indexOf('bindtap="goApply"'))
     expect((guest.match(/class="primary-btn/g) || []).length, '访客态只保留一个实心主按钮').toBe(1)
     expect(guest).not.toContain('style="height: 1rpx')
   })
@@ -127,12 +129,15 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
   it('页面级样式落地，平台引导卡与入驻卡有独立视觉层级', () => {
     const css = readFileSync(WXSS_PATH, 'utf-8')
     for (const sel of ['.me-brand', '.me-brand-sub', '.me-card', '.me-card-register',
-      '.me-register-icon', '.me-link-row', '.me-privacy']) {
+      '.me-register-icon', '.me-actions', '.me-apply-btn', '.me-privacy']) {
       expect(css, `缺少 ${sel}`).toContain(sel)
     }
     expect(css).toMatch(/\.guest\s*\{[^}]*padding:\s*16rpx 20rpx 0/)
     expect(css).toMatch(/\.me-brand\s*\{[^}]*padding:\s*48rpx 28rpx 36rpx/)
     expect(css).toMatch(/\.me-card-register\s*\{[^}]*display:\s*flex/)
+    expect(css).toMatch(/\.me-actions\s*\{[^}]*display:\s*flex/)
+    expect(css).toMatch(/\.me-primary\s*\{[^}]*flex:\s*1/)
+    expect(css).toMatch(/\.me-apply-btn\s*\{[^}]*background:\s*var\(--wc-primary-tint\)/)
     expect(css).toMatch(/\.me-primary\s*\{[^}]*margin-top:\s*0/)
   })
 })
