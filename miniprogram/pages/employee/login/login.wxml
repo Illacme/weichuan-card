@@ -48,6 +48,6 @@
       <view class="wx-login-icon"></view>
       <text class="wx-login-label">微信一键登录</text>
     </button>
-    <view class="wx-login-hint">首次使用请先用手机号密码登录，在「我的」页绑定微信后即可一键登录</view>
+    <view class="wx-login-hint">申请加入审核通过后，用申请时的微信可直接一键登录；由管理员建号的员工，首次请用手机号和初始密码登录，之后可在「我的」页绑定或更换微信</view>
   </view>
 </view>

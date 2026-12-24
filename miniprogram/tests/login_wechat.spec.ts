@@ -97,12 +97,26 @@ describe('登录页 · 微信一键登录', () => {
 
     const m = wxStub.showModal.mock.calls[0][0]
     expect(m.title).toBe('还没有绑定微信')
-    expect(m.content).toContain('密码登录')
+    expect(m.content).toContain('手机号和密码登录')
     expect(m.content).toContain('「我的」页绑定')
     expect(storage.has('empToken')).toBe(false)
     expect(wxStub.navigateBack).not.toHaveBeenCalled()
     // 不能同时再弹一个 toast 说「登录失败」——两条提示叠在一起，用户只会更困惑
     expect(wxStub.showToast).not.toHaveBeenCalled()
+  })
+
+  it('绑定了多个员工账号（code=3 + 多个）：标题与解法区分于未绑定，不再让用户去「我的」绑定', async () => {
+    mocks.request.mockResolvedValueOnce({ code: 3, msg: '该微信绑定了多个员工账号，请用手机号密码登录' })
+    const p = await loginPage()
+
+    await p.onWechatLogin()
+
+    const m = wxStub.showModal.mock.calls[0][0]
+    expect(m.title).toBe('该微信绑定了多个员工账号')
+    expect(m.content).toContain('手机号和密码登录')
+    expect(m.content).not.toContain('「我的」页绑定')
+    expect(storage.has('empToken')).toBe(false)
+    expect(wxStub.navigateBack).not.toHaveBeenCalled()
   })
 
   it('wx.login 拿不到 code：提示重试，不发请求', async () => {

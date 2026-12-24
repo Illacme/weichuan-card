@@ -530,3 +530,47 @@ describe('apply/open 审核结果可查 + 订阅失败引导', () => {
     expect(wxml).not.toContain('初始密码')
   })
 })
+
+// 页面描述必须与真实实现一一对得上（用户 2026-12-25 要求核查）：
+//  - 审核早就不只在 PC 后台：小程序管理工作台也能通过/驳回，写死「超管在 PC 后台」不准确；
+//  - 申请人提交时采集了 openid，审核通过建号时写进员工记录，所以「可直接微信一键登录」为真，
+//    但要用「申请时的微信」；
+//  - 备用手机号在名片上是「手机」一栏主号下方第二行（不是并列独立字段），主号才可用于密码登录；
+//  - 同意项要写全实际用途：审核申请、创建员工账号、生成并展示电子名片。
+describe('apply/open 页面描述与真实实现一致', () => {
+  const HERE = dirname(fileURLToPath(import.meta.url))
+  const wxml = readFileSync(join(HERE, '..', 'pages/apply/open/open.wxml'), 'utf8')
+  const json = JSON.parse(readFileSync(join(HERE, '..', 'pages/apply/open/open.json'), 'utf8'))
+
+  it('页面标题与入口文案统一为「申请加入企业」', () => {
+    expect(json.navigationBarTitleText).toBe('申请加入企业')
+  })
+
+  it('审核主体与渠道准确：企业管理员审核，PC 后台与小程序管理工作台均可处理', () => {
+    expect(wxml).toContain('提交后由企业管理员审核（PC 后台或小程序管理工作台均可处理）')
+    expect(wxml).not.toContain('超管在 PC 后台审核')
+    expect(wxml).not.toContain('超管审核通过后')
+  })
+
+  it('通过后的结果准确：自动建号，且用申请时的微信即可一键登录', () => {
+    expect(wxml).toContain('通过后自动创建员工账号，用申请时的微信打开小程序即可一键登录')
+    expect(wxml).toContain('用本次申请时的微信打开小程序，在「我的」页即可微信一键登录')
+    expect(wxml).toContain('未收到审核结果通知也能在下面查询审核进度')
+    expect(wxml).not.toContain('没收到通知也能在下面查进度')
+  })
+
+  it('隐私同意写全实际用途：审核开通申请、创建员工账号、生成展示电子名片', () => {
+    expect(wxml).toContain('同意本小程序收集上述信息，用于审核开通申请、创建员工账号及生成展示我的电子名片')
+  })
+
+  it('备用手机号说明与名片实际展示一致（手机一栏主号下方，主号仍为登录账号）', () => {
+    expect(wxml).toContain('placeholder="选填，备用手机号"')
+    expect(wxml).toContain('填写后会显示在名片「手机」一栏主号下方，主号仍作为登录账号')
+    expect(wxml).not.toContain('与主号并列展示')
+  })
+
+  it('头像与昵称用途、可修改路径与实现一致', () => {
+    expect(wxml).toContain('头像通过后会作为名片头像展示，登录后也可在「编辑名片」中修改')
+    expect(wxml).toContain('昵称便于管理员核实身份')
+  })
+})

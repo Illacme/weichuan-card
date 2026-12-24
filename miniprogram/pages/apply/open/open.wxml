@@ -55,7 +55,7 @@
        输入框才能与其它行左缘对齐；提示改走输入框内的 placeholder -->
   <view class="form-item form-item-sub" wx:if="{{showPhone2}}">
     <text class="label"></text>
-    <input data-field="phone2" value="{{form.phone2}}" bindinput="onInput" placeholder="备用手机号" />
+    <input data-field="phone2" value="{{form.phone2}}" bindinput="onInput" placeholder="选填，备用手机号" />
     <view class="del-sub" bindtap="togglePhone2"><text class="del-sub-x">×</text></view>
   </view>
   <view class="form-item">
@@ -80,20 +80,20 @@
     <view class="agree-text">
       <text>我已阅读并同意</text>
       <text class="agree-link" catchtap="goPrivacy">《隐私政策》</text>
-      <text>，同意本小程序收集上述信息用于生成与展示我的电子名片</text>
+      <text>，同意本小程序收集上述信息，用于审核开通申请、创建员工账号及生成展示我的电子名片</text>
     </view>
   </view>
 
   <button class="submit-btn" loading="{{saving}}" bindtap="onSubmit">提交申请</button>
   <view class="tip">
-    提交后由超管在 PC 后台审核，通过即自动创建账号；头像与微信昵称为选填，便于管理员核实身份，头像也可登录后在「编辑名片」中修改。手机号右侧的「+ 备用手机号」可展开第二个号码（选填）：填写后名片上与主号并列展示，主号仍作为登录账号
+    提交后由企业管理员审核（PC 后台或小程序管理工作台均可处理）；通过后自动创建员工账号，用申请时的微信打开小程序即可一键登录。头像与微信昵称选填：头像通过后会作为名片头像展示，登录后也可在「编辑名片」中修改；昵称便于管理员核实身份。手机号右侧的「+ 备用手机号」可展开第二个号码（选填），填写后会显示在名片「手机」一栏主号下方，主号仍作为登录账号
   </view>
 </view>
 
 <view class="done" wx:else>
   <view class="done-icon">✓</view>
   <view class="done-title">申请已提交</view>
-  <view class="done-tip">超管审核通过后，打开小程序即可用微信一键登录；没收到通知也能在下面查进度</view>
+  <view class="done-tip">企业管理员审核通过后，用本次申请时的微信打开小程序，在「我的」页即可微信一键登录；未收到审核结果通知也能在下面查询审核进度</view>
   <!-- 一次性订阅可能没同意 / 没额度：查询凭证是提交时服务端签发的第二条路，
        只回状态与驳回理由，不回姓名/手机，也不回只在审批时生成且仅存哈希的登录凭据。 -->
   <view class="progress-box" wx:if="{{progressToken}}">
