@@ -143,11 +143,13 @@ describe('员工头像 / 企业 Logo 弹码契约', () => {
     const hideAfter = app.match(/[^{}]*ec-code-badge-dot::after[^{]*\{[^}]*display:\s*none[^}]*\}/)
     expect(hideAfter, 'LOGO 圆点须隐藏基线白色扫码框').toBeTruthy()
     expect(hideAfter![0].slice(0, hideAfter![0].indexOf('{'))).toContain('.emp-card .ec-logo-slot .ec-code-badge.ec-code-badge-dot::after')
-    expect(wxml, 'pill 档须给 LOGO 区块预留药丸位').toContain("' ec-logo-slot-pill' : ''")
-    expect(wxml, 'pill 档须给简称兜底预留文字空间').toContain("' ec-logo-fallback-pill' : ''")
-    expect(app).toMatch(/\.emp-card \.ec-logo-slot\.ec-logo-slot-pill\s*\{[^}]*margin-right:\s*40rpx/)
-    expect(app).toMatch(/\.emp-card \.ec-logo-slot\.ec-logo-slot-pill \.ec-code-badge\.ec-code-badge-pill\s*\{[^}]*right:\s*-40rpx/)
-    expect(app).toMatch(/\.emp-card \.ec-logo-fallback\.ec-logo-fallback-pill\s*\{[^}]*padding-right:\s*44rpx/)
+    expect(wxml).toContain("' ec-logo-slot-pill' : ''")
+    expect(wxml).toContain("' ec-logo-fallback-pill' : ''")
+    const pillOutside = app.match(/\.emp-card \.ec-logo-slot\.ec-logo-slot-pill[^{]*\{[^}]*top:\s*-26rpx[^}]*\}/)
+    expect(pillOutside, 'pill 须抬到 LOGO 右上角外侧且不挤动布局').toBeTruthy()
+    expect(pillOutside![0]).toContain('.emp-card .ec-logo-fallback.ec-logo-fallback-pill .ec-code-badge.ec-code-badge-pill')
+    expect(app, 'pill 档不得给 LOGO 槽位加 margin-right 挤动原位置').not.toMatch(/\.ec-logo-slot\.ec-logo-slot-pill\s*\{[^}]*margin-right/)
+    expect(app, 'pill 档不得改简称兜底内边距挤动原位置').not.toMatch(/\.ec-logo-fallback\.ec-logo-fallback-pill\s*\{[^}]*padding-right/)
   })
 
   it('角标与简称兜底徽标走主题 token，不写死颜色', () => {
