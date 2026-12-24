@@ -337,17 +337,35 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 	})
 }
 
+// wxacodeCacheBustURL 给公开形态的码图 URL 追加环境版本查询参数。
+//
+// 对象键固定（p/wxacode/<staffID>.jpg、company_<cid>.jpg），切 wxacode_env_version
+// 时是原地覆盖写；而 /uploads/ 其余静态资源在 CDN / nginx 按 immutable 长缓存，
+// 旧 URL 会继续被 EdgeOne 和浏览器喂一年，表现为「刚生成的体验版码扫出来还是正式版」。
+// 把 env 编进 URL 查询串后，切换版本天然换缓存键，无需手工刷 CDN；签名 URL 本身
+// 每次重签且不进 CDN 缓存，不追加。
+func wxacodeCacheBustURL(u, env string) string {
+	if u == "" || env == "" {
+		return u
+	}
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	return u + sep + "env=" + env
+}
+
 // resolveWxacodeURL 公开桶返回公开 URL；私有桶（且存储支持签名）返回限时 GET URL（每次重签，1 小时有效）。
 // 本地驱动无 Signer：静态路由已托管，回退公开 URL。
 func resolveWxacodeURL(e wxacodeEntry, cfg config.Config, up storage.Uploader) (string, error) {
 	if effectivePublic(cfg) {
-		return e.publicURL, nil
+		return wxacodeCacheBustURL(e.publicURL, e.env), nil
 	}
 	if s, ok := up.(storage.Signer); ok {
 		// 签名时长取系统设置（默认 1 小时），下限 1 分钟
 		return s.SignGetURL(e.key, signTTL("wxacode_sign_ttl_minutes", 60))
 	}
-	return e.publicURL, nil
+	return wxacodeCacheBustURL(e.publicURL, e.env), nil
 }
 
 // resolveWXAppID 小程序 AppID：优先取系统设置 wx_appid，留空时回退环境变量 WX_APPID。

@@ -1312,7 +1312,7 @@ curl -sI https://<域名>/assets/<任一hash文件>.js | grep -iE 'cache-control
 > 唯一仍需人工做的是：改缓存策略 / 换缩略图规格后在 EdgeOne 清对应路径并验首次 MISS。
 
 源站 nginx（见 `deploy/baota/nginx-site.live.conf` 的 `/uploads/` 段）已经给「非 wxacode 的上传」发了
-`Cache-Control: public, max-age=31536000, immutable`，给 `^~ /uploads/wxacode/` 发了 `no-cache`
+`Cache-Control: public, max-age=31536000, immutable`，给 `^~ /uploads/p/wxacode/` 发了 `no-cache`（小程序码是原地覆盖重写，不能缓存；返回 URL 另带 `?env=release|trial` 作环境切换的缓存键隔离）
 （小程序码是**原地覆盖**重写，不能缓存）。
 
 **但 Cloudflare 的 Browser Cache TTL 默认 4 小时（`max-age=14400`）会覆盖源站的 Cache-Control**——
@@ -1329,7 +1329,7 @@ curl -sI https://<域名>/assets/<任一hash文件>.js | grep -iE 'cache-control
 CF → Caching → Configuration → **Browser Cache TTL** → 选 **Respect Existing Headers**。
 
 为什么安全：本站点所有来源的 `Cache-Control` 都是**显式**的——`/assets/` 是 immutable 1 年、
-`/index.html` 是 no-cache、`/uploads/wxacode/` 是 no-cache、`/uploads/` 其余是 immutable 1 年、
+`/index.html` 是 no-cache、`/uploads/p/wxacode/` 是 no-cache、`/uploads/` 其余是 immutable 1 年、
 `/theme-previews/` 是 immutable 1 年（靠 URL 上的 `?v=` 构建戳破缓存，见 §5.2.6）。
 改成 Respect Existing 之后 CF 一律原样透传：HTML 仍 no-cache（不发版不缓存）、
 wxacode 仍 no-cache（重生成即生效）、其余按 1 年 + immutable 缓存。
@@ -1354,12 +1354,12 @@ wxacode 仍 no-cache（重生成即生效）、其余按 1 年 + immutable 缓�
 | 浏览器 TTL | **Respect Existing Headers**（让源站的 immutable / no-cache 各自生效） |
 | 其余 | 留空 |
 
-⚠️ **wxacode 例外**：上面的通配 `/uploads/*` 同时命中 `/uploads/wxacode/<staffID>.jpg`，
+⚠️ **wxacode 例外**：上面的通配 `/uploads/*` 同时命中 `/uploads/p/wxacode/<staffID>.jpg`，
 而 wxacode 在源站是 `no-cache`（小程序码原地覆盖，必须每次回源）。如果这里把 Browser TTL 设成
 「1 年」而非「Respect Existing」，wxacode 会被强行缓存一年——重生成小程序码后用户拿到旧码。两种规避：
 
 - **浏览器 TTL 选「Respect Existing Headers」**（推荐）：源站 no-cache 透传，wxacode 不缓存，其余 immutable 1 年；
-- 或再加一条**更高优先级**的 Cache Rule：`/uploads/wxacode/*` → Browser TTL = Respect Existing / no-cache，排在 uploads 那条之前。
+- 或再加一条**更高优先级**的 Cache Rule：`/uploads/p/wxacode/*` → Browser TTL = Respect Existing / no-cache，排在 uploads 那条之前。
 
 表达式预览：
 ```
@@ -1377,7 +1377,7 @@ curl -sI "https://<域名>/uploads/<任一随机名文件>?cb=$RANDOM" \
 # 期望：cache-control: public, max-age=31536000, immutable；cf-cache-status: MISS
 
 # wxacode 必须 no-cache（重生成即生效）
-curl -sI "https://<域名>/uploads/wxacode/<staffID>.jpg?cb=$RANDOM" \
+curl -sI "https://<域名>/uploads/p/wxacode/<staffID>.jpg?cb=$RANDOM" \
   | grep -i cache-control
 # 期望：cache-control: no-cache
 ```
@@ -1910,7 +1910,7 @@ curl -s https://<域名>/robots.txt | grep -c 'Disallow: /'                # 必
 
 ### `X-Robots-Tag` 为什么要在 5 个地方写
 
-又是 `add_header` 的整组继承：`/assets/`、`/index.html`、`/uploads/`、`/uploads/wxacode/`
+又是 `add_header` 的整组继承：`/assets/`、`/index.html`、`/uploads/`、`/uploads/p/wxacode/`
 这四个 location 各自有 `add_header`（缓存头），server 级那组对它们**完全失效**。
 漏一个的表现很隐蔽 —— 页面照样打不开索引？不，只有那一条路径能被索引，而它恰好是
 `/index.html`，也就是**所有 SPA 深链**（`/console/companies` 等）的响应。

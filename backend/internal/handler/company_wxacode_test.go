@@ -48,15 +48,15 @@ func TestWXACodeKindIsolationContract(t *testing.T) {
 	// 客户端 page 不可信：按码类型固定，防止被拿去给任意页面出码
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d&page=pages/evil", staffID), nil, "")
 	require.EqualValues(t, 0, body["code"], "响应：%v", body)
-	require.True(t, strings.HasSuffix(dataURL(body), "/p/wxacode/990088.jpg"), "响应：%v", body)
+	require.True(t, strings.HasSuffix(dataURL(body), "/p/wxacode/990088.jpg?env=release"), "响应：%v", body)
 
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d&from=poster&page=pages/evil", staffID), nil, "")
 	require.EqualValues(t, 0, body["code"], "响应：%v", body)
-	require.True(t, strings.HasSuffix(dataURL(body), "/p/wxacode/990088_poster.jpg"), "响应：%v", body)
+	require.True(t, strings.HasSuffix(dataURL(body), "/p/wxacode/990088_poster.jpg?env=release"), "响应：%v", body)
 
 	_, body = c.do("GET", "/api/wechat/wxacode?companyId=1&page=pages/evil", nil, "")
 	require.EqualValues(t, 0, body["code"], "响应：%v", body)
-	require.True(t, strings.HasSuffix(dataURL(body), "/p/wxacode/company_1.jpg"), "响应：%v", body)
+	require.True(t, strings.HasSuffix(dataURL(body), "/p/wxacode/company_1.jpg?env=release"), "响应：%v", body)
 
 	require.Len(t, params, 3, "三码各自产生一次出码，不得共用缓存条目")
 	require.Equal(t, wechat.WXACodeParams{

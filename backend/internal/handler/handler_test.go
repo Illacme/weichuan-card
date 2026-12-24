@@ -2758,7 +2758,7 @@ func TestCDNRefreshOnOverwritePaths(t *testing.T) {
 	t.Cleanup(func() { wxacodeDrop(staffID) })
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d", staffID), nil, "")
 	require.EqualValues(t, 0, body["code"], "响应：%v", body)
-	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d.jpg", staffID),
+	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d.jpg?env=release", staffID),
 		body["data"].(map[string]interface{})["url"])
 	require.Equal(t, []string{
 		"http://final/p/library/icon-house.png",
@@ -2812,6 +2812,8 @@ func TestWxacodeEnvVersionSettingDrivesParams(t *testing.T) {
 	require.Len(t, got, 1)
 	require.Equal(t, "release", got[0].EnvVersion)
 	require.True(t, got[0].CheckPath, "正式版必须校验 page，否则配错页面要等用户扫码才发现")
+	require.True(t, strings.HasSuffix(dataURL(body), "?env=release"),
+		"码图 URL 必须带环境版本防缓存串版本：%v", body)
 
 	// 同版本重复请求应命中缓存（不重复打微信）
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d", staffID), nil, "")
@@ -2831,6 +2833,8 @@ func TestWxacodeEnvVersionSettingDrivesParams(t *testing.T) {
 	require.Len(t, got, 2, "切换环境版本后应自动重新生成，而不是等 TTL")
 	require.Equal(t, "trial", got[1].EnvVersion)
 	require.False(t, got[1].CheckPath, "体验版不该校验 page")
+	require.True(t, strings.HasSuffix(dataURL(body), "?env=trial"),
+		"切到体验版后 URL 必须换缓存键，不能让 CDN 继续喂正式版旧图：%v", body)
 }
 
 // TestPosterWxacodeUsesDistinctObjectKey 海报码与普通码必须落在**不同对象**上。
@@ -2872,13 +2876,13 @@ func TestPosterWxacodeUsesDistinctObjectKey(t *testing.T) {
 	// 普通码
 	_, body := c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d", staffID), nil, "")
 	require.EqualValues(t, 0, body["code"], "响应：%v", body)
-	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d.jpg", staffID),
+	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d.jpg?env=release", staffID),
 		body["data"].(map[string]interface{})["url"])
 
 	// 海报码：对象名带 _poster，且 scene 带来源标记
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d&from=poster", staffID), nil, "")
 	require.EqualValues(t, 0, body["code"], "响应：%v", body)
-	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d_poster.jpg", staffID),
+	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d_poster.jpg?env=release", staffID),
 		body["data"].(map[string]interface{})["url"], "海报码不能复用普通码的对象名")
 
 	// scene 口径：普通码只有 staffId，海报码多 &from=poster
@@ -2889,7 +2893,7 @@ func TestPosterWxacodeUsesDistinctObjectKey(t *testing.T) {
 
 	// 普通码重新请求仍走缓存（分键后海报码的 entry 顶不掉默认码的）
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d", staffID), nil, "")
-	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d.jpg", staffID),
+	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d.jpg?env=release", staffID),
 		body["data"].(map[string]interface{})["url"])
 	require.Len(t, gotScenes, 2, "第三次请求应命中缓存，不再调微信")
 
@@ -2897,7 +2901,7 @@ func TestPosterWxacodeUsesDistinctObjectKey(t *testing.T) {
 	// 一次 miss = 调微信 + 写存储 + 刷 CDN 三个同步外网往返，全压在海报页首屏上。
 	// 分键之前这里每请求一次就多调一次微信（海报页「很慢」的直接原因）。
 	_, body = c.do("GET", fmt.Sprintf("/api/wechat/wxacode?staffId=%d&from=poster", staffID), nil, "")
-	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d_poster.jpg", staffID),
+	require.Equal(t, fmt.Sprintf("http://final/p/wxacode/%d_poster.jpg?env=release", staffID),
 		body["data"].(map[string]interface{})["url"])
 	require.Len(t, gotScenes, 2, "海报码重复请求必须命中缓存（否则每次打开海报页都要重走一遍微信 + 存储 + CDN）")
 }
