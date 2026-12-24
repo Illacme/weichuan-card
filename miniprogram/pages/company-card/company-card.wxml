@@ -64,20 +64,20 @@
 
     <view class="cc-contact" wx:if="{{company.tel || company.address}}">
       <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
-        <view class="cc-contact-icon">电</view>
+        <view class="cc-contact-icon cc-icon-tel"></view>
         <view class="cc-contact-body">
           <view class="cc-contact-label">联系电话</view>
           <view class="cc-contact-value">{{company.tel}}</view>
         </view>
-        <view class="cc-contact-act">拨打</view>
+        <view class="cc-contact-act cc-act-call" aria-label="拨打联系电话"></view>
       </view>
       <view class="cc-contact-row" wx:if="{{company.address}}" bindtap="onCopyAddress" hover-class="cc-row-hover">
-        <view class="cc-contact-icon">址</view>
+        <view class="cc-contact-icon cc-icon-addr"></view>
         <view class="cc-contact-body">
           <view class="cc-contact-label">企业地址</view>
           <view class="cc-contact-value">{{company.address}}</view>
         </view>
-        <view class="cc-contact-act">复制</view>
+        <view class="cc-contact-act cc-act-copy" aria-label="复制企业地址"></view>
       </view>
     </view>
   </view>

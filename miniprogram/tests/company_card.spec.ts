@@ -45,6 +45,29 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(ts).not.toContain('wx.openLocation')
   })
 
+  it('联系行左右均为图标形态：左侧线性图标，右侧主题色圆形动作图标', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    expect(wxml).toContain('class="cc-contact-icon cc-icon-tel"')
+    expect(wxml).toContain('class="cc-contact-icon cc-icon-addr"')
+    expect(wxml).toContain('class="cc-contact-act cc-act-call"')
+    expect(wxml).toContain('class="cc-contact-act cc-act-copy"')
+    expect(wxml, '不再用「电/址」文字块与「拨打/复制」文字按钮').not.toContain('>电<')
+    expect(wxml).not.toContain('>址<')
+    expect(wxml).not.toContain('>拨打<')
+    expect(wxml).not.toContain('>复制<')
+    expect(wxml).toContain('aria-label="拨打联系电话"')
+    expect(wxml).toContain('aria-label="复制企业地址"')
+    for (const cls of ['cc-icon-tel', 'cc-icon-addr', 'cc-act-call', 'cc-act-copy']) {
+      expect(wxss, `${cls} 须使用内联 SVG data URI`).toMatch(
+        new RegExp(`\\.${cls}\\s*\\{[^}]*background-image:\\s*url\\("data:image/svg\\+xml;base64,`)
+      )
+    }
+    expect(wxss).toMatch(/\.cc-contact-icon\s*\{[^}]*background-color:\s*var\(--wc-primary-tint\)/)
+    expect(wxss).toMatch(/\.cc-contact-act\s*\{[^}]*background-color:\s*var\(--wc-primary\)/)
+    expect(wxss).toMatch(/\.cc-contact-act\s*\{[^}]*border-radius:\s*50%/)
+  })
+
   it('员工入口与查看全部都透传 from=company，且不做默认员工改道', () => {
     const ts = read('pages/company-card/company-card.ts')
     expect(ts).toContain("'/pages/index/index?staffId='")
