@@ -7,8 +7,8 @@
 /* 平台版品牌引导置顶：后台「门户介绍文案」可配，留空回退内置 slogan。
    浅主色渐变天光 + 更舒展的留白，作为页面第一眼，而不是夹在切换栏与员工卡之间 */
 .me-brand {
-  padding: 48rpx 28rpx 36rpx;
-  margin-bottom: 24rpx;
+  padding: 36rpx 28rpx 30rpx;
+  margin-bottom: 20rpx;
   border-radius: var(--wc-r-card);
   background: linear-gradient(150deg, var(--wc-primary-soft) 0%, #fff 88%);
   border: 1rpx solid var(--wc-primary-border);
@@ -21,12 +21,6 @@
   color: var(--wc-primary-deep);
   letter-spacing: 2rpx;
   line-height: 1.4;
-}
-
-.me-brand-sub {
-  margin-top: 12rpx;
-  font-size: 24rpx;
-  color: #7c8a9a;
 }
 
 /* 企业切换条 + 员工登录卡合为一张卡：切换栏是卡片头，员工操作紧随其下，
@@ -54,28 +48,7 @@
   box-shadow: var(--wc-card-shadow-soft);
 }
 
-.me-card-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16rpx;
-}
-
-.me-card-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #18222f;
-}
-
-.me-card-tag {
-  font-size: 22rpx;
-  color: var(--wc-primary);
-  background: var(--wc-primary-chip);
-  padding: 4rpx 16rpx;
-  border-radius: 999rpx;
-}
-
-/* 覆盖全局 .primary-btn 的 margin-top，避免卡片内多出一道空隙 */
+/* 去掉卡头标题与四角标签后，主按钮就是身份入口，卡片更短更干净 */
 .me-primary {
   margin-top: 0;
   line-height: 2.6;
@@ -85,7 +58,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 26rpx 4rpx 14rpx;
+  padding: 20rpx 8rpx 8rpx;
 }
 
 .me-link-label {
@@ -93,13 +66,14 @@
   color: #334155;
 }
 
-.me-link-hint {
-  font-size: 24rpx;
-  color: var(--wc-primary);
+.me-link-arrow {
+  font-size: 32rpx;
+  color: #9aa7b4;
 }
 
 /* 企业入驻卡：仅平台版显示，用浅主色底与员工卡形成身份区隔 */
 .me-card-register {
+  padding: 24rpx 28rpx;
   background: var(--wc-primary-soft);
   border: 1rpx solid var(--wc-primary-border);
 }
@@ -109,26 +83,23 @@
 }
 
 .me-register-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 30rpx;
   font-weight: 600;
   color: var(--wc-primary-deep);
-  padding: 8rpx 4rpx 12rpx;
 }
 
 .me-register-arrow {
   margin-left: 12rpx;
+  font-size: 34rpx;
   color: var(--wc-primary);
-}
-
-.me-register-hint {
-  font-size: 24rpx;
-  color: #7c8a9a;
-  padding: 0 4rpx 16rpx;
 }
 
 /* 合规入口沉底，不与业务卡片混排 */
 .me-privacy {
-  margin: 32rpx 0 48rpx;
+  margin: 28rpx 0 40rpx;
   text-align: center;
   font-size: 24rpx;
   color: #b2b2b2;

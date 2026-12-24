@@ -73,27 +73,31 @@ function guestBlock(): string {
 }
 
 describe('未登录态按身份分卡（平台版 / 独立版）', () => {
-  it('员工身份是唯一主按钮，申请开通降为次级链接，不再三个等权实心大按钮', () => {
+  it('去掉「我是员工 / 已有账号」卡头行，员工登录是唯一主按钮、申请为次级链接', () => {
     const guest = guestBlock()
     expect(guest).toContain('class="me-card"')
-    expect(guest).toContain('我是员工')
-    expect(guest).toContain('<text class="me-card-tag">已有账号</text>')
-    expect(guest).not.toContain('<text class="me-card-tag">加入已有企业</text>')
+    expect(guest).not.toContain('我是员工')
+    expect(guest).not.toContain('已有账号')
+    expect(guest).not.toContain('暂无账号？去申请')
     expect(guest).toContain('bindtap="goLogin"')
     expect(guest).toContain('bindtap="goApply"')
     expect(guest).toContain('me-link-row')
+    expect(guest).toContain('me-link-arrow')
     expect((guest.match(/class="primary-btn/g) || []).length, '访客态只保留一个实心主按钮').toBe(1)
     expect(guest).not.toContain('style="height: 1rpx')
   })
 
-  it('企业入驻独立成卡，仅平台版且后台开放时显示，带品牌引导与注册入口', () => {
+  it('企业入驻独立成卡，仅平台版且后台开放时显示，单行行动不堆四角标签与说明', () => {
     const guest = guestBlock()
     expect(guest).toContain('class="me-brand" wx:if="{{showCompanyRegister}}"')
     expect(guest).toContain('{{portalIntro || \'汇聚好企业，连接新机遇\'}}')
+    expect(guest).not.toContain('选择身份进入')
     expect(guest).toContain('class="me-card me-card-register" wx:if="{{showCompanyRegister}}"')
     expect(guest).toContain('bindtap="goCompanyRegister"')
     expect(guest).toContain('注册我的企业名片')
-    expect(guest).toContain('我还没有企业')
+    expect(guest).not.toContain('我还没有企业')
+    expect(guest).not.toContain('免费创建')
+    expect(guest).not.toContain('开通后即可定制')
   })
 
   it('隐私政策沉到页面底部合规区，不与业务按钮混在同一张卡', () => {

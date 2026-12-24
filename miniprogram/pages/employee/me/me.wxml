@@ -1,41 +1,29 @@
 <view class="me">
-  <!-- 未登录：按「我是员工 / 我还没有企业」两种身份分卡，不再三个等权大按钮并排。
-       平台版比独立版多出品牌引导与「企业入驻」卡，差异承载的是「平台 = 选企业门户 +
-       企业入驻」的产品语义，而不是在员工流程中间硬插一个按钮（见 me.ts loadRegisterConfig）。 -->
+  <!-- 未登录：一个动作一句话，去掉所有「标题 + 标签 + 解释」的四角文字堆砌。
+       平台版比独立版多出品牌标语与「注册我的企业名片」入口，承载「平台 = 选企业门户 +
+       企业入驻」的产品语义，但不重复说明操作（见 me.ts loadRegisterConfig）。 -->
   <view class="guest" wx:if="{{!me}}">
-    <!-- 平台版品牌标语置顶，先建立「这是哪个平台」的认知；
-         随后企业切换条紧贴「我是员工」卡组成同一张卡，选完企业即可直接登录。 -->
+    <!-- 平台版品牌标语置顶，只留一句 slogan；企业切换条紧贴员工登录卡组成同一张卡 -->
     <view class="me-brand" wx:if="{{showCompanyRegister}}">
       <view class="me-brand-title">{{portalIntro || '汇聚好企业，连接新机遇'}}</view>
-      <view class="me-brand-sub">选择身份进入，或创建你的企业名片</view>
     </view>
 
     <view class="me-entry">
       <company-switch label="当前企业" bind:change="onCompanyChange" />
 
       <view class="me-card">
-        <view class="me-card-hd">
-          <text class="me-card-title">我是员工</text>
-          <text class="me-card-tag">已有账号</text>
-        </view>
         <button class="primary-btn me-primary" bindtap="goLogin">员工登录</button>
         <view class="me-link-row" bindtap="goApply" hover-class="cell-hover">
           <text class="me-link-label">申请开通员工账号</text>
-          <text class="me-link-hint">暂无账号？去申请 ›</text>
+          <text class="me-link-arrow">›</text>
         </view>
       </view>
     </view>
 
-    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示。
-         与「申请开通员工账号」是两回事：那是加入已有企业，这是创建全新企业。 -->
+    <!-- 注册自己的企业名片：仅平台级小程序 + 后台开放时显示；单行行动入口，不堆标签与说明 -->
     <view class="me-card me-card-register" wx:if="{{showCompanyRegister}}" bindtap="goCompanyRegister"
       hover-class="me-card-hover">
-      <view class="me-card-hd">
-        <text class="me-card-title">我还没有企业</text>
-        <text class="me-card-tag">免费创建</text>
-      </view>
       <view class="me-register-action">注册我的企业名片<text class="me-register-arrow">›</text></view>
-      <view class="me-register-hint">开通后即可定制企业名片与员工账号</view>
     </view>
   </view>
 
@@ -156,13 +144,11 @@
        显示控制：已登录员工按 showAdminEntry（后台「功能授权」勾选，默认关）决定是否显示；
        未登录访客保留入口——老板/管理员通常不建员工号，拿不到员工授权，关掉会把他们
        锁在门外。管理员本人走 PC 后台或用微信免密，不经这个员工菜单。 -->
-  <view class="group-label" wx:if="{{!me || showAdminEntry}}">企业管理<text class="group-hint" wx:if="{{!adminLoggedIn}}"> · 仅管理员使用</text></view>
+  <view class="group-label" wx:if="{{!me || showAdminEntry}}">企业管理</view>
   <view class="section cells" wx:if="{{!me || showAdminEntry}}">
     <view class="cell" bindtap="goAdminApply" hover-class="cell-hover">
       <text class="cell-label">{{adminLoggedIn ? '企业管理工作台' : '管理员登录'}}</text>
       <text class="cell-value danger" wx:if="{{adminLoggedIn && adminTodoReady && adminTodoTotal > 0}}">{{adminTodoTotal}} 项待办</text>
-      <text class="cell-value" wx:elif="{{adminLoggedIn}}">{{adminTodoReady ? '进入工作台' : '查看工作台'}}</text>
-      <text class="cell-value" wx:else>用 PC 后台账号</text>
       <text class="cell-arrow">›</text>
     </view>
   </view>

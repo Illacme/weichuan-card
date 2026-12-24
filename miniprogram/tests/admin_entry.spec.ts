@@ -271,8 +271,8 @@ describe('静态守门', () => {
     expect(meWXML).toContain('{{adminTodoTotal}} 项待办')
     expect(meWXML).not.toContain('<text class="cell-value">快捷审核')
     expect(meWXML).not.toContain('<text class="cell-value">待审申请')
-    expect(meWXML).toContain('仅管理员使用')
-    expect(meWXML).toContain('wx:if="{{!adminLoggedIn}}"')
+    expect(meWXML, '企业管理分组保持干净，不堆「仅管理员使用」小字').not.toContain('仅管理员使用')
+    expect(meWXML, '未登录管理员不再堆「用 PC 后台账号」解释').not.toContain('用 PC 后台账号')
 
     // 状态由管理员令牌在 onShow 重读：只在 onLoad 算一次会「已退出仍显示旧入口」，
     // 拿员工 me 推则会让普通员工看到管理员入口文案（两套身份通道不能混）。

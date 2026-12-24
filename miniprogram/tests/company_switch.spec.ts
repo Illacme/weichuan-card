@@ -245,7 +245,7 @@ describe('平台版「我的」布局与切换弹层体验', () => {
     const guest = wxml.slice(wxml.indexOf('class="guest"'), wxml.indexOf('<!-- 已登录 -->'))
     const brandAt = guest.indexOf('class="me-brand"')
     const switchAt = guest.indexOf('<company-switch')
-    const staffAt = guest.indexOf('我是员工', switchAt)
+    const staffAt = guest.indexOf('bindtap="goLogin"', switchAt)
     expect(brandAt).toBeGreaterThanOrEqual(0)
     expect(switchAt).toBeGreaterThan(brandAt)
     expect(staffAt).toBeGreaterThan(switchAt)
