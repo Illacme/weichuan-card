@@ -268,7 +268,8 @@ fi
 
 OLD_PATH="$PATH"
 PATH="$STUB:$PATH"
-run_alert 0 EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000
+# 阶段分解用例只跑一轮，显式设 EXTERNAL_SLOW_STREAK=1 让单次超阈值即报
+run_alert 0 EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000 EXTERNAL_SLOW_STREAK=1
 PATH="$OLD_PATH"
 if has "$OUT" '[weichuan-alert] external_slow:' \
    && has "$OUT" 'DNS 3ms/TCP 187ms/TLS 250ms/回源+后端 2639ms/传输 0ms' \
@@ -290,7 +291,7 @@ STUB_TCP="$ROOT/stub-tcp"; mkdir -p "$STUB_TCP"
 printf '#!/usr/bin/env bash\nfor a in "$@"; do\n  case "$a" in\n    *time_namelookup*) printf "200 0.001 4.204 4.765 4.766 8.168 8.169"; exit 0 ;;\n    "%%{time_total}") printf "0.001"; exit 0 ;;\n  esac\ndone\nexec /usr/bin/curl "$@"\n' > "$STUB_TCP/curl"
 chmod +x "$STUB_TCP/curl"
 PATH="$STUB_TCP:$PATH"
-run_alert 0 EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000
+run_alert 0 EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000 EXTERNAL_SLOW_STREAK=1
 PATH="$OLD_PATH"
 if has "$OUT" '[weichuan-alert] external_slow:' \
    && has "$OUT" 'TCP 4202ms' \
@@ -300,6 +301,73 @@ if has "$OUT" '[weichuan-alert] external_slow:' \
   ok "TCP 主导告警：五段分解 + 本机对照 + 瞬时链路归因齐全"
 else
   bad "TCP 主导告警缺关键提示：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
+fi
+
+# ─────────────────────────────────────────────────────────────
+head_ "6. R4 连续超阈值滤波（单次尖峰不报 / 连续两次报 / 正常清零）"
+
+if has "$ALERT" 'EXTERNAL_SLOW_STREAK="${EXTERNAL_SLOW_STREAK:-2}"' \
+   && has "$ALERT" 'external_slow_streak'; then
+  ok "连续阈值默认 2 次，且用独立状态文件计数"
+else
+  bad "连续阈值默认值或计数器缺失"
+fi
+
+# 可控桩 curl：由 $ROOT/mode 决定慢/快，避免真实网络抖动影响三态断言
+STUB_TOGGLE="$ROOT/stub-toggle"; mkdir -p "$STUB_TOGGLE"
+cat > "$STUB_TOGGLE/curl" <<EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  case "\$a" in
+    *time_namelookup*)
+      if [ "\$(cat "$ROOT/mode" 2>/dev/null)" = "slow" ]; then
+        printf "200 0.003 0.190 0.440 0.441 3.080 3.081"
+      else
+        printf "200 0.001 0.010 0.020 0.021 0.100 0.100"
+      fi
+      exit 0 ;;
+    "%{time_total}") printf "0.001"; exit 0 ;;
+  esac
+done
+exec /usr/bin/curl "\$@"
+EOF
+chmod +x "$STUB_TOGGLE/curl"
+STREAK_STATE="$ROOT/streak_state"; mkdir -p "$STREAK_STATE"
+RUN_STREAK() {
+  PATH="$STUB_TOGGLE:$PATH" run_alert 0 STATE_DIR="$STREAK_STATE" \
+    EXTERNAL_URL=https://example.com/healthz/ready EXTERNAL_MAX_MS=2000 "$@"
+  PATH="$OLD_PATH"
+}
+
+printf 'slow' > "$ROOT/mode"
+RUN_STREAK
+if ! has "$OUT" 'external_slow:'; then
+  ok "第 1 次超阈值：只累计不告警（滤掉单次尖峰）"
+else
+  bad "第 1 次超阈值就报了：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
+fi
+
+RUN_STREAK
+if has "$OUT" '[weichuan-alert] external_slow:' && has "$OUT" '连续 2 次超阈值'; then
+  ok "第 2 次连续超阈值：告警且消息带连续次数"
+else
+  bad "第 2 次连续超阈值没报：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
+fi
+
+printf 'fast' > "$ROOT/mode"
+RUN_STREAK
+if ! has "$OUT" 'external_slow:'; then
+  ok "恢复正常：不告警且计数器清零"
+else
+  bad "恢复正常仍告警：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
+fi
+
+printf 'slow' > "$ROOT/mode"
+RUN_STREAK
+if ! has "$OUT" 'external_slow:'; then
+  ok "清零后再次单次超阈值：仍不告警（证明清零生效，非靠冷却吞掉）"
+else
+  bad "清零后单次超阈值就报（计数器没清）：$(grep 'weichuan-alert' "$OUT" | tr '\n' ' ')"
 fi
 
 # ─────────────────────────────────────────────────────────────

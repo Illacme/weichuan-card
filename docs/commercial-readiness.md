@@ -7847,3 +7847,9 @@ stderr 只有 `summer-compiler` 日志，微信侧其实什么都没收到。12-
 退出→耗尽重试后报错且文案不丢。`backend/README.md` 上传一节补一句说明。
 
 **验证**：`go test ./...` 全绿，`gofmt -l` 干净。
+
+## 第一百四十一轮：外部拨测告警阈值与连续判定（2026-12-24）
+
+企业微信频繁收到 `[wecard-alert] external_slow`（12:21:04 耗时 2341ms，DNS 8/TCP 35/TLS 58/回源+后端 2238ms）。取证：本机后端 2ms、直连本机 nginx HTTPS p95 14ms、外部 120 次 p95 448ms/max 606ms、源站自测 120 次 p95 589ms/max 1226ms，均 0 次超 2s；12:21:04 的 nginx 访问日志是 `200 25`，慢在 EdgeOne 免费版边缘回源那一段偶发单次尖峰，而非后端/nginx。告警脚本 R4 每分钟从源站自打公网域名（多绕「源站→边缘→回源→源站」一圈），2000ms 阈值 + 单次即报 + 两站共用机器人，把偶发抖动放大成每 30~50 分钟一条、同一波推两条。
+
+改动：`scripts/alert_check.sh` 的 `EXTERNAL_MAX_MS` 默认 2000→3000，`EXTERNAL_SLOW_STREAK` 默认 2（STATE_DIR 下 `external_slow_streak` 计数，未超阈值即清零，连续 2 次超阈值才告警，消息带「连续 N 次超阈值」）；`selftest_alert_check.sh` 新增第 6 组三态用例（单次不报/连续两次报/正常清零），既有两组阶段分解端到端用例显式 `EXTERNAL_SLOW_STREAK=1`；`backend/README.md` 与 `docs/deploy-runbook.md` 同步口径。两站脚本已 scp 更新、`bash -n` 通过、CI selftest 31/31 全绿。纯运维脚本改动，不动业务代码与线上服务。

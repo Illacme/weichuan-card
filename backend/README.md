@@ -1754,7 +1754,8 @@ SQLite `VACUUM INTO`、PG 容器内 `pg_dump -Fc`，gzip 后按 `KEEP_DAYS` 轮�
   超 `BACKUP_MAX_HOURS`(默认 26h) 即告警（backup.sh 失败时无新文件，本规则兜底）
 - **R4 外部拨测**：从对外地址（`EXTERNAL_URL`）访问 `/healthz/ready`——R1 是本机视角，看不出
   域名没解析 / 443 未放行 / 反代 upstream 挂了 / 证书过期这类「本机全绿、用户全挂」的故障。
-  同时校验响应耗时（`EXTERNAL_MAX_MS`，默认 2000ms）与证书剩余有效期（`CERT_MIN_DAYS`，默认 14 天）。
+  同时校验响应耗时（`EXTERNAL_MAX_MS`，默认 3000ms）与证书剩余有效期（`CERT_MIN_DAYS`，默认 14 天），
+  且须连续 `EXTERNAL_SLOW_STREAK`（默认 2）次超阈值才告警，滤掉 CDN 回源单次尖峰。
   慢告警不再只说「链路变慢」：一次 curl 采齐 DNS / TCP / TLS / 回源+后端 / 传输五段耗时，
   并探一次同机 `HEALTH_URL` 做对照，直接给出主导阶段与排查方向——本机快而公网慢就指向
   CDN 回源 / 反代（别去查后端），本机也慢才指向后端自身；**七种归因分支统一带本机对照**。
@@ -1769,7 +1770,7 @@ SQLite `VACUUM INTO`、PG 容器内 `pg_dump -Fc`，gzip 后按 `KEEP_DAYS` 轮�
 # 每分钟检查（crontab）
 * * * * * cd /path/to/repo && EXTERNAL_URL=https://你的域名/healthz/ready scripts/alert_check.sh
 ```
-配置（环境变量，均有默认值）：`HEALTH_URL` / `LOG_FILE` / `BACKUP_DIR` / `BACKUP_MAX_HOURS` / `STATE_DIR` / `ALERT_WEBHOOK`(企业微信/钉钉机器人，未配置则打到 stderr) / `ALERT_COOLDOWN`(默认 1800s 防轰炸) / `EXTERNAL_URL`(默认空=R4 跳过) / `EXTERNAL_MAX_MS` / `CERT_MIN_DAYS`。本脚本不替代 Prometheus/Alertmanager，是"无监控基建也能跑"的最小闭环；R4 仍是**单点**视角，区域性故障要靠多地拨测服务。
+配置（环境变量，均有默认值）：`HEALTH_URL` / `LOG_FILE` / `BACKUP_DIR` / `BACKUP_MAX_HOURS` / `STATE_DIR` / `ALERT_WEBHOOK`(企业微信/钉钉机器人，未配置则打到 stderr) / `ALERT_COOLDOWN`(默认 1800s 防轰炸) / `EXTERNAL_URL`(默认空=R4 跳过) / `EXTERNAL_MAX_MS`(默认 3000) / `EXTERNAL_SLOW_STREAK`(默认 2) / `CERT_MIN_DAYS`。本脚本不替代 Prometheus/Alertmanager，是"无监控基建也能跑"的最小闭环；R4 仍是**单点**视角，区域性故障要靠多地拨测服务。
 
 ### 5. 指标（可选）
 `/metrics`（Prometheus 文本格式）默认关闭，**`METRICS_ENABLED=1`** 显式开启。生产建议仅内网/反代白名单可达，避免公网暴露流量规模。

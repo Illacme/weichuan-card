@@ -21,6 +21,7 @@
 #                   慢告警附 DNS/TCP/TLS/回源/传输五段耗时与主导阶段归因，并同时
 #                   探一次本机 HEALTH_URL 作对照——否则「链路慢」只会让人误去查
 #                   后端（2026-11-30 实测：本机 1ms、公网 1200ms，慢在 CDN 回源）。
+#                   连续 EXTERNAL_SLOW_STREAK 次超阈值才告警，滤掉 CDN 回源单次尖峰。
 #   R5 授权到期   ：日志新增 [LICENSE][EXPIRING] 行即告警。后端每天扫一次授权，
 #                   把「还剩几天 / 已过期」写进日志；本规则是**唯一不需要有人登录
 #                   后台**的通道，也是私有部署（没有平台后台，且到期即拒绝启动）
@@ -55,8 +56,9 @@
 #                    飞书格式不同需自行调整 -d 负载）；未配置时告警打到 stderr
 #   ALERT_COOLDOWN   同一规则两次告警的最小间隔（秒），默认 1800（防轰炸）
 #   EXTERNAL_URL     外部拨测地址（对外 https 基址 + /healthz/ready），默认空=跳过 R4
-#   EXTERNAL_MAX_MS  外部拨测耗时阈值（毫秒），默认 2000
-#   CERT_MIN_DAYS    证书剩余有效期告警阈值（天），默认 14
+#   EXTERNAL_MAX_MS      外部拨测耗时阈值（毫秒），默认 3000
+#   EXTERNAL_SLOW_STREAK 连续超阈值多少次才告警，默认 2（滤掉单次瞬时尖峰）
+#   CERT_MIN_DAYS        证书剩余有效期告警阈值（天），默认 14
 #
 # 平台：Linux（GNU coreutils）；BSD/macOS 的 stat/date 差异已在 file_mtime 内兼容。
 # 依赖：bash、curl（探活 / 外部拨测 / webhook 推送）、grep/tail/wc、awk（耗时取整）、
@@ -73,7 +75,8 @@ ALERT_TAG="${ALERT_TAG:-weichuan-alert}"
 ALERT_WEBHOOK="${ALERT_WEBHOOK:-}"
 ALERT_COOLDOWN="${ALERT_COOLDOWN:-1800}"
 EXTERNAL_URL="${EXTERNAL_URL:-}"
-EXTERNAL_MAX_MS="${EXTERNAL_MAX_MS:-2000}"
+EXTERNAL_MAX_MS="${EXTERNAL_MAX_MS:-3000}"
+EXTERNAL_SLOW_STREAK="${EXTERNAL_SLOW_STREAK:-2}"
 CERT_MIN_DAYS="${CERT_MIN_DAYS:-14}"
 
 command -v curl >/dev/null 2>&1 || { echo "[alert_check] 需要 curl（探活与 webhook 推送）" >&2; exit 1; }
@@ -246,7 +249,20 @@ check_external() {
     2??) ;;
     *) send_alert external "外部拨测 $EXTERNAL_URL 返回 HTTP ${code}（期望 2xx）：反代或后端异常" ;;
   esac
+  # 连续超阈值滤波：CDN 回源偶发单次尖峰（EdgeOne 免费版 minutes 级抖动）不该
+  # 每次都推企业微信。计数器放 STATE_DIR，每分钟跑一次天然构成「连续分钟」判定；
+  # 未超阈值即清零，连续 EXTERNAL_SLOW_STREAK 次都超阈值才真正告警。
+  local streak_file="$STATE_DIR/external_slow_streak" streak=0
+  [ -f "$streak_file" ] && streak="$(cat "$streak_file" 2>/dev/null || echo 0)"
+  case "$streak" in ''|*[!0-9]*) streak=0 ;; esac
   if [ -n "${ms:-}" ] && [ "$ms" -gt "$EXTERNAL_MAX_MS" ] 2>/dev/null; then
+    streak=$((streak + 1))
+    echo "$streak" > "$streak_file"
+  else
+    streak=0
+    echo 0 > "$streak_file"
+  fi
+  if [ "$streak" -ge "$EXTERNAL_SLOW_STREAK" ]; then
     # 同机回环对照：本机也慢就优先归因后端，别把「公网慢」当结论。
     # 复用 HEALTH_URL（默认 127.0.0.1:8080），不另开配置项，免得两套探活地址漂移。
     local_ms=0
@@ -277,7 +293,7 @@ check_external() {
     esac
     # 变量名后紧跟全角标点时必须用花括号：zh_CN.UTF-8 下 bash 会把「；」当
     # 变量名的一部分，写成 $breakdown；会报 unbound variable（2026-11-30 踩到）。
-    send_alert external_slow "外部拨测 $EXTERNAL_URL 耗时 ${ms}ms > ${EXTERNAL_MAX_MS}ms；${breakdown}；${cause}"
+    send_alert external_slow "外部拨测 $EXTERNAL_URL 连续 ${streak} 次超阈值（本次 ${ms}ms > ${EXTERNAL_MAX_MS}ms）；${breakdown}；${cause}"
   fi
 
   # 证书：只有 https 才查；openssl 缺失则跳过（不因缺工具让整条规则失效）

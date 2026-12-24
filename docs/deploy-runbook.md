@@ -2083,7 +2083,9 @@ R3 的备份新鲜度按后缀扫 `*.sql.gz` / `*.db.gz` / `*.dump.gz`（对应�
 
 `EXTERNAL_URL` 是**外部拨测**（R4）：从对外域名访问 `/healthz/ready`，覆盖本地探活看不到的
 那一半故障——域名没解析、443 没放行、证书过期、反代 upstream 挂了。同时校验响应耗时
-（`EXTERNAL_MAX_MS`，默认 2000ms）与证书剩余有效期（`CERT_MIN_DAYS`，默认 14 天）。
+（`EXTERNAL_MAX_MS`，默认 3000ms）与证书剩余有效期（`CERT_MIN_DAYS`，默认 14 天），
+且须连续 `EXTERNAL_SLOW_STREAK`（默认 2）次超阈值才告警——2026-12-24 实测 EdgeOne 免费版回源
+偶发单次 2.3s 尖峰、随后 120 次全在 606ms 内，单次告警纯属误报，故抬高阈值并加连续判定。
 不填该项则 R4 跳过（已用 UptimeRobot 之类外部拨测服务的部署可以不填，避免重复）。
 
 慢告警（`external_slow`）会附五段耗时分解：`DNS / TCP / TLS / 回源+后端 / 传输`，并同时探一次
