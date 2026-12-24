@@ -115,6 +115,25 @@ describe('企业名片页：企业视频与封面占位（0091 A 口径）', () 
     expect(json.usingComponents['company-video']).toBe('/components/company-video/index')
   })
 
+  it('影像门面位于企业主体卡内、文字简介之上，通栏贴边而非独立卡片', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    const badge = wxml.indexOf('<view class="cc-badge">')
+    const video = wxml.indexOf('<view class="cc-video"')
+    const intro = wxml.indexOf('{{company.introText}}')
+    const contact = wxml.indexOf('class="cc-contact"')
+    const heroEnd = wxml.indexOf('<!-- 企业实力摘要卡')
+    expect(badge, '身份徽标必须在视频之前').toBeGreaterThan(-1)
+    expect(video, '视频必须在身份徽标之后').toBeGreaterThan(badge)
+    expect(intro, '企业简介必须在视频之后').toBeGreaterThan(video)
+    expect(contact, '联系方式必须在简介之后').toBeGreaterThan(intro)
+    expect(video, '视频必须收在企业主体卡内').toBeLessThan(heroEnd)
+
+    const wxss = read('pages/company-card/company-card.wxss')
+    expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*overflow:\s*hidden/)
+    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*margin:\s*28rpx -36rpx 0/)
+    expect(wxss).toMatch(/\.cc-hero \.company-video \.cv[^{]*\{[^}]*border-radius:\s*0/)
+  })
+
   it('视频字段取自 /api/team.company.video 并统一过 assetUrl 绝对化', () => {
     const ts = read('pages/company-card/company-card.ts')
     expect(ts).toContain('const v = comp.video || {}')

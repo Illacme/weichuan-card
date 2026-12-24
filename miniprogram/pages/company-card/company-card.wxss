@@ -58,6 +58,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  overflow: hidden;
 }
 .cc-logo-wrap {
   width: 160rpx;
@@ -169,13 +170,17 @@
   flex-shrink: 0;
 }
 
-/* 企业视频 / 封面占位：与主体卡同宽同圆角，裁掉视频组件自带的圆角边界，
-   视觉上像企业名片的一块「影像门面」，不叠标题、不留空白占位。 */
+/* 企业视频 / 封面占位：嵌在企业主体卡内、文字简介之上，向左右贴边通栏，
+   让「LOGO / 全称 → 影像 → 简介 / 联系方式」成为同一张名片，而不是两张卡叠放。
+   父卡 .cc-hero 已 overflow:hidden，这里覆掉视频组件自带的 12rpx 内圆角，
+   四档播放形态（视频号 / txv / mp4 / 封面占位）都能贴边。 */
 .cc-video {
-  margin: 28rpx 24rpx 0;
-  border-radius: var(--wc-r-card);
-  overflow: hidden;
-  box-shadow: var(--wc-card-shadow);
+  width: calc(100% + 72rpx);
+  margin: 28rpx -36rpx 0;
+}
+.cc-hero .company-video .cv,
+.cc-hero .company-video .cv-video {
+  border-radius: 0;
 }
 
 /* 企业实力摘要卡（精选项目 / 业务服务）：与企业主体卡同宽同圆角，
