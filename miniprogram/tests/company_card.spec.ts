@@ -66,6 +66,16 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(wxss).toMatch(/\.cc-contact-icon\s*\{[^}]*background-color:\s*var\(--wc-primary-tint\)/)
     expect(wxss).toMatch(/\.cc-contact-act\s*\{[^}]*background-color:\s*var\(--wc-primary\)/)
     expect(wxss).toMatch(/\.cc-contact-act\s*\{[^}]*border-radius:\s*50%/)
+    const iconSvg = (cls: string) => {
+      const uri = new RegExp(`\\.${cls}\\s*\\{[^}]*background-image:\\s*url\\("data:image/svg\\+xml;base64,([^"]+)"`).exec(wxss)?.[1] || ''
+      return Buffer.from(uri, 'base64').toString('utf8')
+    }
+    const deskPhone = iconSvg('cc-icon-tel')
+    const callPhone = iconSvg('cc-act-call')
+    expect(deskPhone).toContain('M6.5 3h11l1 5.5h-13L6.5 3z', '左侧联系电话须用座机（听筒+底座）图标')
+    expect(deskPhone).toContain('M7.5 9.5v8a2 2 0 0 0 2 2h5')
+    expect(deskPhone, '座机图标不得与右侧手机听筒图标重复').not.toBe(callPhone)
+    expect(callPhone).toContain('M22 16.92v3a2 2 0 0 1-2.18 2')
   })
 
   it('员工入口与查看全部都透传 from=company，且不做默认员工改道', () => {
