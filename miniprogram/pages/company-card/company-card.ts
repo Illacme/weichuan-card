@@ -155,6 +155,10 @@ Page({
     })
   },
 
+  goMe() {
+    wx.navigateTo({ url: '/pages/employee/me/me' })
+  },
+
   onLoad(query: any) {
     // 扫码参数可能在 query.companyId，也可能整体编码在 query.scene 里
     const scene = decodeScene(query && query.scene)

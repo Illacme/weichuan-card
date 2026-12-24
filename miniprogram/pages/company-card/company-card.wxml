@@ -17,6 +17,13 @@
     <view class="cc-nav-back" wx:if="{{canBack}}" bindtap="goBack" hover-class="cc-nav-back-hover" aria-label="返回">
       <view class="cc-nav-back-arrow"></view>
     </view>
+    <!-- 扫码直接落地（无上一级页面）时左上角提供「我的」入口，
+         与首页 / 门户页同款胶囊、同高度对齐右侧微信胶囊；站内跳转进来时
+         左侧让位给返回箭头，上一级页面已有「我的」，不挤两个控件。 -->
+    <view class="cc-nav-me" wx:if="{{!canBack}}" bindtap="goMe" hover-class="cc-nav-me-hover" aria-label="我的">
+      <view class="wc-user-icon"></view>
+      <text class="cc-nav-me-text">我的</text>
+    </view>
     <!-- 首屏由品牌头自己承担企业身份，导航不重复显示企业名；下滑后才渐显 -->
     <view class="cc-nav-title" wx:if="{{navSolid && !booting && navTitle}}">{{navTitle}}</view>
   </view>
@@ -48,8 +55,6 @@
       <view class="cc-logo-fallback" wx:else>{{company.shortName || '企业'}}</view>
     </view>
     <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
-    <view class="cc-badge">企业名片</view>
-
     <!-- 企业视频 / 封面占位：接在「LOGO + 全称 + 徽标」之后、文字简介之前，
          做成企业主体卡内的通栏影像门面——第一屏先确认公司身份、再给一帧画面，
          然后才读简介与联系方式。无视频且无封面时整块收起，不留空白占位。

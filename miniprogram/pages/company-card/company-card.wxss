@@ -8,14 +8,15 @@
   right: 0;
   top: 0;
   z-index: 100;
-  /* 首屏透明：企业身份由下方品牌头承担，不让白色导航条把名片切成两段 */
-  background: transparent;
+  /* 首屏沿用风格模板主题浅色，与品牌头渐变起点同色，
+     不再露出全局固定灰底 #f5f5f5（四风格 × 10 配色下会脱节） */
+  background: var(--wc-primary-soft);
   transition: background 0.2s ease;
 }
 .cc-nav-solid {
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--wc-primary-soft);
   backdrop-filter: blur(12rpx);
-  border-bottom: 1rpx solid rgba(27, 42, 58, 0.06);
+  border-bottom: 1rpx solid var(--wc-primary-border);
 }
 .cc-nav-inner {
   height: 44px;
@@ -37,17 +38,38 @@
 .cc-nav-back-arrow {
   width: 18rpx;
   height: 18rpx;
-  border-left: 4rpx solid #1b2a3a;
-  border-bottom: 4rpx solid #1b2a3a;
+  border-left: 4rpx solid var(--wc-primary-deep);
+  border-bottom: 4rpx solid var(--wc-primary-deep);
   transform: rotate(45deg);
+}
+/* 「我的」胶囊：与首页 .nav-me / 门户 .portal-me 逐项同款，
+   translateY(8rpx) 对齐右侧微信系统胶囊的高度（用户真机反馈的对齐要求）。 */
+.cc-nav-me {
+  position: absolute;
+  left: 24rpx;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 6rpx 20rpx;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1rpx solid rgba(var(--wc-primary-rgb), 0.45);
+  border-radius: 28rpx;
+  box-sizing: border-box;
+  transform: translateY(8rpx);
+}
+.cc-nav-me-hover { opacity: 0.8; }
+.cc-nav-me-text {
+  font-size: 26rpx;
+  color: var(--wc-primary);
 }
 .cc-nav-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #1b2a3a;
+  color: var(--wc-primary-deep);
 }
 .cc-nav-spacer {
-  background: transparent;
+  background: var(--wc-primary-soft);
 }
 
 .cc-page {
@@ -108,17 +130,6 @@
   text-align: center;
   line-height: 1.4;
   letter-spacing: 1rpx;
-}
-.cc-badge {
-  margin-top: 16rpx;
-  padding: 8rpx 28rpx;
-  border-radius: var(--wc-r-chip);
-  border: 1rpx solid var(--wc-primary);
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--wc-primary-deep);
-  font-size: 22rpx;
-  letter-spacing: 4rpx;
-  text-indent: 4rpx;
 }
 .cc-intro {
   margin-top: 28rpx;
@@ -190,7 +201,7 @@
    四档播放形态（视频号 / txv / mp4 / 封面占位）都能贴边。 */
 .cc-video {
   width: calc(100% + 72rpx);
-  margin: 36rpx -36rpx 0;
+  margin: 44rpx -36rpx 0;
 }
 .cc-hero .company-video .cv,
 .cc-hero .company-video .cv-video {

@@ -117,20 +117,20 @@ describe('企业名片页：企业视频与封面占位（0091 A 口径）', () 
 
   it('影像门面位于企业主体卡内、文字简介之上，通栏贴边而非独立卡片', () => {
     const wxml = read('pages/company-card/company-card.wxml')
-    const badge = wxml.indexOf('<view class="cc-badge">')
+    const fullname = wxml.indexOf('{{company.fullName || company.shortName')
     const video = wxml.indexOf('<view class="cc-video"')
     const intro = wxml.indexOf('{{company.introText}}')
     const contact = wxml.indexOf('class="cc-contact"')
     const heroEnd = wxml.indexOf('<!-- 企业实力摘要卡')
-    expect(badge, '身份徽标必须在视频之前').toBeGreaterThan(-1)
-    expect(video, '视频必须在身份徽标之后').toBeGreaterThan(badge)
+    expect(fullname, '企业全称必须在视频之前').toBeGreaterThan(-1)
+    expect(video, '视频必须在企业全称之后').toBeGreaterThan(fullname)
     expect(intro, '企业简介必须在视频之后').toBeGreaterThan(video)
     expect(contact, '联系方式必须在简介之后').toBeGreaterThan(intro)
     expect(video, '视频必须收在企业主体卡内').toBeLessThan(heroEnd)
 
     const wxss = read('pages/company-card/company-card.wxss')
     expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*overflow:\s*hidden/)
-    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*margin:\s*36rpx -36rpx 0/)
+    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*margin:\s*44rpx -36rpx 0/)
     expect(wxss).toMatch(/\.cc-hero \.company-video \.cv[^{]*\{[^}]*border-radius:\s*0/)
   })
 
@@ -167,16 +167,43 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     expect(ts).toContain('onPageScroll(')
     expect(wxml).toContain("navSolid ? 'cc-nav-solid' : ''")
     expect(wxml).toMatch(/class="cc-nav-title"[^>]*wx:if="\{\{navSolid/)
-    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*transparent/)
+    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*var\(--wc-primary-soft\)/)
     expect(wxss).toMatch(/\.cc-nav-solid\s*\{[^}]*backdrop-filter/)
   })
 
-  it('企业主体卡上半部有主题浅渐变与材质 LOGO 底座，徽标改细描边', () => {
+  it('企业主体卡上半部有主题浅渐变与材质 LOGO 底座，且不出现冗余类型徽标', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
     expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*linear-gradient\(180deg,\s*var\(--wc-primary-soft\)/)
     expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*box-shadow:/)
-    expect(wxss).toMatch(/\.cc-badge\s*\{[^}]*border:\s*1rpx solid var\(--wc-primary\)/)
     expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*width:\s*176rpx/)
+    expect(wxml, '品牌头不出现「企业名片」类型冗余标签').not.toContain('class="cc-badge"')
+    expect(wxss).not.toContain('.cc-badge')
+  })
+
+  it('顶部标题栏随风格模板主题色变化，不再露全局固定灰底', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*var\(--wc-primary-soft\)/)
+    expect(wxss).toMatch(/\.cc-nav-spacer\s*\{[^}]*background:\s*var\(--wc-primary-soft\)/)
+    expect(wxss).toMatch(/\.cc-nav-solid\s*\{[^}]*border-bottom:\s*1rpx solid var\(--wc-primary-border\)/)
+    expect(wxss).toMatch(/\.cc-nav-title\s*\{[^}]*color:\s*var\(--wc-primary-deep\)/)
+    expect(wxss).toMatch(/\.cc-nav-back-arrow\s*\{[^}]*border-left:\s*4rpx solid var\(--wc-primary-deep\)/)
+    expect(wxml).toContain('navSolid ? \'cc-nav-solid\' : \'\'')
+  })
+
+  it('左上角「我的」与首页/门户同款胶囊，仅在无返回键的扫码落地页出现', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    const ts = read('pages/company-card/company-card.ts')
+    expect(wxml).toMatch(/class="cc-nav-back"[^>]*wx:if="\{\{canBack\}\}"/)
+    expect(wxml).toMatch(/class="cc-nav-me"[^>]*wx:if="\{\{!canBack\}\}"[^>]*bindtap="goMe"/)
+    expect(wxml).toContain('wc-user-icon')
+    expect(wxml).toContain('>我的<')
+    expect(wxss).toMatch(/\.cc-nav-me\s*\{[^}]*transform:\s*translateY\(8rpx\)/)
+    expect(wxss).toMatch(/\.cc-nav-me\s*\{[^}]*border:\s*1rpx solid rgba\(var\(--wc-primary-rgb\), 0\.45\)/)
+    expect(ts).toContain("goMe() {")
+    expect(ts).toContain("'/pages/employee/me/me'")
   })
 
   it('P1：无头像员工用克制的姓名尾字占位，不再整段大字塞满圆形', () => {
