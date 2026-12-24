@@ -166,7 +166,7 @@ Page({
   // 曾经这里会 wx.login → POST /api/admin/login/wechat，两个代价：
   //  ① 异步期间 WXML 已渲染审核页 → 真机上「先闪一下列表再跳登录页」；
   //  ② 每次 onShow 都消耗 login:<IP> 限流桶（与账号密码登录共用，10 次/分），
-  //     把用户主动点「用当前微信免密进入」时的额度挤没，弹出「登录尝试过于频繁」。
+  //     把用户主动点「微信免密进入」时的额度挤没，弹出「登录尝试过于频繁」。
   // 静默免密已移到入口 adminEntry.goAdminArea，且只在绑定过 + 过冷却窗口时做一次。
   ensureAuth() {
     if (!hasAdminToken()) {

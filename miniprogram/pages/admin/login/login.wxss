@@ -80,11 +80,14 @@
 }
 
 /* ---------- 账号密码卡片 ---------- */
+/* 卡片不设底部内边距：主按钮满宽贴卡片底边，与下方微信按钮等宽（原先按钮缩在
+   padding 里，比微信按钮短一截）；overflow hidden 让按钮底角跟随卡片圆角 */
 .admlogin-card {
   background: #fff;
   border-radius: 24rpx;
   box-shadow: 0 10rpx 30rpx rgba(30, 90, 160, 0.10);
-  padding: 12rpx 32rpx 32rpx;
+  padding: 12rpx 32rpx 0;
+  overflow: hidden;
 }
 
 .admlogin-field {
@@ -108,25 +111,25 @@
 }
 
 /* button 默认收缩宽度 + line-height:2.55 + 左右 padding，
-   只写高度会出现「按钮变窄靠左、文字偏下」；这里显式 flex 居中 + 满宽 + 清 padding。 */
+   只写高度会出现「按钮变窄靠左、文字偏下」；这里显式 flex 居中 + 满宽 + 清 padding。
+   负左右外边距 + calc 撑满卡片全宽（= 下方微信按钮宽度），底角对齐卡片圆角 24rpx */
 .admlogin-submit {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
+  width: calc(100% + 64rpx);
   box-sizing: border-box;
   padding: 0;
   height: 92rpx;
   line-height: 1;
-  margin: 36rpx 0 8rpx;
+  margin: 36rpx -32rpx 0;
   font-size: 32rpx;
   font-weight: 600;
   text-align: center;
   white-space: nowrap;
   color: #fff;
-  border-radius: 46rpx;
+  border-radius: 0 0 24rpx 24rpx;
   background: linear-gradient(135deg, var(--wc-primary), #35b3ff);
-  box-shadow: 0 10rpx 24rpx rgba(var(--wc-primary-rgb), 0.28);
 }
 
 .admlogin-submit::after {

@@ -32,7 +32,7 @@
     <!-- 微信免密是次入口：白底绿描边 + 微信图标，弱于蓝色主按钮但一眼可辨 -->
     <button class="admlogin-wx" loading="{{wxSubmitting}}" disabled="{{checking || wxSubmitting}}" bindtap="onWechatLogin">
       <view class="admlogin-wx-icon"></view>
-      <text class="admlogin-wx-label">用当前微信免密进入</text>
+      <text class="admlogin-wx-label">微信免密进入</text>
     </button>
     <view class="admlogin-tip">{{checking ? '正在验证管理员身份…' : tip}}</view>
   </view>

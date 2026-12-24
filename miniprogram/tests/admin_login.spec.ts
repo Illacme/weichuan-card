@@ -256,6 +256,7 @@ describe('已登录', () => {
 describe('静态守门', () => {
   const loginWXML = readFileSync(resolve(HERE, '../pages/admin/login/login.wxml'), 'utf8')
   const loginWXSS = readFileSync(resolve(HERE, '../pages/admin/login/login.wxss'), 'utf8')
+  const loginTS = readFileSync(resolve(HERE, '../pages/admin/login/login.ts'), 'utf8')
 
   it('视觉与员工登录页同款：渐变天光 + 品牌磁贴 + 白底卡片 + 微信绿次按钮', () => {
     expect(loginWXSS).toContain('background: #f3f6fa')
@@ -278,6 +279,25 @@ describe('静态守门', () => {
     expect(loginWXSS).toContain('white-space: nowrap')
     expect(loginWXSS).toContain('::after')
     expect(loginWXSS).toContain('border: none')
+  })
+
+  it('登录按钮满宽贴卡片底边、与微信按钮等宽，不再缩在卡片 padding 里短一截', () => {
+    expect(loginWXSS).toMatch(/\.admlogin-card\s*\{[^}]*padding:\s*12rpx 32rpx 0/)
+    expect(loginWXSS).toMatch(/\.admlogin-card\s*\{[^}]*overflow:\s*hidden/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*width:\s*calc\(100% \+ 64rpx\)/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*margin:\s*36rpx -32rpx 0/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*border-radius:\s*0 0 24rpx 24rpx/)
+    expect(loginWXSS).toMatch(/\.admlogin-wx\s*\{[^}]*width:\s*100%/)
+  })
+
+  it('微信按钮文案精简为「微信免密进入」，下方说明讲清绑定时机与换微信做法', () => {
+    expect(loginWXML).toContain('>微信免密进入<')
+    expect(loginWXML).not.toContain('用当前微信免密进入')
+    expect(loginTS).toContain('首次用账号密码登录成功后')
+    expect(loginTS).toContain('自动把当前微信绑定到该管理员账号')
+    expect(loginTS).toContain('微信免密进入')
+    expect(loginTS).toContain('更换微信时')
+    expect(loginTS).toContain('重新绑定')
   })
 
   it('两个按钮在 checking 期间一起禁用，并给出可见的校验中提示', () => {
