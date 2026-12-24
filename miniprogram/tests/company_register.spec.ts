@@ -55,7 +55,11 @@ beforeEach(() => {
   installPageCapture()
   wxStub = installWx().wx
   mocks.request.mockClear()
-  mocks.request.mockResolvedValue({ code: 0, msg: 'ok' })
+  // 路由式默认响应：onLoad 的公开配置读取不抢走用例为提交接口准备的一次性响应
+  mocks.request.mockImplementation(async (_method: string, path: string) => {
+    if (path === '/api/company-register/config') return { code: 0, enabled: true, autoApprove: false }
+    return { code: 0, msg: 'ok' }
+  })
 })
 
 async function page() {
@@ -134,8 +138,8 @@ describe('apply/company 注册页', () => {
   })
 
   it('人工审核结果：成功页显示申请已提交、无「去登录后台」标志', async () => {
-    mocks.request.mockResolvedValueOnce({ code: 0, msg: '已提交，等待审核', autoApproved: false })
     const p = await page()
+    mocks.request.mockResolvedValueOnce({ code: 0, msg: '已提交，等待审核', autoApproved: false })
     p.setData({ form: fullForm(), agreed: true })
     await p.onSubmit()
     await flush()
@@ -144,8 +148,8 @@ describe('apply/company 注册页', () => {
   })
 
   it('自动开通结果：成功页标记 autoApproved 并带企业编号', async () => {
-    mocks.request.mockResolvedValueOnce({ code: 0, msg: '已开通', autoApproved: true, companyId: 101 })
     const p = await page()
+    mocks.request.mockResolvedValueOnce({ code: 0, msg: '已开通', autoApproved: true, companyId: 101 })
     p.setData({ form: fullForm(), agreed: true })
     await p.onSubmit()
     await flush()
@@ -296,5 +300,76 @@ describe('apply/company 注册结果可查 + 订阅失败引导', () => {
     expect(wxml).toContain('查询注册进度')
     expect(wxml).toMatch(/wx:if="\{\{!autoApproved && progressToken\}\}"/)
     expect(wxml).not.toContain('初始密码')
+  })
+})
+
+// 面向新访客的文案守门：
+//  - 只讲「填完能得到什么 / 下一步做什么」，不暴露开通规则来自后台配置或平台后台处理；
+//  - 自动开通状态（config.autoApprove=true）才展示「免审资格 + 三个月门户推荐权益」；
+//  - 读取失败静默降级为普通注册页，不打断填写。
+describe('apply/company 新访客文案与自动开通权益卡', () => {
+  const HERE = dirname(fileURLToPath(import.meta.url))
+  const WXML = readFileSync(resolve(HERE, '..', 'pages/apply/company/company.wxml'), 'utf-8')
+
+  it('自动开通状态：读到 autoApprove 后展示免审资格与三个月门户推荐权益', async () => {
+    mocks.request.mockImplementation(async (_method: string, path: string) =>
+      path === '/api/company-register/config'
+        ? { code: 0, enabled: true, autoApprove: true }
+        : { code: 0, msg: 'ok' }
+    )
+    const p = await page()
+
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/company-register/config')
+    expect(p.data.autoApprove).toBe(true)
+
+    // 权益卡仅由 autoApprove 控制显隐，文案是访客视角的两项权益
+    expect(WXML).toContain('benefit-box" wx:if="{{autoApprove}}"')
+    expect(WXML).toContain('免审资格')
+    expect(WXML).toContain('三个月门户推荐权益')
+    expect(WXML).toContain('提交成功立即开通')
+  })
+
+  it('非自动开通：autoApprove 保持 false，不展示也不报错', async () => {
+    const p = await page()
+    expect(p.data.autoApprove).toBe(false)
+    expect(wxStub.showToast).not.toHaveBeenCalled()
+  })
+
+  it('配置读取失败：静默保持不展示，不打断访客填写', async () => {
+    mocks.request.mockImplementation(async (_method: string, path: string) => {
+      if (path === '/api/company-register/config') throw new Error('connect timeout')
+      return { code: 0, msg: 'ok' }
+    })
+    const p = await page()
+    expect(p.data.autoApprove).toBe(false)
+    expect(wxStub.showToast).not.toHaveBeenCalled()
+  })
+
+  it('访客文案不暴露规则来源：无「后台配置」「平台在后台」「审核队列」等表述', () => {
+    expect(WXML).not.toContain('后台配置')
+    expect(WXML).not.toContain('后台处理')
+    expect(WXML).not.toContain('平台在后台')
+    expect(WXML).not.toContain('按后台')
+    expect(WXML).not.toContain('审核队列')
+    expect(WXML).not.toContain('人工审核')
+  })
+
+  it('面向新访客：先讲能得到什么，表单与凭证说明写清用途', () => {
+    expect(WXML).toContain('免费开通你的企业电子名片')
+    expect(WXML).toContain('统一定制品牌名片、添加员工')
+    expect(WXML).toContain('企业信息')
+    expect(WXML).toContain('这两项是你以后进入企业后台的账号和密码')
+    // 自动开通时按钮与底部提示才承诺「立即开通」，非自动开通只说结果会通知
+    expect(WXML).toContain("{{autoApprove ? '立即注册开通' : '提交注册'}}")
+    expect(WXML).toContain('提交后企业名片立即开通')
+    expect(WXML).toContain('结果会通过微信消息送达')
+  })
+
+  it('成功页文案：两种结果都只说结果与下一步，不暴露内部流程', () => {
+    expect(WXML).toContain("{{autoApproved ? '企业已开通' : '注册信息已提交'}}")
+    expect(WXML).toContain('用刚刚设置的管理员账号和密码进入企业后台')
+    expect(WXML).toContain('开通后会通过微信消息通知你')
+    expect(WXML).not.toContain('进入审核队列')
+    expect(WXML).not.toContain('由平台在后台')
   })
 })

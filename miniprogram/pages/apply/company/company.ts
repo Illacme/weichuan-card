@@ -18,13 +18,17 @@ import {
 // 不归属任何现有租户——所以提交请求刻意**不带 companyId**（request 层的租户白名单
 // 也不含本路径），后端不按粘滞租户归属。
 //
-// 提交后两种结果，由后端按 mp_register_auto_approve 决定：
+// 提交后两种结果（访客侧文案不解释规则来源，只说结果与下一步）：
 //   - 自动开通：直接建企业 + 管理员（申请人自设账号密码）+ 试用授权，autoApproved=true，
 //     申请人立即可用自己设的账号密码登录后台定制名片；
 //   - 人工审核：落 pending 队列，autoApproved=false，等平台超管审核。
 //
 // 隐私合规：表单采集企业联系人姓名 / 手机属个人信息，必须主动勾选同意才提交（PIPL
 // 告知—同意）。提交时预取「审核结果通知」模板并在手势栈里请求订阅，开通/驳回后能收到通知。
+//
+// 页面顶部权益卡：读公开配置 /api/company-register/config 的 autoApprove——
+// 当前为自动开通时向访客展示「免审资格 + 三个月门户推荐权益」；读取失败 / 非自动开通
+// 按普通注册页展示，不向访客解释规则来自哪里，也不打断填写。
 
 interface RegisterResult {
   code: number
@@ -46,6 +50,8 @@ Page({
     agreed: false,
     saving: false,
     submitted: false,
+    // 当前是否为自动开通：只用于决定是否向访客展示免审 + 三个月门户推荐权益卡
+    autoApprove: false,
     // 自动开通 or 待审核，决定成功页文案
     autoApproved: false,
     companyId: 0,
@@ -65,6 +71,19 @@ Page({
     loadAuditTemplate(0)
     // 上次提交留下的凭证：退出再进来仍能查进度，不必重新填一遍表单
     this.setData({ progressToken: wx.getStorageSync('companyRegisterProgressToken') || '' })
+    void this.loadRegisterConfig()
+  },
+  // 读公开配置决定是否展示权益卡（自动开通状态）。no-store 端点，每次进入页面取真实值；
+  // 失败静默保持不展示——权益卡只是加分项，缺失不影响注册主流程，也不提示错误。
+  async loadRegisterConfig() {
+    try {
+      const r = await request<{ code?: number; autoApprove?: boolean }>('GET', '/api/company-register/config')
+      if (r && r.code === 0) {
+        this.setData({ autoApprove: r.autoApprove === true })
+      }
+    } catch {
+      // 静默：按普通注册页展示
+    }
   },
   onInput(e: any) {
     const field = e.currentTarget.dataset.field

@@ -1,25 +1,77 @@
-/* 注册页说明条：告诉访客「这是创建自己的企业」而不是加入别家 */
+/* 注册页顶部引导：对新访客先讲「填完能得到什么」，不解释开通规则 */
 .form-intro {
-  font-size: 26rpx;
-  color: #555;
-  line-height: 1.6;
   padding: 8rpx 0 16rpx;
-  border-bottom: 1rpx solid #eee;
+}
+.form-intro-title {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #1f2d3d;
+  line-height: 1.45;
+}
+.form-intro-desc {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: #5b6775;
+  line-height: 1.65;
 }
 
-/* 分组标题：把「管理员账号」与前面的企业/联系人信息分开，强调这组凭证要牢记 */
+/* 当前自动开通时的权益卡：访客当场能拿到什么，一眼可见 */
+.benefit-box {
+  margin: 8rpx 0 4rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 16rpx;
+  background: var(--wc-primary-tint);
+  border: 1rpx solid var(--wc-primary-border);
+}
+.benefit-head {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--wc-primary-deep);
+  line-height: 1.4;
+}
+.benefit-row {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 10rpx;
+}
+.benefit-dot {
+  flex-shrink: 0;
+  width: 32rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--wc-primary);
+}
+.benefit-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  color: #4a5663;
+  line-height: 1.6;
+}
+.benefit-strong {
+  font-weight: 600;
+  color: var(--wc-primary-deep);
+}
+
+/* 分组标题：把「企业信息」与「管理员账号」分开，强调这组凭证要牢记 */
 .form-divider {
   font-size: 28rpx;
   font-weight: 600;
   color: var(--wc-primary-alt);
   margin-top: 28rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #eee;
+  border-top: 1rpx solid #edf0f4;
 }
 .form-note {
   font-size: 22rpx;
-  color: #999;
+  color: #8a94a0;
+  line-height: 1.6;
   padding: 8rpx 0;
+}
+.label-req {
+  margin-left: 4rpx;
+  color: #e65252;
 }
 
 /* 隐私政策同意行：自定义勾选框 + 告知文案。未勾选提交会被拦（onSubmit）。 */
