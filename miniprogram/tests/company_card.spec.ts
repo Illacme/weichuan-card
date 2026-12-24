@@ -130,7 +130,7 @@ describe('企业名片页：企业视频与封面占位（0091 A 口径）', () 
 
     const wxss = read('pages/company-card/company-card.wxss')
     expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*overflow:\s*hidden/)
-    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*margin:\s*28rpx -36rpx 0/)
+    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*margin:\s*36rpx -36rpx 0/)
     expect(wxss).toMatch(/\.cc-hero \.company-video \.cv[^{]*\{[^}]*border-radius:\s*0/)
   })
 
@@ -155,5 +155,51 @@ describe('企业名片页：企业视频与封面占位（0091 A 口径）', () 
     const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
     expect(go).toContain('"video": gin.H{')
     expect(go).toContain('req.CompanyID > 0')
+  })
+})
+
+describe('企业名片页：高端品牌头、克制头像兜底与播放键收窄', () => {
+  it('顶部导航初始透明不重复企业名，滚动后才渐显标题', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    expect(ts).toContain('navSolid: false')
+    expect(ts).toContain('onPageScroll(')
+    expect(wxml).toContain("navSolid ? 'cc-nav-solid' : ''")
+    expect(wxml).toMatch(/class="cc-nav-title"[^>]*wx:if="\{\{navSolid/)
+    expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*transparent/)
+    expect(wxss).toMatch(/\.cc-nav-solid\s*\{[^}]*backdrop-filter/)
+  })
+
+  it('企业主体卡上半部有主题浅渐变与材质 LOGO 底座，徽标改细描边', () => {
+    const wxss = read('pages/company-card/company-card.wxss')
+    expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*linear-gradient\(180deg,\s*var\(--wc-primary-soft\)/)
+    expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*box-shadow:/)
+    expect(wxss).toMatch(/\.cc-badge\s*\{[^}]*border:\s*1rpx solid var\(--wc-primary\)/)
+    expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*width:\s*176rpx/)
+  })
+
+  it('P1：无头像员工用克制的姓名尾字占位，不再整段大字塞满圆形', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    expect(ts).toContain('avatarText')
+    expect(ts).toContain('avatarInitial')
+    expect(wxml).toContain('{{item.avatarText}}')
+    const block = /\.cc-avatar-ph\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    expect(block).toMatch(/font-size:\s*(2[0-9]|30)rpx/)
+    expect(block).toMatch(/font-weight:\s*500/)
+  })
+
+  it('P2：腾讯视频档播放键与暗遮罩收窄，不遮挡封面主标题', () => {
+    const app = read('app.wxss')
+    const btn = /\.company-video \.cv-tapstart-btn\s*\{([^}]*)\}/.exec(app)?.[1] || ''
+    const mask = /\.company-video \.cv-tapstart\s*\{([^}]*)\}/.exec(app)?.[1] || ''
+    const btnSize = /width:\s*(\d+)rpx/.exec(btn)
+    expect(btnSize, '播放键应缩到 88rpx 以内').toBeTruthy()
+    expect(Number(btnSize![1])).toBeLessThanOrEqual(88)
+    const maskAlpha = /rgba\(0,\s*0,\s*0,\s*([\d.]+)\)/.exec(mask)
+    expect(maskAlpha, '启动遮罩应轻于 0.15').toBeTruthy()
+    expect(Number(maskAlpha![1])).toBeLessThanOrEqual(0.15)
   })
 })

@@ -11,12 +11,14 @@
 </view>
 
 <!-- 自定义导航：与名片墙/名片页同高同节奏，标题等数据回来再出现，弱网不闪平台名 -->
-<view class="cc-custom-nav wc-theme {{themeClass}}" style="padding-top: {{statusBarHeight}}px;">
+<view class="cc-custom-nav wc-theme {{themeClass}} {{navSolid ? 'cc-nav-solid' : ''}}"
+  style="padding-top: {{statusBarHeight}}px;">
   <view class="cc-nav-inner">
     <view class="cc-nav-back" wx:if="{{canBack}}" bindtap="goBack" hover-class="cc-nav-back-hover" aria-label="返回">
       <view class="cc-nav-back-arrow"></view>
     </view>
-    <view class="cc-nav-title" wx:if="{{!booting && navTitle}}">{{navTitle}}</view>
+    <!-- 首屏由品牌头自己承担企业身份，导航不重复显示企业名；下滑后才渐显 -->
+    <view class="cc-nav-title" wx:if="{{navSolid && !booting && navTitle}}">{{navTitle}}</view>
   </view>
 </view>
 <view class="cc-nav-spacer" style="height: {{navHeight}}px;"></view>
@@ -140,7 +142,7 @@
         data-id="{{item.staffId}}" bindtap="onTap" hover-class="cc-cell-hover">
         <image class="cc-avatar" src="{{item.avatarThumb}}" mode="aspectFill" wx:if="{{item.avatar}}"
           binderror="onThumbError" data-arr="list" data-idx="{{index}}" data-key="avatarThumb" data-full="{{item.avatar}}" />
-        <view class="cc-avatar cc-avatar-ph" wx:else>{{item.name}}</view>
+        <view class="cc-avatar cc-avatar-ph" wx:else>{{item.avatarText}}</view>
         <view class="cc-cell-name">{{item.name}}</view>
         <view class="cc-cell-title" wx:if="{{item.title}}">{{item.title}}</view>
       </view>

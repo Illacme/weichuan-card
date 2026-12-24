@@ -8,7 +8,14 @@
   right: 0;
   top: 0;
   z-index: 100;
-  background: #fff;
+  /* 首屏透明：企业身份由下方品牌头承担，不让白色导航条把名片切成两段 */
+  background: transparent;
+  transition: background 0.2s ease;
+}
+.cc-nav-solid {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12rpx);
+  border-bottom: 1rpx solid rgba(27, 42, 58, 0.06);
 }
 .cc-nav-inner {
   height: 44px;
@@ -47,32 +54,36 @@
   padding-bottom: 60rpx;
 }
 
-/* 企业主体卡片：顶部主色细条 + 居中 LOGO/简称 + 全称 + 简介 + 联系行 */
+/* 企业主体卡片 = 品牌头 + 影像 + 简介/联系，一张卡内完成「门面」叙事。
+   上半部走主题浅渐变并留大呼吸，像一张压了烫金边的实体名片，而非资料表单。 */
 .cc-hero {
   margin: 24rpx 24rpx 0;
-  background: #fff;
+  background: linear-gradient(180deg, var(--wc-primary-soft) 0%, #ffffff 48%);
   border-radius: var(--wc-r-card);
   box-shadow: var(--wc-card-shadow);
-  border-top: 6rpx solid var(--wc-primary);
-  padding: 48rpx 36rpx 24rpx;
+  border-top: 8rpx solid var(--wc-primary);
+  padding: 68rpx 36rpx 24rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   overflow: hidden;
 }
 .cc-logo-wrap {
-  width: 160rpx;
-  height: 160rpx;
-  border-radius: 32rpx;
-  background: var(--wc-primary-tint);
+  width: 176rpx;
+  height: 176rpx;
+  border-radius: 40rpx;
+  background: #fff;
+  border: 2rpx solid var(--wc-primary-border);
+  box-shadow: 0 14rpx 36rpx rgba(var(--wc-primary-rgb), 0.14),
+    0 2rpx 8rpx rgba(27, 42, 58, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
 .cc-logo {
-  width: 160rpx;
-  height: 160rpx;
+  width: 176rpx;
+  height: 176rpx;
 }
 .cc-logo-fallback {
   width: 100%;
@@ -84,27 +95,30 @@
   padding: 12rpx;
   box-sizing: border-box;
   color: var(--wc-primary-deep);
-  font-size: 40rpx;
+  font-size: 44rpx;
   font-weight: 700;
   line-height: 1.25;
   word-break: break-all;
 }
 .cc-fullname {
-  margin-top: 28rpx;
-  font-size: 38rpx;
+  margin-top: 32rpx;
+  font-size: 40rpx;
   font-weight: 700;
   color: #1b2a3a;
   text-align: center;
   line-height: 1.4;
+  letter-spacing: 1rpx;
 }
 .cc-badge {
-  margin-top: 14rpx;
-  padding: 6rpx 24rpx;
+  margin-top: 16rpx;
+  padding: 8rpx 28rpx;
   border-radius: var(--wc-r-chip);
-  background: var(--wc-primary-tint);
+  border: 1rpx solid var(--wc-primary);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--wc-primary-deep);
   font-size: 22rpx;
-  letter-spacing: 2rpx;
+  letter-spacing: 4rpx;
+  text-indent: 4rpx;
 }
 .cc-intro {
   margin-top: 28rpx;
@@ -176,7 +190,7 @@
    四档播放形态（视频号 / txv / mp4 / 封面占位）都能贴边。 */
 .cc-video {
   width: calc(100% + 72rpx);
-  margin: 28rpx -36rpx 0;
+  margin: 36rpx -36rpx 0;
 }
 .cc-hero .company-video .cv,
 .cc-hero .company-video .cv-video {
@@ -366,9 +380,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 8rpx;
+  box-sizing: border-box;
+  text-align: center;
   color: var(--wc-primary-deep);
-  font-size: 36rpx;
-  font-weight: 600;
+  font-size: 28rpx;
+  font-weight: 500;
+  line-height: 1.25;
+  opacity: 0.85;
   overflow: hidden;
 }
 .cc-cell-name {

@@ -64,6 +64,16 @@ function decodeScene(raw: any): string {
   }
 }
 
+// 无头像员工的克制兜底：只取姓名末 1–2 字，不用整段姓名把圆形撑满。
+// 两字姓名原样（「张荣」→「张荣」），三字及以上取后两字（「高立新」→「立新」），
+// 单字直接回退「同」；最大 2 字，保证 28rpx 下永远不折行。
+function avatarInitial(name: string): string {
+  const s = String(name || '').trim()
+  if (!s) return '同'
+  const chars = Array.from(s)
+  return chars.length <= 2 ? s : chars.slice(-2).join('')
+}
+
 Page({
   data: {
     themeClass: '',
@@ -112,6 +122,8 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     navTitle: startupBrandName(),
+    // 顶部初始透明、不显示重复的企业名；下滑越过品牌头后再渐显玻璃态导航
+    navSolid: false,
     canBack: false,
     error: false,
     errorDiag: [] as string[],
@@ -128,6 +140,11 @@ Page({
     if (!this.data.booting && this.data.bootFade) {
       this.setData({ bootVisible: false, bootFade: false })
     }
+  },
+  // 仅跨越阈值时写一次 setData，避免滑动过程中频繁重渲染
+  onPageScroll(e: any) {
+    const solid = Number(e && e.scrollTop) > 140
+    if (solid !== this.data.navSolid) this.setData({ navSolid: solid })
   },
   noop() {},
 
@@ -263,7 +280,10 @@ Page({
         serviceIconsFail: '',
         navTitle: title,
         companyId: company.id,
-        list: mapTeamList(r.data),
+        list: mapTeamList(r.data).map((m: any) => ({
+          ...m,
+          avatarText: avatarInitial(m.name),
+        })),
         total: Number(r.total) || 0,
         hasMore: !!r.hasMore,
         loading: false,
