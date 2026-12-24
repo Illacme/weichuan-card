@@ -70,3 +70,34 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(json.navigationStyle).toBe('custom')
   })
 })
+
+describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
+  it('渲染精选项目与业务服务两块门面内容，图片挂 binderror，且不塞搜索框', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    expect(wxml).toContain('精选项目')
+    expect(wxml).toContain('业务服务')
+    expect(wxml).toMatch(/class="cc-project-cover"[^>]*binderror="onThumbError"/)
+    expect(wxml).toMatch(/class="cc-service-icon"[^>]*binderror="onImgFail"/)
+    expect(wxml).not.toContain('team-search')
+    expect(wxml).not.toContain('搜索姓名或职位')
+  })
+
+  it('并行复用首页已有接口，单项失败静默降级不挡企业主体', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    expect(ts).toContain('Promise.all')
+    expect(ts).toContain("'/api/achievements'")
+    expect(ts).toContain("'/api/services'")
+    expect(ts).toContain('isSuperseded')
+    expect(ts).toContain('coverThumb: thumbnailURL(cover)')
+    expect(ts).toContain('assetUrl(p && p.cover)')
+  })
+
+  it('点击项目 / 服务进对应详情页并透传 from=company，查看全部进项目列表', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    expect(ts).toContain("'/pages/project/detail/detail?id='")
+    expect(ts).toContain("'/pages/service/detail/detail?id='")
+    expect(ts).toContain("'/pages/project/list/list?categoryId=0&from=company'")
+    expect(ts).toMatch(/onProjectTap[\s\S]*&from=company/)
+    expect(ts).toMatch(/onServiceTap[\s\S]*&from=company/)
+  })
+})

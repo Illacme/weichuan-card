@@ -19,8 +19,22 @@ import { FALLBACK_BRAND, applyBrandTitle, startupBrandName } from '../../utils/b
 import { mapTeamList, teamParams } from '../../utils/team'
 import { setCompanyId } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
-import { latestGuard, isSuperseded } from '../../utils/latest'
+import { latestGuard, isSuperseded, type RequestSignal } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
+
+// 企业门面的补充内容（精选项目 / 业务服务）复用首页两条公开接口，
+// 但它们只是「锦上添花」：网络抖动或接口异常时静默降级成空数组，
+// 绝不能把已经拿到的企业主体信息一起打成错误页。
+// 被守门取消（SupersededError）必须向上抛，交给 load 的 guard 统一退场。
+async function softGet(path: string, sig?: RequestSignal): Promise<any> {
+  try {
+    const r = await request('GET', path, undefined, sig)
+    return r && r.code === 0 ? r : null
+  } catch (e) {
+    if (isSuperseded(e)) throw e
+    return null
+  }
+}
 
 function setNavTitle(title: string) {
   try {
@@ -63,6 +77,12 @@ Page({
     },
     logo: '',
     logoFail: '',
+    // 企业实力摘要卡：精选项目最多 3 条、业务服务最多 6 条，
+    // 空数组时整块不渲染，企业名片主体保持干净。
+    featured: [],
+    featuredHasMore: false,
+    services: [],
+    serviceIconsFail: '',
     list: [],
     total: 0,
     hasMore: false,
@@ -136,17 +156,25 @@ Page({
     const patch: Record<string, unknown> = { error: false, unavailable: false }
     if (!opts || !opts.silent) patch.loading = true
     this.setData(patch)
+    // 企业主体与员工名单是主查询；精选项目 / 业务服务并行取，任一失败静默降级。
+    const fetchAll = () =>
+      Promise.all([
+        request('GET', '/api/team', teamParams(1, ''), sig),
+        softGet('/api/achievements', sig),
+        softGet('/api/services', sig),
+      ])
     try {
-      let r: any
+      let batch: any[]
       try {
-        r = await request('GET', '/api/team', teamParams(1, ''), sig)
+        batch = await fetchAll()
       } catch (firstErr) {
         // 与名片墙同一套有界重试：网关偶发抖动不该让线下扫码第一屏直接报错
         if (isSuperseded(firstErr) || !guard.isCurrent(sig)) return
         await new Promise((resolve) => setTimeout(resolve, 500))
         if (!guard.isCurrent(sig)) return
-        r = await request('GET', '/api/team', teamParams(1, ''), sig)
+        batch = await fetchAll()
       }
+      const [r, ach, svc] = batch
       if (!guard.isCurrent(sig)) return
       if (r.code !== 0) {
         setNavTitle('企业名片')
@@ -169,6 +197,25 @@ Page({
         address: comp.address || '',
         introText: comp.introText || '',
       }
+      const rawFeatured = Array.isArray(ach && ach.featured) ? ach.featured : []
+      const featured = rawFeatured.slice(0, 3).map((p: any) => {
+        const cover = assetUrl(p && p.cover)
+        return {
+          id: Number(p && p.id) || 0,
+          name: (p && p.name) || '',
+          summary: (p && p.summary) || '',
+          cover,
+          coverThumb: thumbnailURL(cover),
+        }
+      })
+      const services = (Array.isArray(svc && svc.data) ? svc.data : [])
+        .slice(0, 6)
+        .map((s: any) => ({
+          id: Number(s && s.id) || 0,
+          title: (s && s.title) || '',
+          icon: assetUrl(s && s.icon),
+        }))
+        .filter((s: any) => s.id > 0 && s.title)
       const title = company.shortName || company.fullName || FALLBACK_BRAND
       this.setData({
         booting: false,
@@ -176,6 +223,10 @@ Page({
         company,
         logo: company.logo,
         logoFail: '',
+        featured,
+        featuredHasMore: featured.length > 0,
+        services,
+        serviceIconsFail: '',
         navTitle: title,
         companyId: company.id,
         list: mapTeamList(r.data),
@@ -224,6 +275,22 @@ Page({
       success: () => wx.showToast({ title: '地址已复制', icon: 'none' }),
       fail: () => wx.showToast({ title: '复制失败，请长按复制', icon: 'none' }),
     })
+  },
+
+  onProjectTap(e: any) {
+    const id = parseInt(e.currentTarget.dataset.id, 10) || 0
+    if (id <= 0) return
+    wx.navigateTo({ url: '/pages/project/detail/detail?id=' + id + '&from=company' })
+  },
+
+  onServiceTap(e: any) {
+    const id = parseInt(e.currentTarget.dataset.id, 10) || 0
+    if (id <= 0) return
+    wx.navigateTo({ url: '/pages/service/detail/detail?id=' + id + '&from=company' })
+  },
+
+  goProjectList() {
+    wx.navigateTo({ url: '/pages/project/list/list?categoryId=0&from=company' })
   },
 
   onTap(e: any) {

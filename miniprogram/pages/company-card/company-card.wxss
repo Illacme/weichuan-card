@@ -169,6 +169,131 @@
   flex-shrink: 0;
 }
 
+/* 企业实力摘要卡（精选项目 / 业务服务）：与企业主体卡同宽同圆角，
+   让「企业门面」明显区别于只负责找人的名片墙。 */
+.cc-showcase {
+  margin-top: 28rpx;
+}
+.cc-block {
+  margin: 0 24rpx 28rpx;
+  background: #fff;
+  border-radius: var(--wc-r-card);
+  box-shadow: var(--wc-card-shadow);
+  padding: 28rpx 24rpx 16rpx;
+}
+.cc-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16rpx;
+}
+.cc-block-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1b2a3a;
+  position: relative;
+  padding-left: 16rpx;
+}
+.cc-block-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8rpx;
+  bottom: 8rpx;
+  width: 6rpx;
+  border-radius: 3rpx;
+  background: var(--wc-primary);
+}
+.cc-block-more {
+  font-size: 24rpx;
+  color: var(--wc-primary);
+  padding: 8rpx 0 8rpx 24rpx;
+}
+.cc-project {
+  display: flex;
+  align-items: center;
+  padding: 14rpx 0;
+  border-top: 1rpx solid #f2f5f8;
+}
+.cc-project-cover {
+  width: 112rpx;
+  height: 84rpx;
+  border-radius: 12rpx;
+  background: var(--wc-primary-tint);
+  flex-shrink: 0;
+}
+.cc-project-cover-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8rpx;
+  box-sizing: border-box;
+  font-size: 22rpx;
+  color: var(--wc-primary-deep);
+  text-align: center;
+  overflow: hidden;
+}
+.cc-project-body {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+}
+.cc-project-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1b2a3a;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cc-project-summary {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8a97a5;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cc-project-arrow {
+  width: 14rpx;
+  height: 14rpx;
+  margin-left: 12rpx;
+  border-top: 3rpx solid #b6c0cb;
+  border-right: 3rpx solid #b6c0cb;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+.cc-service-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.cc-service {
+  width: 50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 18rpx 12rpx 18rpx 4rpx;
+  border-top: 1rpx solid #f2f5f8;
+  min-width: 0;
+}
+.cc-service-icon {
+  width: 44rpx;
+  height: 44rpx;
+  margin-right: 12rpx;
+  border-radius: 12rpx;
+  background: var(--wc-primary-tint);
+  flex-shrink: 0;
+}
+.cc-service-title {
+  font-size: 26rpx;
+  color: #1b2a3a;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 员工名片区 */
 .cc-staff {
   margin: 28rpx 24rpx 0;
