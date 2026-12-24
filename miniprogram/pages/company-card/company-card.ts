@@ -6,8 +6,9 @@
 //     再由访客自己选择某位员工的名片。两张码在微信里扫出来必须是两种截然不同的画面，
 //     不能都落到默认员工名片或名片墙——那样线下分发的意义就没了。
 //
-// 数据只打一趟 /api/team：后端在同一响应里下发 company（含 tel/address/introText）
-// 与首屏员工名单，一次往返画完，不多发一个请求。刻意不读 entry.mode：
+// 数据只打一趟 /api/team：后端在同一响应里下发 company（含 tel/address/introText/video）
+// 与首屏员工名单，一次往返画完，不多发一个请求。视频与封面占位复用 <company-video>，
+// 播放埋点走企业维度（staffId=0 + companyId），不借默认员工的账。刻意不读 entry.mode：
 // 企业后台配了「默认进入某位员工名片」只影响小程序裸启动（名片墙），
 // 不影响企业码落点，否则企业码又会被改道成员工名片。
 //
@@ -77,6 +78,22 @@ Page({
     },
     logo: '',
     logoFail: '',
+    // 企业维度视频与封面（/api/team.company.video）：有视频源或封面才渲染视觉区，
+    // 两者都空时不摆一块无意义占位；播放埋点按 companyId 落企业账上。
+    video: {
+      videoSource: 'none',
+      cover: '',
+      videoUrl: '',
+      backupUrl: '',
+      fallback: false,
+      autoplay: false,
+      feedId: '',
+      feedToken: '',
+      channelId: '',
+      playMode: 'embed',
+      vid: '',
+    },
+    showVideo: false,
     // 企业实力摘要卡：精选项目最多 3 条、业务服务最多 6 条，
     // 空数组时整块不渲染，企业名片主体保持干净。
     featured: [],
@@ -197,6 +214,21 @@ Page({
         address: comp.address || '',
         introText: comp.introText || '',
       }
+      const v = comp.video || {}
+      const video = {
+        videoSource: v.videoSource || 'none',
+        cover: assetUrl(v.cover),
+        videoUrl: assetUrl(v.videoUrl),
+        backupUrl: assetUrl(v.backupUrl),
+        fallback: !!v.fallback,
+        autoplay: !!v.autoplay,
+        feedId: v.feedId || '',
+        feedToken: v.feedToken || '',
+        channelId: v.channelId || '',
+        playMode: v.playMode || 'embed',
+        vid: v.vid || '',
+      }
+      const showVideo = video.videoSource !== 'none' || !!video.cover
       const rawFeatured = Array.isArray(ach && ach.featured) ? ach.featured : []
       const featured = rawFeatured.slice(0, 3).map((p: any) => {
         const cover = assetUrl(p && p.cover)
@@ -223,6 +255,8 @@ Page({
         company,
         logo: company.logo,
         logoFail: '',
+        video,
+        showVideo,
         featured,
         featuredHasMore: featured.length > 0,
         services,

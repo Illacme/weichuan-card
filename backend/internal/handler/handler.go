@@ -249,15 +249,34 @@ func New(db *gorm.DB) *gin.Engine {
 		// 他会以为设置没生效，然后反复改、反复验，越查越乱。
 		entryMode, entryStaffID := resolveMPEntry(db, cid)
 		// 企业名片页（pages/company-card）与名片墙共用本接口：顺带下发
-		// 企业电话 / 地址 / 简介，一次往返即可画完企业名片，不多打一个接口。
+		// 企业电话 / 地址 / 简介 / 视频门面字段，一次往返即可画完企业名片，
+		// 不多打一个接口。视频字段与 /api/card.profile 同源（company_profiles），
+		// 必须先 ResolveRefs 再出参，否则本地存储的相对路径在小程序里裂图。
 		var cp model.CompanyProfile
 		db.First(&cp, "company_id = ?", cid)
+		if cp.VideoSource == "" {
+			cp.VideoSource = model.VideoSourceNone
+		}
+		cp.ResolveRefs(publicOriginFor(cid))
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"company": gin.H{
 				"id": cid, "fullName": fullName,
 				"shortName": shortName, "logo": model.ResolveResourceRef(ci.Logo, origin),
 				"tel": ci.Tel, "address": ci.Address, "introText": cp.IntroText,
+				"video": gin.H{
+					"videoSource": cp.VideoSource,
+					"cover":       cp.Cover,
+					"videoUrl":    cp.VideoURL,
+					"backupUrl":   cp.VideoBackupURL,
+					"fallback":    cp.VideoFallbackURL,
+					"autoplay":    cp.VideoAutoplay,
+					"feedId":      cp.VideoFeedID,
+					"feedToken":   cp.VideoFeedToken,
+					"channelId":   cp.VideoChannelID,
+					"playMode":    model.NormalizeVideoChannelPlayMode(cp.VideoChannelPlayMode),
+					"vid":         cp.VideoVid,
+				},
 			},
 			"entry": gin.H{"mode": entryMode, "staffId": entryStaffID},
 			"data":  data, "total": total,
@@ -604,6 +623,7 @@ func New(db *gorm.DB) *gin.Engine {
 	r.POST("/api/stat/track", statTrackLimiter(db).Handler(), func(c *gin.Context) {
 		var req struct {
 			StaffID   int64  `json:"staffId"`
+			CompanyID int64  `json:"companyId"`
 			EventType string `json:"eventType"`
 			TargetID  int64  `json:"targetId"`
 			// Source 流量来源（可选）。来自客户端、不可信，落库前必须归一；
@@ -615,7 +635,7 @@ func New(db *gorm.DB) *gin.Engine {
 			Visitor   string `json:"visitor"`
 			SessionID string `json:"sessionId"`
 		}
-		if err := c.ShouldBindJSON(&req); err != nil || req.StaffID <= 0 || !statEventTypes[req.EventType] {
+		if err := c.ShouldBindJSON(&req); err != nil || !statEventTypes[req.EventType] {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
@@ -629,19 +649,36 @@ func New(db *gorm.DB) *gin.Engine {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		// 员工必须存在：否则任何脚本都能往统计表灌不存在员工的「访问量」，
-		// 而后台按员工汇总会照单全收（补 0 只兜「真员工没数据」这一种）。
-		// 停用与否不拦——名片页对停用员工根本不展示，走不到这里。
+		// 两条写入路径（0091）：
+		//  1. 员工事件（staffId>0）：沿用原有全部校验，company_id 取员工归属企业；
+		//  2. 企业名片页视频播放（staffId=0 且仅 video_play）：按 companyId 校验企业
+		//     存在且启用，落 staff_id=0 + company_id=cid，不挂到任何员工名下。
+		// 其余 staffId=0 的组合一律拒收，防止绕过员工归属校验灌统计。
 		var emp model.Employee
-		if err := db.First(&emp, "staff_id = ?", req.StaffID).Error; err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "员工不存在"})
-			return
-		}
-		// targetId 校验（project_view/service_view 强制「存在 + 同租户」）：
-		// 这两个事件的 target 会进后台 TOP 榜的对象名 JOIN，放过一个别家
-		// targetId 就把别家案例名泄进了本家榜单
-		if err := validateStatTarget(db, req.EventType, req.TargetID, emp.CompanyID); err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
+		var companyID int64
+		if req.StaffID > 0 {
+			// 员工必须存在：否则任何脚本都能往统计表灌不存在员工的「访问量」，
+			// 而后台按员工汇总会照单全收（补 0 只兜「真员工没数据」这一种）。
+			if err := db.First(&emp, "staff_id = ?", req.StaffID).Error; err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "员工不存在"})
+				return
+			}
+			companyID = emp.CompanyID
+			// targetId 校验（project_view/service_view 强制「存在 + 同租户」）：
+			// 这两个事件的 target 会进后台 TOP 榜的对象名 JOIN，放过一个别家
+			// targetId 就把别家案例名泄进了本家榜单
+			if err := validateStatTarget(db, req.EventType, req.TargetID, emp.CompanyID); err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
+				return
+			}
+		} else if req.EventType == "video_play" && req.CompanyID > 0 && req.TargetID == 0 {
+			if !companyEnabled(db, req.CompanyID) {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在或已停用"})
+				return
+			}
+			companyID = req.CompanyID
+		} else {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
 		// source 归一后再落库：空串→unknown，白名单外脏值→other，
@@ -649,7 +686,7 @@ func New(db *gorm.DB) *gin.Engine {
 		// visitor 原文 → HMAC 盲索引后再落库；sessionId 只是会话分组键，
 		// 不是身份标识，保持原形状即可。
 		visitorBid := pii.BlindIndex(visitor)
-		if err := repository.TrackStat(db, req.StaffID, req.EventType, req.TargetID,
+		if err := repository.TrackStat(db, req.StaffID, companyID, req.EventType, req.TargetID,
 			normalizeSource(req.Source), visitorBid, sessionID); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "上报失败"})
 			return

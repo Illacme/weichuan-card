@@ -101,3 +101,40 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(ts).toMatch(/onServiceTap[\s\S]*&from=company/)
   })
 })
+
+describe('企业名片页：企业视频与封面占位（0091 A 口径）', () => {
+  it('复用 <company-video> 渲染企业视频/封面占位，不叠「公司简介」标题', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    expect(wxml).toContain('<company-video')
+    expect(wxml).toContain('videoSource="{{video.videoSource}}"')
+    expect(wxml).toContain('cover="{{video.cover}}"')
+    expect(wxml).toContain('companyId="{{companyId}}"')
+    expect(wxml).toContain('showTitle="{{false}}"')
+    expect(wxml).toContain('wx:if="{{showVideo}}"')
+    const json = JSON.parse(read('pages/company-card/company-card.json'))
+    expect(json.usingComponents['company-video']).toBe('/components/company-video/index')
+  })
+
+  it('视频字段取自 /api/team.company.video 并统一过 assetUrl 绝对化', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    expect(ts).toContain('const v = comp.video || {}')
+    expect(ts).toContain('assetUrl(v.cover)')
+    expect(ts).toContain('assetUrl(v.videoUrl)')
+    expect(ts).toContain('assetUrl(v.backupUrl)')
+    expect(ts, '视频源或封面皆空时不渲染占位').toContain(
+      "const showVideo = video.videoSource !== 'none' || !!video.cover"
+    )
+  })
+
+  it('企业维度播放埋点不借员工账，后端 /api/team 与统计均支持 companyId', () => {
+    const comp = read('components/company-video/index.ts')
+    expect(comp).toContain('companyId: Number')
+    expect(comp).toContain('trackCompanyVideo(companyId)')
+    const track = read('utils/track.ts')
+    expect(track).toContain('export function trackCompanyVideo')
+    expect(track).toContain('staffId: 0')
+    const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
+    expect(go).toContain('"video": gin.H{')
+    expect(go).toContain('req.CompanyID > 0')
+  })
+})

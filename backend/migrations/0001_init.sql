@@ -228,7 +228,10 @@ CREATE TABLE IF NOT EXISTS stat_events (
   INDEX idx_event_target (event_type, target_id),
   INDEX idx_event_source (event_type, source),
   INDEX idx_stat_visitor (visitor_bid, stat_date),
-  INDEX idx_stat_session (session_id, event_type)
+  INDEX idx_stat_session (session_id, event_type),
+  company_id BIGINT NOT NULL DEFAULT 0
+  COMMENT '事件归属企业：员工事件=员工所属企业；企业名片页视频播放（staff_id=0）=企业码对应企业',
+  INDEX idx_stat_events_company_date (company_id, stat_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS admins (

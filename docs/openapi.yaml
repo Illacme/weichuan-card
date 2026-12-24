@@ -960,6 +960,36 @@ paths:
                       introText:
                         type: string
                         description: 企业简介（企业名片页展示）
+                      video:
+                        type: object
+                        description: |
+                          企业维度视频与封面（来自 company_profiles，0091 起随 /api/team.company 下发，
+                          供独立企业名片页 <company-video> 使用）。资源为相对键时端上统一经 assetUrl 绝对化。
+                        properties:
+                          videoSource:
+                            type: string
+                            enum: [none, channels, upload, url, tencent]
+                          cover:
+                            type: string
+                          videoUrl:
+                            type: string
+                          backupUrl:
+                            type: string
+                          fallback:
+                            type: boolean
+                          autoplay:
+                            type: boolean
+                          feedId:
+                            type: string
+                          feedToken:
+                            type: string
+                          channelId:
+                            type: string
+                          playMode:
+                            type: string
+                            enum: [embed, redirect]
+                          vid:
+                            type: string
                   entry:
                     type: object
                     description: |
@@ -1024,17 +1054,28 @@ paths:
         公开接口但按 IP 限流 60 次/分（桶键带 `track:` 前缀，与登录限流分桶），
         并校验员工存在、事件类型在白名单内、强制类事件的 targetId 存在且同租户、
         visitor/sessionId 为合法 UUID；不合法一律 code=1（同一句回包，不泄露别家对象是否存在）。
+
+        0091 起支持企业维度埋点：独立企业名片页只拿得到 companyId、没有员工归属，
+        故 `staffId=0` 且 `eventType=video_play`、`companyId>0`、`targetId=0` 时按企业
+        校验启用状态后落 `staff_id=0 + company_id=cid`（company_id 由 employees 回填员工所属企业，
+        两类事件行互斥，统计作用域按 staff_id 或 company_id 归集，绝不挂到默认员工名下）。
+        其余 staffId=0 组合一律拒收，防绕过员工归属校验灌统计。
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [staffId, eventType, visitor, sessionId]
+              required: [eventType, visitor, sessionId]
               properties:
                 staffId:
                   type: integer
                   format: int64
+                  description: 员工事件必填（>0）；企业维度 video_play 为 0
+                companyId:
+                  type: integer
+                  format: int64
+                  description: 仅 staffId=0 的企业维度 video_play 使用（须>0 且企业启用）
                 eventType:
                   type: string
                   example: project_view
@@ -1050,9 +1091,9 @@ paths:
                     服务端按白名单归一后落库：空串或纯空白→unknown，白名单原样，
                     其余任意值→other（脏值不污染分布图）。
                     白名单：scan（扫码 / 小程序码，含海报码）、share_card（转发卡片）、
-                    search（微信搜索）、poster（扫海报上的码）、unknown、other。
+                    search（微信搜索）、poster（扫海报上的码）、company（企业码）、unknown、other。
                     小程序端由进入场景 scene 推导（见 miniprogram/utils/track.ts）。
-                  enum: [scan, share_card, search, poster, unknown, other]
+                  enum: [scan, share_card, search, poster, company, unknown, other]
                   example: share_card
                 visitor:
                   type: string
@@ -2969,6 +3010,8 @@ paths:
                         description: |
                           前三项是转化；中间三项是内容浏览（带 targetId，进 TOP 榜）；
                           最后两项是裂变（share / posterSave，不与内容浏览相加）。
+                          `videoPlay` 含员工视频播放与独立企业名片页（企业码）视频播放；
+                          `companyVideoPlay` 单独给出企业维度部分（0091），便于业务区分。
                         properties:
                           visit:
                             type: integer
@@ -2986,6 +3029,9 @@ paths:
                             type: integer
                           posterSave:
                             type: integer
+                          companyVideoPlay:
+                            type: integer
+                            description: 独立企业名片页（staffId=0 + companyId>0）的视频播放次数
                       byStaff:
                         type: array
                         items:
@@ -3059,6 +3105,11 @@ paths:
                           流量来源分布：只统计 visit 事件，按归一后的 source 分组
                           （最多 6 类，无数据 = 空数组不是 null）。
                           source 取值见 track 接口的 source 字段说明。
+                        items:
+                          $ref: "#/components/schemas/StatSourceItem"
+                      companyVideoBySource:
+                        type: array
+                        description: 企业维度视频播放按来源分布（0091，无数据为空数组不是 null）
                         items:
                           $ref: "#/components/schemas/StatSourceItem"
                       fissionTop:

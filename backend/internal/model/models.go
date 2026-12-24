@@ -881,8 +881,12 @@ type HomeLayout struct {
 
 // StatEvent 埋点原始事件
 type StatEvent struct {
-	ID        int64  `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
-	StaffID   int64  `gorm:"column:staff_id;index" json:"staffId"`
+	ID      int64 `gorm:"primaryKey;column:id;autoIncrement" json:"id"`
+	StaffID int64 `gorm:"column:staff_id;index" json:"staffId"`
+	// CompanyID 事件归属企业（迁移 0091）：员工事件=员工所属企业；企业名片页
+	// 视频播放（staff_id=0、event_type=video_play）=企业码对应企业。两类行互斥，
+	// 统计侧据此按企业统一圈租户，不必把企业视频挂到某位员工名下污染个人统计。
+	CompanyID int64  `gorm:"column:company_id;default:0;index:idx_stat_events_company_date,priority:1" json:"companyId"`
 	EventType string `gorm:"column:event_type;index;index:idx_stat_session,priority:2" json:"eventType"`
 	// TargetID 关联业务对象的 id（案例 / 服务），无关联对象的事件记 0。
 	// 事件类型清单与各类型的 target 约定见 stat.go 的 statEventTypes 注释；

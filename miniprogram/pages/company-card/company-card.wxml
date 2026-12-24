@@ -69,6 +69,28 @@
     </view>
   </view>
 
+  <!-- 企业视频 / 封面占位：复用 <company-video> 的四档播放与兜底，
+       无视频但有封面时显示封面占位，两者都未配置时整块收起；
+       showTitle=false：企业名片页已有 LOGO 与全称，不叠「公司简介」标题。
+       埋点按企业维度（companyId）落企业名片页账上，不挂到某个员工名下。 -->
+  <view class="cc-video" wx:if="{{showVideo}}">
+    <company-video
+      videoSource="{{video.videoSource}}"
+      feedId="{{video.feedId}}"
+      feedToken="{{video.feedToken}}"
+      channelId="{{video.channelId}}"
+      playMode="{{video.playMode}}"
+      vid="{{video.vid}}"
+      videoUrl="{{video.videoUrl}}"
+      backupUrl="{{video.backupUrl}}"
+      fallback="{{video.fallback}}"
+      autoplay="{{video.autoplay}}"
+      cover="{{video.cover}}"
+      companyId="{{companyId}}"
+      showTitle="{{false}}"
+    />
+  </view>
+
   <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页两条公开接口。
        有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。 -->
   <view class="cc-showcase" wx:if="{{featured.length || services.length}}">

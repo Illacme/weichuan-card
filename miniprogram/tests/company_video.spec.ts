@@ -631,14 +631,42 @@ describe('company-video 组件', () => {
     expect(tracks).toHaveLength(2)
   })
 
-  // staffId=0（未携带员工编号的路径）丢弃：没有归属的事件进了后台
+  // staffId=0 且没有 companyId：丢弃，没有归属的事件进了后台
   // 也只是对不上账的噪声
-  it('staffId 为 0：丢弃不发请求', async () => {
+  it('staffId 与 companyId 均为 0：丢弃不发请求', async () => {
     const c = instance(await loadComponent())
 
     c.onVideoPlay()
 
     expect(mocks.request).not.toHaveBeenCalled()
+  })
+
+  // 0091 A 口径：独立企业名片页只有 companyId，视频播放按企业维度落账，
+  // 不借默认员工 staffId（否则污染个人名片统计）
+  it('企业名片页（staffId=0 + companyId>0）按企业维度上报 video_play', async () => {
+    const c = instance(await loadComponent())
+    c.setData({ companyId: 101 })
+
+    c.onVideoPlay()
+    c.onVideoPlay() // 组件级去重同样生效
+
+    const tracks = mocks.request.mock.calls.filter((x) => x[1] === '/api/stat/track')
+    expect(tracks).toHaveLength(1)
+    expect(trackPayload(tracks[0][2])).toEqual({
+      staffId: 0,
+      companyId: 101,
+      eventType: 'video_play',
+      source: 'company',
+    })
+  })
+
+  it('员工名片与 companyId 同时传入时只按员工上报，不带 companyId', async () => {
+    const c = instance(await loadComponent())
+    c.setData({ staffId: 42, companyId: 101 })
+    c.onVideoPlay()
+    const tracks = mocks.request.mock.calls.filter((x) => x[1] === '/api/stat/track')
+    expect(tracks).toHaveLength(1)
+    expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'video_play' })
   })
 })
 

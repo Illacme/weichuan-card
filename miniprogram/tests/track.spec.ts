@@ -142,6 +142,42 @@ describe('utils/track 来源推导', () => {
   })
 })
 
+// 企业维度埋点（0091 A 口径）：独立企业名片页无员工归属，按 companyId 落 video_play。
+describe('utils/track 企业维度埋点', () => {
+  it('trackCompanyVideo 上报 staffId=0 + companyId + video_play + source', async () => {
+    const { trackCompanyVideo } = await loadTrack()
+    trackCompanyVideo(101, 'company')
+    expect(lastPayload({ companyId: 1, source: 1 })).toMatchObject({
+      staffId: 0,
+      companyId: 101,
+      eventType: 'video_play',
+      source: 'company',
+    })
+  })
+
+  it('缺省 source 时沿用最近一次访问来源，无访问记录则回落 company', async () => {
+    const { track, trackCompanyVideo } = await loadTrack()
+    track('visit', 42, 0, 'share_card')
+    trackCompanyVideo(101)
+    expect(lastPayload({ companyId: 1, source: 1 })).toMatchObject({
+      staffId: 0,
+      companyId: 101,
+      source: 'share_card',
+    })
+    vi.resetModules()
+    const { trackCompanyVideo: fresh } = await loadTrack()
+    fresh(101)
+    expect(lastPayload({ companyId: 1, source: 1 })).toMatchObject({ source: 'company' })
+  })
+
+  it('companyId 非法时静默丢弃，不发无效请求', async () => {
+    const { trackCompanyVideo } = await loadTrack()
+    trackCompanyVideo(0)
+    trackCompanyVideo(-1)
+    expect(mocks.request).not.toHaveBeenCalled()
+  })
+})
+
 // 匿名标识：访客 ID 跨冷启动复用（独立访客 / 回访的分母），会话 ID 每次冷启动换号。
 describe('utils/track 匿名访客与会话', () => {
   it('visitor 首次生成后写 Storage，重载模块仍复用同一 ID', async () => {

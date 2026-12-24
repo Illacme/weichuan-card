@@ -43,7 +43,7 @@
 //
 // txv-video 是腾讯视频插件组件，只在 miniprogram/scripts/enable-tencent-video.mjs
 // 打开开关后（app.json 声明插件 + 本组件 index.json 注册组件）才可用。
-import { track } from '../../utils/track'
+import { track, trackCompanyVideo } from '../../utils/track'
 import { onImgFail } from '../../utils/thumb'
 import { mp4BoxStyleFor as boxStyleFor } from '../../utils/mp4box'
 import { openChannelsVideo } from '../../utils/channels'
@@ -170,6 +170,9 @@ Component({
     title: { type: String, value: '' },
     // 埋点归属：视频播放计到哪位员工的名片账上（首页透传）
     staffId: Number,
+    // 0091：独立企业名片页没有员工归属，传 companyId 时按企业维度落 video_play，
+    // 不借默认员工 staffId，避免把企业视频观看算进个人名片统计。
+    companyId: Number,
   },
   data: {
     mode: 'none',
@@ -332,7 +335,16 @@ Component({
       }
       if (this.data.playTracked) return
       this.setData({ playTracked: true })
-      track('video_play', this.data.staffId || 0)
+      const staffId = this.data.staffId || 0
+      if (staffId > 0) {
+        track('video_play', staffId)
+        return
+      }
+      const companyId = this.data.companyId || 0
+      if (companyId > 0) {
+        trackCompanyVideo(companyId)
+      }
+      // 两者都缺：页面没给归属，宁可静默丢一条也不往统计里灌 staffId=0 的孤儿行
     },
     // 暂停：把中央的「继续播放」放出来。
     // 触发源有三个——插件的暂停键、双击手势、切后台被系统暂停——都走这一个回调，

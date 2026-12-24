@@ -324,9 +324,10 @@ func GetHomeLayout(db *gorm.DB, companyID int64) (model.HomeLayout, error) {
 // visitorBid 是匿名访客的 HMAC 盲索引，由 handler 用 pii.BlindIndex 算好后传入；
 // sessionID 是一次冷启动的会话分组键。两者都是必填统计维度，进水口已校验形状，
 // 永不参与权限、租户、计费判断。
-func TrackStat(db *gorm.DB, staffID int64, eventType string, targetID int64, source, visitorBid, sessionID string) error {
+func TrackStat(db *gorm.DB, staffID, companyID int64, eventType string, targetID int64, source, visitorBid, sessionID string) error {
 	ev := model.StatEvent{
 		StaffID:    staffID,
+		CompanyID:  companyID,
 		EventType:  eventType,
 		TargetID:   targetID,
 		Source:     source,

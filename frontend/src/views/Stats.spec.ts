@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
       videoPlay: 2,
       share: 6,
       posterSave: 1,
+      companyVideoPlay: 1,
     },
     byStaff: [
       // 五类事件分项都带上：表格「内容浏览」列取前三类之和，
@@ -60,6 +61,7 @@ const mocks = vi.hoisted(() => ({
       { source: 'search', count: 2 },
       { source: 'poster', count: 1 },
     ],
+    companyVideoBySource: [{ source: 'company', count: 1 }],
     fissionTop: [
       { staffId: 1, name: '张三', count: 3 },
       { staffId: 2, name: '李四', count: 2 },
@@ -575,12 +577,14 @@ describe('Stats', () => {
       summary: {
         visit: 0, call: 0, save: 0,
         projectView: 0, serviceView: 0, videoPlay: 0, share: 0, posterSave: 0,
+        companyVideoPlay: 0,
       },
       byStaff: [],
       trend: [],
       topProjects: [],
       topServices: [],
       sourceDist: [],
+      companyVideoBySource: [],
       fissionTop: [],
       insight: { uniqueVisitors: 0, returnVisitors: 0, funnel: { visitSessions: 0, contentSessions: 0, actionSessions: 0 } },
     })
@@ -662,6 +666,26 @@ describe('Stats', () => {
     expect(fisText).toContain('张三')
     expect(fisText).toContain('李四')
     expect(fisText).toContain('3')
+  })
+
+  it('企业码视频播放单列一卡，来源独立展示且不混入 visit 来源分布', async () => {
+    const w = mount(Stats, mountOpts)
+    await flushLoad(w)
+    // 视频播放 2 次含企业码 1 次；企业码视频卡单列，便于区分员工门面与企业门面
+    expect(w.text()).toContain('企业码视频')
+    const cards = w.findAll('.intent-cards .stat-card')
+    const cvCard = cards.find((c) => c.text().includes('企业码视频'))
+    expect(cvCard).toBeDefined()
+    expect(cvCard!.text()).toContain('1')
+
+    await w.find('.fold-source .fold-head').trigger('click')
+    await nextTick()
+    // .src-row 仍只数 visit 的 4 条；企业视频来源用独立类名，不污染占比分母
+    expect(w.findAll('.src-row')).toHaveLength(4)
+    const cvRows = w.findAll('.cv-src-row')
+    expect(cvRows).toHaveLength(1)
+    expect(cvRows[0].text()).toContain('企业码')
+    expect(cvRows[0].find('.src-bar').attributes('style')).toContain('width: 100%')
   })
 
   it('来源分布占比按访问总量计算（条码宽度 = count / 总访问）', async () => {

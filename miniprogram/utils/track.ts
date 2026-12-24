@@ -24,6 +24,36 @@
 // 5. source 由端上根据微信 scene / 海报标记推导，后端再次白名单归一——
 //    端上推导错了也最多归类偏差，不会进任何权限 / 租户判断。
 //
+// 企业维度埋点纪律（0091，A 口径）：
+// 独立企业名片页（企业码落地）只拿得到 companyId，没有员工归属；若借默认员工 staffId
+// 上报 video_play，会把企业视频观看算到某个无关员工名下，污染个人名片统计。
+// 因此 staffId=0 + companyId>0 只用于 video_play，且带目标企业 ID 与来源；
+// 后端校验企业启用后落 staff_id=0 + company_id=cid（见 /api/stat/track）。
+// 这是「source 只在 visit 携带」纪律的唯一例外：企业视频没有独立的 visit 事件，
+// 需要靠这个 source 让后台 companyVideoBySource 看清企业门面内容的渠道构成。
+export function trackCompanyVideo(companyId: number, source = ''): void {
+  if (!companyId || companyId <= 0) return
+  const from = source || currentSource() || 'company'
+  const payload: {
+    staffId: number
+    companyId: number
+    eventType: TrackEvent
+    source: string
+    visitor: string
+    sessionId: string
+  } = {
+    staffId: 0,
+    companyId,
+    eventType: 'video_play',
+    source: from,
+    visitor: anonymousVisitorId(),
+    sessionId: SESSION_ID,
+  }
+  request('POST', '/api/stat/track', payload).catch(() => {
+    // 断网 / 限流：静默丢弃（见文件头纪律 1）
+  })
+}
+
 // 匿名访客标识纪律（与后端 stat.go normalizeAnonID / pii.BlindIndex 对应）：
 // 6. visitor 是本地随机 UUID，首次生成后写 Storage 长期复用，用来回答
 //    「来了多少人 / 有多少人回头」。不取 openid、不需要授权；原文只在本机，

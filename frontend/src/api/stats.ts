@@ -34,6 +34,8 @@ export interface StatSummary {
   videoPlay: number
   share: number
   posterSave: number
+  /** 0091：独立企业名片页（企业码，staffId=0 + companyId>0）的视频播放次数，已计入 videoPlay */
+  companyVideoPlay?: number
 }
 
 // TOP 榜行：targetId 即对象 ID（案例/服务），name 为对象名（已删除对象显示
@@ -97,6 +99,7 @@ export function adminStats(range: StatRange = {}, config?: AxiosRequestConfig) {
       topProjects: d.topProjects as StatTopItem[],
       topServices: d.topServices as StatTopItem[],
       sourceDist: d.sourceDist as StatSourceItem[],
+      companyVideoBySource: (d.companyVideoBySource ?? []) as StatSourceItem[],
       fissionTop: d.fissionTop as StatFissionItem[],
       insight: d.insight as StatInsight,
     }

@@ -113,6 +113,12 @@
                 <div class="stat-label">视频播放</div>
                 <div class="stat-value">{{ summary.videoPlay }}</div>
               </div>
+              <!-- 0091：企业码落地独立企业名片页的视频播放（staffId=0 + companyId），
+                   已含在「视频播放」内，单列一张卡让运营分清「员工名片」与「企业门面」各带来多少观看。 -->
+              <div class="stat-card">
+                <div class="stat-label">企业码视频</div>
+                <div class="stat-value">{{ summary.companyVideoPlay || 0 }}</div>
+              </div>
             </div>
           </div>
           <!-- 裂变动作两卡：转发 / 海报保存。
@@ -189,6 +195,20 @@
               </div>
             </div>
             <p v-if="!loading && !sourceDist.length" class="top-empty">范围内暂无访问数据</p>
+          </div>
+          <!-- 企业码视频播放来源（0091）：与访问来源分开呈现，避免把「看企业视频」混进 visit 分布。
+               独立类名单 .cv-src-row，不与 .src-row 混用（守门测试按 .src-row 计数）。 -->
+          <div class="cv-src-block" v-if="companyVideoBySource.length">
+            <div class="intent-title">企业视频播放来源<span class="intent-sub">独立企业名片页（企业码）的视频观看渠道</span></div>
+            <div class="cv-src-rows">
+              <div class="cv-src-row" v-for="row in companyVideoBySource" :key="row.source">
+                <span class="cv-src-label">{{ sourceLabel(row.source) }}</span>
+                <div class="src-bar-wrap">
+                  <div class="src-bar" :style="{ width: companyVideoPct(row.count) + '%' }"></div>
+                </div>
+                <span class="src-count">{{ row.count }}</span>
+              </div>
+            </div>
           </div>
           <!-- 裂变榜：source=share_card 的 visit 按员工聚合——谁的名片被转发带来新访客最多。
                归因落在「被分享的名片主人」上（分享者本人无需单独记录），正是运营要的排行。 -->
@@ -325,6 +345,7 @@ const topProjects = ref<StatTopItem[]>([])
 const topServices = ref<StatTopItem[]>([])
 // 流量来源分布 / 裂变榜：首屏空数组先显示空态。
 const sourceDist = ref<StatSourceItem[]>([])
+const companyVideoBySource = ref<StatSourceItem[]>([])
 const fissionTop = ref<StatFissionItem[]>([])
 // 访客洞察：人数口径与会话漏斗，初始值给全字段避免展开瞬间出现 undefined。
 const insight = ref<StatInsight>({
@@ -353,6 +374,13 @@ function sourceLabel(s: string): string {
 }
 function sourcePct(c: number): number {
   const t = sourceTotal.value
+  return t > 0 ? Math.round((c / t) * 100) : 0
+}
+const companyVideoTotal = computed(() =>
+  companyVideoBySource.value.reduce((sum, r) => sum + (r.count || 0), 0)
+)
+function companyVideoPct(c: number): number {
+  const t = companyVideoTotal.value
   return t > 0 ? Math.round((c / t) * 100) : 0
 }
 
@@ -459,6 +487,7 @@ async function load() {
     topProjects.value = r.topProjects
     topServices.value = r.topServices
     sourceDist.value = r.sourceDist
+    companyVideoBySource.value = r.companyVideoBySource ?? []
     fissionTop.value = r.fissionTop
     insight.value = r.insight
   } catch (e) {
@@ -590,6 +619,27 @@ onMounted(load)
 }
 .src-label {
   flex: 0 0 56px;
+  font-size: 13px;
+  color: #303133;
+}
+/* 企业码视频播放来源：独立类名，避免被「来源分布按 .src-row 计数」的守门用例误算 */
+.cv-src-block {
+  margin-bottom: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #ebeef5;
+}
+.cv-src-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cv-src-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cv-src-label {
+  flex: 0 0 72px;
   font-size: 13px;
   color: #303133;
 }

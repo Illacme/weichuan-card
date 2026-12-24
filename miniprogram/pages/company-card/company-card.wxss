@@ -169,6 +169,15 @@
   flex-shrink: 0;
 }
 
+/* 企业视频 / 封面占位：与主体卡同宽同圆角，裁掉视频组件自带的圆角边界，
+   视觉上像企业名片的一块「影像门面」，不叠标题、不留空白占位。 */
+.cc-video {
+  margin: 28rpx 24rpx 0;
+  border-radius: var(--wc-r-card);
+  overflow: hidden;
+  box-shadow: var(--wc-card-shadow);
+}
+
 /* 企业实力摘要卡（精选项目 / 业务服务）：与企业主体卡同宽同圆角，
    让「企业门面」明显区别于只负责找人的名片墙。 */
 .cc-showcase {

@@ -1283,6 +1283,13 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}
+		// 企业名片页视频播放（staff_id=0）不挂在某位员工名下，但仍计入总视频播放，
+		// 与趋势口径一致；单独下发总量与来源分布供后台看「企业码→视频」兴趣信号。
+		companyVideoPlay, companyVideoBySource, err := statCompanyVideoStats(c, db, from, to)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
 		list := make([]gin.H, 0, len(rows))
 		var sumVisit, sumCall, sumSave int64
 		var sumProjectView, sumServiceView, sumVideoPlay, sumShare, sumPosterSave int64
@@ -1311,6 +1318,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"posterSave":  r.PosterSave,
 			})
 		}
+		sumVideoPlay += companyVideoPlay
 		// 趋势 / TOP 榜 / 来源分布的响应形状由 stat.go 的三个转换函数统一
 		// （与员工端共用），避免两处各自拼 gin.H 后悄悄漂移
 		// 裂变榜行 → 响应：{staffId, name, count}
@@ -1328,11 +1336,13 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 					"visit": sumVisit, "call": sumCall, "save": sumSave,
 					"projectView": sumProjectView, "serviceView": sumServiceView,
 					"videoPlay": sumVideoPlay, "share": sumShare, "posterSave": sumPosterSave,
+					"companyVideoPlay": companyVideoPlay,
 				},
-				"byStaff":     list,
-				"trend":       statTrendJSON(trend),
-				"topProjects": statTopJSON(topProjects),
-				"topServices": statTopJSON(topServices),
+				"companyVideoBySource": statSourceJSON(companyVideoBySource),
+				"byStaff":              list,
+				"trend":                statTrendJSON(trend),
+				"topProjects":          statTopJSON(topProjects),
+				"topServices":          statTopJSON(topServices),
 				// 流量来源分布：visit 事件按 source 分组（scan/share_card/search/poster/unknown/other）
 				"sourceDist": statSourceJSON(sourceDist),
 				// 裂变榜：按 staff_id 聚合「source=share_card 的 visit」（谁的名片被转发带来的新访客多）

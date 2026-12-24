@@ -356,10 +356,53 @@ func sqlQuote(db *gorm.DB, name string) string {
 //
 // 八个指标一次聚合：前端图例可点选（默认只画转化三线），故这里必须全给，
 // 否则「勾了案例浏览却没线」就成了静默缺数据。
+// statEventScope 统计查询的统一租户边界（0091）：
+//   - 员工事件：staff_id 在 scopeCond(c) 可见员工内；
+//   - 企业事件（staff_id=0，仅 video_play）：company_id 在当前可见企业内。
+//
+// 两类行互斥（员工事件 company_id>0 且 staff_id>0，企业事件 staff_id=0），
+// 用 OR 合并不会重复计数；员工个人统计（statMeWhere）仍只认 staff_id，不受影响。
+func statEventScope(c *gin.Context, db *gorm.DB) *gorm.DB {
+	empSub := db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c))
+	cid, all := tenantScope(c)
+	if all {
+		return db.Model(&model.StatEvent{}).Where("(stat_events.staff_id IN (?) OR (stat_events.staff_id = 0 AND stat_events.company_id > 0))", empSub)
+	}
+	return db.Model(&model.StatEvent{}).Where("(stat_events.staff_id IN (?) OR (stat_events.staff_id = 0 AND stat_events.company_id = ?))", empSub, cid)
+}
+
+// statCompanyVideoStats 企业名片页视频播放（staff_id=0 的 video_play）总量与来源分布。
+// 与汇总/趋势同一租户作用域，用来回答「企业码带来的视频 interest 有多少」。
+func statCompanyVideoStats(c *gin.Context, db *gorm.DB, from, to string) (int64, []statSourceRow, error) {
+	q := func() *gorm.DB {
+		x := db.Model(&model.StatEvent{}).
+			Where("staff_id = 0 AND event_type = ?", "video_play")
+		cid, all := tenantScope(c)
+		if !all {
+			x = x.Where("company_id = ?", cid)
+		}
+		if from != "" {
+			x = x.Where("stat_date >= ?", from)
+		}
+		if to != "" {
+			x = x.Where("stat_date <= ?", to)
+		}
+		return x
+	}
+	var total int64
+	if err := q().Count(&total).Error; err != nil {
+		return 0, nil, err
+	}
+	var bySource []statSourceRow
+	err := q().
+		Select("CASE WHEN source = '' THEN 'unknown' ELSE source END AS " + sqlQuote(db, "source") + ", COUNT(*) AS " + sqlQuote(db, "cnt")).
+		Group("source").Order("cnt DESC").Scan(&bySource).Error
+	return total, bySource, err
+}
+
 func statTrend(c *gin.Context, db *gorm.DB, from, to string) ([]statTrendRow, error) {
 	var rows []statTrendRow
-	q := db.Model(&model.StatEvent{}).
-		Where("staff_id IN (?)", db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c))).
+	q := statEventScope(c, db).
 		Select(statDateExpr(db) + " AS " + sqlQuote(db, "day") + ", " +
 			"SUM(CASE WHEN event_type = 'visit' THEN 1 ELSE 0 END) AS " + sqlQuote(db, "visit") + ", " +
 			"SUM(CASE WHEN event_type = 'call' THEN 1 ELSE 0 END) AS " + sqlQuote(db, "call") + ", " +
@@ -625,9 +668,10 @@ func statInsightIn(db *gorm.DB, from, to string, scope func(*gorm.DB) *gorm.DB) 
 
 // statInsightOf 管理端：当前后台用户可见的全员范围（与汇总 / 趋势同作用域）。
 func statInsightOf(c *gin.Context, db *gorm.DB, from, to string) (statInsight, error) {
-	return statInsightIn(db, from, to, func(q *gorm.DB) *gorm.DB {
-		return q.Where("staff_id IN (?)",
-			db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c)))
+	return statInsightIn(db, from, to, func(_ *gorm.DB) *gorm.DB {
+		// statEventScope 自己从 db 新建 Model 并加 OR 边界，故不使用传入的 q；
+		// from/to 由 statInsightIn 在 scope 之后统一追加。
+		return statEventScope(c, db)
 	})
 }
 
@@ -832,15 +876,13 @@ func RegisterStatsDetail(r *gin.Engine, db *gorm.DB) {
 		}
 
 		page, size := pageParams(c)
-		q := db.Model(&model.StatEvent{}).
-			// 租户隔离：stat_events 不带 company_id，仍靠员工子查询建立边界
-			Where("stat_events.staff_id IN (?)",
-				db.Model(&model.Employee{}).Select("staff_id").Scopes(scopeCond(c))).
-			// JOIN 只为带出姓名（一页最多 100 行，比二次查 ID 列表省一轮往返）。
-			// 隔离不依赖 JOIN——WHERE 子查询已圈死范围；员工不存在时事件在
-			// 汇总里同样不计（byStaff 从员工表出发），两边口径一致才能对账
-			Joins("JOIN employees ON employees.staff_id = stat_events.staff_id").
-			Select("stat_events.id, stat_events.staff_id, employees.name, " +
+		q := statEventScope(c, db).
+			// LEFT JOIN 带出姓名：企业视频播放（staff_id=0）没有员工行，
+			// 姓名回落「企业视频」，与汇总里多出来的那部分播放数一一对账。
+			// 隔离不依赖 JOIN——WHERE 已把员工事件与企业事件各自圈进本租户。
+			Joins("LEFT JOIN employees ON employees.staff_id = stat_events.staff_id").
+			Select("stat_events.id, stat_events.staff_id, " +
+				"COALESCE(employees.name, '企业视频') AS " + sqlQuote(db, "name") + ", " +
 				"stat_events.event_type, stat_events.target_id, " +
 				statDateExpr(db) + " AS " + sqlQuote(db, "stat_date") + ", stat_events.created_at")
 		if from != "" {
