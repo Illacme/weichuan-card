@@ -80,14 +80,13 @@
 }
 
 /* ---------- 账号密码卡片 ---------- */
-/* 卡片不设底部内边距：主按钮满宽贴卡片底边，与下方微信按钮等宽（原先按钮缩在
-   padding 里，比微信按钮短一截）；overflow hidden 让按钮底角跟随卡片圆角 */
+/* 与员工登录页 .login-form 同一套度量：卡内 32rpx 横向内边距 + 底部 32rpx 留白，
+   主按钮是卡片内满宽胶囊（width:100% + 46rpx 圆角 + 柔阴影），不贴边、不动卡片圆角 */
 .admlogin-card {
   background: #fff;
   border-radius: 24rpx;
   box-shadow: 0 10rpx 30rpx rgba(30, 90, 160, 0.10);
-  padding: 12rpx 32rpx 0;
-  overflow: hidden;
+  padding: 12rpx 32rpx 32rpx;
 }
 
 .admlogin-field {
@@ -111,25 +110,27 @@
 }
 
 /* button 默认收缩宽度 + line-height:2.55 + 左右 padding，
-   只写高度会出现「按钮变窄靠左、文字偏下」；这里显式 flex 居中 + 满宽 + 清 padding。
-   负左右外边距 + calc 撑满卡片全宽（= 下方微信按钮宽度），底角对齐卡片圆角 24rpx */
+   只写高度会出现「按钮变窄靠左、文字偏下」；这里显式 flex 居中 + 满宽 + 清 padding，
+   与员工登录页 .submit-btn 同一套度量：卡片内 100% 满宽胶囊 + 46rpx 圆角 + 柔阴影。
+   注意：rpx 不能写进 calc（WXSS 里 calc(100% + 64rpx) 不生效，会把按钮打回收缩宽度） */
 .admlogin-submit {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(100% + 64rpx);
+  width: 100%;
   box-sizing: border-box;
   padding: 0;
   height: 92rpx;
   line-height: 1;
-  margin: 36rpx -32rpx 0;
+  margin: 36rpx 0 8rpx;
   font-size: 32rpx;
   font-weight: 600;
   text-align: center;
   white-space: nowrap;
   color: #fff;
-  border-radius: 0 0 24rpx 24rpx;
+  border-radius: 46rpx;
   background: linear-gradient(135deg, var(--wc-primary), #35b3ff);
+  box-shadow: 0 10rpx 24rpx rgba(var(--wc-primary-rgb), 0.28);
 }
 
 .admlogin-submit::after {

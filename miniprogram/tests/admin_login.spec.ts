@@ -281,13 +281,22 @@ describe('静态守门', () => {
     expect(loginWXSS).toContain('border: none')
   })
 
-  it('登录按钮满宽贴卡片底边、与微信按钮等宽，不再缩在卡片 padding 里短一截', () => {
-    expect(loginWXSS).toMatch(/\.admlogin-card\s*\{[^}]*padding:\s*12rpx 32rpx 0/)
-    expect(loginWXSS).toMatch(/\.admlogin-card\s*\{[^}]*overflow:\s*hidden/)
-    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*width:\s*calc\(100% \+ 64rpx\)/)
-    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*margin:\s*36rpx -32rpx 0/)
-    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*border-radius:\s*0 0 24rpx 24rpx/)
-    expect(loginWXSS).toMatch(/\.admlogin-wx\s*\{[^}]*width:\s*100%/)
+  it('登录按钮与员工登录页同款满宽胶囊（width:100% + 46rpx 圆角 + 柔阴影），不再用 calc 撑宽', () => {
+    // 2026-12-25 真机事故：用 calc(100% + 64rpx) 贴卡片底边在 WXSS 里不生效，
+    // 按钮退回收缩宽度；改回与员工登录页 .login-form .submit-btn 同一套度量。
+    expect(loginWXSS).toMatch(/\.admlogin-card\s*\{[^}]*padding:\s*12rpx 32rpx 32rpx/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*width:\s*100%/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*margin:\s*36rpx 0 8rpx/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*border-radius:\s*46rpx/)
+    expect(loginWXSS).toMatch(/\.admlogin-submit\s*\{[^}]*box-shadow:\s*0 10rpx 24rpx rgba\(var\(--wc-primary-rgb\), 0\.28\)/)
+    expect(loginWXSS).not.toMatch(/\.admlogin-submit\s*\{[^}]*calc\(/)
+    // 与员工登录页主按钮逐项同值，避免两页各写一套又漂移
+    const empWXSS = readFileSync(resolve(HERE, '../pages/employee/login/login.wxss'), 'utf8')
+    for (const decl of ['width: 100%', 'height: 92rpx', 'margin: 36rpx 0 8rpx', 'border-radius: 46rpx',
+      'font-size: 32rpx', 'font-weight: 600']) {
+      expect(loginWXSS, `管理员登录按钮缺少「${decl}」`).toContain(decl)
+      expect(empWXSS, `员工登录按钮缺少「${decl}」`).toContain(decl)
+    }
   })
 
   it('微信按钮文案精简为「微信免密进入」，下方说明讲清绑定时机与换微信做法', () => {
