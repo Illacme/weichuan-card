@@ -623,6 +623,14 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-radius: 14rpx; border: 2rpx solid #fff;
   color: #fff; font-size: 16rpx; line-height: 1;
 }
+/* pill 档的 LOGO 右侧留 40rpx 独立药丸位：横版 LOGO 铺满槽位时，
+   药丸移到空位里而不是压在「机电」等末字上；简称兜底同步加右侧内边距，
+   让简称自动省略号收进左侧，不被药丸遮挡。corner / dot / none 零变化。 */
+.emp-card .ec-logo-slot.ec-logo-slot-pill { margin-right: 40rpx; }
+.emp-card .ec-logo-slot.ec-logo-slot-pill .ec-code-badge.ec-code-badge-pill {
+  right: -40rpx;
+}
+.emp-card .ec-logo-fallback.ec-logo-fallback-pill { padding-right: 44rpx; }
 .emp-card .ec-logo-slot-small { width: 110rpx; height: 36rpx; }
 .emp-card .ec-logo-slot-medium { width: 150rpx; height: 44rpx; }
 .emp-card .ec-logo-slot-large { width: 190rpx; height: 52rpx; }

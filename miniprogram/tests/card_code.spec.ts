@@ -42,7 +42,7 @@ describe('员工头像 / 企业 Logo 弹码契约', () => {
     expect(wxml).toMatch(/class="ec-avatar-slot"[^>]*bindtap="onShowCode"[^>]*data-kind="staff"/)
     expect(wxml).toMatch(/class="ec-logo-slot[^"]*"[^>]*bindtap="onShowCode"[^>]*data-kind="company"/)
     // wx:elif 同时兜住「没配 LOGO」与「LOGO 加载失败」两种场景
-    expect(wxml).toMatch(/wx:elif="[^"]*"[\s\S]*?class="ec-logo-fallback"[^>]*bindtap="onShowCode"[^>]*data-kind="company"/)
+    expect(wxml).toMatch(/wx:elif="[^"]*"[\s\S]*?class="ec-logo-fallback[^"]*"[^>]*bindtap="onShowCode"[^>]*data-kind="company"/)
     expect(wxml).toContain('{{company.shortName}}')
     expect(wxml).toContain('ec-code-badge')
   })
@@ -123,6 +123,7 @@ describe('员工头像 / 企业 Logo 弹码契约', () => {
 
   it('0092：dot / pill 在头像、LOGO 区块、简称兜底三处同尺寸同权重，不被 24rpx 基线反压', () => {
     const app = read('app.wxss')
+    const wxml = read('components/employee-card/index.wxml')
     const dot = app.match(/\.emp-card \.ec-code-badge\.ec-code-badge-dot[^{]*\{[^}]*\}/)
     expect(dot, '缺三处同权的 dot 规则').toBeTruthy()
     const dotSel = dot![0].slice(0, dot![0].indexOf('{'))
@@ -142,6 +143,11 @@ describe('员工头像 / 企业 Logo 弹码契约', () => {
     const hideAfter = app.match(/[^{}]*ec-code-badge-dot::after[^{]*\{[^}]*display:\s*none[^}]*\}/)
     expect(hideAfter, 'LOGO 圆点须隐藏基线白色扫码框').toBeTruthy()
     expect(hideAfter![0].slice(0, hideAfter![0].indexOf('{'))).toContain('.emp-card .ec-logo-slot .ec-code-badge.ec-code-badge-dot::after')
+    expect(wxml, 'pill 档须给 LOGO 区块预留药丸位').toContain("' ec-logo-slot-pill' : ''")
+    expect(wxml, 'pill 档须给简称兜底预留文字空间').toContain("' ec-logo-fallback-pill' : ''")
+    expect(app).toMatch(/\.emp-card \.ec-logo-slot\.ec-logo-slot-pill\s*\{[^}]*margin-right:\s*40rpx/)
+    expect(app).toMatch(/\.emp-card \.ec-logo-slot\.ec-logo-slot-pill \.ec-code-badge\.ec-code-badge-pill\s*\{[^}]*right:\s*-40rpx/)
+    expect(app).toMatch(/\.emp-card \.ec-logo-fallback\.ec-logo-fallback-pill\s*\{[^}]*padding-right:\s*44rpx/)
   })
 
   it('角标与简称兜底徽标走主题 token，不写死颜色', () => {
