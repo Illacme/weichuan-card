@@ -52,7 +52,8 @@
 </view>
 
 <view wx:elif="{{!booting}}" class="cc-page wc-theme {{themeClass}}">
-  <!-- 企业主体：LOGO（无 LOGO 或加载失败用企业简称兜底）+ 全称 + 简介 -->
+  <!-- 第一张卡：企业身份 + 联系方式，与员工名片页 .emp-card 同距、同高、同白卡质感：
+       顶部 16rpx 间距、左右 20rpx、内边距 24/20/20、LOGO 112rpx（对齐 .ec-avatar）。 -->
   <view class="cc-hero">
     <view class="cc-logo-wrap">
       <image class="cc-logo" src="{{logo}}" mode="aspectFit" wx:if="{{logo && logoFail !== logo}}"
@@ -60,29 +61,6 @@
       <view class="cc-logo-fallback" wx:else>{{company.shortName || '企业'}}</view>
     </view>
     <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
-    <!-- 企业视频 / 封面占位：接在「LOGO + 全称 + 徽标」之后、文字简介之前，
-         做成企业主体卡内的通栏影像门面——第一屏先确认公司身份、再给一帧画面，
-         然后才读简介与联系方式。无视频且无封面时整块收起，不留空白占位。
-         埋点按企业维度（companyId）落企业名片页账上，不挂到某个员工名下。 -->
-    <view class="cc-video" wx:if="{{showVideo}}">
-      <company-video
-        videoSource="{{video.videoSource}}"
-        feedId="{{video.feedId}}"
-        feedToken="{{video.feedToken}}"
-        channelId="{{video.channelId}}"
-        playMode="{{video.playMode}}"
-        vid="{{video.vid}}"
-        videoUrl="{{video.videoUrl}}"
-        backupUrl="{{video.backupUrl}}"
-        fallback="{{video.fallback}}"
-        autoplay="{{video.autoplay}}"
-        cover="{{video.cover}}"
-        companyId="{{companyId}}"
-        showTitle="{{false}}"
-      />
-    </view>
-
-    <view class="cc-intro" wx:if="{{company.introText}}">{{company.introText}}</view>
 
     <view class="cc-contact" wx:if="{{company.tel || company.address}}">
       <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
@@ -102,6 +80,30 @@
         <view class="cc-contact-act">复制</view>
       </view>
     </view>
+  </view>
+
+  <!-- 第二张卡：企业视频 / 封面占位 + 文字简介，与员工名片页「视频 + 公司简介」卡同构。
+       视频仍在简介上方通栏展示；无视频且无简介时整块收起，不留空白占位。
+       埋点按企业维度（companyId）落企业名片页账上，不挂到某个员工名下。 -->
+  <view class="cc-profile" wx:if="{{showVideo || company.introText}}">
+    <view class="cc-video" wx:if="{{showVideo}}">
+      <company-video
+        videoSource="{{video.videoSource}}"
+        feedId="{{video.feedId}}"
+        feedToken="{{video.feedToken}}"
+        channelId="{{video.channelId}}"
+        playMode="{{video.playMode}}"
+        vid="{{video.vid}}"
+        videoUrl="{{video.videoUrl}}"
+        backupUrl="{{video.backupUrl}}"
+        fallback="{{video.fallback}}"
+        autoplay="{{video.autoplay}}"
+        cover="{{video.cover}}"
+        companyId="{{companyId}}"
+        showTitle="{{false}}"
+      />
+    </view>
+    <view class="cc-intro" wx:if="{{company.introText}}">{{company.introText}}</view>
   </view>
 
   <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页两条公开接口。

@@ -112,36 +112,37 @@
   z-index: 1;
 }
 
-/* 企业主体卡片 = 品牌头 + 影像 + 简介/联系，一张卡内完成「门面」叙事。
-   上半部走主题浅渐变并留大呼吸，像一张压了烫金边的实体名片，而非资料表单。 */
+/* 第一张卡：企业身份 + 联系方式，与员工名片页 .emp-card 逐项同口径——
+   顶部 16rpx 间距、左右 20rpx、内边距 24/20/20、纯白卡面（顶部白边紧贴胶囊区），
+   LOGO 112rpx 对齐 .ec-avatar，整卡高度与员工名片卡一致。 */
 .cc-hero {
-  margin: 24rpx 24rpx 0;
-  background: linear-gradient(180deg, var(--wc-primary-soft) 0%, #ffffff 48%);
+  margin: 16rpx 20rpx 0;
+  background: #fff;
   border-radius: var(--wc-r-card);
   box-shadow: var(--wc-card-shadow);
-  border-top: 8rpx solid var(--wc-primary);
-  padding: 68rpx 36rpx 24rpx;
+  padding: 24rpx 20rpx 20rpx;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   overflow: hidden;
 }
 .cc-logo-wrap {
-  width: 176rpx;
-  height: 176rpx;
-  border-radius: 40rpx;
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 24rpx;
   background: #fff;
   border: 2rpx solid var(--wc-primary-border);
-  box-shadow: 0 14rpx 36rpx rgba(var(--wc-primary-rgb), 0.14),
-    0 2rpx 8rpx rgba(27, 42, 58, 0.05);
+  box-shadow: 0 8rpx 20rpx rgba(var(--wc-primary-rgb), 0.12),
+    0 2rpx 6rpx rgba(27, 42, 58, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
 .cc-logo {
-  width: 176rpx;
-  height: 176rpx;
+  width: 112rpx;
+  height: 112rpx;
 }
 .cc-logo-fallback {
   width: 100%;
@@ -150,55 +151,46 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 12rpx;
+  padding: 8rpx;
   box-sizing: border-box;
   color: var(--wc-primary-deep);
-  font-size: 44rpx;
+  font-size: 26rpx;
   font-weight: 700;
   line-height: 1.25;
   word-break: break-all;
 }
 .cc-fullname {
-  margin-top: 32rpx;
-  font-size: 40rpx;
+  margin-top: 16rpx;
+  font-size: 32rpx;
   font-weight: 700;
-  color: #1b2a3a;
+  color: #222;
   text-align: center;
   line-height: 1.4;
-  letter-spacing: 1rpx;
 }
-.cc-intro {
-  margin-top: 28rpx;
-  padding-top: 24rpx;
-  width: 100%;
-  box-sizing: border-box;
-  border-top: 1rpx solid #edf1f5;
-  font-size: 26rpx;
-  line-height: 1.75;
-  color: #5f6f80;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
+/* 联系表：与员工卡 .ec-rows 同款双色分隔线与紧凑行距，保证首卡总高一致 */
 .cc-contact {
-  margin-top: 24rpx;
+  margin-top: 20rpx;
   width: 100%;
   box-sizing: border-box;
-  border-top: 1rpx solid #edf1f5;
+  border-top: 1px solid var(--wc-track);
+  background: linear-gradient(90deg, var(--wc-primary-deep) 0, var(--wc-primary-deep) 34%, transparent 34%) top / 100% 1px no-repeat;
 }
 .cc-contact-row {
   display: flex;
   align-items: center;
-  padding: 22rpx 0;
-  border-bottom: 1rpx solid #f2f5f8;
+  padding: 12rpx 0;
+}
+.cc-contact-row + .cc-contact-row {
+  border-top: 1rpx solid #f2f5f8;
 }
 .cc-row-hover { opacity: .6; }
 .cc-contact-icon {
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 16rpx;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 12rpx;
   background: var(--wc-primary-tint);
   color: var(--wc-primary-deep);
-  font-size: 26rpx;
+  font-size: 22rpx;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -208,49 +200,68 @@
 .cc-contact-body {
   flex: 1;
   min-width: 0;
-  margin-left: 20rpx;
+  margin-left: 16rpx;
 }
 .cc-contact-label {
-  font-size: 22rpx;
-  color: #9aa7b4;
+  font-size: 20rpx;
+  color: #98a6b5;
 }
 .cc-contact-value {
-  margin-top: 4rpx;
-  font-size: 28rpx;
-  color: #1b2a3a;
+  margin-top: 2rpx;
+  font-size: 24rpx;
+  color: #333;
   line-height: 1.4;
   word-break: break-word;
 }
 .cc-contact-act {
-  margin-left: 16rpx;
-  padding: 10rpx 24rpx;
+  margin-left: 12rpx;
+  padding: 6rpx 20rpx;
   border-radius: var(--wc-r-control);
   border: 1rpx solid var(--wc-primary);
   color: var(--wc-primary);
-  font-size: 24rpx;
+  font-size: 22rpx;
   flex-shrink: 0;
 }
 
-/* 企业视频 / 封面占位：嵌在企业主体卡内、文字简介之上，向左右贴边通栏，
-   让「LOGO / 全称 → 影像 → 简介 / 联系方式」成为同一张名片，而不是两张卡叠放。
-   父卡 .cc-hero 已 overflow:hidden，这里覆掉视频组件自带的 12rpx 内圆角，
-   四档播放形态（视频号 / txv / mp4 / 封面占位）都能贴边。 */
-.cc-video {
-  width: calc(100% + 72rpx);
-  margin: 44rpx -36rpx 0;
+/* 第二张卡：企业视频 / 封面占位 + 简介，与员工名片页 .mp-profile 同构。
+   视频仍在简介上方通栏展示；父卡 overflow:hidden 覆掉组件自带内圆角。 */
+.cc-profile {
+  margin: 20rpx 20rpx 0;
+  background: #fff;
+  border-radius: var(--wc-r-card);
+  box-shadow: var(--wc-card-shadow-soft);
+  overflow: hidden;
 }
-.cc-hero .company-video .cv,
-.cc-hero .company-video .cv-video {
+.cc-video {
+  width: 100%;
+  margin: 0;
+}
+.cc-profile .company-video .cv,
+.cc-profile .company-video .cv-video {
   border-radius: 0;
+}
+.cc-intro {
+  margin: 0;
+  padding: 24rpx;
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 26rpx;
+  line-height: 1.75;
+  color: #5f6f80;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cc-video + .cc-intro {
+  border-top: 1rpx solid #edf1f5;
 }
 
 /* 企业实力摘要卡（精选项目 / 业务服务）：与企业主体卡同宽同圆角，
    让「企业门面」明显区别于只负责找人的名片墙。 */
 .cc-showcase {
-  margin-top: 28rpx;
+  margin-top: 20rpx;
 }
 .cc-block {
-  margin: 0 24rpx 28rpx;
+  margin: 0 20rpx 20rpx;
   background: #fff;
   border-radius: var(--wc-r-card);
   box-shadow: var(--wc-card-shadow);
@@ -371,7 +382,7 @@
 
 /* 员工名片区 */
 .cc-staff {
-  margin: 28rpx 24rpx 0;
+  margin: 20rpx 20rpx 0;
   background: #fff;
   border-radius: var(--wc-r-card);
   box-shadow: var(--wc-card-shadow);

@@ -115,23 +115,25 @@ describe('企业名片页：企业视频与封面占位（0091 A 口径）', () 
     expect(json.usingComponents['company-video']).toBe('/components/company-video/index')
   })
 
-  it('影像门面位于企业主体卡内、文字简介之上，通栏贴边而非独立卡片', () => {
+  it('影像与简介独立成第二张卡，仍在企业身份/联系方式卡之后且视频在简介之上', () => {
     const wxml = read('pages/company-card/company-card.wxml')
     const fullname = wxml.indexOf('{{company.fullName || company.shortName')
+    const contact = wxml.indexOf('class="cc-contact"')
+    const profile = wxml.indexOf('class="cc-profile"')
     const video = wxml.indexOf('<view class="cc-video"')
     const intro = wxml.indexOf('{{company.introText}}')
-    const contact = wxml.indexOf('class="cc-contact"')
-    const heroEnd = wxml.indexOf('<!-- 企业实力摘要卡')
-    expect(fullname, '企业全称必须在视频之前').toBeGreaterThan(-1)
-    expect(video, '视频必须在企业全称之后').toBeGreaterThan(fullname)
+    const showcase = wxml.indexOf('<!-- 企业实力摘要卡')
+    expect(fullname, '企业全称必须在第一张卡').toBeGreaterThan(-1)
+    expect(contact, '联系方式必须在第一张卡').toBeGreaterThan(fullname)
+    expect(profile, '视频/简介必须独立成第二张卡').toBeGreaterThan(contact)
+    expect(video, '视频必须在简介之上').toBeGreaterThan(profile)
     expect(intro, '企业简介必须在视频之后').toBeGreaterThan(video)
-    expect(contact, '联系方式必须在简介之后').toBeGreaterThan(intro)
-    expect(video, '视频必须收在企业主体卡内').toBeLessThan(heroEnd)
+    expect(video, '视频必须收在第二张卡内').toBeLessThan(showcase)
 
     const wxss = read('pages/company-card/company-card.wxss')
-    expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*overflow:\s*hidden/)
-    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*margin:\s*44rpx -36rpx 0/)
-    expect(wxss).toMatch(/\.cc-hero \.company-video \.cv[^{]*\{[^}]*border-radius:\s*0/)
+    expect(wxss).toMatch(/\.cc-profile\s*\{[^}]*overflow:\s*hidden/)
+    expect(wxss).toMatch(/\.cc-video\s*\{[^}]*width:\s*100%/)
+    expect(wxss).toMatch(/\.cc-profile \.company-video \.cv[^{]*\{[^}]*border-radius:\s*0/)
   })
 
   it('视频字段取自 /api/team.company.video 并统一过 assetUrl 绝对化', () => {
@@ -173,12 +175,21 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     expect(wxss).toMatch(/\.cc-nav-title\.scrolled\s*\{[^}]*color:\s*#333/)
   })
 
-  it('企业主体卡上半部有主题浅渐变与材质 LOGO 底座，且不出现冗余类型徽标', () => {
+  it('首卡与员工名片页 .emp-card 同距、同白底、同内边距、同 LOGO 尺寸，且不出现冗余徽标', () => {
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
-    expect(wxss).toMatch(/\.cc-hero\s*\{[^}]*linear-gradient\(180deg,\s*var\(--wc-primary-soft\)/)
-    expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*box-shadow:/)
-    expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*width:\s*176rpx/)
+    const app = read('app.wxss')
+    const hero = /\.cc-hero\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    const empCard = /(?:^|\n)\.emp-card\s*\{([^}]*)\}/.exec(app)?.[1] || ''
+    expect(hero).toContain('margin: 16rpx 20rpx 0')
+    expect(empCard).toContain('margin: 16rpx 20rpx 0')
+    expect(hero).toContain('padding: 24rpx 20rpx 20rpx')
+    expect(empCard).toContain('padding: 24rpx 20rpx 20rpx')
+    expect(hero).toContain('background: #fff')
+    expect(hero).not.toContain('border-top:')
+    expect(wxss).toMatch(/\.cc-logo-wrap\s*\{[^}]*width:\s*112rpx/)
+    expect(wxss).toMatch(/\.cc-logo\s*\{[^}]*height:\s*112rpx/)
+    expect(app).toMatch(/\.emp-card \.ec-avatar\s*\{[^}]*width:\s*112rpx/)
     expect(wxml, '品牌头不出现「企业名片」类型冗余标签').not.toContain('class="cc-badge"')
     expect(wxss).not.toContain('.cc-badge')
   })
