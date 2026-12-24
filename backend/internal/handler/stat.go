@@ -86,6 +86,7 @@ var statEventTypes = map[string]bool{
 //	share_card  转发卡片（聊天/群聊/App/小程序互跳，scene 1007/1008/1036/...）
 //	search      微信搜索 / 发现 / 我的小程序等入口
 //	poster      扫海报上的小程序码（poster 页生成码时带 &from=poster 标记）
+//	company     扫企业码（企业 Logo 弹层生成，scene 带 &from=company）
 //	unknown     缺省（无法识别来源）
 //	other       带了的、但不在白名单里的脏值
 var statSourceTypes = map[string]bool{
@@ -93,6 +94,7 @@ var statSourceTypes = map[string]bool{
 	"share_card": true,
 	"search":     true,
 	"poster":     true,
+	"company":    true,
 	"unknown":    true,
 	"other":      true,
 }

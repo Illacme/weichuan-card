@@ -16,6 +16,9 @@ import {
   type SubscribeFailDetail, type SubscribeSnapshot,
 } from '../../../utils/subscribe'
 import { wxLoginCode } from '../../../utils/wechat'
+import { onImgFail } from '../../../utils/thumb'
+import { ensurePrivacy } from '../../../utils/privacy'
+import { getCompanyId } from '../../../utils/tenant'
 
 function today(): string {
   const d = new Date()
@@ -67,6 +70,13 @@ Page({
     isPlatform: false,
     // 平台维度计数只在 isPlatform 时拉取；企业管理员恒 0 且不展示。
     registerPending: 0,
+    // 0090：企业码弹层（线下物料用）
+    codeVisible: false,
+    codeUrl: '',
+    codeLoading: false,
+    codeFail: '',
+    companyName: '',
+    privacyVisible: false,
   },
 
   onShow() {
@@ -211,6 +221,61 @@ Page({
   onCardTap(e: any) {
     const url = e.currentTarget.dataset.url
     if (url) wx.navigateTo({ url })
+  },
+
+  // 0090：管理员端企业码。与名片首页「点 Logo 弹企业码」共用同一个公开端点，
+  // 便于保存后用于易拉宝 / 台卡 / 宣传册等线下物料。
+  onShowCompanyCode() {
+    if (this.data.isPlatform) return
+    const seq = ((this as any)._codeSeq || 0) + 1
+    ;(this as any)._codeSeq = seq
+    this.setData({ codeVisible: true, codeUrl: '', codeFail: '', codeLoading: true })
+    adminRequest<any>('GET', '/api/wechat/wxacode?companyId=' + getCompanyId())
+      .then((res: any) => {
+        if ((this as any)._codeSeq !== seq) return
+        const got = res && res.data && res.data.url
+        this.setData({ codeUrl: got || '', codeLoading: false })
+        if (!got) wx.showToast({ title: '企业码获取失败', icon: 'none' })
+      })
+      .catch(() => {
+        if ((this as any)._codeSeq !== seq) return
+        this.setData({ codeLoading: false })
+        wx.showToast({ title: '企业码获取失败', icon: 'none' })
+      })
+  },
+  onImgFail,
+  closeCode() {
+    ;(this as any)._codeSeq = ((this as any)._codeSeq || 0) + 1
+    this.setData({ codeVisible: false, codeLoading: false })
+  },
+  noop() {},
+  async saveCode() {
+    const url = this.data.codeUrl
+    if (!url || this.data.codeFail === url) {
+      wx.showToast({ title: '请先等码生成完成', icon: 'none' })
+      return
+    }
+    if (!(await ensurePrivacy(this))) {
+      wx.showToast({ title: '需同意隐私政策才能使用', icon: 'none' })
+      return
+    }
+    wx.getImageInfo({
+      src: url,
+      success: (info: any) => {
+        wx.saveImageToPhotosAlbum({
+          filePath: info.path,
+          success: () => wx.showToast({ title: '已保存到相册' }),
+          fail: (e: any) => {
+            if (e.errMsg && e.errMsg.indexOf('auth') >= 0) {
+              wx.showModal({ title: '提示', content: '需要相册权限，请在设置中开启', showCancel: false })
+            } else {
+              wx.showToast({ title: '保存失败', icon: 'none' })
+            }
+          },
+        })
+      },
+      fail: () => wx.showToast({ title: '图片加载失败，请重试', icon: 'none' }),
+    })
   },
 
   // 授权卡是只读的：手机上不提供任何修改入口，只把后端给出的后果与续费路径说清。

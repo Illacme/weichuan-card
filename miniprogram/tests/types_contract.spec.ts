@@ -143,7 +143,7 @@ describe('小程序类型契约与 Go 模型对账', () => {
       // 0079 十一项：模块级开关 / 名片卡字段显隐 / 简介截断 / 留资入口标题
       'introClamp', 'layoutVariants', 'leadEntryTitle',
       'logoAlign', 'logoSize', 'order',
-      'showCaseButton', 'showCategoryName', 'showCompanyNameOnCard',
+      'showCardCodeEntry', 'showCaseButton', 'showCategoryName', 'showCompanyNameOnCard',
       'showContactAddress', 'showContactEmail', 'showContactLandline', 'showContactPhone',
       'showFeaturedName', 'showMoreCases', 'showProfileBlock', 'showServiceBlock', 'showServiceName',
       'styleId',

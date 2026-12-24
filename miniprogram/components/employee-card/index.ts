@@ -106,6 +106,12 @@ Component({
       type: Boolean,
       value: true,
     },
+    // 0090：点头像弹员工码、点 LOGO（无 LOGO 用企业简称）弹企业码。
+    // 缺省 true = 纯增量交互；关掉后三者恢复为静态展示。
+    showCardCodeEntry: {
+      type: Boolean,
+      value: true,
+    },
   },
   data: {
     // 邮箱是否「长」：超过半栏可用宽度 → 走 long 档（右列≤60% + 邮箱地址右对齐）
@@ -147,6 +153,14 @@ Component({
     // 「查看案例」：只上报意图，具体行为（滚动业绩区 / 跳第一个分类 / 提示）由页面决定
     onEnterCase() {
       this.triggerEvent('entercase')
+    },
+    // 员工头像 / 企业 LOGO / 简称兜底点击：只上报码类型，弹层统一在首页承接，
+    // 组件内不请求、不存码 URL——一套弹层服务两种码，四套风格零特判。
+    onShowCode(e: any) {
+      if (this.properties.showCardCodeEntry === false) return
+      const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+      const kind = ds.kind === 'company' ? 'company' : 'staff'
+      this.triggerEvent('showcode', { kind })
     },
     // 手机/座机/邮箱点击复制：名片主要给客户看，存号、发邮件是最高频动作
     //

@@ -344,6 +344,8 @@ export interface HomeLayoutData {
   showContactLandline: boolean
   showContactEmail: boolean
   showContactAddress: boolean
+  /** 0090：头像 / 企业 Logo（无 Logo 用企业简称）点击弹码入口，默认 true */
+  showCardCodeEntry: boolean
   /** 公司简介最多显示行数 0~8，默认 0 = 不截断（= 加配置前的全文显示） */
   introClamp: number
   /** 留资入口标题，默认空串 = 端上回落「留下联系方式」 */
@@ -402,6 +404,7 @@ export function getHomeLayout() {
           showContactLandline: true,
           showContactEmail: true,
           showContactAddress: true,
+          showCardCodeEntry: true,
           introClamp: 0,
           leadEntryTitle: '',
           templates: [],

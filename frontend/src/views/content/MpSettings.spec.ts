@@ -753,6 +753,7 @@ describe('content/MpSettings', () => {
       showContactLandline: true,
       showContactEmail: true,
       showContactAddress: true,
+      showCardCodeEntry: true,
       introClamp: 0,
       leadEntryTitle: '',
     })

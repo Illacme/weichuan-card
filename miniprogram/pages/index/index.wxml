@@ -73,6 +73,7 @@
         show-company-name="{{showCompanyNameOnCard}}" show-case-button="{{showCaseButton}}"
         show-contact-phone="{{showContactPhone}}" show-contact-landline="{{showContactLandline}}"
         show-contact-email="{{showContactEmail}}" show-contact-address="{{showContactAddress}}"
+        show-card-code-entry="{{showCardCodeEntry}}" bind:showcode="onShowCode"
         bind:entercase="onEnterCase" />
       <!-- P2 自定义字段：后端只下发有值的项，端上归一后按行展示。
            没有字段时整块不渲染，不给访客留一块空白标题。 -->
@@ -182,6 +183,27 @@
     </block>
   </view>
 </block>
+
+<!-- 0090：头像 / 企业 Logo（无 Logo 是企业简称）点击弹出的小程序码弹层。
+     一套 DOM 承接员工码与企业码，按 codeKind 切换标题与副标题；保存走隐私授权。 -->
+<view class="code-modal" wx:if="{{codeVisible}}" catchtap="closeCode">
+  <view class="code-modal-mask"></view>
+  <view class="code-modal-card" catchtap="noop">
+    <view class="code-modal-title">{{codeKind === 'company' ? '企业码' : '员工名片码'}}</view>
+    <view class="code-modal-sub" wx:if="{{codeKind === 'company'}}">{{company.shortName || company.fullName || '企业名片'}}</view>
+    <view class="code-modal-sub" wx:else>{{employee.name}}{{employee.title ? ' · ' + employee.title : ''}}</view>
+    <view class="code-modal-img-wrap">
+      <image class="code-modal-img" wx:if="{{codeUrl && codeFail !== codeUrl}}" src="{{codeUrl}}" mode="widthFix"
+        binderror="onImgFail" data-fail="codeFail" data-src="{{codeUrl}}" />
+      <view class="code-modal-loading" wx:else>{{codeLoading ? '正在生成…' : '暂未能生成码'}}</view>
+    </view>
+    <view class="code-modal-tip">让对方扫码，或保存图片后线下出示</view>
+    <view class="code-modal-actions">
+      <view class="code-modal-btn code-modal-btn-save" bindtap="saveCode" hover-class="code-modal-btn-hover">保存图片</view>
+      <view class="code-modal-btn" bindtap="closeCode" hover-class="code-modal-btn-hover">关闭</view>
+    </view>
+  </view>
+</view>
 
 <!-- 微信隐私授权弹窗：点「存入通讯录」时由 ensurePrivacy 弹出，同意后才调 addPhoneContact。
      放在最外层（不属于 loading / error / 正常态任一分支），保证任何状态下

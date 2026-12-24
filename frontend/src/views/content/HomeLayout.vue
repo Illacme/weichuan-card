@@ -612,6 +612,17 @@
         <div class="bg-hint">小程序效果：{{ modePreview(serviceTimeMode) }}</div>
       </el-form-item>
 
+      <el-divider content-position="left">小程序码</el-divider>
+
+      <p class="desc desc-tight">
+        名片首页第一屏的<strong>员工头像</strong>可点开员工名片码，<strong>企业 LOGO</strong>（未配 LOGO 时为企业简称）可点开企业码，
+        便于线下出示给对方扫码，或保存图片用于台卡、易拉宝等印刷物料。
+      </p>
+      <el-form-item label="点击弹码">
+        <el-switch v-model="showCardCodeEntry" active-text="开启" inactive-text="关闭" />
+        <div class="bg-hint">默认开启，纯增量交互不改变静态观感；关掉后头像与 LOGO 恢复静态展示。</div>
+      </el-form-item>
+
       <el-divider content-position="left">访客留资</el-divider>
 
       <p class="desc desc-tight">
@@ -738,6 +749,8 @@ const logoAlign = ref<LogoAlign>('center')
 // 加这两个设置之前的行为：既有企业的获客入口不会因为多了个开关就消失，
 // 也不会被替企业许下它没答应的时限。
 const showLeadEntry = ref(true)
+// 0090：头像 / Logo（无 Logo 用简称）点击弹码开关，默认开
+const showCardCodeEntry = ref(true)
 const leadPromiseDays = ref(0)
 // 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：缺省 default = 跟随风格 /
 // 系统字体 / 原字重，不能写成 left 或 serif——那会让存量租户升级当天集体变版式。
@@ -1038,6 +1051,7 @@ async function load() {
     // 「不显示」——客户会以为留资功能坏了，接着保存还可能把入口真的关掉。
     // 天数用 ?? 而不是 ||：0 是合法值（= 不承诺），|| 会把它和「没配置」混为一谈。
     showLeadEntry.value = d?.showLeadEntry !== false
+    showCardCodeEntry.value = d?.showCardCodeEntry !== false
     leadPromiseDays.value = d?.leadPromiseDays ?? 0
     coverNameAlign.value = (d?.coverNameAlign || 'default') as CoverNameAlign
     coverNameFont.value = (d?.coverNameFont || 'default') as CoverNameFont
@@ -1111,6 +1125,7 @@ async function save() {
       logoSize: logoSize.value,
       logoAlign: logoAlign.value,
       showLeadEntry: showLeadEntry.value,
+      showCardCodeEntry: showCardCodeEntry.value,
       leadPromiseDays: leadPromiseDays.value,
       coverNameAlign: coverNameAlign.value,
       coverNameFont: coverNameFont.value,

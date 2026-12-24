@@ -64,6 +64,7 @@ export const SOURCE_LABELS: { [k: string]: string } = {
   share_card: '转发',
   search: '搜索',
   poster: '海报',
+  company: '企业码',
   unknown: '未知',
   other: '其他',
 }
@@ -106,9 +107,10 @@ export function sceneToSource(scene: number): string {
   return ''
 }
 
-// deriveSource 综合判定本次进入的来源：优先认海报标记（from=poster），
-// 否则用微信场景值（scene）归类。poster 不靠 scene 判——扫海报上的小程序码
-// 与扫普通码在 scene 上都是「scan」，只有海报二维码里埋的 from=poster 能区分。
+// deriveSource 综合判定本次进入的来源：优先认 from 标记（poster / company），
+// 否则用微信场景值（scene）归类。poster 与 company 不靠 scene 判——扫海报码、
+// 扫企业码与普通扫码在微信 scene 上都是「scan」，只有 scene 串里埋的
+// from=poster / from=company 能区分。
 //
 // 参数：
 //   - scene：微信启动场景值（wx.getEnterOptionsSync().scene，最可靠的数字 scene）；
@@ -117,6 +119,7 @@ export function sceneToSource(scene: number): string {
 export function deriveSource(scene: number, query?: any): string {
   if (query) {
     if (query.from === 'poster') return 'poster'
+    if (query.from === 'company') return 'company'
     const raw = String(query.scene ?? '')
     // 微信把 scene 串**整体 URL 编码**后才放进 query.scene
     // （后端写的 "staffId=42&from=poster" 到手是 "staffId%3D42%26from%3Dposter"）。
@@ -130,6 +133,7 @@ export function deriveSource(scene: number, query?: any): string {
       s = raw
     }
     if (/from=poster/.test(s)) return 'poster'
+    if (/from=company/.test(s)) return 'company'
   }
   return sceneToSource(scene)
 }

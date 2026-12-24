@@ -54,7 +54,7 @@ const mocks = vi.hoisted(() => ({
   // 组件从这两个模块取常量，mock 必须透出同名导出，否则拿到 undefined 会崩
   LEAD_STATUS_LABELS: { new: '待联系', following: '跟进中', won: '已成交', lost: '已放弃' },
   LEAD_STATUSES: ['new', 'following', 'won', 'lost'],
-  SOURCE_LABELS: { scan: '扫码', share_card: '转发', search: '搜索', poster: '海报', unknown: '未知', other: '其他' },
+  SOURCE_LABELS: { scan: '扫码', share_card: '转发', search: '搜索', poster: '海报', company: '企业码', unknown: '未知', other: '其他' },
 }))
 vi.mock('@/api/leads', () => mocks)
 vi.mock('@/api/stats', () => ({ SOURCE_LABELS: mocks.SOURCE_LABELS }))

@@ -57,6 +57,7 @@ func TestHomeLayoutDisplaySwitches(t *testing.T) {
 		"showCompanyNameOnCard", "showCaseButton", "showProfileBlock",
 		"showServiceBlock", "showMoreCases",
 		"showContactPhone", "showContactLandline", "showContactEmail", "showContactAddress",
+		"showCardCodeEntry",
 	}
 
 	t.Run("新租户缺省：九项显示、不截断、标题空串", func(t *testing.T) {

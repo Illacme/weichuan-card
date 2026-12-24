@@ -208,7 +208,9 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   lead_entry_title VARCHAR(32) NOT NULL DEFAULT ''
   COMMENT '名片页留资入口标题，空串=用默认名「留下联系方式」',
   layout_variants TEXT NOT NULL DEFAULT ('')
-  COMMENT '模块变体组合 JSON，空串=沿用 style_id 兼容版式零突变，第2期开放写入'
+  COMMENT '模块变体组合 JSON，空串=沿用 style_id 兼容版式零突变，第2期开放写入',
+  show_card_code_entry TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片首页是否允许点员工头像 / 企业 Logo（无 Logo 用企业简称）弹出对应小程序码：1=开启（缺省），0=关闭'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

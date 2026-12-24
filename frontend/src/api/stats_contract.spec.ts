@@ -65,7 +65,8 @@ describe('埋点事件 / 来源字典三端一致', () => {
       expect(keys.length, `${name} 抓不到任何键，守门会空转`).toBeGreaterThan(0)
     }
     expect(goEvents).toHaveLength(8)
-    expect(goSources).toHaveLength(6)
+    expect(goSources).toHaveLength(7)
+    expect(goSources).toContain('company')
   })
 
   it('事件类型：后端白名单 = 小程序上报 = 后台明细中文名', () => {

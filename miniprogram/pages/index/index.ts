@@ -14,6 +14,7 @@ import { normalizeCardFields } from '../../utils/cardFields'
 // 运行期不产生任何代码；不传泛型时 request 默认就是 ApiResult<any>，与旧行为等价。
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
 import { applyTheme, bindTheme, resolveTheme, variantClass } from '../../utils/theme'
+import { ensurePrivacy } from '../../utils/privacy'
 
 // 精选案例循环效果的端上白名单，与后端 model.FeaturedEffect* 一一对应。
 // 旧后端 / 脏数据下发未知值时必须回落 static，否则组件既不是静态也不进轮播，
@@ -165,6 +166,14 @@ Page({
     showContactLandline: true,
     showContactEmail: true,
     showContactAddress: true,
+    // 0090：头像 / Logo（无 Logo 用简称）点击弹码入口，缺省开启
+    showCardCodeEntry: true,
+    // 一套弹层承接员工码与企业码：kind 决定请求参数与弹层标题
+    codeVisible: false,
+    codeKind: 'staff',
+    codeUrl: '',
+    codeLoading: false,
+    codeFail: '',
     // 简介最多显示行数 0~8，0 = 不截断（缺省，等于加配置前的全文显示）
     introClamp: 0,
     // 是否真的需要截断：按字数保守估算，短文既不截也不显示「展开」（见 introNeedsClamp）
@@ -619,6 +628,7 @@ Page({
         showContactLandline,
         showContactEmail,
         showContactAddress,
+        showCardCodeEntry: layout.showCardCodeEntry !== false,
         introClamp,
         introClamped,
         variantClass: vfClass,
@@ -735,5 +745,66 @@ Page({
   },
   goPoster() {
     wx.navigateTo({ url: '/pages/poster/poster?staffId=' + this.data.staffId })
+  },
+  // 0090：头像 / 企业 Logo（无 Logo 是企业简称）点击 → 弹对应小程序码。
+  // 线下出示给对方扫，路径只有一次点击；一套弹层承接两种码，不往内容流插卡片。
+  onShowCode(e: any) {
+    if (this.data.showCardCodeEntry === false) return
+    const kind = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.kind) === 'company'
+      ? 'company'
+      : 'staff'
+    const seq = ((this as any)._codeSeq || 0) + 1
+    ;(this as any)._codeSeq = seq
+    this.setData({ codeVisible: true, codeKind: kind, codeUrl: '', codeFail: '', codeLoading: true })
+    const company = this.data.company as any
+    const companyId = (company && (company.companyId || company.id)) || getCompanyId()
+    const url = kind === 'company'
+      ? '/api/wechat/wxacode?companyId=' + companyId
+      : '/api/wechat/wxacode?staffId=' + this.data.staffId
+    request<any>('GET', url).then((res: any) => {
+      // 快速切换码类型 / 关闭弹层后，旧响应不得覆盖新弹层
+      if ((this as any)._codeSeq !== seq) return
+      const got = res && res.data && res.data.url
+      this.setData({ codeUrl: got || '', codeLoading: false })
+      if (!got) wx.showToast({ title: '小程序码获取失败', icon: 'none' })
+    }).catch(() => {
+      if ((this as any)._codeSeq !== seq) return
+      this.setData({ codeLoading: false })
+      wx.showToast({ title: '小程序码获取失败', icon: 'none' })
+    })
+  },
+  closeCode() {
+    ;(this as any)._codeSeq = ((this as any)._codeSeq || 0) + 1
+    this.setData({ codeVisible: false, codeLoading: false })
+  },
+  noop() {},
+  // 保存码图片到相册：与海报页同一套隐私授权 + 权限失败引导链路
+  async saveCode() {
+    const url = this.data.codeUrl
+    if (!url || this.data.codeFail === url) {
+      wx.showToast({ title: '请先等码生成完成', icon: 'none' })
+      return
+    }
+    if (!(await ensurePrivacy(this))) {
+      wx.showToast({ title: '需同意隐私政策才能使用', icon: 'none' })
+      return
+    }
+    wx.getImageInfo({
+      src: url,
+      success: (info: any) => {
+        wx.saveImageToPhotosAlbum({
+          filePath: info.path,
+          success: () => wx.showToast({ title: '已保存到相册' }),
+          fail: (e: any) => {
+            if (e.errMsg && e.errMsg.indexOf('auth') >= 0) {
+              wx.showModal({ title: '提示', content: '需要相册权限，请在设置中开启', showCancel: false })
+            } else {
+              wx.showToast({ title: '保存失败', icon: 'none' })
+            }
+          },
+        })
+      },
+      fail: () => wx.showToast({ title: '图片加载失败，请重试', icon: 'none' }),
+    })
   },
 })

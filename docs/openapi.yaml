@@ -831,6 +831,12 @@ paths:
                     type: boolean
                     default: true
                     description: 名片卡公司地址行是否显示（0079）。默认 true。工程 / 制造类客户通常保留。
+                  showCardCodeEntry:
+                    type: boolean
+                    default: true
+                    description: >-
+                      名片首页是否允许点员工头像弹员工码、点企业 Logo（无 Logo 时为企业简称）弹企业码（0090）。
+                      默认 true；关闭后头像与 Logo 恢复为静态展示，不弹码。
                   introClamp:
                     type: integer
                     minimum: 0
@@ -4275,6 +4281,9 @@ paths:
                 showContactAddress:
                   type: boolean
                   description: 名片卡公司地址行是否显示（0079），默认 true；指针语义，不传保持原值
+                showCardCodeEntry:
+                  type: boolean
+                  description: 头像 / Logo（无 Logo 用简称）点击弹码入口是否开启（0090），默认 true；指针语义，不传保持原值
                 introClamp:
                   type: integer
                   minimum: 0
@@ -4812,29 +4821,43 @@ paths:
   /api/wechat/wxacode:
     get:
       tags: [存储]
-      summary: 生成员工小程序码（wxacodeunlimit，scene=staffId=N）
+      summary: 生成员工名片码或企业码（wxacodeunlimit）
       description: >-
+        按 staffId（员工名片码）或 companyId（企业码）二选一出码，两者互斥且必填其一。
+        员工码 scene=staffId=N、落 pages/index/index，from=poster 时落 wxacode/<staffId>_poster.jpg；
+        企业码 scene=companyId=N&from=company、落 pages/team/team，仅启用中企业可出码。
+        对象键 wxacode/<staffId>[_poster].jpg / wxacode/company_<companyId>.jpg 分键缓存，
+        page 由后端按码类型固定、不接受客户端传入。缓存命中还要求 env 与 AppID 均未变化。
         磁盘 / 对象存储缓存；未配置 WX_APPID/WX_APPSECRET 时 code=1。
         本接口公开（访客扫码看名片就要取，因此不挂鉴权），但一次缓存未命中 = 一次真实
-        微信接口调用 + 一次对象存储写入，staffId 又是可枚举的整数，故按客户端 IP 限流
-        （阈值取系统设置 wxacode_rate_limit_per_min，默认 30 次/分钟，不区分 staffId——
-        扫号正是靠换 staffId 放大调用量的），超限返回 code=429。
+        微信接口调用 + 一次对象存储写入，staffId / companyId 又是可枚举的整数，故按客户端 IP 限流
+        （阈值取系统设置 wxacode_rate_limit_per_min，默认 30 次/分钟，不区分业务参数——
+        扫号正是靠换 id 放大调用量的），超限返回 code=429。
       parameters:
         - name: staffId
           in: query
-          required: true
+          required: false
+          description: 员工编号；与 companyId 二选一
           schema:
             type: integer
             format: int64
-        - name: page
+        - name: companyId
           in: query
           required: false
+          description: 企业 ID（企业码）；与 staffId 二选一，停用企业返回 code=1
+          schema:
+            type: integer
+            format: int64
+        - name: from
+          in: query
+          required: false
+          description: 来源标记，仅识别 poster（员工海报码）；企业码固定带 from=company
           schema:
             type: string
-            example: pages/index/index
+            enum: [poster]
       responses:
         "200":
-          description: code=0 成功（data.url 为小程序码图片地址）；code=1 未配置微信凭据
+          description: code=0 成功（data.url 为小程序码图片地址）；code=1 参数错误 / 企业停用 / 未配置微信凭据
           content:
             application/json:
               schema:

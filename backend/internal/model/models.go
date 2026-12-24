@@ -865,6 +865,11 @@ type HomeLayout struct {
 	ShowContactLandline   bool `gorm:"column:show_contact_landline" json:"showContactLandline"`
 	ShowContactEmail      bool `gorm:"column:show_contact_email" json:"showContactEmail"`
 	ShowContactAddress    bool `gorm:"column:show_contact_address" json:"showContactAddress"`
+	// ShowCardCodeEntry 名片首页是否允许点击「员工头像 / 企业 Logo（无 Logo 为企业简称）」弹出对应小程序码（0090）。
+	// 缺省 true：加开关前头像与 Logo 是静态展示，开启后纯增量、零视觉突变；
+	// 同样刻意不写 gorm default:true tag，理由与上面九个开关完全一致——
+	// GORM 会省略带 default 的 bool 零值，导致客户关掉后存不进 false。
+	ShowCardCodeEntry bool `gorm:"column:show_card_code_entry" json:"showCardCodeEntry"`
 	// IntroClamp 公司简介最多显示行数 0~8，0=不截断（缺省，等于加配置前的全文显示）。
 	// 工程 / 咨询类简介常上千字，零售门店几十字，一个档位无法同时满足，故给行数上限。
 	IntroClamp int `gorm:"column:intro_clamp;default:0" json:"introClamp"`

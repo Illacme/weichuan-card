@@ -61,6 +61,8 @@ func defaultHomeLayout(companyID int64) model.HomeLayout {
 		ShowProfileBlock: true, ShowServiceBlock: true, ShowMoreCases: true,
 		ShowContactPhone: true, ShowContactLandline: true,
 		ShowContactEmail: true, ShowContactAddress: true,
+		// 0090：头像 / Logo 点击弹码缺省开启（纯增量入口，不改变静态观感）。
+		ShowCardCodeEntry: true,
 	}
 }
 

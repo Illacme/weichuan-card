@@ -1,0 +1,90 @@
+// 守门：企业码 / 员工名片码的入口收敛到「点员工头像弹员工码、点企业 Logo 弹企业码」，
+// 无 Logo（或 LOGO 加载失败）时用企业简称兜底。
+//
+// 这条契约钉死三件事：
+//  1. 入口不往首页内容流插卡（线下出示要一次点击到位，且不能破坏四套风格版式）；
+//  2. 头像 / LOGO / 简称兜底三个可点区域都走同一套 triggerEvent('showcode')；
+//  3. 码图遵守 <image> binderror 纪律，样式主题 token 化。
+import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const miniRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const read = (p: string) => readFileSync(resolve(miniRoot, p), 'utf8')
+
+let captured: any = null
+vi.stubGlobal('Component', (opts: any) => { captured = opts })
+vi.stubGlobal('wx', {})
+
+async function loadCard() {
+  vi.resetModules()
+  await import('../components/employee-card/index')
+  if (!captured) throw new Error('组件未注册')
+  return captured
+}
+
+function instance(opts: any, showCardCodeEntry = true) {
+  const fired: any[] = []
+  const inst: any = {
+    data: JSON.parse(JSON.stringify(opts.data || {})),
+    properties: { showCardCodeEntry },
+    setData(patch: any) { Object.assign(this.data, patch) },
+    triggerEvent(name: string, detail: any) { fired.push({ name, detail }) },
+  }
+  for (const k of Object.keys(opts.methods || {})) inst[k] = opts.methods[k].bind(inst)
+  return { inst, fired }
+}
+
+describe('员工头像 / 企业 Logo 弹码契约', () => {
+  it('组件 WXML：头像与 LOGO 都可点，且无 LOGO 时由企业简称兜底', () => {
+    const wxml = read('components/employee-card/index.wxml')
+    expect(wxml).toMatch(/class="ec-avatar-slot"[^>]*bindtap="onShowCode"[^>]*data-kind="staff"/)
+    expect(wxml).toMatch(/class="ec-logo-slot[^"]*"[^>]*bindtap="onShowCode"[^>]*data-kind="company"/)
+    // wx:elif 同时兜住「没配 LOGO」与「LOGO 加载失败」两种场景
+    expect(wxml).toMatch(/wx:elif="[^"]*"[\s\S]*?class="ec-logo-fallback"[^>]*bindtap="onShowCode"[^>]*data-kind="company"/)
+    expect(wxml).toContain('{{company.shortName}}')
+    expect(wxml).toContain('ec-code-badge')
+  })
+
+  it('onShowCode 按 data-kind 上报事件，开关关闭时不触发', async () => {
+    const opts = await loadCard()
+    const on = instance(opts, true)
+    on.inst.onShowCode({ currentTarget: { dataset: { kind: 'staff' } } })
+    on.inst.onShowCode({ currentTarget: { dataset: { kind: 'company' } } })
+    expect(on.fired).toEqual([
+      { name: 'showcode', detail: { kind: 'staff' } },
+      { name: 'showcode', detail: { kind: 'company' } },
+    ])
+    const off = instance(opts, false)
+    off.inst.onShowCode({ currentTarget: { dataset: { kind: 'staff' } } })
+    expect(off.fired).toEqual([])
+  })
+
+  it('首页不插内容流卡片，只挂一套弹层承接两种码', () => {
+    const wxml = read('pages/index/index.wxml')
+    expect(wxml).toMatch(/<employee-card[^>]*bind:showcode="onShowCode"/)
+    expect(wxml).toContain('class="code-modal')
+    expect(wxml).not.toContain('mp-card-code')
+    const img = wxml.match(/<image\b[^>]*class="code-modal-img"[^>]*\/?>/)
+    expect(img, '弹层码图必须存在').toBeTruthy()
+    expect(img![0]).toMatch(/\bbinderror=/)
+  })
+
+  it('首页逻辑区分员工码 / 企业码请求，保存走隐私授权链路', () => {
+    const ts = read('pages/index/index.ts')
+    expect(ts).toContain('/api/wechat/wxacode?staffId=')
+    expect(ts).toContain('/api/wechat/wxacode?companyId=')
+    expect(ts).toContain('ensurePrivacy')
+    expect(ts).toContain('wx.saveImageToPhotosAlbum')
+  })
+
+  it('角标与简称兜底徽标走主题 token，不写死颜色', () => {
+    const wxss = read('app.wxss')
+    expect(wxss).toContain('.ec-code-badge')
+    expect(wxss).toContain('.ec-logo-fallback')
+    const badge = wxss.match(/\.ec-code-badge\s*\{[^}]*\}/)
+    expect(badge, '缺 .ec-code-badge 规则').toBeTruthy()
+    expect(badge![0]).toMatch(/var\(--wc-/)
+  })
+})

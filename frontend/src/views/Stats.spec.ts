@@ -13,7 +13,7 @@ import { ElMessage } from 'element-plus'
 
 const mocks = vi.hoisted(() => ({
   // SOURCE_LABELS 与组件共用同一份映射，mock 必须透出，否则组件 import 到 undefined 会崩
-  SOURCE_LABELS: { scan: '扫码', share_card: '转发', search: '搜索', poster: '海报', unknown: '未知', other: '其他' },
+  SOURCE_LABELS: { scan: '扫码', share_card: '转发', search: '搜索', poster: '海报', company: '企业码', unknown: '未知', other: '其他' },
   adminStats: vi.fn(async () => ({
     summary: {
       visit: 12,

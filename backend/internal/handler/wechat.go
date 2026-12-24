@@ -47,6 +47,9 @@ type wxacodeEntry struct {
 	// 否则后台把「正式版 / 体验版」切换后，已缓存的码仍指向旧版本，要等
 	// 720 小时 TTL 到期才生效，表现为「设置改了没反应」。
 	env string
+	// appID 生成这个码时用的小程序 AppID。换绑凭据后旧缓存必须失效，
+	// 否则企业换了自有小程序，扫旧码仍会落回旧小程序。
+	appID string
 }
 
 // wxacodeCacheKey 缓存键 = staffId + 对象名后缀（普通码 ""、海报码 "_poster"）。
@@ -54,6 +57,12 @@ type wxacodeEntry struct {
 // 不会出现「缓存分开了但还写同一个对象」或反过来。
 func wxacodeCacheKey(staffID int64, suffix string) string {
 	return strconv.FormatInt(staffID, 10) + suffix
+}
+
+// wxacodeCompanyCacheKey 企业码缓存键。刻意带 company_ 命名空间：
+// 员工 staffId 与企业 companyId 都是自增整数，不加前缀会撞键并互相覆盖对象。
+func wxacodeCompanyCacheKey(companyID int64) string {
+	return "company_" + strconv.FormatInt(companyID, 10)
 }
 
 // wxacodePut 写入缓存并在接近上限时先淘汰：先清已过期的，仍满则按 expAt 淘汰最早的一半。
@@ -209,63 +218,82 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 
 	r.GET("/api/wechat/wxacode", wxacodeLimiter.Handler(), func(c *gin.Context) {
 		staffID, _ := strconv.ParseInt(c.Query("staffId"), 10, 64)
-		if staffID <= 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少 staffId"})
+		companyID, _ := strconv.ParseInt(c.Query("companyId"), 10, 64)
+		// 两种码互斥且必填其一：同时传会让 scene / page / 对象键取哪种产生歧义，
+		// 曾经那类「两个参数都在、静默优先某一个」的坑最容易让来源统计失真。
+		if (staffID <= 0) == (companyID <= 0) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请提供 staffId 或 companyId（二选一）"})
 			return
 		}
+		isCompany := companyID > 0
+
 		// 未配置凭据时降级为明确错误：放在请求期判定（而非注册期一次性判定），
 		// 这样后台补上 AppID 后立刻可用，无需重启进程。
-		// 按 staffId 归属的租户取——企业独立版的员工要用自己企业的小程序码。
-		wc := tenantWC(companyIDOf(db, staffID))
+		// 员工码按 staffId 归属租户取；企业码按 companyId 取（公开接口，不信任
+		// 客户端传来的租户，但企业码本来就要为这家企业出码，且只校验启用状态）。
+		wcCompanyID := companyID
+		if !isCompany {
+			wcCompanyID = companyIDOf(db, staffID)
+		}
+		wc := tenantWC(wcCompanyID)
 		if wc.AppID == "" || wc.AppSecret == "" {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未配置小程序 AppID / WX_APPSECRET"})
 			return
 		}
-		page := c.Query("page")
-		if page == "" {
+
+		// page 按码类型固定，不接受客户端传入：否则公开端点可被拿去给任意页面出码，
+		// 且 check_path=true 时会把错误页面暴露成微信原始报错。
+		var page, scene, cacheKey, rel string
+		var suffix string
+		if isCompany {
+			// 停用 / 不存在的企业不允许出码：企业码是要印刷出去的官方物料，
+			// 扫出来若落在停用企业上，会把「已停业」当门面展示。
+			var comp model.Company
+			if db.Select("id", "status").Where("id = ? AND status = ?", companyID, "enabled").
+				First(&comp).Error != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在或已停用"})
+				return
+			}
+			page = "pages/team/team"
+			scene = "companyId=" + strconv.FormatInt(companyID, 10) + "&from=company"
+			cacheKey = wxacodeCompanyCacheKey(companyID)
+			rel = fmt.Sprintf("wxacode/company_%d.jpg", companyID)
+		} else {
 			page = "pages/index/index"
-		}
-		// from 标记（仅认 whitelist 的 "poster"，其余一律忽略——防止任意字符串
-		// 被埋进小程序码 scene）。poster 页生成码时带 &from=poster，使扫海报进来的
-		// 访客来源可归为 poster，与「扫普通码」区分（两者 scene 都是 scan 区间）。
-		fromMark := c.Query("from")
-		if fromMark != "poster" {
-			fromMark = ""
-		}
-		scene := "staffId=" + strconv.FormatInt(staffID, 10)
-		if fromMark == "poster" {
-			scene += "&from=poster"
+			// from 标记（仅认 whitelist 的 "poster"，其余一律忽略——防止任意字符串
+			// 被埋进小程序码 scene）。poster 页生成码时带 &from=poster，使扫海报进来的
+			// 访客来源可归为 poster，与「扫普通码」区分（两者 scene 都是 scan 区间）。
+			fromMark := c.Query("from")
+			if fromMark != "poster" {
+				fromMark = ""
+			}
+			suffix = ""
+			if fromMark == "poster" {
+				suffix = "_poster"
+			}
+			scene = "staffId=" + strconv.FormatInt(staffID, 10)
+			if fromMark == "poster" {
+				scene += "&from=poster"
+			}
+			// 对象名后缀 / 缓存键后缀：海报码与普通码是两个不同的码，落不同对象、占不同缓存条目。
+			// 后缀**只由 fromMark 决定**，与 env 无关：切环境版本时靠 entry.env 判失效，
+			// 若把它编进对象名，每切一次版本就会在存储里留一份新的孤儿文件。
+			cacheKey = wxacodeCacheKey(staffID, suffix)
+			rel = fmt.Sprintf("wxacode/%d%s.jpg", staffID, suffix)
 		}
 		// 出码参数先算出来：缓存命中判断要用到 env（见 wxacodeEntry.env），
 		// 不能等真正生成时才算。
 		p := wxacodeParams(scene, page)
 
-		// 对象名后缀 / 缓存键后缀：海报码与普通码是两个不同的码，落不同对象、占不同缓存条目。
-		// 后缀**只由 fromMark 决定**，与 env 无关：切环境版本时靠 entry.env 判失效，
-		// 若把它编进对象名，每切一次版本就会在存储里留一份新的孤儿文件。
-		suffix := ""
-		if fromMark == "poster" {
-			suffix = "_poster"
-		}
-		cacheKey := wxacodeCacheKey(staffID, suffix)
-
-		// 重新生成的码（不论命中/未命中缓存都会走到这里），e 在函数作用域内声明，
-		// 缓存命中的提前返回分支不会用到它，故放在外层。
 		var e wxacodeEntry
 		var ok bool
 		// 1) 命中缓存且二维码内容未过期：直接取（私有桶下当场签发短期 URL）
-		//
-		// 海报码同样走缓存：它每次打开海报页都会被请求一次，而一次 miss 的代价是
-		// 「调微信 + 写对象存储 + 刷 CDN」三个同步外网往返，直接压在海报页首屏上。
-		// 分键之后普通码与海报码各存一条，互不覆盖（这正是当初关掉海报码缓存的
-		// 原因，用分键解决比放弃缓存正确得多）。
 		wxacodeMu.Lock()
 		e, ok = wxacodeCache[cacheKey]
 		wxacodeMu.Unlock()
-		// 命中条件里必须带 env：后台把正式版切成体验版后，旧 entry 指向的是
-		// 另一个版本的码，直接给它用户会扫到「非预期版本」（且要等 TTL 到期才
-		// 自愈）。env 不同就当作未命中，重新生成。
-		if ok && time.Now().Before(e.expAt) && e.env == p.EnvVersion {
+		// 命中条件必须同时带 env 与 appID：前者防「切环境版本后仍发旧码」，
+		// 后者防「换小程序凭据后仍发旧 AppID 的码」，两者都要等 TTL 到期才自愈。
+		if ok && time.Now().Before(e.expAt) && e.env == p.EnvVersion && e.appID == wc.AppID {
 			url, err := resolveWxacodeURL(e, cfg, up)
 			if err != nil {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": redactWXSecretText(err.Error())})
@@ -281,14 +309,7 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": redactWXSecretText(err.Error())})
 			return
 		}
-		// 对象名：默认码与海报码**必须分开命名**。
-		// 两者的 scene 不同（普通码 staffId=N，海报码多一个 &from=poster），
-		// 共用 wxacode/<staffID>.jpg 时后生成的那个会直接覆盖前者：
-		// 海报码生成完，内存缓存里默认码的 entry 仍指向同一个对象 → 扫普通码
-		// 拿到的是「带 from=poster 的码」，来源被记成 poster，裂变榜虚高；反之同理。
-		// 这种错**不报错、码也能打开**，只会在数据对不上时才被发现。
-		rel := fmt.Sprintf("wxacode/%d%s.jpg", staffID, suffix)
-		// 写入侧接线（第五十四轮）：平台资源固定 ScopePlatform，落到 p/ 前缀；
+		// 写入侧接线：平台资源固定 ScopePlatform，落到 p/ 前缀；
 		// 端上契约不变（仍是 <origin>/uploads/<key>），私有桶签名按 p/ 前缀 key 走。
 		key, kerr := storage.ObjectKeyFor(storage.ScopePlatform, 0, rel)
 		if kerr != nil {
@@ -301,7 +322,7 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 			return
 		}
 		scheduleMirror(0, key)
-		e = wxacodeEntry{key: key, publicURL: publicURL, expAt: time.Now().Add(wxacodeTTL(cfg)), env: p.EnvVersion}
+		e = wxacodeEntry{key: key, publicURL: publicURL, expAt: time.Now().Add(wxacodeTTL(cfg)), env: p.EnvVersion, appID: wc.AppID}
 		wxacodePut(cacheKey, e)
 		// 固定对象名的覆盖写：刷新的是公开形态 URL（私有桶下返回的短期签名 URL 每次都变，
 		// 交给 CDN 刷也没有意义；私有桶本身也不该被 CDN 缓存）

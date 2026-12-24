@@ -101,6 +101,13 @@ func wxacodeDrop(staffID int64) {
 	}
 }
 
+// wxacodeCompanyDrop 清掉某企业码的缓存条目，避免用例之间串扰。
+func wxacodeCompanyDrop(companyID int64) {
+	wxacodeMu.Lock()
+	defer wxacodeMu.Unlock()
+	delete(wxacodeCache, wxacodeCompanyCacheKey(companyID))
+}
+
 // do  Bearer 头鉴权调用（token 为空则不带头，也不带 cookie）。
 func (c *testClient) do(method, path string, body interface{}, token string) (int, map[string]interface{}) {
 	return c.doRaw(method, path, body, token, "")

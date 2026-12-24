@@ -77,6 +77,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   share_card: '转发',
   search: '搜索',
   poster: '海报',
+  company: '企业码',
   unknown: '未知',
   other: '其他',
 }

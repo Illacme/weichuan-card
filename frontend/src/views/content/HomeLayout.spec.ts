@@ -485,6 +485,7 @@ describe('content/HomeLayout', () => {
       showContactLandline: true,
       showContactEmail: true,
       showContactAddress: true,
+      showCardCodeEntry: true,
       introClamp: 0,
       leadEntryTitle: '',
     })
@@ -677,6 +678,7 @@ describe('content/HomeLayout', () => {
       showContactLandline: true,
       showContactEmail: true,
       showContactAddress: true,
+      showCardCodeEntry: true,
       introClamp: 0,
       leadEntryTitle: '',
     })

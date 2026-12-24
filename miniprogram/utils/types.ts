@@ -245,6 +245,8 @@ export type HomeLayoutResp = Envelope & {
   showContactLandline?: boolean
   showContactEmail?: boolean
   showContactAddress?: boolean
+  /** 0090：头像 / Logo（无 Logo 用简称）点击弹码入口，缺省 true */
+  showCardCodeEntry?: boolean
   /** 公司简介最多显示行数 0~8，0（缺省）= 不截断 */
   introClamp?: number
   /** 留资入口标题，空串/缺省 = 用默认名「留下联系方式」 */

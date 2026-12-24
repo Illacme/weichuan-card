@@ -7,9 +7,15 @@
          原来会留一块白或裂图，而这块恰好是名片最上方第一眼看到的位置。
          失败时不画这张图，露出同尺寸的浅蓝底占位（.ec-avatar 自带背景），
          LOGO 失败则整块收掉——半截裂图比没有 LOGO 更难看。 -->
-    <image class="ec-avatar" src="{{employee.avatar}}" mode="aspectFill" lazy-load wx:if="{{employee.avatar && avatarFail !== employee.avatar}}"
-      binderror="onImgFail" data-fail="avatarFail" data-src="{{employee.avatar}}" />
-    <view class="ec-avatar" wx:else />
+    <!-- 员工头像点击弹员工码（0090）：线下出示给对方扫，一次点击到位。
+         包一层 slot 只为给扫码角标提供绝对定位锚点，align-self:flex-start 保证
+         四套风格下角标都贴着头像右下角，不改变头像尺寸与位置。 -->
+    <view class="ec-avatar-slot" bindtap="onShowCode" data-kind="staff" hover-class="ec-code-hover">
+      <image class="ec-avatar" src="{{employee.avatar}}" mode="aspectFill" lazy-load wx:if="{{employee.avatar && avatarFail !== employee.avatar}}"
+        binderror="onImgFail" data-fail="avatarFail" data-src="{{employee.avatar}}" />
+      <view class="ec-avatar" wx:else />
+      <view class="ec-code-badge" wx:if="{{showCardCodeEntry !== false}}" />
+    </view>
     <view class="ec-info">
       <view class="ec-line1">
         <!-- 姓名 + 职位同一行：职位紧挨在姓名右侧（不再是下面单独一行），
@@ -27,11 +33,23 @@
         <view
           wx:if="{{company.logo && logoFail !== company.logo}}"
           class="ec-logo-slot ec-logo-slot-{{logoSize}} ec-logo-align-{{logoAlign}}"
+          bindtap="onShowCode" data-kind="company" hover-class="ec-code-hover"
         >
           <image class="ec-logo ec-logo-{{logoSize}}" src="{{company.logo}}" mode="aspectFit" lazy-load
             style="{{logoW ? 'width:' + logoW + 'rpx;' : ''}}"
             bindload="onLogoLoad"
             binderror="onImgFail" data-fail="logoFail" data-src="{{company.logo}}" />
+          <view class="ec-code-badge" wx:if="{{showCardCodeEntry !== false}}" />
+        </view>
+        <!-- 无 LOGO 或 LOGO 加载失败时，用企业简称做可点击的企业码兜底（用户定稿）：
+             不占 LOGO 的档位规则，也不与下方公司全称重复——简称短、药丸形态在行尾更稳。 -->
+        <view
+          wx:elif="{{company.shortName && showCardCodeEntry !== false}}"
+          class="ec-logo-fallback"
+          bindtap="onShowCode" data-kind="company" hover-class="ec-code-hover"
+        >
+          <text class="ec-logo-fallback-name">{{company.shortName}}</text>
+          <view class="ec-code-badge" />
         </view>
       </view>
       <!-- 0079：公司名与「查看案例」都可关。两者都关时整行移除，不留一条空行。

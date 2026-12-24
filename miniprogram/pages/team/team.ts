@@ -162,6 +162,12 @@ Page({
     // 先算租户与搜索态：缓存命中时不需要量状态栏 / 绑主题 / 建请求守门。
     // 这几步加起来在弱机上正好是一帧，而这一页注定要被 reLaunch 掉。
     const cid = parseInt((query && query.companyId) || '0', 10)
+    // 0090：扫企业码进来时 scene / 参数带 from=company；改道到默认员工名片时
+    // 必须把来源一路透传下去，否则企业码流量在来源分布里会静默归成 unknown。
+    const rawScene = String((query && query.scene) || '')
+    let sceneStr = rawScene
+    try { sceneStr = decodeURIComponent(rawScene) } catch {}
+    ;(this as any)._fromCompany = (query && query.from === 'company') || /from=company/.test(sceneStr)
     // 门户选企业 / 扫码进入名片墙即写粘滞：用户不必再点开某位员工名片才绑定租户，
     // 直接去「我的」登录或申请也能落到刚选的企业（独立版内部忽略，不受影响）。
     if (cid > 0) setCompanyId(cid)
@@ -193,6 +199,7 @@ Page({
           '/pages/index/index?staffId=' +
           cached +
           (target > 0 ? '&companyId=' + target : '') +
+          ((this as any)._fromCompany ? '&from=company' : '') +
           // 告诉名片页这次是「凭缓存跳过来的」：万一那位员工已被停用 / 删除，
           // 它负责清缓存并把访客送回名片墙（见 pages/index/index.ts）。
           '&fromEntryCache=1',
@@ -324,7 +331,8 @@ Page({
           url:
             '/pages/index/index?staffId=' +
             entryStaff +
-            (cid > 0 ? '&companyId=' + cid : ''),
+            (cid > 0 ? '&companyId=' + cid : '') +
+            ((this as any)._fromCompany ? '&from=company' : ''),
         })
         return
       }

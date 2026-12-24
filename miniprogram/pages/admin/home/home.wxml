@@ -77,6 +77,11 @@
       <text class="adm-tool-name">页面样式</text>
       <text class="adm-tool-desc">首页背景 · 高级展示 ›</text>
     </view>
+    <!-- 0090：管理员拿企业码做线下物料（易拉宝 / 台卡 / 宣传册）。平台超管无自有企业，整块隐藏。 -->
+    <view wx:if="{{!isPlatform}}" class="adm-tool" bindtap="onShowCompanyCode">
+      <text class="adm-tool-name">企业码</text>
+      <text class="adm-tool-desc">扫码进入企业名片墙 · 可保存图片 ›</text>
+    </view>
   </view>
 
   <view class="adm-section-title">工具与设置</view>
@@ -137,3 +142,23 @@
   </view>
 </view>
 <view class="adm-pending" wx:else>正在校验管理员身份…</view>
+
+<!-- 0090：企业码弹层，与名片首页共用 .code-modal 全局样式 -->
+<view class="code-modal" wx:if="{{codeVisible}}" catchtap="closeCode">
+  <view class="code-modal-mask"></view>
+  <view class="code-modal-card" catchtap="noop">
+    <view class="code-modal-title">企业码</view>
+    <view class="code-modal-sub">{{companyName || '扫码进入企业名片墙'}}</view>
+    <view class="code-modal-img-wrap">
+      <image class="code-modal-img" wx:if="{{codeUrl && codeFail !== codeUrl}}" src="{{codeUrl}}" mode="widthFix"
+        binderror="onImgFail" data-fail="codeFail" data-src="{{codeUrl}}" />
+      <view class="code-modal-loading" wx:else>{{codeLoading ? '正在生成…' : '暂未能生成码'}}</view>
+    </view>
+    <view class="code-modal-tip">用于印刷物料或线下出示，让对方扫码</view>
+    <view class="code-modal-actions">
+      <view class="code-modal-btn code-modal-btn-save" bindtap="saveCode" hover-class="code-modal-btn-hover">保存图片</view>
+      <view class="code-modal-btn" bindtap="closeCode" hover-class="code-modal-btn-hover">关闭</view>
+    </view>
+  </view>
+</view>
+<privacy-consent id="privacy-consent" visible="{{privacyVisible}}" />
