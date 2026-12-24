@@ -1,0 +1,72 @@
+// 守门：企业码落独立「企业名片页」而不是名片墙 / 默认员工名片。
+//
+// 这条契约钉死四件事：
+//  1. 后端企业码的 page 指向 pages/company-card/company-card，且 app.json 已注册；
+//  2. 企业名片页一次 /api/team 往返即画完企业 LOGO / 全称 / 简介 / 电话 / 地址，
+//     无 LOGO 时用企业简称兜底，所有 <image> 都挂 binderror；
+//  3. 从企业名片页点员工 / 查看全部同事时透传 from=company，
+//     保证「企业码」来源归因不在跳转链上静默丢成 unknown；
+//  4. 页面不自动改道到默认员工名片——企业码与员工名片码必须是两种清晰区分的线下分享对象。
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const miniRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const repoRoot = resolve(miniRoot, '..')
+const read = (p: string) => readFileSync(resolve(miniRoot, p), 'utf8')
+
+describe('企业码 → 独立企业名片页契约', () => {
+  it('后端企业码 page 指向独立企业名片页，且 app.json 已注册该页面', () => {
+    const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/wechat.go'), 'utf8')
+    expect(go).toContain('page = "pages/company-card/company-card"')
+    const app = JSON.parse(read('app.json'))
+    expect(app.pages).toContain('pages/company-card/company-card')
+    expect(app.entryPagePath).not.toBe('pages/company-card/company-card')
+  })
+
+  it('页面渲染企业 LOGO（含简称兜底）/ 全称 / 简介 / 电话 / 地址，并挂 binderror', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    expect(wxml).toMatch(/\{\{company\.fullName/)
+    expect(wxml).toContain('{{company.introText}}')
+    expect(wxml).toContain('{{company.tel}}')
+    expect(wxml).toContain('{{company.address}}')
+    expect(wxml).toMatch(/\{\{company\.shortName/)
+    expect(wxml).toMatch(/class="cc-logo"[^>]*binderror="onImgFail"/)
+    const avatars = wxml.match(/<image\b[^>]*class="cc-avatar"[^>]*>/g) || []
+    expect(avatars.length, '员工头像必须挂缩略图回退').toBeGreaterThan(0)
+    for (const tag of avatars) expect(tag).toContain('binderror="onThumbError"')
+  })
+
+  it('企业电话 / 地址提供可点动作，且不引入地图服务', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    expect(ts).toContain('wx.makePhoneCall')
+    expect(ts).toContain('wx.setClipboardData')
+    expect(ts).not.toContain('wx.openLocation')
+  })
+
+  it('员工入口与查看全部都透传 from=company，且不做默认员工改道', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    expect(ts).toContain("'/pages/index/index?staffId='")
+    expect(ts).toContain('&from=company')
+    expect(ts).toContain("'/pages/team/all?companyId='")
+    const code = ts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(code, '不得自动改道到默认员工名片').not.toMatch(/wx\.reLaunch\(\{[^{}]*staffId=/)
+    expect(code).not.toContain('entry.mode')
+    const teamAll = read('pages/team/all.ts')
+    expect(teamAll, '查看全部页点员工时也要保留 from=company').toContain('&from=company')
+    const team = read('pages/team/team.ts')
+    expect(team, '名片墙点员工时也要保留 from=company').toContain('&from=company')
+  })
+
+  it('一次请求拉企业信息 + 员工列表，绑定主题与租户，诊断可见', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    expect(ts).toContain("request('GET', '/api/team'")
+    expect(ts).toContain('bindTheme(this)')
+    expect(ts).toContain('setCompanyId')
+    expect(ts).toContain('apiDiagLines')
+    expect(ts).toContain("themeClass: ''")
+    const json = JSON.parse(read('pages/company-card/company-card.json'))
+    expect(json.navigationStyle).toBe('custom')
+  })
+})

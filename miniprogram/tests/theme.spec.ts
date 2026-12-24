@@ -86,6 +86,7 @@ function collectWxss(dir: string, acc: string[] = []): string[] {
 
 const VISITOR_PAGES: { wxml: string; ts: string; roots: number }[] = [
   { wxml: 'pages/index/index.wxml', ts: 'pages/index/index.ts', roots: 3 },
+  { wxml: 'pages/company-card/company-card.wxml', ts: 'pages/company-card/company-card.ts', roots: 6 },
   { wxml: 'pages/team/team.wxml', ts: 'pages/team/team.ts', roots: 6 },
   { wxml: 'pages/team/all.wxml', ts: 'pages/team/all.ts', roots: 6 },
   { wxml: 'pages/project/list/list.wxml', ts: 'pages/project/list/list.ts', roots: 4 },

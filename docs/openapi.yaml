@@ -939,7 +939,7 @@ paths:
                     $ref: "#/components/schemas/Code"
                   company:
                     type: object
-                    description: 企业抬头（企业信息未填时 fullName/shortName/logo 均为空串，端上回落品牌名）
+                    description: 企业抬头与企业名片页信息（企业信息未填时相应字段为空串，端上按字段隐藏）
                     properties:
                       id:
                         type: integer
@@ -951,6 +951,15 @@ paths:
                         type: string
                       logo:
                         type: string
+                      tel:
+                        type: string
+                        description: 企业联系电话（企业名片页一键拨号）
+                      address:
+                        type: string
+                        description: 企业地址（企业名片页点击复制）
+                      introText:
+                        type: string
+                        description: 企业简介（企业名片页展示）
                   entry:
                     type: object
                     description: |
@@ -4825,7 +4834,7 @@ paths:
       description: >-
         按 staffId（员工名片码）或 companyId（企业码）二选一出码，两者互斥且必填其一。
         员工码 scene=staffId=N、落 pages/index/index，from=poster 时落 wxacode/<staffId>_poster.jpg；
-        企业码 scene=companyId=N&from=company、落 pages/team/team，仅启用中企业可出码。
+        企业码 scene=companyId=N&from=company、落 pages/company-card/company-card（独立企业名片页），仅启用中企业可出码。
         对象键 wxacode/<staffId>[_poster].jpg / wxacode/company_<companyId>.jpg 分键缓存，
         page 由后端按码类型固定、不接受客户端传入。缓存命中还要求 env 与 AppID 均未变化。
         磁盘 / 对象存储缓存；未配置 WX_APPID/WX_APPSECRET 时 code=1。

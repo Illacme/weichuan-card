@@ -23,6 +23,8 @@ const RACY_PAGES = [
   'frontend/src/views/platform/ContentSec.vue',
   'frontend/src/views/content/MpEntry.vue',
   'miniprogram/pages/project/list/list.ts',
+  // 企业名片页：首次加载 / 下拉刷新共用 latestGuard，避免旧响应覆盖新企业信息
+  'miniprogram/pages/company-card/company-card.ts',
   'miniprogram/pages/team/all.ts',
   'miniprogram/pages/team/team.ts',
   'miniprogram/pages/employee/stat/stat.ts',

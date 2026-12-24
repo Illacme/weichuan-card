@@ -1,0 +1,279 @@
+/* 独立企业名片页（企业码落地页）。
+   类名一律 cc- 前缀：与 team- / ec- / mp- 各页隔离，避免全局样式串页。
+   颜色一律走 --wc-* 主题 token，四套风格 × 10 配色切色时自动跟随。 */
+
+.cc-custom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 100;
+  background: #fff;
+}
+.cc-nav-inner {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.cc-nav-back {
+  position: absolute;
+  left: 24rpx;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-right: 16rpx;
+}
+.cc-nav-back-hover { opacity: .55; }
+.cc-nav-back-arrow {
+  width: 18rpx;
+  height: 18rpx;
+  border-left: 4rpx solid #1b2a3a;
+  border-bottom: 4rpx solid #1b2a3a;
+  transform: rotate(45deg);
+}
+.cc-nav-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1b2a3a;
+}
+.cc-nav-spacer {
+  background: transparent;
+}
+
+.cc-page {
+  padding-bottom: 60rpx;
+}
+
+/* 企业主体卡片：顶部主色细条 + 居中 LOGO/简称 + 全称 + 简介 + 联系行 */
+.cc-hero {
+  margin: 24rpx 24rpx 0;
+  background: #fff;
+  border-radius: var(--wc-r-card);
+  box-shadow: var(--wc-card-shadow);
+  border-top: 6rpx solid var(--wc-primary);
+  padding: 48rpx 36rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cc-logo-wrap {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 32rpx;
+  background: var(--wc-primary-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.cc-logo {
+  width: 160rpx;
+  height: 160rpx;
+}
+.cc-logo-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12rpx;
+  box-sizing: border-box;
+  color: var(--wc-primary-deep);
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.25;
+  word-break: break-all;
+}
+.cc-fullname {
+  margin-top: 28rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+  color: #1b2a3a;
+  text-align: center;
+  line-height: 1.4;
+}
+.cc-badge {
+  margin-top: 14rpx;
+  padding: 6rpx 24rpx;
+  border-radius: var(--wc-r-chip);
+  background: var(--wc-primary-tint);
+  color: var(--wc-primary-deep);
+  font-size: 22rpx;
+  letter-spacing: 2rpx;
+}
+.cc-intro {
+  margin-top: 28rpx;
+  padding-top: 24rpx;
+  width: 100%;
+  box-sizing: border-box;
+  border-top: 1rpx solid #edf1f5;
+  font-size: 26rpx;
+  line-height: 1.75;
+  color: #5f6f80;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cc-contact {
+  margin-top: 24rpx;
+  width: 100%;
+  box-sizing: border-box;
+  border-top: 1rpx solid #edf1f5;
+}
+.cc-contact-row {
+  display: flex;
+  align-items: center;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid #f2f5f8;
+}
+.cc-row-hover { opacity: .6; }
+.cc-contact-icon {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 16rpx;
+  background: var(--wc-primary-tint);
+  color: var(--wc-primary-deep);
+  font-size: 26rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.cc-contact-body {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+}
+.cc-contact-label {
+  font-size: 22rpx;
+  color: #9aa7b4;
+}
+.cc-contact-value {
+  margin-top: 4rpx;
+  font-size: 28rpx;
+  color: #1b2a3a;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.cc-contact-act {
+  margin-left: 16rpx;
+  padding: 10rpx 24rpx;
+  border-radius: var(--wc-r-control);
+  border: 1rpx solid var(--wc-primary);
+  color: var(--wc-primary);
+  font-size: 24rpx;
+  flex-shrink: 0;
+}
+
+/* 员工名片区 */
+.cc-staff {
+  margin: 28rpx 24rpx 0;
+  background: #fff;
+  border-radius: var(--wc-r-card);
+  box-shadow: var(--wc-card-shadow);
+  padding: 32rpx 16rpx 32rpx;
+}
+.cc-staff-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 20rpx 16rpx;
+}
+.cc-staff-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1b2a3a;
+  position: relative;
+  padding-left: 16rpx;
+}
+.cc-staff-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8rpx;
+  bottom: 8rpx;
+  width: 6rpx;
+  border-radius: 3rpx;
+  background: var(--wc-primary);
+}
+.cc-staff-sub {
+  font-size: 24rpx;
+  color: #9aa7b4;
+}
+.cc-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.cc-cell {
+  width: 33.33%;
+  box-sizing: border-box;
+  padding: 20rpx 8rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.cc-cell-hover { opacity: .6; }
+.cc-avatar {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 50%;
+  background: var(--wc-primary-tint);
+}
+.cc-avatar-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wc-primary-deep);
+  font-size: 36rpx;
+  font-weight: 600;
+  overflow: hidden;
+}
+.cc-cell-name {
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  color: #222;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cc-cell-title {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #8a97a5;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cc-staff-empty {
+  padding: 64rpx 32rpx 72rpx;
+  text-align: center;
+}
+.cc-staff-empty-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #5f6f80;
+}
+.cc-hint {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: #9aa7b4;
+  line-height: 1.6;
+}
+.cc-more {
+  margin: 12rpx 20rpx 0;
+  height: 76rpx;
+  line-height: 76rpx;
+  text-align: center;
+  border: 1rpx solid var(--wc-primary);
+  border-radius: var(--wc-r-control);
+  color: var(--wc-primary);
+  font-size: 28rpx;
+}
+.cc-more-hover { opacity: .6; }

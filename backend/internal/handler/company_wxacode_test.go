@@ -66,7 +66,7 @@ func TestWXACodeKindIsolationContract(t *testing.T) {
 		Scene: "staffId=990088&from=poster", Page: "pages/index/index", EnvVersion: "release", CheckPath: true,
 	}, params[1])
 	require.Equal(t, wechat.WXACodeParams{
-		Scene: "companyId=1&from=company", Page: "pages/team/team", EnvVersion: "release", CheckPath: true,
+		Scene: "companyId=1&from=company", Page: "pages/company-card/company-card", EnvVersion: "release", CheckPath: true,
 	}, params[2])
 
 	// 来源白名单三端一致：后端必须认 company

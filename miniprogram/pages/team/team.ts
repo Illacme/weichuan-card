@@ -429,7 +429,8 @@ Page({
       url:
         '/pages/index/index?staffId=' +
         staffId +
-        (cid > 0 ? '&companyId=' + cid : ''),
+        (cid > 0 ? '&companyId=' + cid : '') +
+        ((this as any)._fromCompany ? '&from=company' : ''),
     })
   },
 

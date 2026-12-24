@@ -309,11 +309,15 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/admin/sec/sec.ts":         true,
 		"pages/admin/style/style.ts":     true,
 		"pages/apply/open/open.ts":       true,
-		"pages/employee/edit/edit.ts":    true,
-		"pages/employee/login/login.ts":  true,
-		"pages/employee/me/me.ts":        true,
-		"pages/index/index.ts":           true,
-		"pages/mydata/mydata.ts":         true,
+		// 企业码独立企业名片页：/api/team 的 company.logo 与员工 avatar
+		// 在本地存储驱动下是 /uploads/... 相对路径，<image> 必须过 assetUrl
+		// 拼绝对地址（与 pages/team/team.ts 同一口径）。
+		"pages/company-card/company-card.ts": true,
+		"pages/employee/edit/edit.ts":        true,
+		"pages/employee/login/login.ts":      true,
+		"pages/employee/me/me.ts":            true,
+		"pages/index/index.ts":               true,
+		"pages/mydata/mydata.ts":             true,
 		// 平台门户可见企业共享缓存：门户首页与「我的」切换组件共用，企业 LOGO
 		// 来自 /api/public/portal-companies，后端已按企业归属解析成绝对 URL
 		//（公网域名原样、裸键补 /uploads/），与 /api/team 的 avatar 同一口径。

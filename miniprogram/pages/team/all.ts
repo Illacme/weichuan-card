@@ -51,6 +51,11 @@ Page({
     bindTheme(this)
     if (!this.guard) this.guard = latestGuard()
     const cid = parseInt((query && query.companyId) || '0', 10)
+    // 从企业码链路进「查看全部」时把 from=company 一路带到员工名片，
+    // 否则访客点进某人后来源会在跳转链上静默归成 unknown。
+    let sceneStr = String((query && query.scene) || '')
+    try { sceneStr = decodeURIComponent(sceneStr) } catch {}
+    ;(this as any)._fromCompany = (query && query.from === 'company') || /from=company/.test(sceneStr)
     const kw = ((query && query.keyword) || '').trim()
     const patch: Record<string, unknown> = {}
     if (cid > 0) patch.companyId = cid
@@ -171,7 +176,8 @@ Page({
       url:
         '/pages/index/index?staffId=' +
         staffId +
-        (cid > 0 ? '&companyId=' + cid : ''),
+        (cid > 0 ? '&companyId=' + cid : '') +
+        ((this as any)._fromCompany ? '&from=company' : ''),
     })
   },
 

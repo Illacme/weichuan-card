@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"weichuan/internal/model"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,6 +83,9 @@ func TestPublicTeamWall(t *testing.T) {
 	comp, ok := body["company"].(map[string]interface{})
 	require.True(t, ok, "应随列表下发企业抬头")
 	require.EqualValues(t, 1, comp["id"])
+	for _, key := range []string{"tel", "address", "introText"} {
+		require.Contains(t, comp, key, "企业名片页所需字段必须随 /api/team 下发")
+	}
 
 	// 租户隔离：乙公司的墙上看不到甲公司的人
 	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company2), nil, "")
@@ -92,4 +97,23 @@ func TestPublicTeamWall(t *testing.T) {
 	// 企业不存在 / 已停用 → code=1（小程序据此给出「企业不可用」提示，而不是空白页）
 	_, body = anon.do("GET", "/api/team?companyId=999", nil, "")
 	require.EqualValues(t, 1, body["code"])
+}
+
+// 企业名片页（企业码落点）与名片墙共用 /api/team：电话、地址、简介必须回到真实值。
+func TestTeamCompanyCardFields(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	require.NoError(t, db.Create(&model.CompanyInfo{
+		CompanyID: 1, Tel: "0316-8023950", Address: "廊坊市广阳区紫金城商住楼1-2-1911",
+	}).Error)
+	require.NoError(t, db.Create(&model.CompanyProfile{
+		CompanyID: 1, IntroText: "专注机电设备安装与维保",
+	}).Error)
+
+	_, body := c.do("GET", "/api/team?companyId=1", nil, "")
+	require.EqualValues(t, 0, body["code"], "响应：%v", body)
+	comp := body["company"].(map[string]interface{})
+	require.Equal(t, "0316-8023950", comp["tel"])
+	require.Equal(t, "廊坊市广阳区紫金城商住楼1-2-1911", comp["address"])
+	require.Equal(t, "专注机电设备安装与维保", comp["introText"])
 }

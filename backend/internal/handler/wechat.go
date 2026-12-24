@@ -254,7 +254,10 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "企业不存在或已停用"})
 				return
 			}
-			page = "pages/team/team"
+			// 企业码落在独立的企业名片页（不是名片墙 / 默认员工名片）：
+			// 线下分享要让对方先看到「这家企业是谁」，再自行选择某位员工名片，
+			// 与员工名片码形成清晰区分。
+			page = "pages/company-card/company-card"
 			scene = "companyId=" + strconv.FormatInt(companyID, 10) + "&from=company"
 			cacheKey = wxacodeCompanyCacheKey(companyID)
 			rel = fmt.Sprintf("wxacode/company_%d.jpg", companyID)

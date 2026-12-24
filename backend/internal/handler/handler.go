@@ -248,11 +248,16 @@ func New(db *gorm.DB) *gin.Engine {
 		// 但这一条是路由决策——管理员改完设置立刻扫码验证，若被缓存，
 		// 他会以为设置没生效，然后反复改、反复验，越查越乱。
 		entryMode, entryStaffID := resolveMPEntry(db, cid)
+		// 企业名片页（pages/company-card）与名片墙共用本接口：顺带下发
+		// 企业电话 / 地址 / 简介，一次往返即可画完企业名片，不多打一个接口。
+		var cp model.CompanyProfile
+		db.First(&cp, "company_id = ?", cid)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"company": gin.H{
 				"id": cid, "fullName": fullName,
 				"shortName": shortName, "logo": model.ResolveResourceRef(ci.Logo, origin),
+				"tel": ci.Tel, "address": ci.Address, "introText": cp.IntroText,
 			},
 			"entry": gin.H{"mode": entryMode, "staffId": entryStaffID},
 			"data":  data, "total": total,

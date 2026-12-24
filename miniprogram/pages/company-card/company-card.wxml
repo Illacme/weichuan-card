@@ -1,0 +1,96 @@
+<!-- 独立企业名片页：扫企业码的第一屏。
+     先把「这家企业是谁」讲清楚（LOGO / 全称 / 简介 / 电话 / 地址），
+     再由访客自己点某位员工的名片；与员工名片码的「直接见某个人」严格区分。 -->
+<view class="wc-boot wc-theme {{themeClass}} {{bootFade ? 'wc-boot-off' : ''}}" wx:if="{{bootVisible}}"
+  bindtransitionend="onBootFadeEnd" catchtouchmove="noop">
+  <view class="wc-boot-inner">
+    <view class="wc-boot-title" wx:if="{{bootTitle}}">{{bootTitle}}</view>
+    <view class="wc-boot-spinner"></view>
+    <view class="wc-boot-text">正在打开…</view>
+  </view>
+</view>
+
+<!-- 自定义导航：与名片墙/名片页同高同节奏，标题等数据回来再出现，弱网不闪平台名 -->
+<view class="cc-custom-nav wc-theme {{themeClass}}" style="padding-top: {{statusBarHeight}}px;">
+  <view class="cc-nav-inner">
+    <view class="cc-nav-back" wx:if="{{canBack}}" bindtap="goBack" hover-class="cc-nav-back-hover" aria-label="返回">
+      <view class="cc-nav-back-arrow"></view>
+    </view>
+    <view class="cc-nav-title" wx:if="{{!booting && navTitle}}">{{navTitle}}</view>
+  </view>
+</view>
+<view class="cc-nav-spacer" style="height: {{navHeight}}px;"></view>
+
+<view wx:if="{{!booting && loading}}" class="loading wc-theme {{themeClass}}">加载中…</view>
+
+<view wx:elif="{{error}}" class="error-box wc-theme {{themeClass}}">
+  <view class="error-text">网络异常，加载失败</view>
+  <view class="error-diag" wx:if="{{errorDiag.length}}">
+    <view class="error-diag-line" wx:for="{{errorDiag}}" wx:key="*this">{{item}}</view>
+  </view>
+  <button class="retry-btn" bindtap="load">重新加载</button>
+</view>
+
+<view wx:elif="{{unavailable}}" class="error-box wc-theme {{themeClass}}">
+  <view class="error-text">该企业暂不可用</view>
+  <view class="cc-hint">可能已停用或链接已失效，请向分享者确认后再试。</view>
+  <button class="retry-btn" bindtap="load">重试</button>
+</view>
+
+<view wx:elif="{{!booting}}" class="cc-page wc-theme {{themeClass}}">
+  <!-- 企业主体：LOGO（无 LOGO 或加载失败用企业简称兜底）+ 全称 + 简介 -->
+  <view class="cc-hero">
+    <view class="cc-logo-wrap">
+      <image class="cc-logo" src="{{logo}}" mode="aspectFit" wx:if="{{logo && logoFail !== logo}}"
+        binderror="onImgFail" data-fail="logoFail" data-src="{{logo}}" />
+      <view class="cc-logo-fallback" wx:else>{{company.shortName || '企业'}}</view>
+    </view>
+    <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
+    <view class="cc-badge">企业名片</view>
+    <view class="cc-intro" wx:if="{{company.introText}}">{{company.introText}}</view>
+
+    <view class="cc-contact" wx:if="{{company.tel || company.address}}">
+      <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
+        <view class="cc-contact-icon">电</view>
+        <view class="cc-contact-body">
+          <view class="cc-contact-label">联系电话</view>
+          <view class="cc-contact-value">{{company.tel}}</view>
+        </view>
+        <view class="cc-contact-act">拨打</view>
+      </view>
+      <view class="cc-contact-row" wx:if="{{company.address}}" bindtap="onCopyAddress" hover-class="cc-row-hover">
+        <view class="cc-contact-icon">址</view>
+        <view class="cc-contact-body">
+          <view class="cc-contact-label">企业地址</view>
+          <view class="cc-contact-value">{{company.address}}</view>
+        </view>
+        <view class="cc-contact-act">复制</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 员工名片入口：点击头像/姓名进对应员工名片，透传 from=company 保留来源归因 -->
+  <view class="cc-staff">
+    <view class="cc-staff-head">
+      <view class="cc-staff-title">员工名片</view>
+      <view class="cc-staff-sub" wx:if="{{total > 0}}">共 {{total}} 位同事</view>
+    </view>
+    <view class="cc-grid" wx:if="{{list.length}}">
+      <view class="cc-cell" wx:for="{{list}}" wx:key="staffId"
+        data-id="{{item.staffId}}" bindtap="onTap" hover-class="cc-cell-hover">
+        <image class="cc-avatar" src="{{item.avatarThumb}}" mode="aspectFill" wx:if="{{item.avatar}}"
+          binderror="onThumbError" data-arr="list" data-idx="{{index}}" data-key="avatarThumb" data-full="{{item.avatar}}" />
+        <view class="cc-avatar cc-avatar-ph" wx:else>{{item.name}}</view>
+        <view class="cc-cell-name">{{item.name}}</view>
+        <view class="cc-cell-title" wx:if="{{item.title}}">{{item.title}}</view>
+      </view>
+    </view>
+    <view class="cc-staff-empty" wx:else>
+      <view class="cc-staff-empty-title">员工名片暂未开通</view>
+      <view class="cc-hint">员工开通名片后，可在这里直接查看。</view>
+    </view>
+    <view class="cc-more" wx:if="{{hasMore}}" bindtap="goAll" hover-class="cc-more-hover">
+      查看全部 {{total}} 位同事
+    </view>
+  </view>
+</view>
