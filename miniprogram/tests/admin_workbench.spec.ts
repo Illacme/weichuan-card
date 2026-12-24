@@ -1104,4 +1104,19 @@ describe('页面注册守门', () => {
       }
     }
   })
+
+  it('工作台企业码弹层拼绝对码图地址，并透出后端失败原因', async () => {
+    mocks.adminRequest.mockResolvedValueOnce({ code: 0, data: { url: '/uploads/p/wxacode/company_7.jpg' } })
+    const p = await load('../pages/admin/home/home')
+    p.onShowCompanyCode()
+    await flush()
+    expect(p.data.codeUrl).toBe('https://api.test/uploads/p/wxacode/company_7.jpg')
+    expect(p.data.codeErr).toBe('')
+
+    mocks.adminRequest.mockResolvedValueOnce({ code: 1, msg: 'invalid page: 小程序尚未发布正式版' })
+    p.onShowCompanyCode()
+    await flush()
+    expect(p.data.codeUrl).toBe('')
+    expect(p.data.codeErr).toContain('小程序尚未发布正式版')
+  })
 })

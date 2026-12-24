@@ -152,7 +152,7 @@
     <view class="code-modal-img-wrap">
       <image class="code-modal-img" wx:if="{{codeUrl && codeFail !== codeUrl}}" src="{{codeUrl}}" mode="widthFix"
         binderror="onImgFail" data-fail="codeFail" data-src="{{codeUrl}}" />
-      <view class="code-modal-loading" wx:else>{{codeLoading ? '正在生成…' : '暂未能生成码'}}</view>
+      <view class="code-modal-loading" wx:else>{{codeLoading ? '正在生成…' : (codeErr || '暂未能生成码')}}</view>
     </view>
     <view class="code-modal-tip">用于印刷物料或线下出示，让对方扫码</view>
     <view class="code-modal-actions">

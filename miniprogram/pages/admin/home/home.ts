@@ -17,6 +17,7 @@ import {
 } from '../../../utils/subscribe'
 import { wxLoginCode } from '../../../utils/wechat'
 import { onImgFail } from '../../../utils/thumb'
+import { assetUrl } from '../../../utils/request'
 import { ensurePrivacy } from '../../../utils/privacy'
 import { getCompanyId } from '../../../utils/tenant'
 
@@ -75,6 +76,7 @@ Page({
     codeUrl: '',
     codeLoading: false,
     codeFail: '',
+    codeErr: '',
     companyName: '',
     privacyVisible: false,
   },
@@ -229,17 +231,18 @@ Page({
     if (this.data.isPlatform) return
     const seq = ((this as any)._codeSeq || 0) + 1
     ;(this as any)._codeSeq = seq
-    this.setData({ codeVisible: true, codeUrl: '', codeFail: '', codeLoading: true })
+    this.setData({ codeVisible: true, codeUrl: '', codeFail: '', codeErr: '', codeLoading: true })
     adminRequest<any>('GET', '/api/wechat/wxacode?companyId=' + getCompanyId())
       .then((res: any) => {
         if ((this as any)._codeSeq !== seq) return
-        const got = res && res.data && res.data.url
-        this.setData({ codeUrl: got || '', codeLoading: false })
-        if (!got) wx.showToast({ title: '企业码获取失败', icon: 'none' })
+        const got = assetUrl(res && res.code === 0 && res.data ? res.data.url : '')
+        const err = got ? '' : (res && res.msg) || '企业码获取失败'
+        this.setData({ codeUrl: got, codeErr: err, codeLoading: false })
+        if (err) wx.showToast({ title: err.slice(0, 30), icon: 'none' })
       })
       .catch(() => {
         if ((this as any)._codeSeq !== seq) return
-        this.setData({ codeLoading: false })
+        this.setData({ codeLoading: false, codeErr: '企业码获取失败' })
         wx.showToast({ title: '企业码获取失败', icon: 'none' })
       })
   },

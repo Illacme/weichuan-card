@@ -1191,4 +1191,53 @@ describe('精选案例循环效果的接线守门（源码级）', () => {
     // 已回退过的不再重复 setData（靠 coverThumb !== full 判断，无死循环）
     inst.stopTimer()
   })
+
+  // 真机反馈：点企业 Logo 弹的却是「员工名片码」，且码图显示「暂未能生成码」。
+  // ① 自定义组件 triggerEvent 的类型在 e.detail.kind，不是 e.currentTarget.dataset.kind；
+  // ② 后端本地存储返回 /uploads/p/wxacode/*.jpg 相对路径，<image> 必须过 assetUrl 拼基址。
+  it('弹码按组件 e.detail.kind 分流员工码 / 企业码，并把相对码图拼成绝对地址', async () => {
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path.indexOf('/api/wechat/wxacode?') === 0) {
+        return { code: 0, data: { url: path.indexOf('companyId=') > 0
+          ? '/uploads/p/wxacode/company_7.jpg'
+          : '/uploads/p/wxacode/42.jpg' } }
+      }
+      if (path.indexOf('/api/card') === 0) return card()
+      if (path.indexOf('/api/achievements') === 0) return ach()
+      if (path.indexOf('/api/services') === 0) return services
+      if (path.indexOf('/api/home-layout') === 0) return layout
+      return {}
+    })
+    const p = await page()
+    p.onShowCode({ detail: { kind: 'company' } })
+    await flush()
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/wechat/wxacode?companyId=7')
+    expect(p.data.codeKind).toBe('company')
+    expect(p.data.codeUrl).toBe('https://cdn.test/uploads/p/wxacode/company_7.jpg')
+    expect(p.data.codeErr).toBe('')
+
+    p.onShowCode({ detail: { kind: 'staff' } })
+    await flush()
+    expect(mocks.request).toHaveBeenCalledWith('GET', '/api/wechat/wxacode?staffId=42')
+    expect(p.data.codeKind).toBe('staff')
+    expect(p.data.codeUrl).toBe('https://cdn.test/uploads/p/wxacode/42.jpg')
+  })
+
+  it('后端出码失败时把可读原因显示到弹层，而不是笼统一句「暂未能生成码」', async () => {
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path.indexOf('/api/wechat/wxacode?') === 0) {
+        return { code: 1, msg: 'invalid page: 小程序尚未发布正式版' }
+      }
+      if (path.indexOf('/api/card') === 0) return card()
+      if (path.indexOf('/api/achievements') === 0) return ach()
+      if (path.indexOf('/api/services') === 0) return services
+      if (path.indexOf('/api/home-layout') === 0) return layout
+      return {}
+    })
+    const p = await page()
+    p.onShowCode({ detail: { kind: 'company' } })
+    await flush()
+    expect(p.data.codeUrl).toBe('')
+    expect(p.data.codeErr).toContain('小程序尚未发布正式版')
+  })
 })

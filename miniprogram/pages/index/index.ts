@@ -174,6 +174,7 @@ Page({
     codeUrl: '',
     codeLoading: false,
     codeFail: '',
+    codeErr: '',
     // 简介最多显示行数 0~8，0 = 不截断（缺省，等于加配置前的全文显示）
     introClamp: 0,
     // 是否真的需要截断：按字数保守估算，短文既不截也不显示「展开」（见 introNeedsClamp）
@@ -750,12 +751,13 @@ Page({
   // 线下出示给对方扫，路径只有一次点击；一套弹层承接两种码，不往内容流插卡片。
   onShowCode(e: any) {
     if (this.data.showCardCodeEntry === false) return
-    const kind = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.kind) === 'company'
-      ? 'company'
-      : 'staff'
+    // employee-card 用 triggerEvent('showcode', { kind }) 上报：自定义组件事件的类型
+    // 在 e.detail.kind，而 e.currentTarget 是 <employee-card> 本身（没有 data-kind）。
+    // 误读 dataset 会让点头像 / 点 Logo 一律落成 staff，弹的永远是「员工名片码」。
+    const kind = (e && e.detail && e.detail.kind) === 'company' ? 'company' : 'staff'
     const seq = ((this as any)._codeSeq || 0) + 1
     ;(this as any)._codeSeq = seq
-    this.setData({ codeVisible: true, codeKind: kind, codeUrl: '', codeFail: '', codeLoading: true })
+    this.setData({ codeVisible: true, codeKind: kind, codeUrl: '', codeFail: '', codeErr: '', codeLoading: true })
     const company = this.data.company as any
     const companyId = (company && (company.companyId || company.id)) || getCompanyId()
     const url = kind === 'company'
@@ -764,12 +766,15 @@ Page({
     request<any>('GET', url).then((res: any) => {
       // 快速切换码类型 / 关闭弹层后，旧响应不得覆盖新弹层
       if ((this as any)._codeSeq !== seq) return
-      const got = res && res.data && res.data.url
-      this.setData({ codeUrl: got || '', codeLoading: false })
-      if (!got) wx.showToast({ title: '小程序码获取失败', icon: 'none' })
+      // 本地存储驱动返回 /uploads/p/wxacode/*.jpg 相对路径，<image> / 保存相册
+      // 必须绝对 URL（与海报页一致走 assetUrl），否则弹层恒显示「暂未能生成码」。
+      const got = assetUrl(res && res.code === 0 && res.data ? res.data.url : '')
+      const err = got ? '' : (res && res.msg) || '小程序码获取失败'
+      this.setData({ codeUrl: got, codeErr: err, codeLoading: false })
+      if (err) wx.showToast({ title: err.slice(0, 30), icon: 'none' })
     }).catch(() => {
       if ((this as any)._codeSeq !== seq) return
-      this.setData({ codeLoading: false })
+      this.setData({ codeLoading: false, codeErr: '小程序码获取失败' })
       wx.showToast({ title: '小程序码获取失败', icon: 'none' })
     })
   },

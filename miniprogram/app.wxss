@@ -1583,6 +1583,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .code-modal-loading {
   font-size: 24rpx;
   color: var(--wc-text-weak, #888);
+  text-align: center;
+  padding: 0 16rpx;
+  line-height: 1.5;
 }
 .code-modal-tip {
   font-size: 22rpx;
