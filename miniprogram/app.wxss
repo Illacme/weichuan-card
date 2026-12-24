@@ -573,21 +573,6 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   width: 24rpx; height: 24rpx; right: -4rpx; top: -4rpx;
 }
 .emp-card .ec-logo-fallback .ec-code-badge::after { width: 8rpx; height: 8rpx; }
-/* 0092：入口标识四档（showCardCodeEntry=1 时生效；none 直接不渲染节点）。
-   corner 沿用 .ec-code-badge 基线；dot 极简圆点、pill「码」小药丸。 */
-.emp-card .ec-code-badge-dot {
-  width: 14rpx; height: 14rpx; right: 0; top: 0;
-  border: 2rpx solid #fff;
-}
-.emp-card .ec-code-badge-dot::after,
-.emp-card .ec-code-badge-pill::after { display: none; }
-.emp-card .ec-code-badge-pill {
-  width: auto; height: 28rpx; padding: 0 8rpx; right: -2rpx; top: -2rpx;
-  border-radius: 14rpx; border: 2rpx solid #fff;
-  color: #fff; font-size: 16rpx; line-height: 1;
-}
-.emp-card .ec-logo-fallback .ec-code-badge-dot { width: 12rpx; height: 12rpx; }
-.emp-card .ec-logo-fallback .ec-code-badge-pill { height: 24rpx; padding: 0 6rpx; font-size: 14rpx; }
 .emp-card .ec-info { flex: 1; min-width: 0; margin-left: 22rpx; }
 .emp-card .ec-line1 { display: flex; align-items: center; justify-content: space-between; }
 /* 职位与姓名同一行（2026-11-19 用户反馈）：包成一组，LOGO 仍被 space-between
@@ -612,6 +597,32 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   width: 24rpx; height: 24rpx; right: -4rpx; top: -4rpx;
 }
 .emp-card .ec-logo-slot .ec-code-badge::after { width: 8rpx; height: 8rpx; }
+/* 0092：入口标识四档（showCardCodeEntry=1 时生效；none 直接不渲染节点）。
+   corner 沿用 .ec-code-badge 基线；dot 极简圆点、pill「码」小药丸。
+   头像 / 简称兜底 / LOGO 区块各有自己的角标基线选择器，dot 与 pill 必须按宿主
+   写足选择器权重，否则 LOGO 角标会被 24rpx 基线反压，出现「头像圆点反而比
+   LOGO 圆点小、且 LOGO 圆点里还留着白色扫码框」的不一致。 */
+.emp-card .ec-code-badge.ec-code-badge-dot,
+.emp-card .ec-logo-fallback .ec-code-badge.ec-code-badge-dot,
+.emp-card .ec-logo-slot .ec-code-badge.ec-code-badge-dot {
+  width: 14rpx; height: 14rpx; right: 0; top: 0;
+  border: 2rpx solid #fff;
+}
+.emp-card .ec-code-badge.ec-code-badge-dot::after,
+.emp-card .ec-logo-fallback .ec-code-badge.ec-code-badge-dot::after,
+.emp-card .ec-logo-slot .ec-code-badge.ec-code-badge-dot::after,
+.emp-card .ec-code-badge.ec-code-badge-pill::after,
+.emp-card .ec-logo-fallback .ec-code-badge.ec-code-badge-pill::after,
+.emp-card .ec-logo-slot .ec-code-badge.ec-code-badge-pill::after {
+  display: none;
+}
+.emp-card .ec-code-badge.ec-code-badge-pill,
+.emp-card .ec-logo-fallback .ec-code-badge.ec-code-badge-pill,
+.emp-card .ec-logo-slot .ec-code-badge.ec-code-badge-pill {
+  width: auto; height: 28rpx; padding: 0 8rpx; right: -2rpx; top: -2rpx;
+  border-radius: 14rpx; border: 2rpx solid #fff;
+  color: #fff; font-size: 16rpx; line-height: 1;
+}
 .emp-card .ec-logo-slot-small { width: 110rpx; height: 36rpx; }
 .emp-card .ec-logo-slot-medium { width: 150rpx; height: 44rpx; }
 .emp-card .ec-logo-slot-large { width: 190rpx; height: 52rpx; }
