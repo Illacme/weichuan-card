@@ -10,7 +10,8 @@
 // 三条边界：
 //  1. 企业列表**完全信任后端白名单接口**（/api/public/portal-companies），页面不做
 //     任何按 ID 范围的过滤——那是第二套白名单，日后必与后台漂移；
-//  2. 本次扫码 / 分享带 companyId（query）时直达名片墙，不在门户多停一帧；
+//  2. 本次扫码 / 分享带 companyId（query）时直达企业名片页，不在门户多停一帧；
+//     门户内选企业 / 继续访问 / 扫码均用 navigateTo 进企业名片页，保留门户在栈中可返回；
 //     历史粘滞（本机上次访问的企业）不自动跳，只在顶部给「继续访问」入口——
 //     否则用户一旦扫过某家企业就再也回不到门户，等于没解决默认落错企业的问题；
 //  3. 租户绑定复用 utils/tenant 的 bindCompanyFromScene，页面里不另写 scene 解析。
@@ -79,10 +80,10 @@ Page({
     this.setData({ statusBarHeight: sb })
 
     // 本次扫码 / 分享明确指定了企业：app.ts 的 onLaunch 已经把它写进粘滞，
-    // 这里直接送进名片墙，不渲染门户（避免一帧企业列表闪过）。
+    // 这里直接送进企业名片页，不渲染门户（避免一帧企业列表闪过）。
     const fromQuery = Number((query && query.companyId) || 0)
     if (fromQuery > 0) {
-      wx.reLaunch({ url: '/pages/team/team?companyId=' + fromQuery })
+      wx.reLaunch({ url: '/pages/company-card/company-card?companyId=' + fromQuery })
       return
     }
 
@@ -214,20 +215,21 @@ Page({
     this.load(true)
   },
 
-  // 从企业列表进入：写粘滞（幂等），再进名片墙。
-  // 带 companyId 参数是为了让名片墙首屏就用对租户，不等请求层注入。
+  // 从企业列表进入：写粘滞（幂等），再进企业名片页。
+  // 先让访客看清「这家公司是谁」（LOGO/简介/影像/项目/服务），再由员工宫格与
+  // 「查看全部同事」进名片墙找人；navigateTo 保留门户在栈中，左上角可返回继续挑企业。
   tapCompany(e: any) {
     const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
     if (!(id > 0)) return
     bindCompanyFromScene(null, id)
-    wx.reLaunch({ url: '/pages/team/team?companyId=' + id })
+    wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + id })
   },
 
-  // 继续访问上次企业：不重新绑定，直接进。
+  // 继续访问上次企业：不重新绑定，直接进企业名片页（同样可返回门户）。
   tapSticky() {
     const id = this.data.stickyId
     if (!(id > 0)) return
-    wx.reLaunch({ url: '/pages/team/team?companyId=' + id })
+    wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + id })
   },
 
   // 扫码进入：小程序码 scene 带 companyId，复用 app.ts 同一套绑定函数。
@@ -239,7 +241,7 @@ Page({
         bindCompanyFromScene(scene)
         const id = getCompanyId()
         if (id > 0) {
-          wx.reLaunch({ url: '/pages/team/team?companyId=' + id })
+          wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + id })
         } else {
           wx.showToast({ title: '未识别到企业二维码', icon: 'none' })
         }

@@ -193,12 +193,14 @@
   background-color: var(--wc-primary-tint);
   background-repeat: no-repeat;
   background-position: center;
-  background-size: 26rpx 26rpx;
+  background-size: 28rpx 28rpx;
   flex-shrink: 0;
 }
-/* 座机（听筒 + 底座 + 按键），与右侧手机听筒拨打图标明确区分 */
+/* 座机实心剪影：上方两端加厚的听筒 + 下方梯形话机 + 白色转盘拨号盘。
+   26rpx 下的细线轮廓细节会糊掉，实心剪影 + 拨号盘镂空才能一眼认出是电话机；
+   与右侧手机听筒拨打图标在形态和明暗上都明确区分。 */
 .cc-icon-tel {
-  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGE1YjZkIiBzdHJva2Utd2lkdGg9IjEuOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNNi41IDNoMTFsMSA1LjVoLTEzTDYuNSAzeiIvPjxwYXRoIGQ9Ik03LjUgOS41djhhMiAyIDAgMCAwIDIgMmg1YTIgMiAwIDAgMCAyLTJ2LTgiLz48cGF0aCBkPSJNMTAuNSAxM2guMDFNMTMuNSAxM2guMDFNMTAuNSAxNmguMDFNMTMuNSAxNmguMDEiLz48L3N2Zz4=");
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGcgZmlsbD0iIzRhNWI2ZCI+PHBhdGggZD0iTTQuNiAzLjZoMTQuOGExLjQgMS40IDAgMCAxIDEuNCAxLjR2MS42YTEuNCAxLjQgMCAwIDEtMS40IDEuNEg0LjZBMS40IDEuNCAwIDAgMSAzLjIgNi42VjVhMS40IDEuNCAwIDAgMSAxLjQtMS40eiIvPjxjaXJjbGUgY3g9IjQuMyIgY3k9IjUuNiIgcj0iMi4yIi8+PGNpcmNsZSBjeD0iMTkuNyIgY3k9IjUuNiIgcj0iMi4yIi8+PHBhdGggZD0iTTYuNiA5LjhoMTAuOGwxLjUgNy42YTEuOCAxLjggMCAwIDEtMS44IDIuMkg2LjlhMS44IDEuOCAwIDAgMS0xLjgtMi4ybDEuNS03LjZ6Ii8+PC9nPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTQuOSIgcj0iMy4xIiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxNC45IiByPSIxIiBmaWxsPSIjNGE1YjZkIi8+PC9zdmc+");
 }
 .cc-icon-addr {
   background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGE1YjZkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTIxIDEwYzAgNy05IDEzLTkgMTNzLTktNi05LTEzYTkgOSAwIDAgMSAxOCAweiIvPjxjaXJjbGUgY3g9IjEyIiBjeT0iMTAiIHI9IjMiLz48L3N2Zz4=");

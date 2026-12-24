@@ -72,8 +72,9 @@ describe('企业码 → 独立企业名片页契约', () => {
     }
     const deskPhone = iconSvg('cc-icon-tel')
     const callPhone = iconSvg('cc-act-call')
-    expect(deskPhone).toContain('M6.5 3h11l1 5.5h-13L6.5 3z', '左侧联系电话须用座机（听筒+底座）图标')
-    expect(deskPhone).toContain('M7.5 9.5v8a2 2 0 0 0 2 2h5')
+    expect(deskPhone).toContain('M4.6 3.6h14.8', '左侧联系电话须用实心座机（听筒+机身）图标')
+    expect(deskPhone).toContain('M6.6 9.8h10.8l1.5 7.6')
+    expect(deskPhone).toContain('r="3.1" fill="#fff"', '须有白色转盘拨号盘镂空以保证 26rpx 下可辨')
     expect(deskPhone, '座机图标不得与右侧手机听筒图标重复').not.toBe(callPhone)
     expect(callPhone).toContain('M22 16.92v3a2 2 0 0 1-2.18 2')
   })

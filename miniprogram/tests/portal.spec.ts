@@ -34,14 +34,14 @@ describe('门户首页：页面与构建注入', () => {
     expect(profiles['weichuan-test'].entryPagePath).toBe('pages/team/team')
   })
 
-  it('门户页读共享白名单缓存、写粘滞、再跳名片墙', () => {
+  it('门户页读共享白名单缓存、写粘滞、再跳企业名片页', () => {
     const ts = read('miniprogram/pages/portal/portal.ts')
     const shared = read('miniprogram/utils/portalCompanies.ts')
     expect(shared).toContain('/api/public/portal-companies')
     expect(ts).toContain('fetchPortalCompaniesPage')
     expect(ts).toContain('bindCompanyFromScene')
     expect(ts).toContain('reLaunch')
-    expect(ts).toContain('/pages/team/team')
+    expect(ts).toContain('/pages/company-card/company-card')
     // 扫码入口复用同一套绑定：不许在页面里另写正则解析 scene
     expect(ts).toContain('wx.scanCode')
     expect(ts).not.toMatch(/parseCompanyId\s*\(/)
@@ -189,6 +189,24 @@ describe('门户首页：页面与构建注入', () => {
     expect(wxml).toContain('bindconfirm="onSearchConfirm"')
     expect(wxml).toContain('searching')
     expect(wxml).toContain('清空搜索')
+  })
+
+  it('门户选企业 / 继续访问 / 扫码均 navigateTo 进企业名片页，保留门户可返回', () => {
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    const entries = ['tapCompany(', 'tapSticky(', 'scan()']
+    for (const fn of entries) {
+      const idx = ts.indexOf(fn)
+      expect(idx, `${fn} 必须存在`).toBeGreaterThan(-1)
+      const body = ts.slice(idx, idx + 900)
+      expect(body, `${fn} 须进企业名片页`).toContain("wx.navigateTo({ url: '/pages/company-card/company-card?companyId=' + id })")
+      expect(body, `${fn} 不得再直进名片墙`).not.toContain('/pages/team/team?companyId=')
+    }
+    // 带 companyId 的分享/扫码直达也落企业名片页（此时门户未渲染，用 reLaunch 清栈）
+    expect(ts).toContain("wx.reLaunch({ url: '/pages/company-card/company-card?companyId=' + fromQuery })")
+    // 企业名片页按页面栈决定是否显示返回箭头，门户 navigateTo 进来时可回到列表
+    const card = read('miniprogram/pages/company-card/company-card.ts')
+    expect(card).toContain('canBack: stackLength() > 1')
+    expect(card).toContain('wx.navigateBack({')
   })
 
   it('扫码失败与未识别企业码都给出提示，不静默', () => {
