@@ -15,15 +15,16 @@
       <company-switch label="当前企业" bind:change="onCompanyChange" />
 
       <!-- 独立版（编译期锁死单企业，不做企业切换）未登录首屏的企业身份行：
-           放在唯一卡片的卡头位置（与平台版切换条同位），LOGO + 企业名 + 欢迎语，
-           给单企业小程序一个明确归属锚点。读 /api/company 失败时整行不渲染 -->
+           放在唯一卡片的卡头位置（与平台版切换条同位），LOGO + 企业名 + 定位说明，
+           给单企业小程序一个明确归属锚点；不对首次访问的访客预设复访。读 /api/company
+           失败时整行不渲染 -->
       <view class="me-org" wx:if="{{isStandalone && orgName}}">
         <image class="me-org-logo" wx:if="{{orgLogo && orgLogoFail !== orgLogo}}" src="{{orgLogo}}" mode="aspectFit"
           binderror="onImgFail" data-fail="orgLogoFail" data-src="{{orgLogo}}" />
         <view class="me-org-logo me-org-logo-ph" wx:else>{{orgInitial}}</view>
         <view class="me-org-info">
           <view class="me-org-name">{{orgName}}</view>
-          <view class="me-org-sub">欢迎回来</view>
+          <view class="me-org-sub">企业专属名片小程序</view>
         </view>
       </view>
 

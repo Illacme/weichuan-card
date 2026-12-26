@@ -179,7 +179,10 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     expect(guest).toContain('binderror="onImgFail" data-fail="orgLogoFail"')
     expect(guest).toContain('{{orgName}}')
     expect(guest).toContain('{{orgInitial}}')
-    expect(guest).toContain('欢迎回来')
+    // 定位说明而非「欢迎回来」：未登录首屏可能是首次访问，不对访客预设复访，
+    // 且要讲清这是该企业的专属名片小程序（与平台版门户文案区分）
+    expect(guest).toContain('企业专属名片小程序')
+    expect(guest).not.toContain('欢迎回来')
     const orgAt = guest.indexOf('class="me-org"')
     expect(orgAt).toBeGreaterThan(guest.indexOf('<company-switch'))
     expect(orgAt).toBeLessThan(guest.indexOf('class="me-card"'))
