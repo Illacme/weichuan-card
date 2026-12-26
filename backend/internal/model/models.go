@@ -915,6 +915,13 @@ type HomeLayout struct {
 	// 副标题不单独开列：它由 lead_promise_days 拼出「我会在 N 天内联系您」，
 	// 再给一个自由文本框会和承诺天数打架（客户写「尽快」而天数填 7 时以谁为准）。
 	LeadEntryTitle string `gorm:"column:lead_entry_title;size:32;default:''" json:"leadEntryTitle"`
+	// FeaturedSwipeEnabled 精选案例多页轮播时是否允许访客左右手势滑动翻页（0093）。
+	// 缺省 true：纯增量交互，只在 cycleOn（多页且非 static）时生效，不改版式与
+	// 自动轮播节奏；关闭后退回自动轮播 + 分页指示条翻页。
+	// 刻意不写 gorm default:true tag，理由与 ShowIntroTitle 等缺省 true 的开关相同：
+	// GORM 会省略带 default 的 bool 零值(false)，导致客户关掉的开关存不进 false。
+	// 缺省 true 由迁移 DEFAULT 1 + 读取侧初始化 + 新行 created 显式赋值三处保证。
+	FeaturedSwipeEnabled bool `gorm:"column:featured_swipe_enabled" json:"featuredSwipeEnabled"`
 }
 
 // StatEvent 埋点原始事件

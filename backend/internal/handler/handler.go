@@ -456,6 +456,8 @@ func New(db *gorm.DB) *gin.Engine {
 		categoryLimit, featuredCount := model.DefaultCategoryLimit, model.DefaultFeaturedCount
 		featuredEffect := model.DefaultFeaturedEffect
 		featuredRatio := model.DefaultFeaturedRatio
+		// 0093：精选案例手势滑动缺省开启，纯增量交互；仅多页非 static 时生效。
+		featuredSwipeEnabled := true
 		// 封面图下方是否再显示名称：缺省 false（名称已画进封面图）。
 		showCategoryName, showServiceName, showFeaturedName := false, false, false
 		styleID, brandColorID := mptemplate.DefaultID, (*string)(nil)
@@ -510,6 +512,7 @@ func New(db *gorm.DB) *gin.Engine {
 			featuredCount = clampInt(l.FeaturedCount, 0, 3)
 			featuredEffect = model.NormalizeFeaturedEffect(l.FeaturedEffect)
 			featuredRatio = model.NormalizeFeaturedRatio(l.FeaturedRatio)
+			featuredSwipeEnabled = l.FeaturedSwipeEnabled
 			showCategoryName, showServiceName, showFeaturedName = l.ShowCategoryName, l.ShowServiceName, l.ShowFeaturedName
 			logoSize = model.NormalizeLogoSize(l.LogoSize)
 			logoAlign = model.NormalizeLogoAlign(l.LogoAlign)
@@ -559,6 +562,7 @@ func New(db *gorm.DB) *gin.Engine {
 			"featuredCount":         featuredCount,
 			"featuredEffect":        featuredEffect,
 			"featuredRatio":         featuredRatio,
+			"featuredSwipeEnabled":  featuredSwipeEnabled,
 			"showCategoryName":      showCategoryName,
 			"showServiceName":       showServiceName,
 			"showFeaturedName":      showFeaturedName,

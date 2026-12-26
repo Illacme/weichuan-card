@@ -214,7 +214,9 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   card_code_badge_style VARCHAR(16) NOT NULL DEFAULT 'corner'
   COMMENT '小程序码入口标识样式（show_card_code_entry=1 时生效）：corner=主题色扫码角标（缺省）、dot=极简圆点、pill=码字小药丸、none=不显示标识',
   code_modal_style VARCHAR(16) NOT NULL DEFAULT 'classic'
-  COMMENT '小程序码弹层背景：classic=纯白卡片浅主题码衬底（缺省）、brand=主题浅渐变、frost=磨砂浅卡片、ink=深墨蓝卡片（码区恒为纯白安全区）'
+  COMMENT '小程序码弹层背景：classic=纯白卡片浅主题码衬底（缺省）、brand=主题浅渐变、frost=磨砂浅卡片、ink=深墨蓝卡片（码区恒为纯白安全区）',
+  featured_swipe_enabled TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '精选案例手势左右滑动翻页开关：1=开启（缺省，多页轮播时可直接滑动），0=关闭（仅自动轮播与指示条翻页）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

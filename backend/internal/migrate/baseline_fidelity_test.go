@@ -59,5 +59,5 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 			n++
 		}
 	}
-	require.Equal(t, 92, n, "history 应保留全部 92 个历史增量（0086 源码目录 + 0087 接入方式 + 0088 企业注册申请表 + 0089 微信 openid 所属 AppID + 0090 弹码入口开关 + 0091 埋点企业维度 + 0092 弹码标识与弹层背景）")
+	require.Equal(t, 93, n, "history 应保留全部 93 个历史增量（0086 源码目录 + 0087 接入方式 + 0088 企业注册申请表 + 0089 微信 openid 所属 AppID + 0090 弹码入口开关 + 0091 埋点企业维度 + 0092 弹码标识与弹层背景 + 0093 精选案例手势滑动开关）")
 }

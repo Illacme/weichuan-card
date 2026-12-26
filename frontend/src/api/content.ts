@@ -265,6 +265,8 @@ export interface HomeLayoutData {
   featuredEffect: FeaturedEffect
   /** 精选案例封面裁切比例，默认 none（按原图比例，不裁切） */
   featuredRatio: FeaturedRatio
+  /** 精选案例多页轮播时是否允许访客左右手势滑动翻页，默认 true（0093） */
+  featuredSwipeEnabled: boolean
   /**
    * 业绩分类封面图**下方**是否再显示名称，默认 false。
    * 设计稿把名称画进了封面图（带字方图），再渲染就重复；换成素图后打开此开关补回。
@@ -375,6 +377,7 @@ export function getHomeLayout() {
           featuredCount: 3,
           featuredEffect: 'static',
           featuredRatio: 'none' as FeaturedRatio,
+          featuredSwipeEnabled: true,
           projectTimeMode: 'date',
           serviceTimeMode: 'date',
           styleId: 'default',

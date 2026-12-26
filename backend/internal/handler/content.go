@@ -714,6 +714,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		categoryLimit, featuredCount := model.DefaultCategoryLimit, model.DefaultFeaturedCount
 		featuredEffect := model.DefaultFeaturedEffect
 		featuredRatio := model.DefaultFeaturedRatio
+		// 0093：精选案例手势滑动开关缺省 true（纯增量交互，存量零视觉突变）。
+		featuredSwipeEnabled := true
 		// 封面图下方是否再显示名称：缺省 false（名称已画进封面图，再渲染就重复）。
 		// 零值 false 与缺省一致，所以新租户 / 存量行不写这三列也是对的。
 		showCategoryName, showServiceName, showFeaturedName := false, false, false
@@ -774,6 +776,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			featuredCount = clampInt(hl.FeaturedCount, 0, 3)
 			featuredEffect = model.NormalizeFeaturedEffect(hl.FeaturedEffect)
 			featuredRatio = model.NormalizeFeaturedRatio(hl.FeaturedRatio)
+			featuredSwipeEnabled = hl.FeaturedSwipeEnabled
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
 			// 仍过一遍归一，避免脏值让前端渲染出未知档位。
@@ -833,8 +836,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"bgGradientStrength": bgGradient,
 			"configVersion":      configVersion,
 			"categoryLimit":      categoryLimit, "featuredCount": featuredCount,
-			"featuredEffect":   featuredEffect,
-			"featuredRatio":    featuredRatio,
+			"featuredEffect":       featuredEffect,
+			"featuredRatio":        featuredRatio,
+			"featuredSwipeEnabled": featuredSwipeEnabled,
 			"showCategoryName": showCategoryName, "showServiceName": showServiceName,
 			"showFeaturedName": showFeaturedName,
 			"projectTimeMode":  projectMode, "serviceTimeMode": serviceMode,
@@ -885,6 +889,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			FeaturedCount  *int    `json:"featuredCount"`
 			FeaturedEffect *string `json:"featuredEffect"`
 			FeaturedRatio  *string `json:"featuredRatio"`
+			// 0093：精选案例手势滑动开关，指针语义——只改风格的保存不能把客户关掉的
+			// 滑动开关重新打开；缺省 true，用 bool 会让局部更新把它写成 false。
+			FeaturedSwipeEnabled *bool `json:"featuredSwipeEnabled"`
 			// 封面图下方是否再显示名称（0050）。指针语义同上：只改数量的请求不能把
 			// 这两个开关冲回 false——那会让客户刚打开的「显示名称」莫名失效。
 			ShowCategoryName *bool `json:"showCategoryName"`
@@ -1230,6 +1237,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				ShowContactPhone: true, ShowContactLandline: true,
 				ShowContactEmail: true, ShowContactAddress: true,
 				ShowCardCodeEntry: true,
+				FeaturedSwipeEnabled: true,
 				IntroClamp: 0, LeadEntryTitle: "",
 			}
 			if req.BgImage != nil {
@@ -1253,6 +1261,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.FeaturedRatio != nil {
 				created.FeaturedRatio = featuredRatio
+			}
+			if req.FeaturedSwipeEnabled != nil {
+				created.FeaturedSwipeEnabled = *req.FeaturedSwipeEnabled
 			}
 			if req.ShowCategoryName != nil {
 				created.ShowCategoryName = *req.ShowCategoryName
@@ -1392,6 +1403,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if featuredRatio != "" {
 				upd["featured_ratio"] = featuredRatio
+			}
+			// 0093 手势滑动开关只在本次显式提交时写；风格页只提交两轴时不能冲掉 false。
+			if req.FeaturedSwipeEnabled != nil {
+				upd["featured_swipe_enabled"] = *req.FeaturedSwipeEnabled
 			}
 			// 两个开关只在本次显式提交时写：指针区分「未提供」与「传 false」，
 			// 前者保持原值——否则后台只改分类数量的那次保存会把刚打开的名称开关关掉。
@@ -1571,7 +1586,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"orderTouched": orderJSON != "", "themeTouched": themeTouched,
 				"nameTouched": nameScale != "", "introTouched": introScale != "",
 				"categoryTouched": req.CategoryLimit != nil,
-				"featuredTouched": req.FeaturedCount != nil || req.FeaturedEffect != nil,
+				"featuredTouched": req.FeaturedCount != nil || req.FeaturedEffect != nil || req.FeaturedSwipeEnabled != nil,
 				"logoTouched":     logoSize != "" || logoAlign != "",
 				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil,
 			},

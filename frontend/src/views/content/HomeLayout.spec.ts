@@ -445,6 +445,7 @@ describe('content/HomeLayout', () => {
       categoryLimit: 20,
       featuredCount: 3,
       featuredEffect: 'static',
+      featuredSwipeEnabled: true,
       featuredRatio: 'none',
       showCategoryName: false,
       showFeaturedName: false,
@@ -516,6 +517,24 @@ describe('content/HomeLayout', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
       expect.objectContaining({ categoryLimit: 6, featuredCount: 3, featuredEffect: 'flip' })
+    )
+  })
+
+  // 0093 手势滑动开关：缺省开启（纯增量交互）；后端显式 false 能回显、能切换并随保存提交。
+  it('精选案例手势滑动翻页开关：缺省开启，关闭态可回显并切换提交', async () => {
+    const def = await mountPage()
+    expect((def.vm as any).featuredSwipeEnabled).toBe(true)
+
+    const w = await mountPage({ featuredSwipeEnabled: false })
+    expect((w.vm as any).featuredSwipeEnabled).toBe(false)
+    expect(formItemByLabel(w, '手势滑动翻页').find('.el-switch').attributes('data-on')).toBe('false')
+
+    await formItemByLabel(w, '手势滑动翻页').find('.el-switch').trigger('click')
+    await flush()
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({ featuredSwipeEnabled: true })
     )
   })
 
@@ -640,6 +659,7 @@ describe('content/HomeLayout', () => {
       categoryLimit: 20,
       featuredCount: 3,
       featuredEffect: 'static',
+      featuredSwipeEnabled: true,
       featuredRatio: 'none',
       showCategoryName: false,
       showFeaturedName: false,

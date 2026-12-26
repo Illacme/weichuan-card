@@ -130,6 +130,7 @@ Page({
     featuredCount: 3,
     featuredEffect: 'static',
     featuredRatio: 'none',
+    featuredSwipeEnabled: true,
     // 0050 封面图下方是否再显示名称：缺省 false —— 设计稿把名称画进了封面图，
     // 再渲染一行就是重复。客户换成不带字的素图后在后台打开即可补回。
     showCategoryName: false,
@@ -484,6 +485,8 @@ Page({
       const featuredCount = Math.max(0, Math.min(3, layout.featuredCount ?? 3))
       const featuredEffect = normalizeFeaturedEffect(layout.featuredEffect)
       const featuredRatio = normalizeFeaturedRatio(layout.featuredRatio)
+      // 0093：缺省 true（纯增量交互），仅旧后端/后台显式下发 false 才关闭手势滑动
+      const featuredSwipeEnabled = layout.featuredSwipeEnabled !== false
       // 0050：封面图下方是否再显示名称。用 === true 而不是 ||，避免后端下发字符串
       // "false"（某些序列化会这样）被当真值，把重复的名称又渲染出来。
       const showCategoryName = layout.showCategoryName === true
@@ -603,6 +606,7 @@ Page({
         featuredCount,
         featuredEffect,
         featuredRatio,
+        featuredSwipeEnabled,
         // 0050：名称是否显示在封面图下方（默认 false = 名称已在图内，不重复渲染）
         showCategoryName,
         showFeaturedName,

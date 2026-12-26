@@ -114,3 +114,41 @@ export function installPageStack(pages: string[] = ['pages/team/team']) {
   vi.stubGlobal('getCurrentPages', () => pages.map((route) => ({ route })))
   return pages
 }
+
+// ---- 自定义组件（Component()）捕获 ----
+// 精选案例 featured-projects 这类纯渲染组件用 Component() 注册，与 Page() 同构：
+// 桩掉全局 Component 捕获选项，再手工造实例调用 lifetimes / methods。
+let capturedComp: PageOptions | null = null
+
+export function installComponentCapture() {
+  capturedComp = null
+  vi.stubGlobal('Component', (opts: PageOptions) => {
+    capturedComp = opts
+  })
+}
+
+export function capturedComponent(): PageOptions {
+  if (!capturedComp) throw new Error('组件未调用 Component() 注册')
+  return capturedComp
+}
+
+export function makeComponentInstance(opts: PageOptions) {
+  const props: Record<string, any> = {}
+  for (const [k, v] of Object.entries(opts.properties || {})) {
+    props[k] = v && typeof v === 'object' && 'value' in v ? v.value : undefined
+  }
+  const inst: any = {
+    data: { ...props, ...JSON.parse(JSON.stringify(opts.data || {})) },
+    setData(patch: any, cb?: () => void) {
+      Object.assign(this.data, patch)
+      if (cb) cb()
+    },
+  }
+  for (const k of Object.keys(opts.methods || {})) {
+    if (typeof opts.methods[k] === 'function') inst[k] = opts.methods[k].bind(inst)
+  }
+  for (const k of Object.keys(opts.lifetimes || {})) {
+    if (typeof opts.lifetimes[k] === 'function') inst[k] = opts.lifetimes[k].bind(inst)
+  }
+  return inst
+}

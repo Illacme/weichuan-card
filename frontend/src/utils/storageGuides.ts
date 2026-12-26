@@ -207,7 +207,7 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
   },
   '/content/projects': {
     desc: '管业绩案例，设首页精选',
-    detail: '点「首页精选」就会出现在小程序首页三宫格；数量与轮播方式在「小程序设置 → 名片页面样式」里调。',
+    detail: '点「首页精选」就会出现在小程序首页三宫格；每页张数、循环效果与手势滑动开关在「小程序设置 → 名片页面样式」里调。',
   },
   '/content/services': {
     desc: '管业务服务，展示在名片上',

@@ -3,6 +3,13 @@
 // 精选多于每页张数时按页分组，多页才按 effect 做淡入 / 横移 / 翻转循环；
 // 只有一页（含精选不足）时静态平铺，不做任何动画。
 //
+// 0093 手势滑动：swipeEnabled 开启且 cycleOn 时，访客可左右滑动翻页——
+//   - scroll 效果：横向跟手位移 + 松手阈值/轻扫吸附；
+//   - fade / flip：轻扫触发原有切换动画，不强行插值 rotateY / opacity；
+//   - 纵向手势直接放行，不劫持页面上下滚动；横向拖动抑制误触进案例详情。
+// 滑动与点指示条共用 setCurrent / startTimer，切页仍只改 transform / opacity、
+// 绝不替换图片 src，保住 iOS 上 widthFix 换 src 塌高度导致 scrollTop 回顶的修复。
+//
 // WXML 只做纯渲染：要显示哪几页、每张图的宽度、图片在原始列表里的下标，
 // 全部在 JS 里算好塞进 visiblePages。
 // **不要把 wx:if 和 wx:for 写在同一个标签上**——小程序 wx:if 阶段拿不到
@@ -54,12 +61,23 @@ function ratioClassOf(v: unknown): string {
   return typeof v === 'string' && v && v !== 'none' ? v.replace(/:/g, '-') : ''
 }
 
+// 环形最短距离：末页回首页保持同向从右侧滑入，不横穿整排。
+function shortestDiff(i: number, current: number, pageCount: number): number {
+  const half = pageCount / 2
+  let diff = i - current
+  if (diff > half) diff -= pageCount
+  if (diff < -half) diff += pageCount
+  return diff
+}
+
 Component({
   options: { addGlobalClass: true },
   properties: {
     featured: Array,
     featuredCount: { type: Number, value: 3 },
     effect: { type: String, value: 'static' },
+    // 0093：多页轮播时是否允许访客左右手势滑动翻页，缺省 true（纯增量交互）。
+    swipeEnabled: { type: Boolean, value: true },
     // 封面裁切比例（0066）：none = 原图比例不裁切；其余四档走固定比例容器 + aspectFill
     // 居中裁切（短边贴合容器、长边溢出裁掉）。端上白名单归一后透传，未知值落 none。
     ratio: { type: String, value: 'none' },
@@ -88,17 +106,29 @@ Component({
     pageCount: 0,
     current: 0,
     cycleOn: false,
+    swipeOn: false, // cycleOn && swipeEnabled：只有多页轮播才启用手势
     visiblePages: [] as any[], // [{ k: 原页码, items: [{...图, width, globalIdx}] }]
     pageStyles: [] as string[], // 按原页码索引的整页动画样式
   },
   observers: {
-    // ratio 变化时也要重算类名并同步分页（否则切比例不生效）。sync 内统一算 ratioClass。
-    'featured, featuredCount, effect, ratio': function () {
+    // ratio / swipeEnabled 变化时也要重算并同步分页（否则切比例或关手势不生效）。
+    'featured, featuredCount, effect, ratio, swipeEnabled': function () {
       ;(this as any).sync()
     },
   },
   lifetimes: {
     attached() {
+      // 量一次真实容器宽度给跟手位移用；拿不到时退回窗口宽度减常规边距。
+      try {
+        if (typeof wx !== 'undefined' && typeof (wx as any).createSelectorQuery === 'function') {
+          ;(wx as any).createSelectorQuery().in(this).select('.featured-paged')
+            .boundingClientRect((rect: any) => {
+              if (rect && rect.width > 0) (this as any)._width = rect.width
+            }).exec()
+        }
+      } catch {
+        // 量不到就退回窗口估算，不影响手势方向判定与翻页
+      }
       ;(this as any).sync()
     },
     detached() {
@@ -120,7 +150,7 @@ Component({
       const pageSize = Math.max(0, Math.min(3, isNaN(raw) ? 3 : raw))
       if (pageSize === 0 || list.length === 0) {
         this.setData({
-          pageSize, pageCount: 0, current: 0, cycleOn: false,
+          pageSize, pageCount: 0, current: 0, cycleOn: false, swipeOn: false,
           ratioClass: ratioClassOf(this.data.ratio),
           visiblePages: [], pageStyles: [],
         })
@@ -129,6 +159,7 @@ Component({
       const pages: any[][] = []
       for (let i = 0; i < list.length; i += pageSize) pages.push(list.slice(i, i + pageSize))
       const cycleOn = pages.length > 1 && this.data.effect !== 'static'
+      const swipeOn = cycleOn && this.data.swipeEnabled !== false
       const current = cycleOn && this.data.current >= pages.length ? 0 : this.data.current
       // 每张图带好自己的宽度与在原始列表里的下标（onImgErr 回退原图要用）：
       // 最后一页不足时按该页实际数量均分，1 张也铺满整行。
@@ -147,7 +178,7 @@ Component({
       // widthFix 换 src 会让图片高度在加载间隙塌成 0，整页高度骤减后 WebView
       // 把 scrollTop 钳回 0（用户实测「切下一张就滚回页面顶部」，华为未复现）。
       this.setData({
-        pageSize, pageCount: pages.length, current, cycleOn,
+        pageSize, pageCount: pages.length, current, cycleOn, swipeOn,
         ratioClass: ratioClassOf(this.data.ratio),
         visiblePages,
       })
@@ -155,18 +186,14 @@ Component({
       if (cycleOn) this.startTimer()
     },
     // 页容器的内联 transform/opacity 由这里按原页码算好，WXML 只负责绑。
-    // 横移用「环形最短距离」：末页回首页保持同向从右侧滑入，不横穿整排。
     applyStyles() {
       const { pageCount, current, effect, cycleOn } = this.data as any
       if (!cycleOn) {
         this.setData({ pageStyles: Array.from({ length: pageCount }, () => '') })
         return
       }
-      const half = pageCount / 2
       const styles = Array.from({ length: pageCount }, (_, i: number) => {
-        let diff = i - current
-        if (diff > half) diff -= pageCount
-        if (diff < -half) diff += pageCount
+        const diff = shortestDiff(i, current, pageCount)
         const active = diff === 0
         const layers = `z-index:${active ? 3 : 1};pointer-events:${active ? 'auto' : 'none'};`
         if (effect === 'fade') return `opacity:${active ? 1 : 0};${layers}`
@@ -209,7 +236,110 @@ Component({
       // 手动点过之后重新计时，避免刚点完立刻被自动轮播切走
       this.startTimer()
     },
+    // ---- 0093 手势滑动 ----
+    measureWidth(): number {
+      const cached = (this as any)._width
+      if (cached && cached > 0) return cached
+      let w = 0
+      try {
+        if (typeof wx !== 'undefined') {
+          if (typeof (wx as any).getWindowInfo === 'function') {
+            w = (wx as any).getWindowInfo().windowWidth || 0
+          } else if (typeof wx.getSystemInfoSync === 'function') {
+            w = wx.getSystemInfoSync().windowWidth || 0
+          }
+        }
+      } catch {
+        w = 0
+      }
+      // 减去常规页面左右边距，量不到时给一个常见手机宽度兜底
+      w = w > 40 ? w - 40 : 335
+      ;(this as any)._width = w
+      return w
+    },
+    onTouchStart(e: any) {
+      if (!this.data.swipeOn) return
+      const t = e && e.touches && e.touches[0]
+      if (!t) return
+      ;(this as any)._sx = t.clientX
+      ;(this as any)._sy = t.clientY
+      ;(this as any)._st = Date.now()
+      ;(this as any)._axis = ''
+      ;(this as any)._dragged = false
+      ;(this as any)._suppressTapUntil = 0
+      // 手势期间暂停自动轮播，避免手指正拖着页面自己翻走
+      this.stopTimer()
+    },
+    onTouchMove(e: any) {
+      if (!this.data.swipeOn || (this as any)._sx == null) return
+      const t = e && e.touches && e.touches[0]
+      if (!t) return
+      const dx = t.clientX - (this as any)._sx
+      const dy = t.clientY - (this as any)._sy
+      if (!(this as any)._axis) {
+        // 先判方向：纵向手势直接放行，不劫持页面上下滚动
+        if (Math.abs(dy) > Math.abs(dx)) {
+          ;(this as any)._axis = 'vertical'
+          return
+        }
+        if (Math.abs(dx) < 10) return
+        ;(this as any)._axis = 'horizontal'
+        ;(this as any)._dragged = true
+      }
+      if ((this as any)._axis !== 'horizontal') return
+      // scroll 才做跟手位移；fade / flip 在 touchend 靠轻扫触发既有动画，避免变形
+      if (this.data.effect === 'scroll') this.applyDragStyles(dx)
+    },
+    applyDragStyles(dx: number) {
+      const { pageCount, current } = this.data as any
+      if (pageCount < 2) return
+      const w = this.measureWidth()
+      const clamped = Math.max(-w * 1.15, Math.min(w * 1.15, dx))
+      const styles = Array.from({ length: pageCount }, (_, i: number) => {
+        const diff = shortestDiff(i, current, pageCount)
+        const x = diff * w + clamped
+        const active = diff === 0
+        return `transform:translateX(${x}px);transition:none;opacity:${Math.abs(diff) <= 1 ? 1 : 0};z-index:${active ? 3 : 2};pointer-events:${active ? 'auto' : 'none'};`
+      })
+      this.setData({ pageStyles: styles })
+    },
+    onTouchEnd(e: any) {
+      if (!this.data.swipeOn || (this as any)._sx == null) return
+      const horizontal = (this as any)._axis === 'horizontal'
+      const touch = horizontal && e && e.changedTouches && e.changedTouches[0]
+      const dx = touch ? touch.clientX - (this as any)._sx : 0
+      const elapsed = Date.now() - ((this as any)._st || 0)
+      const w = this.measureWidth()
+      const threshold = Math.max(24, w * 0.2)
+      const flick = Math.abs(dx) >= 16 && elapsed < 250
+      const wasDragged = !!((this as any)._dragged)
+      ;(this as any)._sx = null
+      ;(this as any)._axis = ''
+      ;(this as any)._dragged = false
+      if (horizontal) {
+        const n = this.data.pageCount
+        if (dx <= -threshold || (flick && dx < 0)) {
+          this.setCurrent((this.data.current + 1) % n)
+        } else if (dx >= threshold || (flick && dx > 0)) {
+          this.setCurrent((this.data.current - 1 + n) % n)
+        } else {
+          // 没过阈值：恢复 CSS transition，平滑回弹到当前页
+          this.applyStyles()
+        }
+      }
+      // 横向拖动后的紧随 tap 不该跳进案例详情；下一次 touchstart 会清零
+      if (wasDragged) (this as any)._suppressTapUntil = Date.now() + 350
+      this.startTimer()
+    },
+    onTouchCancel() {
+      ;(this as any)._sx = null
+      ;(this as any)._axis = ''
+      ;(this as any)._dragged = false
+      this.applyStyles()
+      this.startTimer()
+    },
     onTap(e: any) {
+      if (Date.now() < ((this as any)._suppressTapUntil || 0)) return
       const url =
         '/pages/project/detail/detail?id=' +
         e.currentTarget.dataset.id +

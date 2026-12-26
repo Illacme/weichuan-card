@@ -140,7 +140,7 @@ describe('小程序类型契约与 Go 模型对账', () => {
       'codeModalStyle',
       'coverNameAlign', 'coverNameFont', 'coverNameSize', 'coverNameStyle', 'coverNameWeight',
       'featDotAlign', 'featDotColor', 'featDotSize', 'featDotStyle',
-      'featuredCount', 'featuredEffect', 'featuredRatio',
+      'featuredCount', 'featuredEffect', 'featuredRatio', 'featuredSwipeEnabled',
       // 0079 十一项：模块级开关 / 名片卡字段显隐 / 简介截断 / 留资入口标题
       'introClamp', 'layoutVariants', 'leadEntryTitle',
       'logoAlign', 'logoSize', 'order',
@@ -160,6 +160,8 @@ describe('小程序类型契约与 Go 模型对账', () => {
     for (const key of [
       'styleId', 'brandColorId', 'bgGradientStrength',
       'categoryLimit', 'featuredCount', 'featuredEffect', 'featuredRatio',
+      // 0093 手势滑动开关：后端模型必须有这一列，否则后台关不掉或开关永远读不到
+      'featuredSwipeEnabled',
       'showCategoryName', 'showFeaturedName', 'showServiceName',
       // 0053 两个 LOGO 档位：后端模型必须真的有这两列，否则后台保存成功而端上
       // 永远读到 undefined → 位置档三档看起来完全一样，且没有任何报错。

@@ -1,9 +1,11 @@
 <!-- 精选案例：featuredCount 决定每页并排几张（0=不显示 / 1 张铺满 / 2 张各半 / 3 张各三分之一）。
      多页且非 static 时按页淡入 / 横移 / 翻转循环；单页或 static 只渲染第一页。
+     swipeEnabled 开启时，多页轮播还支持手指左右滑动翻页（scroll 跟手、fade/flip 轻扫触发）。
      **wx:if 与 wx:for 绝不写在同一标签**（小程序取不到 for-index，条件恒假会让
      整页被跳过、只剩空白）——该显示哪几页由 JS 算好放进 visiblePages。
-     点图仍进对应案例详情，轮播只改变「这一批图怎么看」。 -->
-<view class="featured featured-paged" wx:if="{{pageCount > 0}}">
+     点图仍进对应案例详情，轮播与滑动只改变「这一批图怎么看」。 -->
+<view class="featured featured-paged" wx:if="{{pageCount > 0}}"
+  bindtouchstart="onTouchStart" bindtouchmove="onTouchMove" bindtouchend="onTouchEnd" bindtouchcancel="onTouchCancel">
   <!-- 所有页重叠在同一个 grid 单元格（见 index.wxss 的 grid-area），容器高度由
        最高的那页自然撑出。切页只改 transform / opacity，不再替换隐藏占位的图片 src：
        iOS 上换 src 会让 widthFix 图片在加载间隙高度塌成 0，整页高度骤减后 WebView

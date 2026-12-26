@@ -152,7 +152,7 @@
                标题隐藏时连装饰线一起收起，不留一条孤零零的线。 -->
           <view class="line-split sec-title-line" wx:if="{{showAchievementTitle}}"></view>
           <achievement-grid categories="{{categories}}" staffId="{{staffId}}" showName="{{showCategoryName}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" />
-          <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" featDotStyle="{{featDotStyle}}" featDotColor="{{featDotColor}}" featDotSize="{{featDotSize}}" featDotAlign="{{featDotAlign}}" />
+          <featured-projects featured="{{featured}}" featuredCount="{{featuredCount}}" effect="{{featuredEffect}}" ratio="{{featuredRatio}}" swipeEnabled="{{featuredSwipeEnabled}}" showName="{{showFeaturedName}}" staffId="{{staffId}}" coverNameAlign="{{coverNameAlign}}" coverNameFont="{{coverNameFont}}" coverNameWeight="{{coverNameWeight}}" coverNameStyle="{{coverNameStyle}}" coverNameSize="{{coverNameSize}}" featDotStyle="{{featDotStyle}}" featDotColor="{{featDotColor}}" featDotSize="{{featDotSize}}" featDotAlign="{{featDotAlign}}" />
         </view>
         <!-- 0079：业务服务整块可关。复合条件写成一条完整的 wx:if（不拆 v-if/wx:else），
              避免与下方 services.length 的 wx:if / wx:else 配对错位。 -->

@@ -405,6 +405,13 @@
         <div class="bg-hint">只有一张精选案例时始终静态显示；轮播自动循环，点图仍进案例详情。</div>
       </el-form-item>
 
+      <!-- 0093：手势滑动开关，控制访客能否在多页轮播上直接左右滑着翻页。
+           是纯交互开关，不改版式也不改自动轮播节奏，企业可按客群自行关闭。 -->
+      <el-form-item label="手势滑动翻页">
+        <el-switch v-model="featuredSwipeEnabled" active-text="允许滑动" inactive-text="仅自动轮播" />
+        <div class="bg-hint">开启后，精选案例多页轮播时访客可直接左右滑动跟手翻页；关闭后仅保留自动轮播与点分页指示条翻页。仅对多页且非「静态平铺」生效，点图仍进案例详情，不影响页面上下滚动。</div>
+      </el-form-item>
+
       <el-form-item label="精选案例裁切比例">
         <el-radio-group v-model="featuredRatio">
           <el-radio value="none">原图比例</el-radio>
@@ -749,6 +756,9 @@ const bgMask = ref(0)
 const categoryLimit = ref(20)
 const featuredCount = ref(3)
 const featuredEffect = ref<FeaturedEffect>('static')
+// 精选案例手势滑动翻页开关（0093）：缺省 true = 多页轮播可直接左右滑动，
+// 纯增量交互，关掉后退回自动轮播 + 分页指示条。
+const featuredSwipeEnabled = ref(true)
 // 精选案例封面裁切比例：缺省 none = 按原图比例（加配置前行为），四档比例走固定容器 + 居中裁切
 const featuredRatio = ref<FeaturedRatio>('none')
 // 封面图下方是否再显示名称（0050）。缺省 false = 名称已在图内，与升级前完全一致。
@@ -1058,6 +1068,8 @@ async function load() {
     categoryLimit.value = d?.categoryLimit ?? 20
     featuredCount.value = d?.featuredCount ?? 3
     featuredEffect.value = d?.featuredEffect || 'static'
+    // 缺省 true：只有后端明确下发 false 才算关闭，旧后端不下发时仍保持开启
+    featuredSwipeEnabled.value = d?.featuredSwipeEnabled !== false
     featuredRatio.value = d?.featuredRatio || 'none'
     // 用 === true 而不是 ||：后端可能下发 false，|| 会把它当假值再兜一遍虽然结果相同，
     // 但显式比较能挡住字符串 "false" 被当真值的情况。
@@ -1141,6 +1153,7 @@ async function save() {
       categoryLimit: categoryLimit.value,
       featuredCount: featuredCount.value,
       featuredEffect: featuredEffect.value,
+      featuredSwipeEnabled: featuredSwipeEnabled.value,
       featuredRatio: featuredRatio.value,
       showCategoryName: showCategoryName.value,
       showFeaturedName: showFeaturedName.value,
