@@ -113,6 +113,8 @@ Page({
     list: [],
     total: 0,
     hasMore: false,
+    // 0094：门户员工名片墙开关，缺省 true；仅后端显式 false 时收起员工宫格整块。
+    showTeamWall: true,
     companyId: 0,
     loading: true,
     booting: true,
@@ -297,6 +299,7 @@ Page({
         })),
         total: Number(r.total) || 0,
         hasMore: !!r.hasMore,
+        showTeamWall: r.showTeamWall !== false,
         loading: false,
       })
       applyBrandTitle({ shortName: company.shortName, fullName: company.fullName })

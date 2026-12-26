@@ -646,6 +646,12 @@ paths:
                     description: >-
                       精选案例手势左右滑动翻页开关（0093）。缺省 true；仅多页且非 static 的轮播场景
                       生效，访客可直接左右滑动跟手翻页；false 时仅保留自动轮播与点分页指示条翻页。
+                  showTeamWall:
+                    type: boolean
+                    default: true
+                    description: >-
+                      门户员工名片墙开关（0094）。缺省 true；false 时企业门户页隐藏「员工名片」宫格与
+                      「查看全部同事」，且 /api/team 下发空名单，不影响员工个人分享的名片页。
                   featuredRatio:
                     type: string
                     enum: [none, "16:9", "4:3", "2:1", "1:1"]
@@ -946,6 +952,10 @@ paths:
         只列 `status=enabled` 的员工（停用员工的名片本来就是 `code=2`，挂上去点进去只会看到
         「该员工名片已停用」）。`total` 是启用员工总数，与 `data` 长度不等时说明被上限截断
         （`repository.MaxTeamList`）。
+
+        企业可在后台关闭「门户员工名片墙」（0094）：此时 `showTeamWall=false`，`data` 恒为空数组、
+        `total=0`，企业门面字段照常下发，避免直接调本接口绕过门户页的隐藏；
+        员工个人分享的名片页（`/api/card`）不受此项影响。
       parameters:
         - $ref: "#/components/parameters/CompanyScope"
       responses:
@@ -1011,6 +1021,12 @@ paths:
                             enum: [embed, redirect]
                           vid:
                             type: string
+                  showTeamWall:
+                    type: boolean
+                    default: true
+                    description: >-
+                      门户员工名片墙开关（0094）。缺省 true；false 时 data 恒为空数组、total=0，
+                      企业门面字段照常下发，端上据此抹除员工名片墙模块，不留任何提示。
                   entry:
                     type: object
                     description: |
@@ -3937,6 +3953,10 @@ paths:
                         type: boolean
                         default: true
                         description: 精选案例手势滑动翻页开关（0093），缺省 true；仅多页轮播时生效
+                      showTeamWall:
+                        type: boolean
+                        default: true
+                        description: 门户员工名片墙开关（0094），缺省 true；false 时门户不展示员工宫格与名片墙
                       featuredRatio:
                         type: string
                         enum: [none, "16:9", "4:3", "2:1", "1:1"]
@@ -4163,6 +4183,9 @@ paths:
         指针语义，不传保持原值；枚举外的值直接拒绝（code=1），不静默兜底。
         `featuredSwipeEnabled`（0093）同属本页签，管精选多页轮播时访客能否左右手势滑动翻页：
         缺省 true（纯增量交互，不改动版式与自动轮播），指针语义，不传保持原值。
+        `showTeamWall`（0094）管门户员工名片墙是否露出：缺省 true，关闭后企业门户页收起
+        「员工名片」宫格与「查看全部同事」，/api/team 同步下发空名单；不影响员工个人分享的名片页。
+        指针语义，不传保持原值。
         **P5 全叉乘**：`styleId` 与 `brandColorId` 可任意组合（4 × 11 = 44 种），
         不再校验「色系属于哪个风格」；只拒绝未知风格 / 未知色系。
         `styleId` / `brandColorId` 是存储真值（迁移 0043 已删除历史 `template_id`
@@ -4214,6 +4237,11 @@ paths:
                   description: >-
                     精选案例手势左右滑动翻页开关（0093）；指针语义，不传保持原值。
                     缺省 true，传 false 显式关闭；仅多页且非 static 的轮播场景生效。
+                showTeamWall:
+                  type: boolean
+                  description: >-
+                    门户员工名片墙开关（0094）；指针语义，不传保持原值。
+                    缺省 true，传 false 显式关闭员工宫格与 /api/team 名单，不影响员工个人分享链。
                 featuredRatio:
                   type: string
                   enum: [none, "16:9", "4:3", "2:1", "1:1"]

@@ -716,6 +716,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		featuredRatio := model.DefaultFeaturedRatio
 		// 0093：精选案例手势滑动开关缺省 true（纯增量交互，存量零视觉突变）。
 		featuredSwipeEnabled := true
+		// 0094：门户员工名片墙开关缺省 true（存量企业行为不变）。
+		showTeamWall := true
 		// 封面图下方是否再显示名称：缺省 false（名称已画进封面图，再渲染就重复）。
 		// 零值 false 与缺省一致，所以新租户 / 存量行不写这三列也是对的。
 		showCategoryName, showServiceName, showFeaturedName := false, false, false
@@ -777,6 +779,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			featuredEffect = model.NormalizeFeaturedEffect(hl.FeaturedEffect)
 			featuredRatio = model.NormalizeFeaturedRatio(hl.FeaturedRatio)
 			featuredSwipeEnabled = hl.FeaturedSwipeEnabled
+			showTeamWall = hl.ShowTeamWall
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
 			// 仍过一遍归一，避免脏值让前端渲染出未知档位。
@@ -839,7 +842,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"featuredEffect":       featuredEffect,
 			"featuredRatio":        featuredRatio,
 			"featuredSwipeEnabled": featuredSwipeEnabled,
-			"showCategoryName": showCategoryName, "showServiceName": showServiceName,
+			"showTeamWall":         showTeamWall,
+			"showCategoryName":     showCategoryName, "showServiceName": showServiceName,
 			"showFeaturedName": showFeaturedName,
 			"projectTimeMode":  projectMode, "serviceTimeMode": serviceMode,
 			"logoSize": logoSize, "logoAlign": logoAlign,
@@ -861,13 +865,13 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showMoreCases":    showMoreCases,
 			"showContactPhone": showContactPhone, "showContactLandline": showContactLandline,
 			"showContactEmail": showContactEmail, "showContactAddress": showContactAddress,
-			"showCardCodeEntry": showCardCodeEntry,
+			"showCardCodeEntry":  showCardCodeEntry,
 			"cardCodeBadgeStyle": cardCodeBadgeStyle,
 			"codeModalStyle":     codeModalStyle,
-			"introClamp":        introClamp,
-			"leadEntryTitle":   leadEntryTitle,
-			"templates":        mptemplate.All(),
-			"templateEntitled": entitled,
+			"introClamp":         introClamp,
+			"leadEntryTitle":     leadEntryTitle,
+			"templates":          mptemplate.All(),
+			"templateEntitled":   entitled,
 		}})
 	})
 	r.PUT("/api/admin/home-layout", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
@@ -892,6 +896,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0093：精选案例手势滑动开关，指针语义——只改风格的保存不能把客户关掉的
 			// 滑动开关重新打开；缺省 true，用 bool 会让局部更新把它写成 false。
 			FeaturedSwipeEnabled *bool `json:"featuredSwipeEnabled"`
+			// 0094：门户员工名片墙开关，指针语义同上；缺省 true，局部保存不能把
+			// 客户关掉的员工名片墙重新打开。
+			ShowTeamWall *bool `json:"showTeamWall"`
 			// 封面图下方是否再显示名称（0050）。指针语义同上：只改数量的请求不能把
 			// 这两个开关冲回 false——那会让客户刚打开的「显示名称」莫名失效。
 			ShowCategoryName *bool `json:"showCategoryName"`
@@ -1236,9 +1243,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				ShowProfileBlock: true, ShowServiceBlock: true, ShowMoreCases: true,
 				ShowContactPhone: true, ShowContactLandline: true,
 				ShowContactEmail: true, ShowContactAddress: true,
-				ShowCardCodeEntry: true,
+				ShowCardCodeEntry:    true,
 				FeaturedSwipeEnabled: true,
-				IntroClamp: 0, LeadEntryTitle: "",
+				ShowTeamWall:         true,
+				IntroClamp:           0, LeadEntryTitle: "",
 			}
 			if req.BgImage != nil {
 				created.BgImage = *req.BgImage
@@ -1264,6 +1272,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.FeaturedSwipeEnabled != nil {
 				created.FeaturedSwipeEnabled = *req.FeaturedSwipeEnabled
+			}
+			if req.ShowTeamWall != nil {
+				created.ShowTeamWall = *req.ShowTeamWall
 			}
 			if req.ShowCategoryName != nil {
 				created.ShowCategoryName = *req.ShowCategoryName
@@ -1407,6 +1418,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0093 手势滑动开关只在本次显式提交时写；风格页只提交两轴时不能冲掉 false。
 			if req.FeaturedSwipeEnabled != nil {
 				upd["featured_swipe_enabled"] = *req.FeaturedSwipeEnabled
+			}
+			// 0094 门户员工名片墙开关同样只在显式提交时写。
+			if req.ShowTeamWall != nil {
+				upd["show_team_wall"] = *req.ShowTeamWall
 			}
 			// 两个开关只在本次显式提交时写：指针区分「未提供」与「传 false」，
 			// 前者保持原值——否则后台只改分类数量的那次保存会把刚打开的名称开关关掉。
@@ -1587,6 +1602,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"nameTouched": nameScale != "", "introTouched": introScale != "",
 				"categoryTouched": req.CategoryLimit != nil,
 				"featuredTouched": req.FeaturedCount != nil || req.FeaturedEffect != nil || req.FeaturedSwipeEnabled != nil,
+				"teamWallTouched": req.ShowTeamWall != nil,
 				"logoTouched":     logoSize != "" || logoAlign != "",
 				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil,
 			},

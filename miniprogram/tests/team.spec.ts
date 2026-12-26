@@ -176,9 +176,26 @@ describe('名片墙 · 状态与数据', () => {
     const p = await page()
 
     expect(p.data.list).toEqual([])
+    expect(p.data.showTeamWall).toBe(true)
     expect(p.data.error).toBe(false)
     expect(p.data.unavailable).toBe(false)
     expect(p.data.loading).toBe(false)
+  })
+
+  it('门户员工名片墙关闭（showTeamWall=false）：整块抹除，不留任何提示文案', async () => {
+    mocks.request.mockResolvedValueOnce(teamResp({ data: [], total: 0, showTeamWall: false }))
+    const p = await page()
+
+    expect(p.data.showTeamWall).toBe(false)
+    expect(p.data.list).toEqual([])
+    expect(p.data.error).toBe(false)
+    expect(p.data.unavailable).toBe(false)
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../pages/team/team.wxml'), 'utf8'
+    )
+    expect(wxml).toContain('wx:elif="{{!redirecting && showTeamWall !== false}}"')
+    expect(wxml).not.toContain('该企业未开放员工名片墙')
+    expect(wxml).not.toContain('showTeamWall === false')
   })
 
   it('还有更多人：hasMore 为真，底部才显示「查看全部 N 位同事」', async () => {
@@ -647,7 +664,7 @@ describe('名片墙 · 首屏渲染守门', () => {
     // 这两个是真实踩过的缺口：搜索框曾漏掉 redirecting，改道时会闪一下。
     expect(WXML).toMatch(/class="team-hero[^"]*" wx:if="\{\{!booting && !redirecting/)
     expect(WXML).toMatch(/class="team-search[^"]*" wx:if="\{\{!booting && !redirecting/)
-    expect(WXML).toMatch(/wx:elif="\{\{!redirecting\}\}"/)
+    expect(WXML).toMatch(/wx:elif="\{\{!redirecting && showTeamWall !== false\}\}"/)
   })
 })
 

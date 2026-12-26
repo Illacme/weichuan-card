@@ -79,6 +79,17 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(callPhone).toContain('M22 16.92v3a2 2 0 0 1-2.18 2')
   })
 
+  it('门户员工名片墙开关（0094）：关闭态收起员工宫格整块，企业主体照常展示', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    const ts = read('pages/company-card/company-card.ts')
+    expect(wxml).toMatch(/<view class="cc-staff" wx:if="\{\{showTeamWall\}\}">/)
+    expect(ts).toContain('showTeamWall: true,')
+    expect(ts).toContain('showTeamWall: r.showTeamWall !== false,')
+    // 企业主体与实力摘要块不受员工名片墙开关影响
+    expect(wxml).toMatch(/<view class="cc-hero">/)
+    expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{showVideo \|\| company\.introText\}\}">/)
+  })
+
   it('员工入口与查看全部都透传 from=company，且不做默认员工改道', () => {
     const ts = read('pages/company-card/company-card.ts')
     expect(ts).toContain("'/pages/index/index?staffId='")

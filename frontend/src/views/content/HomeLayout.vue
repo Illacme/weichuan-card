@@ -692,6 +692,25 @@
         </div>
       </el-form-item>
 
+      <!-- 0094：门户员工名片墙开关。平台版门户点进企业后的企业门户页会列出
+           「员工名片」宫格与「查看全部同事」；不希望对外列出员工个人名片的
+           企业（客户资产归公司 / 统一品牌门面等诉求）可按企业自行关闭。 -->
+      <el-divider content-position="left">门户员工名片墙</el-divider>
+
+      <p class="desc desc-tight">
+        平台版门户点击企业进入<strong>企业门户页</strong>后，页面下方会列出「员工名片」宫格与「查看全部同事」入口，
+        方便访客按人找同事。不希望对外列出员工个人名片的企业可在此关闭。
+      </p>
+
+      <el-form-item label="员工名片墙">
+        <el-switch v-model="showTeamWall" active-text="显示" inactive-text="隐藏" />
+        <div class="bg-hint">
+          默认显示；关掉后企业门户页收起员工宫格整块，门户也无法查看员工名单，
+          但企业的 LOGO / 电话 / 地址 / 简介 / 视频 / 精选项目 / 业务服务照常展示。
+          <strong>不影响员工自己分享出去的个人名片页</strong>，与员工端「我的」页功能授权也是两件事。
+        </div>
+      </el-form-item>
+
       <el-form-item>
         <!-- 内嵌时保存由父组件切换栏右侧按钮统一提供；独立访问才在本页渲染。
              「清除背景」是跟背景字段绑定的便捷操作，留在表单内不动。 -->
@@ -759,6 +778,8 @@ const featuredEffect = ref<FeaturedEffect>('static')
 // 精选案例手势滑动翻页开关（0093）：缺省 true = 多页轮播可直接左右滑动，
 // 纯增量交互，关掉后退回自动轮播 + 分页指示条。
 const featuredSwipeEnabled = ref(true)
+// 0094：门户员工名片墙开关，缺省 true（存量企业零突变），只有后端显式 false 才算关闭。
+const showTeamWall = ref(true)
 // 精选案例封面裁切比例：缺省 none = 按原图比例（加配置前行为），四档比例走固定容器 + 居中裁切
 const featuredRatio = ref<FeaturedRatio>('none')
 // 封面图下方是否再显示名称（0050）。缺省 false = 名称已在图内，与升级前完全一致。
@@ -1070,6 +1091,7 @@ async function load() {
     featuredEffect.value = d?.featuredEffect || 'static'
     // 缺省 true：只有后端明确下发 false 才算关闭，旧后端不下发时仍保持开启
     featuredSwipeEnabled.value = d?.featuredSwipeEnabled !== false
+    showTeamWall.value = d?.showTeamWall !== false
     featuredRatio.value = d?.featuredRatio || 'none'
     // 用 === true 而不是 ||：后端可能下发 false，|| 会把它当假值再兜一遍虽然结果相同，
     // 但显式比较能挡住字符串 "false" 被当真值的情况。
@@ -1154,6 +1176,7 @@ async function save() {
       featuredCount: featuredCount.value,
       featuredEffect: featuredEffect.value,
       featuredSwipeEnabled: featuredSwipeEnabled.value,
+      showTeamWall: showTeamWall.value,
       featuredRatio: featuredRatio.value,
       showCategoryName: showCategoryName.value,
       showFeaturedName: showFeaturedName.value,

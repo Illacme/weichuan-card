@@ -63,6 +63,8 @@ func defaultHomeLayout(companyID int64) model.HomeLayout {
 		ShowContactEmail: true, ShowContactAddress: true,
 		// 0090：头像 / Logo 点击弹码缺省开启（纯增量入口，不改变静态观感）。
 		ShowCardCodeEntry: true,
+		// 0094：门户员工名片墙缺省开启（无 gorm default tag，建行点必须显式 true）。
+		ShowTeamWall: true,
 	}
 }
 

@@ -59,6 +59,8 @@ Page({
     themeClass: '',
     list: [],
     total: 0,
+    // 0094：门户员工名片墙开关，缺省 true；false 时整块抹除，不留任何提示。
+    showTeamWall: true,
     // 还有更多人（后端 hasMore）：底部据此显示「查看全部 N 位同事」。
     // 不能用 total > list.length 推——搜索时 total 是匹配总数，list 只有第一页，
     // 两者相减得到的是「没加载的匹配数」，不是「还有更多人」这个布尔语义。
@@ -352,6 +354,7 @@ Page({
         navTitle: title,
         list,
         total,
+        showTeamWall: r.showTeamWall !== false,
         hasMore: hasMoreOf(r),
         title,
         logo: assetUrl(comp.logo),

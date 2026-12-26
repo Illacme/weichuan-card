@@ -147,6 +147,7 @@ describe('小程序类型契约与 Go 模型对账', () => {
       'showCardCodeEntry', 'showCaseButton', 'showCategoryName', 'showCompanyNameOnCard',
       'showContactAddress', 'showContactEmail', 'showContactLandline', 'showContactPhone',
       'showFeaturedName', 'showMoreCases', 'showProfileBlock', 'showServiceBlock', 'showServiceName',
+      'showTeamWall',
       'styleId',
     ])
     // HomeLayoutResp 是根级信封：主题两轴 (styleId / brandColorId) 必须真实存在于
@@ -162,6 +163,8 @@ describe('小程序类型契约与 Go 模型对账', () => {
       'categoryLimit', 'featuredCount', 'featuredEffect', 'featuredRatio',
       // 0093 手势滑动开关：后端模型必须有这一列，否则后台关不掉或开关永远读不到
       'featuredSwipeEnabled',
+      // 0094 门户员工名片墙开关：后端模型缺列时后台保存成功而门户永远关不掉
+      'showTeamWall',
       'showCategoryName', 'showFeaturedName', 'showServiceName',
       // 0053 两个 LOGO 档位：后端模型必须真的有这两列，否则后台保存成功而端上
       // 永远读到 undefined → 位置档三档看起来完全一样，且没有任何报错。

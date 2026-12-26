@@ -446,6 +446,7 @@ describe('content/HomeLayout', () => {
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
+      showTeamWall: true,
       featuredRatio: 'none',
       showCategoryName: false,
       showFeaturedName: false,
@@ -535,6 +536,24 @@ describe('content/HomeLayout', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
       expect.objectContaining({ featuredSwipeEnabled: true })
+    )
+  })
+
+  // 0094 门户员工名片墙开关：缺省开启；后端显式 false 能回显、能切换并随保存提交。
+  it('门户员工名片墙开关：缺省显示，隐藏态可回显并切换提交', async () => {
+    const def = await mountPage()
+    expect((def.vm as any).showTeamWall).toBe(true)
+
+    const w = await mountPage({ showTeamWall: false })
+    expect((w.vm as any).showTeamWall).toBe(false)
+    expect(formItemByLabel(w, '员工名片墙').find('.el-switch').attributes('data-on')).toBe('false')
+
+    await formItemByLabel(w, '员工名片墙').find('.el-switch').trigger('click')
+    await flush()
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({ showTeamWall: true })
     )
   })
 
@@ -660,6 +679,7 @@ describe('content/HomeLayout', () => {
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
+      showTeamWall: true,
       featuredRatio: 'none',
       showCategoryName: false,
       showFeaturedName: false,

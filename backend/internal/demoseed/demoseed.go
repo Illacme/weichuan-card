@@ -312,6 +312,8 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 			ShowProfileBlock: true, ShowServiceBlock: true, ShowMoreCases: true,
 			ShowContactPhone: true, ShowContactLandline: true,
 			ShowContactEmail: true, ShowContactAddress: true,
+			// 0094：门户员工名片墙同样无 gorm default tag，演示行须显式 true。
+			ShowTeamWall: true,
 		}).Error)
 	// 存量行兜底：旧 seed 建的演示 HomeLayout 没给这九项，已被写成 false。
 	// FirstOrCreate 命中存量行不会更新它们，故像白标码一样显式补写 true（幂等）。
@@ -327,6 +329,7 @@ func Load(db *gorm.DB, opt Options) (Result, error) {
 		"show_contact_landline":     true,
 		"show_contact_email":        true,
 		"show_contact_address":      true,
+		"show_team_wall":            true,
 	}).Error)
 
 	// 腾讯视频档：只在「加载演示数据」时打开（本地联调 / 安装向导勾选项）。

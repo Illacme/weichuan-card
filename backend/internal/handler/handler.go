@@ -203,10 +203,25 @@ func New(db *gorm.DB) *gin.Engine {
 			size = repository.MaxTeamList
 		}
 		keyword := strings.TrimSpace(c.Query("keyword"))
-		list, total, effPage, err := repository.ListTeamPage(db, cid, keyword, page, size)
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
-			return
+		// 0094：门户员工名片墙开关（按企业，缺省显示）。关闭时不查、不下发任何
+		// 员工名单，避免直接调本接口或直访名片墙绕过门户页的隐藏；企业抬头 /
+		// 电话 / 地址 / 简介 / 视频等门面字段照常下发，端上只画企业主体。
+		// 用 Limit(1).Find 的正常三态：查不到配置行即缺省显示，不打 gorm First 日志。
+		var hlRow model.HomeLayout
+		showTeamWall := true
+		if res := db.Select("show_team_wall").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+			showTeamWall = hlRow.ShowTeamWall
+		}
+		var list []model.Employee
+		var total int64
+		effPage := page
+		if showTeamWall {
+			var err error
+			list, total, effPage, err = repository.ListTeamPage(db, cid, keyword, page, size)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+				return
+			}
 		}
 		data := make([]gin.H, 0, len(list))
 		for _, e := range list {
@@ -278,8 +293,9 @@ func New(db *gorm.DB) *gin.Engine {
 					"vid":         cp.VideoVid,
 				},
 			},
-			"entry": gin.H{"mode": entryMode, "staffId": entryStaffID},
-			"data":  data, "total": total,
+			"entry":        gin.H{"mode": entryMode, "staffId": entryStaffID},
+			"showTeamWall": showTeamWall,
+			"data":         data, "total": total,
 			// 分页元信息：hasMore 由端上决定「要不要显示加载更多 / 查看全部」，
 			// 不要让它自己用 total 与已加载条数去推——搜索场景下 total 是匹配总数，
 			// 而 data 是当前页，两者相减会得出错误的剩余数。
@@ -458,6 +474,8 @@ func New(db *gorm.DB) *gin.Engine {
 		featuredRatio := model.DefaultFeaturedRatio
 		// 0093：精选案例手势滑动缺省开启，纯增量交互；仅多页非 static 时生效。
 		featuredSwipeEnabled := true
+		// 0094：门户员工名片墙开关缺省开启（存量企业行为不变）。
+		showTeamWall := true
 		// 封面图下方是否再显示名称：缺省 false（名称已画进封面图）。
 		showCategoryName, showServiceName, showFeaturedName := false, false, false
 		styleID, brandColorID := mptemplate.DefaultID, (*string)(nil)
@@ -513,6 +531,7 @@ func New(db *gorm.DB) *gin.Engine {
 			featuredEffect = model.NormalizeFeaturedEffect(l.FeaturedEffect)
 			featuredRatio = model.NormalizeFeaturedRatio(l.FeaturedRatio)
 			featuredSwipeEnabled = l.FeaturedSwipeEnabled
+			showTeamWall = l.ShowTeamWall
 			showCategoryName, showServiceName, showFeaturedName = l.ShowCategoryName, l.ShowServiceName, l.ShowFeaturedName
 			logoSize = model.NormalizeLogoSize(l.LogoSize)
 			logoAlign = model.NormalizeLogoAlign(l.LogoAlign)
@@ -563,6 +582,7 @@ func New(db *gorm.DB) *gin.Engine {
 			"featuredEffect":        featuredEffect,
 			"featuredRatio":         featuredRatio,
 			"featuredSwipeEnabled":  featuredSwipeEnabled,
+			"showTeamWall":          showTeamWall,
 			"showCategoryName":      showCategoryName,
 			"showServiceName":       showServiceName,
 			"showFeaturedName":      showFeaturedName,

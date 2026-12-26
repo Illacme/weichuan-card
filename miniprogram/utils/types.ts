@@ -186,6 +186,8 @@ export type HomeLayoutResp = Envelope & {
   featuredRatio?: string
   /** 精选案例多页轮播时是否允许左右手势滑动翻页（0093），缺省 true；仅显式 false 关闭 */
   featuredSwipeEnabled?: boolean
+  /** 门户员工名片墙是否显示（0094），缺省 true；仅显式 false 关闭 */
+  showTeamWall?: boolean
   /**
    * 业绩分类封面图**下方**是否再显示一行名称，缺省 false。
    * 设计稿把名称画进了封面图（「居住住宅」这类带字方图），再渲染就重复；
