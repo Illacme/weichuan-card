@@ -38,6 +38,7 @@ vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, ZoomIn: {} }))
 import { listIndustryPacks, getIndustryPackHistory, setIndustryPackStatus } from '@/api/industryPacks'
 import { getStylePresets } from '@/api/stylePresets'
 import IndustryPacks from './IndustryPacks.vue'
+import { ElSelect, ElOption } from '@/test/elStubs'
 
 const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
 const ElAlert = defineComponent({
@@ -118,6 +119,8 @@ const ElDialog = defineComponent({
   },
 })
 const stubs = {
+  'el-select': ElSelect,
+  'el-option': ElOption,
   'el-card': ElCard,
   'el-alert': ElAlert,
   'el-button': ElButton,
@@ -488,5 +491,18 @@ describe('行业包页 · 只读清单', () => {
       expect(labels.some((l) => l.includes(banned)), `不该有「${banned}」入口：包随版本发布，后台改不了`).toBe(false)
     }
     expect(labels.some((l) => l === '停用')).toBe(true)
+  })
+
+  it('状态筛选：按可用于开通 / 已停用 / 已退役过滤，与状态列口径一致', async () => {
+    const w = await setup()
+    expect(w.findAll('.el-table-row')).toHaveLength(2)
+    await w.find('select.status-filter').setValue('retired')
+    expect(w.findAll('.el-table-row')).toHaveLength(1)
+    expect(w.text()).toContain('老包')
+    await w.find('select.status-filter').setValue('disabled')
+    expect(w.findAll('.el-table-row')).toHaveLength(0)
+    await w.find('select.status-filter').setValue('enabled')
+    expect(w.findAll('.el-table-row')).toHaveLength(1)
+    expect(w.text()).toContain('工程机电')
   })
 })

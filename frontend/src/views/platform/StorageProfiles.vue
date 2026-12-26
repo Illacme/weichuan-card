@@ -28,10 +28,15 @@
       <el-tab-pane label="文件存储" name="storage">
         <div class="tab-guide"><strong>{{ TAB_GUIDES.storage.title }}</strong><span>{{ TAB_GUIDES.storage.desc }}</span></div>
         <div class="tab-head tab-head-actions">
+          <el-select v-model="storageStatusFilter" class="status-filter" placeholder="全部状态" clearable style="width: 120px">
+            <el-option label="已验证" value="ok" />
+            <el-option label="失败" value="error" />
+            <el-option label="未自检" value="unchecked" />
+          </el-select>
           <el-button link type="primary" @click="showTechCols = !showTechCols">{{ showTechCols ? '收起技术列' : '更多列' }}</el-button>
           <el-button type="primary" @click="openStorageDialog(null)">新建文件存储</el-button>
         </div>
-        <el-table :data="orderedStorages" v-loading="loading" size="small" border>
+        <el-table :data="visibleStorages" v-loading="loading" size="small" border>
           <el-table-column label="名称" min-width="240">
             <template #default="{ row }">
               <div class="name-cell">
@@ -81,9 +86,14 @@
       <el-tab-pane label="CDN 分发" name="delivery">
         <div class="tab-guide"><strong>{{ TAB_GUIDES.delivery.title }}</strong><span>{{ TAB_GUIDES.delivery.desc }}</span></div>
         <div class="tab-head tab-head-actions">
+          <el-select v-model="deliveryStatusFilter" class="status-filter" placeholder="全部状态" clearable style="width: 120px">
+            <el-option label="已验证" value="ok" />
+            <el-option label="失败" value="error" />
+            <el-option label="未自检" value="unchecked" />
+          </el-select>
           <el-button type="primary" @click="openDeliveryDialog(null)">新建 CDN 分发</el-button>
         </div>
-        <el-table :data="deliveries" v-loading="loading" size="small" border>
+        <el-table :data="visibleDeliveries" v-loading="loading" size="small" border>
           <el-table-column prop="name" label="名称" min-width="150">
             <template #default="{ row }">
               {{ row.name }}
@@ -162,7 +172,16 @@
             <el-button type="primary" :loading="saving" @click="createJob">创建并启动</el-button>
           </div>
         </div>
-        <el-table :data="jobs" v-loading="loading" size="small" border>
+        <div class="tab-head tab-head-actions">
+          <el-select v-model="jobStatusFilter" class="status-filter" placeholder="全部状态" clearable style="width: 120px">
+            <el-option label="待启动" value="pending" />
+            <el-option label="进行中" value="running" />
+            <el-option label="已完成" value="done" />
+            <el-option label="失败" value="failed" />
+            <el-option label="已取消" value="canceled" />
+          </el-select>
+        </div>
+        <el-table :data="visibleJobs" v-loading="loading" size="small" border>
           <el-table-column prop="id" label="ID" width="70" />
           <el-table-column label="范围" min-width="130">
             <template #default="{ row }">{{ row.tenantId ? `企业 #${row.tenantId}` : '全平台' }}</template>
@@ -623,6 +642,32 @@ function deliveryPurposeHint(row: { purpose?: string }) {
   return '平台自身 CDN：只服务 p/ 平台对象与未绑定 CDN 分发的企业，不可删除、不可绑定给企业；域名见文件存储的访问基址，改完需重启'
 }
 const jobs = ref<MigrationJob[]>([])
+
+// 三个页签各自的状态筛选（本地过滤，与状态列文案同口径）。
+// 自检状态只有 ok / error / 其余（未自检），迁移任务 created 与 pending 都显示「待启动」。
+const storageStatusFilter = ref('')
+const deliveryStatusFilter = ref('')
+const jobStatusFilter = ref('')
+function matchProbeStatus(s: string | undefined, f: string) {
+  if (!f) return true
+  if (f === 'ok') return s === 'ok'
+  if (f === 'error') return s === 'error'
+  return s !== 'ok' && s !== 'error'
+}
+const visibleStorages = computed(() =>
+  orderedStorages.value.filter((r) => matchProbeStatus(r.status, storageStatusFilter.value))
+)
+const visibleDeliveries = computed(() =>
+  deliveries.value.filter((r) => matchProbeStatus(r.status, deliveryStatusFilter.value))
+)
+const visibleJobs = computed(() => {
+  const f = jobStatusFilter.value
+  if (!f) return jobs.value
+  return jobs.value.filter((r) =>
+    f === 'pending' ? r.status === 'created' || r.status === 'pending' : r.status === f
+  )
+})
+
 const companies = ref<CompanyItem[]>([])
 const companyBindings = ref<StorageBinding[]>([])
 const globalBinding = ref<StorageBinding | null>(null)

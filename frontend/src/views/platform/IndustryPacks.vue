@@ -52,7 +52,17 @@
       </el-collapse-item>
     </el-collapse>
 
-    <el-table :data="rows" v-loading="loading" border stripe>
+    <!-- 状态筛选放在表格上方（不塞进 page-bar）：embedded=true 被「行业运营」内嵌时
+         标题栏会隐藏，但筛选仍应可用。本地过滤，与状态列的三种口径完全一致。 -->
+    <div class="pack-filter">
+      <el-select v-model="statusFilter" class="status-filter" placeholder="全部状态" clearable style="width: 130px">
+        <el-option label="可用于开通" value="enabled" />
+        <el-option label="已停用" value="disabled" />
+        <el-option label="已退役" value="retired" />
+      </el-select>
+    </div>
+
+    <el-table :data="visibleRows" v-loading="loading" border stripe>
       <el-table-column type="expand">
         <template #default="{ row }">
           <div class="pack-expand">
@@ -392,6 +402,18 @@ function openPreview(p: IndustryPack) {
 // 要加包就改 internal/industrypack/packs/ 并随版本发布。
 
 const rows = ref<IndustryPack[]>([])
+// 本地状态筛选：与状态列「可用于开通 / 已停用 / 已退役」一一对齐，
+// 用 runtimeEnabled 而非直接读字段，保证与旧后端降级口径一致。
+const statusFilter = ref('')
+const visibleRows = computed(() => {
+  const f = statusFilter.value
+  if (!f) return rows.value
+  return rows.value.filter((p) =>
+    f === 'enabled' ? runtimeEnabled(p)
+      : f === 'disabled' ? p.status === 'stable' && !runtimeEnabled(p)
+        : p.status !== 'stable'
+  )
+})
 const loading = ref(false)
 
 // 后台启用 / 停用：包内容仍是编译内置的只读资产，这里只切数据库里的覆盖行。
@@ -484,6 +506,11 @@ onMounted(load)
 </script>
 
 <style scoped>
+.pack-filter {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
 .page-bar {
   display: flex;
   align-items: center;

@@ -64,10 +64,11 @@ const delivery = (id: number, name: string) => ({
 })
 
 const ElTabs = defineComponent({ name: 'ElTabs', template: '<div class="el-tabs"><slot /></div>' })
-const ElTabPane = defineComponent({ name: 'ElTabPane', props: ['label', 'name'], template: '<div class="el-tab-pane"><slot /></div>' })
+const ElTabPane = defineComponent({ name: 'ElTabPane', props: ['label', 'name'], template: '<div class="el-tab-pane" :data-label="label"><slot /></div>' })
 const ElSelect = defineComponent({
   name: 'ElSelect', props: ['modelValue', 'clearable', 'size'], emits: ['update:modelValue'],
-  template: `<select class="el-select" :value="modelValue ?? ''" @change="$emit('update:modelValue', $event.target.value ? Number($event.target.value) : 0)"><slot /></select>`,
+  // ID 下拉要数字，状态筛选下拉要字符串：纯数字才转 Number，其余原样下发。
+  template: `<select class="el-select" :value="modelValue ?? ''" @change="$emit('update:modelValue', /^\\d+$/.test($event.target.value) ? Number($event.target.value) : ($event.target.value || ''))"><slot /></select>`,
 })
 const ElOption = defineComponent({ name: 'ElOption', props: ['label', 'value'], template: '<option :value="value">{{ label }}</option>' })
 const ElAlert = defineComponent({ name: 'ElAlert', props: ['title', 'description', 'type'], template: '<div class="el-alert">{{ title }} {{ description }}<slot /></div>' })
@@ -1007,5 +1008,39 @@ describe('存储与分发模块', () => {
         expect(s, `${f} 又出现了旧默认名「${name}」`).not.toContain(name)
       }
     }
+  })
+
+  it('三个页签各自的状态筛选：文件存储 / CDN 分发 / 迁移任务按状态列口径过滤', async () => {
+    vi.mocked(api.listStorageProfiles).mockResolvedValue([
+      { ...storage(1, '已验证存储'), status: 'ok' },
+      { ...storage(2, '失败存储'), status: 'error' },
+      { ...storage(3, '未自检存储'), status: '' },
+    ] as any)
+    vi.mocked(api.listDeliveryProfiles).mockResolvedValue([
+      { ...delivery(3, '已验证分发'), status: 'ok' },
+      { ...delivery(4, '失败分发'), status: 'error' },
+    ] as any)
+    vi.mocked(api.listMigrationJobs).mockResolvedValue([
+      { id: 1, tenantId: 7, sourceProfileId: 1, targetProfileId: 2, status: 'done', done: 3, total: 3, failed: 0, error: '' },
+      { id: 2, tenantId: 0, sourceProfileId: 1, targetProfileId: 2, status: 'running', done: 1, total: 3, failed: 0, error: '' },
+    ] as any)
+    const w = mountPage()
+    await flush()
+
+    const pane = (label: string) => w.find(`.el-tab-pane[data-label="${label}"]`)
+    await pane('文件存储').find('select.status-filter').setValue('error')
+    expect(pane('文件存储').findAll('.el-table-row')).toHaveLength(1)
+    expect(pane('文件存储').text()).toContain('失败存储')
+    await pane('文件存储').find('select.status-filter').setValue('unchecked')
+    expect(pane('文件存储').findAll('.el-table-row')).toHaveLength(1)
+    expect(pane('文件存储').text()).toContain('未自检存储')
+
+    await pane('CDN 分发').find('select.status-filter').setValue('ok')
+    expect(pane('CDN 分发').findAll('.el-table-row')).toHaveLength(1)
+    expect(pane('CDN 分发').text()).toContain('已验证分发')
+
+    await pane('迁移任务').find('select.status-filter').setValue('running')
+    expect(pane('迁移任务').findAll('.el-table-row')).toHaveLength(1)
+    expect(pane('迁移任务').text()).toContain('进行中')
   })
 })
