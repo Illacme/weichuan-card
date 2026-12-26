@@ -2546,3 +2546,25 @@ describe('企业管理 · 小程序接入方式', () => {
     expect(dialogByTitle(w, '小程序凭据')).toBeTruthy()
   })
 })
+
+describe('企业管理 · 状态筛选（服务端分页）', () => {
+  it('选择「已停用」把 status 带进列表请求，切换只发一次；清空后回到全部', async () => {
+    const w = await setup()
+    mocks.listCompanies.mockClear()
+
+    await w.find('select.el-select').setValue('disabled')
+    await vi.waitFor(() =>
+      expect(mocks.listCompanies).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'disabled', page: 1 })
+      )
+    )
+    expect(mocks.listCompanies).toHaveBeenCalledTimes(1)
+    await w.find('select.el-select').setValue('enabled')
+    await vi.waitFor(() =>
+      expect(mocks.listCompanies).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'enabled', page: 1 })
+      )
+    )
+    expect(mocks.listCompanies).toHaveBeenCalledTimes(2)
+  })
+})

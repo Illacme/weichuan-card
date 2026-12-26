@@ -135,6 +135,19 @@ describe('开通审核 · 列表与状态', () => {
     )
   })
 
+  it('状态筛选：把 status 带进列表请求，切换只发一次请求', async () => {
+    const w = await setup()
+    mocks.listOpenApply.mockClear()
+
+    await w.find('select.el-select').setValue('rejected')
+    await vi.waitFor(() =>
+      expect(mocks.listOpenApply).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'rejected', page: 1 })
+      )
+    )
+    expect(mocks.listOpenApply).toHaveBeenCalledTimes(1)
+  })
+
   it('手机端改用卡片列表，通过/驳回与「已处理」照旧可辨', async () => {
     bp.isPhone.value = true
     const w = await setup()

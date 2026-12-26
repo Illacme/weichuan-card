@@ -5,6 +5,10 @@
         <h3>企业管理</h3>
         <div class="bar-right">
           <span class="bar-tip">平台超级管理员：开通/停用企业、管理企业管理员</span>
+          <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 110px">
+            <el-option label="运营中" value="enabled" />
+            <el-option label="已停用" value="disabled" />
+          </el-select>
           <el-input
             v-model="keyword"
             placeholder="搜索企业名称/简称"
@@ -986,7 +990,7 @@
 
 <script setup lang="ts">
 const { isPhone } = useBreakpoint()
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
@@ -1036,9 +1040,16 @@ const auth = useAuthStore()
 // 后端 writeLocked 才是最终防线，前端只是避免「点了才报错」。
 const locked = computed(() => auth.independentLock)
 
+// 状态筛选在闭包里读，loader 签名仍是 useServerTable 约定的 {page,size,keyword}；
+// 后端 /api/admin/companies 支持 enabled/disabled，分页与 total 都按筛后结果算。
+const statusFilter = ref('')
 const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) =>
-  listCompanies(q)
+  listCompanies({ ...q, ...(statusFilter.value ? { status: statusFilter.value } : {}) })
 )
+watch(statusFilter, () => {
+  if (currentPage.value !== 1) currentPage.value = 1
+  else void load()
+})
 const actingId = ref<number | null>(null)
 
 // ===== 小程序接入方式（迁移 0087）=====

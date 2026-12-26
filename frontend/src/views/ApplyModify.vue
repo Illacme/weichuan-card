@@ -4,6 +4,11 @@
       <div class="page-bar">
         <h3>修改审核</h3>
         <div class="bar-right">
+          <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 110px">
+            <el-option label="待审核" value="pending" />
+            <el-option label="已通过" value="approved" />
+            <el-option label="已驳回" value="rejected" />
+          </el-select>
           <el-input
             v-model="keyword"
             placeholder="搜索员工姓名"
@@ -106,9 +111,16 @@ const FIELD_LABELS: Record<string, string> = {
   email: '邮箱',
 }
 
+// 状态筛选在闭包里读，loader 签名仍是 useServerTable 约定的 {page,size,keyword}；
+// 后端 /api/admin/apply/modify 支持 pending/approved/rejected。
+const statusFilter = ref('')
 const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) =>
-  listModifyApply(q)
+  listModifyApply({ ...q, ...(statusFilter.value ? { status: statusFilter.value } : {}) })
 )
+watch(statusFilter, () => {
+  if (currentPage.value !== 1) currentPage.value = 1
+  else void load()
+})
 // 员工原值映射：只按本页申请涉及的 staffId 精确取（?staffIds=），
 // 不再为「显示旧值」拉全量员工表——分页改造后全量拉取等于把省下的传输又吃回去。
 const employeesMap = ref<Record<number, any>>({})

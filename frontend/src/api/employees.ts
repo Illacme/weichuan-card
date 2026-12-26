@@ -93,12 +93,13 @@ export function exportEmployee(id: number) {
 // + credentials（同源携带 httpOnly Cookie），拿到 blob 后按 Content-Type 决定下载还是报错。
 // 失败（如超管令牌失效被后端以 JSON 信封回 {code:1,msg}）时取 msg 提示，不静默吞掉。
 // 企业范围与列表页一致：平台超管「在管企业」模式下补 ?companyId=，否则导出全部租户。
-export async function exportEmployees(params: { keyword?: string } = {}): Promise<void> {
+export async function exportEmployees(params: { keyword?: string; status?: string } = {}): Promise<void> {
   const base = import.meta.env.VITE_API_BASE || '/api'
   const qs = new URLSearchParams()
   const { companyId, active } = getCompanyScope()
   if (active && companyId) qs.set('companyId', String(companyId))
   if (params.keyword) qs.set('keyword', params.keyword)
+  if (params.status) qs.set('status', params.status)
   const q = qs.toString()
   const url = `${base}/admin/employees/export${q ? '?' + q : ''}`
   const resp = await fetch(url, { method: 'GET', credentials: 'include' })

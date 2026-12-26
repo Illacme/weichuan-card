@@ -142,7 +142,23 @@ export const ImageThumbStub = defineComponent({
   template: `<img class="img-thumb" :src="src" />`,
 })
 
+// 状态筛选下拉：渲染成原生 <select>，测试里 setValue 走的就是真实 DOM 变更事件，
+// 不直接改组件内部状态（那等于测试自己给自己作弊）。
+export const ElSelect = defineComponent({
+  name: 'ElSelect',
+  props: ['modelValue'],
+  emits: ['update:modelValue', 'change'],
+  template: `<select class="el-select" :value="modelValue" @change="$emit('update:modelValue', $event.target.value); $emit('change', $event.target.value)"><slot /></select>`,
+})
+export const ElOption = defineComponent({
+  name: 'ElOption',
+  props: ['label', 'value'],
+  template: `<option :value="value">{{ label }}</option>`,
+})
+
 export const elStubs = {
+  'el-select': ElSelect,
+  'el-option': ElOption,
   'el-card': ElCard,
   'el-input': ElInput,
   'el-button': ElButton,

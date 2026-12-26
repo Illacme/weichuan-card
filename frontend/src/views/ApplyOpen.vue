@@ -4,6 +4,11 @@
       <div class="page-bar">
         <h3>开通审核</h3>
         <div class="bar-right">
+          <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 110px">
+            <el-option label="待审核" value="pending" />
+            <el-option label="已通过" value="approved" />
+            <el-option label="已驳回" value="rejected" />
+          </el-select>
           <el-input
             v-model="keyword"
             placeholder="搜索姓名/手机/邮箱/昵称/openid"
@@ -148,7 +153,7 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { listOpenApply, approveOpen, rejectOpen } from '@/api/apply'
 // 服务端分页：申请记录只增不减（已处理的也留档），关键字/页码都交给后端
@@ -158,9 +163,16 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { formatDateTime } from '@/utils/datetime'
 import { accountShareText, copyText } from '@/utils/accountShare'
 
+// 状态筛选在闭包里读，loader 签名仍是 useServerTable 约定的 {page,size,keyword}；
+// 后端 /api/admin/apply/open 支持 pending/approved/rejected。
+const statusFilter = ref('')
 const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) =>
-  listOpenApply(q)
+  listOpenApply({ ...q, ...(statusFilter.value ? { status: statusFilter.value } : {}) })
 )
+watch(statusFilter, () => {
+  if (currentPage.value !== 1) currentPage.value = 1
+  else void load()
+})
 const actingId = ref<number | null>(null)
 // 手机端（<768）隐藏表格、改走卡片列表；平板/桌面保留 el-table + 横滚
 const { isPhone } = useBreakpoint()

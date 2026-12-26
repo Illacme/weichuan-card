@@ -4,6 +4,10 @@
       <div class="page-bar">
         <h3>员工管理</h3>
         <div class="bar-right">
+          <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 110px">
+            <el-option label="正常" value="enabled" />
+            <el-option label="已停用" value="disabled" />
+          </el-select>
           <el-input
             v-model="keyword"
             placeholder="搜索姓名/手机/手机2/职位/座机/昵称/openid"
@@ -329,7 +333,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, nextTick, onMounted } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { Refresh, Plus, Search, Download } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -354,6 +358,9 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { formatDateTime } from '@/utils/datetime'
 import { accountShareText, copyText } from '@/utils/accountShare'
 
+// 状态筛选在闭包里读，loader 签名仍是 useServerTable 约定的 {page,size,keyword}；
+// 后端 /api/admin/employees 与导出接口都支持 status，筛完的列表与导出同口径。
+const statusFilter = ref('')
 const {
   rows,
   keyword,
@@ -362,7 +369,14 @@ const {
   total,
   loading,
   load,
-} = useServerTable((q) => listEmployees(q), { pageSize: 10 })
+} = useServerTable(
+  (q) => listEmployees({ ...q, ...(statusFilter.value ? { status: statusFilter.value } : {}) }),
+  { pageSize: 10 }
+)
+watch(statusFilter, () => {
+  if (currentPage.value !== 1) currentPage.value = 1
+  else void load()
+})
 const actingId = ref<number | null>(null)
 const exporting = ref(false)
 // 手机端（<768）隐藏次要列，避免表格过宽；平板/桌面保留全部列并横向滚动
@@ -612,11 +626,11 @@ async function exportInfo(row: any) {
 }
 
 // 批量导出本租户员工（CSV）：走独立 fetch 通道（后端回 text/csv，非 JSON 信封）。
-// 与列表页同口径——带上当前关键字，导出「当前看到的筛选结果」。
+// 与列表页同口径——带上当前关键字与状态，导出「当前看到的筛选结果」。
 async function exportAll() {
   exporting.value = true
   try {
-    await exportEmployees({ keyword: keyword.value })
+    await exportEmployees({ keyword: keyword.value, status: statusFilter.value || undefined })
     ElMessage.success('已开始下载员工数据')
   } catch (e: any) {
     ElMessage.error(e?.message || '导出失败')

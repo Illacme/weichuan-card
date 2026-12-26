@@ -106,6 +106,19 @@ describe('修改审核 · 列表与变更摘要', () => {
     expect(mocks.listModifyApply).toHaveBeenCalledWith({ page: 1, size: 20, keyword: '' })
   })
 
+  it('状态筛选：把 status 带进列表请求，切换只发一次请求', async () => {
+    const w = await setup()
+    mocks.listModifyApply.mockClear()
+
+    await w.find('select.el-select').setValue('approved')
+    await vi.waitFor(() =>
+      expect(mocks.listModifyApply).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'approved', page: 1 })
+      )
+    )
+    expect(mocks.listModifyApply).toHaveBeenCalledTimes(1)
+  })
+
   it('变更摘要把快照渲染成「字段→新值」，未知字段用键名兜底', async () => {
     const w = await setup()
     const tags = rowOf(w, 21).findAll('.sum-tag')

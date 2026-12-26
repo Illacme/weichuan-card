@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { mount } from '@vue/test-utils'
 import { nextTick, defineComponent, h, provide, inject } from 'vue'
 import Employees from './Employees.vue'
+import { ElSelect, ElOption } from '@/test/elStubs'
 
 // 员工管理页依赖 api/employees（列表 / 增 / 停启用 / 重置密码）与 element-plus 的消息 / 确认框，
 // 全部 mock 掉网络与 UI 反馈层；分页用真实的 useServerTable（服务端分页组合式函数），
@@ -177,6 +178,8 @@ const mountOpts = {
       'el-table': ElTable,
       'el-table-column': ElTableColumn,
       'el-switch': ElSwitch,
+      'el-select': ElSelect,
+      'el-option': ElOption,
     },
     // el-table 上的 v-loading 指令在 stub 下无需行为，注册个空指令消除告警
     directives: { loading: {} },
@@ -468,8 +471,29 @@ describe('Employees', () => {
     expect(exportBtn).toBeTruthy()
     await exportBtn!.trigger('click')
     await vi.waitFor(() => expect(vi.mocked(exportEmployees)).toHaveBeenCalledTimes(1))
-    // 缺省无关键字 → 以空串下发（与列表页同口径，导出「当前看到的筛选结果」）
+    // 缺省无关键字 / 状态 → 只带空串（与列表页同口径，导出「当前看到的筛选结果」）
     expect(vi.mocked(exportEmployees)).toHaveBeenCalledWith({ keyword: '' })
+  })
+
+  it('状态筛选：把 status 带进列表请求，批量导出同口径；切换只发一次请求', async () => {
+    const w = mountEmployees()
+    await flushLoad(w)
+    vi.mocked(listEmployees).mockClear()
+
+    await w.find('select.el-select').setValue('disabled')
+    await vi.waitFor(() =>
+      expect(vi.mocked(listEmployees)).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'disabled', page: 1 })
+      )
+    )
+    expect(vi.mocked(listEmployees)).toHaveBeenCalledTimes(1)
+    const exportBtn = w.findAll('button.el-button').find((b) => b.text() === '批量导出')!
+    await exportBtn.trigger('click')
+    await vi.waitFor(() =>
+      expect(vi.mocked(exportEmployees)).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'disabled' })
+      )
+    )
   })
 
   it('手机宽度下卡片保留「导出」按钮，点击下载该员工个人信息', async () => {
