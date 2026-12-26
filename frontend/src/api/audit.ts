@@ -19,7 +19,8 @@ export interface AuditLog {
   createdAt: string
 }
 
-// 查询审计日志（平台超管）。支持 action / actorType / actorId / result 过滤与分页。
+// 查询审计日志（平台超管）。支持 action / actorType / actorId / result / from-to 过滤与分页。
+// 日期范围与统计/线索同一套 from/to（YYYY-MM-DD，含首尾两天）口径。
 // 与其它管理端列表同构：data 是当前页数组，total/page/size 在顶层（见 api/request.ts）。
 export function listAuditLogs(params: {
   page?: number
@@ -28,6 +29,8 @@ export function listAuditLogs(params: {
   actorType?: string
   actorId?: string
   result?: string
+  from?: string
+  to?: string
 }, config?: AxiosRequestConfig): Promise<Paged<AuditLog>> {
   return http.get('/admin/audit-logs', { ...config, params }).then((r) => toPaged<AuditLog>(r))
 }

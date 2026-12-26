@@ -76,6 +76,24 @@ const ElOption = defineComponent({
   props: ['label', 'value'],
   template: `<option :value="value">{{ label }}</option>`,
 })
+const ElInput = defineComponent({
+  name: 'ElInput',
+  props: ['modelValue'],
+  emits: ['update:modelValue', 'input'],
+  template: `<input class="el-input" :value="modelValue"
+    @input="$emit('update:modelValue', $event.target.value); $emit('input', $event.target.value)">`,
+})
+const ElDatePicker = defineComponent({
+  name: 'ElDatePicker',
+  props: ['modelValue'],
+  emits: ['update:modelValue', 'change'],
+  template: `<select class="el-date-picker" :value="modelValue ? modelValue.join('~') : ''"
+    @change="$emit('update:modelValue', $event.target.value ? $event.target.value.split('~') : null); $emit('change', $event.target.value)">
+    <option value="">全部日期</option>
+    <option value="2026-01-01~2026-01-01">2026-01-01</option>
+    <option value="2026-01-02~2026-01-03">2026-01-02 ~ 2026-01-03</option>
+  </select>`,
+})
 const ElTag = defineComponent({ name: 'ElTag', props: ['type'], template: `<span class="el-tag"><slot /></span>` })
 const ElButton = defineComponent({
   name: 'ElButton',
@@ -93,6 +111,8 @@ const mountOpts = {
       'el-table-column': ElTableColumn,
       'el-select': ElSelect,
       'el-option': ElOption,
+      'el-input': ElInput,
+      'el-date-picker': ElDatePicker,
       'el-tag': ElTag,
       'el-button': ElButton,
       'el-pagination': ElPagination,
@@ -195,6 +215,75 @@ describe('AuditLogs 操作日志', () => {
     expect(arg.result).toBe('fail')
     expect(arg.action).toBeUndefined()
     expect(arg.actorType).toBeUndefined()
+  })
+
+  it('按操作人编号筛选：防抖后带 actorId 并回到第 1 页', async () => {
+    const w = await setup()
+    vi.mocked(listAuditLogs).mockClear()
+    vi.useFakeTimers()
+    try {
+      await w.find('input.filter-actor-id').setValue('9001')
+      await nextTick()
+      expect(listAuditLogs, '编号输入应防抖，不能每敲一下就发一次请求').not.toHaveBeenCalled()
+      vi.advanceTimersByTime(300)
+      await flushPromises()
+      expect(listAuditLogs).toHaveBeenCalledWith(
+        expect.objectContaining({ actorId: '9001', page: 1 }),
+        SIGNAL,
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('按日期范围筛选：带 from/to，未选的筛选项不传', async () => {
+    const w = await setup()
+    vi.mocked(listAuditLogs).mockClear()
+    await w.find('select.el-date-picker').setValue('2026-01-01~2026-01-01')
+    await nextTick()
+    const arg = vi.mocked(listAuditLogs).mock.calls[0][0]
+    expect(arg.from).toBe('2026-01-01')
+    expect(arg.to).toBe('2026-01-01')
+    expect(arg.action).toBeUndefined()
+    expect(arg.actorId).toBeUndefined()
+  })
+
+  it('编号、日期与动作可组合查询，且空编号不传 actorId', async () => {
+    const w = await setup()
+    vi.mocked(listAuditLogs).mockClear()
+    await w.findAll('select.el-select')[0].setValue('setting.update')
+    await nextTick()
+    await w.find('select.el-date-picker').setValue('2026-01-02~2026-01-03')
+    await nextTick()
+    vi.mocked(listAuditLogs).mockClear()
+    vi.useFakeTimers()
+    try {
+      await w.find('input.filter-actor-id').setValue('9001')
+      vi.advanceTimersByTime(300)
+      await flushPromises()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(listAuditLogs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'setting.update',
+        actorId: '9001',
+        from: '2026-01-02',
+        to: '2026-01-03',
+        page: 1,
+      }),
+      SIGNAL,
+    )
+    vi.mocked(listAuditLogs).mockClear()
+    vi.useFakeTimers()
+    try {
+      await w.find('input.filter-actor-id').setValue('')
+      vi.advanceTimersByTime(300)
+      await flushPromises()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(vi.mocked(listAuditLogs).mock.calls[0][0].actorId).toBeUndefined()
   })
 
   it('刷新按钮重新拉取', async () => {

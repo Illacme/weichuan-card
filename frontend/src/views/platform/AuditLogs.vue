@@ -31,6 +31,25 @@
         <el-option label="未登录（登录失败）" value="anonymous" />
         <el-option label="系统（后台任务）" value="system" />
       </el-select>
+      <el-input
+        v-model="actorId"
+        placeholder="操作人编号（精确）"
+        clearable
+        class="filter-item filter-actor-id"
+        @input="onActorInput"
+      />
+      <el-date-picker
+        v-model="dateRange"
+        type="daterange"
+        unlink-panels
+        range-separator="至"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        value-format="YYYY-MM-DD"
+        clearable
+        class="filter-date"
+        @change="onFilter"
+      />
     </div>
 
     <el-table :data="rows" v-loading="loading" border stripe>
@@ -89,6 +108,8 @@ const size = ref(20)
 const action = ref('')
 const result = ref('')
 const actorType = ref('')
+const actorId = ref('')
+const dateRange = ref<string[] | null>(null)
 
 // 下拉直接取中文名表的键：后端新增动作时只要补一条 ACTION_LABELS，这里自动跟上。
 // 手写清单曾漏掉 employee.* / apply.* / login.success / logout / company.admin.reset_password
@@ -99,27 +120,42 @@ function actorTypeText(t: string) {
   return { admin: '管理员', employee: '员工', anonymous: '未登录', system: '系统' }[t] || t || '—'
 }
 
-// 三个筛选器 + 翻页 / 每页条数都会重查：旧响应后到会把「筛选后的日志」
+// 三个下拉 + 编号 + 日期 + 翻页 / 每页条数都会重查：旧响应后到会把「筛选后的日志」
 // 盖成上一轮的全量结果。只让最后一轮写回，勿把取消当错误提示。
 const listGuard = latestOnly()
-onUnmounted(() => listGuard.cancel())
+let actorTimer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => {
+  listGuard.cancel()
+  if (actorTimer) clearTimeout(actorTimer)
+})
 
 function onFilter() {
+  if (actorTimer) clearTimeout(actorTimer)
   page.value = 1
   load()
+}
+
+// 编号输入防抖，与服务端表格的关键字防抖同一口径（300ms）
+function onActorInput() {
+  if (actorTimer) clearTimeout(actorTimer)
+  actorTimer = setTimeout(onFilter, 300)
 }
 
 async function load() {
   const signal = listGuard.next()
   loading.value = true
   try {
-    const p = await listAuditLogs({
+    const params: Parameters<typeof listAuditLogs>[0] = {
       page: page.value,
       size: size.value,
-      action: action.value || undefined,
-      result: result.value || undefined,
-      actorType: actorType.value || undefined,
-    }, { signal })
+    }
+    if (action.value) params.action = action.value
+    if (result.value) params.result = result.value
+    if (actorType.value) params.actorType = actorType.value
+    if (actorId.value.trim()) params.actorId = actorId.value.trim()
+    if (dateRange.value?.[0]) params.from = dateRange.value[0]
+    if (dateRange.value?.[1]) params.to = dateRange.value[1]
+    const p = await listAuditLogs(params, { signal })
     if (!listGuard.isCurrent(signal)) return
     rows.value = p?.list ?? []
     total.value = p?.total ?? 0
@@ -177,9 +213,13 @@ onMounted(load)
 .filter-item {
   width: 180px;
 }
-/* 手机端筛选器占满一行，避免三个下拉挤在一排 */
+.filter-date {
+  width: 260px;
+}
+/* 手机端筛选器占满一行，避免下拉、编号与日期挤在一排 */
 @media (max-width: 767px) {
-  .filter-item {
+  .filter-item,
+  .filter-date {
     width: 100%;
   }
 }

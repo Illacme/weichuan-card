@@ -5323,10 +5323,24 @@ paths:
   /api/admin/platform-admins:
     get:
       summary: 平台超管列表（company_id=0，服务端分页）
+      description: 只列 company_id=0 的平台超管，企业管理员不会串入。支持按用户名模糊搜索与按微信绑定状态筛选。
       tags: [账号]
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Size"
+        - name: keyword
+          in: query
+          required: false
+          description: 用户名模糊匹配（与员工/企业列表同一套 LIKE 口径）
+          schema:
+            type: string
+        - name: wxBound
+          in: query
+          required: false
+          description: 是否绑定小程序端免密登录微信；只按 wx_openid 空/非空判断，不回传 openid 原文。非 true/false/1/0 忽略
+          schema:
+            type: string
+            enum: ["true", "false", "1", "0"]
       responses:
         "200":
           description: code=0
@@ -5482,10 +5496,11 @@ paths:
           required: false
           schema:
             type: string
-            enum: [admin, employee, anonymous]
+            enum: [admin, employee, anonymous, system]
         - name: actorId
           in: query
           required: false
+          description: 精确匹配操作人编号（admin.id 或 employee.staff_id）；非法值返回 code=1
           schema:
             type: integer
             format: int64
@@ -5495,6 +5510,20 @@ paths:
           schema:
             type: string
             enum: [success, fail]
+        - name: from
+          in: query
+          required: false
+          description: 起始日期 YYYY-MM-DD（含当天 00:00:00），与统计/线索同一口径
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: 结束日期 YYYY-MM-DD（含当天，不含次日 00:00:00）；from>to 或非法日期返回 code=1
+          schema:
+            type: string
+            format: date
       responses:
         "200":
           description: code=0；code=403 非平台超管

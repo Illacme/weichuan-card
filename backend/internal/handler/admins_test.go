@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 
+	"weichuan/internal/model"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -96,4 +98,61 @@ func TestPlatformAdminAccounts(t *testing.T) {
 	_, body = c.doWithCookie("PUT", "/api/admin/platform-admins/"+fmt.Sprint(bossID),
 		map[string]interface{}{"username": "hacked"})
 	require.EqualValues(t, 1, body["code"], "不应能改企业管理员的用户名")
+}
+
+// TestPlatformAdminListFilters 平台超管列表的 keyword / wxBound 筛选。
+// 账号多了之后只能翻页找人，且无法看出哪些账号还没绑小程序免密登录。
+func TestPlatformAdminListFilters(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	loginAdmin(t, c)
+
+	for _, a := range []model.Admin{
+		{CompanyID: 0, Username: "ops_zhang", WXOpenID: "ox-zhang"},
+		{CompanyID: 0, Username: "ops_li", WXOpenID: ""},
+		{CompanyID: 0, Username: "finance_wang", WXOpenID: "ox-wang"},
+		{CompanyID: 1, Username: "tenant_ops_zhang", WXOpenID: ""}, // 企业管理员绝不能被搜出来
+	} {
+		require.NoError(t, db.Create(&a).Error)
+	}
+
+	// 关键词模糊匹配用户名；企业管理员同名片段也不串进来
+	_, body := c.doWithCookie("GET", "/api/admin/platform-admins?keyword=ops", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 2, body["total"], "ops_zhang + ops_li；企业管理员 tenant_ops_zhang 不得串入")
+	require.Len(t, body["data"].([]interface{}), 2)
+
+	_, body = c.doWithCookie("GET", "/api/admin/platform-admins?keyword=ops_zhang", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 1, body["total"], "只命中平台超管，不含同名片段的企业管理员")
+
+	// 微信绑定筛选：只按空 / 非空判断，绝不回传 openid 原文
+	_, body = c.doWithCookie("GET", "/api/admin/platform-admins?wxBound=true", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 2, body["total"], "ops_zhang + finance_wang")
+	for _, item := range body["data"].([]interface{}) {
+		row := item.(map[string]interface{})
+		require.Equal(t, true, row["wechatBound"])
+		require.NotContains(t, fmt.Sprint(row), "ox-zhang", "openid 原文不得出现在响应里")
+	}
+
+	_, body = c.doWithCookie("GET", "/api/admin/platform-admins?wxBound=false", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 2, body["total"], "seed 的 admin + ops_li；企业管理员不算")
+	names := map[string]bool{}
+	for _, item := range body["data"].([]interface{}) {
+		names[item.(map[string]interface{})["username"].(string)] = true
+	}
+	require.True(t, names["admin"])
+	require.True(t, names["ops_li"])
+
+	// 组合筛选 + 非法 wxBound 忽略（不报错、不过滤）
+	_, body = c.doWithCookie("GET", "/api/admin/platform-admins?keyword=ops&wxBound=true", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 1, body["total"])
+	require.Equal(t, "ops_zhang", body["data"].([]interface{})[0].(map[string]interface{})["username"])
+
+	_, body = c.doWithCookie("GET", "/api/admin/platform-admins?wxBound=maybe", nil)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 4, body["total"], "非法绑定筛选值应被忽略而非报错")
 }

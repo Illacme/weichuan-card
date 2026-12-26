@@ -11,10 +11,10 @@ export interface PlatformAdmin {
   wxOpenidMasked?: string
 }
 
-// 平台超管列表（服务端分页）
-export function listPlatformAdmins(params: { page?: number; size?: number } = {}): Promise<
-  Paged<PlatformAdmin>
-> {
+// 平台超管列表（服务端分页；keyword 模糊匹配用户名，wxBound 按「已绑定/未绑定微信」筛选）
+export function listPlatformAdmins(
+  params: { page?: number; size?: number; keyword?: string; wxBound?: string } = {}
+): Promise<Paged<PlatformAdmin>> {
   return http.get('/admin/platform-admins', { params }).then((r) => toPaged<PlatformAdmin>(r))
 }
 

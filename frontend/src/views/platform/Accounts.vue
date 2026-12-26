@@ -4,6 +4,17 @@
       <h3>账号管理</h3>
       <div class="bar-right">
         <span class="bar-tip">平台超级管理员账号：改名 / 新增 / 重置密码 / 删除</span>
+        <el-select v-model="wxBound" placeholder="全部微信绑定" clearable class="wx-filter">
+          <el-option label="已绑定微信" value="true" />
+          <el-option label="未绑定微信" value="false" />
+        </el-select>
+        <el-input
+          v-model="keyword"
+          placeholder="搜索用户名"
+          clearable
+          :prefix-icon="Search"
+          class="kw-filter"
+        />
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">新增管理员</el-button>
       </div>
@@ -80,9 +91,9 @@
 
 <script setup lang="ts">
 const { isPhone } = useBreakpoint()
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   createPlatformAdmin,
@@ -96,15 +107,26 @@ import { useAuthStore } from '@/store/auth'
 import { formatDateTime } from '@/utils/datetime'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import WechatBindingCell from '@/components/WechatBindingCell.vue'
-// 服务端分页：与其它管理端列表同构（平台超管数量本就不多，但保持契约一致）
+// 服务端分页：与其它管理端列表同构（keyword 防抖 + 回第 1 页 + requestSeq 守门都在 hook 里）
 import { useServerTable } from '@/composables/useServerTable'
 
 const router = useRouter()
 const auth = useAuthStore()
 
-const { rows, currentPage, size, total, loading, load } = useServerTable((q) =>
-  listPlatformAdmins(q)
-)
+const wxBound = ref('')
+const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) => {
+  const { keyword: kw, ...rest } = q
+  return listPlatformAdmins({
+    ...rest,
+    ...(kw ? { keyword: kw } : {}),
+    ...(wxBound.value ? { wxBound: wxBound.value } : {}),
+  })
+})
+// 微信绑定筛选与员工状态筛选同构：切到非第 1 页时靠 watcher 回第 1 页触发一次加载，避免重复请求
+watch(wxBound, () => {
+  if (currentPage.value !== 1) currentPage.value = 1
+  else load()
+})
 // 当前登录账号 id：用于标注「当前登录」并禁用自删按钮（后端也有护栏，这里是界面层）
 const myId = ref<number>(0)
 
@@ -260,17 +282,31 @@ async function remove(row: any) {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+.wx-filter {
+  width: 140px;
+}
+.kw-filter {
+  width: 200px;
 }
 .bar-tip {
   color: #909399;
   font-size: 13px;
 }
-/* 手机端：提示语换行，避免把按钮挤出屏幕 */
+/* 手机端：提示语换行，筛选器占满一行，避免把按钮挤出屏幕 */
 @media (max-width: 767px) {
   .page-bar {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+  }
+  .bar-right {
+    width: 100%;
+  }
+  .wx-filter,
+  .kw-filter {
+    flex: 1 1 100%;
   }
   .bar-tip {
     display: none;

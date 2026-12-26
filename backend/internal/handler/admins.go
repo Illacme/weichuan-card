@@ -32,11 +32,24 @@ import (
 func RegisterAdmins(r *gin.Engine, db *gorm.DB) {
 	plat := middleware.PlatformAdminMiddleware(db)
 
-	// 平台超管列表（page / size 见 handler/pagination.go 的文件头约定）
+	// 平台超管列表（page / size / keyword / wxBound 见 handler/pagination.go 的文件头约定）
 	r.GET("/api/admin/platform-admins", plat, func(c *gin.Context) {
 		page, size := pageParams(c)
+		q := db.Model(&model.Admin{}).Where("company_id = ?", 0)
+		// 用户名模糊搜索走共享 keywordCond，与员工 / 企业 / 审核列表同一套 LIKE 与转义口径。
+		if cond, args := keywordCond(c.Query("keyword"), "username"); cond != "" {
+			q = q.Where(cond, args...)
+		}
+		// wx_openid 是凭据列，绝不外泄；这里只按「空 / 非空」筛出绑没绑微信，
+		// 让运营能定位「还没绑小程序免密登录」的账号。非 true/false/1/0 一律忽略。
+		switch c.Query("wxBound") {
+		case "true", "1":
+			q = q.Where("wx_openid <> ''")
+		case "false", "0":
+			q = q.Where("wx_openid = ''")
+		}
 		var list []model.Admin
-		total, page := pagedQuery(db.Model(&model.Admin{}).Where("company_id = ?", 0), "id asc", &list, page, size)
+		total, page := pagedQuery(q, "id asc", &list, page, size)
 		data := make([]gin.H, 0, len(list))
 		for _, a := range list {
 			data = append(data, withWechatBinding(gin.H{
