@@ -26,16 +26,17 @@ export interface PortalCompaniesPage {
 export const PORTAL_PAGE_SIZE = 50
 const MAX_CACHE_ENTRIES = 24
 
-// 无 LOGO 简称占位的分行规则（88rpx 盒宽 / 26rpx 字号，一行最多 3 字）：
+// 无 LOGO 简称占位的统一分行规则（88rpx 盒宽 / 26rpx 字号，一行最多 3 字，盒内最多两行）：
 //   ≤3 字：一行（3 字 78rpx 恰好放下）；
-//   4 字：2+2 对称分行（「锦耀科技」→「锦耀 / 科技」，别折成「锦耀科 / 技」）；
-//   5 字：3+2；6 字：3+3；>6 字：前三字 + 后两字加省略号（盒内最多两行）。
-// 依赖浏览器按字宽自动折行会让 4 字填成 3+1，且各机型字宽略有差异，
-// 所以显式分行，保证任何设备都按同一规则居中呈现。
+//   ≥4 字：两行尽量均分、每行最多 3 字 —— 4→2+2、5→3+2、6→3+3；
+//   >6 字：首行 3 字 + 次行 2 字加省略号（放不下的字明确截断，不静默溢出）。
+// 依赖浏览器按字宽自动折行会让 4 字填成 3+1、5 字填成 3+2 却各行不齐，
+// 且各机型字宽略有差异；这里用一条公式显式分行，任何字数、任何设备同一规则居中。
 export function portalLogoLines(name: string): string[] {
   const chars = Array.from((name || '').trim())
-  if (chars.length <= 3) return chars.length ? [chars.join('')] : []
-  const first = chars.length === 4 ? 2 : 3
+  const n = chars.length
+  if (n <= 3) return n ? [chars.join('')] : []
+  const first = Math.min(3, Math.ceil(n / 2))
   const head = chars.slice(0, first).join('')
   const rest = chars.slice(first)
   if (rest.length <= 3) return [head, rest.join('')]

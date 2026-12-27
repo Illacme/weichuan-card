@@ -284,15 +284,28 @@ describe('门户首页：页面与构建注入', () => {
     expect(block![1]).not.toMatch(/padding\s*:/)
   })
 
-  it('简称分行按字数对称切分：4 字 2+2、3 字一行、超长省略', async () => {
+  it('简称分行按统一规则覆盖所有字数：≤3 一行、≥4 两行均分、超长省略', async () => {
     vi.stubGlobal('getApp', () => ({ globalData: { publicCacheVersion: 1 } }))
     const { portalLogoLines } = await import('../utils/portalCompanies')
+    expect(portalLogoLines('')).toEqual([])
+    expect(portalLogoLines('朗')).toEqual(['朗'])
+    expect(portalLogoLines('朗汇')).toEqual(['朗汇'])
+    expect(portalLogoLines('朗汇机')).toEqual(['朗汇机'])
+    // 4 字 2+2，不折成 3+1
     expect(portalLogoLines('锦耀科技')).toEqual(['锦耀', '科技'])
     expect(portalLogoLines('朗汇机电')).toEqual(['朗汇', '机电'])
-    expect(portalLogoLines('朗汇')).toEqual(['朗汇'])
     expect(portalLogoLines('微传名片')).toEqual(['微传', '名片'])
+    // 5 字 3+2、6 字 3+3：两行尽量均分，每行不超过 3 字
     expect(portalLogoLines('锦耀科技园')).toEqual(['锦耀科', '技园'])
+    expect(portalLogoLines('锦耀科技集团')).toEqual(['锦耀科', '技集团'])
+    // >6 字：两行封顶，次行 2 字加省略号
     expect(portalLogoLines('锦耀科技有限公司')).toEqual(['锦耀科', '技有…'])
-    expect(portalLogoLines('')).toEqual([])
+    expect(portalLogoLines('锦耀科技集团股份有限公司')).toEqual(['锦耀科', '技集…'])
+    // 所有结果均满足「最多两行、每行 ≤3 字（省略号计入）」
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 12]) {
+      const lines = portalLogoLines('甲乙丙丁戊己庚辛壬癸子丑'.slice(0, n))
+      expect(lines.length, `${n} 字行数`).toBeLessThanOrEqual(2)
+      for (const line of lines) expect(Array.from(line).length, `${n} 字单行长度`).toBeLessThanOrEqual(3)
+    }
   })
 })
