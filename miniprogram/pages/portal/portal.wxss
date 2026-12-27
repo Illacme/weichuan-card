@@ -392,9 +392,9 @@
   border-radius: 16rpx;
   background: var(--wc-primary-tint);
 }
-/* 无 LOGO 时用企业简称占位：任意字数都水平居中，折行时两行也各自居中。
-   只靠 flex 的 justify-content: center 只居中整个文本块，块内换行仍按默认
-   text-align: left，4 字简称折成「锦耀科 / 技」时第二行会贴左。
+/* 无 LOGO 时用企业简称占位：任意字数都水平居中，折行时每行也各自居中。
+   分行由 portalLogoLines() 显式算出（4 字 2+2，如「锦耀 / 科技」），
+   避免 88rpx 盒宽下按字宽自动折行变成「锦耀科 / 技」。
    这里用 column 方向居中 + text-align: center 逐行居中；不加内边距，
    保留 3 字简称一行放下的原有宽度口径。 */
 .portal-item-logo-ph {
@@ -409,6 +409,10 @@
   color: var(--wc-primary);
   overflow: hidden;
   word-break: break-all;
+}
+.portal-item-logo-line {
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .portal-item-body {
   flex: 1;

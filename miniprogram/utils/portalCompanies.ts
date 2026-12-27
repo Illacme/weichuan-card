@@ -26,6 +26,22 @@ export interface PortalCompaniesPage {
 export const PORTAL_PAGE_SIZE = 50
 const MAX_CACHE_ENTRIES = 24
 
+// 无 LOGO 简称占位的分行规则（88rpx 盒宽 / 26rpx 字号，一行最多 3 字）：
+//   ≤3 字：一行（3 字 78rpx 恰好放下）；
+//   4 字：2+2 对称分行（「锦耀科技」→「锦耀 / 科技」，别折成「锦耀科 / 技」）；
+//   5 字：3+2；6 字：3+3；>6 字：前三字 + 后两字加省略号（盒内最多两行）。
+// 依赖浏览器按字宽自动折行会让 4 字填成 3+1，且各机型字宽略有差异，
+// 所以显式分行，保证任何设备都按同一规则居中呈现。
+export function portalLogoLines(name: string): string[] {
+  const chars = Array.from((name || '').trim())
+  if (chars.length <= 3) return chars.length ? [chars.join('')] : []
+  const first = chars.length === 4 ? 2 : 3
+  const head = chars.slice(0, first).join('')
+  const rest = chars.slice(first)
+  if (rest.length <= 3) return [head, rest.join('')]
+  return [head, rest.slice(0, 2).join('') + '…']
+}
+
 let cacheCv = 0
 let cache = new Map<string, PortalCompaniesPage>()
 

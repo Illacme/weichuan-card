@@ -106,7 +106,9 @@
       <image class="portal-item-logo" src="{{item.logo}}" mode="aspectFit" lazy-load
         wx:if="{{item.logo && logoFail[index] !== item.logo}}"
         binderror="onImgFail" data-fail="logoFail" data-idx="{{index}}" data-src="{{item.logo}}" />
-      <view class="portal-item-logo portal-item-logo-ph" wx:else>{{item.shortName || item.name}}</view>
+      <view class="portal-item-logo portal-item-logo-ph" wx:else>
+        <view class="portal-item-logo-line" wx:for="{{item.logoLines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
+      </view>
       <view class="portal-item-body">
         <view class="portal-item-name">{{item.shortName || item.name}}</view>
         <view class="portal-item-sub" wx:if="{{item.shortName && item.name && item.name !== item.shortName}}">{{item.name}}</view>

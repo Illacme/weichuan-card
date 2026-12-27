@@ -3,10 +3,18 @@
 //  - 门户只列白名单企业，点击写粘滞再跳名片墙；
 //  - 扫码入口复用既有绑定函数，不另造一套租户解析；
 //  - 介绍文案从公开设置读，空串有端上兜底，不把后台的空值直接显示给访客。
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+// portalCompanies.ts 依赖 request.ts（模块加载期调 getApp），这里只取纯函数，
+// 用最小桩隔开微信运行时，保证分行规则可直接按真实函数断言。
+vi.mock('../utils/request', () => ({
+  request: vi.fn(),
+  assetUrl: (u: string) => u,
+  apiBaseUrl: () => 'https://api.test',
+}))
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
@@ -251,11 +259,14 @@ describe('门户首页：页面与构建注入', () => {
     expect(ts).not.toMatch(/request\(\s*['"]GET['"]\s*,\s*['"]\/api\/home-layout['"]/)
   })
 
-  // 无 LOGO 的企业简称占位：任意字数居中，折行时两行也各自居中
+  // 无 LOGO 的企业简称占位：任意字数居中，折行时每行也各自居中
   it('无 LOGO 简称占位块水平居中，折行时每行也居中', () => {
     const wxml = read('miniprogram/pages/portal/portal.wxml')
     const wxss = read('miniprogram/pages/portal/portal.wxss')
-    expect(wxml).toContain('class="portal-item-logo portal-item-logo-ph" wx:else>{{item.shortName || item.name}}')
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    expect(wxml).toContain('class="portal-item-logo portal-item-logo-ph" wx:else>')
+    expect(wxml).toContain('wx:for="{{item.logoLines}}"')
+    expect(ts).toContain('portalLogoLines(c.shortName || c.name)')
     const block = wxss.match(/\.portal-item-logo-ph\s*\{([^}]*)\}/)
     expect(block, '.portal-item-logo-ph 样式块应存在').not.toBeNull()
     for (const prop of [
@@ -267,7 +278,21 @@ describe('门户首页：页面与构建注入', () => {
     ]) {
       expect(block![1], `简称占位块缺少 ${prop}`).toContain(prop)
     }
+    expect(wxss).toContain('.portal-item-logo-line')
+    expect(wxss).toMatch(/\.portal-item-logo-line\s*\{[^}]*white-space:\s*nowrap/)
     // 不加内边距：88rpx 盒宽下 3 字简称（26rpx × 3 = 78rpx）仍一行放下，不能被挤成两行
     expect(block![1]).not.toMatch(/padding\s*:/)
+  })
+
+  it('简称分行按字数对称切分：4 字 2+2、3 字一行、超长省略', async () => {
+    vi.stubGlobal('getApp', () => ({ globalData: { publicCacheVersion: 1 } }))
+    const { portalLogoLines } = await import('../utils/portalCompanies')
+    expect(portalLogoLines('锦耀科技')).toEqual(['锦耀', '科技'])
+    expect(portalLogoLines('朗汇机电')).toEqual(['朗汇', '机电'])
+    expect(portalLogoLines('朗汇')).toEqual(['朗汇'])
+    expect(portalLogoLines('微传名片')).toEqual(['微传', '名片'])
+    expect(portalLogoLines('锦耀科技园')).toEqual(['锦耀科', '技园'])
+    expect(portalLogoLines('锦耀科技有限公司')).toEqual(['锦耀科', '技有…'])
+    expect(portalLogoLines('')).toEqual([])
   })
 })

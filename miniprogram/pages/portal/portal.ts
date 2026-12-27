@@ -17,7 +17,7 @@
 //  3. 租户绑定复用 utils/tenant 的 bindCompanyFromScene，页面里不另写 scene 解析。
 import { apiBaseUrl } from '../../utils/request'
 import { fetchPublicSettings, wxEnvVersion } from '../../utils/config'
-import { fetchPortalCompaniesPage, PORTAL_PAGE_SIZE, type PortalCompany } from '../../utils/portalCompanies'
+import { fetchPortalCompaniesPage, portalLogoLines, PORTAL_PAGE_SIZE, type PortalCompany } from '../../utils/portalCompanies'
 import { bindCompanyFromScene, getCompanyId, resetCompanyBinding } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
 import { startupBrandName } from '../../utils/brand'
@@ -27,6 +27,9 @@ import { BUILD_HASH, BUILD_TIME } from '../../utils/buildInfo'
 
 // 后台没配介绍文案时的端上兜底。不写空串：门户第一屏需要一句话说明「这是什么」。
 const DEFAULT_INTRO = '汇聚好企业，连接新机遇'
+
+// 企业列表项的视图形态：logoLines 是展示期派生的简称分行，不进缓存
+type PortalCompanyView = PortalCompany & { logoLines: string[] }
 
 // 输入防抖：避免中文输入法每敲一个字就发一次服务端搜索
 const SEARCH_DEBOUNCE_MS = 180
@@ -46,7 +49,7 @@ Page({
     brand: startupBrandName(),
     // 品牌区首字跟随 brand：app.json 换白标名时不会留下写死的「微」字
     brandMark: startupBrandName().slice(0, 1) || '微',
-    companies: [] as PortalCompany[],
+    companies: [] as PortalCompanyView[],
     keyword: '',
     page: 1,
     total: 0,
@@ -156,7 +159,8 @@ Page({
         force,
       })
       if (!guard.isCurrent(sig)) return
-      const list = reset ? res.list : (this.data.companies || []).concat(res.list)
+      const list = (reset ? res.list : (this.data.companies || []).concat(res.list))
+        .map((c) => ({ ...c, logoLines: portalLogoLines(c.shortName || c.name) }))
       this.setData({
         companies: list,
         page: res.page,
