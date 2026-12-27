@@ -7921,3 +7921,24 @@ badge 手机与座机/邮箱左缘同为 x=27（修复前 31/11）、portrait �
 sidebar 左右列 y 同为 193.8 且公司名与宣传视频顶部同为 y=285.7（修复前 311.7/285.7），
 三套预设断图数为 0。`npx vitest run` 174 文件 / 3066 例、`vue-tsc --noEmit`、`eslint .`、
 `vite build`、`gen_theme_previews.py --check`、`selftest_deploy_frontend.sh` 全绿。
+
+## 第一百四十五轮：风格模板页预览顶边吸顶（2026-12-28）
+
+用户要求：风格页面向上滚动时，预览图顶边吸附到顶部，便于始终看到完整预览效果。
+
+**根因**：`.preview-pane` 虽已写 `position: sticky`，但被 Element Plus 的
+`.el-card` / `.el-card__body`（`overflow: auto`）与 `.el-tabs__content`（`overflow: hidden`）
+夹在「不滚动的卡片」里，滚动时跟着整张卡片一起走，吸顶从未生效。
+
+| 面 | 改动 |
+|---|---|
+| 祖先溢出 | `MpTheme.vue` 给卡片加 `.mp-theme-card` 并放开 `overflow: visible`（含 `:deep(.el-card__body)`）；`MpSettings.vue` 放开 `.mp-settings :deep(.el-tabs__content) { overflow: visible }`；三者缺一不可 |
+| 吸顶位置 | `MpSettings.vue` 定义 `--tabs-bar-h: 45px` 与 `.tabs-bar { min-height: var(--tabs-bar-h, 45px) }`；`.preview-pane` 用 `top: calc(var(--tabs-bar-h, 45px) - 16px + 8px)`，顶边停在吸顶页签栏下方 7px |
+| 矮屏兜底 | 滚到页面底部时 sticky 会被 `.theme-workbench` 下沿（视口底上方 37px）顶上来；`.preview-pane` 加 `max-height: calc(100vh - 150px); overflow-y: auto`，保证滚到底顶边仍停在页签栏下方、手机窗口完整可见，底部说明由预览区自身滚动查看 |
+| 守门 | `MpTheme.spec.ts` 新增「预览区顶边吸附到吸顶页签栏下方，祖先容器放开 overflow 不夹住 sticky」用例 |
+
+**验证**：`npx vitest run` 174 文件 / 3067 例、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
+正式站壳 `index-LSpl682D.js` → `index-DleplEd-.js`（本地 `frontend/dist` 同步一致）。
+Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/底`：
+吸顶后预览区 `top` 恒为 113（页签栏 `bottom`=106，间距 7px），手机预览窗口完整可见，
+矮屏滚到底也不再被顶上去；5 次部署前自检通过。

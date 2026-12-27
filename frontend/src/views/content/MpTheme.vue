@@ -1,5 +1,5 @@
 <template>
-  <el-card>
+  <el-card class="mp-theme-card">
     <!-- 使用说明默认收起：第一屏直接留给预览与四步配置，避免大段文字把页面压乱 -->
     <div class="guide-toggle">
       <button
@@ -817,7 +817,17 @@ onMounted(load)
 .entitle-alert {
   margin-bottom: 16px;
 }
-/* 左预览 / 右两步：预览区 sticky 固定在一个位置，右侧选项再长也不用来回滚回去找图 */
+/* 卡片外壳必须放开 overflow：el-card / el-card__body 默认带 hidden/auto，
+   会把内部 .preview-pane 的 sticky 夹在「不滚动的卡片」里，导致向上滚动时
+   预览图跟着整张卡片一起滚走。放开后 sticky 才相对真正滚动的 .admin-main 生效。
+   与 MpSettings 的 .el-tabs__content 放开 overflow 配套，缺一不可。 */
+.mp-theme-card {
+  overflow: visible;
+}
+.mp-theme-card :deep(.el-card__body) {
+  overflow: visible;
+}
+/* 左预览 / 右两步：预览区顶边吸顶，右侧选项再长也不用来回滚回去找图 */
 .theme-workbench {
   display: flex;
   align-items: flex-start;
@@ -827,7 +837,17 @@ onMounted(load)
   flex: none;
   width: 280px;
   position: sticky;
-  top: 16px;
+  /* 吸顶页签栏（.tabs-bar）可见高 45px，sticky 的 top 参照 .admin-main 内容区
+     上沿（比顶栏低 16px，而 .tabs-bar top:-16px 正好贴顶栏底边），故让预览区
+     顶边停在页签栏下方 8px：45 - 16 + 8 = 37px。 */
+  top: calc(var(--tabs-bar-h, 45px) - 16px + 8px);
+  /* 矮屏（如 1366×768）滚到页面底部时，sticky 会被 .theme-workbench 下沿顶上来：
+     该下沿在视口底上方 37px（卡片 20px 内边距 + 页面 16px 内边距 + 1px 边框），
+     而吸顶后的顶边在视口顶下方 113px，所以高度上限必须 ≤ 100vh - 150px，
+     否则预览顶边会压到页签栏下面。超出高度由预览区自身滚动，手机窗口始终完整可见。 */
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  z-index: 1;
 }
 .picker-pane {
   flex: 1;

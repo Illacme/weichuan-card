@@ -183,6 +183,20 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
   })
 
+  it('预览区顶边吸附到吸顶页签栏下方，祖先容器放开 overflow 不夹住 sticky', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const src = readFileSync(resolve(here, 'MpTheme.vue'), 'utf-8')
+    const parent = readFileSync(resolve(here, 'MpSettings.vue'), 'utf-8')
+    expect(src).toMatch(/\.preview-pane\s*\{[^}]*position:\s*sticky/)
+    expect(src).toMatch(/\.preview-pane\s*\{[^}]*top:\s*calc\(var\(--tabs-bar-h[^}]*\)/)
+    expect(src).toMatch(/\.preview-pane\s*\{[^}]*max-height:\s*calc\(100vh - 150px\)/)
+    expect(src).toMatch(/\.mp-theme-card\s*\{[^}]*overflow:\s*visible/)
+    expect(src).toMatch(/\.mp-theme-card :deep\(\.el-card__body\)\s*\{[^}]*overflow:\s*visible/)
+    expect(parent).toMatch(/--tabs-bar-h:\s*45px/)
+    expect(parent).toMatch(/\.mp-settings :deep\(\.el-tabs__content\)\s*\{[^}]*overflow:\s*visible/)
+    expect(parent).toMatch(/\.tabs-bar\s*\{[^}]*top:\s*-16px/)
+  })
+
   it('预览区有底层示意 + 非真机角标 + 查看大图入口（悬停才显示）', async () => {
     const w = await mountPage()
 

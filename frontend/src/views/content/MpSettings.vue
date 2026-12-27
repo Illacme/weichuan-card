@@ -218,11 +218,15 @@ async function onRefreshCache() {
    确保滚动吸顶时白底也紧贴顶栏底边、上方不留空隙。内部只补左右 / 底部 16px（顶部不给），
    内容与后台其它页面对齐、又不把吸顶栏往下挤。 */
 .mp-settings {
+  --tabs-bar-h: 45px;
   margin: -16px;
   padding: 0 16px 16px;
 }
+/* el-tabs__content 自带 overflow:hidden，会夹住风格模板页 .preview-pane 的 sticky；
+   放开后吸顶才能相对真正滚动的 .admin-main 生效（与 MpTheme 卡片放开配套）。 */
 .mp-settings :deep(.el-tabs__content) {
   padding: 0;
+  overflow: visible;
 }
 /* 原生 el-tabs 的 header 隐藏：页签由上面的 .tabs-bar 渲染，避免两套页签并存。 */
 .hidden-header :deep(.el-tabs__header) {
@@ -239,6 +243,7 @@ async function onRefreshCache() {
      再配合 .mp-settings 出血，静止（未滚动）时也贴顶。 */
   top: -16px;
   z-index: 10;
+  min-height: var(--tabs-bar-h, 45px);
   display: flex;
   /* stretch 让 .tab 撑满整条栏高，这样 .tab.active::after 的 bottom:0 才能贴到
      栏的底边框（而不是悬浮在文字下方），且三种页签下栏高一致。 */
