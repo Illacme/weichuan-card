@@ -343,9 +343,11 @@ page {
 .wc-style-ink .emp-card .ec-contact .ec-col,
 .wc-style-ink .emp-card .ec-contact .ec-col-r { flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0; }
 /* 紧凑信息是单列四行：座机 / 邮箱要和上面的手机号左缘对齐。
-   通用规则只缩进左列，这里给右列同样的 16rpx；box-sizing 已让缩进算在列宽内，
-   两行左缘因此逐像素一致。 */
-.wc-style-ink .emp-card .ec-contact .ec-col-r { padding-left: 16rpx; }
+   两列统一 16rpx 缩进（box-sizing 已让缩进算在列宽内）；同时抵消 default 风格
+   给右列的 position:relative / left:-32rpx 位移——变体叠加在 default 上时，
+   只补 padding-left 压不住相对位移，必须同源复位 position/left。 */
+.wc-style-ink .emp-card .ec-contact .ec-col:not(.ec-col-r) { padding-left: 16rpx; }
+.wc-style-ink .emp-card .ec-contact .ec-col-r { padding-left: 16rpx; position: static; left: 0; }
 .wc-style-ink .emp-card .ec-line { padding: 6rpx 0; border-bottom: 1rpx solid var(--wc-primary-border); }
 .wc-style-ink .mp-profile .cv,
 .wc-style-ink .mp-profile .cv-video { height: 240rpx; border-radius: 0; }
@@ -369,6 +371,9 @@ page {
 .wc-style-warm .emp-card .ec-contact { flex-direction: column; }
 .wc-style-warm .emp-card .ec-contact .ec-col,
 .wc-style-warm .emp-card .ec-contact .ec-col-r { flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0; }
+/* 竖版居中款：单列四行都居中，取消基础左缩进与 default 右列位移，四行中轴重合 */
+.wc-style-warm .emp-card .ec-contact .ec-col:not(.ec-col-r) { padding-left: 0; }
+.wc-style-warm .emp-card .ec-contact .ec-col-r { padding-left: 0; position: static; left: 0; }
 .wc-style-warm .emp-card .ec-line { justify-content: center; padding: 10rpx 0; }
 .wc-style-warm .mp-profile { text-align: center; }
 .wc-style-warm .mp-profile .cv,
@@ -385,13 +390,15 @@ page {
 .wc-style-teal .emp-card .ec-info { margin-left: 0; margin-right: 24rpx; }
 .wc-style-teal .emp-card .ec-avatar { width: 104rpx; height: 104rpx; }
 .wc-style-teal .emp-card .ec-rows { margin-top: 24rpx; }
-.wc-style-teal .emp-card .ec-contact .ec-col-r { border-left: 1rpx solid var(--wc-primary-border); padding-left: 20rpx; }
+/* 两列表格式：抵消 default 给右列的 left:-32rpx，让竖分隔线落在两列正中 */
+.wc-style-teal .emp-card .ec-contact .ec-col-r { border-left: 1rpx solid var(--wc-primary-border); padding-left: 20rpx; position: static; left: 0; }
 .wc-style-teal .mp-profile { display: flex; align-items: flex-start; }
 .wc-style-teal .mp-profile .company-video { flex: 0 0 42%; width: 42%; }
 .wc-style-teal .mp-profile .cv,
 .wc-style-teal .mp-profile .cv-video { height: 320rpx; border-radius: 16rpx; }
-.wc-style-teal .mp-profile .pf-text { flex: 1; min-width: 0; margin-left: 22rpx; }
-.wc-style-teal .mp-profile .company-name { font-size: 30rpx; padding-bottom: 18rpx; }
+/* compact 左右分栏：文字区与公司名一起顶齐左侧视频，去掉基础样式的 52rpx 下沉 */
+.wc-style-teal .mp-profile .pf-text { flex: 1; min-width: 0; margin-left: 22rpx; margin-top: 0; }
+.wc-style-teal .mp-profile .company-name { font-size: 30rpx; padding-bottom: 18rpx; margin-top: 0; }
 .wc-style-teal .mp-profile .intro { line-height: 1.85; margin-top: 18rpx; }
 
 /* ===== P3：经典业绩 .mp-achievements / 业务服务 .mp-services =====
@@ -1462,7 +1469,8 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .mv-hero--badge .emp-card .ec-contact{flex-direction: column;}
 .mv-hero--badge .emp-card .ec-contact .ec-col,
 .mv-hero--badge .emp-card .ec-contact .ec-col-r{flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0;}
-.mv-hero--badge .emp-card .ec-contact .ec-col-r{padding-left: 16rpx;}
+.mv-hero--badge .emp-card .ec-contact .ec-col:not(.ec-col-r){padding-left: 16rpx;}
+.mv-hero--badge .emp-card .ec-contact .ec-col-r{padding-left: 16rpx; position: static; left: 0;}
 .mv-hero--badge .emp-card .ec-line{padding: 6rpx 0; border-bottom: 1rpx solid var(--wc-primary-border);}
 
 /* hero -- portrait：复用 warm 的 hero 版式（13 条规则） */
@@ -1479,6 +1487,8 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .mv-hero--portrait .emp-card .ec-contact{flex-direction: column;}
 .mv-hero--portrait .emp-card .ec-contact .ec-col,
 .mv-hero--portrait .emp-card .ec-contact .ec-col-r{flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0;}
+.mv-hero--portrait .emp-card .ec-contact .ec-col:not(.ec-col-r){padding-left: 0;}
+.mv-hero--portrait .emp-card .ec-contact .ec-col-r{padding-left: 0; position: static; left: 0;}
 .mv-hero--portrait .emp-card .ec-line{justify-content: center; padding: 10rpx 0;}
 
 /* hero -- sidebar：复用 teal 的 hero 版式（6 条规则） */
@@ -1487,7 +1497,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .mv-hero--sidebar .emp-card .ec-info{margin-left: 0; margin-right: 24rpx;}
 .mv-hero--sidebar .emp-card .ec-avatar{width: 104rpx; height: 104rpx;}
 .mv-hero--sidebar .emp-card .ec-rows{margin-top: 24rpx;}
-.mv-hero--sidebar .emp-card .ec-contact .ec-col-r{border-left: 1rpx solid var(--wc-primary-border); padding-left: 20rpx;}
+.mv-hero--sidebar .emp-card .ec-contact .ec-col-r{border-left: 1rpx solid var(--wc-primary-border); padding-left: 20rpx; position: static; left: 0;}
 
 /* profile -- split：复用 ink 的 profile 版式（5 条规则） */
 .mv-profile--split .mp-profile .cv,
@@ -1510,8 +1520,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .mv-profile--compact .mp-profile .company-video{flex: 0 0 42%; width: 42%;}
 .mv-profile--compact .mp-profile .cv,
 .mv-profile--compact .mp-profile .cv-video{height: 320rpx; border-radius: 16rpx;}
-.mv-profile--compact .mp-profile .pf-text{flex: 1; min-width: 0; margin-left: 22rpx;}
-.mv-profile--compact .mp-profile .company-name{font-size: 30rpx; padding-bottom: 18rpx;}
+/* compact 左右分栏：文字区与公司名一起顶齐左侧视频，去掉基础样式的 52rpx 下沉 */
+.mv-profile--compact .mp-profile .pf-text{flex: 1; min-width: 0; margin-left: 22rpx; margin-top: 0;}
+.mv-profile--compact .mp-profile .company-name{font-size: 30rpx; padding-bottom: 18rpx; margin-top: 0;}
 .mv-profile--compact .mp-profile .intro{line-height: 1.85; margin-top: 18rpx;}
 
 /* achievements -- grid：复用 ink 的 achievements 版式（6 条规则） */

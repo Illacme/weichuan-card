@@ -610,6 +610,28 @@ else
     bad "本地模式缺文件提示不对（rc=${RC}）：$(tail -6 "$OUT" | tr '\n' ' ')"
 fi
 
+# 8. tar 分支换壳必须保留 theme-previews/assets/ 子目录
+#    2026-12-27 正式站实时变体预览裂图根因：--exclude='./assets' 把深层同名目录也排掉了。
+mkdir -p "$ROOT/dist/theme-previews/assets" "$ROOT/local-tar-target"
+# 按 manifest 造 44×2 个 0 字节占位，过「预览图齐全」前置检查（本用例只验打包范围）
+for cid in $(grep -oE '"[a-z0-9-]+--[a-z0-9-]+"' \
+    "$SCRIPTS/../frontend/src/assets/theme-previews/manifest.json" | tr -d '"' | sort -u); do
+    : > "$ROOT/dist/theme-previews/$cid.png"
+    : > "$ROOT/dist/theme-previews/$cid.thumb.png"
+done
+printf 'PREVIEW' > "$ROOT/dist/theme-previews/assets/cover.jpg"
+printf '<script src="/assets/index-abc.js"></script>\n' > "$ROOT/dist/index.html"
+"${COMMON[@]}" DEPLOY_HOST= DEPLOY_PATH="$ROOT/local-tar-target" \
+    DEPLOY_URL= DEPLOY_MIGRATIONS_DIR= "$DEPLOY" --no-verify > "$OUT" 2>&1
+RC=$?
+if [ "$RC" -eq 0 ] && [ -f "$ROOT/local-tar-target/theme-previews/assets/cover.jpg" ] \
+   && [ -f "$ROOT/local-tar-target/assets/index-abc.js" ] \
+   && cmp -s "$ROOT/dist/index.html" "$ROOT/local-tar-target/index.html"; then
+    ok "tar 分支换壳保留 theme-previews/assets 子目录，顶层 assets 也齐全"
+else
+    bad "tar 分支漏传 theme-previews/assets（rc=${RC}）：$(tail -6 "$OUT" | tr '\n' ' ')"
+fi
+
 # ─────────────────────────────────────────────────────────────
 echo
 echo "结果：PASS=$PASS FAIL=$FAIL"

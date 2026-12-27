@@ -7900,3 +7900,24 @@ Redis 水平扩展、PG WAL PITR 均需产品/运营决策或真机与外部系�
 完整门禁全绿：`gofmt -l`（改动文件）/ `go vet ./...` / `go build ./...` / `go test ./...`
 （含 `TestAPIFlow` 三方 parity）、`npx vitest run`（174 文件 / 3063 例）、`vue-tsc --noEmit`、
 `eslint .`、`vite build --outDir /tmp/wc-vite-check-143`、`scripts/check_openapi.py`（179 paths / 178 路由）。
+
+## 第一百四十四轮：风格模板页观感与变体叠加对齐修复（2026-12-27）
+
+用户按正式站截图反馈：顶部「小程序的外观分四步配置」大段说明默认全摊开、页面显乱；
+「整套预设一键套用」卡片排版差；预览中座机/邮箱与手机没对齐、公司介绍与宣传视频没顶部对齐；
+经典业绩与业务服务图片没显示。逐项定位并修复：
+
+| 面 | 改动 |
+|---|---|
+| 页面信息密度 | `MpTheme.vue` 顶部说明改为默认折叠的 `.guide-toggle`（标题 + 四步摘要 + 展开箭头），需要时展开；`MpTheme.spec.ts` 同步断言默认收起与展开 |
+| 预设卡片 | 3 列网格、标题 + 「已套用」徽标 + 简述 + 2×2 模块标签网格；状态左对齐避开右下悬浮客服气泡；第 4 步导语缩短 |
+| 发版脚本 | 正式站经典业绩/业务服务图 404 的根因是 `scripts/deploy_frontend.sh` tar 分支 `--exclude='./assets'` 连带排除了 `./theme-previews/assets`；改为 `TOP_ITEMS` 逐项打包顶层条目，保留 `theme-previews/assets` 子目录；`selftest_deploy_frontend.sh` 补 case 8 守门，PASS=62 FAIL=0 |
+| 对齐真值 | 根因是根节点同时挂 `.wc-style-<style>` 与 `.mv-*`，default 风格的 `.ec-col-r { position:relative; left:-32rpx }`、左列 `padding-left:24rpx` 与 `.pf-text { margin:52rpx 16rpx 0 }` 渗进变体，真机与实时预览同源错位。在 `app.wxss` 的 `.wc-style-ink` / `.wc-style-warm` / `.wc-style-teal` 与对应 `.mv-hero--badge` / `.mv-hero--portrait` / `.mv-hero--sidebar` / `.mv-profile--compact` 同步复位 `position:static; left:0`、统一列缩进、`.pf-text` 与 `.company-name` 顶齐 `margin-top:0`；重跑 `gen_theme_previews.py` 全量导出 |
+| 守门 | `employee_card_spacing.spec.ts` 更新 warm/teal 分流断言（保留各自版式族、仅抵消 default 位移）；`theme.spec.ts` 新增「变体叠加在 default 上时复位右列位移与简介顶齐」回归用例；`theme.spec.ts` 逐字复用与导出物对账全绿 |
+
+**验证**：正式站 `wecard.ziyuanxingqiu.cn` 壳 `index-fW97eZAM.js` → `index-LSpl682D.js`，
+`/theme-previews/assets/*` 全 200；Chrome CDP 实测三套预设实时预览 DOM 坐标——
+badge 手机与座机/邮箱左缘同为 x=27（修复前 31/11）、portrait 四行同为 x=23（修复前 35/7）、
+sidebar 左右列 y 同为 193.8 且公司名与宣传视频顶部同为 y=285.7（修复前 311.7/285.7），
+三套预设断图数为 0。`npx vitest run` 174 文件 / 3066 例、`vue-tsc --noEmit`、`eslint .`、
+`vite build`、`gen_theme_previews.py --check`、`selftest_deploy_frontend.sh` 全绿。

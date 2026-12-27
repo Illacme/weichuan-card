@@ -649,9 +649,18 @@ else
     if [ "$DRY_RUN" = 1 ]; then
         echo "  （dry-run：tar 上传根文件）"
     else
-        COPYFILE_DISABLE=1 tar $TAR_XOPT -C "$DIST_DIR" \
-            --exclude='./assets' --exclude='./.DS_Store' --exclude='./._*' \
-            -czf - . \
+        # 只打包顶层条目（除已单独上传的 assets/ 与 macOS 杂项）。
+        # 不能用 --exclude='./assets'：GNU tar 会连带排除 ./theme-previews/assets，
+        # 实时变体预览的占位图于是全部 404（2026-12-27 正式站裂图根因）。
+        TOP_ITEMS=()
+        for entry in "$DIST_DIR"/* "$DIST_DIR"/.[!.]*; do
+            [ -e "$entry" ] || continue
+            base=${entry##*/}
+            [ "$base" = "assets" ] && continue
+            case "$base" in .DS_Store|._*) continue ;; esac
+            TOP_ITEMS+=("$base")
+        done
+        COPYFILE_DISABLE=1 tar $TAR_XOPT -C "$DIST_DIR" -czf - "${TOP_ITEMS[@]}" \
             | remote "tar -xzf - --no-same-owner -C '$DEPLOY_PATH'"
     fi
 fi

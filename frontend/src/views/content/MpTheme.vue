@@ -1,24 +1,33 @@
 <template>
   <el-card>
-    <p class="desc">
-      小程序的外观分四步配置：第 1 步「<strong>整体风格</strong>」按布局特色区分，决定首页各模块的布局
-      （分类列数、精选大图排法、服务卡密度、封面高度与圆角），并自带一套默认色；
-      第 2 步「<strong>品牌配色</strong>」只在所选风格之上替换主色，版式不变，用于对齐企业自有 VI 主色。
-      <strong>4 款风格 × 11 档颜色 = 44 种组合</strong>：每款风格都能叠加全部品牌配色，色板在四款风格上完全一致。
-      第 3 步「<strong>顶部主色浓度</strong>」调首页顶部主色的深浅，拖动时左侧预览实时变化。
-      第 4 步「<strong>模块变体</strong>」可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。
-      风格与色系都随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，
-      不需要重新上传代码或提交微信审核。
-      左侧预览区<strong>固定在一个位置</strong>，随风格与配色实时切换，不必在十几张卡片间来回找图。
-      预览有「<strong>静态封面</strong>」与「<strong>实时变体</strong>」两档：封面是逐像素复刻的预设图；
-      第 4 步选了模块变体会自动切到实时预览，用与封面同一套样式规则即时画出变体版式，可随时切回封面对比。
-      下方是<strong>按真机首页复刻版式的完整首页风格示意，不是真机截图</strong>：
-      区块与按钮都和小程序一致；<strong>本产品是通用平台，示意图全部使用中性占位信息，
-      不含任何真实企业客户资料</strong>（企业名、LOGO、头像、联系方式与简介均为占位）。
-      布局取自小程序 <code>app.wxss</code> 的同一套风格规则，色系只换主色、照片与插画跟真机上一样保持原样。
-      它不体现真机字体、系统状态栏、安全区与首页背景图；
-      预览内可上下滚动查看完整首页，悬停后点右上角「查看大图」可放大查看，最终观感请以真机验收为准。
-    </p>
+    <!-- 使用说明默认收起：第一屏直接留给预览与四步配置，避免大段文字把页面压乱 -->
+    <div class="guide-toggle">
+      <button
+        type="button"
+        class="guide-btn"
+        :aria-expanded="guideOpen"
+        @click="guideOpen = !guideOpen"
+      >
+        <span class="guide-title">使用说明</span>
+        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体</span>
+        <span class="guide-arrow" :class="{ open: guideOpen }" aria-hidden="true">▾</span>
+      </button>
+      <div v-if="guideOpen" class="guide-body">
+        <h5>四步配置</h5>
+        <ol>
+          <li><strong>整体风格</strong>：按布局特色区分，决定首页各模块版式（分类列数、精选排法、服务卡密度、封面高度与圆角），并自带一套默认色。</li>
+          <li><strong>品牌配色</strong>：只在所选风格之上替换主色、版式不变，用于对齐企业 VI 主色。<strong>4 款风格 × 11 档颜色 = 44 种组合</strong>，色板在四款风格上完全一致。</li>
+          <li><strong>顶部主色浓度</strong>：调首页顶部主色深浅，拖动时左侧预览实时变化。</li>
+          <li><strong>模块变体</strong>：可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。</li>
+        </ol>
+        <h5>预览与生效</h5>
+        <ul>
+          <li>风格与色系随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，无需重新上传代码或提审。</li>
+          <li>左侧预览区<strong>固定在一个位置</strong>，有「静态封面」与「实时变体」两档；选了模块变体会自动切到实时预览，可随时切回封面对比。</li>
+          <li>下方是<strong>按真机首页复刻的完整首页风格示意，不是真机截图</strong>；本产品是通用平台，示意图全部使用中性占位信息，不含任何真实企业客户资料。最终观感以真机验收为准。</li>
+        </ul>
+      </div>
+    </div>
 
     <!-- 授权到期 / 未开通时客户必须知道：不是保存失败，是这一档没买；
          且访客端会临时回落经典蓝，避免他看着后台的「使用中」以为已经生效。 -->
@@ -258,7 +267,7 @@
             <span class="step-no">4</span>
             <div>
               <h4>模块变体</h4>
-              <p>可一键套用整套预设，也可逐模块微调版式：「跟随整体风格」沿用第 1 步选定的款式；单独选了变体后只改这一个模块，其余模块与品牌配色都不变。</p>
+              <p>一键套用整套预设，或逐模块微调；未覆盖的模块沿用第 1 步的整体风格，品牌配色不变。</p>
             </div>
           </div>
           <!-- 整套预设一键套用：白名单与预设组合都来自后端合同层，端上不硬编码。
@@ -278,8 +287,16 @@
                 :class="{ selected: currentPresetId === p.id }"
                 @click="applyPreset(p)"
               >
-                <span class="preset-name">{{ p.name }}</span>
+                <span class="preset-card-head">
+                  <span class="preset-name">{{ p.name }}</span>
+                  <span v-if="currentPresetId === p.id" class="preset-check">已套用</span>
+                </span>
                 <span class="preset-desc">{{ p.description }}</span>
+                <span class="preset-tags">
+                  <span v-for="(v, m) in p.variants" :key="m" class="preset-tag">
+                    <em>{{ MODULE_SHORT[m] || m }}</em>{{ VARIANT_LABELS[v] || v }}
+                  </span>
+                </span>
               </button>
             </div>
             <button v-if="hasVariants" type="button" class="preset-clear" @click="clearVariants">
@@ -393,6 +410,9 @@ const bgGradientStrength = ref(100)
 // 已保存的浓度：与两轴一样，「未保存时不能显示使用中」把浓度也算进去。
 const savedBgGradientStrength = ref(100)
 
+// 顶部使用说明默认收起，第一屏直接呈现预览与四步配置
+const guideOpen = ref(false)
+
 // ===== 风格系统 v2 第 2 期：单模块变体选择 =====
 // 白名单不硬编码，读后端合同层；中文名只用于展示（不参与校验，校验在后端）。
 const variantDefs = ref<{ module: string; variants: string[] }[]>([])
@@ -429,6 +449,10 @@ function clearVariants(): void {
 }
 const MODULE_LABELS: Record<string, string> = {
   hero: '顶部名片卡', profile: '公司简介', achievements: '经典业绩', services: '业务服务', lead: '留资入口',
+}
+// 预设卡片里的模块短标签：四列两行对齐，比整段描述更易扫读
+const MODULE_SHORT: Record<string, string> = {
+  hero: '名片', profile: '简介', achievements: '业绩', services: '服务', lead: '留资',
 }
 const VARIANT_LABELS: Record<string, string> = {
   default: '跟随整体风格',
@@ -729,16 +753,66 @@ onMounted(load)
 </script>
 
 <style scoped>
-.desc {
-  color: #606266;
-  font-size: 13px;
-  line-height: 1.7;
+/* 顶部使用说明：默认只留一条轻巧的折叠栏，展开时才有结构化说明 */
+.guide-toggle {
+  margin-bottom: 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #f8fafc;
+  overflow: hidden;
 }
-.desc code {
+.guide-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.guide-btn:hover {
+  background: #f1f5f9;
+}
+.guide-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.guide-hint {
+  flex: 1;
   font-size: 12px;
-  background: #f4f6f9;
-  border-radius: 3px;
-  padding: 0 4px;
+  color: #909399;
+}
+.guide-arrow {
+  font-size: 12px;
+  color: #909399;
+  transition: transform 0.15s;
+}
+.guide-arrow.open {
+  transform: rotate(180deg);
+}
+.guide-body {
+  padding: 4px 16px 12px;
+  border-top: 1px solid #ebeef5;
+  color: #606266;
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.guide-body h5 {
+  margin: 10px 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #303133;
+}
+.guide-body ol,
+.guide-body ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.guide-body li + li {
+  margin-top: 3px;
 }
 .entitle-alert {
   margin-bottom: 16px;
@@ -1023,18 +1097,19 @@ onMounted(load)
 }
 /* 整套预设一键套用（第 4 步）：展开成 layoutVariants 提交，与逐模块选择完全等价 */
 .preset-apply {
-  margin-top: 12px;
-  padding: 12px;
+  margin-top: 14px;
+  padding: 14px;
   background: #f8fafc;
   border: 1px solid #ebeef5;
   border-radius: 8px;
 }
+/* 状态放标题下方左侧，避免与页面右下角悬浮客服气泡重叠 */
 .preset-apply-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin-bottom: 12px;
 }
 .preset-apply-title {
   font-size: 13px;
@@ -1042,50 +1117,114 @@ onMounted(load)
   color: #303133;
 }
 .preset-status {
-  font-size: 12px;
-  color: #909399;
+  display: inline-block;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 8px;
+  color: #606266;
+  background: #eef2f7;
+  border-radius: 9px;
 }
 .preset-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 .preset-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 10px 12px;
+  align-items: stretch;
+  gap: 7px;
+  padding: 12px 13px;
   text-align: left;
   background: #fff;
-  border: 2px solid #e4e7ed;
+  border: 1px solid #dfe5ec;
   border-radius: 8px;
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.preset-card:hover {
+  border-color: #8cc4ff;
 }
 .preset-card.selected {
+  background: #f4f9ff;
   border-color: #1a8cff;
-  box-shadow: 0 0 0 2px rgba(26, 140, 255, 0.14);
+  box-shadow: 0 0 0 2px rgba(26, 140, 255, 0.12);
+}
+.preset-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
 }
 .preset-name {
   font-size: 13px;
   font-weight: 600;
   color: #303133;
 }
+.preset-check {
+  flex: none;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 6px;
+  color: #fff;
+  background: #1a8cff;
+  border-radius: 3px;
+}
 .preset-desc {
+  min-height: 32px;
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: #909399;
 }
+.preset-tags {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: auto;
+}
+.preset-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 6px;
+  font-size: 11px;
+  color: #606266;
+  background: #f5f7fa;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-tag em {
+  flex: none;
+  font-style: normal;
+  font-weight: 600;
+  color: #909399;
+}
+.preset-card.selected .preset-tag {
+  background: #e8f3ff;
+}
 .preset-clear {
-  margin-top: 10px;
+  margin-top: 12px;
   font-size: 12px;
   color: #606266;
   background: #fff;
   border: 1px solid #dcdfe6;
   border-radius: 4px;
-  padding: 4px 10px;
+  padding: 5px 12px;
   cursor: pointer;
+}
+.preset-clear:hover {
+  border-color: #8cc4ff;
+  color: #1a8cff;
+}
+@media (max-width: 900px) {
+  .preset-grid {
+    grid-template-columns: 1fr;
+  }
 }
 /* 浓度遮罩（SVG）：铺满整张预览图，但白层按背景遮罩图取区域——白 = 背景（受浓度影响），
    黑 = 卡片 / 照片 / 控件（完全不动）。高度 100% 与图片同高，白层 fill-opacity = 1-浓度，

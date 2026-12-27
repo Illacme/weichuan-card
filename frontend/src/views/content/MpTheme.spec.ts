@@ -594,7 +594,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
   it('拉取失败：不白屏，仍能重新加载', async () => {
     mocks.getHomeLayout.mockRejectedValueOnce(new Error('500'))
     const w = await mountPage()
-    expect(w.find('.desc').exists()).toBe(true)
+    expect(w.find('.guide-toggle').exists()).toBe(true)
     expect(w.find('.theme-preview').exists()).toBe(true)
   })
 
@@ -698,8 +698,11 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     })
   })
 
-  it('页面说明写明「通用平台 / 不含真实客户资料 / 非真机截图 / 固定预览区 / 44 组合」', async () => {
+  it('页面说明写明「通用平台 / 不含真实客户资料 / 非真机截图 / 固定预览区 / 44 组合」（默认收起，展开可见）', async () => {
     const w = await mountPage()
+    expect(w.find('.guide-body').exists()).toBe(false)
+    await w.find('.guide-btn').trigger('click')
+    await flush()
     expect(w.text()).toContain('本产品是通用平台')
     expect(w.text()).toContain('不含任何真实企业客户资料')
     expect(w.text()).toContain('不是真机截图')
@@ -882,5 +885,41 @@ describe('content/MpTheme（整套预设一键套用）', () => {
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'badge' },
     })
+  })
+})
+
+describe('content/MpTheme（页面排版）', () => {
+  beforeEach(() => {
+    mocks.getHomeLayout.mockReset()
+    mocks.saveHomeLayout.mockClear()
+    mocks.getStylePresets.mockReset()
+    mocks.getStylePresets.mockResolvedValue({
+      code: 0,
+      data: { presets: PRESETS, variants: VARIANT_DEFS, enabled: true },
+    })
+  })
+
+  it('顶部使用说明默认收起，点击后展示结构化内容', async () => {
+    const w = await mountPage()
+    expect(w.find('.guide-body').exists()).toBe(false)
+    expect(w.find('.guide-btn').attributes('aria-expanded')).toBe('false')
+    await w.find('.guide-btn').trigger('click')
+    await flush()
+    expect(w.find('.guide-body').exists()).toBe(true)
+    expect(w.find('.guide-btn').attributes('aria-expanded')).toBe('true')
+    expect(w.find('.guide-body').text()).toContain('四步配置')
+    expect(w.find('.guide-body').text()).toContain('预览与生效')
+  })
+
+  it('整套预设卡片展示模块变体标签网格，选中态带「已套用」徽标', async () => {
+    const w = await mountPage()
+    const card = w.findAll('.preset-card')[0]
+    expect(card.findAll('.preset-tag')).toHaveLength(4)
+    expect(card.find('.preset-tag').text()).toContain('名片')
+    expect(card.text()).toContain('工牌单栏')
+    expect(card.find('.preset-check').exists()).toBe(false)
+    await card.trigger('click')
+    await flush()
+    expect(w.findAll('.preset-card')[0].find('.preset-check').text()).toBe('已套用')
   })
 })

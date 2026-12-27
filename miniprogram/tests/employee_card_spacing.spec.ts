@@ -155,19 +155,29 @@ describe('按风格分流：只加标准均衡与紧凑信息，其余风格逐�
     )
   })
 
-  it('暖色 / 青色没有被这两条覆盖波及', () => {
-    // 这两款本来就各有一条 .ec-head / .ec-col-r 规则（换姿态用的），所以要断言的是
-    // 「没被追加 margin-top / padding-left」，而不是「规则不存在」。
+  it('暖色 / 青色保持各自版式族，仅抵消 default 右列位移（变体叠加同源）', () => {
+    // .ec-head 与 teal 左列不能被追加 margin-top / padding-left；warm 的右列
+    // 则要与居中单列的左列一样清零缩进，并复位 default 的 position/left，
+    // 否则 portrait 变体叠在 default 上时座机 / 邮箱会和手机号错开。
     expect(WXSS).not.toMatch(/\.wc-style-warm[\s\S]{0,120}\.ec-head\s*\{[^}]*margin-top/)
-    expect(WXSS).not.toMatch(/\.wc-style-warm[\s\S]{0,200}\.ec-col-r\s*\{[^}]*padding-left/)
     expect(WXSS).not.toMatch(/\.wc-style-teal[\s\S]{0,120}\.ec-head\s*\{[^}]*margin-top/)
     expect(WXSS).not.toMatch(
       /\.wc-style-teal[\s\S]{0,200}\.ec-col:not\(\.ec-col-r\)\s*\{[^}]*padding-left/
     )
-    // teal 的分栏缩进保持原值
+    // 与 ink 同理：跨行逗号组里的 .ec-col-r 先写了 flex/width，后写的一条才生效
     expect(
-      decl(ruleBody(WXSS, '.wc-style-teal .emp-card .ec-contact .ec-col-r'), 'padding-left')
+      decl(ruleBodyLast(WXSS, '.wc-style-warm .emp-card .ec-contact .ec-col-r'), 'padding-left')
+    ).toBe('0')
+    expect(
+      decl(ruleBodyLast(WXSS, '.wc-style-warm .emp-card .ec-contact .ec-col-r'), 'position')
+    ).toBe('static')
+    // teal 的分栏缩进保持原值，只复位 default 的 position/left
+    expect(
+      decl(ruleBodyLast(WXSS, '.wc-style-teal .emp-card .ec-contact .ec-col-r'), 'padding-left')
     ).toBe('20rpx')
+    expect(decl(ruleBodyLast(WXSS, '.wc-style-teal .emp-card .ec-contact .ec-col-r'), 'left')).toBe(
+      '0'
+    )
   })
 
   it('预览图：通用 CSS 保持 8px，风格规则从 app.wxss 原文注入到通用 CSS 之后', () => {

@@ -1862,4 +1862,28 @@ describe('模块变体 class 与视觉复用（第 2 期）', () => {
       expect(existsSync(resolve(REPO, 'frontend/public/theme-previews/assets', name)), `缺实时预览素材 ${name}`).toBe(true)
     }
   })
+
+  it('变体叠加在 default 上时复位右列位移与简介顶齐（预设排版对齐回归）', () => {
+    // 根节点同时挂 .wc-style-<style> 与 .mv-*：default 的 position:relative /
+    // left:-32rpx 与 .pf-text margin-top:52rpx 会渗进变体，曾导致座机 / 邮箱与
+    // 手机号错开、左图右文的文字区比视频下沉 26px。变体必须显式复位。
+    const wxss = readFileSync(APP_WXSS, 'utf-8')
+    const bodyOf = (sel: string) => {
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const re = new RegExp('(?:^|\\n)[ \\t]*' + esc + '[ \\t]*\\{([^}]*)\\}', 'g')
+      let body = ''
+      let m: RegExpExecArray | null
+      while ((m = re.exec(wxss))) body = m[1]
+      return body
+    }
+    for (const cls of ['mv-hero--badge', 'mv-hero--portrait', 'mv-hero--sidebar']) {
+      const b = bodyOf(`.${cls} .emp-card .ec-contact .ec-col-r`)
+      expect(b, `${cls} 缺 .ec-col-r 复位`).toContain('position: static')
+      expect(b, `${cls} 缺 left 复位`).toContain('left: 0')
+    }
+    expect(bodyOf('.mv-hero--badge .emp-card .ec-contact .ec-col:not(.ec-col-r)')).toContain('padding-left: 16rpx')
+    expect(bodyOf('.mv-hero--portrait .emp-card .ec-contact .ec-col:not(.ec-col-r)')).toContain('padding-left: 0')
+    expect(bodyOf('.mv-profile--compact .mp-profile .pf-text')).toContain('margin-top: 0')
+    expect(bodyOf('.mv-profile--compact .mp-profile .company-name')).toContain('margin-top: 0')
+  })
 })
