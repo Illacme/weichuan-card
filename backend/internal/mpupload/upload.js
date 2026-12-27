@@ -20,6 +20,22 @@
 const ci = require('miniprogram-ci')
 
 const SENTINEL = '__WEICHUAN_MP_UPLOAD__'
+// miniprogram-ci 的 forkProcess 对编译子进程调用了 child.unref()：父进程在等
+// TASK_DONE 的 IPC 消息期间若没有其他 ref 的 handle，Node 会判定事件循环已空，
+// 以 exit 0 静默退出——ci.upload() 的 Promise 永远不 settle，结果行也打不出来
+// （Go 侧表现为「上传结果无法解析（stdout 未见结果标记）」）。
+// 用一个 ref 的保活计时器撑住事件循环，直到 ci.upload() 结束或触发硬超时。
+const KEEP_ALIVE_MS = 1000
+// 硬超时略小于 Go 侧 DefaultTimeout（5 分钟），确保网络真挂死时也能回结构化
+// 错误，而不是把 5 分钟耗完只留一句「进程已被终止」。
+const UPLOAD_HARD_TIMEOUT_MS = 4 * 60 * 1000
+const keepAlive = setInterval(() => {}, KEEP_ALIVE_MS)
+let hardTimeout = null
+
+function finish() {
+  clearInterval(keepAlive)
+  if (hardTimeout) clearTimeout(hardTimeout)
+}
 
 function emit(obj) {
   process.stdout.write(SENTINEL + JSON.stringify(obj) + '\n')
@@ -34,11 +50,13 @@ async function main() {
   try {
     cfg = JSON.parse(raw)
   } catch (e) {
+    finish()
     emit({ ok: false, error: 'Go 端传来的配置不是合法 JSON：' + e.message })
     process.exit(1)
   }
   for (const k of ['appid', 'projectPath', 'privateKeyPath', 'version']) {
     if (!cfg[k]) {
+      finish()
       emit({ ok: false, error: '缺少参数 ' + k })
       process.exit(1)
     }
@@ -63,11 +81,19 @@ async function main() {
   // 不传时 miniprogram-ci 用自己的缺省，这里不替它决定。
   if (cfg.robot) opts.robot = cfg.robot
 
+  hardTimeout = setTimeout(() => {
+    finish()
+    emit({ ok: false, error: '上传等待超时（4 分钟）：miniprogram-ci 未返回结果' })
+    process.exit(1)
+  }, UPLOAD_HARD_TIMEOUT_MS)
+
   await ci.upload(opts)
+  finish()
   emit({ ok: true })
 }
 
 main().catch((e) => {
+  finish()
   // 只取 message：ci 的错误对象里可能挂着整个编译上下文，全序列化会把
   // 项目路径之类的信息倒进日志。真正的排障信息微信都放在 message 里。
   const msg = (e && e.message) || String(e)

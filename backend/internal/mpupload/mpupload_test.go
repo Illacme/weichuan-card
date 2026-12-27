@@ -247,3 +247,27 @@ func TestUploadSilentExitExhaustsRetriesAndFails(t *testing.T) {
 		t.Errorf("应保留原错误文案，实际：%v", err)
 	}
 }
+
+// upload.js 必须撑住 Node 事件循环：miniprogram-ci 的 forkProcess 对编译子进程
+// 调用了 child.unref()，父进程等 IPC 结果期间若没有 ref 的 handle 会以 exit 0
+// 静默退出（2026-12-27 线上 1.0.71 上传真实复现）。同时要有小于 Go 侧 5 分钟
+// 的硬超时，避免网络挂死时只留一句进程被杀。
+func TestUploadScriptKeepsEventLoopAlive(t *testing.T) {
+	s := string(uploadJS)
+	for _, want := range []string{
+		"const keepAlive = setInterval(",
+		"clearInterval(keepAlive)",
+		"UPLOAD_HARD_TIMEOUT_MS",
+		"setTimeout(",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("内嵌 upload.js 缺少事件循环保活/硬超时保护：%s", want)
+		}
+	}
+	if !strings.Contains(s, "function finish()") || !strings.Contains(s, "clearInterval(keepAlive)") {
+		t.Error("finish() 必须清理保活计时器")
+	}
+	if n := strings.Count(s, "finish()"); n < 4 {
+		t.Errorf("成功、异常、硬超时与早期参数错误路径都须调用 finish()，实际 %d 处", n)
+	}
+}
