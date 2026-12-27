@@ -787,3 +787,100 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     })
   })
 })
+
+// ===== 整套预设一键套用：白名单与预设组合均由后端下发，展开为 layoutVariants 保存 =====
+const PRESETS = [
+  { id: 'compat-default', name: '标准均衡（兼容）', description: '沿用现有版式', legacyStyleId: 'default', variants: {} },
+  { id: 'preset-badge-compact', name: '工牌紧凑套用', description: '工牌单栏与紧凑网格', variants: { hero: 'badge', profile: 'split', achievements: 'grid', services: 'icon-grid' } },
+  { id: 'preset-portrait-relaxed', name: '竖版宽松套用', description: '竖版居中与横向大卡', variants: { hero: 'portrait', profile: 'cover', achievements: 'horizontal', services: 'list' } },
+  { id: 'preset-sidebar-airflow', name: '侧栏疏排套用', description: '左色块侧栏与精选卡片', variants: { hero: 'sidebar', profile: 'compact', achievements: 'featured', services: 'cards' } },
+]
+
+describe('content/MpTheme（整套预设一键套用）', () => {
+  const variantSelects = (w: any) => w.findAll('.variant-row .el-select')
+  const modeBtns = (w: any) => w.findAll('.preview-mode .mode-btn')
+  beforeEach(() => {
+    mocks.getHomeLayout.mockReset()
+    mocks.saveHomeLayout.mockClear()
+    mocks.getStylePresets.mockReset()
+    mocks.getStylePresets.mockResolvedValue({
+      code: 0,
+      data: { presets: PRESETS, variants: VARIANT_DEFS, enabled: true },
+    })
+    ;(ElMessage.success as any).mockClear()
+  })
+
+  it('enabled=true 时展示可套用预设，兼容预设不混入；点一套即展开为 layoutVariants 并切实时预览', async () => {
+    const w = await mountPage()
+    const cards = w.findAll('.preset-card')
+    expect(cards).toHaveLength(3)
+    expect(cards[0].text()).toContain('工牌紧凑套用')
+    expect(w.find('.preset-status').text()).toBe('跟随整体风格')
+
+    await cards[0].trigger('click')
+    await flush()
+    expect(cards[0].classes()).toContain('selected')
+    expect(w.find('.preset-status').text()).toBe('已套用：工牌紧凑套用')
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    // 第 4 步逐模块下拉同步反映预设组合
+    expect(variantSelects(w)[0].attributes('value')).toBe('badge')
+    expect(variantSelects(w)[1].attributes('value')).toBe('split')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: { hero: 'badge', profile: 'split', achievements: 'grid', services: 'icon-grid' },
+    })
+  })
+
+  it('套用整套预设后再逐模块微调 → 显示自定义态、预设不再高亮，保存微调后的组合', async () => {
+    const w = await mountPage()
+    await w.findAll('.preset-card')[1].trigger('click')
+    await flush()
+    expect(w.find('.preset-status').text()).toBe('已套用：竖版宽松套用')
+
+    await variantSelects(w)[0].setValue('sidebar')
+    await flush()
+    expect(w.find('.preset-status').text()).toBe('自定义（已逐模块微调）')
+    expect(w.findAll('.preset-card')[1].classes()).not.toContain('selected')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: { hero: 'sidebar', profile: 'cover', achievements: 'horizontal', services: 'list' },
+    })
+  })
+
+  it('跟随整体风格（清空模块覆盖）→ 空对象保存、回到静态封面、T61 零突变基线', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT, layoutVariants: { hero: 'sidebar' } })
+    await flush()
+    expect(w.find('.preset-status').text()).toBe('自定义（已逐模块微调）')
+    await w.find('.preset-clear').trigger('click')
+    await flush()
+    expect(w.find('.preset-status').text()).toBe('跟随整体风格')
+    expect(modeBtns(w)[0].classes()).toContain('active')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+    })
+  })
+
+  it('旧后端 enabled=false：整套预设区隐藏，第 4 步逐模块选择不受影响', async () => {
+    mocks.getStylePresets.mockResolvedValue({
+      code: 0,
+      data: { presets: PRESETS, variants: VARIANT_DEFS, enabled: false },
+    })
+    const w = await mountPage()
+    expect(w.find('.preset-apply').exists()).toBe(false)
+    expect(variantSelects(w)).toHaveLength(VARIANT_DEFS.length)
+    await variantSelects(w)[0].setValue('badge')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: { hero: 'badge' },
+    })
+  })
+})

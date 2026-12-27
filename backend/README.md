@@ -268,19 +268,23 @@ go build -o storage-backfill ./cmd/storage-backfill
 - 7 种归类的处置各不相同（`platform` 永不搬、`foreign-url` 原样保留、`foreign-tenant` /
   `invalid` 必须人工），理由写在 `internal/refmigrate/plan.go` 的 `Class` 注释里。
 - `--target-store` 决定目标端：`local`（默认，离线演练，需 `--target-dir`）/
-  `tenant`（按 `company_id` 查文件存储配置，用档案里的凭据走 S3
-  `StatObject`/`GetObject`/`PutObject`）。**两者不可混给**：tenant 模式下传
-  `--target-dir` 会直接报错，避免运维以为两边都生效。
+  `tenant`（按 `company_id` 查文件存储配置，用档案里的凭据走真桶适配器：`minio`/`s3`
+  走 `S3Store`，`oss` 走 `OSSStore`，都实现 `Stat`/`Open`/`Put`）。**两者不可混给**：
+  tenant 模式下传 `--target-dir` 会直接报错，避免运维以为两边都生效。
 - **tenant 模式绝不回退平台盘**：没有绑定 / 档案读失败 / `driver=local` / 凭据不全 /
-  `driver=oss` / 域名与 `hostHeader` 不一致，一律整批停下。静默回退的症状是
+  域名与 `hostHeader` 不一致，一律整批停下。静默回退的症状是
   「对象复制到平台本地目录、库也改成 `t/<cid>/...`、后台显示成功，客户桶里一个都没有」。
-- 上传侧与回填侧共用 `storage.S3BucketLookup` 判定路径风格（由 `host_header` 决定
-  桶名进 path 还是 Host），不让 minio-go 的 `BucketLookupAuto` 自己猜——
+- `minio`/`s3` 上传侧与回填侧共用 `storage.S3BucketLookup` 判定路径风格（由 `host_header`
+  决定桶名进 path 还是 Host），不让 minio-go 的 `BucketLookupAuto` 自己猜——
   第六十三轮真桶实测猜错的代价是 `400 InvalidBucketName`，且两端日志都不报错。
+  `oss` 复用生产上传侧同一套 `storage.NewOssUploader`（阿里云自有 SDK），
+  签名与路径风格不套 minio-go。
 - **源端两种**：`local`（默认，需 `--source-dir`）读平台本地盘；`s3` 读平台自己的
-  MinIO / S3 兼容桶。后者复用 `storage.NewMinioUploader` 且**省略路径风格变参**，
-  与 `storageprofile.BuildPlatformUploader` 用同一套平台侧客户端构造（`BucketLookupAuto`）——
-  平台侧没有 `company_id` / `host_header` 列，套用租户那套 `S3BucketLookup` 反而会分叉。
+  MinIO / S3 / OSS 桶，由 `NewPlatformSource` 按 driver 分派：`minio`/`s3` 走
+  `PlatformS3Source`（复用 `storage.NewMinioUploader` 且**省略路径风格变参**，
+  与 `storageprofile.BuildPlatformUploader` 用同一套平台侧客户端构造 `BucketLookupAuto`——
+  平台侧没有 `company_id` / `host_header` 列，套用租户那套 `S3BucketLookup` 反而会分叉）；
+  `oss` 走 `OSSPlatformSource`（复用 `storage.NewOssUploader`）。
   源键是 `legacyRel` 推出的**历史相对裸键**（如 `shared-logo.png`），**不加 `p/` 前缀**；
   加了会整批 404。源端只读：`Put` 显式报错，绝不把对象覆盖写回平台桶。
 - **平台配置只读、与生产同源**：优先读 `storage_profiles` 的 `platform_primary` 档案，
@@ -289,15 +293,17 @@ go build -o storage-backfill ./cmd/storage-backfill
   bool 用 `setting.ParseBool` 同一真值表。刻意不调 `setting.Init()`——它会 `seedDefaults`
   往业务库 INSERT，回填命令只读配置却顺手写库既越权又会在只读从库上失败。
   凭据不作为命令行参数（会留进 shell history / `ps` / 工单）。
-  `driver=oss` / `local` / 缺任一项配置一律显式拒绝，
-  **不回退本地盘**。
+  `driver=local` / 缺任一项配置一律显式拒绝，**不回退本地盘**。
 - **源端没有 `Put` 兜底，所以必须探桶**：第六十六轮靠「Put 的显式错误码 + 写后回读」
   区分「桶不存在」；S3 的 `HEAD` 响应按 HTTP 规范不带 body，`Stat` 层分不出
   `NoSuchKey` 与 `NoSuchBucket`。`PlatformS3Source` 在第一次 `Stat`/`Open` 前用
-  `BucketExists` 探一次（`sync.Once` 缓存，不逐对象重复发请求），把「桶名 / 凭据 / 网络错」
+  `BucketExists` 探一次（`sync.Once` 缓存，不逐对象重复发请求），
+  `OSSPlatformSource` 用 `IsBucketExist` 同样探一次并缓存，把「桶名 / 凭据 / 网络错」
   报成「平台源桶不存在 / 探测失败」，而不是误导性的「源对象不存在」。
 - 虚拟主机风格且 `hostHeader` 与 `endpoint` 不是同一域名（回填不经 nginx，改不了
-  Host/SNI）、`driver=oss`、云厂商桶的 TLS/SNI/CDN/CORS 仍未覆盖，会显式报错。
+  Host/SNI）仍显式拒绝；`driver=oss` 已由 `OSSStore` / `OSSPlatformSource` 接通
+  （单测覆盖完整链路，云厂商真桶灰度仍未跑过），云厂商桶的 TLS/SNI/CDN/CORS
+  仍只有有限证据。
 - S3 侧的原子性由协议本身保证：单次 PUT 完整可见；大对象分块上传在
   `CompleteMultipartUpload` 之前不会被 `StatObject` 看见。写完适配器仍立即回读一次
   size，挡住「端点会回 200 但没真存」这种没人报错的假成功。桶方错误只压成

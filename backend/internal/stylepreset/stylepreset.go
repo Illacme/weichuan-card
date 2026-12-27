@@ -1,15 +1,16 @@
 // Package stylepreset 是风格系统 v2 的「合同层」：模块变体（module variant）、
 // 设计令牌（design token）与预设组合（style preset）的唯一白名单定义。
 //
-// 这是第 0 期的地基，只做数据定义与校验，**不接端上渲染**：
-//   - 现有 44 组风格（4 布局族 × 11 色系）的真值仍在 mptemplate 包，观感逐字不变；
-//   - 本包定义的 variant/preset 是「未来端上会渲染什么」的合同，端上当前不使用它们；
-//   - 因此这里任何改动都不会改变小程序画面，等第 1 期端上渲染落地后才有视觉意义。
+// 这是风格系统 v2 的合同层：模块变体白名单 + 预设组合的唯一真值。
+// 现有 44 组风格（4 布局族 × 11 色系）的真值仍在 mptemplate 包，观感逐字不变；
+// 本包定义的 variant/preset 由端上 `.mv-*` 规则与后台「风格模板」第 4 步消费：
+//   - 兼容预设（compat-*）的 variants 为空 = 沿用旧版式、零突变；
+//   - 成套预设（preset-*）的 variants 非空 = 一键套用整组模块版式，
+//     展开后经 PUT /api/admin/home-layout 的 layoutVariants 写入，仍过本包白名单校验。
 //
-// 为什么现在就建这个包而不是等端上一起做：
-//  1. 让「行业包将来如何表达风格差异」有一次明确的、可评审的数据定义；
-//  2. 白名单与校验先立住，第 1 期端上实现照此消费，避免端上各写一套 id 后对不上；
-//  3. 只用纯数据 + 单元测试闭环，不碰数据库、不改公开接口、不需要真机验收。
+// 为什么预设与单模块变体共用同一份 layout_variants 列而不另起一列：
+// 两套写入口会互相覆盖且无法判断「当前是选了预设还是逐模块微调」。预设只是
+// 一份快捷组合，落库后与手动选择完全等价；后端不需要知道自己是被「一键套用」的。
 //
 // 与 mptemplate 的边界（重要，别混）：
 //   - mptemplate 答「整页布局族 + 品牌色系」——现在真正驱动小程序的存储真值；
@@ -107,7 +108,6 @@ func IsValidVariant(module, variant string) bool {
 }
 
 // VariantMap 是一组模块→变体的组合值，JSON 下车即为 HomeLayout.layout_variants 的形状。
-// 第 0 期只在合同层使用，尚未写入数据库或下发端上。
 type VariantMap map[string]string
 
 // ValidVariantMap 校验一份组合值：
@@ -128,12 +128,12 @@ func ValidVariantMap(m VariantMap) bool {
 
 // ParseVariantMap 把 HomeLayout.layout_variants 里存的 JSON 串解析成已校验的组合。
 //
-// 这是「公开接口下发已解析变体」的唯一解析口：写库侧（第 2 期才开放）与读库侧都过
+// 这是「公开接口下发已解析变体」的唯一解析口：写库侧与读库侧都过
 // 同一份白名单，避免两处各写一套解析后一边认一边不认。
 //
 // 关键取舍——脏值一律回落空 map，**不返回 error**：
 //   - 这一列在 0084 之前不存在，存量行读到的是空串；
-//   - 第 2 期才有后台写入口，但绕过后台直接改库的脏值仍可能出现；
+//   - 绕过后台直接改库的脏值仍可能出现；
 //   - 若解析失败就报错中断，访客会看到一个打不开的名片页——为一个装饰性变体
 //     牺牲整页可用性不划算。空 map 的语义是「没有覆盖，沿用旧版式」，正好是
 //     最安全的降级。是否留痕由调用方决定（本函数不碰全局 logger）。
@@ -202,6 +202,49 @@ var presets = []Preset{
 		LegacyStyleID: "teal",
 		Variants:      VariantMap{},
 	},
+	// 以下三套是「整套预设一键套用」的可选组合：每套的四个模块都复用同一族
+	// 现有视觉（见 reuse 映射），成套切换不混搭；只换版式，不改品牌配色。
+	// 名称按布局特色命名、不含颜色词，与风格名的命名纪律一致。
+	{
+		ID:          "preset-badge-compact",
+		Name:        "工牌紧凑套用",
+		Description: "名片卡工牌单栏、简介左右分栏、业绩紧凑网格、服务方角图标；四个模块统一换版式，仍可逐模块微调。",
+		Variants: VariantMap{
+			ModuleHero:         "badge",
+			ModuleProfile:      "split",
+			ModuleAchievements: "grid",
+			ModuleServices:     "icon-grid",
+		},
+	},
+	{
+		ID:          "preset-portrait-relaxed",
+		Name:        "竖版宽松套用",
+		Description: "名片卡竖版居中、简介居中大封面、业绩横向大卡、服务宽松排列；四个模块统一换版式，仍可逐模块微调。",
+		Variants: VariantMap{
+			ModuleHero:         "portrait",
+			ModuleProfile:      "cover",
+			ModuleAchievements: "horizontal",
+			ModuleServices:     "list",
+		},
+	},
+	{
+		ID:          "preset-sidebar-airflow",
+		Name:        "侧栏疏排套用",
+		Description: "名片卡左色块侧栏、简介左图右文、业绩精选卡片、服务阴影卡片；四个模块统一换版式，仍可逐模块微调。",
+		Variants: VariantMap{
+			ModuleHero:         "sidebar",
+			ModuleProfile:      "compact",
+			ModuleAchievements: "featured",
+			ModuleServices:     "cards",
+		},
+	},
+}
+
+// IsApplyable 判断一份预设是否可用于「整套一键套用」。
+// 兼容预设（LegacyStyleID 非空、Variants 空）不是可套用组合——它的语义是
+// 「沿用旧版式」，等价于清空覆盖；前端不得把它误当成一套新预设套用。
+func IsApplyable(p Preset) bool {
+	return p.LegacyStyleID == "" && len(p.Variants) > 0
 }
 
 // AllPresets 返回预设清单副本。

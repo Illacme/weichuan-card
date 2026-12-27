@@ -7853,3 +7853,50 @@ stderr 只有 `summer-compiler` 日志，微信侧其实什么都没收到。12-
 企业微信频繁收到 `[wecard-alert] external_slow`（12:21:04 耗时 2341ms，DNS 8/TCP 35/TLS 58/回源+后端 2238ms）。取证：本机后端 2ms、直连本机 nginx HTTPS p95 14ms、外部 120 次 p95 448ms/max 606ms、源站自测 120 次 p95 589ms/max 1226ms，均 0 次超 2s；12:21:04 的 nginx 访问日志是 `200 25`，慢在 EdgeOne 免费版边缘回源那一段偶发单次尖峰，而非后端/nginx。告警脚本 R4 每分钟从源站自打公网域名（多绕「源站→边缘→回源→源站」一圈），2000ms 阈值 + 单次即报 + 两站共用机器人，把偶发抖动放大成每 30~50 分钟一条、同一波推两条。
 
 改动：`scripts/alert_check.sh` 的 `EXTERNAL_MAX_MS` 默认 2000→3000，`EXTERNAL_SLOW_STREAK` 默认 2（STATE_DIR 下 `external_slow_streak` 计数，未超阈值即清零，连续 2 次超阈值才告警，消息带「连续 N 次超阈值」）；`selftest_alert_check.sh` 新增第 6 组三态用例（单次不报/连续两次报/正常清零），既有两组阶段分解端到端用例显式 `EXTERNAL_SLOW_STREAK=1`；`backend/README.md` 与 `docs/deploy-runbook.md` 同步口径。两站脚本已 scp 更新、`bash -n` 通过、CI selftest 31/31 全绿。纯运维脚本改动，不动业务代码与线上服务。
+
+## 第一百四十二轮：OSS 驱动真桶回填闭环 + 三端剩余待办盘点（2026-12-27）
+
+三端盘点后，代码侧唯一明确标注「暂不支持」且可独立闭环的缺口是 `driver=oss` 的存量回填
+（其余项或是外部系统 / 真机人工动作，或是明确的产品取舍与架构暂缓，见 `launch-checklist.md` §四）。
+
+改动：
+
+| 面 | 改动 |
+|---|---|
+| 后端 · 目标端 | 新增 `internal/refmigrate/ossstore.go` 的 `OSSStore`：复用生产上传侧同一套 `storage.NewOssUploader`（阿里云自有 SDK，不套 minio-go），实现 `Stat` / `Open` / `Put`，写后回读 size，凭据与桶方响应只压成「错误码 + HTTP 状态码」；`TenantTargetFor` 按 driver 分派，`NewS3Store` 仍只处理 minio/s3 |
+| 后端 · 源端 | 新增 `OSSPlatformSource`（`IsBucketExist` 探桶、`sync.Once` 缓存、只读 `Put` 显式拒绝）+ `NewPlatformSource` 分派入口；`cmd/storage-backfill.sourceFor` 改调分派入口 |
+| 守门 | `ossstore_test.go` 10 例（PUT/STAT/GET 全链路、写后长度校验、canary 凭据不泄漏、非法键零请求、配置校验、租户分派、源端只读与缺桶不误报）；`source_config_test.go` 更新 OSS 源分派断言；`platform_source_test.go` / `s3store_test.go` 对旧 S3-only 构造函数的拒绝守门保持不动 |
+| 文档 | `backend/README.md`、`tools/backfill-e2e/README.md` 同步现行口径（OSS 代码侧已闭环、E2E 装置未覆盖 OSS 真桶）；历史轮次快照不改 |
+
+**边界**：`PII_ENC_KEY` 轮换、多 CDN 域名、R1-b 客户自有 CDN、风格 v2 第 1 期、行业包升级/编辑器、
+Redis 水平扩展、PG WAL PITR 均需产品/运营决策或真机与外部系统配合，未擅动。
+
+**验证**：`gofmt -w` 改动文件、`go vet ./internal/refmigrate/ ./cmd/storage-backfill/`、
+`go test ./internal/refmigrate/ ./cmd/storage-backfill/` 全绿。
+
+## 第一百四十三轮：风格系统 v2 整套预设一键套用（2026-12-27）
+
+订正上一轮的期次口径：风格 v2 第 1 期（`layout_variants` 读写下发与端上 `.mv-*` 解析）和
+第 2 期（`app.wxss` 视觉规则 + 后台「风格模板」第 4 步单模块变体选择/保存/实时预览）早已落地；
+`mp-style-presets.enabled=false` 只挡「整套预设一键套用」，不是整个风格 v2 未做。
+
+改动：
+
+| 面 | 改动 |
+|---|---|
+| 后端合同层 | `internal/stylepreset` 在 4 个 compat 兼容预设之后新增 3 套可一键套用的成套预设（工牌紧凑 / 竖版宽松 / 侧栏疏排），每套覆盖 hero/profile/achievements/services 四模块，且四模块复用同一视觉族（不混搭）；新增 `IsApplyable` 与守门测试（名称不含颜色词、白名单内、非 default、成套不混搭、compat 仍空组合） |
+| 后端接口 | `GET /api/admin/mp-style-presets` 的 `enabled` 改 true；`style_preset_test.go` 同步断言含至少 3 套非空变体组合；OpenAPI 描述与响应口径同步 |
+| 前端 | `MpTheme.vue` 第 4 步新增「整套预设一键套用」区：选中预设把 variants 展开进 `layoutVariants` 并切实时预览，仍走同一次 `saveHomeLayout` 与后端白名单校验，不另设「已选预设」列；与逐模块微调互通（改过任一模块显示「自定义」、不再高亮预设），提供「跟随整体风格（清空覆盖）」回到 T61 零突变基线；旧后端 `enabled=false` 时整块隐藏，单模块选择不受影响 |
+| 平台侧 | `IndustryPacks.vue` 预设清单随 `enabled` 切换「已支持整组套用 / 已启用」文案，指向风格模板第 4 步；`IndustryPacks.spec.ts` 补 enabled=true 用例 |
+| 守门 | `MpTheme.spec.ts` 新增 4 例（一键套用展开与保存、微调后自定义态、清空覆盖回封面、旧后端降级） |
+| 真机 | `docs/real-device-acceptance.md` 新增 T67（整套预设一键套用），T61–T66 不变 |
+
+**取舍**：预设只作为前端展开的快捷组合，不写独立列、不加新路由——避免「选了预设」与
+「逐模块手调」两套状态互相覆盖，也避免给公开接口和迁移增加一份只在后台有意义的状态。
+兼容预设仍保持空组合：它是「沿用旧版式」的零突变基线，不是可套用预设。
+
+**验证**：`go test ./internal/stylepreset/` 与 `go test ./internal/handler/ -run 'TestStylePresets|TestHomeLayoutVariantsPipeline'` 通过；
+`npx vitest run src/views/content/MpTheme.spec.ts src/views/platform/IndustryPacks.spec.ts` 67 例全绿；
+完整门禁全绿：`gofmt -l`（改动文件）/ `go vet ./...` / `go build ./...` / `go test ./...`
+（含 `TestAPIFlow` 三方 parity）、`npx vitest run`（174 文件 / 3063 例）、`vue-tsc --noEmit`、
+`eslint .`、`vite build --outDir /tmp/wc-vite-check-143`、`scripts/check_openapi.py`（179 paths / 178 路由）。

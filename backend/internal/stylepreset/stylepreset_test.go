@@ -165,3 +165,46 @@ func TestPresetByID(t *testing.T) {
 	_, ok = PresetByID("no-such-preset")
 	require.False(t, ok)
 }
+
+func TestApplyablePresets(t *testing.T) {
+	all := AllPresets()
+	applyable := []Preset{}
+	for _, p := range all {
+		if IsApplyable(p) {
+			applyable = append(applyable, p)
+		} else {
+			require.NotEmpty(t, p.LegacyStyleID, "非可套用预设必须是兼容预设：%s", p.ID)
+			require.Empty(t, p.Variants, "兼容预设 %s 必须保持空组合（零突变）", p.ID)
+		}
+	}
+	require.GreaterOrEqual(t, len(applyable), 3, "至少要有三套可一键套用的成套预设")
+	colorWords := []string{"蓝", "墨", "棕", "青", "红", "绿", "紫", "金", "灰", "橘", "色系"}
+	for _, p := range applyable {
+		for _, w := range colorWords {
+			require.NotContains(t, p.Name, w, "预设 %s 的名称不该含颜色词 %q", p.ID, w)
+			require.NotContains(t, p.Description, w, "预设 %s 的说明不该含颜色词 %q", p.ID, w)
+		}
+		// 可套用预设必须覆盖四个有差异化视觉的模块，lead 白名单只有 default，
+		// 不该出现在覆盖里（否则跟「跟随整体风格」没有区别）。
+		for _, m := range []string{ModuleHero, ModuleProfile, ModuleAchievements, ModuleServices} {
+			v, ok := p.Variants[m]
+			require.True(t, ok, "成套预设 %s 缺模块 %s", p.ID, m)
+			require.NotEqual(t, "default", v, "成套预设 %s 的模块 %s 不能是 default", p.ID, m)
+			require.True(t, IsValidVariant(m, v), "成套预设 %s 的 %s.%s 不在白名单内", p.ID, m, v)
+		}
+		require.NotContains(t, p.Variants, ModuleLead, "成套预设不该覆盖 lead（无差异化视觉）")
+		// 成套不混搭：四模块的非 default 变体必须复用同一族现有风格。
+		family := ""
+		for m, v := range p.Variants {
+			style := ReuseStyle(m, v)
+			require.NotEmpty(t, style, "成套预设 %s 的 %s.%s 无复用风格", p.ID, m, v)
+			if family == "" {
+				family = style
+			} else {
+				require.Equal(t, family, style, "成套预设 %s 混搭了不同视觉族（%s 与 %s）", p.ID, family, style)
+			}
+		}
+	}
+	_, ok := PresetByID("preset-badge-compact")
+	require.True(t, ok)
+}

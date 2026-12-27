@@ -43,8 +43,8 @@ import (
 // sys_setting 只读覆盖，与生产上传侧同源且不写库。
 
 // PlatformS3Config 是构造平台源所需的全部输入（凭据已由 CLI 层解析成明文）。
-// 与 S3StoreConfig 分开，是因为它不需要 CompanyID / HostHeader，
-// 也**不允许**出现 Driver=oss（OSS 用阿里云自有 SDK，签名语义不同）。
+// 与 S3StoreConfig 分开，是因为它不需要 CompanyID / HostHeader。
+// Driver=oss 由 NewPlatformSource 分派到 OSSPlatformSource（阿里云自有 SDK）。
 type PlatformS3Config struct {
 	Driver    string
 	Endpoint  string
@@ -62,7 +62,16 @@ type PlatformS3Source struct {
 	bucketErr error
 }
 
-// NewPlatformS3Source 构造平台源。只构造客户端、校验配置，不发起网络请求；
+// NewPlatformSource 按驱动分派平台源：minio/s3 走 S3，oss 走 OSSPlatformSource。
+// 两者都只读、都探桶、都不回退本地盘。
+func NewPlatformSource(cfg PlatformS3Config) (ObjectStore, error) {
+	if cfg.Driver == nginxsnippet.DriverOSS {
+		return NewOSSPlatformSource(cfg)
+	}
+	return NewPlatformS3Source(cfg)
+}
+
+// NewPlatformS3Source 构造平台 S3 源。只构造客户端、校验配置，不发起网络请求；
 // 桶是否真的存在由第一次 Stat/Open 的 ensureBucket 探测并缓存。
 func NewPlatformS3Source(cfg PlatformS3Config) (*PlatformS3Source, error) {
 	switch cfg.Driver {

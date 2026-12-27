@@ -74,7 +74,9 @@ bash tools/backfill-e2e/run.sh
 
 - **不是云厂商桶**：versitygw 没有 TLS/SNI、CDN、CORS、跨区一致性；云厂商侧仍只有有限证据。
 - **源端只覆盖平台本地盘**：平台自己的 S3 桶当源请跑 `run-s3-source.sh`，两套装置证据不通用。
-- **`driver=oss` 不支持真桶回填**：`NewS3Store` 会显式拒绝，不会悄悄退回本地盘。
+- **`driver=oss` 不在本装置覆盖面**：代码侧已由 `OSSStore` / `OSSPlatformSource` 接通
+  （`internal/refmigrate/ossstore_test.go` 单测覆盖），但本装置只跑 S3 协议真桶，
+  没有阿里云 OSS 真桶灰度；`NewS3Store` 仍只处理 minio/s3，不会悄悄退回本地盘。
 - **虚拟主机风格只验到判定层**：真桶灰度用的是路径风格（`host_header` 留空）；
   `host_header` 指向与 `endpoint` 不同域名时，回填命令不经 nginx、无法改写 Host/SNI，会显式报错。
 - **不翻 `TENANT_STORAGE_ROUTE` 默认值**：本装置只验回填命令，上传链路的开关仍是 off。
@@ -142,6 +144,7 @@ env 故意给一份**错误诱饵**（`STORAGE_DRIVER=local`、`MINIO_BUCKET=wc-
 - **不是云厂商桶**：仍是 versitygw（POSIX 后端），没有 TLS/SNI、CDN、CORS、跨区一致性。
 - **平台桶走的是 `BucketLookupAuto`**：端点 `127.0.0.1:19000` 是 IP，实测走路径风格；
   云厂商上若端点形态不同，仍需单独验收（上传侧与回填侧共用同一构造函数，行为同源）。
-- **不覆盖 `driver=oss` 源**：显式拒绝，不会把 OSS 端点当 S3 端点连。
+- **不覆盖 `driver=oss` 源**：本装置只跑 S3 协议源；代码侧已由 `OSSPlatformSource`
+  接通（单测覆盖），不会把 OSS 端点当 S3 端点连。
 - **不翻 `TENANT_STORAGE_ROUTE` 默认值**：装置只验回填命令，上传链路开关仍是 off。
 - 只覆盖单租户灰度，没有做多租户并发 / 配额 / 大对象分块。

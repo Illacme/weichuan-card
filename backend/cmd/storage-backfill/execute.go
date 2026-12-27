@@ -48,10 +48,10 @@ func sourceFor(sourceStore, srcDir string, db *gorm.DB) (refmigrate.ObjectStore,
 		if err != nil {
 			return nil, err
 		}
-		src, err := refmigrate.NewPlatformS3Source(cfg)
+		src, err := refmigrate.NewPlatformSource(cfg)
 		if err != nil {
 			// 不回退本地盘：那会拿一个空目录当源，把所有对象报成「不存在」。
-			return nil, fmt.Errorf("平台 S3 源不可用（不回退本地盘）：%w", err)
+			return nil, fmt.Errorf("平台桶源不可用（不回退本地盘）：%w", err)
 		}
 		return src, nil
 	default:

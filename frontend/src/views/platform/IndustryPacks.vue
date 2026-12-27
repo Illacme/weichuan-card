@@ -19,12 +19,12 @@
       style="margin-bottom: 14px"
     />
 
-    <!-- 风格系统 v2 预设清单（只读）：整组预设一键套用尚未开放，这里保持只读，
-         避免运营误以为能改；单个模块变体已在「内容管理 → 风格模板」第 4 步可选。 -->
+    <!-- 风格系统 v2 预设清单（只读）：这里给平台运营看合同层有哪些预设，
+         真正套用入口在「内容管理 → 风格模板」第 4 步；旧后端 enabled=false 时保留未开放文案。 -->
     <el-collapse v-if="stylePresets" class="style-preset-collapse">
       <el-collapse-item name="presets">
         <template #title>
-          <span>风格预设组合（只读 · 整组套用未开放）</span>
+          <span>{{ stylePresets.enabled ? '风格预设组合（只读 · 已支持整组套用）' : '风格预设组合（只读 · 整组套用未开放）' }}</span>
           <el-tag v-if="stylePresets.enabled" type="success" size="small" effect="plain" style="margin-left: 8px">
             已启用
           </el-tag>
@@ -32,7 +32,12 @@
             整组套用未开放
           </el-tag>
         </template>
-        <div class="preset-note">
+        <div v-if="stylePresets.enabled" class="preset-note">
+          模块变体（如名片卡侧栏、业绩横滑、服务图标网格）与整套预设均已在「内容管理 → 风格模板」第 4 步可选，
+          选预设后展开为 layoutVariants 保存，仍可逐模块微调；这里列出的清单仅作只读展示。
+          变体最终观感以真机验收 T61–T67 为准。
+        </div>
+        <div v-else class="preset-note">
           模块变体（如名片卡侧栏、业绩横滑、服务图标网格）已在「内容管理 → 风格模板」第 4 步逐项可选；
           这里列出的预设组合仅作只读展示，整组一键套用尚未开放。变体最终观感以真机验收 T61–T66 为准。
         </div>

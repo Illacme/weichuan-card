@@ -64,8 +64,8 @@ func NewS3Store(cfg S3StoreConfig) (*S3Store, error) {
 		// 本轮真桶适配器只走 S3 协议。oss 驱动用阿里云自有 SDK，签名与分块
 		// 语义都不同，硬套 minio-go 会写出「看似成功、控制台里没有」的对象。
 	case nginxsnippet.DriverOSS:
-		return nil, fmt.Errorf("企业 %d 的 driver=oss 暂不支持真桶回填（需接 OSS SDK），"+
-			"本轮只支持 minio/s3；不要改成本地盘顶上", cfg.CompanyID)
+		return nil, fmt.Errorf("企业 %d 的 driver=oss 请走 NewOSSStore："+
+			"OSS 用阿里云自有 SDK，签名与路径风格都不同，不能套 minio-go", cfg.CompanyID)
 	default:
 		return nil, fmt.Errorf("企业 %d 的 driver=%q 不在枚举内（minio/s3/oss/local）", cfg.CompanyID, cfg.Driver)
 	}
@@ -245,7 +245,7 @@ func TenantTargetFor(prof *storageprofile.Resolver) func(int64) (ObjectStore, er
 		// NginxTarget 已经把 endpoint 剥成 host[:port] 并解析出 use_ssl，
 		// 与 nginx 生成侧、上传侧同一个口径——回填这里不再自己判一次。
 		t := storageprofile.NginxTarget(cid, sp)
-		st, err := NewS3Store(S3StoreConfig{
+		cfg := S3StoreConfig{
 			CompanyID:  cid,
 			Driver:     t.Driver,
 			Endpoint:   t.Endpoint,
@@ -255,7 +255,13 @@ func TenantTargetFor(prof *storageprofile.Resolver) func(int64) (ObjectStore, er
 			HostHeader: t.HostHeader,
 			AccessKey:  sp.AccessKey,
 			SecretKey:  sp.SecretKey,
-		})
+		}
+		var st ObjectStore
+		if t.Driver == nginxsnippet.DriverOSS {
+			st, err = NewOSSStore(cfg)
+		} else {
+			st, err = NewS3Store(cfg)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("企业 %d 的真桶适配器不可用（不回退平台盘）：%w", cid, err)
 		}

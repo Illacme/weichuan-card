@@ -228,7 +228,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	// 必须与 RegisterAssets 等装配同源传 effective，不能传裸 up。
 	RegisterCompanies(r, db, effective, effectiveCDN)
 	RegisterCompanyRegister(r, db, cfg, effective, effectiveCDN) // 企业自助注册（公开提交 + 平台审核）
-	RegisterIndustryPacks(r, db, effective, effectiveCDN) // 行业包：清单 / 详情 / 某企业当前包 / 绑包 / 换包 / 升级
+	RegisterIndustryPacks(r, db, effective, effectiveCDN)        // 行业包：清单 / 详情 / 某企业当前包 / 绑包 / 换包 / 升级
 	RegisterUpload(r, db, cfg, effective, effectiveCDN)
 	RegisterStorage(r, db, effective, effectiveCDN, cfg)
 	RegisterAssets(r, db, effective, effectiveCDN) // 常用素材库（内嵌 Lucide 图标 + 通用封面/LOGO）
@@ -1347,13 +1347,22 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		}
 		require.Equal(t, 10, brandCount, "品牌配色 10 款都要随清单下发")
 
-		// 风格系统 v2 预设清单（第 0 期合同层）：进 runAPIFlow 让 SQLite/MySQL/Postgres
+		// 风格系统 v2 预设清单（整套预设一键套用已开放）：进 runAPIFlow 让 SQLite/MySQL/Postgres
 		// 三方 parity 一起覆盖「路由确实注册了」——独立 Register 漏挂任一环境都会 404。
 		_, body = c.do("GET", "/api/admin/mp-style-presets", nil, adminToken)
 		require.EqualValues(t, 0, body["code"], "预设清单应可读：%v", body["msg"])
 		presetsData := body["data"].(map[string]interface{})
-		require.Equal(t, false, presetsData["enabled"], "第 0 期端上未渲染，enabled 恒 false")
+		require.Equal(t, true, presetsData["enabled"], "整套预设一键套用已开放，enabled 必须为 true")
 		require.Len(t, presetsData["variants"], 5, "5 个模块变体白名单")
+		applyable := 0
+		for _, raw := range presetsData["presets"].([]interface{}) {
+			p := raw.(map[string]interface{})
+			if p["legacyStyleId"] == nil || p["legacyStyleId"] == "" {
+				require.NotEmpty(t, p["variants"], "可套用预设 %v 必须带非空组合", p["id"])
+				applyable++
+			}
+		}
+		require.GreaterOrEqual(t, applyable, 3, "至少三套可一键套用的成套预设")
 
 		// 品牌配色款同样走白名单：选中的两轴值必须原样出现在公开接口根级，
 		// 否则端上 normalizeTheme 会静默回 default，后台却显示「使用中」。

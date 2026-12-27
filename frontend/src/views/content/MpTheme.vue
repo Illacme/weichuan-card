@@ -6,7 +6,7 @@
       第 2 步「<strong>品牌配色</strong>」只在所选风格之上替换主色，版式不变，用于对齐企业自有 VI 主色。
       <strong>4 款风格 × 11 档颜色 = 44 种组合</strong>：每款风格都能叠加全部品牌配色，色板在四款风格上完全一致。
       第 3 步「<strong>顶部主色浓度</strong>」调首页顶部主色的深浅，拖动时左侧预览实时变化。
-      第 4 步「<strong>模块变体</strong>」可单独微调某个模块的版式，其余模块仍沿用整体风格。
+      第 4 步「<strong>模块变体</strong>」可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。
       风格与色系都随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，
       不需要重新上传代码或提交微信审核。
       左侧预览区<strong>固定在一个位置</strong>，随风格与配色实时切换，不必在十几张卡片间来回找图。
@@ -258,8 +258,33 @@
             <span class="step-no">4</span>
             <div>
               <h4>模块变体</h4>
-              <p>逐模块微调版式：「跟随整体风格」沿用第 1 步选定的款式；单独选了变体后只改这一个模块，其余模块与品牌配色都不变。</p>
+              <p>可一键套用整套预设，也可逐模块微调版式：「跟随整体风格」沿用第 1 步选定的款式；单独选了变体后只改这一个模块，其余模块与品牌配色都不变。</p>
             </div>
+          </div>
+          <!-- 整套预设一键套用：白名单与预设组合都来自后端合同层，端上不硬编码。
+               选中预设只是把它的 variants 展开进 layoutVariants，与逐模块选择完全等价，
+               仍走同一次「保存风格」；旧后端 enabled=false 时整块隐藏，不影响第 4 步逐项选择。 -->
+          <div v-if="presetEnabled && applyablePresets.length" class="preset-apply">
+            <div class="preset-apply-head">
+              <span class="preset-apply-title">整套预设一键套用</span>
+              <span class="preset-status">{{ presetStatusText }}</span>
+            </div>
+            <div class="preset-grid">
+              <button
+                v-for="p in applyablePresets"
+                :key="p.id"
+                type="button"
+                class="preset-card"
+                :class="{ selected: currentPresetId === p.id }"
+                @click="applyPreset(p)"
+              >
+                <span class="preset-name">{{ p.name }}</span>
+                <span class="preset-desc">{{ p.description }}</span>
+              </button>
+            </div>
+            <button v-if="hasVariants" type="button" class="preset-clear" @click="clearVariants">
+              跟随整体风格（清空模块覆盖）
+            </button>
           </div>
           <!-- 白名单由后端合同层下发，端上不硬编码；拉不到时留空并说明，
                不影响前 3 步保存。选中的组合只收录「非 default」覆盖项。 -->
@@ -339,7 +364,7 @@
 import { ElMessage } from 'element-plus'
 import { ref, computed, onMounted } from 'vue'
 import { getHomeLayout, saveHomeLayout, type ThemeTemplate } from '@/api/content'
-import { getStylePresets } from '@/api/stylePresets'
+import { getStylePresets, type StylePreset } from '@/api/stylePresets'
 // 模块变体实时预览：静态 PNG 只作封面，改动变体后在 iframe 里用同一套
 // token / 布局 / .mv-* 规则实时拼装，不叉乘出图（设计 §14.6）。
 import { buildLivePreviewHtml, liveCanvasHeight } from '@/utils/themeLivePreview'
@@ -371,6 +396,37 @@ const savedBgGradientStrength = ref(100)
 // ===== 风格系统 v2 第 2 期：单模块变体选择 =====
 // 白名单不硬编码，读后端合同层；中文名只用于展示（不参与校验，校验在后端）。
 const variantDefs = ref<{ module: string; variants: string[] }[]>([])
+const hasVariants = computed(() => Object.keys(layoutVariants.value).length > 0)
+const presets = ref<StylePreset[]>([])
+const presetEnabled = ref(false)
+// 可一键套用的成套预设：兼容预设（legacyStyleId 非空、variants 空）不是新组合，
+// 它的语义是「清空覆盖、沿用旧版式」，由下面的「跟随整体风格」按钮承接。
+const applyablePresets = computed(() =>
+  presets.value.filter((p) => !p.legacyStyleId && Object.keys(p.variants || {}).length > 0)
+)
+function sameVariantMap(a: Record<string, string>, b: Record<string, string>): boolean {
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  return ka.length === kb.length && ka.every((k) => a[k] === b[k])
+}
+// 当前组合与某套预设完全一致才高亮；逐模块改过任何一项就退回「自定义」，
+// 否则界面会误导管理员以为整套预设仍然生效。
+const currentPresetId = computed(
+  () => applyablePresets.value.find((p) => sameVariantMap(layoutVariants.value, p.variants || {}))?.id || ''
+)
+const presetStatusText = computed(() => {
+  const hit = applyablePresets.value.find((p) => p.id === currentPresetId.value)
+  if (hit) return `已套用：${hit.name}`
+  return hasVariants.value ? '自定义（已逐模块微调）' : '跟随整体风格'
+})
+function applyPreset(p: StylePreset): void {
+  layoutVariants.value = { ...(p.variants || {}) }
+  previewMode.value = 'live'
+}
+function clearVariants(): void {
+  layoutVariants.value = {}
+  previewMode.value = 'cover'
+}
 const MODULE_LABELS: Record<string, string> = {
   hero: '顶部名片卡', profile: '公司简介', achievements: '经典业绩', services: '业务服务', lead: '留资入口',
 }
@@ -405,7 +461,6 @@ function setVariant(module: string, variant: string): void {
 // 只有真正选了变体才走 live，且可随时切回封面做对比。
 type PreviewMode = 'cover' | 'live'
 const previewMode = ref<PreviewMode>('cover')
-const hasVariants = computed(() => Object.keys(layoutVariants.value).length > 0)
 // srcdoc 只在 live 模式下算：静态图模式下不生成，避免无谓的 iframe 解析。
 const liveHtml = computed(() =>
   previewMode.value === 'live'
@@ -627,6 +682,8 @@ async function load() {
     getStylePresets()
       .then((res) => {
         variantDefs.value = res.data?.variants || []
+        presets.value = Array.isArray(res.data?.presets) ? res.data.presets : []
+        presetEnabled.value = res.data?.enabled === true
       })
       .catch(() => {
         /* 拦截器已提示：白名单拉不到时选择区留空，不影响两轴保存 */
@@ -963,6 +1020,72 @@ onMounted(load)
 }
 .variant-select {
   width: 170px;
+}
+/* 整套预设一键套用（第 4 步）：展开成 layoutVariants 提交，与逐模块选择完全等价 */
+.preset-apply {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+}
+.preset-apply-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.preset-apply-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.preset-status {
+  font-size: 12px;
+  color: #909399;
+}
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+.preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  text-align: left;
+  background: #fff;
+  border: 2px solid #e4e7ed;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.preset-card.selected {
+  border-color: #1a8cff;
+  box-shadow: 0 0 0 2px rgba(26, 140, 255, 0.14);
+}
+.preset-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.preset-desc {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #909399;
+}
+.preset-clear {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #606266;
+  background: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
 }
 /* 浓度遮罩（SVG）：铺满整张预览图，但白层按背景遮罩图取区域——白 = 背景（受浓度影响），
    黑 = 卡片 / 照片 / 控件（完全不动）。高度 100% 与图片同高，白层 fill-opacity = 1-浓度，

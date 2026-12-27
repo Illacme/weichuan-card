@@ -113,7 +113,6 @@ func TestSourceForS3NeverFallsBackToLocalDisk(t *testing.T) {
 		name, key, val, want string
 	}{
 		{"平台是本地盘", "STORAGE_DRIVER", "local", "本地盘"},
-		{"平台是 oss", "STORAGE_DRIVER", "oss", "oss"},
 		{"桶名为空", "MINIO_BUCKET", "", "MINIO_BUCKET"},
 		{"凭据缺一", "MINIO_SECRET_KEY", "", "MINIO_SECRET_KEY"},
 	}
@@ -209,4 +208,20 @@ func settingRows(t *testing.T, db *gorm.DB) string {
 		b.WriteString(r.Key + "=" + r.Value + ";")
 	}
 	return b.String()
+}
+
+// OSS 平台源已由 NewPlatformSource 分派到 OSSPlatformSource：不再报「driver=oss 不支持」。
+func TestSourceForS3DispatchesOSS(t *testing.T) {
+	envPlatformS3(t)
+	t.Setenv("STORAGE_DRIVER", "oss")
+	src, err := sourceFor("s3", "", nil)
+	require.NoError(t, err)
+	require.IsType(t, &refmigrate.OSSPlatformSource{}, src)
+
+	t.Setenv("MINIO_SECRET_KEY", "")
+	src, err = sourceFor("s3", "", nil)
+	require.Error(t, err)
+	require.Nil(t, src)
+	require.Contains(t, err.Error(), "不回退本地盘")
+	require.Contains(t, err.Error(), "OSS")
 }

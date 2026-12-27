@@ -538,3 +538,28 @@ describe('行业包页 · 只读清单', () => {
     expect(src.match(/class="resp-dialog"/g)).toHaveLength(2)
   })
 })
+
+describe('行业包页 · 风格预设 enabled=true 的现行口径', () => {
+  beforeEach(() => {
+    isPhoneRef.value = false
+    vi.clearAllMocks()
+    ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: structuredClone(packs) })
+    ;(getStylePresets as any).mockResolvedValue({
+      code: 0,
+      data: { ...stylePresetsPayload, enabled: true },
+    })
+    ;(getIndustryPackHistory as any).mockResolvedValue({ code: 0, data: [] })
+  })
+
+  it('enabled=true 时标「已启用」，整组套用入口指向风格模板第 4 步', async () => {
+    const w = await setup()
+    const collapse = w.find('.style-preset-collapse')
+    const text = collapse.text()
+    expect(text).toContain('已支持整组套用')
+    expect(text).toContain('已启用')
+    expect(text).not.toContain('整组套用未开放')
+    expect(text).toContain('内容管理 → 风格模板')
+    expect(text).toContain('第 4 步')
+    expect(text).toContain('T61–T67')
+  })
+})
