@@ -1748,9 +1748,9 @@ describe('模块变体 class 与视觉复用（第 2 期）', () => {
         [...(go.variants[module] || [])].sort()
       )
       expect(VARIANTS[module]).toContain('default', module + ' 必须有 default 兼容变体')
-      // 收敛守门：lead 之外的模块恰好 4 个变体（default + ink/warm/teal 各一），lead 只有 default
-      expect(VARIANTS[module].length, module + ' 变体数应为收敛后的值').toBe(
-        module === 'lead' ? 1 : 4
+      // 变体 = default + 3 个复用整体风格 + 3 个自有成套版式族（magazine/directory/gallery）
+      expect(VARIANTS[module].length, module + ' 变体数应与后端白名单一致').toBe(
+        module === 'lead' ? 1 : 7
       )
     }
   })
@@ -1802,6 +1802,56 @@ describe('模块变体 class 与视觉复用（第 2 期）', () => {
       }
     }
     expect(checked, '至少要对账 12 个变体').toBeGreaterThanOrEqual(12)
+  })
+
+  it('整套预设是三套自有版式族，与任何整体风格都不重复', () => {
+    const wxss = readFileSync(APP_WXSS, 'utf-8')
+    const goSrc = readFileSync(GO_STYLEPRESET, 'utf-8')
+    const live = JSON.parse(readFileSync(
+      resolve(REPO, 'frontend/src/assets/theme-previews/live-preview.json'), 'utf-8'
+    ))
+    const families = ['magazine', 'directory', 'gallery']
+    const modules = ['hero', 'profile', 'achievements', 'services']
+    const norm = (body: string) => body.split(';').map((d) => d.trim()).filter(Boolean).sort().join(';')
+    // 按「风格/变体 × 模块钩子」合并全部声明再比对：个别复位语句（如 padding-left:0）
+    // 与整体风格撞车是必要的，只有整套模块版式逐字相同才叫换名重复。
+    const HOOKS = ['.emp-card', '.mp-profile', '.mp-achievements', '.mp-services']
+    const styleAgg: Record<string, string> = {}
+    for (const m of wxss.matchAll(/^\.wc-style-(ink|warm|teal)\s+([^{}]+?)\{([^{}]*?)\}/gm)) {
+      const hook = HOOKS.find((h) => m[2].includes(h))
+      if (hook) {
+        const key = m[1] + '|' + hook
+        styleAgg[key] = (styleAgg[key] || '') + norm(m[3]) + ';'
+      }
+    }
+    // 后端预设清单：每套预设四模块同属一个自有族，三套族互不相同
+    const presetFamilies: string[] = []
+    for (const m of goSrc.matchAll(/ID:\s*"preset-[a-z-]+",[\s\S]*?Variants:\s*VariantMap\{([^}]*)\}/g)) {
+      const vals = [...m[1].matchAll(/Module([A-Za-z]+):\s*"([a-z-]+)"/g)].map((kv) => kv[2])
+      expect(vals.length, '成套预设应覆盖 4 个模块').toBe(4)
+      expect(new Set(vals).size, '成套预设四模块应同族').toBe(1)
+      presetFamilies.push(vals[0])
+    }
+    expect([...presetFamilies].sort()).toEqual([...families].sort())
+
+    for (const family of families) {
+      for (const module of modules) {
+        const cls = `mv-${module}--${family}`
+        expect(VARIANTS[module as keyof typeof VARIANTS], `${cls} 不在端上白名单`).toContain(family)
+        expect(live.variantCss[cls], `实时预览缺 ${cls} 的 CSS，请重跑 gen_theme_previews.py`).toBeTruthy()
+        const rules = [...wxss.matchAll(
+          new RegExp(`^\\.${cls}\\s+([^{}]+?)\\{([^{}]*?)\\}`, 'gms')
+        )]
+        expect(rules.length, `${cls} 缺真实版式规则`).toBeGreaterThan(0)
+        const hook = { hero: HOOKS[0], profile: HOOKS[1], achievements: HOOKS[2], services: HOOKS[3] }[module]
+        const own = rules.filter((r) => r[1].includes(hook)).map((r) => norm(r[2]) + ';').join('')
+        expect(own, `${cls} 缺 ${hook} 规则`).toBeTruthy()
+        for (const style of ['ink', 'warm', 'teal']) {
+          expect(norm(own), `${cls} 的 ${hook} 版式与 ${style} 逐字重复，等于换名`)
+            .not.toBe(norm(styleAgg[style + '|' + hook] || ''))
+        }
+      }
+    }
   })
 
   it('首页根节点挂 {{variantClass}} 并真正消费变体', () => {

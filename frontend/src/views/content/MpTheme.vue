@@ -267,7 +267,7 @@
             <span class="step-no">4</span>
             <div>
               <h4>模块变体</h4>
-              <p>一键套用整套预设，或逐模块微调；未覆盖的模块沿用第 1 步的整体风格，品牌配色不变。</p>
+              <p>三套预设是独立于整体风格的成套版式，一键套用即刻换一套观感；也可逐模块借用整体风格版式微调，品牌配色不变。</p>
             </div>
           </div>
           <!-- 整套预设一键套用：白名单与预设组合都来自后端合同层，端上不硬编码。
@@ -456,10 +456,13 @@ const MODULE_SHORT: Record<string, string> = {
 }
 const VARIANT_LABELS: Record<string, string> = {
   default: '跟随整体风格',
+  // 复用整体风格的单模块变体（逐模块微调用）
   badge: '工牌单栏', portrait: '竖版居中', sidebar: '左色块侧栏',
   split: '左右分栏', cover: '居中大封面', compact: '左图右文',
   grid: '紧凑网格', horizontal: '横向大卡', featured: '精选卡片',
   'icon-grid': '方角图标', list: '宽松排列', cards: '卡片阴影',
+  // 三套自有版式族（整套预设一键套用，与整体风格不重复）
+  magazine: '杂志封面', directory: '商务名录', gallery: '画廊展陈',
 }
 // 当前生效的模块变体组合：缺省空 = 全部跟随整体风格；只收录非 default 的覆盖项。
 const layoutVariants = ref<Record<string, string>>({})

@@ -54,10 +54,10 @@ const DEFAULT_LAYOUT = {
 }
 
 const VARIANT_DEFS = [
-  { module: 'hero', variants: ['default', 'badge', 'portrait', 'sidebar'] },
-  { module: 'profile', variants: ['default', 'split', 'cover', 'compact'] },
-  { module: 'achievements', variants: ['default', 'grid', 'horizontal', 'featured'] },
-  { module: 'services', variants: ['default', 'icon-grid', 'list', 'cards'] },
+  { module: 'hero', variants: ['default', 'badge', 'portrait', 'sidebar', 'magazine', 'directory', 'gallery'] },
+  { module: 'profile', variants: ['default', 'split', 'cover', 'compact', 'magazine', 'directory', 'gallery'] },
+  { module: 'achievements', variants: ['default', 'grid', 'horizontal', 'featured', 'magazine', 'directory', 'gallery'] },
+  { module: 'services', variants: ['default', 'icon-grid', 'list', 'cards', 'magazine', 'directory', 'gallery'] },
   { module: 'lead', variants: ['default'] },
 ]
 
@@ -808,9 +808,9 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
 // ===== 整套预设一键套用：白名单与预设组合均由后端下发，展开为 layoutVariants 保存 =====
 const PRESETS = [
   { id: 'compat-default', name: '标准均衡（兼容）', description: '沿用现有版式', legacyStyleId: 'default', variants: {} },
-  { id: 'preset-badge-compact', name: '工牌紧凑套用', description: '工牌单栏与紧凑网格', variants: { hero: 'badge', profile: 'split', achievements: 'grid', services: 'icon-grid' } },
-  { id: 'preset-portrait-relaxed', name: '竖版宽松套用', description: '竖版居中与横向大卡', variants: { hero: 'portrait', profile: 'cover', achievements: 'horizontal', services: 'list' } },
-  { id: 'preset-sidebar-airflow', name: '侧栏疏排套用', description: '左色块侧栏与精选卡片', variants: { hero: 'sidebar', profile: 'compact', achievements: 'featured', services: 'cards' } },
+  { id: 'preset-magazine', name: '杂志封面', description: '方角大图与左名右文', variants: { hero: 'magazine', profile: 'magazine', achievements: 'magazine', services: 'magazine' } },
+  { id: 'preset-directory', name: '商务名录', description: '细线表格与高信息密度', variants: { hero: 'directory', profile: 'directory', achievements: 'directory', services: 'directory' } },
+  { id: 'preset-gallery', name: '画廊展陈', description: '圆角大图与居中留白', variants: { hero: 'gallery', profile: 'gallery', achievements: 'gallery', services: 'gallery' } },
 ]
 
 describe('content/MpTheme（整套预设一键套用）', () => {
@@ -831,22 +831,22 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     const w = await mountPage()
     const cards = w.findAll('.preset-card')
     expect(cards).toHaveLength(3)
-    expect(cards[0].text()).toContain('工牌紧凑套用')
+    expect(cards[0].text()).toContain('杂志封面')
     expect(w.find('.preset-status').text()).toBe('跟随整体风格')
 
     await cards[0].trigger('click')
     await flush()
     expect(cards[0].classes()).toContain('selected')
-    expect(w.find('.preset-status').text()).toBe('已套用：工牌紧凑套用')
+    expect(w.find('.preset-status').text()).toBe('已套用：杂志封面')
     expect(modeBtns(w)[1].classes()).toContain('active')
     // 第 4 步逐模块下拉同步反映预设组合
-    expect(variantSelects(w)[0].attributes('value')).toBe('badge')
-    expect(variantSelects(w)[1].attributes('value')).toBe('split')
+    expect(variantSelects(w)[0].attributes('value')).toBe('magazine')
+    expect(variantSelects(w)[1].attributes('value')).toBe('magazine')
     await (w.vm as any).save()
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
-      layoutVariants: { hero: 'badge', profile: 'split', achievements: 'grid', services: 'icon-grid' },
+      layoutVariants: { hero: 'magazine', profile: 'magazine', achievements: 'magazine', services: 'magazine' },
     })
   })
 
@@ -854,7 +854,7 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     const w = await mountPage()
     await w.findAll('.preset-card')[1].trigger('click')
     await flush()
-    expect(w.find('.preset-status').text()).toBe('已套用：竖版宽松套用')
+    expect(w.find('.preset-status').text()).toBe('已套用：商务名录')
 
     await variantSelects(w)[0].setValue('sidebar')
     await flush()
@@ -864,7 +864,7 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
-      layoutVariants: { hero: 'sidebar', profile: 'cover', achievements: 'horizontal', services: 'list' },
+      layoutVariants: { hero: 'sidebar', profile: 'directory', achievements: 'directory', services: 'directory' },
     })
   })
 
@@ -930,7 +930,7 @@ describe('content/MpTheme（页面排版）', () => {
     const card = w.findAll('.preset-card')[0]
     expect(card.findAll('.preset-tag')).toHaveLength(4)
     expect(card.find('.preset-tag').text()).toContain('名片')
-    expect(card.text()).toContain('工牌单栏')
+    expect(card.text()).toContain('杂志封面')
     expect(card.find('.preset-check').exists()).toBe(false)
     await card.trigger('click')
     await flush()

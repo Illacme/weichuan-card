@@ -195,10 +195,10 @@ export type VariantModule = (typeof VARIANT_MODULES)[number]
  * 模块版式），无差异化视觉的变体已移除。与 Go stylepreset.go 的 variants 逐项对账。
  */
 export const VARIANTS: Record<VariantModule, readonly string[]> = {
-  hero: ['default', 'badge', 'portrait', 'sidebar'],
-  profile: ['default', 'split', 'cover', 'compact'],
-  achievements: ['default', 'grid', 'horizontal', 'featured'],
-  services: ['default', 'icon-grid', 'list', 'cards'],
+  hero: ['default', 'badge', 'portrait', 'sidebar', 'magazine', 'directory', 'gallery'],
+  profile: ['default', 'split', 'cover', 'compact', 'magazine', 'directory', 'gallery'],
+  achievements: ['default', 'grid', 'horizontal', 'featured', 'magazine', 'directory', 'gallery'],
+  services: ['default', 'icon-grid', 'list', 'cards', 'magazine', 'directory', 'gallery'],
   lead: ['default'],
 }
 

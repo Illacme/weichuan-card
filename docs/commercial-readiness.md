@@ -7942,3 +7942,28 @@ sidebar 左右列 y 同为 193.8 且公司名与宣传视频顶部同为 y=285.7
 Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/底`：
 吸顶后预览区 `top` 恒为 113（页签栏 `bottom`=106，间距 7px），手机预览窗口完整可见，
 矮屏滚到底也不再被顶上去；5 次部署前自检通过。
+
+## 第一百四十六轮：整套预设改为三套独立自有版式族（2026-12-28）
+
+用户反馈：旧「整套预设一键套用」与「整体风格」完全重复——例如「疏排透气」与「侧栏疏排套用」看不出区别，
+预设应体现不一样的特色。根因是旧 `reuse` 映射把三套预设的四模块逐字绑到 `ink`/`warm`/`teal`
+三套 `.wc-style-*` 版式上，后端守门还强制「成套不混搭、必须复用同一族现有风格」，等于给整体风格换名。
+
+| 面 | 改动 |
+|---|---|
+| 后端合同层 | `stylepreset.go` 变体白名单每模块 4→7（新增 `magazine` / `directory` / `gallery` 自有族），新预设替换旧 3 套：`preset-magazine`「杂志封面」、`preset-directory`「商务名录」、`preset-gallery`「画廊展陈」；`reuse` 保持不变（自有族不复用整体风格） |
+| 后端守门 | `stylepreset_test.go` 改「成套不复用任何整体风格版式 + 四模块同自有族 + 三族互异」，`TestReuseMapping` 排除自有族 |
+| 小程序真值 | `app.wxss` 新增 12 组 `.mv-<module>--<family>` 独立规则（每族 4 模块），显式复位 default/warm/teal 渗进来的 `position/left`、列缩进、`margin-top`、`flex` 布局；`utils/theme.ts` 白名单同步；`gen_theme_previews.py` 全量重导出，`live-preview.json` 变体 CSS 12→24 class |
+| 前端 | `MpTheme.vue` 补 3 个新变体中文标签、第 4 步导语改为「三套预设是独立于整体风格的成套版式」；`MpTheme.spec.ts` fixture 与断言同步 |
+| 契约与守门 | `docs/openapi.yaml` 变体 enum 扩至 16 个（仍 179 paths / 178 路由）；`miniprogram/tests/theme.spec.ts` 变体数 4→7，新增「整套预设是三套自有版式族，与任何整体风格都不重复」聚合声明对账 |
+
+**三套版式差异（浏览器 CDP 实测实时预览 DOM）**：
+- 杂志封面：方角大头像 56×56、单列四行联系表（x 全为 21）、通栏方角横幅 331×190、左窄公司名 99px + 右宽简介、4 列描边分类、首图跨栏大图、2 列编辑式服务卡；
+- 商务名录：紧凑小方头像 34×34、双列细线联系表（x=19/195）、左窄视频 126×110 + 右宽简介 196px 顶齐、5 列描边分类、3 列细线清单格；
+- 画廊展陈：顶部粗色带 + 居中大圆头像 66×66（x=154）、双列居中联系表、全宽大圆角封面 331×210、居中文字、圆形分类图标、2 列大圆角柔影卡。
+三套断图数均为 0，吸顶预览与预设卡片「已套用」徽标正常。
+
+**验证**：`gofmt -l`（改动文件）/ `go vet ./...` / `go build ./...` / `go test ./...`、
+`npx vitest run`（174 文件 / 3068 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、
+`gen_theme_previews.py --check`、`scripts/check_openapi.py`（179 paths / 178 路由）全绿。
+正式站后端 `:8081` 与前端同步更新，壳 `index-DleplEd-.js` → `index-2cOrOkha.js`，测试站 `:8080` 未受影响。

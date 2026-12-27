@@ -4443,7 +4443,7 @@ paths:
                   type: object
                   additionalProperties:
                     type: string
-                    enum: [default, badge, portrait, sidebar, split, cover, compact, grid, horizontal, featured, icon-grid, list, cards]
+                    enum: [default, badge, portrait, sidebar, split, cover, compact, grid, horizontal, featured, icon-grid, list, cards, magazine, directory, gallery]
                   description: >-
                     风格系统 v2 第 2 期单模块变体覆盖（风格模板页第 4 步）。键为模块
                     （hero/profile/achievements/services/lead），值必须在该模块的白名单内；
@@ -6588,7 +6588,9 @@ paths:
 
         预设里 4 个 compat-* 是旧 4 套布局族（default/ink/warm/teal）的兼容映射，
         `legacyStyleId` 非空、`variants` 为空表示「沿用现有版式、零视觉变化」；
-        3 个 preset-* 是可一键套用的成套变体组合，每套四模块复用同一族现有视觉。
+        3 个 preset-* 是可一键套用的成套变体组合（magazine / directory / gallery），
+        每套四模块使用独立自有版式族，不复用任何整体风格的 .wc-style-* 版式，
+        因此套用后与第 1 步整体风格有明显区别；复用整体风格的单模块变体仍可逐项微调。
         接口只读、不收 companyId——这份清单是全局合同，不按租户变化；企业管理员可读
         （与 /api/admin/home-layout 下发 templates 同一批用户），未登录 401。
 

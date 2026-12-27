@@ -1568,6 +1568,112 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .mv-services--cards .mp-services .svc-icon-ph{border-radius: 16rpx; box-shadow: var(--wc-card-shadow-soft);}
 .mv-services--cards .mp-services .svc-title{margin-top: 18rpx;}
 
+/* ===== 自有成套版式族（整套预设一键套用）=====
+   与上面 12 个「逐字复用整体风格」的变体不同，magazine / directory / gallery
+   是三套独立版式，不对应任何 .wc-style-*，因此无论整体风格选哪一款，套用后
+   都是明显不同的观感。每族四模块必须显式复位 default/warm/teal 渗进来的
+   position:left / 列缩进 / margin-top / flex 布局，避免旧风格串味。 */
+
+/* 杂志封面 · 方角大图 + 大字号 + 单列联系表 + 左名右文 + 首图跨栏 */
+.mv-hero--magazine .emp-card{border-top: 8rpx solid var(--wc-primary); border-radius: 0; padding: 24rpx 22rpx 20rpx;}
+.mv-hero--magazine .emp-card .ec-head{align-items: flex-start; margin-top: 16rpx;}
+.mv-hero--magazine .emp-card .ec-avatar{width: 112rpx; height: 112rpx; border-radius: 4rpx; border-width: 0;}
+.mv-hero--magazine .emp-card .ec-info{margin-left: 22rpx; margin-right: 0; text-align: left;}
+.mv-hero--magazine .emp-card .ec-name{font-size: 38rpx; letter-spacing: 2rpx;}
+.mv-hero--magazine .emp-card .ec-line1,
+.mv-hero--magazine .emp-card .ec-line3{flex-direction: row; align-items: center; justify-content: space-between;}
+.mv-hero--magazine .emp-card .case-btn{margin-left: 0; margin-top: 0; position: static; top: 0;}
+.mv-hero--magazine .emp-card .ec-contact{flex-direction: column;}
+.mv-hero--magazine .emp-card .ec-contact .ec-col,
+.mv-hero--magazine .emp-card .ec-contact .ec-col-r{flex: 0 0 auto; width: 100%; max-width: 100%; margin-left: 0;}
+.mv-hero--magazine .emp-card .ec-contact .ec-col:not(.ec-col-r){padding-left: 0;}
+.mv-hero--magazine .emp-card .ec-contact .ec-col-r{padding-left: 0; position: static; left: 0; border-left: 0;}
+.mv-hero--magazine .emp-card .ec-line{justify-content: flex-start; padding: 8rpx 0; border-bottom: 1rpx solid var(--wc-primary-border);}
+.mv-profile--magazine .mp-profile{display: block; text-align: left;}
+.mv-profile--magazine .mp-profile .company-video{display: block; width: 100%; flex: none;}
+.mv-profile--magazine .mp-profile .cv,
+.mv-profile--magazine .mp-profile .cv-video{height: 380rpx; border-radius: 0;}
+.mv-profile--magazine .mp-profile .pf-text{display: grid; grid-template-columns: 30% 1fr; column-gap: 24rpx; align-items: start; margin: 24rpx 0 0;}
+.mv-profile--magazine .mp-profile .company-name{grid-area: 1 / 1 / 3 / 2; font-size: 32rpx; line-height: 1.4; padding: 0 16rpx 0 0; margin-top: 0; border-right: 2rpx solid var(--wc-primary-border);}
+.mv-profile--magazine .mp-profile .company-name-line{grid-area: 3 / 1 / 4 / 2; width: 100%; margin: 0;}
+.mv-profile--magazine .mp-profile .intro{grid-area: 1 / 2 / 4 / 3; line-height: 1.9; margin-top: 0;}
+.mv-achievements--magazine .mp-achievements .cat-item{width: 25%; padding: 12rpx 6rpx; border: 1rpx solid var(--wc-primary-border);}
+.mv-achievements--magazine .mp-achievements .cat-icon,
+.mv-achievements--magazine .mp-achievements .cat-placeholder{border-radius: 0;}
+.mv-achievements--magazine .mp-achievements .feat-item{width: 50%; padding: 8rpx; border: 0;}
+.mv-achievements--magazine .mp-achievements .feat-item:first-child{width: 100%;}
+.mv-achievements--magazine .mp-achievements .feat-cover{border-radius: 0;}
+.mv-services--magazine .mp-services .svc-item{width: 50%; padding: 26rpx 18rpx; border: 0; border-bottom: 1rpx solid var(--wc-primary-border); text-align: left;}
+.mv-services--magazine .mp-services .svc-icon,
+.mv-services--magazine .mp-services .svc-icon-ph{width: 88rpx; height: 88rpx; border-radius: 0;}
+.mv-services--magazine .mp-services .svc-title{font-size: 28rpx; margin-top: 18rpx;}
+
+/* 商务名录 · 紧凑小方头像 + 双列细线联系表 + 左窄视频 + 5 列描边分类 + 3 列清单格 */
+.mv-hero--directory .emp-card{border-top: 4rpx solid var(--wc-primary); border-radius: 8rpx; padding: 16rpx 18rpx;}
+.mv-hero--directory .emp-card .ec-head{align-items: center; margin-top: 8rpx;}
+.mv-hero--directory .emp-card .ec-avatar{width: 68rpx; height: 68rpx; border-radius: 6rpx; border-width: 1rpx;}
+.mv-hero--directory .emp-card .ec-info{margin-left: 14rpx; margin-right: 0; text-align: left;}
+.mv-hero--directory .emp-card .ec-name{font-size: 28rpx;}
+.mv-hero--directory .emp-card .ec-line1,
+.mv-hero--directory .emp-card .ec-line3{flex-direction: row; align-items: center; justify-content: space-between;}
+.mv-hero--directory .emp-card .case-btn{margin-left: 0; margin-top: 0; position: static; top: 0;}
+.mv-hero--directory .emp-card .ec-contact{flex-direction: row;}
+.mv-hero--directory .emp-card .ec-contact .ec-col,
+.mv-hero--directory .emp-card .ec-contact .ec-col-r{flex: 0 0 50%; width: 50%; max-width: 50%; margin-left: 0;}
+.mv-hero--directory .emp-card .ec-contact .ec-col:not(.ec-col-r){padding-left: 0;}
+.mv-hero--directory .emp-card .ec-contact .ec-col-r{padding-left: 12rpx; position: static; left: 0; border-left: 1rpx solid var(--wc-primary-border);}
+.mv-hero--directory .emp-card .ec-line{justify-content: flex-start; padding: 4rpx 0; font-size: 22rpx; border-bottom: 1rpx solid var(--wc-primary-border);}
+.mv-profile--directory .mp-profile{display: flex; align-items: flex-start; text-align: left;}
+.mv-profile--directory .mp-profile .company-video{flex: 0 0 38%; width: 38%;}
+.mv-profile--directory .mp-profile .cv,
+.mv-profile--directory .mp-profile .cv-video{height: 220rpx; border-radius: 8rpx;}
+.mv-profile--directory .mp-profile .pf-text{flex: 1; min-width: 0; margin: 0 0 0 18rpx;}
+.mv-profile--directory .mp-profile .company-name{font-size: 26rpx; padding-bottom: 10rpx; margin-top: 0;}
+.mv-profile--directory .mp-profile .company-name-line{width: 100%; margin: 0;}
+.mv-profile--directory .mp-profile .intro{line-height: 1.65; margin-top: 12rpx;}
+.mv-achievements--directory .mp-achievements .cat-item{width: 20%; padding: 8rpx 4rpx; border: 1rpx solid var(--wc-primary-border);}
+.mv-achievements--directory .mp-achievements .cat-icon,
+.mv-achievements--directory .mp-achievements .cat-placeholder{border-radius: 4rpx;}
+.mv-achievements--directory .mp-achievements .feat-item{width: 50%; padding: 8rpx; border: 1rpx solid var(--wc-primary-border);}
+.mv-achievements--directory .mp-achievements .feat-cover{border-radius: 4rpx;}
+.mv-services--directory .mp-services .svc-item{width: 33.33%; padding: 14rpx 8rpx; border: 1rpx solid var(--wc-primary-border);}
+.mv-services--directory .mp-services .svc-icon,
+.mv-services--directory .mp-services .svc-icon-ph{width: 60rpx; height: 60rpx; border-radius: 4rpx;}
+.mv-services--directory .mp-services .svc-title{font-size: 22rpx; margin-top: 10rpx;}
+
+/* 画廊展陈 · 顶部粗色带 + 居中大圆头像 + 全宽大圆角封面 + 圆形图标与柔影大卡 */
+.mv-hero--gallery .emp-card{border-top: 10rpx solid var(--wc-primary); border-radius: 28rpx; padding: 36rpx 24rpx 30rpx;}
+.mv-hero--gallery .emp-card .ec-head{flex-direction: column; align-items: center; margin-top: 0;}
+.mv-hero--gallery .emp-card .ec-avatar{width: 132rpx; height: 132rpx; border-radius: 50%; border-width: 4rpx; margin-bottom: 20rpx;}
+.mv-hero--gallery .emp-card .ec-info{flex: 0 0 auto; width: 100%; margin-left: 0; margin-right: 0; text-align: center;}
+.mv-hero--gallery .emp-card .ec-line1{flex-direction: row; align-items: center; justify-content: center;}
+.mv-hero--gallery .emp-card .ec-name{font-size: 36rpx;}
+.mv-hero--gallery .emp-card .ec-line3{flex-direction: column; align-items: center; margin-top: 12rpx;}
+.mv-hero--gallery .emp-card .case-btn{margin-left: 0; margin-top: 12rpx;}
+.mv-hero--gallery .emp-card .ec-contact{flex-direction: row;}
+.mv-hero--gallery .emp-card .ec-contact .ec-col,
+.mv-hero--gallery .emp-card .ec-contact .ec-col-r{flex: 0 0 50%; width: 50%; max-width: 50%; margin-left: 0;}
+.mv-hero--gallery .emp-card .ec-contact .ec-col:not(.ec-col-r){padding-left: 0;}
+.mv-hero--gallery .emp-card .ec-contact .ec-col-r{padding-left: 0; position: static; left: 0; border-left: 0;}
+.mv-hero--gallery .emp-card .ec-line{justify-content: center; padding: 8rpx 0;}
+.mv-profile--gallery .mp-profile{display: block; text-align: center;}
+.mv-profile--gallery .mp-profile .company-video{display: block; width: 100%; flex: none;}
+.mv-profile--gallery .mp-profile .cv,
+.mv-profile--gallery .mp-profile .cv-video{height: 420rpx; border-radius: 32rpx;}
+.mv-profile--gallery .mp-profile .pf-text{display: block; margin: 26rpx 12rpx 0;}
+.mv-profile--gallery .mp-profile .company-name{font-size: 34rpx; padding-bottom: 20rpx; margin-top: 0;}
+.mv-profile--gallery .mp-profile .company-name-line{width: 200rpx; margin: 0 auto;}
+.mv-profile--gallery .mp-profile .intro{line-height: 2; margin-top: 20rpx;}
+.mv-achievements--gallery .mp-achievements .cat-item{width: 25%; padding: 18rpx 8rpx;}
+.mv-achievements--gallery .mp-achievements .cat-icon,
+.mv-achievements--gallery .mp-achievements .cat-placeholder{width: 88rpx; height: 88rpx; border-radius: 50%;}
+.mv-achievements--gallery .mp-achievements .feat-item{width: 50%; padding: 12rpx;}
+.mv-achievements--gallery .mp-achievements .feat-cover{height: 240rpx; border-radius: 28rpx; box-shadow: var(--wc-card-shadow-soft);}
+.mv-services--gallery .mp-services .svc-item{width: 50%; padding: 28rpx 14rpx; text-align: center;}
+.mv-services--gallery .mp-services .svc-icon,
+.mv-services--gallery .mp-services .svc-icon-ph{width: 84rpx; height: 84rpx; border-radius: 50%; box-shadow: var(--wc-card-shadow-soft);}
+.mv-services--gallery .mp-services .svc-title{font-size: 27rpx; margin-top: 18rpx;}
+
 /* 默认「我的」用户图标：门户左上角胶囊与企业名片左上角胶囊共用同一图标，
    避免两处各内嵌一份 base64 造成视觉/体积漂移。 */
 .wc-user-icon {

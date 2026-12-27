@@ -5,8 +5,10 @@
 // 现有 44 组风格（4 布局族 × 11 色系）的真值仍在 mptemplate 包，观感逐字不变；
 // 本包定义的 variant/preset 由端上 `.mv-*` 规则与后台「风格模板」第 4 步消费：
 //   - 兼容预设（compat-*）的 variants 为空 = 沿用旧版式、零突变；
-//   - 成套预设（preset-*）的 variants 非空 = 一键套用整组模块版式，
-//     展开后经 PUT /api/admin/home-layout 的 layoutVariants 写入，仍过本包白名单校验。
+//   - 复用变体（见 reuse）= 逐字借用某套整体风格的单个模块版式，供逐模块微调；
+//   - 成套预设（preset-*）= 自有独立版式族（magazine / directory / gallery），
+//     不与任何整体风格重复，展开后经 PUT /api/admin/home-layout 的 layoutVariants
+//     写入，仍过本包白名单校验。
 //
 // 为什么预设与单模块变体共用同一份 layout_variants 列而不另起一列：
 // 两套写入口会互相覆盖且无法判断「当前是选了预设还是逐模块微调」。预设只是
@@ -42,16 +44,20 @@ var Modules = []string{ModuleHero, ModuleProfile, ModuleAchievements, ModuleServ
 
 // variants 是每个模块允许的变体白名单。
 //
-// 第 2 期收敛原则（用户 2026-12-16 定）：**只保留有现成视觉的变体**。每个非 default
-// 变体都映射到现有 4 套风格之一的模块版式（见 reuse 映射），视觉来自已真机验收的
-// .wc-style-* 规则，不凭空设计；没有差异化视觉的变体（hero.minimal / profile.stacked /
-// achievements.list / services.grid / lead 的 inline|floating|bottom）一律移除，
-// 避免「选了却没变化」的摆设。lead 模块现有 4 套风格没有差异化 CSS，只留 default。
+// 变体分两类，各有清楚边界：
+//   - 复用变体（badge / portrait / sidebar 等 12 个）：逐字复用现有 .wc-style-* 版式，
+//     供逐模块微调时「借用某一套整体风格的单个模块」；
+//   - 自有变体（magazine / directory / gallery 各 4 个模块）：app.wxss 里独立的 .mv-*
+//     版式，不属于任何一套整体风格，专供「整套预设一键套用」体现真正不同的特色。
+//     否则「整体风格=疏排透气」与「侧栏疏排套用」会是同一套视觉换名（用户 2026-12-28 反馈）。
+//
+// 没有差异化视觉的摆设变体（hero.minimal / lead 的 inline|floating|bottom）一律移除。
+// lead 模块 4 套整体风格与 3 套自有族都没有差异化 CSS，只留 default。
 var variants = map[string][]string{
-	ModuleHero:         {"default", "badge", "portrait", "sidebar"},
-	ModuleProfile:      {"default", "split", "cover", "compact"},
-	ModuleAchievements: {"default", "grid", "horizontal", "featured"},
-	ModuleServices:     {"default", "icon-grid", "list", "cards"},
+	ModuleHero:         {"default", "badge", "portrait", "sidebar", "magazine", "directory", "gallery"},
+	ModuleProfile:      {"default", "split", "cover", "compact", "magazine", "directory", "gallery"},
+	ModuleAchievements: {"default", "grid", "horizontal", "featured", "magazine", "directory", "gallery"},
+	ModuleServices:     {"default", "icon-grid", "list", "cards", "magazine", "directory", "gallery"},
 	ModuleLead:         {"default"},
 }
 
@@ -73,8 +79,9 @@ var reuse = map[string]map[string]string{
 	ModuleServices:     {"icon-grid": "ink", "list": "warm", "cards": "teal"},
 }
 
-// ReuseStyle 返回某变体复用的现有风格 id。default 变体不挂 class、不复用（返回空串），
-// 该模块沿用全局 styleId 的版式；无效 (module, variant) 也返回空串。
+// ReuseStyle 返回某变体复用的现有风格 id。default 与自有成套变体
+// （magazine / directory / gallery）都不复用现有风格，返回空串；
+// 无效 (module, variant) 也返回空串。
 func ReuseStyle(module, variant string) string {
 	if variant == "default" {
 		return ""
@@ -202,40 +209,41 @@ var presets = []Preset{
 		LegacyStyleID: "teal",
 		Variants:      VariantMap{},
 	},
-	// 以下三套是「整套预设一键套用」的可选组合：每套的四个模块都复用同一族
-	// 现有视觉（见 reuse 映射），成套切换不混搭；只换版式，不改品牌配色。
-	// 名称按布局特色命名、不含颜色词，与风格名的命名纪律一致。
+	// 以下三套是「整套预设一键套用」的可选组合：每套四模块同属一套自有版式族
+	// （magazine / directory / gallery），均不复用任何整体风格的 .wc-style-* 版式，
+	// 因此无论当前整体风格选哪一款，套用后都是一套辨识度鲜明的新观感；
+	// 只换版式、不改品牌配色，套用后仍可逐模块微调。
 	{
-		ID:          "preset-badge-compact",
-		Name:        "工牌紧凑套用",
-		Description: "名片卡工牌单栏、简介左右分栏、业绩紧凑网格、服务方角图标；四个模块统一换版式，仍可逐模块微调。",
+		ID:          "preset-magazine",
+		Name:        "杂志封面",
+		Description: "方角大头像与大字号姓名、通栏横幅下左名右文、首图跨栏大图、2 列编辑式服务卡；利落硬朗的刊物排版。",
 		Variants: VariantMap{
-			ModuleHero:         "badge",
-			ModuleProfile:      "split",
-			ModuleAchievements: "grid",
-			ModuleServices:     "icon-grid",
+			ModuleHero:         "magazine",
+			ModuleProfile:      "magazine",
+			ModuleAchievements: "magazine",
+			ModuleServices:     "magazine",
 		},
 	},
 	{
-		ID:          "preset-portrait-relaxed",
-		Name:        "竖版宽松套用",
-		Description: "名片卡竖版居中、简介居中大封面、业绩横向大卡、服务宽松排列；四个模块统一换版式，仍可逐模块微调。",
+		ID:          "preset-directory",
+		Name:        "商务名录",
+		Description: "紧凑小方头像与双列细线联系表、左窄视频右宽简介、5 列描边分类、3 列细线服务格；信息密度高的名录感。",
 		Variants: VariantMap{
-			ModuleHero:         "portrait",
-			ModuleProfile:      "cover",
-			ModuleAchievements: "horizontal",
-			ModuleServices:     "list",
+			ModuleHero:         "directory",
+			ModuleProfile:      "directory",
+			ModuleAchievements: "directory",
+			ModuleServices:     "directory",
 		},
 	},
 	{
-		ID:          "preset-sidebar-airflow",
-		Name:        "侧栏疏排套用",
-		Description: "名片卡左色块侧栏、简介左图右文、业绩精选卡片、服务阴影卡片；四个模块统一换版式，仍可逐模块微调。",
+		ID:          "preset-gallery",
+		Name:        "画廊展陈",
+		Description: "顶部粗色带配居中大圆头像、全宽大圆角封面配居中文字、圆形图标与大圆角柔影图卡；留白舒展的展陈感。",
 		Variants: VariantMap{
-			ModuleHero:         "sidebar",
-			ModuleProfile:      "compact",
-			ModuleAchievements: "featured",
-			ModuleServices:     "cards",
+			ModuleHero:         "gallery",
+			ModuleProfile:      "gallery",
+			ModuleAchievements: "gallery",
+			ModuleServices:     "gallery",
 		},
 	},
 }
