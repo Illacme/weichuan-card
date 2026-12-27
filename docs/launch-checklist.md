@@ -110,7 +110,7 @@
 - **审计日志保留期（C3）默认不清理**：后台「系统设置 → 安全 → 审计日志保留天数」缺省 `0`=永不自动删除（删了不可逆，所以不做默认删除）。要合规留存策略就填 180/365；清理动作本身会记一条 `audit.purge` 审计（操作人显示「系统」）。启动清一次 + 每 12 小时一次（`AUDIT_PURGE_MINUTES`）。
 - **集中日志（C8）：`LOG_FORMAT=json`**：切完每行一个 JSON 对象（`ts/level/msg/tag`，访问日志还有 `method/path/status/latency_ms/request_id`），配合 `deploy/promtail/config.yml` 进 Loki。不切也能跑，但出事时只能靠 grep 正则捞——「把 5xx 按路径聚合」这类问题答不上来。容器日志轮转已在 compose 里配 `max-size=10m / max-file=7`（**改完要 `--force-recreate`**）。
 - **`/metrics` 加第二道门 `METRICS_ALLOW_CIDR`**：即使有人在界面上把 `metrics_enabled` 打开，白名单外的来源访问 `/metrics` 仍一律 404。CIDR 写错时**整体拒绝**（fail-closed），启动日志会点名哪条解析失败。
-- **PITR（时间点恢复）要单独开启**：全量备份的恢复点是备份时刻，想回到「误操作前一秒」必须开 binlog（compose 的 mysqld 已带 `--log-bin`）并按小时跑 `scripts/backup_binlog.sh` 归档。SQLite 形态没有 PITR；PG 本身支持 WAL 归档 PITR，但本仓库未内置该脚本，需 DBA 自行配置。
+- **PITR（时间点恢复）要单独开启**：全量备份的恢复点是备份时刻，想回到「误操作前一秒」必须开 binlog（compose 的 mysqld 已带 `--log-bin`）并按小时跑 `scripts/backup_binlog.sh` 归档。阿里云 RDS 形态在控制台开启自动备份 + binlog 即可（正式站已确认无问题，见 §四第 9 项）；SQLite 形态没有 PITR；PG 本身支持 WAL 归档 PITR，但本仓库未内置该脚本，需 DBA 自行配置。
 - **恢复演练要留档**：`scripts/restore_drill.sh` 结尾会直接打印可粘贴的记录正文，存进 `docs/drill-records/YYYY-MM-DD-<形态>.md`，每季度至少一次。「我们演练过」这句话在没记录时无法向客户/审计证明。
 - **CI 门禁**：`.github/workflows/ci.yml` 共 **17 个 job，全部阻塞合并**。后端 `golangci-lint`（`backend/.golangci.yml`，只留 errcheck/govet/ineffassign/staticcheck/unused 五条「静默失败」类规则）、前端类型检查 `vue-tsc`、镜像构建、密钥扫描、许可清单过期检查、**备份链自检**（`scripts/selftest_backup.sh`，验「备份→恢复→逐字节一致」与失败路径）、**发版脚本自检**、依赖漏洞扫描（govulncheck + npm audit，2026-11-03 起）、端到端冒烟（`scripts/e2e_smoke.sh`，2026-11-09 起）、以及 **MySQL / PostgreSQL 双库 parity**（service 容器自供给，PG 为 2026-11-28 起）均为正式门禁。本地复跑两种 parity 见 `docs/deploy-runbook.md` §6。
 
@@ -125,12 +125,12 @@
 | 1 | 《用户隐私保护指引》审核 | mp.weixin.qq.com → 设置 → 服务内容声明 | 审核通过 + 真机点「存入通讯录」不再 `errno 112` | ✅ 2026-11-07 通过 |
 | 2 | 真机验收（#163） | 真机 + 体验版小程序 | §0 / §1–§4 / §5 / R1–R4 全部通过并留档 | ✅ 2026-11-08 用户口述确认通过（**无逐项截图**，需对外举证时补一轮） |
 | 3 | 小程序工信部备案 | 微信公众平台 → 小程序备案 | 备案号已下发并公示在关于页；只备域名不备小程序会在提审最后一步驳回 | ✅ 用户 2026-11-10 确认早已通过（换主体 / 新小程序须重新办） |
-| 4 | 三类服务器合法域名 | mp.weixin.qq.com → 开发管理 → 开发设置 | `request` / `uploadFile` / `downloadFile` 都含生产域名（见 §0.5） | ⬜ 需本人在后台核对 |
+| 4 | 三类服务器合法域名 | mp.weixin.qq.com → 开发管理 → 开发设置 | `request` / `uploadFile` / `downloadFile` 都含生产域名（见 §0.5） | ✅ 2026-12-27 用户确认：朗汇正式站已正式上线，三类合法域名均早已配好且无问题（换主体 / 新小程序须重新办） |
 | 5 | 私有部署换真 `LICENSE_PUB` | 构建期注入公钥，重签授权 | 旧占位公钥签发的证全部失效；与客户约好切换窗口再换 | ⬜ 需在私有交付时办理 |
 | 6 | 手工部署设 `PII_ENC_KEY` | 部署机环境变量 / `runtime.env` | **在写任何 PII 之前**设定并备份；业务 PII 无 re-key，换钥＝存量密文不可解 | ⬜ 需在每台手工部署机核对 |
 | 7 | 三把强随机密钥与后台凭据 | 部署环境 / 后台「系统设置」 | `JWT_KEY` / `ADMIN_PASS` 非缺省值；`WX_*`、对象存储、CDN 凭据配齐且真机能用 | ⬜ 需在服务器上核对（`preflight.sh` 的开发机 WARN/FAIL 多为假警报，判据见其注释） |
 | 8 | EdgeOne 缓存与回源配置（原 CF 面板项 E3） | EdgeOne 控制台 + 源站 nginx | 源站按状态码分流发头（`/uploads/` 404 = `no-store`）；EdgeOne 遵循源站 `Cache-Control`；改缓存策略后按路径清缓存并验首次回源；`EO-Connecting-IP` 防直连生效 | ✅ CF 时代的 404 缓存雷 2026-11-07 已闭环；DNSPod+EdgeOne 迁移后按 `dns-migration-edgeone.md` §八复验通过；**wecard 阶段 A 直连：没有 EO 缓存/防直连可验，只验源站 `Cache-Control`；阶段 B 接入 EO 后必须另验一遍（含 `EO-Connecting-IP` 403）** |
-| 9 | binlog 回放 / PITR 演练 | 服务器 + `docs/drill-records/` | 真跑一次时间点恢复并把记录正文存档 | ⬜ 运维动作，需留档；回放链路已由 `scripts/restore_pitr_drill.sh` 在隔离容器验证（[记录](./drill-records/2026-11-23-pitr.md)），不替代在真实归档上跑这一次 |
+| 9 | binlog 回放 / PITR 演练 | 服务器 + `docs/drill-records/` | 真跑一次时间点恢复并把记录正文存档 | ✅ 2026-12-27 用户确认：正式站用阿里云 RDS，PITR（时间点恢复）由 RDS 自动备份 + binlog 保障，无问题；代码侧回放链路已由 `scripts/restore_pitr_drill.sh` 在隔离容器验证（[记录](./drill-records/2026-11-23-pitr.md)）。换非 RDS 部署形态时按本项判据重验；季度恢复演练节奏见第 10 项 |
 | 10 | 恢复演练季度节奏 | 服务器 + `scripts/restore_drill.sh` | 每季度至少一次，记录存进 `docs/drill-records/YYYY-MM-DD-<形态>.md` | ⬜ 周期性运维，非一次性可关 |
 | 11 | 私有部署续期演练 | 客户现场 `data/license.key` + 重启 | 到期前换过一次 key 并确认写操作恢复，别把首次换证留到到期当天 | ⬜ 需约客户时间 |
 | 12 | C4 水平扩展（Redis） | 架构演进 | 多副本共享限流/会话 | ⏸ **明确暂缓**：当前单实例部署不需要，不是缺陷 |
@@ -167,7 +167,7 @@
 | 0 | ~~T−5 工作日起~~ | #3 小程序工信部备案 ✅ | 微信公众平台 → 小程序备案 | 备案状态「已通过」，备案号已公示在小程序关于页 | **已完成（用户 2026-11-10 确认）**，不再是关键路径；换主体 / 新小程序须重新办 |
 | 0 | T−1 可并行 | #6 `PII_ENC_KEY` 👤 | 部署机环境变量 / `data/runtime.env` | 首次写 PII **之前**设定；装完立即随配置文件备份，确认备份可还原 | 业务 PII 无 re-key，换钥＝存量密文不可解；统计链路解密失败现会打 `[PII][WARN]` 留痕，但不自愈。每台手工部署机各核一次 |
 | 0 | T−1 可并行 | #5 私有部署换真 `LICENSE_PUB` 👤 | 构建期注入公钥 + 重签授权 | 旧占位公钥签发的证全部失效；切换窗口已与客户约定 | 仅私有交付形态；平台 / SaaS 形态跳过 |
-| 1 | T−2 ~ T−1 | #4 三类服务器合法域名 👤 | mp.weixin.qq.com → 开发管理 → 开发设置 | `request` / `uploadFile` / `downloadFile` **三类**都含该部署的域名；双站时两个域名都要登记 | 域名改动有次数限制与生效延迟，必须早于阶段 2 的真机复核；双站策略见 `docs/deploy-two-sites.md` §五，逐项判据见 `docs/real-device-acceptance.md` §0.5 |
+| 1 | T−2 ~ T−1 | #4 三类服务器合法域名 ✅ | mp.weixin.qq.com → 开发管理 → 开发设置 | `request` / `uploadFile` / `downloadFile` **三类**都含该部署的域名；双站时两个域名都要登记 | ✅ 2026-12-27 用户确认朗汇正式站已无问题；换主体 / 新小程序须重新办。域名改动有次数限制与生效延迟，必须早于阶段 2 的真机复核；双站策略见 `docs/deploy-two-sites.md` §五，逐项判据见 `docs/real-device-acceptance.md` §0.5 |
 | 1 | T−1 | #7 强随机密钥与后台凭据 🤖 | 部署环境 / 后台「系统设置」 | `JWT_KEY` / `ADMIN_PASS` 非内置缺省值；`WX_*`、对象存储、CDN 凭据配齐；`[SECURITY]` 告警清零 | **必须在该部署的服务器上**跑 `preflight.sh`，开发机裸跑的 FAIL 多是「本机无 .env」假警报；见 §三与脚本注释 |
 | 1 | T−1 | #8 EdgeOne 缓存与回源 👤 | EdgeOne 控制台 + 源站 nginx | ① 源站 `Cache-Control` 原样透传（EdgeOne 默认遵循，CF 式 Browser TTL 覆盖问题不存在）；② 改策略后按路径清缓存，验首次回源；③ `EO-Connecting-IP` 防直连 403 | 五条公开接口与 `?v=` 查询串必须实测，EdgeOne **没有 `cf-cache-status`**；判据见 `docs/deploy-runbook.md` §5.0 |
 | 1 | T−1 | 迁移目录同步 🤖 | 发版脚本 / 服务器 | 上线同步顶层 `backend/migrations/*.sql` 与 `history/`（全新部署用 `--exclude=history/`，升级才带归档）；`deploy_frontend.sh` 默认即硬门禁、不报缺文件（空库首次部署才用 `--fresh-install`）；启动日志**无** `[MIGRATE][FATAL]` | 只换二进制不换迁移 → 运行期才 `Unknown column`；已按 0001..0062 记账的旧库启动时自动切 `history/`，无需手设环境变量；补齐后 `./server migrate`，**不必重启** |
@@ -176,7 +176,7 @@
 | 2 | T 日 | #1 隐私指引复核 👤 | 真机 | 点「存入通讯录」不再 `errno 112` 死循环 | 2026-11-07 已审核通过；**换账号 / 换主体须重新提交**，审核 1~2 工作日又是串行阻塞 |
 | 2 | T 日 | WX 凭据可用 🤖 | 后台「生成小程序码」 | 能出图，海报二维码与微信登录不卡 | `PREFLIGHT_WX_LIVE=1 scripts/preflight.sh` 可真调微信接口校验配对（只读校验） |
 | 3 | T+1 ~ T+7 | #10 恢复演练 👤 | 服务器 + `scripts/restore_drill.sh` | 退出码 0；把脚本结尾打印的「留档正文」粘进 `docs/drill-records/YYYY-MM-DD-<形态>.md` | 每季度至少一次；升级迁移 / 改备份脚本 / 换部署形态后补跑 |
-| 3 | T+1 ~ T+7 | #9 binlog 回放 / PITR 演练 👤 | 服务器 + 留档 | 真跑一次时间点恢复并写进 `docs/drill-records/` | SQLite 形态没有 PITR；MySQL 需开 binlog 与 `scripts/backup_binlog.sh` 归档；PG 的 WAL PITR 需 DBA 自行配置（本仓库未提供脚本） |
+| 3 | T+1 ~ T+7 | #9 binlog 回放 / PITR 演练 ✅ | 服务器 + 留档 | 真跑一次时间点恢复并写进 `docs/drill-records/` | ✅ 2026-12-27 用户确认正式站阿里云 RDS 的 PITR 无问题；其他形态：SQLite 没有 PITR，自建 MySQL 需开 binlog 与 `scripts/backup_binlog.sh` 归档，PG 的 WAL PITR 需 DBA 自行配置（本仓库未提供脚本） |
 | 3 | 到期前 | #11 私有部署续期演练 👤 | 客户现场 `data/license.key` + 重启 | 换 key 后写操作恢复；首次换证不留在到期当天 | 需约客户时间；平台形态改到期日下一请求即恢复，不用重启 |
 
 **放弃上线的硬条件**（任一命中就别发版）：备案号未在关于页公示 / 换主体却未重新备案 / 三类域名缺任一 / 服务器上 `preflight.sh` 有 FAIL / `/healthz/ready` 返回 HTML / `/uploads/` 404 带 `immutable` / 启动日志有 `[MIGRATE][FATAL]` / `PII_ENC_KEY` 未备份。
