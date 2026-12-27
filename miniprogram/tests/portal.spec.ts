@@ -250,4 +250,24 @@ describe('门户首页：页面与构建注入', () => {
     // 门户诊断读自己的公开配置，绝不拉名片页的 /api/home-layout（禁调用，注释里提到不算）
     expect(ts).not.toMatch(/request\(\s*['"]GET['"]\s*,\s*['"]\/api\/home-layout['"]/)
   })
+
+  // 无 LOGO 的企业简称占位：任意字数居中，折行时两行也各自居中
+  it('无 LOGO 简称占位块水平居中，折行时每行也居中', () => {
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    const wxss = read('miniprogram/pages/portal/portal.wxss')
+    expect(wxml).toContain('class="portal-item-logo portal-item-logo-ph" wx:else>{{item.shortName || item.name}}')
+    const block = wxss.match(/\.portal-item-logo-ph\s*\{([^}]*)\}/)
+    expect(block, '.portal-item-logo-ph 样式块应存在').not.toBeNull()
+    for (const prop of [
+      'flex-direction: column',
+      'align-items: center',
+      'justify-content: center',
+      'text-align: center',
+      'word-break: break-all',
+    ]) {
+      expect(block![1], `简称占位块缺少 ${prop}`).toContain(prop)
+    }
+    // 不加内边距：88rpx 盒宽下 3 字简称（26rpx × 3 = 78rpx）仍一行放下，不能被挤成两行
+    expect(block![1]).not.toMatch(/padding\s*:/)
+  })
 })

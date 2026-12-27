@@ -392,14 +392,23 @@
   border-radius: 16rpx;
   background: var(--wc-primary-tint);
 }
+/* 无 LOGO 时用企业简称占位：任意字数都水平居中，折行时两行也各自居中。
+   只靠 flex 的 justify-content: center 只居中整个文本块，块内换行仍按默认
+   text-align: left，4 字简称折成「锦耀科 / 技」时第二行会贴左。
+   这里用 column 方向居中 + text-align: center 逐行居中；不加内边距，
+   保留 3 字简称一行放下的原有宽度口径。 */
 .portal-item-logo-ph {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  text-align: center;
   font-size: 26rpx;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--wc-primary);
   overflow: hidden;
+  word-break: break-all;
 }
 .portal-item-body {
   flex: 1;
