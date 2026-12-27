@@ -1065,7 +1065,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			Detail:     map[string]any{"count": len(list)},
 		})
 		c.Header("Content-Type", "text/csv; charset=utf-8")
-		c.Header("Content-Disposition", employeeExportDisposition())
+		c.Header("Content-Disposition", employeeExportDisposition(c.Query("keyword"), c.Query("status")))
 		c.Data(http.StatusOK, "text/csv; charset=utf-8", body)
 	})
 
@@ -1416,7 +1416,7 @@ func employeesCSV(rows []model.Employee) ([]byte, error) {
 			csvCell(e.Landline),
 			csvCell(e.Email),
 			csvCell(e.Nickname),
-			e.Status,
+			employeeStatusText(e.Status),
 			csvCell(e.Avatar),
 			e.CreatedAt.Format("2006-01-02 15:04:05"),
 		}
@@ -1433,9 +1433,35 @@ func employeesCSV(rows []model.Employee) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// employeeStatusText 导出状态列与列表中文口径一致（正常/已停用）；未知原值原样保留。
+func employeeStatusText(s string) string {
+	switch s {
+	case "enabled":
+		return "正常"
+	case "disabled":
+		return "已停用"
+	default:
+		return s
+	}
+}
+
 // employeeExportDisposition 下载文件名（中文走 RFC 5987 filename*，留 ASCII 兜底）。
-func employeeExportDisposition() string {
-	name := "员工数据_全部.csv"
+// 文件名随筛选变化，避免「按已停用导出」的文件仍叫「员工数据_全部.csv」让人误读为全量。
+func employeeExportDisposition(keyword, status string) string {
+	parts := []string{"员工数据"}
+	switch status {
+	case "enabled":
+		parts = append(parts, "正常")
+	case "disabled":
+		parts = append(parts, "已停用")
+	}
+	if strings.TrimSpace(keyword) != "" {
+		parts = append(parts, "搜索结果")
+	}
+	if len(parts) == 1 {
+		parts = append(parts, "全部")
+	}
+	name := strings.Join(parts, "_") + ".csv"
 	return "attachment; filename=\"employees.csv\"; filename*=UTF-8''" + url.QueryEscape(name)
 }
 

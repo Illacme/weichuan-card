@@ -2784,7 +2784,9 @@ paths:
         与员工列表**同口径同筛选**（keyword / status），一次导出当前筛选下的全部员工，不分页。
 
         返回的是 `text/csv` 而非 JSON 信封：带 UTF-8 BOM（Excel 双击不乱码），
-        单元格以 `'` 前缀防公式注入。**PII 是明文导出**，属高风险动作，记审计
+        单元格以 `'` 前缀防公式注入；状态列输出中文「正常/已停用」，与列表一致。
+        `Content-Disposition` 的中文文件名随筛选变化（如 `员工数据_已停用_搜索结果.csv`），
+        无筛选时为 `员工数据_全部.csv`。**PII 是明文导出**，属高风险动作，记审计
         `employee.export_batch`；前端需用 fetch（带 credentials）而非 axios 拦截器取。
       security:
         - cookieAuth: []
@@ -5583,10 +5585,12 @@ paths:
     get:
       summary: 企业列表（含员工数 / 管理员数 / 小程序凭据是否配好）
       description: |
-        服务端分页：page/size 见「分页约定」。员工数与管理员数按当前页的企业批量统计，
-        不是逐企业 COUNT。`wxConfigured` 同理一次 IN 查询（要求 AppID 与 AppSecret 成对非空），
-        用于让平台一眼看出哪些企业还缺小程序凭据——缺了的企业员工生成海报小程序码时
-        会静默回落到平台小程序。
+        服务端分页：page/size 见「分页约定」。员工数与管理员数、存储用量、授权、微信凭据
+        按候选企业批量统计（固定几次 IN 查询，不是逐企业 COUNT）。`wxConfigured` 要求
+        AppID 与 AppSecret 成对非空，缺了的企业员工生成海报小程序码时会静默回落到平台小程序。
+        支持复合筛选：mpMode / pack=bound|unbound 下推 SQL；license / wxConfigured /
+        pack=outdated 是跨表或二进制内置版本算出的派生值，先按 SQL 缩候选、批量算派生字段、内存过滤后再分页，
+        因此 total 与页码都按筛后全集算，不会页内过滤导致漏数据。非法筛选值一律忽略。
       tags: [租户]
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -5603,6 +5607,34 @@ paths:
           schema:
             type: string
             enum: [enabled, disabled]
+        - name: mpMode
+          in: query
+          required: false
+          description: 小程序接入方式；空 mp_mode 等同 platform
+          schema:
+            type: string
+            enum: [platform, independent]
+        - name: license
+          in: query
+          required: false
+          description: 授权状态，与列表「授权」列同口径
+          schema:
+            type: string
+            enum: [none, expired, trial, active]
+        - name: wxConfigured
+          in: query
+          required: false
+          description: 独立版小程序凭据是否配齐（AppID 与 AppSecret 成对非空）
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: pack
+          in: query
+          required: false
+          description: 行业包状态；outdated=已绑包落后于当前二进制内置版本，与列表「可升级」同口径
+          schema:
+            type: string
+            enum: [bound, unbound, outdated]
       responses:
         "200":
           description: code=0；code=403 非平台超管

@@ -102,6 +102,26 @@ func pagedQuery(q *gorm.DB, order string, dest any, page, size int) (total int64
 	return total, page
 }
 
+// pagedSlice 对已完成派生字段计算与内存筛选的切片做分页，与 pagedQuery 同一套越界夹页口径。
+// 用于筛选条件依赖跨表 / 二进制内置值、无法下推到 SQL WHERE 的列表（如企业管理的授权、
+// 微信凭据、可升级），保证 total 与分页都按筛后全集算，不会「页内过滤漏数据」。
+func pagedSlice[T any](items []T, page, size int) ([]T, int64, int) {
+	total := int64(len(items))
+	pages := int((total + int64(size) - 1) / int64(size))
+	if pages < 1 {
+		pages = 1
+	}
+	if page > pages {
+		page = pages
+	}
+	start := (page - 1) * size
+	end := start + size
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[start:end], total, page
+}
+
 // pagedOK 统一分页回包（见文件头信封约定）。
 func pagedOK(c *gin.Context, list any, total int64, page, size int) {
 	c.JSON(http.StatusOK, gin.H{

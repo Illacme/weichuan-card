@@ -2568,3 +2568,59 @@ describe('企业管理 · 状态筛选（服务端分页）', () => {
     expect(mocks.listCompanies).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('企业管理 · 复合筛选（服务端分页）', () => {
+  it('接入方式 / 授权 / 微信凭据 / 行业包各自带进请求且只发一次', async () => {
+    const w = await setup()
+    mocks.listCompanies.mockClear()
+    const selects = () => w.findAll('.filter-bar select.filter-item')
+    expect(selects(), '筛选栏应有 5 个下拉').toHaveLength(5)
+
+    // 顺序：状态、接入方式、授权、微信凭据、行业包
+    const cases: Array<[number, string, string]> = [
+      [1, 'independent', 'mpMode'],
+      [2, 'trial', 'license'],
+      [3, 'false', 'wxConfigured'],
+      [4, 'outdated', 'pack'],
+    ]
+    for (const [idx, value, key] of cases) {
+      mocks.listCompanies.mockClear()
+      await selects()[idx].setValue(value)
+      await nextTick()
+      expect(mocks.listCompanies, `${key} 应只触发一次请求`).toHaveBeenCalledTimes(1)
+      expect(mocks.listCompanies).toHaveBeenCalledWith(
+        expect.objectContaining({ [key]: value, page: 1 })
+      )
+    }
+  })
+
+  it('多个复合筛选可组合，清空后只去掉对应参数', async () => {
+    const w = await setup()
+    mocks.listCompanies.mockClear()
+    const selects = () => w.findAll('.filter-bar select.filter-item')
+    await selects()[1].setValue('independent')
+    await nextTick()
+    await selects()[2].setValue('active')
+    await nextTick()
+    await selects()[3].setValue('true')
+    await nextTick()
+    await selects()[4].setValue('bound')
+    await nextTick()
+    mocks.listCompanies.mockClear()
+    await selects()[3].setValue('')
+    await nextTick()
+    const arg = mocks.listCompanies.mock.calls[0][0]
+    expect(arg).toMatchObject({ mpMode: 'independent', license: 'active', pack: 'bound', page: 1 })
+    expect(arg.wxConfigured).toBeUndefined()
+  })
+
+  it('筛选选项与列表列口径一致', async () => {
+    const w = await setup()
+    const selects = w.findAll('.filter-bar select.filter-item')
+    const labels = (idx: number) => selects[idx].findAll('option').map((o: any) => o.text())
+    expect(labels(1)).toContain('独立版')
+    expect(labels(2)).toEqual(['未配置', '已过期', '试用中', '有效授权'])
+    expect(labels(3)).toEqual(['已配齐', '未配齐'])
+    expect(labels(4)).toEqual(['已绑定', '未绑定', '可升级'])
+  })
+})

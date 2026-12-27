@@ -117,7 +117,12 @@ export async function exportEmployees(params: { keyword?: string; status?: strin
   const blob = await resp.blob()
   const durl = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
-  a.download = '员工数据_全部.csv'
+  // 服务端 Content-Disposition 会给出随筛选变化的中文名；这里只作响应头缺失时的回落，口径与后端一致
+  const fallbackParts = ['员工数据']
+  if (params.status === 'enabled') fallbackParts.push('正常')
+  if (params.status === 'disabled') fallbackParts.push('已停用')
+  if (params.keyword?.trim()) fallbackParts.push('搜索结果')
+  a.download = (fallbackParts.length === 1 ? ['员工数据', '全部'] : fallbackParts).join('_') + '.csv'
   const disp = resp.headers.get('Content-Disposition') || ''
   const m = /filename\*=UTF-8''([^;]+)/i.exec(disp) || /filename="?([^";]+)"?/i.exec(disp)
   if (m) a.download = decodeURIComponent(m[1])

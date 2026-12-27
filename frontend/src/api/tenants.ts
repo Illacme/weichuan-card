@@ -85,13 +85,17 @@ export interface CompanyAdminItem {
   wxOpenidMasked?: string
 }
 
-// 企业列表（含员工/管理员数量），服务端分页 + 关键字（名称/简称）+ 状态筛选。
+// 企业列表（含员工/管理员数量），服务端分页 + 关键字（名称/简称）+ 状态 + 复合筛选。
 // 这是「企业管理」页用的重接口：每条带员工数/授权/存储等统计，且受 maxPageSize=100 限制。
 export function listCompanies(params: {
   page?: number
   size?: number
   keyword?: string
   status?: string
+  mpMode?: string
+  license?: string
+  wxConfigured?: string
+  pack?: string
 } = {}): Promise<Paged<CompanyItem>> {
   return http.get('/admin/companies', { params }).then((r) => toPaged<CompanyItem>(r))
 }

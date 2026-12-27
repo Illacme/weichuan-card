@@ -5,22 +5,44 @@
         <h3>企业管理</h3>
         <div class="bar-right">
           <span class="bar-tip">平台超级管理员：开通/停用企业、管理企业管理员</span>
-          <el-select v-model="statusFilter" placeholder="全部状态" clearable style="width: 110px">
-            <el-option label="运营中" value="enabled" />
-            <el-option label="已停用" value="disabled" />
-          </el-select>
-          <el-input
-            v-model="keyword"
-            placeholder="搜索企业名称/简称"
-            clearable
-            :prefix-icon="Search"
-            style="width: 200px"
-          />
           <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
           <el-button type="primary" :icon="Plus" :disabled="locked" @click="openCreate"
             >开通企业</el-button
           >
         </div>
+      </div>
+
+      <div class="filter-bar">
+        <el-select v-model="statusFilter" placeholder="全部状态" clearable class="filter-item">
+          <el-option label="运营中" value="enabled" />
+          <el-option label="已停用" value="disabled" />
+        </el-select>
+        <el-select v-model="mpModeFilter" placeholder="全部接入方式" clearable class="filter-item">
+          <el-option label="平台版" value="platform" />
+          <el-option label="独立版" value="independent" />
+        </el-select>
+        <el-select v-model="licenseFilter" placeholder="全部授权" clearable class="filter-item">
+          <el-option label="未配置" value="none" />
+          <el-option label="已过期" value="expired" />
+          <el-option label="试用中" value="trial" />
+          <el-option label="有效授权" value="active" />
+        </el-select>
+        <el-select v-model="wxFilter" placeholder="全部微信凭据" clearable class="filter-item">
+          <el-option label="已配齐" value="true" />
+          <el-option label="未配齐" value="false" />
+        </el-select>
+        <el-select v-model="packFilter" placeholder="全部行业包" clearable class="filter-item">
+          <el-option label="已绑定" value="bound" />
+          <el-option label="未绑定" value="unbound" />
+          <el-option label="可升级" value="outdated" />
+        </el-select>
+        <el-input
+          v-model="keyword"
+          placeholder="搜索企业名称/简称"
+          clearable
+          :prefix-icon="Search"
+          class="filter-kw"
+        />
       </div>
 
       <!-- 独立版企业锁定：整体只读，并说明在哪里能解除 -->
@@ -1040,13 +1062,27 @@ const auth = useAuthStore()
 // 后端 writeLocked 才是最终防线，前端只是避免「点了才报错」。
 const locked = computed(() => auth.independentLock)
 
-// 状态筛选在闭包里读，loader 签名仍是 useServerTable 约定的 {page,size,keyword}；
-// 后端 /api/admin/companies 支持 enabled/disabled，分页与 total 都按筛后结果算。
+// 复合筛选在闭包里读，loader 签名仍是 useServerTable 约定的 {page,size,keyword}；
+// 后端对派生筛选（授权/微信凭据/可升级）先算全集再分页，total 与页码都按筛后结果算。
 const statusFilter = ref('')
-const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) =>
-  listCompanies({ ...q, ...(statusFilter.value ? { status: statusFilter.value } : {}) })
-)
-watch(statusFilter, () => {
+const mpModeFilter = ref('')
+const licenseFilter = ref('')
+const wxFilter = ref('')
+const packFilter = ref('')
+const { rows, keyword, currentPage, size, total, loading, load } = useServerTable((q) => {
+  const { keyword: kw, ...rest } = q
+  return listCompanies({
+    ...rest,
+    ...(kw ? { keyword: kw } : {}),
+    ...(statusFilter.value ? { status: statusFilter.value } : {}),
+    ...(mpModeFilter.value ? { mpMode: mpModeFilter.value } : {}),
+    ...(licenseFilter.value ? { license: licenseFilter.value } : {}),
+    ...(wxFilter.value ? { wxConfigured: wxFilter.value } : {}),
+    ...(packFilter.value ? { pack: packFilter.value } : {}),
+  })
+})
+// 切到非第 1 页时靠 watcher 回第 1 页触发一次加载，避免重复请求
+watch([statusFilter, mpModeFilter, licenseFilter, wxFilter, packFilter], () => {
   if (currentPage.value !== 1) currentPage.value = 1
   else void load()
 })
@@ -2235,11 +2271,30 @@ function todayStr(): string {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .bar-tip {
   font-size: 12px;
   color: #909399;
   margin-right: 4px;
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.filter-item {
+  width: 140px;
+}
+.filter-kw {
+  width: 200px;
+}
+@media (max-width: 767px) {
+  .filter-item,
+  .filter-kw {
+    flex: 1 1 100%;
+  }
 }
 .divider-hint {
   font-size: 12px;

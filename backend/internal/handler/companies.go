@@ -83,6 +83,24 @@ func writeLocked(c *gin.Context) bool {
 	return true
 }
 
+// companyLicenseFilterMatch 授权状态筛选，与前端 licText/licTagType 同一口径：
+// none=未配置、expired=已过期、trial=试用中、active=其余有效授权（正式/独立版/已授权）。
+// 非法值一律不过滤，与 statusCond 的约定一致。
+func companyLicenseFilterMatch(lic model.TenantLicense, expired bool, f string) bool {
+	switch f {
+	case "none":
+		return lic.ID == 0
+	case "expired":
+		return lic.ID > 0 && expired
+	case "trial":
+		return lic.ID > 0 && !expired && lic.Edition == "trial"
+	case "active":
+		return lic.ID > 0 && !expired && lic.Edition != "trial"
+	default:
+		return true
+	}
+}
+
 // countByCompany 批量统计「某企业下的记录数」：一次 group by 拿到所有目标企业的计数，
 // 替代原先逐企业 COUNT 的 N+1 写法。ids 为空时返回空 map（不再查库）。
 func countByCompany(db *gorm.DB, tableModel interface{}, ids []int64) map[int64]int64 {
@@ -212,9 +230,11 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 
 	// 企业列表（含员工数/管理员数，供平台方总览）
 	//
-	// 分页 + 关键字（名称/简称）+ 状态筛选，参数见 handler/pagination.go 的文件头约定。
-	// 数量统计改为「按当前页 id 批量 group by」：原写法是每行 2 次 COUNT（N+1），
-	// 租户一多就是 2N 次查询；现在固定 2 次，与页数无关。
+	// 分页 + 关键字（名称/简称）+ 状态 + 复合筛选，参数见 handler/pagination.go 的文件头约定。
+	// 数量统计批量 group by（固定 2 次，与页数无关）；授权 / 微信凭据 / 可升级是跨表或
+	// 二进制内置版本算出的派生值，无法下推 SQL WHERE，因此先按 SQL 条件取候选集、
+	// 批量算派生值、内存过滤后再分页——total 与页码都按筛后全集算，不会页内漏数据。
+	// 企业数=租户数（远小于员工/访客），全量候选可控（与 /companies/options 同量级）。
 	r.GET("/api/admin/companies", plat, func(c *gin.Context) {
 		page, size := pageParams(c)
 
@@ -225,9 +245,27 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 		if cond, v := statusCond(c.Query("status"), "enabled", "disabled"); cond != "" {
 			q = q.Where(cond, v)
 		}
+		// 「接入方式」与「行业包已绑/未绑」可直接下推；空 mp_mode 等同平台版。
+		// pack=outdated 依赖二进制内置版本，留到派生阶段判断。
+		switch c.Query("mpMode") {
+		case MPModePlatform:
+			q = q.Where("mp_mode <> ? OR mp_mode IS NULL OR mp_mode = ''", MPModeIndependent)
+		case MPModeIndependent:
+			q = q.Where("mp_mode = ?", MPModeIndependent)
+		}
+		packFilter := c.Query("pack")
+		switch packFilter {
+		case "bound":
+			q = q.Where("industry_pack_code <> ''")
+		case "unbound":
+			q = q.Where("industry_pack_code = ''")
+		}
 
 		var comps []model.Company
-		total, page := pagedQuery(q, "id asc", &comps, page, size)
+		if err := q.Order("id asc").Find(&comps).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
 
 		ids := make([]int64, 0, len(comps))
 		for _, comp := range comps {
@@ -243,6 +281,8 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 		storeBytes := storageBytesByCompany(db, ids)
 		lics := tenantLicensesByCompany(db, ids)
 		now := time.Now()
+		licenseFilter := c.Query("license")
+		wxFilter := c.Query("wxConfigured")
 
 		data := make([]gin.H, 0, len(comps))
 		for _, comp := range comps {
@@ -252,6 +292,20 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			if !lic.ExpiresAt.IsZero() {
 				exp = lic.ExpiresAt.Format("2006-01-02")
 				expired = now.After(lic.ExpiresAt)
+			}
+			if !companyLicenseFilterMatch(lic, expired, licenseFilter) {
+				continue
+			}
+			wxConfigured := wxOK[comp.ID]
+			if wxFilter == "true" && !wxConfigured {
+				continue
+			}
+			if wxFilter == "false" && wxConfigured {
+				continue
+			}
+			outdated := packVersionOutdated(comp.IndustryPackCode, comp.IndustryPackVersion)
+			if packFilter == "outdated" && !outdated {
+				continue
 			}
 			mpMode := comp.MPMode
 			if mpMode == "" {
@@ -269,9 +323,9 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 				// 前端拿到清单后自己映射包名是零成本的。
 				"industryPackCode":     comp.IndustryPackCode,
 				"industryPackVersion":  comp.IndustryPackVersion,
-				"industryPackOutdated": packVersionOutdated(comp.IndustryPackCode, comp.IndustryPackVersion),
+				"industryPackOutdated": outdated,
 				"employeeCount":        empCnt[comp.ID], "adminCount": adminCnt[comp.ID],
-				"wxConfigured": wxOK[comp.ID],
+				"wxConfigured": wxConfigured,
 				// storageBytes 是「自本功能启用起累计的上传量」，不是磁盘真实占用（见 model.StorageUsage）
 				"storageBytes":     storeBytes[comp.ID],
 				"licenseExists":    lic.ID > 0,
@@ -281,7 +335,8 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 				"licenseExpired":   expired,
 			})
 		}
-		pagedOK(c, data, total, page, size)
+		pageRows, total, page := pagedSlice(data, page, size)
+		pagedOK(c, pageRows, total, page, size)
 	})
 
 	// 顶栏企业下拉专用的轻量全量接口（与上面的企业管理列表刻意分开）。
