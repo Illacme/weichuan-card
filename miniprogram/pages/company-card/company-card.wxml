@@ -58,7 +58,9 @@
     <view class="cc-logo-wrap">
       <image class="cc-logo" src="{{logo}}" mode="aspectFit" wx:if="{{logo && logoFail !== logo}}"
         binderror="onImgFail" data-fail="logoFail" data-src="{{logo}}" />
-      <view class="cc-logo-fallback" wx:else>{{company.shortName || '企业'}}</view>
+      <view class="cc-logo-fallback" wx:else>
+        <view class="cc-logo-line" wx:for="{{company.logoLines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
+      </view>
     </view>
     <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
 

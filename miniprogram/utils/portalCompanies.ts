@@ -7,6 +7,11 @@
 // 「我的」点切换，相同查询直接命中，不会重复请求。请求层已为这条 GET 自动附加
 // ?cv=N，可安全开启 CDN 缓存。
 import { request, assetUrl } from './request'
+import { logoPlaceholderLines } from './logoLines'
+
+// 门户无 LOGO 简称占位：88rpx 盒宽 / 26rpx 字号，一行最多 3 字
+export const portalLogoLines = (name: string): string[] => logoPlaceholderLines(name, 3)
+export { logoPlaceholderLines }
 
 export interface PortalCompany {
   id: number
@@ -25,23 +30,6 @@ export interface PortalCompaniesPage {
 
 export const PORTAL_PAGE_SIZE = 50
 const MAX_CACHE_ENTRIES = 24
-
-// 无 LOGO 简称占位的统一分行规则（88rpx 盒宽 / 26rpx 字号，一行最多 3 字，盒内最多两行）：
-//   ≤3 字：一行（3 字 78rpx 恰好放下）；
-//   ≥4 字：两行尽量均分、每行最多 3 字 —— 4→2+2、5→3+2、6→3+3；
-//   >6 字：首行 3 字 + 次行 2 字加省略号（放不下的字明确截断，不静默溢出）。
-// 依赖浏览器按字宽自动折行会让 4 字填成 3+1、5 字填成 3+2 却各行不齐，
-// 且各机型字宽略有差异；这里用一条公式显式分行，任何字数、任何设备同一规则居中。
-export function portalLogoLines(name: string): string[] {
-  const chars = Array.from((name || '').trim())
-  const n = chars.length
-  if (n <= 3) return n ? [chars.join('')] : []
-  const first = Math.min(3, Math.ceil(n / 2))
-  const head = chars.slice(0, first).join('')
-  const rest = chars.slice(first)
-  if (rest.length <= 3) return [head, rest.join('')]
-  return [head, rest.slice(0, 2).join('') + '…']
-}
 
 let cacheCv = 0
 let cache = new Map<string, PortalCompaniesPage>()

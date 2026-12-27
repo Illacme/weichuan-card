@@ -144,20 +144,25 @@
   width: 112rpx;
   height: 112rpx;
 }
+/* 无 LOGO 简称占位：与门户同一分行规则（logoPlaceholderLines，C=3）。
+   column + 逐行居中，4 字折成「锦耀 / 科技」而非 3+1；不加内边距，保 3 字一行宽度。 */
 .cc-logo-fallback {
   width: 100%;
   height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 8rpx;
-  box-sizing: border-box;
   color: var(--wc-primary-deep);
   font-size: 26rpx;
   font-weight: 700;
   line-height: 1.25;
   word-break: break-all;
+}
+.cc-logo-line {
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .cc-fullname {
   margin-top: 16rpx;

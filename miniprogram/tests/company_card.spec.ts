@@ -31,7 +31,9 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(wxml).toContain('{{company.introText}}')
     expect(wxml).toContain('{{company.tel}}')
     expect(wxml).toContain('{{company.address}}')
-    expect(wxml).toMatch(/\{\{company\.shortName/)
+    // 无 LOGO 时按统一分行规则渲染企业简称占位（company.logoLines 派生自 shortName）
+    expect(wxml).toContain('wx:for="{{company.logoLines}}"')
+    expect(read('pages/company-card/company-card.ts')).toContain('logoPlaceholderLines(comp.shortName')
     expect(wxml).toMatch(/class="cc-logo"[^>]*binderror="onImgFail"/)
     const avatars = wxml.match(/<image\b[^>]*class="cc-avatar"[^>]*>/g) || []
     expect(avatars.length, '员工头像必须挂缩略图回退').toBeGreaterThan(0)

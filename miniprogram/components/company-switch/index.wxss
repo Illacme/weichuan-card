@@ -226,14 +226,25 @@
   border-radius: 14rpx;
 }
 
+/* 无 LOGO 简称占位：68rpx 盒 / 28rpx 字号，一行最多 2 字（C=2），
+   与门户/企业名片同一两行均分公式；line-height 1.1 保证两行 62rpx 不溢出 68rpx 盒。 */
 .cs-item-logo-ph {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  text-align: center;
   background: var(--wc-primary-chip);
   color: var(--wc-primary);
   font-size: 28rpx;
   font-weight: 600;
+  line-height: 1.1;
+  overflow: hidden;
+  word-break: break-all;
+}
+.cs-logo-line {
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .cs-item-text {

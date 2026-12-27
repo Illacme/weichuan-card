@@ -38,7 +38,9 @@
         data-id="{{item.id}}" bindtap="onPick" hover-class="cs-item-hover" hover-stay-time="{{60}}">
         <image class="cs-item-logo" wx:if="{{item.logo && logoFailList[index] !== item.logo}}" src="{{item.logo}}"
           mode="aspectFit" binderror="onImgFail" data-fail="logoFailList" data-idx="{{index}}" data-src="{{item.logo}}" />
-        <view class="cs-item-logo cs-item-logo-ph" wx:else>企</view>
+        <view class="cs-item-logo cs-item-logo-ph" wx:else>
+          <view class="cs-logo-line" wx:for="{{item.logoLines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
+        </view>
         <view class="cs-item-text">
           <view class="cs-item-name">{{item.shortName || item.name}}</view>
           <view class="cs-item-full" wx:if="{{item.shortName && item.name && item.name !== item.shortName}}">{{item.name}}</view>

@@ -17,6 +17,10 @@ import {
 import { getCompanyId, setCompanyId } from '../../utils/tenant'
 import { SOURCE_COMPANY_ID } from '../../utils/sourceConfig'
 import { onImgFail } from '../../utils/thumb'
+import { logoPlaceholderLines } from '../../utils/logoLines'
+
+// 企业切换列表项的视图形态：logoLines 是展示期派生的简称分行，不进共享缓存
+type PortalCompanyView = PortalCompany & { logoLines: string[] }
 
 // 搜索防抖：先用当前已加载页做即时本地过滤，180ms 后再走服务端搜索
 const SEARCH_DEBOUNCE_MS = 180
@@ -34,9 +38,9 @@ Component({
     currentLogo: '',
     logoFail: '',
     visible: false,
-    companies: [] as PortalCompany[],
-    filtered: [] as PortalCompany[],
-    // 按行号记下加载失败的企业 LOGO 地址，失败即回落到「企」字占位
+    companies: [] as PortalCompanyView[],
+    filtered: [] as PortalCompanyView[],
+    // 按行号记下加载失败的企业 LOGO 地址，失败即回落到企业简称占位
     logoFailList: [] as string[],
     keyword: '',
     page: 1,
@@ -97,7 +101,8 @@ Component({
           size: PORTAL_PAGE_SIZE,
           force: force || this.data.error,
         })
-        const list = reset ? res.list : (this.data.companies as PortalCompany[]).concat(res.list)
+        const list = (reset ? res.list : (this.data.companies as PortalCompanyView[]).concat(res.list))
+          .map((c) => ({ ...c, logoLines: logoPlaceholderLines(c.shortName || c.name || '企', 2) }))
         this.setData({
           companies: list,
           filtered: list,
@@ -132,7 +137,7 @@ Component({
       // 先用已加载页即时本地过滤，防抖 180ms 后再走服务端 q 搜索（覆盖未加载的企业）。
       const raw = String((e && e.detail && e.detail.value) || '')
       const kw = raw.trim().toLowerCase()
-      const companies = this.data.companies as PortalCompany[]
+      const companies = this.data.companies as PortalCompanyView[]
       const filtered = kw
         ? companies.filter((c) =>
             String(c.shortName || '').toLowerCase().includes(kw) ||
@@ -152,7 +157,7 @@ Component({
       const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id) || 0
       if (id <= 0) return
       this.clearSearchTimer()
-      const picked = (this.data.companies as PortalCompany[]).find((c) => c.id === id)
+      const picked = (this.data.companies as PortalCompanyView[]).find((c) => c.id === id)
       const name = (picked && (picked.shortName || picked.name)) || ('企业 ' + id)
       setCompanyId(id)
       this.setData({

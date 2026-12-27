@@ -22,6 +22,7 @@ import { setCompanyId } from '../../utils/tenant'
 import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded, type RequestSignal } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
+import { logoPlaceholderLines } from '../../utils/logoLines'
 
 // 企业门面的补充内容（精选项目 / 业务服务）复用首页两条公开接口，
 // 但它们只是「锦上添花」：网络抖动或接口异常时静默降级成空数组，
@@ -85,6 +86,7 @@ Page({
       tel: '',
       address: '',
       introText: '',
+      logoLines: [] as string[],
     },
     logo: '',
     logoFail: '',
@@ -243,6 +245,8 @@ Page({
         tel: comp.tel || '',
         address: comp.address || '',
         introText: comp.introText || '',
+        // 无 LOGO 简称占位：112rpx 盒 / 26rpx 字号，一行最多 3 字，与门户同一分行规则
+        logoLines: logoPlaceholderLines(comp.shortName || '企业', 3),
       }
       const v = comp.video || {}
       const video = {

@@ -146,6 +146,8 @@ describe('共享企业切换组件', () => {
     await flush()
     expect(inst.data.visible).toBe(true)
     expect(inst.data.companies).toHaveLength(2)
+    // 无 LOGO 简称占位按统一公式 C=2 派生分行（如「朗汇机电」→「朗汇 / 机电」）
+    expect(inst.data.companies[0].logoLines).toEqual(['朗汇', '机电'])
 
     inst.onSearch({ detail: { value: '星辰' } })
     expect(inst.data.filtered.map((x: any) => x.id)).toEqual([102])
