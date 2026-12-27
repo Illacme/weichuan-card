@@ -51,7 +51,7 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="valueScope === 'employee'" label="选择员工">
-          <el-select v-model="staffId" placeholder="选择员工" filterable style="width: 240px" @change="loadValues">
+          <el-select v-model="staffId" placeholder="选择员工" filterable style="width: 100%; max-width: 240px" @change="loadValues">
             <el-option v-for="s in staffs" :key="s.staffId" :label="s.name" :value="s.staffId" />
           </el-select>
         </el-form-item>

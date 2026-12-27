@@ -24,7 +24,7 @@
     <el-collapse v-if="stylePresets" class="style-preset-collapse">
       <el-collapse-item name="presets">
         <template #title>
-          <span>风格预设组合（规划中，暂不可选）</span>
+          <span>风格预设组合（只读 · 整组套用未开放）</span>
           <el-tag v-if="stylePresets.enabled" type="success" size="small" effect="plain" style="margin-left: 8px">
             已启用
           </el-tag>
@@ -150,8 +150,10 @@
           </div>
         </template>
       </el-table-column>
+      <!-- 手机端只留「展开 + 名称 + 版本(版本历史入口) + 状态(启停)」：
+           原表 8 列固定宽约 1030px，编码/风格/分类数/使用情况都能在展开区或大图里看到。 -->
       <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
-      <el-table-column prop="code" label="编码" min-width="200" show-overflow-tooltip>
+      <el-table-column prop="code" label="编码" min-width="200" show-overflow-tooltip v-if="!isPhone">
         <template #default="{ row }"><code class="mono">{{ row.code }}</code></template>
       </el-table-column>
       <el-table-column prop="version" label="版本" width="120" align="center">
@@ -179,7 +181,7 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="风格模板" min-width="140" align="center">
+      <el-table-column label="风格模板" min-width="140" align="center" v-if="!isPhone">
         <template #default="{ row }">
           <div class="appearance-cell">
             <span
@@ -196,10 +198,10 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="分类数" width="90" align="center">
+      <el-table-column label="分类数" width="90" align="center" v-if="!isPhone">
         <template #default="{ row }">{{ row.categories.length }}</template>
       </el-table-column>
-      <el-table-column label="使用情况" min-width="170">
+      <el-table-column label="使用情况" min-width="170" v-if="!isPhone">
         <template #default="{ row }">
           <div class="usage-bound">绑定 {{ row.usage.boundCompanies }} 家</div>
           <div v-if="row.usage.outdatedCompanies" class="usage-row">
@@ -306,7 +308,9 @@ import {
 } from '@/api/industryPacks'
 import { getStylePresets, type StylePresetsData } from '@/api/stylePresets'
 import { libraryFileUrl } from '@/api/assets'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 
+const { isPhone } = useBreakpoint()
 // embedded=true：被「行业运营」父页签内嵌时隐藏自有标题栏；独立打开时保持原样。
 const props = defineProps<{ embedded?: boolean }>()
 
@@ -511,6 +515,10 @@ onMounted(load)
   justify-content: flex-end;
   margin-bottom: 12px;
 }
+.pack-filter :deep(.status-filter) {
+  width: 130px;
+  max-width: 100%;
+}
 .page-bar {
   display: flex;
   align-items: center;
@@ -528,6 +536,35 @@ onMounted(load)
 .bar-tip {
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+/* 手机端：标题栏与筛选各占一行，展开区收紧左侧缩进，预设值允许换行 */
+@media (max-width: 767px) {
+  .page-bar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bar-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .bar-tip {
+    width: 100%;
+  }
+  .pack-filter {
+    justify-content: flex-start;
+  }
+  .pack-filter :deep(.status-filter) {
+    width: 100%;
+    max-width: 200px;
+  }
+  .pack-expand {
+    padding: 4px 8px 12px;
+  }
+  .preset-module {
+    flex-wrap: wrap;
+    word-break: break-word;
+  }
 }
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

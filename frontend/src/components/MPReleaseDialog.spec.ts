@@ -6,6 +6,7 @@
 //   2. ElMessage / ElMessageBox 用 spyOn 监视而非 mock 整个模块——mock 掉
 //      element-plus 会连带打断 el-* 的按需引入。
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount } from '@vue/test-utils'
 import { nextTick, defineComponent, h, inject, provide } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -35,6 +36,11 @@ vi.mock('@/api/mpRelease', () => ({
   mpReleaseTagType: (s: string) =>
     s === 'auditing' ? 'primary' : s === 'audit_passed' ? 'warning' : s === 'released' ? 'success' : s === 'rejected' ? 'danger' : 'info',
 }))
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
+})
 
 // ---- 轻量桩：只渲染插槽。表格用 StatDetail.spec.ts 同款的 provide/inject 行上下文：
 //      ElTable 为每行包一层 TableRow 并 provide 行数据，ElTableColumn 注入后转发给 #default 槽 ----
@@ -98,7 +104,7 @@ const ElTableColumn = defineComponent({
         : props.prop && row
           ? String(row[props.prop] ?? '')
           : ''
-      return h('div', { class: 'el-table-column' }, content)
+      return h('div', { class: 'el-table-column', 'data-label': props.label }, content)
     }
   },
 })
@@ -170,6 +176,7 @@ function buttons(w: ReturnType<typeof mountDialog>) {
 
 describe('MPReleaseDialog', () => {
   beforeEach(() => {
+    isPhoneRef.value = false
     vi.restoreAllMocks()
     // 命令式 API 用 spyOn 监视而非 mock 整个 element-plus 模块（mock 掉会打断
     // el-* 的按需引入）。as any：这里只关心「被调用过 / 返回值决定走哪条分支」，
@@ -322,6 +329,34 @@ describe('MPReleaseDialog', () => {
     // 上传成功后弹窗关掉、列表重新拉过一次（1 次首拉 + 1 次刷新）
     expect(apiMocks.list).toHaveBeenCalledTimes(2)
     expect(ElMessage.success).toHaveBeenCalled()
+  })
+
+  it('手机端收掉说明/审核单号/时间列，保留版本号/状态/驳回原因/操作，弹窗挂 resp-dialog', async () => {
+    apiMocks.list.mockResolvedValue({ list: [row({ status: 'rejected', auditReason: '文案不合规' })], total: 1, page: 1, size: 10 })
+    const desk = mount(MPReleaseDialog, {
+      props: { company: { id: 1, name: '甲公司' }, modelValue: true },
+      global: { stubs, directives: { loading: {} } },
+    })
+    await nextTick()
+    await nextTick()
+    expect(desk.findAll('.el-table-row')[0].findAll('.el-table-column').map((c) => c.attributes('data-label')))
+      .toEqual(['版本号', '状态', '说明', '审核单号', '驳回原因', '提交时间', '上线时间', '操作'])
+
+    isPhoneRef.value = true
+    const phone = mount(MPReleaseDialog, {
+      props: { company: { id: 1, name: '甲公司' }, modelValue: true },
+      global: { stubs, directives: { loading: {} } },
+    })
+    await nextTick()
+    await nextTick()
+    const cols = phone.findAll('.el-table-row')[0].findAll('.el-table-column')
+    expect(cols.map((c) => c.attributes('data-label'))).toEqual(['版本号', '状态', '驳回原因', '操作'])
+    expect(cols[2].text()).toContain('文案不合规')
+    expect(cols[3].text()).toContain('重新提审')
+
+    const src = readFileSync('src/components/MPReleaseDialog.vue', 'utf8')
+    expect(src).toContain("import { useBreakpoint } from '@/composables/useBreakpoint'")
+    expect(src.match(/class="[^"]*resp-dialog[^"]*"/g)).toHaveLength(3)
   })
 })
 

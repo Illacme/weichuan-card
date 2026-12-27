@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount } from '@vue/test-utils'
 import { mountOpts, flush, paged, rowOf, btnIn, dlgOf } from '@/test/elStubs'
 import CompanyRegisterApply from './CompanyRegisterApply.vue'
@@ -26,6 +27,11 @@ vi.mock('@element-plus/icons-vue', () => ({
   Refresh: { render: () => null },
   Search: { render: () => null },
 }))
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
+})
 
 function rows() {
   return [
@@ -66,6 +72,7 @@ async function mountPage() {
 
 describe('企业注册审核页', () => {
   beforeEach(() => {
+    isPhoneRef.value = false
     vi.clearAllMocks()
     mocks.listCompanyRegisters.mockResolvedValue(paged(rows()))
     mocks.approveCompanyRegister.mockResolvedValue({ companyId: 101 })
@@ -120,5 +127,29 @@ describe('企业注册审核页', () => {
     await flush()
     const lastCall = mocks.listCompanyRegisters.mock.calls.at(-1)?.[0]
     expect(lastCall?.status).toBe('pending')
+  })
+
+  it('手机端收掉次要列，只留企业名称/手机号/状态/操作，审核动作不被挤出屏幕', async () => {
+    const desk = await mountPage()
+    expect(desk.findAll('.el-table-row')[0].findAll('.el-table-column')).toHaveLength(9)
+
+    isPhoneRef.value = true
+    const phone = await mountPage()
+    const cells = phone.findAll('.el-table-row')[0].findAll('.el-table-column')
+    expect(cells.map((c) => c.attributes('data-prop'))).toEqual([
+      'companyName', 'phone', undefined, undefined,
+    ])
+    expect(cells[2].text()).toContain('待审核')
+    expect(cells[3].text()).toContain('通过')
+  })
+
+  it('源码守门：五个次要列必须按 isPhone 收，不许写死全量', () => {
+    const src = readFileSync('src/views/platform/CompanyRegisterApply.vue', 'utf8')
+    expect(src).toContain("import { useBreakpoint } from '@/composables/useBreakpoint'")
+    for (const label of ['提交时间', '简称', '联系人', '管理员账号', '驳回原因']) {
+      expect(src, `${label} 列在手机上没收掉`).toMatch(
+        new RegExp(`<el-table-column[^>]*label="${label}"[^>]*v-if="!isPhone"`),
+      )
+    }
   })
 })

@@ -3,7 +3,7 @@
     v-model="visible"
     :title="`小程序版本 - ${company?.name || ''}`"
     width="900px"
-    class="rel-dialog"
+    class="rel-dialog resp-dialog"
     @closed="reset"
   >
     <!-- 链路说明：把「为什么有这些按钮、点了会发生什么」讲在明处。
@@ -26,6 +26,8 @@
       </span>
     </div>
 
+    <!-- 手机端只留「版本号 + 状态 + 驳回原因 + 操作」：原表 8 列约 1190px，
+         驳回理由与提审按钮都会被推到屏外；说明/审核单号/时间列按 isPhone 收掉。 -->
     <el-table :data="rows" v-loading="loading" border stripe max-height="420">
       <el-table-column prop="userVersion" label="版本号" width="110" align="center" />
       <el-table-column label="状态" width="110" align="center">
@@ -35,8 +37,8 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="userDesc" label="说明" min-width="150" show-overflow-tooltip />
-      <el-table-column label="审核单号" width="100" align="center">
+      <el-table-column prop="userDesc" label="说明" min-width="150" show-overflow-tooltip v-if="!isPhone" />
+      <el-table-column label="审核单号" width="100" align="center" v-if="!isPhone">
         <template #default="{ row }">{{ row.auditId || '—' }}</template>
       </el-table-column>
       <!-- 驳回原因单独一列且危险色：被驳回的版本要能一眼看到为什么，
@@ -47,10 +49,10 @@
           <span v-else class="rel-muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="提交时间" width="160" show-overflow-tooltip>
+      <el-table-column label="提交时间" width="160" show-overflow-tooltip v-if="!isPhone">
         <template #default="{ row }">{{ row.submittedAt ? formatDateTime(row.submittedAt) : '—' }}</template>
       </el-table-column>
-      <el-table-column label="上线时间" width="160" show-overflow-tooltip>
+      <el-table-column label="上线时间" width="160" show-overflow-tooltip v-if="!isPhone">
         <template #default="{ row }">{{ row.releasedAt ? formatDateTime(row.releasedAt) : '—' }}</template>
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right" align="center">
@@ -106,7 +108,7 @@
     />
 
     <!-- 登记版本：版本号即 CI 上传时填的那个号，后台无法验证，写错会在提审时暴露 -->
-    <el-dialog v-model="regVisible" title="登记版本" width="480px" append-to-body>
+    <el-dialog v-model="regVisible" title="登记版本" width="480px" class="resp-dialog" append-to-body>
       <el-form ref="regFormRef" :model="regForm" :rules="regRules" label-width="90px">
         <el-form-item label="版本号" prop="userVersion">
           <el-input v-model="regForm.userVersion" placeholder="如 1.2.0，须与 CI 上传时一致" clearable />
@@ -128,7 +130,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="uploadVisible" title="上传小程序代码" width="600px" append-to-body>
+    <el-dialog v-model="uploadVisible" title="上传小程序代码" width="600px" class="resp-dialog" append-to-body>
       <el-alert
         v-if="uploadProblems.length > 0"
         type="error"
@@ -188,7 +190,9 @@ import {
   type MPReleaseItem,
 } from '@/api/mpRelease'
 import { formatDateTime } from '@/utils/datetime'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 
+const { isPhone } = useBreakpoint()
 const props = defineProps<{
   company: { id: number; name: string; wxConfigured?: boolean } | null
 }>()
@@ -471,6 +475,14 @@ async function undoAudit(row: any) {
 .rel-tip {
   font-size: 12px;
   color: #909399;
+}
+@media (max-width: 767px) {
+  .rel-bar {
+    flex-wrap: wrap;
+  }
+  .rel-tip {
+    width: 100%;
+  }
 }
 .rel-reason {
   color: #f56c6c;

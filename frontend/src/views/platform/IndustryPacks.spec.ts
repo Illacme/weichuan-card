@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, provide, inject, computed } from 'vue'
 
@@ -34,6 +36,11 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, ZoomIn: {} }))
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
+})
 
 import { listIndustryPacks, getIndustryPackHistory, setIndustryPackStatus } from '@/api/industryPacks'
 import { getStylePresets } from '@/api/stylePresets'
@@ -182,6 +189,7 @@ async function setup() {
 
 describe('行业包页 · 只读清单', () => {
   beforeEach(() => {
+    isPhoneRef.value = false
     vi.clearAllMocks()
     // 每例拿独立副本：开关用例会更新行状态，不能让下一例读到上一例的残留值
     ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: structuredClone(packs) })
@@ -426,7 +434,8 @@ describe('行业包页 · 只读清单', () => {
     const collapse = w.find('.style-preset-collapse')
     expect(collapse.exists()).toBe(true) // 预设区块应渲染
     const text = collapse.text()
-    expect(text).toContain('规划中，暂不可选')
+    expect(text).toContain('只读 · 整组套用未开放')
+    expect(text).not.toContain('规划中') // 单模块变体早已可选，不能再让人误以为整套风格系统没做完
     expect(text).toContain('整组套用未开放') // enabled=false 只挡整组套用，不能让人以为整体不可选
     expect(text).toContain('内容管理 → 风格模板')
     expect(text).toContain('第 4 步')
@@ -504,5 +513,28 @@ describe('行业包页 · 只读清单', () => {
     await w.find('select.status-filter').setValue('enabled')
     expect(w.findAll('.el-table-row')).toHaveLength(1)
     expect(w.text()).toContain('工程机电')
+  })
+
+  it('手机端收掉次要列，只留展开/名称/版本/状态，启停与版本历史仍可点', async () => {
+    const desk = await setup()
+    expect(desk.findAll('.el-table-row')[0].findAll('.el-table-column')).toHaveLength(8)
+
+    isPhoneRef.value = true
+    const phone = await setup()
+    const cols = phone.findAll('.el-table-row')[0].findAll('.el-table-column')
+    expect(cols.map((c) => c.attributes('data-label'))).toEqual([undefined, '名称', '版本', '状态'])
+    expect(cols[2].text()).toContain('版本历史')
+    expect(cols[3].text()).toContain('停用')
+  })
+
+  it('源码守门：四个次要列按 isPhone 收，两个弹窗都挂 resp-dialog 手机全屏', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/views/platform/IndustryPacks.vue'), 'utf8')
+    expect(src).toContain("import { useBreakpoint } from '@/composables/useBreakpoint'")
+    for (const label of ['编码', '风格模板', '分类数', '使用情况']) {
+      expect(src, `${label} 列在手机上没收掉`).toMatch(
+        new RegExp(`<el-table-column[^>]*label="${label}"[^>]*v-if="!isPhone"`),
+      )
+    }
+    expect(src.match(/class="resp-dialog"/g)).toHaveLength(2)
   })
 })

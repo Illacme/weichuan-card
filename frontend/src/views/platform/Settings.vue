@@ -254,7 +254,7 @@
       v-model="wizardOpen"
       title="配置向导"
       width="720px"
-      class="wizard-dialog"
+      class="wizard-dialog resp-dialog"
       :close-on-click-modal="false"
     >
       <!-- 步骤条：自绘 chips 而非 el-steps——要的是「可点击回跳 + 每步待配置数」，

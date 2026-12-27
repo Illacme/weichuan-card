@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, provide, inject, computed } from 'vue'
 
@@ -12,6 +13,11 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+const isPhoneRef = vi.hoisted(() => ({ value: false }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
+})
 
 import { listIndustryPacks } from '@/api/industryPacks'
 import { getIndustryDashboard } from '@/api/industryDashboard'
@@ -95,6 +101,7 @@ function mountPage() {
 }
 
 beforeEach(() => {
+  isPhoneRef.value = false
   vi.mocked(listIndustryPacks).mockResolvedValue({ code: 0, data: packs } as any)
   vi.mocked(getIndustryDashboard).mockResolvedValue({ code: 0, data: dashboardData } as any)
 })
@@ -178,5 +185,28 @@ describe('行业看板页', () => {
     const w = mountPage()
     await flushPromises()
     expect(w.find('.el-table').exists()).toBe(false)
+  })
+
+  it('手机端收掉 v-for 指标列，把同样的指标折进分组单元格，数据不丢', async () => {
+    isPhoneRef.value = true
+    const w = mountPage()
+    await flushPromises()
+    const labels = Array.from(new Set(
+      w.findAll('.col').map((c) => c.attributes('data-label')).filter(Boolean)
+    ))
+    expect(labels).toEqual(['分组', '企业数'])
+    const metrics = w.findAll('.phone-metrics')
+    expect(metrics).toHaveLength(2)
+    expect(metrics[0].text()).toContain('分享率')
+    expect(metrics[0].text()).toContain('25.0%')
+    expect(metrics[0].text()).toContain('留资数')
+    expect(metrics[0].text()).toContain('4')
+  })
+
+  it('源码守门：手机端筛选控件纵向铺满，不留 200/180/260px 固定宽', () => {
+    const src = readFileSync('src/views/platform/IndustryDashboard.vue', 'utf8')
+    expect(src).toContain("import { useBreakpoint } from '@/composables/useBreakpoint'")
+    expect(src).toContain('const tableCards = computed(() => (isPhone.value ? [] : visibleCards.value))')
+    expect(src).toMatch(/@media \(max-width: 767px\)\s*\{[\s\S]*\.filter-item\s*\{[^}]*flex-direction:\s*column/s)
   })
 })

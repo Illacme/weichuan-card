@@ -1616,4 +1616,13 @@ describe('content/CompanyProfile', () => {
       expect(mocks.saveCompanyProfile).toHaveBeenCalled()
     })
   })
+
+  it('窄屏表单固定宽下拉改为自适应：视频来源不超过容器宽', () => {
+    const sfc = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'CompanyProfile.vue'),
+      'utf8'
+    )
+    expect(sfc).toContain('style="width: 100%; max-width: 280px"')
+    expect(sfc).not.toContain('style="width: 280px"')
+  })
 })

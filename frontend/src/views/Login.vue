@@ -126,4 +126,12 @@ async function onSubmit() {
   width: 100%;
   margin-top: 4px;
 }
+/* 手机端软键盘弹出时 100vh 会顶掉登录按钮：改为可滚动的最小高度 */
+@media (max-width: 767px) {
+  .login-wrap {
+    height: auto;
+    min-height: 100dvh;
+    padding: 24px 0;
+  }
+}
 </style>

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, provide, inject } from 'vue'
 import CustomFields from './CustomFields.vue'
@@ -240,5 +241,11 @@ describe('自定义字段管理页', () => {
     await employeeRadio.trigger('click')
     await flushPromises()
     expect(vm.canSave).toBe(false)
+  })
+
+  it('窄屏表单固定宽下拉改为自适应：选择员工不超过容器宽', () => {
+    const src = readFileSync('src/views/content/CustomFields.vue', 'utf8')
+    expect(src).toContain('style="width: 100%; max-width: 240px"')
+    expect(src).not.toContain('style="width: 240px"')
   })
 })

@@ -10,37 +10,39 @@
           </p>
         </div>
         <div class="bar-right">
-          <el-select v-model="statusFilter" placeholder="状态" clearable style="width: 120px" @change="onFilter">
+          <el-select v-model="statusFilter" class="status-select" placeholder="状态" clearable @change="onFilter">
             <el-option label="待审核" value="pending" />
             <el-option label="已通过" value="approved" />
             <el-option label="已驳回" value="rejected" />
           </el-select>
           <el-input
             v-model="keyword"
+            class="keyword-input"
             placeholder="搜索企业名 / 管理员账号"
             clearable
             :prefix-icon="Search"
-            style="width: 240px"
           />
           <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
         </div>
       </div>
 
+      <!-- 手机端只留「企业名称 + 手机号 + 状态 + 操作」：原表 9 列固定宽约 1150px，
+           审核动作与联系方式会被推到屏外。次要列按 isPhone 收掉，与 Employees/Companies 同口径。 -->
       <el-table :data="rows" v-loading="loading" border stripe>
-        <el-table-column prop="createdAt" label="提交时间" width="170">
+        <el-table-column prop="createdAt" label="提交时间" width="170" v-if="!isPhone">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
         <el-table-column prop="companyName" label="企业名称" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="shortName" label="简称" width="110" show-overflow-tooltip />
-        <el-table-column prop="contactName" label="联系人" width="100" show-overflow-tooltip />
+        <el-table-column prop="shortName" label="简称" width="110" show-overflow-tooltip v-if="!isPhone" />
+        <el-table-column prop="contactName" label="联系人" width="100" show-overflow-tooltip v-if="!isPhone" />
         <el-table-column prop="phone" label="手机号" width="130" />
-        <el-table-column prop="adminUsername" label="管理员账号" width="130" show-overflow-tooltip />
+        <el-table-column prop="adminUsername" label="管理员账号" width="130" show-overflow-tooltip v-if="!isPhone" />
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.status)" effect="light">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="rejectReason" label="驳回原因" min-width="140" show-overflow-tooltip>
+        <el-table-column prop="rejectReason" label="驳回原因" min-width="140" show-overflow-tooltip v-if="!isPhone">
           <template #default="{ row }">
             <span :class="{ muted: !row.rejectReason }">{{ row.rejectReason || '—' }}</span>
           </template>
@@ -113,8 +115,10 @@ import {
   rejectCompanyRegister,
 } from '@/api/companyRegister'
 import { useServerTable } from '@/composables/useServerTable'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import { formatDateTime } from '@/utils/datetime'
 
+const { isPhone } = useBreakpoint()
 const statusFilter = ref('')
 
 // useServerTable 的 loader 只接 page/size/keyword；status 是响应式 ref，闭包里直接读当前值。
@@ -214,6 +218,25 @@ load()
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+.status-select {
+  width: 120px;
+  max-width: 100%;
+}
+.keyword-input {
+  width: 240px;
+  max-width: 100%;
+}
+/* 手机端筛选控件各占一行，不与标题和刷新按钮互相挤压 */
+@media (max-width: 767px) {
+  .bar-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .status-select,
+  .keyword-input {
+    width: 100%;
+  }
 }
 .muted {
   color: var(--el-text-color-placeholder);

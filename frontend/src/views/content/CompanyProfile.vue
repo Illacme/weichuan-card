@@ -16,7 +16,7 @@
 
       <el-form-item label="视频来源">
         <template #label>视频来源 <FieldHelp v-bind="HELP.videoSource" /></template>
-        <el-select v-model="sourceUi" style="width: 280px">
+        <el-select v-model="sourceUi" style="width: 100%; max-width: 280px">
           <el-option label="不展示视频（显示封面）" value="none" />
           <el-option label="微信视频号（推荐）" value="channels" />
           <el-option label="自托管 MP4（上传或直链）" value="mp4" />

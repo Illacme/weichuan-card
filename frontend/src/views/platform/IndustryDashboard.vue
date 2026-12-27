@@ -22,13 +22,13 @@
     <div class="filters">
       <label class="filter-item">
         <span class="filter-label">行业包</span>
-        <el-select v-model="packCode" placeholder="选择行业包" style="width: 200px" @change="onPackChange">
+        <el-select v-model="packCode" class="pack-select" placeholder="选择行业包" @change="onPackChange">
           <el-option v-for="p in packs" :key="p.code" :label="p.name" :value="p.code" />
         </el-select>
       </label>
       <label class="filter-item">
         <span class="filter-label">维度</span>
-        <el-select v-model="dimension" placeholder="选择维度" style="width: 180px" @change="load">
+        <el-select v-model="dimension" class="dimension-select" placeholder="选择维度" @change="load">
           <el-option v-for="d in dimensionOptions" :key="d.key" :label="d.label" :value="d.key" />
         </el-select>
       </label>
@@ -36,13 +36,13 @@
         <span class="filter-label">日期</span>
         <el-date-picker
           v-model="dateRange"
+          class="date-picker"
           type="daterange"
           value-format="YYYY-MM-DD"
           range-separator="至"
           start-placeholder="开始"
           end-placeholder="结束"
           :clearable="true"
-          style="width: 260px"
           @change="load"
         />
       </label>
@@ -65,17 +65,25 @@
         建议先在「内容管理 → 自定义字段」引导客户补齐该字段，再看这张看板。
       </div>
 
+      <!-- 手机端收掉 v-for 指标列（原表 160+100+200×3=960px），把同样的
+           label + 格式化指标折进「分组」单元格内，数据不丢、表宽只留两列。 -->
       <el-table v-if="dashboard" :data="dashboard.groups" v-loading="loading" border stripe>
         <el-table-column label="分组" min-width="160">
           <template #default="{ row }">
             <el-tag v-if="row.value === '未填写'" type="warning" size="small" effect="plain">{{ row.value }}</el-tag>
             <span v-else>{{ row.value }}</span>
+            <div v-if="isPhone" class="phone-metrics">
+              <div v-for="card in visibleCards" :key="card.key" class="phone-metric">
+                <span class="phone-metric-label">{{ card.label }}</span>
+                <span class="phone-metric-value">{{ formatMetric(row, card.key) }}</span>
+              </div>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="企业数" width="100" align="center">
           <template #default="{ row }">{{ row.companies }}</template>
         </el-table-column>
-        <el-table-column v-for="card in visibleCards" :key="card.key" :label="card.label" min-width="200">
+        <el-table-column v-for="card in tableCards" :key="card.key" :label="card.label" min-width="200">
           <template #default="{ row }">
             <div class="metric-cell">
               <div class="metric-text">{{ formatMetric(row, card.key) }}</div>
@@ -99,6 +107,9 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { listIndustryPacks, type IndustryPack } from '@/api/industryPacks'
 import { getIndustryDashboard, type IndustryDashboard } from '@/api/industryDashboard'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+const { isPhone } = useBreakpoint()
 
 // embedded=true：被「行业运营」父页签内嵌时隐藏自有标题栏；独立打开时保持原样。
 const props = defineProps<{ embedded?: boolean }>()
@@ -145,6 +156,8 @@ const visibleCards = computed(() => {
     .filter((key) => key in CARD_LABELS)
     .map((key) => ({ key, label: CARD_LABELS[key] }))
 })
+// 手机端不铺 v-for 指标列（原表 960px），指标折进「分组」单元格的 phone-metrics。
+const tableCards = computed(() => (isPhone.value ? [] : visibleCards.value))
 
 function onPackChange() {
   const options = dimensionOptions.value
@@ -225,6 +238,54 @@ onMounted(async () => {
 }
 .filter-item { display: flex; align-items: center; gap: 8px; }
 .filter-label { color: var(--el-text-color-regular); font-size: 13px; }
+.pack-select { width: 200px; max-width: 100%; }
+.dimension-select { width: 180px; max-width: 100%; }
+.date-picker { width: 260px; max-width: 100%; }
+.phone-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+.phone-metric {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.phone-metric-label { color: var(--el-text-color-secondary); }
+.phone-metric-value { color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
+/* 手机端：筛选控件纵向铺满，标题栏与提示换行，避免固定宽度挤出 375px 屏 */
+@media (max-width: 767px) {
+  .page-bar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bar-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .bar-tip {
+    width: 100%;
+  }
+  .filters {
+    gap: 10px;
+  }
+  .filter-item {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .pack-select,
+  .dimension-select,
+  .date-picker {
+    width: 100%;
+  }
+}
 .stat-line { margin-bottom: 10px; color: var(--el-text-color-regular); font-size: 13px; }
 .fill-rate-low { color: var(--el-color-warning); }
 .fill-hint {

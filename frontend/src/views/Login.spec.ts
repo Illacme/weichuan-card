@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { mount } from '@vue/test-utils'
 import { nextTick, defineComponent } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
@@ -176,5 +177,10 @@ describe('Login', () => {
     localStorage.setItem('admin_login_company', 'oldcode')
     await setup('/nope')
     await vi.waitFor(() => expect(localStorage.getItem('admin_login_company')).toBeNull())
+  })
+
+  it('手机端软键盘弹出时不裁掉登录按钮：100vh 改可滚动的 100dvh', () => {
+    const src = readFileSync('src/views/Login.vue', 'utf8')
+    expect(src).toMatch(/@media \(max-width: 767px\)\s*\{[\s\S]*min-height:\s*100dvh/)
   })
 })

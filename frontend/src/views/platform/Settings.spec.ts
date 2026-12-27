@@ -1298,4 +1298,9 @@ describe('小白友好：微信组的消息推送地址提示', () => {
     const tipBeforeToken = tipEl.compareDocumentPosition(tokenRow!.element as HTMLElement) & FOLLOWING
     expect(tipBeforeToken, '推送地址块应排在 wx_msg_token 行上方').toBeTruthy()
   })
+
+  it('配置向导 720px 弹窗挂 resp-dialog，手机端切全屏不溢出', () => {
+    const src = readFileSync('src/views/platform/Settings.vue', 'utf8')
+    expect(src).toContain('class="wizard-dialog resp-dialog"')
+  })
 })
