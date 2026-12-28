@@ -889,6 +889,8 @@ type employeeLeadDTO struct {
 	// 跟进记录摘要（0101）：卡片上显示最近跟进 / 下次跟进，不用再拉时间线。
 	LastFollowAt *time.Time `json:"lastFollowAt"`
 	NextFollowAt *time.Time `json:"nextFollowAt"`
+	// 到点跟进提醒已发出的时间（0102 落库，只读）：员工也能看到「提醒已发」。
+	NextFollowNotifiedAt *time.Time `json:"nextFollowNotifiedAt"`
 }
 
 // employeeLeadListHandler 员工看自己名片带来的线索。
@@ -907,6 +909,17 @@ func employeeLeadListHandler(db *gorm.DB) gin.HandlerFunc {
 			}
 			q = q.Where("status = ?", status)
 		}
+		// due=1：只看「已到点待跟进」，与管理员列表 / 到点提醒同口径；
+		// 仍严格按 staff_id 隔离，别人的线索连 count 都不进来。
+		due := strings.TrimSpace(c.Query("due"))
+		if due != "" && due != "1" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "筛选参数错误"})
+			return
+		}
+		if due == "1" {
+			q = q.Where("next_follow_at IS NOT NULL AND next_follow_at <= ? AND status IN ?",
+				time.Now(), []string{model.LeadStatusNew, model.LeadStatusFollowing})
+		}
 		var total int64
 		if err := q.Count(&total).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
@@ -921,8 +934,14 @@ func employeeLeadListHandler(db *gorm.DB) gin.HandlerFunc {
 			size = 20
 		}
 		var rows []model.Lead
-		if err := q.Order("created_at DESC").Order("id DESC").
-			Offset((page - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+		// GORM 链式 Order 会叠加：due=1 时单独分支，按到期时间升序，最久没跟的排最前。
+		var ordered *gorm.DB
+		if due == "1" {
+			ordered = q.Order("next_follow_at ASC").Order("id DESC")
+		} else {
+			ordered = q.Order("created_at DESC").Order("id DESC")
+		}
+		if err := ordered.Offset((page - 1) * size).Limit(size).Find(&rows).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}
@@ -944,6 +963,7 @@ func employeeLeadListHandler(db *gorm.DB) gin.HandlerFunc {
 				Company: r.Company, Source: r.Source, Status: r.Status,
 				CreatedAt:    r.CreatedAt,
 				LastFollowAt: r.LastFollowAt, NextFollowAt: r.NextFollowAt,
+				NextFollowNotifiedAt: r.NextFollowNotifiedAt,
 			})
 		}
 		c.JSON(http.StatusOK, gin.H{

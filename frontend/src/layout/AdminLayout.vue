@@ -142,6 +142,27 @@
         </el-alert>
 
         <!--
+          提醒未送达引导（0099 / 第一百六十八轮）：订阅额度耗尽时后端落 todo_notify_failed_at，
+          /admin/me 下发 todoNotifyFailed。PC 不能代微信授权，只能如实告知并指路小程序工作台
+          「补充授权」，否则管理员在后台一直等不到订阅提醒还不知道原因。
+        -->
+        <el-alert
+          v-if="auth.todoNotifyFailed && !todoFailedDismissed"
+          class="todo-failed-banner"
+          type="warning"
+          show-icon
+          :closable="true"
+          @close="todoFailedDismissed = true"
+        >
+          <template #title>
+            <span class="todo-failed-title">上次微信提醒未送达</span>
+          </template>
+          <div class="todo-failed-desc">
+            订阅额度可能已用尽，请到小程序工作台点「补充授权」恢复提醒；未恢复前仍可在后台正常查看待办与线索。
+          </div>
+        </el-alert>
+
+        <!--
           平台超管未选企业时的空态：企业内容 / 统计 / 审核 / 员工这些页面一次只能对着
           一家企业看和改。不拦的话后端会兜到 1 号企业（零数据的商用版里可能不存在）或
           直接按「全部企业」出数——前者是**改着 A 家写进 B 家**，后者是把几家数据混一起，
@@ -273,6 +294,14 @@ function refreshCompanyLogo() {
 const licenseView = ref<LicenseView | null>(null)
 const licenseBanner = computed(() => buildLicenseBanner(licenseView.value))
 const licenseDismissed = ref(false)
+// 提醒未送达横幅：本次会话可关掉；服务端状态由 true→false→true（再次耗尽额度）时重新弹出。
+const todoFailedDismissed = ref(false)
+watch(
+  () => auth.todoNotifyFailed,
+  (failed) => {
+    if (failed) todoFailedDismissed.value = false
+  }
+)
 // 显示范围按身份分：只在能处理授权的页面常驻提示，避免所有页面都顶着同一条信息。
 // 数据仍在挂载时取一次，切到目标页时横幅直接可用，不必再等一次请求。
 const LICENSE_BANNER_PATHS = {
@@ -760,6 +789,16 @@ function onCommand(cmd: string) {
    它只在临期/过期时出现，不需要在无关页面常驻。 */
 .license-banner {
   margin-bottom: 12px;
+}
+.todo-failed-banner {
+  margin-bottom: 12px;
+}
+.todo-failed-title {
+  font-weight: 600;
+}
+.todo-failed-desc {
+  margin-top: 2px;
+  line-height: 1.7;
 }
 .lic-title {
   font-weight: 600;

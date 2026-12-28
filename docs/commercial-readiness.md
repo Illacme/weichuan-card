@@ -8299,3 +8299,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`（新增 `TestLeadDueFilterAndNotifiedField`：到期三条含已提醒一条、升序、未来/已成交排除、`due=2` 拒绝、列表与详情只读下发、导出共用过滤）、`npx vitest run`（179 文件 / 3190 例，PC 新增 3 例、员工端新增 2 例，共 41 例）、`vue-tsc --noEmit`、`eslint src`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。真机验收项 T76 见 `docs/real-device-acceptance.md`。
 线上：后端交叉编译替换并重启 `:8081`（首轮 pid 4182660，sha256 `95088afe…`，备份 `server-linux-amd64.bak-20261228221842`；重启触发启动扫描后最终 pid 4183711），日志 `[MIGRATE] 数据库已是最新（无待应用迁移）`、`listen :8081` 与 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工`，`/healthz/ready` 200；前端壳 `index-8J0y7trS.js` → `index-CPctYhjh.js`（同步本地 dist），迁移清单核对一致（顶层 1 + history 102），测试站 `:8080` 未受影响。Chrome CDP 实测正式站：新壳生效、筛选栏「已到点待跟进」与表格「下次跟进」列可见；造冒烟线索并 `POST /api/admin/leads/:id/follows` 约定 20:50 本地（RFC3339 `12:50Z`）→ `GET /api/admin/leads?due=1` 命中该条且 `nextFollowAt` 精确到分钟 → 重启触发到点提醒后 `nextFollowNotifiedAt` 落库 `14:21:19Z`，页面点「已到点待跟进」显示「提醒已发」tag → `DELETE /api/lead` 撤回后 `leadsTotal=0`、详情 `code=1`（冒烟数据已清理）。
+
+## 第一百六十八轮：员工端到期筛选 + PC 提醒未送达可见 + 真机验收执行单（2026-12-28）
+
+承接上一轮「下一步」建议，把两个无需新表/迁移的缺口补齐，并为小程序发版准备按操作顺序的真机验收执行单。
+
+| 面 | 改动 |
+|---|---|
+| 后端 | `GET /api/employee/leads` 新增 `due=1`（`next_follow_at <= now AND status IN (new, following)`，与管理员列表 / 到点提醒同口径，非法值回「筛选参数错误」），按 `due` 分支排序（`next_follow_at ASC, id DESC`，避免 GORM 链式 Order 叠加），仍按 `staff_id` 隔离；`employeeLeadDTO` 只读下发 `nextFollowNotifiedAt`。新增 `TestEmployeeLeadDueFilter` |
+| 小程序员工端 | 线索页顶部新增「已到点待跟进」切换条（与状态筛选正交，激活时说明按到期时间升序），请求带 `due=1`；卡片跟进摘要新增「提醒已发」标记；记跟进提交成功后本地清除标记。单测 +2 例 |
+| PC 后台 | `AdminProfile` / `auth` store 增加会话态 `todoNotifyFailed`（来自 `/api/admin/me`，不落 localStorage）；`AdminLayout.vue` 在原授权横幅下方新增可关闭的「上次微信提醒未送达」提示，指路小程序工作台「补充授权」（PC 不代微信授权），服务端状态再次变为 true 时重新弹出。单测 +1 例 |
+| 契约 / 验收 | `docs/openapi.yaml` 为 `/api/employee/leads` 补 `due` 参数与 `nextFollowNotifiedAt` 说明（仍 189 paths / 188 路由，38 表 / 581 列/索引项）；`docs/real-device-acceptance.md` 更新 T71 / T76 判据并新增「小程序发版后 · 真机验收执行单」（T61–T74、T76 按 0–13 步排序，留结果栏） |
+
+**验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`（含 `TestEmployeeLeadDueFilter`、`TestLeadDueFilterAndNotifiedField`）、`npx vitest run`（179 文件 / 3193 例）、`vue-tsc --noEmit`、`eslint src`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。
+线上：后端交叉编译替换并重启 `:8081`（pid 4191472，sha256 `33e44c82…`，备份 `server-linux-amd64.bak-20261228224859`，日志 `[MIGRATE] 数据库已是最新（无待应用迁移）` 与 `listen :8081`），前端壳 `index-CPctYhjh.js` → `index-BGxpabFw.js`（同步本地 dist），`/healthz/ready` 200，迁移清单一致（顶层 1 + history 102），测试站 `:8080` 未受影响。Chrome CDP 实测正式站：新壳生效、`/api/admin/me` 含 `todoNotifyFailed:false`、`GET /api/admin/leads?due=1` code=0、无 JS 异常、筛选栏「已到点待跟进」可见。

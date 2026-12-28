@@ -13,6 +13,8 @@ export interface AdminProfile {
   // 独立版企业锁定（后台「系统设置 → independent_lock」）：开启后企业管理页只读，
   // 后端写接口同样拦截。前端据此隐藏/禁用写操作按钮，避免点了才报错。
   independentLock?: boolean
+  // 上次微信提醒因 43101（未授权 / 配额用尽）未送达（0099；PC 只读，用于展示补授权引导）
+  todoNotifyFailed?: boolean
 }
 
 // 管理员登录（平台超管 / 企业管理员均可）：成功时服务端写入 httpOnly Cookie

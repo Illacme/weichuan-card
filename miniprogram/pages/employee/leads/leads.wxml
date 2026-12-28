@@ -7,6 +7,12 @@
     </view>
   </scroll-view>
 
+  <!-- 第一百六十八轮：已到点待跟进，与状态筛选正交；按到期时间升序 -->
+  <view class="ele-due-bar">
+    <view class="ele-due-chip {{due === 1 ? 'on' : ''}}" bindtap="onDueToggle">已到点待跟进</view>
+    <text class="ele-due-tip" wx:if="{{due === 1}}">按到期时间升序，最久没跟的排最前</text>
+  </view>
+
   <!-- 新线索提醒：收敛成一张设置卡片（铃铛 + 标题 + 状态副标题 + switch）。
        开关按当前状态切换，用 view 画 switch 而非原生组件——完全受 leadNotify 控制，
        失败时不会像原生 switch 那样「视觉已切、逻辑没切」。后端没配模板就不渲染。 -->
@@ -60,6 +66,7 @@
           data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onFollowHistoryOpen">
           <text class="ele-follow-last" wx:if="{{item.lastFollowText}}">最近跟进 {{item.lastFollowText}}</text>
           <text class="ele-follow-next" wx:if="{{item.nextFollowText}}">下次跟进 {{item.nextFollowText}}</text>
+          <text class="ele-follow-notified" wx:if="{{item.nextNotified}}">提醒已发</text>
           <text class="ele-follow-more">查看记录在 ›</text>
         </view>
         <view class="ele-actions">

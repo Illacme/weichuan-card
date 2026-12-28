@@ -19,6 +19,8 @@ export const useAuthStore = defineStore('auth', {
     isPlatform: localStorage.getItem('admin_is_platform') === '1',
     // 独立版企业锁定：企业管理页只读开关（后端写接口同样拦截，双保险）
     independentLock: localStorage.getItem('admin_independent_lock') === '1',
+    // 上次微信提醒未送达（0099）：服务端实时状态，不落 localStorage，每次 hydrate 以 /admin/me 为准
+    todoNotifyFailed: false,
     profileLoaded: false, // 本次会话是否已从 /api/admin/me 恢复过身份
   }),
   getters: {
@@ -35,6 +37,7 @@ export const useAuthStore = defineStore('auth', {
         this.companyShortName = profile.companyShortName ?? ''
         this.isPlatform = profile.isPlatform ?? false
         this.independentLock = profile.independentLock ?? false
+        this.todoNotifyFailed = profile.todoNotifyFailed === true
       }
       this.profileLoaded = !!profile
       this.persist()
@@ -48,6 +51,7 @@ export const useAuthStore = defineStore('auth', {
       this.companyShortName = profile.companyShortName
       this.isPlatform = profile.isPlatform
       this.independentLock = profile.independentLock ?? false
+      this.todoNotifyFailed = profile.todoNotifyFailed === true
       this.profileLoaded = true
       this.persist()
     },
@@ -59,6 +63,7 @@ export const useAuthStore = defineStore('auth', {
       this.companyShortName = ''
       this.isPlatform = false
       this.independentLock = false
+      this.todoNotifyFailed = false
       this.profileLoaded = false
       localStorage.removeItem('admin_user')
       localStorage.removeItem('admin_loggedin')

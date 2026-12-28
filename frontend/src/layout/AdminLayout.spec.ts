@@ -30,6 +30,7 @@ const auth = {
   companyName: '',
   companyShortName: '',
   username: 'admin',
+  todoNotifyFailed: false,
   hydrate: vi.fn(),
   logout: vi.fn(),
 }
@@ -331,6 +332,7 @@ describe('layout/AdminLayout', () => {
     auth.companyName = ''
     auth.companyShortName = ''
     auth.username = 'admin'
+    auth.todoNotifyFailed = false
     auth.hydrate.mockClear()
     auth.logout.mockClear()
     mocks.getMe.mockClear()
@@ -717,6 +719,7 @@ describe('layout/AdminLayout 企业作用域', () => {
     auth.companyName = ''
     auth.companyShortName = ''
     auth.username = 'admin'
+    auth.todoNotifyFailed = false
     auth.hydrate.mockClear()
     auth.logout.mockClear()
     mocks.getMe.mockClear()
@@ -1107,4 +1110,21 @@ describe('layout/AdminLayout 企业作用域', () => {
     })
   })
 
+  it('提醒未送达（0099 / 第一百六十八轮）：todoNotifyFailed 为真时显示补授权引导，可关闭', async () => {
+    auth.todoNotifyFailed = false
+    const normal = await mountLayout('/leads')
+    expect(normal.w.find('.todo-failed-banner').exists()).toBe(false)
+    normal.w.unmount()
+
+    auth.todoNotifyFailed = true
+    const { w } = await mountLayout('/leads')
+    const banner = w.find('.todo-failed-banner')
+    expect(banner.exists()).toBe(true)
+    expect(banner.text()).toContain('上次微信提醒未送达')
+    expect(banner.text()).toContain('补充授权')
+    expect(banner.attributes('data-type')).toBe('warning')
+    await w.find('.el-alert-close').trigger('click')
+    expect(w.find('.todo-failed-banner').exists()).toBe(false)
+    auth.todoNotifyFailed = false
+  })
 })

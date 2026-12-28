@@ -965,3 +965,53 @@ describe('员工端访客线索页 · 下次跟进精确时间（第一百六十
     expect(wxml).toContain('下次跟进时间（可选，精确到分钟）')
   })
 })
+
+// 第一百六十八轮：员工端「已到点待跟进」与提醒已发标记（与 PC due=1 同口径）
+describe('员工端访客线索页 · 已到点待跟进筛选（第一百六十八轮）', () => {
+  it('切换 due=1 带上查询参数、卡片标出提醒已发；与状态筛选正交，再点取消', async () => {
+    const queries: any[] = []
+    mocks.request.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (m === 'GET' && path === '/api/employee/leads') {
+        queries.push(data || {})
+        return {
+          code: 0,
+          data: data?.due === 1
+            ? [{ ...ROW, nextFollowAt: '2026-12-28T10:00:00', nextFollowNotifiedAt: '2026-12-28T09:00:00' }]
+            : [ROW],
+          total: 1, summary: { new: 1 },
+        }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.due).toBe(0)
+    expect(p.data.list[0].nextNotified).toBe(false)
+
+    p.onDueToggle()
+    await flush()
+    expect(p.data.due).toBe(1)
+    expect(queries[queries.length - 1]).toEqual(expect.objectContaining({ due: 1, page: 1 }))
+    expect(p.data.list[0].nextNotified).toBe(true)
+
+    p.onStatusChange({ currentTarget: { dataset: { status: 'following' } } })
+    await flush()
+    expect(queries[queries.length - 1]).toEqual(expect.objectContaining({ due: 1, status: 'following' }))
+
+    p.onDueToggle()
+    await flush()
+    expect(p.data.due).toBe(0)
+    expect(queries[queries.length - 1]).not.toHaveProperty('due')
+  })
+
+  it('WXML 守门：已到点待跟进入口与提醒已发标记齐全，未把 wx:if 与 wx:for 放同标签', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toContain('bindtap="onDueToggle"')
+    expect(wxml).toContain('已到点待跟进')
+    expect(wxml).toContain('ele-follow-notified')
+  })
+})

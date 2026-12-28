@@ -66,6 +66,8 @@ Page({
     error: '',
     moreError: '',
     status: 'all',
+    // 第一百六十八轮：已到点待跟进（与 PC due=1 同口径，状态筛选正交）
+    due: 0,
     statuses: [
       { key: 'all', label: '全部', count: 0 },
       { key: 'new', label: '待联系', count: 0 },
@@ -169,6 +171,13 @@ Page({
     const status = e.currentTarget.dataset.status
     if (!status || status === this.data.status) return
     this.setData({ status, list: [], total: 0, moreError: '' })
+    void this.load(1, true)
+  },
+
+  // 「已到点待跟进」与状态筛选正交：按到期时间升序看所有未终结线索，再点取消。
+  onDueToggle() {
+    const due = this.data.due === 1 ? 0 : 1
+    this.setData({ due, list: [], total: 0, moreError: '' })
     void this.load(1, true)
   },
 
@@ -529,6 +538,7 @@ Page({
           lastFollowText: timeText(lastFollowAt),
           nextFollowAt,
           nextFollowText: nextFollowAt ? timeText(nextFollowAt) : '',
+          nextNotified: false,
         }
       })
       this.setData({ list, followOpen: false, followSaving: false })
@@ -588,6 +598,7 @@ Page({
     this.setData(reset ? { loading: true, error: '', moreError: '' } : { moreError: '' })
     const query: any = { page, size: this.data.size }
     if (this.data.status !== 'all') query.status = this.data.status
+    if (this.data.due === 1) query.due = 1
     try {
       const r = await request<any>('GET', '/api/employee/leads', query, sig)
       if (!guard.isCurrent(sig)) return
@@ -607,6 +618,7 @@ Page({
         timeText: timeText(it.createdAt),
         lastFollowText: timeText(it.lastFollowAt),
         nextFollowText: it.nextFollowAt ? timeText(it.nextFollowAt) : '',
+        nextNotified: !!it.nextFollowNotifiedAt,
       }))
       const merged = reset ? rows : this.data.list.concat(rows)
       const total = Number(r.total) || 0

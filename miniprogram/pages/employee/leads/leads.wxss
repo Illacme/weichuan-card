@@ -33,6 +33,32 @@
   opacity: 0.75;
 }
 
+/* 第一百六十八轮：已到点待跟进筛选条 */
+.ele-due-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  padding: 0 24rpx 8rpx;
+}
+.ele-due-chip {
+  padding: 10rpx 26rpx;
+  border-radius: 28rpx;
+  border: 1rpx solid var(--wc-border, #ebeef5);
+  background: #fff;
+  color: #666;
+  font-size: 24rpx;
+}
+.ele-due-chip.on {
+  background: var(--wc-primary, #409eff);
+  border-color: var(--wc-primary, #409eff);
+  color: #fff;
+}
+.ele-due-tip {
+  font-size: 22rpx;
+  color: var(--wc-text-muted, #909399);
+}
+
 /* 新线索提醒：一张设置卡片，开关是主操作、续期是卡内次级动作。
    白底 + 细描边，与下方线索卡同一视觉语言，不再用两条淡底色横条堆叠。 */
 .ele-notify-card {
@@ -281,6 +307,9 @@
 }
 .ele-follow-next {
   color: var(--wc-primary, #409eff);
+}
+.ele-follow-notified {
+  color: var(--wc-text-muted, #909399);
 }
 .ele-follow-more {
   margin-left: auto;
