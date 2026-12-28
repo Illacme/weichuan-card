@@ -276,8 +276,14 @@
                仍走同一次「保存风格」；旧后端 enabled=false 时整块隐藏，不影响第 4 步逐项选择。 -->
           <div v-if="presetEnabled && applyablePresets.length" class="preset-apply">
             <div class="preset-apply-head">
-              <span class="preset-apply-title">整套预设一键套用</span>
-              <span class="preset-status">{{ presetStatusText }}</span>
+              <span class="preset-apply-head-left">
+                <span class="preset-apply-title">整套预设一键套用</span>
+                <span class="preset-status">{{ presetStatusText }}</span>
+              </span>
+              <!-- 清空覆盖放在标题行右侧，不再单独占卡片下方一整行 -->
+              <button v-if="hasVariants" type="button" class="preset-clear" @click="clearVariants">
+                跟随整体风格（清空模块覆盖）
+              </button>
             </div>
             <div class="preset-grid">
               <button
@@ -300,9 +306,6 @@
                 </span>
               </button>
             </div>
-            <button v-if="hasVariants" type="button" class="preset-clear" @click="clearVariants">
-              跟随整体风格（清空模块覆盖）
-            </button>
           </div>
           <!-- 白名单由后端合同层下发，端上不硬编码；拉不到时留空并说明，
                不影响前 3 步保存。选中的组合只收录「非 default」覆盖项。 -->
@@ -1148,13 +1151,20 @@ onMounted(load)
   border: 1px solid #ebeef5;
   border-radius: 8px;
 }
-/* 状态放标题下方左侧，避免与页面右下角悬浮客服气泡重叠 */
+/* 标题 + 状态在左、清空覆盖按钮在右，同占一行；不另起一行，省出卡片下方空间 */
 .preset-apply-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.preset-apply-head-left {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
-  margin-bottom: 12px;
+  min-width: 0;
 }
 .preset-apply-title {
   font-size: 13px;
@@ -1253,7 +1263,7 @@ onMounted(load)
   background: #e8f3ff;
 }
 .preset-clear {
-  margin-top: 12px;
+  flex: none;
   font-size: 12px;
   color: #606266;
   background: #fff;
@@ -1267,6 +1277,9 @@ onMounted(load)
   color: #1a8cff;
 }
 @media (max-width: 900px) {
+  .preset-apply-head {
+    flex-wrap: wrap;
+  }
   .preset-grid {
     grid-template-columns: 1fr;
   }

@@ -965,4 +965,17 @@ describe('content/MpTheme（页面排版）', () => {
     await flush()
     expect(w.findAll('.preset-card')[0].find('.preset-check').text()).toBe('已套用')
   })
+
+  it('清空覆盖按钮位于预设标题行右侧，不单独占卡片下方一行', async () => {
+    const w = await mountPage()
+    await w.findAll('.preset-card')[0].trigger('click')
+    await flush()
+    const head = w.find('.preset-apply-head')
+    expect(head.find('.preset-clear').exists()).toBe(true)
+    expect(head.find('.preset-apply-title').exists()).toBe(true)
+    expect(w.find('.preset-apply > .preset-clear').exists()).toBe(false)
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'MpTheme.vue'), 'utf-8')
+    expect(src).toMatch(/\.preset-apply-head\s*\{[^}]*justify-content:\s*space-between/)
+    expect(src).toMatch(/\.preset-clear\s*\{[^}]*flex:\s*none/)
+  })
 })

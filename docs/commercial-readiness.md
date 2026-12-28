@@ -7987,3 +7987,14 @@ Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/�
 叠在紧凑信息 / 宽松亲和 / 疏排透气三套整体风格上同样 gap=33、断图 0。
 `npx vitest run` 174 文件 / 3069 例、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
 正式站壳 `index-2cOrOkha.js` → `index-4X_ZJEmL.js`（本地 dist 同步一致）。
+
+## 第一百四十八轮：清空模块覆盖按钮并入预设标题行（2026-12-28）
+
+用户建议：「跟随整体风格（清空模块覆盖）」放在「整套预设一键套用」标题下方更省空间。
+`MpTheme.vue` 把该按钮从 `.preset-apply` 卡片下方的独立行移入 `.preset-apply-head` 右侧
+（标题 + 状态在左，按钮在右，`justify-content: space-between`；窄屏 `flex-wrap: wrap`），
+省掉一行约 41px 高度，仍避开右下悬浮客服气泡；`MpTheme.spec.ts` 新增位置守门。
+
+**验证**：`npx vitest run` 174 文件 / 3070 例、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
+正式站壳 `index-4X_ZJEmL.js` → `index-COGeQH7i.js`（本地 dist 同步一致），
+Chrome CDP 量测按钮与标题同行（y=549 vs 544）、位于卡片网格上方（y=595）。
