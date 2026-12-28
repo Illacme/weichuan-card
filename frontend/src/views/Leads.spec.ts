@@ -39,6 +39,9 @@ const mocks = vi.hoisted(() => ({
   adminLead: vi.fn(async (_id: number) => ({}) as any),
   adminLeadFollow: vi.fn(async () => ({ code: 0, msg: '已保存' })),
   adminLeadOwners: vi.fn(async () => [] as any[]),
+  // 0098 未读红点：打开线索页后标记已读（推进水位并清侧栏红点）
+  markLeadsSeen: vi.fn(async () => undefined),
+  adminLeadsUnread: vi.fn(async () => 0),
   adminLeadConversion: vi.fn(async () => ({
     totalVisitors: 10, totalLeads: 3, convertedVisitors: 3,
     conversionRate: 0.3,
@@ -240,6 +243,8 @@ describe('Leads 视图守门', () => {
     mocks.adminLead.mockReset()
     mocks.adminLeadFollow.mockReset()
     mocks.adminLeadOwners.mockReset()
+    mocks.markLeadsSeen.mockReset()
+    mocks.markLeadsSeen.mockImplementation(async () => undefined)
     mocks.adminLeads.mockImplementation(async () => ({
       list: [LEAD],
       total: 1,
@@ -401,4 +406,31 @@ describe('Leads 视图守门', () => {
     expect(ElMessage.success).toHaveBeenCalledWith('已保存')
     expect(mocks.adminLeads.mock.calls.length).toBe(callsBefore + 1)
   })
+
+  it('首次成功加载后标记线索已读（只打一次）；切筛选再加载不重复标记', async () => {
+    const w = await mountPage()
+    await tick()
+    expect(mocks.markLeadsSeen).toHaveBeenCalledTimes(1)
+    const cards = w.findAll('.status-card')
+    expect(cards.length).toBeGreaterThan(1)
+    await cards[1].trigger('click')
+    await tick()
+    expect(mocks.markLeadsSeen).toHaveBeenCalledTimes(1)
+  })
+
+  it('标记已读失败不阻断列表，下一次加载会重试', async () => {
+    mocks.markLeadsSeen.mockReset()
+    mocks.markLeadsSeen.mockRejectedValueOnce(new Error('net'))
+    mocks.markLeadsSeen.mockImplementation(async () => undefined)
+    const w = await mountPage()
+    await tick()
+    expect(mocks.markLeadsSeen).toHaveBeenCalledTimes(1)
+    expect(w.find('h3').text()).toBe('访客线索')
+    expect(mocks.adminLeads).toHaveBeenCalled()
+    const cards = w.findAll('.status-card')
+    await cards[1].trigger('click')
+    await tick()
+    expect(mocks.markLeadsSeen).toHaveBeenCalledTimes(2)
+  })
+
 })

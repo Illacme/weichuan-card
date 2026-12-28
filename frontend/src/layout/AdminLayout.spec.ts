@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   // 内容安全总闸：侧栏据此决定是否显示「内容安全」菜单。用例里改它再 mount。
   contentSecEnabled: true,
   isPhone: false,
+  // 访客线索未读红点（0098）：mock 成可控 ref，用例里改它再 mount / 断言。
+  refreshLeadUnread: vi.fn(async () => {}),
+  leadUnread: null as any,
 }))
 
 // auth 用普通对象：computed 在 mount 时求值，改属性后重新 mount 即可（无需响应式）
@@ -41,6 +44,18 @@ vi.mock('@/store/settings', () => ({
 }))
 vi.mock('@/api/auth', () => ({ getMe: mocks.getMe, adminLogout: mocks.adminLogout }))
 vi.mock('@/api/license', () => ({ getLicense: mocks.getLicense }))
+vi.mock('@/store/leadUnread', async () => {
+  const { ref } = await import('vue')
+  const r = ref(0)
+  mocks.leadUnread = r
+  return {
+    leadUnread: r,
+    refreshLeadUnread: mocks.refreshLeadUnread,
+    clearLeadUnread: () => {
+      r.value = 0
+    },
+  }
+})
 
 // tenant 也用普通对象：需要断言「同步身份」「登出清视角」这些副作用，
 // 真 store 还得额外挂 pinia，收益不成比例（store 自身的行为由 store/tenant.spec.ts 覆盖）。
@@ -323,6 +338,8 @@ describe('layout/AdminLayout', () => {
     mocks.getLicense.mockClear()
     mocks.getLicense.mockImplementation(async () => null)
     mocks.settingsLoad.mockClear()
+    mocks.refreshLeadUnread.mockClear()
+    if (mocks.leadUnread) mocks.leadUnread.value = 0
     mocks.contentSecEnabled = true
     mocks.isPhone = false
     sessionStorage.clear()
@@ -707,6 +724,8 @@ describe('layout/AdminLayout 企业作用域', () => {
     mocks.getLicense.mockClear()
     mocks.getLicense.mockImplementation(async () => null)
     mocks.settingsLoad.mockClear()
+    mocks.refreshLeadUnread.mockClear()
+    if (mocks.leadUnread) mocks.leadUnread.value = 0
     mocks.contentSecEnabled = true
     mocks.isPhone = false
     sessionStorage.clear()
@@ -1045,4 +1064,47 @@ describe('layout/AdminLayout 企业作用域', () => {
       expect(w2.find('.license-banner').exists()).toBe(false)
     })
   })
+
+  describe('访客线索未读红点（0098）', () => {
+    it('有未读时侧栏「访客线索」出现红色数字角标，0 时不渲染', async () => {
+      mocks.leadUnread.value = 3
+      const { w } = await mountLayout('/leads')
+      const item = w.findAll('.el-menu-item').find((i) => i.attributes('data-path') === '/leads')!
+      expect(item.find('.menu-dot').text()).toBe('3')
+      expect(item.find('.menu-dot').attributes('aria-label')).toBe('3 条未读新线索')
+      expect(item.find('.menu-label').text()).toBe('访客线索')
+
+      mocks.leadUnread.value = 0
+      const { w: w2 } = await mountLayout('/leads')
+      const item2 = w2.findAll('.el-menu-item').find((i) => i.attributes('data-path') === '/leads')!
+      expect(item2.find('.menu-dot').exists()).toBe(false)
+    })
+
+    it('超过 99 显示 99+；其它菜单项不挂角标', async () => {
+      mocks.leadUnread.value = 120
+      const { w } = await mountLayout('/leads')
+      const item = w.findAll('.el-menu-item').find((i) => i.attributes('data-path') === '/leads')!
+      expect(item.find('.menu-dot').text()).toBe('99+')
+      expect(w.findAll('.menu-dot').length).toBe(1)
+    })
+
+    it('挂载与切页都会刷新未读；平台超管未选企业时不查并清零', async () => {
+      const { w, router } = await mountLayout('/leads')
+      expect(mocks.refreshLeadUnread).toHaveBeenCalled()
+      mocks.refreshLeadUnread.mockClear()
+      await router.push('/employees')
+      await nextTick()
+      expect(mocks.refreshLeadUnread).toHaveBeenCalled()
+
+      mocks.refreshLeadUnread.mockClear()
+      auth.isPlatform = true
+      tenant.needPick = true
+      mocks.leadUnread.value = 5
+      await mountLayout('/leads')
+      expect(mocks.refreshLeadUnread).not.toHaveBeenCalled()
+      expect(mocks.leadUnread.value).toBe(0)
+      w.unmount()
+    })
+  })
+
 })

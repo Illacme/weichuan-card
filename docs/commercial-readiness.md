@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **183 paths**，最后同步 2026-12-28。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **185 paths**，最后同步 2026-12-28。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 185 paths 含线索未读红点 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post，0098：站内未读红点与已读水位）。
 > 183 paths 含企业海报模板 `/api/admin/poster-template`（get / put / delete，0097：员工默认跟随企业模板）。
 > 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
 > 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。
@@ -8184,3 +8185,16 @@ Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / �
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestPosterTemplateAdminAndEffective` 全链路 15 段）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3145 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（183 paths / 182 路由）全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4095408，日志 `[MIGRATE] 已应用 1 个迁移：0097_poster_template.sql` 与 `listen :8081`），`migrations/` 同步 history 97 + 顶层 1；前端壳 `index-CR_Le_Cw.js` → `index-D2su_egr.js`（同步本地 dist），`/healthz/ready` 200。
 Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报模板」存在且激活、无横向滚动，卡片 `overflow: visible`，渲染 18 个单选（8 版式 + 3 配色 + 3 头像 + 4 二维码）+ 9 个开关，脚注「当前未保存企业模板：员工端使用内置默认版式」；`GET /api/admin/poster-template` 返回 `{code:0,data:{layout,configured:false}}`（19 个版式键齐全）；实测 PUT（center/dark/座机开，夹带 `customText`/`offsetX`/`dailyDateStyle`）→ GET 回读确认个人项被清回默认 → DELETE 恢复默认 → GET `configured:false`（测试数据已还原为未配置）。测试站 `:8080` 未受影响。
+
+## 第一百六十轮：访客线索站内未读红点（0098，2026-12-28）
+
+增长项 1「线索提醒可靠触达」的第一块（纯自研、无外部依赖）：管理员不打开线索页也能看到有新线索，打开后红点自动消。
+
+| 面 | 改动 |
+|---|---|
+| 后端 | `admins.lead_seen_at`（0098 迁移，NULL=从没看过）作为每位管理员的已读水位；`GET /api/admin/leads/unread` 返回本企业（平台超管按所选企业）`status=new` 且 `created_at > lead_seen_at` 的线索数，与列表同用 `scopeCond`；`POST /api/admin/leads/seen` 把当前管理员水位推到当前时间，只写自己那一行、不记审计、幂等；到期只读白名单放行 `seen`（个人阅读状态，只读租户也能消红点）。迁移 0098、顶层 `0001_init.sql` 重生成（36 表）、history 98 |
+| PC 后台 | `api/leads.ts` 新增 `adminLeadsUnread` / `markLeadsSeen`；`store/leadUnread.ts` 维护未读计数（并发只认最后一次、失败保留上次数字）；`AdminLayout.vue` 侧栏「访客线索」右侧红色数字胶囊（>99 显示 99+，折叠态变小红点），挂载 / 切页 / 切企业 / 切回标签页 / 每 60 秒刷新，平台超管未选企业时不查；`Leads.vue` 首次成功加载后标记已读并清红点（失败不阻断、下次加载重试） |
+| 小程序 | 工作台「访客线索」待办项新增「N 条未读」胶囊（接口失败按 0 不拖垮整页）；线索页首次成功加载后 `POST /api/admin/leads/seen`（切筛选/翻页不重复，重新进入再上报） |
+| 契约 | `docs/openapi.yaml` 新增 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post），基线 183 → **185 paths** |
+
+**验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestLeadUnreadAndSeen`：未读口径 / 按管理员各记各的 / 按企业隔离 / seen 清零 / 新线索重新计入 / 非 new 不计入 / 401·403 鉴权）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3153 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（185 paths / 184 路由）全绿。

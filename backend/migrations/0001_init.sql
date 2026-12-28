@@ -266,7 +266,9 @@ CREATE TABLE IF NOT EXISTS admins (
   todo_subscribe TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '是否在小程序里同意过管理员待办提醒（0=不发，1=按一次性订阅发送）',
   wx_app_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'wx_openid 所属小程序 AppID，空=老数据按企业口径处理',
-  INDEX idx_admins_wx_app_id (wx_app_id)
+  INDEX idx_admins_wx_app_id (wx_app_id),
+  lead_seen_at DATETIME NULL
+  COMMENT '上次查看访客线索的时间水位（0098，未读红点口径）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (

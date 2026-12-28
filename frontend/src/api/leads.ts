@@ -116,6 +116,19 @@ export function adminLeads(
   })
 }
 
+/** 当前管理员未读新线索数（0098 站内红点）。轻量计数，供侧栏 / 工作台轮询。 */
+export function adminLeadsUnread(config?: AxiosRequestConfig): Promise<number> {
+  return http.get('/admin/leads/unread', config).then((r: ApiResp) => {
+    const n = Number(r?.data?.count ?? 0)
+    return Number.isFinite(n) && n > 0 ? n : 0
+  })
+}
+
+/** 标记线索已读：推进当前管理员的已读水位，红点清零（打开线索页时调用）。 */
+export function markLeadsSeen(): Promise<void> {
+  return http.post('/admin/leads/seen', {}).then(() => undefined)
+}
+
 /** 线索详情：抽屉打开时取全量字段（列表页不传备注原文，避免无谓暴露）。 */
 export function adminLead(id: number, config?: AxiosRequestConfig): Promise<Lead> {
   return http.get(`/admin/leads/${id}`, config).then((r: ApiResp) => r.data as Lead)

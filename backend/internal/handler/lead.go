@@ -31,6 +31,8 @@ import (
 //   POST   /api/lead                 公开留资（必须带明示同意）
 //   DELETE /api/lead                 凭撤回 token 物理删除（PIPL 删除权）
 //   GET    /api/admin/leads          后台线索列表（按企业隔离）
+//   GET    /api/admin/leads/unread   当前管理员未读新线索数（站内红点，0098）
+//   POST   /api/admin/leads/seen     推进当前管理员的已读水位（打开线索页即清零）
 //   GET    /api/admin/leads/:id      线索详情
 //   PUT    /api/admin/leads/:id/follow  跟进状态 / 负责人 / 备注
 //
@@ -71,6 +73,8 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	r.POST("/api/lead", leadLimiter(db).Handler(), leadCreateHandler(db, cfg))
 	r.DELETE("/api/lead", leadWithdrawHandler(db))
 	r.GET("/api/admin/leads", middleware.AuthMiddleware(db, "admin"), leadListHandler(db))
+	r.GET("/api/admin/leads/unread", middleware.AuthMiddleware(db, "admin"), leadUnreadHandler(db))
+	r.POST("/api/admin/leads/seen", middleware.AuthMiddleware(db, "admin"), leadSeenHandler(db))
 	r.GET("/api/admin/lead-owners", middleware.AuthMiddleware(db, "admin"), leadOwnersHandler(db))
 	r.GET("/api/admin/leads/conversion", middleware.AuthMiddleware(db, "admin"), leadConversionHandler(db))
 	r.GET("/api/admin/leads/export", middleware.AuthMiddleware(db, "admin"), leadExportHandler(db))
@@ -345,6 +349,59 @@ func leadFilteredQuery(c *gin.Context, db *gorm.DB) (*gorm.DB, string) {
 		q = q.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
 	}
 	return q, ""
+}
+
+// leadUnreadCount 当前管理员视角下的未读新线索数（0098 站内红点）：
+// 本企业（平台超管按所选企业，未选时不过滤）内 status=new 且 created_at 晚于
+// 该管理员上次查看水位的线索数。水位 NULL = 从没看过，全部待联系线索都算未读。
+// 与线索列表同用 scopeCond，保证红点数字和列表看到的是同一批企业。
+func leadUnreadCount(db *gorm.DB, c *gin.Context, adminID int64) (int64, error) {
+	var a model.Admin
+	var seen *time.Time
+	if adminID > 0 {
+		if err := db.Select("id, lead_seen_at").First(&a, "id = ?", adminID).Error; err == nil {
+			seen = a.LeadSeenAt
+		}
+	}
+	q := db.Scopes(scopeCond(c)).Model(&model.Lead{}).Where("status = ?", "new")
+	if seen != nil {
+		q = q.Where("created_at > ?", *seen)
+	}
+	var n int64
+	err := q.Count(&n).Error
+	return n, err
+}
+
+// leadUnreadHandler GET /api/admin/leads/unread：侧栏 / 工作台红点的轻量计数。
+// 单独一个接口而不是塞进列表响应：红点要在任意页面轮询，不该为此拉整页线索。
+func leadUnreadHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		n, err := leadUnreadCount(db, c, c.GetInt64("staffId"))
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"count": n}})
+	}
+}
+
+// leadSeenHandler POST /api/admin/leads/seen：打开线索页后把水位推到当前时间。
+// 只写当前管理员自己那一行；不记审计（个人阅读状态，不是业务数据）。
+func leadSeenHandler(db *gorm.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		adminID := c.GetInt64("staffId")
+		if adminID <= 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 401, "msg": "未登录"})
+			return
+		}
+		// 水位与 created_at 同列同精度比较，不做字符串格式化，三端数据库口径一致。
+		if err := db.Model(&model.Admin{}).Where("id = ?", adminID).
+			Update("lead_seen_at", time.Now()).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"count": 0}})
+	}
 }
 
 func leadListHandler(db *gorm.DB) gin.HandlerFunc {

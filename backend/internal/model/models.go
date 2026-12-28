@@ -1031,8 +1031,14 @@ type Admin struct {
 	// 盲发通知——他们只想要免密登录，却天天收到待办卡片，只会把小程序关掉。
 	// 一次性订阅的配额微信不提供查询接口，这里记的是「用户开过提醒」这个
 	// 产品意愿，不是「还剩几条配额」；发不出去由微信 43101 兜底，不阻断业务。
-	TodoSubscribe bool      `gorm:"column:todo_subscribe;default:false" json:"-"`
-	CreatedAt     time.Time `gorm:"column:created_at" json:"createdAt"`
+	TodoSubscribe bool `gorm:"column:todo_subscribe;default:false" json:"-"`
+	// LeadSeenAt 该管理员上次「看过访客线索」的时间水位（0098）。
+	//
+	// 未读 = 本企业（或平台超管所选企业）内 status=new 且 created_at 晚于这个时间
+	// 的线索数。按管理员各记各的：两位管理员谁先打开线索页，只清自己的红点。
+	// NULL = 从没看过，所有待联系线索都算未读。只是个人阅读状态，不记审计。
+	LeadSeenAt *time.Time `gorm:"column:lead_seen_at" json:"-"`
+	CreatedAt  time.Time  `gorm:"column:created_at" json:"createdAt"`
 }
 
 // RevokedSession 已吊销会话黑名单（单设备精确吊销）。

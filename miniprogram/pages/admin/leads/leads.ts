@@ -48,6 +48,9 @@ function timeText(iso: string): string {
 
 const guard = latestGuard()
 let followInitial = ''
+// 0098：本次进入页面是否已上报「已读」。首次成功加载后推一次水位就够，
+// 之后切筛选 / 翻页 / 下拉刷新不再重复 POST；重新 onShow 时复位。
+let seenMarked = false
 
 Page({
   data: {
@@ -81,6 +84,7 @@ Page({
       wx.redirectTo({ url: LOGIN_PAGE })
       return
     }
+    seenMarked = false
     this.setData({ ready: true })
     void this.load(1, true)
     void this.loadOwners()
@@ -351,6 +355,12 @@ Page({
           { key: 'lost', label: '已放弃', count: n(s.lost) },
         ],
       })
+      // 0098：打开线索页即视为已读——首次成功加载后推进当前管理员的已读水位，
+      // 工作台「N 条未读」红点随之消失。失败静默（不阻断列表），下次进入再试。
+      if (!seenMarked && page === 1) {
+        seenMarked = true
+        void adminRequest('POST', '/api/admin/leads/seen', {}).catch(() => {})
+      }
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       this.setData(reset ? { error: '网络异常，请下拉刷新重试' } : { moreError: '加载更多失败，点击重试' })

@@ -267,9 +267,24 @@
 }
 
 .adm-todo-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
   font-size: 28rpx;
   font-weight: 600;
   color: #18222f;
+}
+
+/* 0098 未读红点：访客线索项上「上次看过后新来的」条数胶囊（0 条不渲染） */
+.adm-todo-unread {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #fdecea;
+  color: #e64340;
+  font-size: 20rpx;
+  font-weight: 500;
+  line-height: 1.5;
 }
 
 .adm-todo-desc {

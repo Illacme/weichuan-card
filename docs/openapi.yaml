@@ -1278,6 +1278,37 @@ paths:
         "200":
           description: code=0 成功（data / total / page / size / summary）；code=1 参数错误 / 查询失败
 
+  /api/admin/leads/unread:
+    get:
+      tags: [超管-数据统计]
+      summary: 当前管理员未读新线索数（站内红点）
+      description: |
+        未读 = 当前可见范围（企业管理员本企业；平台超管带 companyId 为所选企业，不带为全部）
+        内 status=new 且 created_at 晚于该管理员上次查看水位（admins.lead_seen_at）的线索数。
+        水位为 NULL（从没看过）时所有待联系线索都算未读。按管理员各记各的，互不影响。
+        轻量计数，供侧栏 / 小程序工作台红点轮询；失败时前端保留上一次数字。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: "code=0 成功，data 为 `{count}`；code=1 查询失败；未登录 401 / 员工令牌 403"
+
+  /api/admin/leads/seen:
+    post:
+      tags: [超管-数据统计]
+      summary: 标记线索已读（推进当前管理员的已读水位）
+      description: |
+        打开线索页时调用：把当前管理员的 admins.lead_seen_at 推到当前时间，未读红点清零。
+        只写调用者自己那一行，不影响同企业其他管理员；重复调用幂等。
+        个人阅读状态，不记审计；到期只读租户也放行（只读语义是「不能改内容」，红点必须能消）。
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: "code=0 成功（data 为 `{count: 0}`）；code=1 保存失败；未登录 401 / 员工令牌 403"
+
   /api/admin/lead-owners:
     get:
       tags: [超管-数据统计]

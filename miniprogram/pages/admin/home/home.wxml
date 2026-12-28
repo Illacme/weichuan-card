@@ -31,7 +31,12 @@
       <view class="adm-todo {{item.count ? '' : 'adm-todo-done'}}" wx:for="{{todos}}" wx:key="key"
         data-url="{{item.url}}" bindtap="onCardTap">
         <view class="adm-todo-main">
-          <view class="adm-todo-label">{{item.label}}</view>
+          <view class="adm-todo-label">
+            <text>{{item.label}}</text>
+            <!-- 0098 未读红点：访客线索项在「待联系总数」之外再标出「上次看过后新来的」条数，
+                 避免管理员把昨天看过的待联系线索误当成今天的新线索。 -->
+            <text class="adm-todo-unread" wx:if="{{item.unread > 0}}">{{item.unread}} 条未读</text>
+          </view>
           <view class="adm-todo-desc">{{item.desc}}</view>
         </view>
         <view class="adm-todo-count">{{item.count}}</view>

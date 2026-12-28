@@ -23,6 +23,9 @@ import (
 var licenseExpiryAllowlist = []string{
 	"/api/auth", "/api/login", "/api/refresh",
 	"/setup", "/healthz", "/metrics", "/api/client-error",
+	// 0098 线索已读水位：只是当前管理员的个人阅读状态，不是业务内容修改。
+	// 到期只读仍允许查看线索（GET 本来就放行），红点必须能消掉，否则会一直挂在侧栏。
+	"/api/admin/leads/seen",
 }
 
 func licenseExpiryAllowed(path string) bool {

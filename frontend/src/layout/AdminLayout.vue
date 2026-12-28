@@ -24,7 +24,15 @@
             </template>
             <!-- 菜单标签只用短名（侧栏很窄），悬停给出一句人话说明这个入口管什么 -->
             <el-menu-item v-for="m in g.items" :key="m.path" :index="m.path" :title="menuHint(m.path, m.title)">
-              {{ m.title }}
+              <span class="menu-label">{{ m.title }}</span>
+              <!-- 访客线索未读红点（0098）：管理员不打开线索页也能看到有新线索。
+                   数字由 store/leadUnread 轮询维护；0 时不渲染，避免侧栏多出一块空白。 -->
+              <span
+                v-if="m.path === '/leads' && leadUnread > 0"
+                class="menu-dot"
+                :aria-label="`${leadUnread} 条未读新线索`"
+                :title="`${leadUnread} 条未读新线索`"
+              >{{ leadUnread > 99 ? '99+' : leadUnread }}</span>
             </el-menu-item>
           </el-sub-menu>
         </template>
@@ -190,7 +198,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { UserFilled, Key, SwitchButton, Document, Van, DataLine, OfficeBuilding, School, Menu, Fold, Expand } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/store/auth'
@@ -204,6 +212,7 @@ import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import CompanyPicker from '@/components/CompanyPicker.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { MENU_GUIDES } from '@/utils/storageGuides'
+import { leadUnread, refreshLeadUnread, clearLeadUnread } from '@/store/leadUnread'
 
 const auth = useAuthStore()
 const settings = useSettingsStore()
@@ -305,11 +314,36 @@ async function loadLicense() {
 // 拿回的是「全部企业」或 1 号企业的数据（这正是本功能要消灭的静默串数据）。
 tenant.syncIdentity(auth.isPlatform, auth.companyId)
 
+// ── 访客线索未读红点（0098）────────────────────────────────────
+// 侧栏「访客线索」上的数字 = 当前管理员未读新线索数。它挂在任何页面都看得见的外壳上：
+// 进入 / 刷新 / 切企业 / 切回标签页 / 每 60 秒各查一次；打开线索页时 Leads.vue
+// 标记已读并清零（clearLeadUnread），不等下一次轮询。
+const LEAD_UNREAD_POLL_MS = 60000
+let unreadTimer: ReturnType<typeof setInterval> | null = null
+
+// 平台超管还没选企业时不查：此时后端按「全部企业」算，数字与当前视角对不上。
+function canCheckLeadUnread(): boolean {
+  return auth.loggedIn && !(auth.isPlatform && tenant.needPick)
+}
+function refreshUnread() {
+  if (!canCheckLeadUnread()) {
+    clearLeadUnread()
+    return
+  }
+  void refreshLeadUnread()
+}
+function onUnreadVisibility() {
+  if (document.visibilityState === 'visible') refreshUnread()
+}
+
 // 平台超管切企业：CompanyPicker 写 tenant.currentId，顶栏 LOGO 必须跟着换。
 // 不 watch 的话会一直挂着上一家企业的图，而页面已是新企业的数据。
 watch(
   () => tenant.currentId,
-  () => refreshCompanyLogo(),
+  () => {
+    refreshCompanyLogo()
+    refreshUnread()
+  },
 )
 
 // 页面刷新后恢复身份：令牌在 httpOnly Cookie 中，JS 读不到 claims，
@@ -352,6 +386,18 @@ onMounted(async () => {
       })
       .catch(() => {})
   }
+
+  // 线索未读红点：身份与租户作用域定下来后再查一次，之后按 60 秒轮询；
+  // 切回标签页时补查一次（后台标签页的定时器可能被浏览器节流）。
+  refreshUnread()
+  unreadTimer = setInterval(refreshUnread, LEAD_UNREAD_POLL_MS)
+  document.addEventListener('visibilitychange', onUnreadVisibility)
+})
+
+onBeforeUnmount(() => {
+  if (unreadTimer) clearInterval(unreadTimer)
+  unreadTimer = null
+  document.removeEventListener('visibilitychange', onUnreadVisibility)
 })
 
 /**
@@ -503,6 +549,8 @@ watch(
   () => {
     // 窄屏进入新页面时收起抽屉（选完菜单即关）
     asideOpen.value = false
+    // 切页后补查一次未读：在线索页外停留期间可能来了新线索
+    refreshUnread()
     nextTick(() => {
       const el = document.querySelector('.admin-menu .is-active')
       if (el && typeof el.scrollIntoView === 'function') {
@@ -570,6 +618,42 @@ function onCommand(cmd: string) {
 .admin-aside.collapsed .admin-menu :deep(.el-menu-item) {
   padding: 0 !important;
   justify-content: center;
+}
+/* 访客线索未读红点（0098）：靠右的红色数字胶囊。折叠态只留一个红点圆点，
+   既不挤 64px 侧栏，也能让人知道线索页里有新东西。 */
+.menu-dot {
+  flex: none;
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #f56c6c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.admin-menu :deep(.el-menu-item) {
+  display: flex;
+  align-items: center;
+}
+.admin-aside.collapsed .menu-dot {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  min-width: 8px;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+  border-radius: 50%;
+}
+.admin-aside.collapsed .admin-menu :deep(.el-menu-item) {
+  position: relative;
 }
 .brand {
   flex: none;

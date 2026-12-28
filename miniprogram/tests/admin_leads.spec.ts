@@ -100,6 +100,39 @@ describe('访客线索页', () => {
     expect(mocks.adminRequest.mock.calls[0][3]).toEqual(SIGNAL)
   })
 
+  it('首次成功加载后上报已读（POST /api/admin/leads/seen），切筛选不重复', async () => {
+    const p = await load()
+    p.onShow()
+    await flush()
+    const seen = () => mocks.adminRequest.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/admin/leads/seen')
+    expect(seen()).toHaveLength(1)
+    p.onStatusChange({ currentTarget: { dataset: { status: 'won' } } })
+    await flush()
+    expect(seen(), '切筛选/翻页不重复上报已读').toHaveLength(1)
+  })
+
+  it('上报已读失败不阻断列表，重新进入会再上报一次', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/admin/leads') {
+        return { code: 0, data: [ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'POST' && path === '/api/admin/leads/seen') throw new Error('net')
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.error).toBe('')
+    expect(p.data.list).toHaveLength(1)
+    const seenCount = () => mocks.adminRequest.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/admin/leads/seen').length
+    expect(seenCount()).toBe(1)
+    p.onShow()
+    await flush()
+    expect(seenCount()).toBe(2)
+  })
+
   it('切状态筛选带 status 参数并清空旧列表', async () => {
     const p = await load()
     p.onShow()

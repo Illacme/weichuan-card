@@ -110,7 +110,7 @@ Page({
     const one = (path: string, query?: any) =>
       adminRequest('GET', path, query, sig).catch(() => ({ code: -1 }))
     try {
-      const [open, modify, sec, staff, stats, lic, me, leads, registers] = await Promise.all([
+      const [open, modify, sec, staff, stats, lic, me, leads, unread, registers] = await Promise.all([
         one('/api/admin/apply/open', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/apply/modify', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/media-checks/config'),
@@ -120,6 +120,8 @@ Page({
         one('/api/admin/me'),
         // size=1 只为拿根级 summary：待联系数在 summary.new，不受分页影响。
         one('/api/admin/leads', { page: 1, size: 1 }),
+        // 0098 未读红点：自上次打开线索页以来新来的待联系线索数（按管理员各记各的）。
+        one('/api/admin/leads/unread'),
         // 平台维度：仅平台超管可读（/api/admin/company-registers 挂平台超管中间件）；
         // 企业管理员调用会失败，单靠 catch 兜底不影响主流程，但白烧一次 403 请求。
         one('/api/admin/company-registers', { page: 1, size: 1, status: 'pending' }),
@@ -156,16 +158,19 @@ Page({
           ? num((stats as any).data.summary.visit)
           : 0,
       }
+      // 未读红点取不到时按 0 处理（不显示红点），不拖垮整页；数字仍以待联系数为准。
+      const leadUnread = unread.code === 0 && (unread as any).data
+        ? num((unread as any).data.count) : 0
       // 顺序 = 响应时效优先级：客户在等的开通/修改 → 会流失的商机 → 合规兜底。
       // 副文案随 count 变化：有单才说「客户在等 / 商机会流失」驱动点击；
       // 0 条还说「客户在等」是谎言（真机截图里四个 0 配紧迫话术很荒谬），改中性文案。
-      const todo = (key: string, label: string, count: number, active: string, url: string) => ({
-        key, label, count, desc: count > 0 ? active : '暂无待处理', url,
+      const todo = (key: string, label: string, count: number, active: string, url: string, unreadCount = 0) => ({
+        key, label, count, desc: count > 0 ? active : '暂无待处理', url, unread: unreadCount,
       })
       const todos = [
         todo('open', '开通申请', counts.pending, '客户在等', '/pages/admin/apply/apply?tab=open'),
         todo('modify', '名片修改', counts.modify, '客户在等', '/pages/admin/apply/apply?tab=modify'),
-        todo('lead', '访客线索', counts.leads, '商机会流失', '/pages/admin/leads/leads'),
+        todo('lead', '访客线索', counts.leads, '商机会流失', '/pages/admin/leads/leads', leadUnread),
         // 总闸关掉后不列入口；counts.sec 也已归零，todoTotal 自然不含它。
         ...(secOff ? [] : [todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec')]),
       ]

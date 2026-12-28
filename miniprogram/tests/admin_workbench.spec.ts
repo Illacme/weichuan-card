@@ -124,6 +124,7 @@ describe('工作台首页', () => {
       if (path === '/api/admin/employees') return { code: 0, total: 9 }
       if (path === '/api/admin/stats') return { code: 0, data: { summary: { visit: 17 } } }
       if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 6, following: 1, won: 0, lost: 0 } }
+      if (path === '/api/admin/leads/unread') return { code: 0, data: { count: 2 } }
       if (path === '/api/admin/license') return {
         code: 0,
         data: { self: { level: 'warn', title: '授权 2026-12-20 到期，还剩 21 天', edition: '专业版', seatsUsed: 3, seats: 10, renewHint: '请联系服务商续费', consequence: '到期后后台只读' } },
@@ -146,8 +147,10 @@ describe('工作台首页', () => {
     // 平台超管口径：/api/admin/me 不回 isPlatform 时按企业管理员处理
     expect(p.data.isPlatform).toBe(false)
     expect(p.data.registerPending).toBe(0)
-    // 九个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
-    expect(mocks.adminRequest).toHaveBeenCalledTimes(9)
+    // 访客线索待办项带「未读」数（0098）：待联系 6 条里上次看过后新来的 2 条。
+    expect(p.data.todos.find((t: any) => t.key === 'lead').unread).toBe(2)
+    // 十个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(10)
     for (const c of mocks.adminRequest.mock.calls) {
       expect(c[3]).toEqual(SIGNAL)
     }
@@ -772,6 +775,27 @@ describe('工作台首页', () => {
     expect(wxml).toContain('>企业信息<')
     expect(wxml).toContain('>内容管理<')
     expect(wxml).toContain('>页面样式<')
+  })
+
+  it('未读接口失败按 0 处理不拖垮整页；wxml 未读胶囊只在 unread > 0 时渲染', async () => {
+    mocks.adminRequest.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/admin/leads') return { code: 0, data: [], total: 0, summary: { new: 3 } }
+      if (path === '/api/admin/leads/unread') throw new Error('net')
+      if (path === '/api/admin/me') return { code: 0, data: {} }
+      return { code: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.error).toBe('')
+    expect(p.data.todos.find((t: any) => t.key === 'lead').count).toBe(3)
+    expect(p.data.todos.find((t: any) => t.key === 'lead').unread).toBe(0)
+
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf8')
+    expect(wxml).toMatch(/class="adm-todo-unread"[^>]*wx:if="\{\{item\.unread > 0\}\}"/)
+    expect(wxml).toContain('{{item.unread}} 条未读')
+    const wxss = readFileSync(resolve(HERE, '../pages/admin/home/home.wxss'), 'utf8')
+    expect(wxss).toContain('.adm-todo-unread {')
   })
 })
 

@@ -216,6 +216,7 @@ import {
   adminLeadFollow,
   adminLeadOwners,
   adminLeads,
+  markLeadsSeen,
   LEAD_STATUS_LABELS,
   LEAD_STATUSES,
   type Lead,
@@ -229,6 +230,7 @@ import {
 import { SOURCE_LABELS } from '@/api/stats'
 import { latestOnly, isSuperseded } from '@/api/latest'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { clearLeadUnread } from '@/store/leadUnread'
 
 const { isPhone } = useBreakpoint()
 const loading = ref(false)
@@ -279,6 +281,20 @@ function queryParams(): LeadListQuery {
   }
 }
 
+// 打开线索页即视为已读（0098）：首次成功加载后推进后端水位并清掉侧栏红点。
+// 只打一次；失败不提示、不阻断列表，下次加载/进入会再试（否则红点永远消不掉）。
+let seenMarked = false
+async function markSeenOnce() {
+  if (seenMarked) return
+  seenMarked = true
+  try {
+    await markLeadsSeen()
+    clearLeadUnread()
+  } catch {
+    seenMarked = false
+  }
+}
+
 async function load() {
   const signal = guard.next()
   loading.value = true
@@ -289,6 +305,7 @@ async function load() {
     total.value = r.total
     page.value = r.page
     summary.value = r.summary
+    void markSeenOnce()
   } catch (e) {
     if (isSuperseded(e)) return
     /* 拦截器已提示 */
