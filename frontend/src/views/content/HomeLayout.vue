@@ -23,8 +23,6 @@
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
-    <p class="desc">设置小程序首页展示哪些内容、怎么排：名片卡上显示哪些字段（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）、名片右上角 LOGO 的位置（可关闭不显示）与大小、视频下方公司名称与简介的大小/显示与简介最多显示几行、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、小程序码、访客留资入口的标题与承诺天数、门户员工名片墙，以及两个详情页是否显示「更新于」。整页背景与名片卡背景在「外观风格」页签设置。</p>
-
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
     <el-form label-width="120px" style="max-width: 720px">
@@ -38,12 +36,7 @@
            （与风格/配色同页），本页不再有背景字段，保存也不提交 bgImage / bgMask。 -->
       <el-divider content-position="left">名片卡显示内容</el-divider>
 
-      <p class="desc desc-tight">
-        名片卡上半部分是访客第一眼看到的东西。行业不同、素材不同，有些字段<strong>宁可收掉也不要空着</strong>：
-        纯线上服务的公司没有座机、没有门店地址，留着两行空标签只会把名片拉长；只放设计稿的企业不需要
-        「查看案例」按钮。点一下下面的胶囊开关即可显隐——<b>关闭即整行移除</b>（不是留一条空白），
-        下方内容会跟着上移。默认全部显示，与加这些开关之前完全一致。
-      </p>
+      <p class="desc desc-tight">点选名片卡上要显示的内容，关闭即整行移除。</p>
 
       <!-- 六项显隐做成一行胶囊（原外观风格页第 6 步的 chips 形态，2026-12-28 搬回唯一编辑入口）：
            六个开关各自独立，胶囊只是省掉六行 el-form-item + 六段说明的空间；单项差异放进 title 悬停提示。 -->
@@ -59,20 +52,11 @@
           @click="toggleField(c.key)"
         >{{ c.label }}</button>
       </div>
-      <div class="bg-hint field-chips-hint">
-        蓝色高亮=显示，灰色=隐藏；鼠标悬停可看单项说明。几处容易混的：「公司名」指名片卡上的企业全称
-        （与下方「公司简介展示」里视频下方那行公司名互相独立）；「手机」连同副手机号一起显隐；
-        「座机 / 邮箱」空值本来就不渲染，这里管「有值也强制不显示」；「地址」位于联系表上方、分隔线之外，
-        由本开关单独控制，不随联系项连带消失。
-      </div>
+      <div class="bg-hint field-chips-hint">蓝色 = 显示，灰色 = 隐藏；悬停可看每项说明。</div>
 
       <el-divider content-position="left">名片 LOGO</el-divider>
 
-      <p class="desc desc-tight">
-        名片卡右上角的企业 LOGO 原来是固定尺寸、固定位置：一张<strong>正方形或竖版</strong>的图会被缩到框内居中，
-        左右各留一大块空白，看起来像「浮在偏左的位置」，小尺寸图尤其明显。下面三组档位就是用来调它的；
-        不需要 LOGO 时把位置选成「关闭（不显示 LOGO）」。
-      </p>
+      <p class="desc desc-tight">调整名片卡右上角 LOGO 的位置与大小，不需要时可关闭。</p>
 
       <!-- 位置排在大小之前（2026-12-28 用户要求）：客户第一诉求是「它偏了」，先定靠哪边；
            位置档同时承担「关闭（不显示 LOGO）」——不另加布尔字段，与「公司名称 / 简介文字」
@@ -84,11 +68,7 @@
           <el-radio value="right">靠右</el-radio>
           <el-radio value="hidden">关闭（不显示 LOGO）</el-radio>
         </el-radio-group>
-        <div class="bg-hint">
-          只影响<strong>方块 / 竖版</strong> LOGO；<strong>横版长条</strong> LOGO 本来就会撑满整块区域，三档看不出差别。
-          想在右上角再往右挪一点，选「靠右」。选「关闭（不显示 LOGO）」时名片卡右上角整块不渲染——
-          LOGO 图与「无 LOGO 时用企业简称兜底」的入口一起收掉。
-        </div>
+        <div class="bg-hint">只影响方块 / 竖版 LOGO；横版长条会撑满整块，三档看不出差别。</div>
       </el-form-item>
 
       <el-form-item label="LOGO 大小">
@@ -97,9 +77,6 @@
           <el-radio value="medium">中（默认）</el-radio>
           <el-radio value="large">大</el-radio>
         </el-radio-group>
-        <div class="bg-hint">
-          「中」就是加这个设置前的样子（高 44rpx、区块宽 150rpx），升级后没有任何变化。位置选「关闭」时本项不起作用。
-        </div>
       </el-form-item>
 
       <el-form-item label="LOGO 预设">
@@ -117,13 +94,10 @@
           <span
             class="preset-chip preset-chip--custom"
             :class="{ 'preset-chip--on': !activeLogoPreset }"
-            title="当前是自定义组合，上面两档照常可调"
+            title="当前是自定义组合，可继续单独调整"
           >自定义</span>
         </div>
-        <div class="bg-hint">
-          预设只是「一次填好位置 + 大小」的快捷方式，点完仍可逐项微调。位置关闭时点任一预设会按预设重新显示 LOGO；
-          库里存着的 12 种组合（位置 4 档 × 大小 3 档）一种都没少——不在这几档里时显示「自定义」，它只是状态，点了不会重置。
-        </div>
+        <div class="bg-hint">点一下套用常用组合，仍可单独微调；关闭状态下点预设会重新显示 LOGO。</div>
       </el-form-item>
 
       <el-form-item label="效果预览">
@@ -157,20 +131,14 @@
             <div v-if="logoAlign === 'hidden'" class="lp-off">LOGO 已关闭：名片卡右上角不显示 LOGO</div>
           </div>
           <div class="bg-hint">
-            当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行，彩色块代表方块 LOGO，虚线框是 LOGO 区块本身。
-            <br />
-            区块在卡片里的落点由「外观风格」决定（标准/浅墨贴右边缘、暖色换到姓名下方居中、青色落在头像左侧），
-            本页只调区块<strong>内部</strong>的左 / 中 / 右；位置选「关闭」时区块整块不渲染。
+            当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行；区块落点由「外观风格」决定，本页只调区块内部的对齐。
           </div>
         </div>
       </el-form-item>
 
       <el-divider content-position="left">公司简介展示</el-divider>
 
-      <p class="desc desc-tight">
-        控制小程序首页视频下方两行文字的<strong>大小与是否显示</strong>。「关闭」时小程序端会移除该行节点、
-        不再占用屏幕空间，方便随时调整首页留白。默认「大」与升级前一致。
-      </p>
+      <p class="desc desc-tight">首页视频下方公司名称与简介的字号，可分别关闭。</p>
 
       <el-form-item label="公司名称">
         <el-radio-group v-model="companyNameScale">
@@ -179,9 +147,7 @@
           <el-radio value="small">小</el-radio>
           <el-radio value="hidden">关闭（不显示公司名）</el-radio>
         </el-radio-group>
-        <div class="bg-hint">
-          只控制首页视频下方的<b>公司名一行</b>（及其分隔线），不影响顶栏简称与后台标识。
-        </div>
+        <div class="bg-hint">不影响顶栏简称与后台名称。</div>
       </el-form-item>
 
       <el-form-item label="简介文字">
@@ -191,10 +157,6 @@
           <el-radio value="small">小</el-radio>
           <el-radio value="hidden">关闭（不显示简介）</el-radio>
         </el-radio-group>
-        <div class="bg-hint">
-          只影响首页的<b>简介文字一段</b>，不改公司名与其它文字。关闭后首页不再渲染简介，
-          腾出的空间给下面的板块。
-        </div>
       </el-form-item>
 
       <el-form-item label="简介显示行数">
@@ -202,52 +164,31 @@
              单选组遇到 6 这类「不在这几档里」的存量值会一个都不选中，
              客户看到的就是「配置丢了」——和 LOGO 那两档当初踩的是同一个坑。 -->
         <el-input-number v-model="introClamp" :min="0" :max="8" :step="1" controls-position="right" />
-        <div class="bg-hint">
-          0 = <b>不限制</b>（全文显示，加这个设置前的样子）；填 1~8 表示最多显示几行。
-          超过所选行数时，小程序上折叠并在末尾显示「<b>展开全文</b>」，访客点一下就能看全文。
-          简介文字档设为「关闭」时本项不起作用（正文都不渲染，也就没有折叠）。
-          8 是上限：再多就等于没截断，还不如直接填 0。
-        </div>
+        <div class="bg-hint">0 = 不限制；超出时折叠并显示「展开全文」。简介文字关闭时本项不生效。</div>
       </el-form-item>
 
       <el-divider content-position="left">板块显示</el-divider>
 
-      <p class="desc desc-tight">
-        三个板块可以<strong>整块</strong>收掉，不只是隐藏标题。收掉的是整块内容，下方板块会自动上移——
-        这和「只隐藏标题」是两件事，别混用。
-      </p>
+      <p class="desc desc-tight">整块显示或隐藏首页的三个板块（不是只隐藏标题）。</p>
 
       <el-form-item label="公司简介">
         <el-switch v-model="showProfileBlock" active-text="显示" inactive-text="整块不显示" />
-        <div class="bg-hint">
-          封面图 + 视频 + 视频下方文字整块。关掉后页面直接从名片卡进入业绩板块。
-          「简介文字」档设为关闭只是不显示那段文字，本项关掉是连封面和视频一起收——需要哪种用哪种。
-        </div>
+        <div class="bg-hint">封面图 + 视频 + 简介整块。</div>
       </el-form-item>
 
       <el-form-item label="业务服务">
         <el-switch v-model="showServiceBlock" active-text="显示" inactive-text="整块不显示" />
-        <div class="bg-hint">
-          服务卡片整块。做单一产品、不按「服务项」售卖的企业可以关掉。
-          「板块顺序」里它仍会出现——顺序只决定它和其它板块的先后，不代表一定有内容。
-        </div>
+        <div class="bg-hint">服务卡片整块。</div>
       </el-form-item>
 
       <el-form-item label="更多案例入口">
         <el-switch v-model="showMoreCases" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          业绩板块标题右侧的「更多案例 ▸」。案例很少、或案例本身就是全部内容的行业可以关掉，
-          免得访客点进去只有几条。<!-- 0079 之前这里写的是「始终保留」，现已开放。 -->
-        </div>
+        <div class="bg-hint">业绩板块标题右侧的「更多案例」入口。</div>
       </el-form-item>
 
       <el-divider content-position="left">板块标题</el-divider>
 
-      <p class="desc desc-tight">
-        名片首页三个板块的<strong>标题名称</strong>可改名、也可隐藏。改名后该企业的小程序名片页立即显示新名称；
-        留空则恢复默认名。隐藏只收起标题文字和装饰线，板块内容照常显示——
-        想把整块内容一起收掉，用上面「板块显示」。
-      </p>
+      <p class="desc desc-tight">三个板块的标题可改名或隐藏；留空恢复默认名，隐藏只收标题、内容照常显示。</p>
 
       <el-form-item label="标题预设">
         <div class="preset-bar">
@@ -266,40 +207,31 @@
             title="当前是自定义组合，下面三个开关照常可调"
           >自定义</span>
         </div>
-        <div class="bg-hint">
-          预设只动下面三个「显示 / 隐藏」开关，不改名称；三个开关的 8 种组合都还能单独调。
-          不在这几档里时显示「自定义」（只是状态，点了不会重置）。
-        </div>
+        <div class="bg-hint">只切换下面三个显示 / 隐藏开关，不改名称。</div>
       </el-form-item>
 
       <el-form-item label="公司简介标题">
         <el-switch v-model="showIntroTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="introTitle" maxlength="32" placeholder="默认：公司简介"
           clearable style="margin-top:8px" />
-        <div class="bg-hint">封面图左上角叠的标题；留空=用「公司简介」，隐藏后封面照常显示只是不叠字。</div>
       </el-form-item>
 
       <el-form-item label="经典业绩标题">
         <el-switch v-model="showAchievementTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="achievementTitle" maxlength="32" placeholder="默认：经典业绩"
           clearable style="margin-top:8px" />
-        <div class="bg-hint">业绩板块顶部标题；「更多案例」入口是否显示由上面「板块显示」里单独控制。</div>
       </el-form-item>
 
       <el-form-item label="业务服务标题">
         <el-switch v-model="showServiceTitle" active-text="显示" inactive-text="隐藏" />
         <el-input v-model="serviceTitle" maxlength="32" placeholder="默认：业务服务"
           clearable style="margin-top:8px" />
-        <div class="bg-hint">服务板块顶部标题；留空=用「业务服务」，隐藏后服务卡片照常显示。</div>
       </el-form-item>
 
       <el-divider content-position="left">板块顺序</el-divider>
 
       <p class="desc desc-tight">
-        首页只有<strong>「经典业绩」与「业务服务」</strong>两块可交换先后——两者都是内容展示、诉求因企业而异
-        （工程类想先亮案例，服务类想先推服务）。<strong>精选案例</strong>属于经典业绩内部，跟着一起动，不单独排序。
-        其余位置固定：<strong>名片卡</strong>是身份锚点、<strong>公司简介</strong>是封面开场且绑定四种版式、
-        <strong>访客留资入口</strong>固定在内容末尾作为转化收口、<strong>底部操作栏</strong>是拨号/存通讯录的固定两键。
+        只有「经典业绩」与「业务服务」可换先后；精选案例随业绩走，名片卡 / 公司简介 / 访客留资入口 / 底部操作栏位置固定。
       </p>
 
       <el-form-item label="谁在前">
@@ -316,19 +248,16 @@
            紧挨板块顺序放，管理员一次就能配齐「谁在前、各显多少、怎么动」。 -->
       <el-divider content-position="left">业绩与案例展示</el-divider>
 
-      <p class="desc desc-tight">
-        控制首页「经典业绩」板块的分类图标墙长度、精选案例每页铺几张（均分整行），以及精选案例的循环呈现方式。
-        实际精选案例少于设置值时按实际数量显示，不会补空位。
-      </p>
+      <p class="desc desc-tight">控制「经典业绩」板块的分类墙、精选案例数量与呈现效果。</p>
 
       <el-form-item label="业绩分类数量">
         <el-input-number v-model="categoryLimit" :min="0" :max="20" :step="1" controls-position="right" />
-        <div class="bg-hint">0 = 首页不显示业绩分类图标墙（精选案例与「更多案例」入口照旧）；最多 20 个。</div>
+        <div class="bg-hint">0 = 不显示分类墙；最多 20 个。</div>
       </el-form-item>
 
       <el-form-item label="精选案例数量">
         <el-input-number v-model="featuredCount" :min="0" :max="3" :step="1" controls-position="right" />
-        <div class="bg-hint">0 = 不显示精选；1/2/3 = 每页并排 1/2/3 张铺满整行（一张铺满、两张各半、三张各三分之一）。精选多于每页张数时，选轮播效果才能翻看后面的页。</div>
+        <div class="bg-hint">0 = 不显示；1~3 = 每页并排张数。</div>
       </el-form-item>
 
       <el-form-item label="循环呈现效果">
@@ -338,14 +267,14 @@
           <el-radio value="scroll">横向滚动</el-radio>
           <el-radio value="flip">立体翻转</el-radio>
         </el-radio-group>
-        <div class="bg-hint">只有一张精选案例时始终静态显示；轮播自动循环，点图仍进案例详情。</div>
+        <div class="bg-hint">仅一张时始终静态显示。</div>
       </el-form-item>
 
       <!-- 0093：手势滑动开关，控制访客能否在多页轮播上直接左右滑着翻页。
            是纯交互开关，不改版式也不改自动轮播节奏，企业可按客群自行关闭。 -->
       <el-form-item label="手势滑动翻页">
         <el-switch v-model="featuredSwipeEnabled" active-text="允许滑动" inactive-text="仅自动轮播" />
-        <div class="bg-hint">开启后，精选案例多页轮播时访客可直接左右滑动跟手翻页；关闭后仅保留自动轮播与点分页指示条翻页。仅对多页且非「静态平铺」生效，点图仍进案例详情，不影响页面上下滚动。</div>
+        <div class="bg-hint">多页轮播时可左右滑动翻页。</div>
       </el-form-item>
 
       <el-form-item label="精选案例裁切比例">
@@ -356,17 +285,12 @@
           <el-radio value="2:1">2:1</el-radio>
           <el-radio value="1:1">1:1</el-radio>
         </el-radio-group>
-        <div class="bg-hint">
-          默认「原图比例」不裁切。选比例后封面图按该比例居中裁切显示：以图片短边贴合容器，
-          长边两端超出部分均匀裁掉——适合把不同尺寸的案例图统一成整齐的版式。
-        </div>
+        <div class="bg-hint">默认原图不裁切；选比例后按该比例居中裁切。</div>
       </el-form-item>
 
       <el-divider content-position="left">分页指示条</el-divider>
 
-      <p class="desc desc-tight">
-        精选案例超过每页张数并开启轮播时，案例下方会显示分页指示条。四项缺省都等于改造前的样式，不改不会有任何视觉变化。
-      </p>
+      <p class="desc desc-tight">精选案例多页轮播时显示的分页指示条样式。</p>
 
       <el-form-item label="指示条预设">
         <div class="preset-bar">
@@ -385,10 +309,7 @@
             title="当前是自定义组合，下面四档照常可调"
           >自定义</span>
         </div>
-        <div class="bg-hint">
-          预设只是「一次填好这四档」的快捷方式，下面四组档位照常生效，135 种组合一种都没少。
-          不在这几档里时显示「自定义」（只是状态，点了不会重置）。
-        </div>
+        <div class="bg-hint">点一下套用常用组合，仍可单独微调。</div>
       </el-form-item>
 
       <el-form-item label="指示条形态">
@@ -407,7 +328,6 @@
           <el-radio value="lightGray">浅灰</el-radio>
           <el-radio value="capsule">深色胶囊</el-radio>
         </el-radio-group>
-        <div class="bg-hint">深色胶囊是紧凑小胶囊 + 白色高亮，深浅封面都清晰、更有质感；琥珀金高级稳重，深灰对比强、浅灰柔和。</div>
       </el-form-item>
 
       <el-form-item label="指示条大小">
@@ -428,27 +348,21 @@
 
       <el-divider content-position="left">封面图名称</el-divider>
 
-      <p class="desc desc-tight">
-        当前的封面图（业绩分类方图、精选案例图、业务服务竖版卡）<strong>已经把名称画在图片里</strong>，所以默认不在图下再写一遍。
-        如果你换成了不带文字的封面图，打开对应开关，名称就会显示在图片下方。
-      </p>
+      <p class="desc desc-tight">封面图已自带文字时无需打开；换成无字图时打开对应开关，名称会显示在图下。</p>
 
       <!-- 两个开关分开：分类图与服务卡常常不是同一批素材风格，
            典型情况是「分类换了素图、服务卡仍是带字卡」，共用一个开关会逼客户二选一。
            精选案例是第三块独立素材（0065），同样各自一个开关。 -->
       <el-form-item label="业绩分类名称">
         <el-switch v-model="showCategoryName" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">打开后，每个业绩分类的封面图下方显示该分类名称；没有封面图时始终显示名称。</div>
       </el-form-item>
 
       <el-form-item label="精选案例名称">
         <el-switch v-model="showFeaturedName" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">打开后，每张精选案例的封面图下方显示案例名称；没有封面图时始终显示名称。</div>
       </el-form-item>
 
       <el-form-item label="业务服务名称">
         <el-switch v-model="showServiceName" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">打开后，每张业务服务卡片下方显示该服务标题；没有封面图时始终显示标题。</div>
       </el-form-item>
 
       <!-- 位置 / 字体对上面三处名称统一生效：它们是同一套封面视觉语言，
@@ -470,12 +384,7 @@
             title="当前是自定义组合，下面五档照常可调"
           >自定义</span>
         </div>
-        <div class="bg-hint">
-          预设只是「一次填好下面五档」的快捷方式：点完仍可逐项微调，五组档位照常生效，
-          648 种组合一种都没少。不在这几档里时显示「自定义」（只是状态，点了不会重置）。
-          <b>上面三个「名称」开关没打开时，这里调的对齐与字体不会显示出来</b>——
-          想看到效果，先把对应的名称开关打开。
-        </div>
+        <div class="bg-hint">点一下套用常用组合，仍可单独微调；需先打开上面的名称开关才能看到效果。</div>
       </el-form-item>
 
       <el-form-item label="名称位置">
@@ -485,7 +394,7 @@
           <el-radio value="center">居中</el-radio>
           <el-radio value="right">靠右</el-radio>
         </el-radio-group>
-        <div class="bg-hint">默认跟随整体风格（有的风格左对齐、有的居中），升级前后观感不变。选左/中/右后，三处名称统一按此对齐。</div>
+        <div class="bg-hint">选左 / 中 / 右后，三处名称统一按此对齐。</div>
       </el-form-item>
 
       <el-form-item label="名称字体">
@@ -497,7 +406,7 @@
           <el-radio value="kai">楷体</el-radio>
           <el-radio value="fangsong">仿宋</el-radio>
         </el-radio-group>
-        <div class="bg-hint">小程序不能动态加载字体，这五款是随包内置的字体栈；在没装该字体的手机上会自动回退到系统相近字体。</div>
+        <div class="bg-hint">随包内置字体；手机未安装时自动回退到系统相近字体。</div>
       </el-form-item>
 
       <el-form-item label="名称字号">
@@ -506,7 +415,6 @@
           <el-radio value="medium">中（默认）</el-radio>
           <el-radio value="small">小</el-radio>
         </el-radio-group>
-        <div class="bg-hint">名称字号只有 24–26rpx，太小时「加粗」看不出效果；想让名称更醒目，建议先调成「大」。</div>
       </el-form-item>
 
       <el-form-item label="名称字重">
@@ -515,7 +423,6 @@
           <el-radio value="bold">加粗</el-radio>
           <el-radio value="normal">常规</el-radio>
         </el-radio-group>
-        <div class="bg-hint">默认跟随整体风格；「常规」用于抹掉某些风格自带的加粗效果。</div>
       </el-form-item>
 
       <el-form-item label="名称倾斜">
@@ -524,16 +431,11 @@
           <el-radio value="italic">斜体</el-radio>
           <el-radio value="normal">常规</el-radio>
         </el-radio-group>
-        <div class="bg-hint">默认跟随整体风格；「常规」用于抹掉某些风格自带的倾斜效果。</div>
       </el-form-item>
 
       <el-divider content-position="left">详情页时间显示</el-divider>
 
-      <p class="desc desc-tight">
-        详情页原本固定显示「更新于 + 最后一次保存时间」。这个时间是运营保存内容的时刻，
-        不是案例交付时间——批量整理内容时全站案例会显示同一天，精确到秒对访客也偏噪音。
-        可以调成只到日，或直接关掉。
-      </p>
+      <p class="desc desc-tight">详情页底部「更新于」时间的显示方式。</p>
 
       <!-- 案例与服务分开控制：案例带「交付年份」语义、服务更像常青内容，
            两者该不该显示时间往往不是一个答案，共用一个开关会逼客户二选一。 -->
@@ -557,13 +459,9 @@
 
       <el-divider content-position="left">小程序码</el-divider>
 
-      <p class="desc desc-tight">
-        名片首页第一屏的<strong>员工头像</strong>可点开名片码，<strong>企业 LOGO</strong>（未配 LOGO 时为企业简称）可点开企业码，
-        便于线下出示给对方扫码，或保存图片用于台卡、易拉宝等印刷物料。
-      </p>
+      <p class="desc desc-tight">头像可点开名片码，LOGO（未配时为简称）可点开企业码。</p>
       <el-form-item label="点击弹码">
         <el-switch v-model="showCardCodeEntry" active-text="开启" inactive-text="关闭" />
-        <div class="bg-hint">默认开启，纯增量交互不改变静态观感；关掉后头像与 LOGO 恢复静态展示。</div>
       </el-form-item>
       <template v-if="showCardCodeEntry">
         <el-form-item label="入口标识">
@@ -573,7 +471,6 @@
             <el-radio value="pill">「码」小药丸</el-radio>
             <el-radio value="none">不显示标识</el-radio>
           </el-radio-group>
-          <div class="bg-hint">默认「扫码角标」与既有观感一致；选「不显示标识」后头像与 LOGO 仍可点击弹码，适合熟悉入口的老员工与追求纯净版面的企业。</div>
         </el-form-item>
         <el-form-item label="弹窗背景">
           <el-radio-group v-model="codeModalStyle">
@@ -582,34 +479,24 @@
             <el-radio value="frost">磨砂玻璃</el-radio>
             <el-radio value="ink">深墨蓝</el-radio>
           </el-radio-group>
-          <div class="bg-hint">默认「纯净白」；无论选哪一档，小程序码本身始终落在纯白安全区上，不影响扫码识别。</div>
+          <div class="bg-hint">无论选哪一档，小程序码都落在纯白安全区上，不影响扫码。</div>
         </el-form-item>
       </template>
 
       <el-divider content-position="left">访客留资</el-divider>
 
-      <p class="desc desc-tight">
-        名片页内容流最下方有一个<strong>「留下联系方式」</strong>入口，访客看完名片可以直接把手机号留下，
-        你在后台「访客线索」里能看到并跟进。不想在名片上收线索时，把下面的开关关掉即可。
-      </p>
+      <p class="desc desc-tight">名片页底部「留下联系方式」入口，收到的线索在「访客线索」里跟进。</p>
 
       <el-form-item label="留资入口">
         <el-switch v-model="showLeadEntry" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          关掉后访客在名片页看不到这个入口，<strong>已经收到的线索不受影响</strong>，
-          名片页的拨号 / 存通讯录两个按钮也不受影响。
-        </div>
+        <div class="bg-hint">关闭不影响已收到的线索与底部拨号 / 存通讯录按钮。</div>
       </el-form-item>
 
       <el-form-item label="入口标题">
         <!-- 留空而不是预填「留下联系方式」：预填会被当成客户自己起的名字，
              以后改产品默认文案时这些企业就跟着不更新了。空串 = 用默认名。 -->
         <el-input v-model="leadEntryTitle" maxlength="32" placeholder="默认：留下联系方式" clearable />
-        <div class="bg-hint">
-          留空 = 用「<b>留下联系方式</b>」（推荐，升级后文案改进会跟着更新）。
-          下面那行小字由「联系承诺」天数自动生成，不开放自由填写——客户写「尽快」而天数填 7 时，
-          两句话会自相矛盾。
-        </div>
+        <div class="bg-hint">留空 = 用默认标题「留下联系方式」。</div>
       </el-form-item>
 
       <!-- 承诺天数与内部的 SLA 提醒天数是两件事，这里刻意分开写：
@@ -620,11 +507,7 @@
         <!-- 单位跟着值走：0 时写「天内联系」会读成「0 天内联系」，比不写还费解 -->
         <span class="lead-unit">{{ leadPromiseDays > 0 ? '天内联系' : '（不承诺）' }}</span>
         <div class="bg-hint">
-          0 = <strong>不承诺</strong>，只说「我会尽快联系您」（默认）。填 N 则访客提交后看到「我会在 N 天内联系您」，最多 30 天。
-          <br />
-          访客实际看到的：<b class="lead-sample">{{ promisePreview }}</b>
-          <br />
-          这只是<strong>对访客的承诺话术</strong>，与后台「线索超时提醒」的天数是两个独立设置，互不影响。
+          0 = 不承诺（默认），填 1~30 = 几天内联系。访客看到：<b class="lead-sample">{{ promisePreview }}</b>
         </div>
       </el-form-item>
 
@@ -633,18 +516,11 @@
            企业（客户资产归公司 / 统一品牌门面等诉求）可按企业自行关闭。 -->
       <el-divider content-position="left">门户员工名片墙</el-divider>
 
-      <p class="desc desc-tight">
-        平台版门户点击企业进入<strong>企业门户页</strong>后，页面下方会列出「员工名片」宫格与「查看全部同事」入口，
-        方便访客按人找同事。不希望对外列出员工个人名片的企业可在此关闭。
-      </p>
+      <p class="desc desc-tight">企业门户页底部的「员工名片」宫格，可单独关闭。</p>
 
       <el-form-item label="员工名片墙">
         <el-switch v-model="showTeamWall" active-text="显示" inactive-text="隐藏" />
-        <div class="bg-hint">
-          默认显示；关掉后企业门户页收起员工宫格整块，门户也无法查看员工名单，
-          但企业的 LOGO / 电话 / 地址 / 简介 / 视频 / 精选项目 / 业务服务照常展示。
-          <strong>不影响员工自己分享出去的个人名片页</strong>，与员工端「我的」页功能授权也是两件事。
-        </div>
+        <div class="bg-hint">不影响员工个人名片页与功能授权。</div>
       </el-form-item>
 
       <el-form-item>
@@ -1233,13 +1109,11 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
 .load-fail-alert {
   margin-bottom: 16px;
 }
-.desc {
-  color: #606266;
-  font-size: 13px;
-}
-/* 夹在两组表单之间的说明段：上下留白交给 el-form-item，自身别再撑开 */
+/* 每个分区标题下的一句短说明（整页长说明已删除：页签导语已覆盖，详见 MpSettings） */
 .desc-tight {
   margin: 0 0 8px;
+  color: #606266;
+  font-size: 13px;
   line-height: 1.7;
 }
 /* 内嵌时只剩「重新加载」按钮，别让它贴左 */
@@ -1250,6 +1124,9 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
   margin-right: 8px;
 }
 .bg-hint {
+  /* 提示独占一行：el-form-item__content 是 flex-wrap，短提示不换行会贴在选项右侧
+     （「靠右选左 / 中 / 右后…」连成一片），看着像排版坏了 */
+  flex: 0 0 100%;
   margin-top: 6px;
   color: #909399;
   font-size: 12px;

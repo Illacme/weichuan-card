@@ -283,13 +283,21 @@ describe('content/HomeLayout', () => {
     expect(between, '板块标题与板块顺序之间夹了别的分区').not.toContain('<el-divider')
   })
 
-  // 顶部说明漏写分区时，运营只看第一眼会以为这个页签只有背景和顺序——
-  // 后来加的「业绩与案例展示」「封面图名称」正是这样被漏掉的（2026-11-18 盘点）。
-  it('顶部说明覆盖所有分区，并指明背景在「外观风格」页签', async () => {
+  // 2026-12-28 用户反馈整页文字太啰嗦（一整段总说明 + 每块一大段背景故事）。
+  // 现在页首直接进第一个分区（页签导语已在 MpSettings），每个分区只留一句短说明，
+  // 细节放控件悬停提示。守门防回归：不许再出现整页长说明，分区说明不得超过 60 字。
+  it('页面不啰嗦：无整页长说明，每个分区只留一句短说明（≤ 60 字）', async () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    expect(src, '整页长说明应已删除（导语在 MpSettings 页签）').not.toContain('<p class="desc">')
     const w = await mountPage()
-    const desc = w.find('p.desc').text()
-    for (const kw of ['公司名称与简介', 'LOGO 的位置（可关闭不显示）与大小', '名片卡上显示哪些字段', '先后顺序', '三个板块是否整块显示', '业绩分类', '精选案例', '封面图名称', '留资入口的标题', '更新于', '外观风格']) {
-      expect(desc, `顶部说明漏了「${kw}」`).toContain(kw)
+    expect(w.findAll('p.desc').filter((p: any) => !p.classes().includes('desc-tight'))).toHaveLength(0)
+    const descs = [...src.matchAll(/<p class="desc desc-tight">([\s\S]*?)<\/p>/g)].map((m) =>
+      m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, '')
+    )
+    // 13 个分区各一句；漏掉某个分区的说明守门会空转
+    expect(descs.length).toBeGreaterThanOrEqual(12)
+    for (const d of descs) {
+      expect(d.length, `分区说明太长（${d.length} 字）：${d}`).toBeLessThanOrEqual(60)
     }
   })
 
