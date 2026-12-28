@@ -97,6 +97,14 @@ func CheckLeadFollowDue(db *gorm.DB, cfg config.Config, now time.Time) {
 			Remark:    "点开访客线索查看并跟进",
 			Page:      "pages/admin/leads/leads",
 		})
+		// 企业微信群机器人（第一百六十六轮）：同一份汇总也推群，不占管理员的
+		// 微信一次性订阅配额；内容只有条数，不带任何访客 PII。
+		dispatchWecomReminder(db, wecomReminderNotice{
+			CompanyID: companyID,
+			Title:     "线索到点跟进",
+			Summary:   fmt.Sprintf("%d 条线索到点待跟进", count),
+			Hint:      "登录后台或小程序「访客线索」记录跟进",
+		})
 	}
 	for k, count := range staffCounts {
 		// 复用员工「新线索提醒」通道（lead_notify 开关 + leadNotifyTemplate）：

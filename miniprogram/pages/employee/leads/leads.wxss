@@ -282,6 +282,10 @@
 .ele-follow-next {
   color: var(--wc-primary, #409eff);
 }
+.ele-follow-more {
+  margin-left: auto;
+  color: var(--wc-primary, #409eff);
+}
 
 /* 0101 跟进面板（底部弹层）：与页面卡片同一视觉语言 */
 .ele-mask {
@@ -312,6 +316,16 @@
   font-size: 32rpx;
   font-weight: 600;
   color: #222;
+}
+.ele-sheet-hd-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.ele-sheet-history {
+  font-size: 26rpx;
+  color: var(--wc-primary, #409eff);
+  padding: 8rpx 12rpx;
 }
 .ele-sheet-close {
   width: 48rpx;
@@ -397,4 +411,52 @@
 .ele-sheet-ft .ele-btn {
   flex: 1;
   margin: 0;
+}
+
+/* 第一百六十六轮：跟进记录只读弹层（叠在记跟进面板之上） */
+.ele-history-mask {
+  z-index: 50;
+}
+.ele-history-sheet {
+  z-index: 51;
+}
+.ele-history-body {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-top: 12rpx;
+  padding-bottom: 12rpx;
+}
+.ele-history-item {
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #eef0f4;
+}
+.ele-history-item:last-child {
+  border-bottom: none;
+}
+.ele-history-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.ele-history-who {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #222;
+}
+.ele-history-time {
+  font-size: 22rpx;
+  color: #999;
+}
+.ele-history-content {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.6;
+  word-break: break-all;
+}
+.ele-history-meta {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #888;
 }

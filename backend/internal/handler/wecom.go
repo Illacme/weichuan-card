@@ -225,7 +225,7 @@ func RegisterWecomBotAdmin(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "Webhook 配置无法读取，请重新填写地址"})
 			return
 		}
-		content := "### 微传名片 · 测试通知\n> 企业微信通知已接通，新访客线索会发到这个群。\n> 访客手机号与姓名在群消息中脱敏，完整信息请登录管理后台或小程序查看。"
+		content := "### 微传名片 · 测试通知\n> 企业微信通知已接通，新访客线索、到点跟进与超时提醒会发到这个群。\n> 访客手机号与姓名在群消息中脱敏，完整信息请登录管理后台或小程序查看。"
 		if err := deliverWecom(db, companyID, webhook, content); err != nil {
 			audit.Record(db, c, audit.Entry{
 				Action: audit.ActionWecomBotTest, TargetType: "company",
@@ -454,6 +454,43 @@ func dispatchWecomLead(db *gorm.DB, n wecomLeadNotice) {
 		}
 		if err := deliverWecom(db, n.CompanyID, webhook, buildWecomLeadMarkdown(n)); err != nil {
 			log.Printf("[WECOM] 新线索群通知发送失败 company=%d err=%v", n.CompanyID, err)
+		}
+	})
+}
+
+// wecomReminderNotice 一条跟进类群提醒的素材（第一百六十六轮）。
+// 与 wecomLeadNotice 刻意分开：到点跟进 / SLA 超时的聚合提醒只有条数，
+// 不带任何访客姓名、手机号或跟进内容——群消息会出现在手机锁屏预览上。
+type wecomReminderNotice struct {
+	CompanyID int64
+	Title     string // 事项标题，如「线索到点跟进」「线索超时未联系」
+	Summary   string // 汇总条数说明
+	Hint      string // 引导动作
+}
+
+// buildWecomReminderMarkdown 组装无 PII 的群提醒 markdown。
+func buildWecomReminderMarkdown(n wecomReminderNotice) string {
+	var b strings.Builder
+	b.WriteString("### " + clipRunes(n.Title, 20) + "\n")
+	b.WriteString("> " + clipRunes(n.Summary, 60) + "\n")
+	if hint := strings.TrimSpace(n.Hint); hint != "" {
+		b.WriteString("\n" + clipRunes(hint, 60))
+	}
+	return b.String()
+}
+
+// dispatchWecomReminder 异步把一条跟进类提醒发到企业销售群。
+// 为什么复用到同一条群机器人：微信一次性订阅「同意一次只发一条」，配额很快耗尽；
+// 群机器人按企业聚合发脱敏提醒，不占用户订阅额度，是新线索通知之外的可靠补充。
+// 未配置 / 停用静默跳过；失败只记日志与 last_error，绝不影响扫描与业务状态。
+func dispatchWecomReminder(db *gorm.DB, n wecomReminderNotice) {
+	dispatch(func() {
+		webhook, ok := wecomWebhookOf(db, n.CompanyID)
+		if !ok {
+			return
+		}
+		if err := deliverWecom(db, n.CompanyID, webhook, buildWecomReminderMarkdown(n)); err != nil {
+			log.Printf("[WECOM] 群提醒发送失败 company=%d title=%q err=%v", n.CompanyID, n.Title, err)
 		}
 	})
 }

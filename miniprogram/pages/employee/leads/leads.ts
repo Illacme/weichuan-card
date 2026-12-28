@@ -24,6 +24,14 @@ const STATUS_LABELS: { [k: string]: string } = {
   lost: '已放弃',
 }
 
+// 与前端 api/leads.ts 的 LEAD_CHANNEL_LABELS 同口径。
+const CHANNEL_LABELS: { [k: string]: string } = {
+  phone: '电话',
+  wechat: '微信',
+  visit: '到店',
+  other: '其他',
+}
+
 // 只列「往前推」的三档：已成交 / 已放弃 仍可改回，但要走完整 actionSheet，
 // 不让误触把一条已成交线索一键打回待联系。
 const FOLLOW_ACTIONS = ['following', 'won', 'lost']
@@ -95,6 +103,14 @@ Page({
     followNextDate: '',
     followToday: '',
     followSaving: false,
+    // 第一百六十六轮：跟进记录只读弹层（复用 GET /api/employee/leads/:id/follows）。
+    // 员工拨号前能看到自己与管理员写过的跟进上下文，但入口只有「看」，没有编辑/删除。
+    historyOpen: false,
+    historyLeadId: 0,
+    historyLeadName: '',
+    historyList: [] as any[],
+    historyLoading: false,
+    historyError: '',
   },
 
   onShow() {
@@ -350,6 +366,7 @@ Page({
   openFollowPanel(row: any) {
     this.setData({
       followOpen: true,
+      historyOpen: false,
       followLeadId: row.id,
       followLeadName: row.name || '',
       followContent: '',
@@ -361,7 +378,73 @@ Page({
 
   onFollowClose() {
     if (this.data.followSaving) return
-    this.setData({ followOpen: false })
+    this.setData({ followOpen: false, historyOpen: false })
+  },
+
+  // ---- 跟进记录只读弹层 ----
+
+  // 点卡片「最近跟进 / 下次跟进」摘要直接看历史。
+  onFollowHistoryOpen(e: any) {
+    const id = Number(e.currentTarget.dataset.id)
+    const name = String((e.currentTarget.dataset.name) || '')
+    if (!id) return
+    this.openFollowHistory(id, name)
+  },
+
+  // 记跟进面板里点「历史」：保留已填草稿，历史弹层关掉后继续写。
+  onFollowHistoryFromSheet() {
+    if (!this.data.followLeadId) return
+    this.openFollowHistory(this.data.followLeadId, this.data.followLeadName)
+  },
+
+  openFollowHistory(leadId: number, leadName: string) {
+    this.setData({
+      historyOpen: true,
+      historyLeadId: leadId,
+      historyLeadName: leadName,
+      historyList: [],
+      historyLoading: true,
+      historyError: '',
+    })
+    void this.loadFollowHistory(leadId)
+  },
+
+  async loadFollowHistory(leadId: number) {
+    try {
+      const r = await request<any>('GET', `/api/employee/leads/${leadId}/follows`)
+      // 快速切换线索时丢弃过期响应。
+      if (this.data.historyLeadId !== leadId || !this.data.historyOpen) return
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        this.setData({ historyLoading: false, historyError: r.msg || '加载失败，请重试' })
+        return
+      }
+      const list = (r.data || []).map((it: any) => ({
+        id: it.id,
+        actorName: it.actorName || (it.actorType === 'employee' ? '员工' : '管理员'),
+        actorLabel: it.actorType === 'employee' ? '员工' : '管理员',
+        channelLabel: CHANNEL_LABELS[it.channel] || '电话',
+        statusLabel: it.statusAfter ? (STATUS_LABELS[it.statusAfter] || '') : '',
+        content: it.content || '',
+        nextText: it.nextFollowAt ? timeText(it.nextFollowAt).slice(0, 10) : '',
+        timeText: timeText(it.createdAt),
+      }))
+      this.setData({ historyList: list, historyLoading: false, historyError: '' })
+    } catch {
+      if (this.data.historyLeadId !== leadId || !this.data.historyOpen) return
+      this.setData({ historyLoading: false, historyError: '加载失败，请重试' })
+    }
+  },
+
+  onFollowHistoryRetry() {
+    this.openFollowHistory(this.data.historyLeadId, this.data.historyLeadName)
+  },
+
+  onFollowHistoryClose() {
+    this.setData({ historyOpen: false })
   },
 
   onFollowContent(e: any) {

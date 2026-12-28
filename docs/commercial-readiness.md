@@ -8271,3 +8271,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 验证 | 新增 `TestStartLeadSLAReminderFiresAndStopsCleanly`：10ms ticker 真实触发扫描、发一条管理员待办（「超过 3 天」）、落 `sla_notified_at` 去重；`stop()` 后不再发送且重复 stop 幂等；interval=0 回落默认不 panic；`go vet ./...`、`go build ./...`、`go test ./...`、`TZ=UTC` 复跑全绿；无迁移/契约/前端变更 |
 
 线上：后端交叉编译替换并重启 `:8081`（pid 4151396，sha256 `6b6cb986…`，备份 `server-linux-amd64.bak-20261228203652`），日志 `[MIGRATE] 数据库已是最新（无待应用迁移）` 与 `listen :8081`，`/healthz/ready` 200；测试站 `:8080` 未受影响。
+
+## 第一百六十六轮：员工端跟进记录只读弹层 + 群机器人跟进提醒（2026-12-28）
+
+承接三端盘点后的两项 P1 优化，补强刚完成的移动跟进闭环：
+
+| 面 | 改动 |
+|---|---|
+| 后端 · 群机器人 | `handler/wecom.go` 新增 `wecomReminderNotice` / `buildWecomReminderMarkdown` / `dispatchWecomReminder`：与 `dispatchWecomLead` 共用 `wecomWebhookOf` + `deliverWecom`（同一企业 3 秒节流与 `last_error` 留痕），但**只带汇总条数与动作，绝不带访客姓名 / 手机号 / 跟进内容**；`CheckLeadFollowDue` 与 `CheckLeadSLA` 按企业汇总各推一条（「线索到点跟进」「线索超时未联系」），不占微信一次性订阅配额；停用/未配置静默跳过，失败只记日志不影响业务；`/api/admin/wecom-bot/test` 文案同步说明群通知覆盖三类事件 |
+| 小程序员工端 | `pages/employee/leads`：卡片「最近跟进 / 下次跟进」摘要可点开只读「跟进记录」弹层，记跟进面板顶部新增「历史」入口（叠层关闭后草稿不丢）；复用 `GET /api/employee/leads/:id/follows`，映射跟进人 + 角色（员工/管理员）、渠道中文、跟进后状态、下次跟进日期与本地时间；加载失败可重试，空列表显示空态；只有「看」，无编辑/删除入口，不改管理员备注 |
+| 契约 / 迁移 | 无新路由、无表结构变化，OpenAPI 保持 189 paths / 188 路由，基线 38 表 / 581 列/索引项 |
+
+**验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestWecomGroupRemindersOnDueFollowAndSLA`：到点与 SLA 各推一条群消息、无 PII、订阅通知并行、重复扫描不重发、停用机器人静默跳过；`TZ=UTC` 复跑）、`npx vitest run`（179 文件 / 3185 例，新增 4 例覆盖历史时间线映射、面板叠加保留草稿、失败重试与 WXML 只读守门）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。
+线上：后端交叉编译替换并重启 `:8081`（pid 4166678，sha256 `4f58fc2c…`，备份 `server-linux-amd64.bak-20261228213037`），日志 `[MIGRATE] 数据库已是最新` 与 `listen :8081`，`/healthz/ready` 200；前端 Web 与迁移无变更，测试站 `:8080` 未受影响。正式站群机器人尚未配置真实 webhook（避免往真实群发测试消息），待管理员在「企业内容 → 企业微信通知」填入后验 T75；小程序待发版验 T74。

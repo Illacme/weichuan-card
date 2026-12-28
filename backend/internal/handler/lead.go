@@ -1074,6 +1074,14 @@ func CheckLeadSLA(db *gorm.DB, cfg config.Config, now time.Time) {
 			Remark:    "点开工作台查看并处理",
 			Page:      "pages/admin/home/home",
 		})
+		// 企业微信群机器人（第一百六十六轮）：与管理员订阅待办并列的群通道，
+		// 不占一次性订阅配额；只报条数，不带访客 PII。
+		dispatchWecomReminder(db, wecomReminderNotice{
+			CompanyID: r.CompanyID,
+			Title:     "线索超时未联系",
+			Summary:   fmt.Sprintf("%d 条线索待联系已超过 %d 天", r.Count, slaDays),
+			Hint:      "登录后台或小程序「访客线索」尽快联系",
+		})
 		// 标记该企业所有超时线索已通知，避免每日扫描重复发。
 		if err := db.Model(&model.Lead{}).
 			Where("company_id = ? AND status = ? AND sla_notified_at IS NULL AND created_at < ?",

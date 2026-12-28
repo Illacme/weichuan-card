@@ -776,3 +776,124 @@ describe('员工端访客线索页 · 跟进记录（0101）', () => {
     expect(wxml).not.toContain('跟进备注')
   })
 })
+
+describe('员工端访客线索页 · 跟进记录只读弹层（第一百六十六轮）', () => {
+  const FOLLOW_ROW = {
+    ...ROW,
+    lastFollowText: '2026-12-28 19:00',
+    nextFollowText: '2026-12-30',
+  }
+
+  it('点卡片跟进摘要拉取时间线：员工/管理员角色、渠道、状态、下次跟进齐全', async () => {
+    const paths: string[] = []
+    mocks.request.mockImplementation(async (m: string, path: string) => {
+      paths.push(`${m} ${path}`)
+      if (m === 'GET' && path === '/api/employee/leads') {
+        return { code: 0, data: [FOLLOW_ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/employee/leads/11/follows') {
+        return {
+          code: 0,
+          data: [
+            {
+              id: 1, actorType: 'employee', actorName: '张三', channel: 'phone',
+              statusAfter: 'following', content: '电话沟通，约周六到店',
+              nextFollowAt: '2026-12-30T09:00:00', createdAt: '2026-12-28T19:00:00',
+            },
+            {
+              id: 2, actorType: 'admin', actorName: 'wqbyc', channel: 'wechat',
+              statusAfter: '', content: '管理员补充：客户要先看报价',
+              nextFollowAt: null, createdAt: '2026-12-27T10:00:00',
+            },
+          ],
+        }
+      }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowHistoryOpen({ currentTarget: { dataset: { id: 11, name: '李四' } } })
+    await flush()
+
+    expect(paths).toContain('GET /api/employee/leads/11/follows')
+    expect(p.data.historyOpen).toBe(true)
+    expect(p.data.historyLeadName).toBe('李四')
+    expect(p.data.historyLoading).toBe(false)
+    expect(p.data.historyList).toHaveLength(2)
+    expect(p.data.historyList[0]).toMatchObject({
+      actorName: '张三', actorLabel: '员工', channelLabel: '电话',
+      statusLabel: '跟进中', content: '电话沟通，约周六到店', nextText: '2026-12-30',
+    })
+    expect(p.data.historyList[1]).toMatchObject({
+      actorName: 'wqbyc', actorLabel: '管理员', channelLabel: '微信',
+      statusLabel: '', nextText: '',
+    })
+    p.onFollowHistoryClose()
+    expect(p.data.historyOpen).toBe(false)
+  })
+
+  it('记跟进面板里点「历史」看上下文，关闭后回到面板且草稿不清', async () => {
+    mocks.request.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/employee/leads') {
+        return { code: 0, data: [FOLLOW_ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/employee/leads/11/follows') {
+        return { code: 0, data: [{ id: 1, actorType: 'admin', actorName: 'wqbyc', channel: 'visit', statusAfter: 'won', content: '已签约', createdAt: '2026-12-28T18:00:00' }] }
+      }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+    p.onFollowContent({ detail: { value: '还没写完的跟进' } })
+    p.onFollowHistoryFromSheet()
+    await flush()
+
+    expect(p.data.historyOpen).toBe(true)
+    expect(p.data.followOpen).toBe(true)
+    expect(p.data.historyList[0].statusLabel).toBe('已成交')
+    p.onFollowHistoryClose()
+    expect(p.data.followOpen).toBe(true)
+    expect(p.data.followContent).toBe('还没写完的跟进')
+  })
+
+  it('后端拒绝时显示原因并可重试；空记录显示空态', async () => {
+    let attempts = 0
+    mocks.request.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/employee/leads') {
+        return { code: 0, data: [FOLLOW_ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/employee/leads/11/follows') {
+        attempts++
+        return attempts === 1 ? { code: 1, msg: '查询失败' } : { code: 0, data: [] }
+      }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowHistoryOpen({ currentTarget: { dataset: { id: 11, name: '李四' } } })
+    await flush()
+    expect(p.data.historyError).toBe('查询失败')
+    p.onFollowHistoryRetry()
+    await flush()
+    expect(p.data.historyError).toBe('')
+    expect(p.data.historyList).toHaveLength(0)
+  })
+
+  it('WXML 守门：跟进历史只读入口齐全，不含编辑/删除字段', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toContain('bindtap="onFollowHistoryOpen"')
+    expect(wxml).toContain('bindtap="onFollowHistoryFromSheet"')
+    expect(wxml).toContain('bindtap="onFollowHistoryClose"')
+    expect(wxml).toContain('bindtap="onFollowHistoryRetry"')
+    expect(wxml).toContain('ele-history-item')
+    expect(wxml).not.toContain('ownerAdminId')
+    expect(wxml).not.toContain('onFollowHistoryDelete')
+  })
+})

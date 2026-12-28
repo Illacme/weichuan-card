@@ -56,9 +56,11 @@
           <text> · {{item.timeText}}</text>
         </view>
         <!-- 0101：最近一次跟进 / 约定的下次跟进，列表上直接可见 -->
-        <view class="ele-follow-meta" wx:if="{{item.lastFollowText || item.nextFollowText}}">
+        <view class="ele-follow-meta" wx:if="{{item.lastFollowText || item.nextFollowText}}"
+          data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onFollowHistoryOpen">
           <text class="ele-follow-last" wx:if="{{item.lastFollowText}}">最近跟进 {{item.lastFollowText}}</text>
           <text class="ele-follow-next" wx:if="{{item.nextFollowText}}">下次跟进 {{item.nextFollowText}}</text>
+          <text class="ele-follow-more">查看记录在 ›</text>
         </view>
         <view class="ele-actions">
           <button class="ele-btn" data-phone="{{item.phone}}" data-id="{{item.id}}" bindtap="onCall">拨号</button>
@@ -86,7 +88,10 @@
   <view class="ele-sheet" wx:if="{{followOpen}}">
     <view class="ele-sheet-hd">
       <text class="ele-sheet-title">记跟进{{followLeadName ? ' · ' + followLeadName : ''}}</text>
-      <text class="ele-sheet-close" bindtap="onFollowClose">×</text>
+      <view class="ele-sheet-hd-right">
+        <text class="ele-sheet-history" bindtap="onFollowHistoryFromSheet">历史</text>
+        <text class="ele-sheet-close" bindtap="onFollowClose">×</text>
+      </view>
     </view>
     <view class="ele-sheet-body">
       <view class="ele-field-label">联系渠道</view>
@@ -117,6 +122,40 @@
       <button class="ele-btn ele-btn-primary" disabled="{{followSaving}}" bindtap="onFollowSubmit">
         {{followSaving ? '保存中' : '保存跟进'}}
       </button>
+    </view>
+  </view>
+
+  <!-- 跟进记录只读弹层（第一百六十六轮）：叠在记跟进面板之上，关掉后草稿不丢 -->
+  <view class="ele-mask ele-history-mask" wx:if="{{historyOpen}}" bindtap="onFollowHistoryClose"></view>
+  <view class="ele-sheet ele-history-sheet" wx:if="{{historyOpen}}">
+    <view class="ele-sheet-hd">
+      <text class="ele-sheet-title">跟进记录{{historyLeadName ? ' · ' + historyLeadName : ''}}</text>
+      <text class="ele-sheet-close" bindtap="onFollowHistoryClose">×</text>
+    </view>
+    <view class="ele-sheet-body ele-history-body">
+      <view class="ele-state" wx:if="{{historyLoading}}">加载中…</view>
+      <view class="ele-state ele-error" wx:elif="{{historyError}}">
+        <text>{{historyError}}</text>
+        <text class="ele-retry" bindtap="onFollowHistoryRetry">重试</text>
+      </view>
+      <view class="ele-state" wx:elif="{{!historyList.length}}">还没有跟进记录</view>
+      <block wx:else>
+        <view class="ele-history-item" wx:for="{{historyList}}" wx:key="id">
+          <view class="ele-history-hd">
+            <text class="ele-history-who">{{item.actorName}} · {{item.actorLabel}}</text>
+            <text class="ele-history-time">{{item.timeText}}</text>
+          </view>
+          <view class="ele-history-content">{{item.content}}</view>
+          <view class="ele-history-meta">
+            <text>{{item.channelLabel}}</text>
+            <text wx:if="{{item.statusLabel}}"> · 状态：{{item.statusLabel}}</text>
+            <text wx:if="{{item.nextText}}"> · 下次跟进 {{item.nextText}}</text>
+          </view>
+        </view>
+      </block>
+    </view>
+    <view class="ele-sheet-ft">
+      <button class="ele-btn" bindtap="onFollowHistoryClose">返回</button>
     </view>
   </view>
 </view>
