@@ -134,6 +134,7 @@ describe('企业微信通知配置页（0100）', () => {
     expect(ElMessage.success).toHaveBeenCalledWith('已保存企业微信通知配置')
     expect(w.find('.wecom-status').text()).toBe('已启用')
     expect(w.text()).toContain('abcd****7890')
+    expect(w.text()).toContain('到点跟进与超时提醒会发到群里')
   })
 
   it('客户端先拦非法地址：非企业微信域名 / http 不发请求', async () => {
