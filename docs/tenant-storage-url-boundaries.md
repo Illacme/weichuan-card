@@ -102,6 +102,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `cover` | `models.go:155`（CompanyProfile）、`:197`（ProjectCase） | 封面 |
 | `icon` | `models.go:183`（Category）、`:216`（BizService） | 图标 |
 | `bgImage` | `models.go:267` | 首页背景 |
+| `cardBgImage` | `models.go:940`（0095） | 名片卡背景图：内置 `/api/assets/file/cardbgs/...` 只读直连或上传后归一；出参过 `ResolveResourceRef` |
 | `url` | `media_check.go:27` | 送检时的绝对地址 |
 
 **两个隐藏边界**（守门单独钉住，最容易漏）：
@@ -166,7 +167,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `/api/projects/:id` | 显式 `gin.H` 的 `cover` + `album` 数组 | ❌ |
 | `/api/services` | `data: s` 模型数组 | ✅ `:308` |
 | `/api/services/:id` | 内嵌 `model.BizService` + `timeMode` | ❌ |
-| `/api/home-layout` | 根级 `bgImage` | ✅ `:361` |
+| `/api/home-layout` | 根级 `bgImage` / `cardBgImage` | ✅ `:361` |
 
 **时序约束**：带缓存的 5 条，解析必须在 `cdnCache(c)` **之前**完成；
 错误分支仍不许带缓存头（`public_list_test.go` 已钉）。
@@ -427,6 +428,7 @@ sanctioned 文件）。边界 token 更新 W1/W2 的标识符并新增 4 条 `st
 | 5 | `content.go:460` POST services | `service.icon` | |
 | 6 | `content.go:489` PUT services | `service.icon` | |
 | 7 | `content.go:584` PUT home-layout | `home-layout.bgImage` | `*string`，nil 表示「本次不提交」，必须在解引用前判 |
+| 7b | `content.go` PUT home-layout（0095） | `home-layout.cardBgImage` | 内置素材 `/api/assets/file/...` 只读直连不归一；空串清空；其余走归一 |
 | 8 | `content.go:830` `bindProject` | `project.cover` | 函数签名加 `cfg`，POST/PUT 两个调用点都传 `cid` |
 | 9 | `content.go:835` `bindProject` | `project.album` | 唯一的数组落点（`json:"-"` 的 JSON 字符串列） |
 | 10 | `apply.go:78` POST `/api/apply/open` | `open-apply.avatar` | |

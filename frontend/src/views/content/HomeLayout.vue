@@ -1235,13 +1235,22 @@ function clearBg() {
   bgMask.value = 0
 }
 
-// 只重读「当前风格」这一个值，供 MpSettings 在「风格模板」保存成功后调用：
-// LOGO 预览的姿态跟着风格走，客户刚换完风格回来看到的必须是新姿态。
+// 只重读「当前风格」与名片卡 6 个展示信息开关，供 MpSettings 在「风格模板」
+// 保存成功后调用（一次请求，不重复拉取）：
+//  · LOGO 预览的姿态跟着风格走，客户刚换完风格回来看到的必须是新姿态；
+//  · 名片卡 6 个开关与风格页 chips 是同一组字段，那边刚保存，本页若先打开过、
+//    一直挂着，旧值再保存会把刚改的开关覆盖回去。
 // 刻意不调 load()——那会把本页还没保存的编辑（背景图、板块顺序、档位）一起冲掉。
 async function refreshStyle() {
   try {
     const d = await getHomeLayout()
     styleId.value = d?.styleId || 'default'
+    showCompanyNameOnCard.value = d?.showCompanyNameOnCard !== false
+    showCaseButton.value = d?.showCaseButton !== false
+    showContactPhone.value = d?.showContactPhone !== false
+    showContactLandline.value = d?.showContactLandline !== false
+    showContactEmail.value = d?.showContactEmail !== false
+    showContactAddress.value = d?.showContactAddress !== false
   } catch {
     /* 拦截器已提示；预览退回上一次的风格，不影响本页保存 */
   }

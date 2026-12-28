@@ -27,11 +27,11 @@ func TestAssetLibrary(t *testing.T) {
 	_, body = anon.do("GET", "/api/admin/assets/library", nil, "")
 	require.EqualValues(t, 401, body["code"])
 
-	// 2. 清单（默认第一页）：六个分类 + 分页元信息
+	// 2. 清单（默认第一页）：七个分类（0095 新增名片卡背景）+ 分页元信息
 	_, body = plat.doWithCookie("GET", "/api/admin/assets/library", nil)
 	require.EqualValues(t, 0, body["code"])
 	data := body["data"].(map[string]interface{})
-	require.Len(t, data["categories"].([]interface{}), 6, "图标/封面/LOGO/头像/背景/海报 六个分类")
+	require.Len(t, data["categories"].([]interface{}), 7, "图标/封面/LOGO/头像/背景/名片卡背景/海报 七个分类")
 	items := data["items"].([]interface{})
 	total := int(data["total"].(float64))
 	require.GreaterOrEqual(t, total, 940, "素材应覆盖六大类九百四十项以上（含图标配色变体）")

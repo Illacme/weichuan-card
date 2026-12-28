@@ -613,6 +613,11 @@ describe('content/MpSettings', () => {
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: {},
+      // 0095：风格页同时提交名片卡背景与 6 个展示信息开关（缺省值）
+      cardBgImage: '', cardBgMask: 40,
+      showCompanyNameOnCard: true, showCaseButton: true,
+      showContactPhone: true, showContactLandline: true,
+      showContactEmail: true, showContactAddress: true,
     })
   })
 

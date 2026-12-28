@@ -253,8 +253,16 @@ export type CodeModalStyle = 'classic' | 'brand' | 'frost' | 'ink'
 
 export interface HomeLayoutData {
   order: string[]
+  /** 首页背景图（整页铺底）与遮罩 */
   bgImage: string
   bgMask: number
+  /**
+   * 0095 名片卡背景图：只铺在名片卡内（与上面整页 bgImage 是两回事）。
+   * 空串 = 无背景（白底卡片，存量默认）；内置素材 /api/assets/file/cardbgs/... 或上传资源。
+   */
+  cardBgImage: string
+  /** 0095 名片卡背景遮罩浓度 0~100（默认 40）：背景图上叠黑色蒙层保证白字可读 */
+  cardBgMask: number
   /** 首页顶部品牌主色浓度 0~100，100=原色（默认）；无背景图时生效 */
   bgGradientStrength: number
   /** 首页「经典业绩」最多显示的业绩分类数 0~20；0=隐藏分类网格，精选案例不受影响 */
@@ -374,6 +382,8 @@ export function getHomeLayout() {
           order: [],
           bgImage: '',
           bgMask: 0,
+          cardBgImage: '',
+          cardBgMask: 40,
           bgGradientStrength: 100,
           categoryLimit: 20,
           featuredCount: 3,

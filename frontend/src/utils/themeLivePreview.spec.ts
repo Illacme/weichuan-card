@@ -89,4 +89,65 @@ describe('themeLivePreview（模块变体实时预览纯函数）', () => {
     expect(livePreview.assets.length).toBe(15)
     expect(livePreview.template).toContain('__WC_ROOT_CLASS__')
   })
+
+  // ===== 0095：名片卡背景 + 展示信息显隐 =====
+  it('无背景/全显示时不注入任何额外 CSS（存量默认零突变）', () => {
+    const html = buildLivePreviewHtml({ styleId: 'default', brandColorId: null, baseUrl: '/' })
+    expect(html).toContain('class="card emp-card"')
+    expect(html).not.toContain('has-bg')
+    expect(html).not.toContain('.card.emp-card .ec-')
+  })
+
+  it('名片卡背景：加 has-bg 与 background-image，注入遮罩与反白 CSS；相对路径按 baseUrl 补全', () => {
+    const html = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null, baseUrl: '/card/',
+      cardBgImage: '/api/assets/file/cardbgs/cbg-noir-gold.jpg',
+      cardBgMask: 55,
+    })
+    expect(html).toContain(`class="card emp-card has-bg" style="background-image:url('/card/api/assets/file/cardbgs/cbg-noir-gold.jpg')"`)
+    expect(html).toContain('background-size:cover')
+    expect(html).toContain('background:rgba(0,0,0,0.55)')
+    expect(html).toContain('.card.emp-card.has-bg .ec-name,.card.emp-card.has-bg .ec-cname,.card.emp-card.has-bg .ec-val{color:#fff;}')
+    expect(html).toContain('.card.emp-card.has-bg .case-btn{')
+    // 绝对 URL 原样使用，不拼 baseUrl
+    const abs = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null, baseUrl: '/card/',
+      cardBgImage: 'https://cdn.example.com/a.jpg',
+    })
+    expect(abs).toContain(`background-image:url('https://cdn.example.com/a.jpg')`)
+    // 遮罩钳在 0~100
+    const hi = buildLivePreviewHtml({ styleId: 'default', brandColorId: null, cardBgImage: '/a.jpg', cardBgMask: 999 })
+    expect(hi).toContain('rgba(0,0,0,1)')
+  })
+
+  it('展示信息显隐：按字段生成隐藏 CSS，隐藏的是节点本身而不是留空', () => {
+    const html = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      fields: {
+        showCompanyNameOnCard: false, showCaseButton: true,
+        showContactPhone: false, showContactLandline: false,
+        showContactEmail: true, showContactAddress: false,
+      },
+    })
+    expect(html).toContain('.card.emp-card .ec-contact .ec-col:not(.ec-col-r){display:none;}')
+    expect(html).toContain('.card.emp-card .ec-contact .ec-col-r .ec-line:first-child{display:none;}')
+    expect(html).not.toContain('.ec-line:last-child{display:none;}')
+    expect(html).toContain('.card.emp-card .ec-cname{display:none;}')
+    expect(html).toContain('.card.emp-card .ec-line3{justify-content:flex-end;}')
+    expect(html).toContain('.card.emp-card .ec-addr{display:none;}')
+    expect(html).not.toContain('.ec-rows{display:none;}')
+    // 全关联系列 → 整块联系表收起
+    const allOff = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      fields: { showContactPhone: false, showContactLandline: false, showContactEmail: false },
+    })
+    expect(allOff).toContain('.card.emp-card .ec-rows{display:none;}')
+    // 公司名与案例按钮全关 → 整行收起，不再画「贴右」
+    const line3Off = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      fields: { showCompanyNameOnCard: false, showCaseButton: false },
+    })
+    expect(line3Off).toContain('.card.emp-card .ec-line3{display:none;}')
+    expect(line3Off).not.toContain('justify-content:flex-end')
+  })
 })

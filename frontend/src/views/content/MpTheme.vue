@@ -9,21 +9,23 @@
         @click="guideOpen = !guideOpen"
       >
         <span class="guide-title">使用说明</span>
-        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体</span>
+        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体 · 第 5 步名片卡背景 · 第 6 步展示信息</span>
         <span class="guide-arrow" :class="{ open: guideOpen }" aria-hidden="true">▾</span>
       </button>
       <div v-if="guideOpen" class="guide-body">
-        <h5>四步配置</h5>
+        <h5>六步配置</h5>
         <ol>
           <li><strong>整体风格</strong>：按布局特色区分，决定首页各模块版式（分类列数、精选排法、服务卡密度、封面高度与圆角），并自带一套默认色。</li>
           <li><strong>品牌配色</strong>：只在所选风格之上替换主色、版式不变，用于对齐企业 VI 主色。<strong>4 款风格 × 11 档颜色 = 44 种组合</strong>，色板在四款风格上完全一致。</li>
           <li><strong>顶部主色浓度</strong>：调首页顶部主色深浅，拖动时左侧预览实时变化。</li>
           <li><strong>模块变体</strong>：可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。</li>
+          <li><strong>名片卡背景</strong>：给名片卡铺一张深色纹理底图（卡上文字自动反白），可调遮罩浓度；不选则保持白底卡片。</li>
+          <li><strong>展示信息</strong>：名片卡上公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址逐项开关，点一下左侧预览立即生效。</li>
         </ol>
         <h5>预览与生效</h5>
         <ul>
           <li>风格与色系随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，无需重新上传代码或提审。</li>
-          <li>左侧预览区<strong>固定在一个位置</strong>，有「静态封面」与「实时变体」两档；选了模块变体会自动切到实时预览，可随时切回封面对比。</li>
+          <li>左侧预览区<strong>固定在一个位置</strong>，按 375×812 真机比例显示，有「静态封面」与「实时变体」两档；选了模块变体、名片卡背景或隐藏了展示信息会自动切到实时预览，可随时切回封面对比。</li>
           <li>下方是<strong>按真机首页复刻的完整首页风格示意，不是真机截图</strong>；本产品是通用平台，示意图全部使用中性占位信息，不含任何真实企业客户资料。最终观感以真机验收为准。</li>
         </ul>
       </div>
@@ -67,7 +69,7 @@
             :class="{ active: previewMode === 'live' }"
             @click="previewMode = 'live'"
           >实时变体</button>
-          <span v-if="!hasVariants" class="mode-hint">未选变体，两视图一致</span>
+          <span v-if="!hasLiveOverrides()" class="mode-hint">未选变体或背景，两视图一致</span>
         </div>
         <!-- 真实预览图由 scripts/gen_theme_previews.py 从 app.wxss 的 token + 风格布局
              规则生成，和访客端共用同一套配色 / 圆角 / 模块排布，不是手画的第二套样式。
@@ -170,7 +172,18 @@
             当前组合：<strong>{{ styleName }}</strong> ＋ <strong>{{ brandName }}</strong>
             <span v-if="isCurrentInUse" class="current">使用中</span>
           </div>
-          <div class="pane-hint">切换右侧选项即可换图；点页签右上角的「保存风格」才会生效。</div>
+          <!-- 真机比例预览 + 当前名片卡状态：预览窗按 375×812 真机比例显示，
+               下方把「背景 / 遮罩 / 哪些字段被隐藏」直接写出来，管理员不必回右侧
+               翻第 5、6 步才知道当前预览里发生了什么（尤其切回静态封面时）。 -->
+          <div class="card-status">
+            <span class="card-status-pill">背景：{{ cardBgName }}</span>
+            <span v-if="cardBgImage" class="card-status-pill">遮罩 {{ cardBgMask }}%</span>
+            <span v-if="hiddenFieldLabels.length" class="card-status-pill off">
+              已隐藏：{{ hiddenFieldLabels.join(' / ') }}
+            </span>
+            <span v-else class="card-status-pill">信息全显示</span>
+          </div>
+          <div class="pane-hint">预览窗按 375×812 真机比例显示；切换右侧选项即可换图，点页签右上角的「保存风格」才会生效。</div>
         </div>
       </aside>
 
@@ -334,6 +347,70 @@
             但它是同规则复刻的示意，最终观感请以真机验收为准。
           </div>
         </div>
+
+        <div class="picker-step">
+          <div class="step-head">
+            <span class="step-no">5</span>
+            <div>
+              <h4>名片卡背景</h4>
+              <p>给名片卡铺一张深色纹理底图，卡上文字自动反白；不选则保持白底卡片。只影响名片卡，不改版式与品牌配色。</p>
+            </div>
+          </div>
+          <div v-if="cardBgList.length" class="bg-strip">
+            <button
+              type="button"
+              class="bg-thumb bg-thumb-none"
+              :class="{ selected: !cardBgImage }"
+              @click="pickCardBg('')"
+            >无背景</button>
+            <button
+              v-for="it in cardBgList"
+              :key="it.id"
+              type="button"
+              class="bg-thumb"
+              :class="{ selected: cardBgImage === libraryFileUrl(it.file) }"
+              :title="it.name"
+              @click="pickCardBg(libraryFileUrl(it.file))"
+            >
+              <img :src="libraryFileUrl(it.thumb)" :alt="it.name" loading="lazy" />
+            </button>
+          </div>
+          <div v-else class="step-disabled">
+            当前服务端版本未提供名片卡背景素材，升级服务端后可选；也可保持不选，名片卡仍是白底。
+          </div>
+          <div v-if="cardBgImage" class="strength-row">
+            <span class="strength-label">遮罩浓度</span>
+            <el-slider v-model="cardBgMask" :min="0" :max="100" :step="5" style="flex: 1" />
+            <span class="strength-val">{{ cardBgMask }}%</span>
+          </div>
+          <div class="strength-hint">
+            遮罩是背景图上叠的黑色蒙层：调高背景更暗、白字更清晰；调低纹理更透。选了背景会自动切到左侧「实时变体」预览。
+          </div>
+        </div>
+
+        <div class="picker-step">
+          <div class="step-head">
+            <span class="step-no">6</span>
+            <div>
+              <h4>展示信息</h4>
+              <p>名片卡上哪些信息展示给访客：点一下开关即时在左侧预览生效；关掉即整行移除，下方内容自动上移。</p>
+            </div>
+          </div>
+          <div class="field-chips">
+            <button
+              v-for="c in FIELD_CHIPS"
+              :key="c.key"
+              type="button"
+              class="field-chip"
+              :class="{ on: showFields[c.key] }"
+              :aria-pressed="showFields[c.key]"
+              @click="toggleField(c.key)"
+            >{{ c.label }}</button>
+          </div>
+          <div class="strength-hint">
+            这里与「名片页面样式」页签里的同名开关是同一组字段，任一处保存都会同步；副手机号跟随「手机」一起显示或隐藏。
+          </div>
+        </div>
       </section>
     </div>
 
@@ -389,6 +466,7 @@ import { getStylePresets, type StylePreset } from '@/api/stylePresets'
 // 模块变体实时预览：静态 PNG 只作封面，改动变体后在 iframe 里用同一套
 // token / 布局 / .mv-* 规则实时拼装，不叉乘出图（设计 §14.6）。
 import { buildLivePreviewHtml, liveCanvasHeight } from '@/utils/themeLivePreview'
+import { listLibrary, libraryFileUrl, type LibraryItem } from '@/api/assets'
 // 画布高度直接读生成脚本的产物：换素材 / 改布局后 manifest 会重写，
 // 组件跟着变，不必再手工同步一份硬编码常量（2026-11-18 换服务图时踩过）。
 import previewManifest from '@/assets/theme-previews/manifest.json'
@@ -449,8 +527,81 @@ function applyPreset(p: StylePreset): void {
 }
 function clearVariants(): void {
   layoutVariants.value = {}
-  previewMode.value = 'cover'
+  previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
 }
+
+// ===== 0095：名片卡背景（横滑素材） + 展示信息（chips 即时预览） =====
+// 背景素材走内置素材库 cardbg 分类（后端内嵌、公开只读）：列表项直接存
+// /api/assets/file/cardbgs/xxx.jpg，不经上传存储，任何部署形态都能加载。
+const cardBgImage = ref('')
+const savedCardBgImage = ref('')
+const cardBgMask = ref(40)
+const savedCardBgMask = ref(40)
+const cardBgList = ref<LibraryItem[]>([])
+function pickCardBg(url: string): void {
+  cardBgImage.value = url
+}
+type FieldKey =
+  | 'showCompanyNameOnCard'
+  | 'showCaseButton'
+  | 'showContactPhone'
+  | 'showContactLandline'
+  | 'showContactEmail'
+  | 'showContactAddress'
+// 展示信息 chips：与「名片页面样式」页签的开关是同一组字段，这里只把它们提到
+// 名片卡旁边、点一下就能在预览里看到显隐变化（真机是整行移除，不是留空）。
+const FIELD_CHIPS: { key: FieldKey; label: string }[] = [
+  { key: 'showCompanyNameOnCard', label: '公司名' },
+  { key: 'showCaseButton', label: '案例按钮' },
+  { key: 'showContactPhone', label: '手机' },
+  { key: 'showContactLandline', label: '座机' },
+  { key: 'showContactEmail', label: '邮箱' },
+  { key: 'showContactAddress', label: '地址' },
+]
+function allFieldsOn(): Record<FieldKey, boolean> {
+  return {
+    showCompanyNameOnCard: true,
+    showCaseButton: true,
+    showContactPhone: true,
+    showContactLandline: true,
+    showContactEmail: true,
+    showContactAddress: true,
+  }
+}
+const showFields = ref<Record<FieldKey, boolean>>(allFieldsOn())
+const savedShowFields = ref<Record<FieldKey, boolean>>(allFieldsOn())
+function toggleField(k: FieldKey): void {
+  showFields.value = { ...showFields.value, [k]: !showFields.value[k] }
+}
+// 预览区底部状态条：把当前名片卡背景名与隐藏字段直接写出来，不用回右侧翻步骤
+const cardBgName = computed(() => {
+  if (!cardBgImage.value) return '无背景'
+  const hit = cardBgList.value.find((it) => libraryFileUrl(it.file) === cardBgImage.value)
+  return hit?.name || '自定义背景'
+})
+const hiddenFieldLabels = computed(() =>
+  FIELD_CHIPS.filter((c) => showFields.value[c.key] === false).map((c) => c.label)
+)
+/** 实时预览是否需要接管：有变体 / 有背景 / 有隐藏字段任一成立，静态封面画不出这些差异 */
+function hasLiveOverrides(): boolean {
+  return (
+    Object.keys(layoutVariants.value).length > 0 ||
+    !!cardBgImage.value ||
+    FIELD_CHIPS.some((c) => showFields.value[c.key] === false)
+  )
+}
+function syncPreviewMode(): void {
+  previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
+}
+watch(
+  [cardBgImage, cardBgMask, showFields],
+  () => {
+    // 背景 / 显隐一改，静态封面 PNG 就与当前配置不一致了，自动切实时预览；
+    // 全部改回默认（无背景、无隐藏、无变体）再回静态封面。
+    syncPreviewMode()
+  },
+  { deep: true }
+)
 const MODULE_LABELS: Record<string, string> = {
   hero: '顶部名片卡', profile: '公司简介', achievements: '经典业绩', services: '业务服务', lead: '留资入口',
 }
@@ -482,9 +633,9 @@ function setVariant(module: string, variant: string): void {
   else next[module] = variant
   layoutVariants.value = next
   // 选到非默认变体时自动切到实时预览：静态封面画不出变体，不切会让客户
-  // 以为「选了没反应」（静默失败）。切回全部 default 时回到静态封面。
-  if (Object.keys(next).length) previewMode.value = 'live'
-  else previewMode.value = 'cover'
+  // 以为「选了没反应」（静默失败）。全部回到 default 时，若还选了背景或
+  // 隐藏了字段，仍必须留在实时预览，只有全部为默认才回静态封面。
+  syncPreviewMode()
 }
 
 // ===== 预览模式：静态封面（风格×色系 PNG） / 实时变体（iframe 同源渲染） =====
@@ -500,6 +651,9 @@ const liveHtml = computed(() =>
         brandColorId: brandColorId.value,
         variants: layoutVariants.value,
         baseUrl: import.meta.env.BASE_URL,
+        cardBgImage: cardBgImage.value,
+        cardBgMask: cardBgMask.value,
+        fields: showFields.value,
       })
     : ''
 )
@@ -619,7 +773,10 @@ const isCurrentInUse = computed(
     styleId.value === savedStyleId.value &&
     brandColorId.value === savedBrandColorId.value &&
     bgGradientStrength.value === savedBgGradientStrength.value &&
-    JSON.stringify(layoutVariants.value) === JSON.stringify(savedLayoutVariants.value)
+    JSON.stringify(layoutVariants.value) === JSON.stringify(savedLayoutVariants.value) &&
+    cardBgImage.value === savedCardBgImage.value &&
+    cardBgMask.value === savedCardBgMask.value &&
+    FIELD_CHIPS.every((c) => showFields.value[c.key] === savedShowFields.value[c.key])
 )
 
 // 预览图是随前端版本发布的静态资源：加载失败时移除该张 <img>，露出底层示意。
@@ -723,13 +880,32 @@ async function load() {
       if (v && v !== 'default') cleaned[k] = v
     }
     layoutVariants.value = cleaned
-    // 存量已存变体的企业打开页面应直接看到实时效果，而不是过期封面；
-    // 无变体则回到静态封面（逐像素复刻，观感最稳）。
-    previewMode.value = Object.keys(cleaned).length ? 'live' : 'cover'
+    // 0095：名片卡背景与展示信息显隐。旧后端不下发 → 空串 / 40 / 全显示（零突变）。
+    cardBgImage.value = d?.cardBgImage || ''
+    cardBgMask.value = d?.cardBgMask ?? 40
+    const loadedFields = allFieldsOn()
+    for (const c of FIELD_CHIPS) {
+      loadedFields[c.key] = (d as any)?.[c.key] !== false
+    }
+    showFields.value = loadedFields
+    // 存量已存变体 / 背景 / 隐藏字段的企业打开页面应直接看到实时效果，而不是过期封面；
+    // 都没有则回到静态封面（逐像素复刻，观感最稳）。
+    previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
     savedLayoutVariants.value = { ...cleaned }
+    savedCardBgImage.value = cardBgImage.value
+    savedCardBgMask.value = cardBgMask.value
+    savedShowFields.value = { ...loadedFields }
+    // 名片卡背景素材清单（cardbg 分类，内置只读）：拉不到不影响其它配置保存。
+    listLibrary({ type: 'cardbg', size: 60 })
+      .then((res) => {
+        cardBgList.value = res.data?.items || []
+      })
+      .catch(() => {
+        /* 拦截器已提示：素材拉不到时背景选择区留空并说明，不影响其余步骤 */
+      })
     // 白名单与 home-layout 并行拉：任一失败不拖垮另一半（各自 catch）。
     getStylePresets()
       .then((res) => {
@@ -759,11 +935,18 @@ async function save() {
       bgGradientStrength: bgGradientStrength.value,
       // 模块变体组合（只含非 default 覆盖项）。空对象 = 清空覆盖，回到全局风格。
       layoutVariants: { ...layoutVariants.value },
+      // 0095：名片卡背景与展示信息显隐（同一份 home-layout，指针语义不冲其它字段）。
+      cardBgImage: cardBgImage.value,
+      cardBgMask: cardBgMask.value,
+      ...showFields.value,
     })
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
     savedLayoutVariants.value = { ...layoutVariants.value }
+    savedCardBgImage.value = cardBgImage.value
+    savedCardBgMask.value = cardBgMask.value
+    savedShowFields.value = { ...showFields.value }
     ElMessage.success('已保存小程序风格模板')
   } catch {
     /* 拦截器已提示 */
@@ -772,10 +955,25 @@ async function save() {
   }
 }
 
+// 只重读 6 个展示信息开关：与「名片页面样式」页签同一组字段，那边保存后本页若
+// 还停在旧值，再点保存会把对方刚改的开关覆盖回去。不碰本页风格 / 变体 / 背景草稿。
+async function refreshShowFields() {
+  try {
+    const d = await getHomeLayout()
+    const f = allFieldsOn()
+    for (const c of FIELD_CHIPS) f[c.key] = (d as any)?.[c.key] !== false
+    showFields.value = f
+    savedShowFields.value = { ...f }
+    syncPreviewMode()
+  } catch {
+    /* 拦截器已提示；本页表单保持原值，不影响保存 */
+  }
+}
+
 // 操作按钮（重新加载 / 保存风格）已上移到父组件「小程序设置」的页签切换栏，
 // 通过 ref 调用本组件暴露的 load / save；loading / saving / templates 一并暴露，
 // 供父组件驱动按钮的 loading 与 disabled 态。
-defineExpose({ load, save, loading, saving, templates })
+defineExpose({ load, save, loading, saving, templates, refreshShowFields })
 
 onMounted(load)
 </script>
@@ -919,6 +1117,28 @@ onMounted(load)
   margin-top: 4px;
   font-size: 11px;
   color: #909399;
+}
+/* 预览区底部的名片卡状态条：背景 / 遮罩 / 隐藏字段，用可换行的小胶囊呈现 */
+.card-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.card-status-pill {
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 18px;
+  color: #606266;
+  background: #fff;
+  border: 1px solid #e4e7ed;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.card-status-pill.off {
+  color: #b26a00;
+  background: #fff8e8;
+  border-color: #f3d9a4;
 }
 /* 静态封面 / 实时变体切换 */
 .preview-mode {
@@ -1119,6 +1339,86 @@ onMounted(load)
   color: #909399;
   line-height: 1.6;
 }
+/* 名片卡背景（第 5 步）：横滑缩略图，选中态与色彩/预设卡片同一套蓝框；
+   缩略图按 750x520 横版裁切显示，避免竖图把条拉高。 */
+.bg-strip {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.bg-thumb {
+  flex: none;
+  width: 96px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 2px solid #e4e7ed;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.bg-thumb:hover {
+  border-color: #8cc4ff;
+}
+.bg-thumb.selected {
+  border-color: #1a8cff;
+  box-shadow: 0 0 0 2px rgba(26, 140, 255, 0.14);
+}
+.bg-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bg-thumb-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #606266;
+  background: #f5f7fa;
+}
+.bg-thumb-none.selected {
+  color: #1a8cff;
+  background: #f4f9ff;
+}
+.strength-label {
+  flex: none;
+  font-size: 13px;
+  color: #606266;
+}
+/* 展示信息（第 6 步）：chips 开关，选中蓝底蓝边与色彩选项一致 */
+.field-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.field-chip {
+  padding: 6px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #606266;
+  background: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.field-chip:hover {
+  border-color: #8cc4ff;
+  color: #1a8cff;
+}
+.field-chip.on {
+  color: #1a8cff;
+  background: #ecf5ff;
+  border-color: #1a8cff;
+  font-weight: 600;
+}
 /* 模块变体（第 4 步）：每行一个模块 + 一个下拉，白名单来自后端合同层 */
 .variant-grid {
   display: grid;
@@ -1302,14 +1602,15 @@ onMounted(load)
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-/* 预览容器是**手机窗口**而非整张长图：窄于 1:3.2 的长图，默认只露出约两屏高度，
-   完整首页靠内部滚动查看——比把整张长图压扁在卡片里更贴近真机预览。
-   比例必须落在手机竖屏范围（约 1:1.6 ~ 1:2.3），超出会被 theme.spec.ts 判红；
-   退回 375/1210 长条也会变红。border-bottom 仍是「窗口到此结束」的硬边界。
-   长图本身的画布高度由 gen_theme_previews.py 按风格实测收口，与窗口比例无关。 */
+/* 预览容器是**手机窗口**而非整张长图：按真机比例 375×812 显示（iPhone X 竖屏，
+   对应 1:2.17），默认只露出约两屏高度，完整首页靠内部滚动查看——比把整张长图
+   压扁在卡片里更贴近真机预览。比例必须落在手机竖屏范围（约 1:1.6 ~ 1:2.3），
+   超出会被 theme.spec.ts 判红；退回 375/1210 长条也会变红。border-bottom 仍是
+   「窗口到此结束」的硬边界。长图本身的画布高度由 gen_theme_previews.py 按风格
+   实测收口，与窗口比例无关。 */
 .theme-preview {
   position: relative;
-  aspect-ratio: 375 / 750;
+  aspect-ratio: 375 / 812;
   overflow: hidden;
   border: 1px solid #dcdfe6;
   border-radius: 12px;

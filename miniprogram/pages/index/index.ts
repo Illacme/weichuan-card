@@ -118,6 +118,10 @@ Page({
     bgImage: '',
     bgMask: 0,
     bgMaskAlpha: 0,
+    // 0095：名片卡背景图与遮罩浓度（与上面整页 bgImage 是两回事：这只铺在名片卡里）。
+    // 空串 = 无背景（白底卡片，存量默认）；cardBgMask 0~100，组件内除 100 当蒙层透明度。
+    cardBg: '',
+    cardBgMask: 40,
     // 顶部品牌主色浓度 0~100（默认 100=原色）。两个 alpha 供 wxml 内联进渐变：
     // bgGradientAlpha=浓度/100，bgGradientFadeAlpha=前者×0.9（保证 12% 处比顶部淡）。
     // 缺省 1 / 0.9 与 wxss fallback 一致，兼容旧后端未下发字段的情况。
@@ -579,6 +583,11 @@ Page({
       const introClamped =
         !introHidden && introNeedsClamp((cardData.profile && cardData.profile.introText) || '', introClamp)
       const leadEntryTitle = normalizeTitle(layout.leadEntryTitle)
+      // 0095：名片卡背景图与遮罩。旧后端不下发 → 空串 / 40（无背景白底卡片，零突变）；
+      // 遮罩端上再钳一次 0~100，防脏值让 opacity 越界。
+      const cardBg = assetUrl(layout.cardBgImage || '')
+      const rawCardMask = layout.cardBgMask ?? 40
+      const cardBgMask = Math.max(0, Math.min(100, Number(rawCardMask) || 0))
       this.setData({
         employee: cardData.employee,
         company: cardData.company,
@@ -595,6 +604,9 @@ Page({
         bgImage: assetUrl(layout.bgImage || ''),
         bgMask: layout.bgMask || 0,
         bgMaskAlpha: (layout.bgMask || 0) / 100,
+        // 0095：名片卡背景（空串 = 不渲染背景层，走原有白底卡片）
+        cardBg,
+        cardBgMask,
         // 顶部主色浓度：?? 而非 ||，让 0（几乎不显主色）成为合法值而非被当缺省弹回 100。
         // 服务端的 clampMask 已钳制 0~100，端上再兜一次防旧后端下发脏值。
         bgGradientStrength: strength,

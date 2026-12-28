@@ -46,6 +46,10 @@
   {
    "key": "poster",
    "name": "海报"
+  },
+  {
+   "key": "cardbg",
+   "name": "名片卡背景"
   }
  ],
  "items": [
@@ -17560,6 +17564,234 @@
     "服务",
     "营销",
     "活力"
+   ]
+  },
+  {
+   "id": "cbg-noir-gold",
+   "name": "黑金流纹",
+   "category": "cardbg",
+   "style": "luxury",
+   "file": "cardbgs/cbg-noir-gold.jpg",
+   "thumb": "thumbs/cardbgs/cbg-noir-gold.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "黑金",
+    "流纹",
+    "尊贵",
+    "名片卡背景",
+    "名片",
+    "silk",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "cbg-marble-dark",
+   "name": "玄石纹理",
+   "category": "cardbg",
+   "style": "luxury",
+   "file": "cardbgs/cbg-marble-dark.jpg",
+   "thumb": "thumbs/cardbgs/cbg-marble-dark.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "石材",
+    "暗纹",
+    "沉稳",
+    "名片卡背景",
+    "名片",
+    "marble",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "cbg-ocean-deep",
+   "name": "深海光束",
+   "category": "cardbg",
+   "style": "clean",
+   "file": "cardbgs/cbg-ocean-deep.jpg",
+   "thumb": "thumbs/cardbgs/cbg-ocean-deep.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "深海",
+    "光束",
+    "静谧",
+    "名片卡背景",
+    "名片",
+    "ocean",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "cbg-tech-grid",
+   "name": "科技格线",
+   "category": "cardbg",
+   "style": "clean",
+   "file": "cardbgs/cbg-tech-grid.jpg",
+   "thumb": "thumbs/cardbgs/cbg-tech-grid.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "科技",
+    "格线",
+    "理性",
+    "名片卡背景",
+    "名片",
+    "grid",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "cbg-forest-mist",
+   "name": "墨绿山林",
+   "category": "cardbg",
+   "style": "nature",
+   "file": "cardbgs/cbg-forest-mist.jpg",
+   "thumb": "thumbs/cardbgs/cbg-forest-mist.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "墨绿",
+    "自然",
+    "沉稳",
+    "名片卡背景",
+    "名片",
+    "forest",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "cbg-royal-arc",
+   "name": "皇家弧纹",
+   "category": "cardbg",
+   "style": "clean",
+   "file": "cardbgs/cbg-royal-arc.jpg",
+   "thumb": "thumbs/cardbgs/cbg-royal-arc.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "皇家蓝",
+    "弧纹",
+    "金融",
+    "名片卡背景",
+    "名片",
+    "arcstripe",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "cbg-amber-silk",
+   "name": "暖金丝绸",
+   "category": "cardbg",
+   "style": "luxury",
+   "file": "cardbgs/cbg-amber-silk.jpg",
+   "thumb": "thumbs/cardbgs/cbg-amber-silk.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "暖金",
+    "丝绸",
+    "高端",
+    "名片卡背景",
+    "名片",
+    "silk",
+    "轻奢尊贵"
+   ]
+  },
+  {
+   "id": "cbg-violet-nebula",
+   "name": "星云紫",
+   "category": "cardbg",
+   "style": "vivid",
+   "file": "cardbgs/cbg-violet-nebula.jpg",
+   "thumb": "thumbs/cardbgs/cbg-violet-nebula.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "紫",
+    "星云",
+    "梦幻",
+    "名片卡背景",
+    "名片",
+    "nebula",
+    "光影流动"
+   ]
+  },
+  {
+   "id": "cbg-charcoal-hex",
+   "name": "炭黑蜂巢",
+   "category": "cardbg",
+   "style": "clean",
+   "file": "cardbgs/cbg-charcoal-hex.jpg",
+   "thumb": "thumbs/cardbgs/cbg-charcoal-hex.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "炭黑",
+    "蜂巢",
+    "工业",
+    "名片卡背景",
+    "名片",
+    "hexcell",
+    "简约清晰"
+   ]
+  },
+  {
+   "id": "cbg-teal-waves",
+   "name": "青碧水波",
+   "category": "cardbg",
+   "style": "nature",
+   "file": "cardbgs/cbg-teal-waves.jpg",
+   "thumb": "thumbs/cardbgs/cbg-teal-waves.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "青碧",
+    "水波",
+    "清新",
+    "名片卡背景",
+    "名片",
+    "waves",
+    "温暖自然"
+   ]
+  },
+  {
+   "id": "cbg-wine-bloom",
+   "name": "酒红柔光",
+   "category": "cardbg",
+   "style": "soft",
+   "file": "cardbgs/cbg-wine-bloom.jpg",
+   "thumb": "thumbs/cardbgs/cbg-wine-bloom.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "酒红",
+    "柔光",
+    "雅致",
+    "名片卡背景",
+    "名片",
+    "bloom",
+    "柔美清新"
+   ]
+  },
+  {
+   "id": "cbg-slate-ridge",
+   "name": "岩灰山脊",
+   "category": "cardbg",
+   "style": "clean",
+   "file": "cardbgs/cbg-slate-ridge.jpg",
+   "thumb": "thumbs/cardbgs/cbg-slate-ridge.jpg",
+   "width": 750,
+   "height": 520,
+   "tags": [
+    "岩灰",
+    "山脊",
+    "冷峻",
+    "名片卡背景",
+    "名片",
+    "ridge",
+    "简约清晰"
    ]
   }
  ]

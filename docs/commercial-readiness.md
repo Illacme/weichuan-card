@@ -7998,3 +7998,23 @@ Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/�
 **验证**：`npx vitest run` 174 文件 / 3070 例、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
 正式站壳 `index-4X_ZJEmL.js` → `index-COGeQH7i.js`（本地 dist 同步一致），
 Chrome CDP 量测按钮与标题同行（y=549 vs 544）、位于卡片网格上方（y=595）。
+
+## 第一百四十九轮：名片卡背景素材库 + 展示信息 chips + 375×812 真机比例（2026-12-28）
+
+对照竞品 C 端编辑范式落地 P0 三项（不做榜单 / 名片夹 / 访客明细 / 单点付费墙）：
+
+| 面 | 改动 |
+|---|---|
+| 内置素材 | `gen_library.py` 新增 `cardbg` 分类 12 张 750×520 深色横版底图（黑金流纹 / 玄石纹理 / 深海光束 / 科技格线 / 墨绿山林 / 皇家弧纹 / 暖金丝绸 / 星云紫 / 炭黑蜂巢 / 青碧水波 / 酒红柔光 / 岩灰山脊），含 360×250 缩略图；manifest 分类 6 → 7（总数 1030） |
+| 后端字段 | `home_layouts` 新增 `card_bg_image`（空=无背景）与 `card_bg_mask`（0~100，缺省 40），迁移 `0095_home_layout_card_bg.sql` + 重生成 `0001_init.sql` 与 manifest；admin GET/PUT 与公开 `GET /api/home-layout` 同步下发；PUT 走指针语义，内置素材 `/api/assets/file/...` 不归一、上传资源走 `normalizeResourceRef`；资源边界白名单、写入点计数、OpenAPI、边界文档同步 |
+| 小程序端 | `employee-card` 加 `cardBg`/`cardBgMask` 属性与背景层 + 黑色遮罩层；`app.wxss` 末尾 `.emp-card.has-bg` 反白规则（含 LOGO 白衬底、分段线、案例按钮）；背景图加载失败自动撤掉背景与反白回落白底卡片；`pages/index` 从 layout 解析并钳制 0~100 |
+| 后台风格页 | 第 5 步「名片卡背景」横滑缩略图（含「无背景」）+ 遮罩浓度滑杆；第 6 步「展示信息」6 枚 chips（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）；实时预览 `themeLivePreview.ts` 新增 `fieldsCss` 与 `cardBgCss`，选背景或隐藏字段自动切实时预览；预览区底部状态条写出背景名 / 遮罩 / 已隐藏字段；预览窗改为 **375×812 真机比例** |
+| 跨页一致 | 风格页与「名片页面样式」页共用 6 个 show* 开关：风格页保存后 `refreshStyle` 一次请求同步风格 + 6 开关，样式页保存后调 `refreshShowFields`，避免两页全量提交互相覆盖 |
+
+**验证**：`go build ./...` / `go vet ./...` / `go test ./...`、`npx vitest run`（174 文件 / 3083 例）、
+`vue-tsc --noEmit`、`eslint .`、`vite build`、`gen_theme_previews.py --check`、`check_openapi.py` 全绿。
+正式站后端 `:8081` 已应用 0095 并重启（`/api/home-layout` 返回 `cardBgImage="" / cardBgMask=40`），
+素材 `/api/assets/file/cardbgs/cbg-noir-gold.jpg` 200；前端壳 `index-COGeQH7i.js` → `index-DLmEIvUn.js`；
+Chrome CDP 实测：六步齐全、13 个背景缩略图（含无背景）、预览窗 280×604（≈375:812）、
+选背景后 iframe 卡片 `has-bg` + cover 背景 + 白字、chips 关座机/地址后对应行 `display:none`、
+状态条与「使用中」同步，恢复默认后回静态封面；测试站 `:8080` 未受影响。

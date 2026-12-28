@@ -1,4 +1,13 @@
-<view class="emp-card">
+<view class="emp-card{{cardBg && cardBgFail !== cardBg ? ' has-bg' : ''}}">
+  <!-- 0095 名片卡背景：铺满整卡（aspectFill 居中裁切）+ 黑色遮罩（浓度后台可调）。
+       挂 binderror：背景图挂了就撤掉背景层与 has-bg 反白，回落白底卡片——
+       比「白字压在白底上」或裂图都可读。内容层靠 z-index 浮在背景/遮罩之上。 -->
+  <image
+    wx:if="{{cardBg && cardBgFail !== cardBg}}"
+    class="ec-bg" src="{{cardBg}}" mode="aspectFill" lazy-load
+    binderror="onImgFail" data-fail="cardBgFail" data-src="{{cardBg}}"
+  />
+  <view wx:if="{{cardBg && cardBgFail !== cardBg}}" class="ec-bg-mask" style="opacity: {{cardBgMask / 100}}" />
   <!-- 上半部：头像 + 姓名/职位 + 右上角企业 LOGO + 公司全称/查看案例 + 地址
        类名一律 ec- 前缀：组件 addGlobalClass 会吃到全局样式，
        通用名（cell/row/label…）会与「我的」页等全局类冲突泄漏样式 -->

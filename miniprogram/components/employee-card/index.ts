@@ -118,6 +118,16 @@ Component({
       type: String,
       value: 'corner',
     },
+    // 0095：名片卡背景图与遮罩浓度。空串 = 无背景（白底卡片，缺省，存量零突变）；
+    // 有值时铺满整卡并叠黑色蒙层，卡上文字统一反白（见 app.wxss 末尾 .has-bg 规则）。
+    cardBg: {
+      type: String,
+      value: '',
+    },
+    cardBgMask: {
+      type: Number,
+      value: 40,
+    },
   },
   data: {
     // 邮箱是否「长」：超过半栏可用宽度 → 走 long 档（右列≤60% + 邮箱地址右对齐）
@@ -126,6 +136,9 @@ Component({
     // 记 URL 而不是布尔标记，换图后自动重试（见 utils/thumb.ts onImgFail）
     avatarFail: '',
     logoFail: '',
+    // 名片卡背景图加载失败：同样记 URL，WXML 撤掉背景层与 has-bg 反白，
+    // 回落到白底卡片（比裂图或白字压白底可读）。
+    cardBgFail: '',
     // LOGO 的原始宽高比与据此算出的渲染宽度（rpx）。0 = 还没拿到（用 CSS 的 100%）。
     logoRatio: 0,
     logoW: 0,

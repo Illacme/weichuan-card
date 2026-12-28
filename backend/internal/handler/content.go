@@ -705,6 +705,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		order := []string{}
 		var bgImage string
 		var bgMask int
+		// 0095：名片卡背景图与遮罩浓度。无配置行时缺省空串 / 40 = 无背景白底卡片。
+		cardBgImage := ""
+		cardBgMask := 40
 		// 无配置行（新租户）时浓度回默认 100（原色），与模型 tag / 迁移默认值一致，
 		// 前端滑杆才不会落在 0（几乎不显主色）却无从解释。
 		bgGradient := 100
@@ -773,6 +776,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				}
 			}
 			bgImage, bgMask = hl.BgImage, hl.BgMask
+			cardBgImage, cardBgMask = hl.CardBgImage, clampMask(hl.CardBgMask)
 			bgGradient = clampMask(hl.BgGradientStrength)
 			categoryLimit = clampInt(hl.CategoryLimit, 0, 20)
 			featuredCount = clampInt(hl.FeaturedCount, 0, 3)
@@ -836,6 +840,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 后台固定走平台入口（PlatformOrigin），不依赖客户自有域名 / 回源规则。
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
 			"order": order, "bgImage": model.ResolveResourceRef(bgImage, model.PlatformOrigin()), "bgMask": bgMask,
+			"cardBgImage": model.ResolveResourceRef(cardBgImage, model.PlatformOrigin()), "cardBgMask": cardBgMask,
 			"bgGradientStrength": bgGradient,
 			"configVersion":      configVersion,
 			"categoryLimit":      categoryLimit, "featuredCount": featuredCount,
@@ -885,6 +890,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 前端分块保存时可能只提交板块顺序，不能把背景顺手清掉。
 			BgImage *string `json:"bgImage"`
 			BgMask  *int    `json:"bgMask"`
+			// 0095：名片卡背景图与遮罩浓度，指针语义同上（nil=本次不提交）。
+			// CardBgImage 允许内置素材 /api/assets/file/cardbgs/...（只读直连，不走上传归一）
+			// 或运营自行上传的资源引用（走 normalizeResourceRef 归一成库内裸键）。
+			CardBgImage *string `json:"cardBgImage"`
+			CardBgMask  *int    `json:"cardBgMask"`
 			// 顶部品牌主色浓度 0~100，与背景同属「页面样式」页签；指针语义同上。
 			BgGradientStrength *int `json:"bgGradientStrength"`
 			// 首页业绩分类 / 精选案例的数量与循环效果（0049），同属「名片页面样式」页签。
@@ -986,6 +996,21 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				return
 			}
 			req.BgImage = &v
+		}
+		// 0095：名片卡背景图。内置素材（/api/assets/file/...）随二进制内嵌、公开只读，
+		// 不是上传对象，不走资源归一（否则会被当成无归属前缀的历史路径记日志）；
+		// 空串表示清空背景；其余按普通资源引用归一，防止库内混入 /uploads/ 绝对路径。
+		if req.CardBgImage != nil {
+			v := strings.TrimSpace(*req.CardBgImage)
+			if v != "" && !strings.HasPrefix(v, "/api/assets/file/") {
+				nv, err := normalizeResourceRef(cfg, cid, "home-layout.cardBgImage", v)
+				if err != nil {
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "名片卡背景图地址不合法，请重新选择"})
+					return
+				}
+				v = nv
+			}
+			req.CardBgImage = &v
 		}
 		// 枚举值非法一律拒绝，不做「静默兜底成 date」：后台是唯一写入方，
 		// 存进一个不认识的档位只会让端上渲染出不显示也不报错的空白。
@@ -1254,6 +1279,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.BgMask != nil {
 				created.BgMask = clampMask(*req.BgMask)
 			}
+			// 0095：新行显式落名片卡背景两列（缺省无背景 + 40 遮罩）。
+			created.CardBgMask = 40
+			if req.CardBgImage != nil {
+				created.CardBgImage = *req.CardBgImage
+			}
+			if req.CardBgMask != nil {
+				created.CardBgMask = clampMask(*req.CardBgMask)
+			}
 			created.BgGradientStrength = 100
 			if req.BgGradientStrength != nil {
 				created.BgGradientStrength = clampMask(*req.BgGradientStrength)
@@ -1399,6 +1432,13 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.BgMask != nil {
 				upd["bg_mask"] = clampMask(*req.BgMask)
+			}
+			// 0095：名片卡背景图与遮罩只在本次显式提交时写，风格页只提交两轴时不能冲掉。
+			if req.CardBgImage != nil {
+				upd["card_bg_image"] = *req.CardBgImage
+			}
+			if req.CardBgMask != nil {
+				upd["card_bg_mask"] = clampMask(*req.CardBgMask)
 			}
 			if req.BgGradientStrength != nil {
 				upd["bg_gradient_strength"] = clampMask(*req.BgGradientStrength)

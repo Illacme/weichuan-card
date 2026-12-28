@@ -72,6 +72,16 @@ export function variantCssFor(rootClass: string): string {
     .join('\n  ')
 }
 
+export interface LivePreviewFields {
+  /** 0095 展示信息：缺省/true = 显示，false = 隐藏（与真机 /api/home-layout 同一组字段） */
+  showCompanyNameOnCard?: boolean
+  showCaseButton?: boolean
+  showContactPhone?: boolean
+  showContactLandline?: boolean
+  showContactEmail?: boolean
+  showContactAddress?: boolean
+}
+
 export interface LivePreviewInput {
   styleId: string
   brandColorId: string | null
@@ -79,6 +89,60 @@ export interface LivePreviewInput {
   variants?: Record<string, string> | null
   /** Vite 的 BASE_URL，用于把哨兵素材路径拼成可访问 URL */
   baseUrl?: string
+  /** 0095 名片卡背景图（空/缺省 = 白底卡片，与存量默认一致） */
+  cardBgImage?: string
+  /** 0095 名片卡背景遮罩浓度 0~100，缺省 40 */
+  cardBgMask?: number
+  /** 0095 展示信息显隐；缺省全部显示（与旧后端 / 存量默认一致） */
+  fields?: LivePreviewFields | null
+}
+
+/**
+ * 展示信息显隐注入 CSS：与真机 employee-card/index.wxml 的 v-if 同语义——
+ * 隐藏的是节点本身（列塌陷后另一列自动占满），不是留一块空位。
+ * 实时模板的联系表结构：左列 .ec-col（手机 + 副号）、右列 .ec-col-r（座机第一行 / 邮箱第二行）。
+ */
+function fieldsCss(f: LivePreviewFields | null | undefined): string {
+  if (!f) return ''
+  const hidePhone = f.showContactPhone === false
+  const hideLandline = f.showContactLandline === false
+  const hideEmail = f.showContactEmail === false
+  const hideAddr = f.showContactAddress === false
+  const hideCname = f.showCompanyNameOnCard === false
+  const hideCase = f.showCaseButton === false
+  const out: string[] = []
+  if (hidePhone) out.push('.card.emp-card .ec-contact .ec-col:not(.ec-col-r){display:none;}')
+  if (hideLandline) out.push('.card.emp-card .ec-contact .ec-col-r .ec-line:first-child{display:none;}')
+  if (hideEmail) out.push('.card.emp-card .ec-contact .ec-col-r .ec-line:last-child{display:none;}')
+  if (hidePhone && hideLandline && hideEmail) out.push('.card.emp-card .ec-rows{display:none;}')
+  if (hideAddr) out.push('.card.emp-card .ec-addr{display:none;}')
+  if (hideCname) out.push('.card.emp-card .ec-cname{display:none;}')
+  if (hideCase) out.push('.card.emp-card .case-btn{display:none;}')
+  if (hideCname && hideCase) out.push('.card.emp-card .ec-line3{display:none;}')
+  // 只剩「查看案例」时贴右缘：真机靠 .ec-line3--no-cname 的 justify-content:flex-end
+  if (hideCname && !hideCase) out.push('.card.emp-card .ec-line3{justify-content:flex-end;}')
+  return out.join('\n  ')
+}
+
+/**
+ * 名片卡背景注入 CSS：与 miniprogram/app.wxss 末尾 .emp-card.has-bg 规则同源
+ * （rpx→px 手工换算，这里只有 4rpx/8rpx 两处衬底圆角内边距）。
+ * 卡片内容在模板里是 .ec-head / .ec-rows，::before 做遮罩、内容层 z-index 抬到 1。
+ */
+function cardBgCss(mask: number): string {
+  const m = Math.max(0, Math.min(100, mask)) / 100
+  return [
+    '.card.emp-card.has-bg{position:relative;overflow:hidden;background-size:cover;background-position:center;}',
+    `.card.emp-card.has-bg::before{content:"";position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,${m});}`,
+    '.card.emp-card.has-bg > *{position:relative;z-index:1;}',
+    '.card.emp-card.has-bg .ec-name,.card.emp-card.has-bg .ec-cname,.card.emp-card.has-bg .ec-val{color:#fff;}',
+    '.card.emp-card.has-bg .ec-title,.card.emp-card.has-bg .ec-addr{color:rgba(255,255,255,.82);}',
+    '.card.emp-card.has-bg .ec-label{color:rgba(255,255,255,.72);}',
+    '.card.emp-card.has-bg .ec-rows-line{background:linear-gradient(90deg,rgba(255,255,255,.92) 0,rgba(255,255,255,.92) 34%,rgba(255,255,255,.3) 34%,rgba(255,255,255,.3) 100%);}',
+    '.card.emp-card.has-bg .case-btn{color:#fff;background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.5);}',
+    '.card.emp-card.has-bg .case-arrow{color:#fff;}',
+    '.card.emp-card.has-bg .logo-ph{background:rgba(255,255,255,.92);color:#333;border-radius:4px;padding:2px;}',
+  ].join('\n  ')
 }
 
 /**
@@ -97,13 +161,33 @@ export function buildLivePreviewHtml(input: LivePreviewInput): string {
   // 模板原样替换标记即可：它是一张 375px 定宽、固定高、overflow:hidden 的
   // 完整手机画布（底栏 position:absolute 贴底）。iframe 外层用 CSS zoom 等比
   // 缩放到预览窗口宽度，所有比例与定位关系保持不变，不在这里改结构。
-  return livePreview.template
+  let html = livePreview.template
     .split(MARK_TOKENS).join(tokenCss(combo))
     .split(MARK_HEIGHT).join(String(height))
     .split(MARK_LAYOUT).join(layout)
     .split(MARK_VARIANTS).join(variantCssFor(rootClass))
     .split(MARK_ROOT_CLASS).join(rootClass)
     .split(MARK_ASSET).join(assetBase)
+  // 0095：名片卡背景（空串 = 不注入，保持白底卡片）。相对路径按部署基址补全，
+  // 绝对 URL 原样使用。has-bg 同时驱动反白 CSS（见 cardBgCss）。
+  const rawBg = (input.cardBgImage || '').trim()
+  const bgUrl = rawBg && !/^https?:\/\//i.test(rawBg)
+    ? `${base}${rawBg.charAt(0) === '/' ? '' : '/'}${rawBg}`
+    : rawBg
+  if (bgUrl) {
+    html = html.replace(
+      'class="card emp-card"',
+      `class="card emp-card has-bg" style="background-image:url('${bgUrl}')"`
+    )
+  }
+  // 展示信息显隐与背景反白都插在 </style> 前，压过风格层注入的布局/颜色规则。
+  const extras = [bgUrl ? cardBgCss(input.cardBgMask ?? 40) : '', fieldsCss(input.fields)]
+    .filter(Boolean)
+    .join('\n  ')
+  if (extras) {
+    html = html.replace('</style>', `\n  ${extras}\n</style>`)
+  }
+  return html
 }
 
 /** 该风格画布高度，供 iframe 设定固定高度配合 zoom 缩放。 */

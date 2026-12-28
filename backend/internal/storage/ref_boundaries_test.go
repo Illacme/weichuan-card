@@ -209,6 +209,10 @@ func TestP0bResourceJSONFieldsMatchBoundaryList(t *testing.T) {
 		// 8 个真资源字段
 		"avatar": true, "logo": true, "videoUrl": true, "videoBackupUrl": true,
 		"cover": true, "icon": true, "bgImage": true, "url": true,
+		// 0095：名片卡背景图是真资源字段（内置 /api/assets/file/... 只读直连或上传归一，
+		// 出参统一过 ResolveResourceRef）；cardBgMask 是 0~100 的遮罩浓度整数，与 bgMask 同类。
+		"cardBgImage": true,
+		"cardBgMask":  true,
 		// 8 个同名但不是「资源引用」的白名单（理由见清单 §2）
 		"videoFallbackUrl":   true, // bool 开关
 		"bgMask":             true, // int 蒙层浓度

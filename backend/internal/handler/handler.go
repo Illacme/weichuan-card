@@ -465,6 +465,9 @@ func New(db *gorm.DB) *gin.Engine {
 		order := []string{"achievement", "service"}
 		var bgImage string
 		var bgMask int
+		// 0095：名片卡背景图与遮罩浓度。无配置行时缺省空串 / 40 = 无背景白底卡片。
+		cardBgImage := ""
+		cardBgMask := 40
 		// 无配置行时浓度回默认 100（原色），与 admin GET / 模型 tag / 迁移一致。
 		bgGradient := 100
 		// 首页业绩分类 / 精选案例展示配置，缺省同迁移默认值（20 / 3 / static），
@@ -525,6 +528,7 @@ func New(db *gorm.DB) *gin.Engine {
 				}
 			}
 			bgImage, bgMask = l.BgImage, l.BgMask
+			cardBgImage, cardBgMask = l.CardBgImage, clampMask(l.CardBgMask)
 			bgGradient = clampMask(l.BgGradientStrength)
 			categoryLimit = clampInt(l.CategoryLimit, 0, 20)
 			featuredCount = clampInt(l.FeaturedCount, 0, 3)
@@ -576,6 +580,7 @@ func New(db *gorm.DB) *gin.Engine {
 		cdnCache(c)
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "order": order, "bgImage": model.ResolveResourceRef(bgImage, origin), "bgMask": bgMask,
+			"cardBgImage": model.ResolveResourceRef(cardBgImage, origin), "cardBgMask": cardBgMask,
 			"bgGradientStrength":    bgGradient,
 			"categoryLimit":         categoryLimit,
 			"featuredCount":         featuredCount,

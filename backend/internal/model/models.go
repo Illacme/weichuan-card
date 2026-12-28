@@ -930,6 +930,14 @@ type HomeLayout struct {
 	// 那个管员工端菜单，这个管访客侧门户名片的露出。
 	// 刻意不写 gorm default:true tag，理由同 FeaturedSwipeEnabled。
 	ShowTeamWall bool `gorm:"column:show_team_wall" json:"showTeamWall"`
+	// CardBgImage 名片卡背景图（0095）：空串 = 无背景（白底卡片，存量默认）。
+	// 取值两种：内置素材 /api/assets/file/cardbgs/xxx.jpg（随二进制内嵌，只读，
+	// 写入侧不做资源归一）；或运营自行上传后的资源引用（写入侧归一成库内裸键）。
+	// 出参侧统一过 ResolveResourceRef：内置相对路径原样返回，裸键补回 /uploads/。
+	CardBgImage string `gorm:"column:card_bg_image;size:512;default:''" json:"cardBgImage"`
+	// CardBgMask 名片卡背景遮罩浓度 0~100：背景图上叠的黑色蒙层，保证卡上白字可读。
+	// 缺省 40；无背景图时该值不生效。
+	CardBgMask int `gorm:"column:card_bg_mask;default:40" json:"cardBgMask"`
 }
 
 // StatEvent 埋点原始事件

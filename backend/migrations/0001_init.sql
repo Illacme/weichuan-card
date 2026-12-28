@@ -218,7 +218,11 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   featured_swipe_enabled TINYINT(1) NOT NULL DEFAULT 1
   COMMENT '精选案例手势左右滑动翻页开关：1=开启（缺省，多页轮播时可直接滑动），0=关闭（仅自动轮播与指示条翻页）',
   show_team_wall TINYINT(1) NOT NULL DEFAULT 1
-  COMMENT '门户员工名片墙开关：1=显示（缺省，企业门户页与名片墙展示员工宫格和查看全部同事），0=隐藏（仅展示企业主体信息，不列出员工个人名片）'
+  COMMENT '门户员工名片墙开关：1=显示（缺省，企业门户页与名片墙展示员工宫格和查看全部同事），0=隐藏（仅展示企业主体信息，不列出员工个人名片）',
+  card_bg_image VARCHAR(512) NOT NULL DEFAULT ''
+  COMMENT '名片卡背景图：空串=无背景（白底卡片）；内置素材 /api/assets/file/cardbgs/xxx.jpg 或上传后的资源引用',
+  card_bg_mask INT NOT NULL DEFAULT 40
+  COMMENT '名片卡背景遮罩浓度 0~100：背景图上叠黑色蒙层保证卡上白字可读，缺省 40'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

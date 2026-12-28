@@ -45,6 +45,15 @@ const STYLE_IDS = STYLE_ITEMS.map((t) => t.id)
 const BRAND_IDS = BRAND_ITEMS.map((t) => t.id)
 const comboId = (s: string, b: string | null) => `${s}--${b || 'default'}`
 
+// 0095：风格页保存时还会带上名片卡背景与 6 个展示信息开关（缺省值）。
+// 各用例的保存断言统一展开这份默认值，改字段时只改一处。
+const CARD_DEFAULTS = {
+  cardBgImage: '', cardBgMask: 40,
+  showCompanyNameOnCard: true, showCaseButton: true,
+  showContactPhone: true, showContactLandline: true,
+  showContactEmail: true, showContactAddress: true,
+}
+
 const DEFAULT_LAYOUT = {
   styleId: 'default',
   brandColorId: null,
@@ -65,10 +74,13 @@ const mocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(async (): Promise<any> => ({})),
   saveHomeLayout: vi.fn(async (_payload: any) => ({ code: 0 })),
   getStylePresets: vi.fn(async (): Promise<any> => ({})),
+  listLibrary: vi.fn(async (_p?: any): Promise<any> => ({ data: { items: [] } })),
+  libraryFileUrl: (rel: string) => (rel ? `/api/assets/file/${rel}` : ''),
 }))
 
 vi.mock('@/api/content', () => mocks)
 vi.mock('@/api/stylePresets', () => mocks)
+vi.mock('@/api/assets', () => mocks)
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
@@ -156,7 +168,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
 
     expect(mocks.getHomeLayout).toHaveBeenCalledTimes(1)
     expect(mocks.getStylePresets).toHaveBeenCalledTimes(1)
-    expect(w.findAll('.picker-step')).toHaveLength(4)
+    expect(w.findAll('.picker-step')).toHaveLength(6)
     expect(w.text()).toContain('整体风格')
     expect(w.text()).toContain('品牌配色')
     expect(w.text()).toContain('顶部主色浓度')
@@ -251,6 +263,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'teal', brandColorId: 'brand-crimson', bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -272,6 +285,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'ink', brandColorId: 'brand-crimson', bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -327,6 +341,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: 'brand-coral', bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
     expect(ElMessage.success).toHaveBeenCalledWith('已保存小程序风格模板')
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
@@ -388,6 +403,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 40,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -404,6 +420,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 0,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -476,7 +493,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(previewSrc(w)).toContain('teal--default.thumb.png')
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'teal', brandColorId: null, bgGradientStrength: 100, layoutVariants: {} })
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'teal', brandColorId: null, bgGradientStrength: 100, layoutVariants: {}, ...CARD_DEFAULTS })
   })
 
   it('P5：load 读回跨风格组合，预览与保存都不丢两轴中的任何一维', async () => {
@@ -493,6 +510,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'ink', brandColorId: 'brand-ocean', bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -577,7 +595,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
 
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100, layoutVariants: {} })
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100, layoutVariants: {}, ...CARD_DEFAULTS })
   })
 
   // 授权到期时后端仍允许「带着同一个组合」保存别的设置，前端不能把已选中的
@@ -595,7 +613,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     await flush()
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100, layoutVariants: {} })
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({ styleId: 'default', brandColorId: null, bgGradientStrength: 100, layoutVariants: {}, ...CARD_DEFAULTS })
   })
 
   it('清单为空：暴露的 templates 为空，父组件据此禁用保存', async () => {
@@ -660,6 +678,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'badge' },
+      ...CARD_DEFAULTS,
     })
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
 
@@ -672,6 +691,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenLastCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -679,6 +699,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     const w = await mountPage({
       ...DEFAULT_LAYOUT,
       layoutVariants: { hero: 'badge', profile: 'default', lead: 'default' },
+      ...CARD_DEFAULTS,
     })
     await flush()
 
@@ -691,6 +712,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'badge' },
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -709,6 +731,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'ink', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -736,7 +759,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(modeBtns(w)[0].classes()).toContain('active')
     expect(previewShot(w).exists()).toBe(true)
     expect(liveFrame(w).exists()).toBe(false)
-    expect(w.text()).toContain('未选变体，两视图一致')
+    expect(w.text()).toContain('未选变体或背景，两视图一致')
   })
 
   it('选了非默认变体：自动切实时预览，iframe 装了对应 .mv-* 规则与根节点 class', async () => {
@@ -830,6 +853,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'badge' },
+      ...CARD_DEFAULTS,
     })
   })
 })
@@ -876,6 +900,7 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'magazine', profile: 'magazine', achievements: 'magazine', services: 'magazine' },
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -894,6 +919,7 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'sidebar', profile: 'directory', achievements: 'directory', services: 'directory' },
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -910,6 +936,7 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: {},
+      ...CARD_DEFAULTS,
     })
   })
 
@@ -927,6 +954,7 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: { hero: 'badge' },
+      ...CARD_DEFAULTS,
     })
   })
 })
@@ -950,7 +978,7 @@ describe('content/MpTheme（页面排版）', () => {
     await flush()
     expect(w.find('.guide-body').exists()).toBe(true)
     expect(w.find('.guide-btn').attributes('aria-expanded')).toBe('true')
-    expect(w.find('.guide-body').text()).toContain('四步配置')
+    expect(w.find('.guide-body').text()).toContain('六步配置')
     expect(w.find('.guide-body').text()).toContain('预览与生效')
   })
 
@@ -977,5 +1005,268 @@ describe('content/MpTheme（页面排版）', () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'MpTheme.vue'), 'utf-8')
     expect(src).toMatch(/\.preset-apply-head\s*\{[^}]*justify-content:\s*space-between/)
     expect(src).toMatch(/\.preset-clear\s*\{[^}]*flex:\s*none/)
+  })
+})
+
+// ===== 0095：名片卡背景素材（第 5 步） + 展示信息 chips（第 6 步） + 375×812 真机比例 =====
+const BG_ITEMS = [
+  { id: 'cbg-noir-gold', name: '黑金流纹', category: 'cardbg', style: 'premium', file: 'cardbgs/cbg-noir-gold.jpg', thumb: 'thumbs/cardbgs/cbg-noir-gold.jpg', width: 750, height: 520, tags: [] },
+  { id: 'cbg-tech-grid', name: '科技网格', category: 'cardbg', style: 'tech', file: 'cardbgs/cbg-tech-grid.jpg', thumb: 'thumbs/cardbgs/cbg-tech-grid.jpg', width: 750, height: 520, tags: [] },
+]
+const BG_URL = '/api/assets/file/cardbgs/cbg-noir-gold.jpg'
+
+describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机比例）', () => {
+  const modeBtns = (w: any) => w.findAll('.preview-mode .mode-btn')
+  const liveFrame = (w: any) => w.find('iframe.live-frame')
+  const liveSrc = (w: any) => liveFrame(w).attributes('srcdoc') || ''
+  const bgThumbs = (w: any) => w.findAll('.bg-strip .bg-thumb')
+  const fieldChips = (w: any) => w.findAll('.field-chip')
+  const chipByLabel = (w: any, label: string) =>
+    fieldChips(w).find((c: any) => c.text() === label)
+
+  beforeEach(() => {
+    mocks.getHomeLayout.mockReset()
+    mocks.saveHomeLayout.mockClear()
+    mocks.getStylePresets.mockReset()
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS, enabled: false } })
+    mocks.listLibrary.mockReset()
+    mocks.listLibrary.mockResolvedValue({ code: 0, data: { items: BG_ITEMS } })
+    ;(ElMessage.success as any).mockClear()
+  })
+
+  it('页面共 6 步：第 5 步名片卡背景（横滑素材 + 无背景）、第 6 步展示信息 chips', async () => {
+    const w = await mountPage()
+    await flush()
+    expect(w.findAll('.picker-step')).toHaveLength(6)
+    const steps = w.findAll('.picker-step')
+    expect(steps[4].find('h4').text()).toBe('名片卡背景')
+    expect(steps[5].find('h4').text()).toBe('展示信息')
+    // 默认无背景：无背景按钮选中，不显示遮罩滑杆，chips 全部开启
+    expect(bgThumbs(w)).toHaveLength(3)
+    expect(w.find('.bg-thumb-none').classes()).toContain('selected')
+    expect(w.findAll('.strength-row')).toHaveLength(1) // 只有第 3 步顶部浓度
+    expect(fieldChips(w)).toHaveLength(6)
+    expect(w.findAll('.field-chip.on')).toHaveLength(6)
+    expect(mocks.listLibrary).toHaveBeenCalledWith({ type: 'cardbg', size: 60 })
+    // 预览区底部状态条：无背景 / 信息全显示
+    expect(w.find('.card-status').text()).toContain('背景：无背景')
+    expect(w.find('.card-status').text()).toContain('信息全显示')
+  })
+
+  it('点选背景素材：自动切实时预览、注入 has-bg 与反白规则、保存带上背景与遮罩', async () => {
+    const w = await mountPage()
+    await flush()
+
+    await bgThumbs(w)[1].trigger('click')
+    await flush()
+
+    expect(bgThumbs(w)[1].classes()).toContain('selected')
+    expect(bgThumbs(w)[0].classes()).not.toContain('selected')
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    expect(liveFrame(w).exists()).toBe(true)
+    const src = liveSrc(w)
+    expect(src).toContain('class="card emp-card has-bg"')
+    expect(src).toContain(`background-image:url('${BG_URL}')`)
+    expect(src).toContain('.card.emp-card.has-bg::before')
+    expect(src).toContain('rgba(0,0,0,0.4)') // 默认遮罩 40%
+    expect(src).toContain('.card.emp-card.has-bg .ec-name')
+    expect(src).toContain('color:#fff')
+    // 有覆盖项时不再提示「两视图一致」
+    expect(w.find('.mode-hint').exists()).toBe(false)
+    // 状态条显示背景名与遮罩
+    expect(w.find('.card-status').text()).toContain('背景：黑金流纹')
+    expect(w.find('.card-status').text()).toContain('遮罩 40%')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+      ...CARD_DEFAULTS,
+      cardBgImage: BG_URL,
+      cardBgMask: 40,
+    })
+  })
+
+  it('遮罩浓度滑杆：拖动即时更新预览里的蒙层透明度，保存新值；点回无背景可清空', async () => {
+    const w = await mountPage()
+    await flush()
+    await bgThumbs(w)[1].trigger('click')
+    await flush()
+
+    const rows = w.findAll('.strength-row')
+    expect(rows).toHaveLength(2)
+    const maskRow = rows[1]
+    expect(maskRow.find('.strength-label').text()).toBe('遮罩浓度')
+    expect(maskRow.find('.strength-val').text()).toBe('40%')
+
+    await maskRow.find('input.el-slider').setValue('75')
+    await flush()
+    expect(w.findAll('.strength-row')[1].find('.strength-val').text()).toBe('75%')
+    expect(liveSrc(w)).toContain('rgba(0,0,0,0.75)')
+    expect(w.find('.card-status').text()).toContain('遮罩 75%')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      cardBgImage: BG_URL,
+      cardBgMask: 75,
+    }))
+
+    // 点「无背景」清空：回静态封面（无其它覆盖项时），状态条回到无背景
+    await w.find('.bg-thumb-none').trigger('click')
+    await flush()
+    expect(w.find('.bg-thumb-none').classes()).toContain('selected')
+    expect(modeBtns(w)[0].classes()).toContain('active')
+    expect(w.find('.card-status').text()).toContain('背景：无背景')
+  })
+
+  it('展示信息 chips：点掉「座机」即时隐藏对应行、自动切实时预览，再点恢复并回静态封面', async () => {
+    const w = await mountPage()
+    await flush()
+
+    await chipByLabel(w, '座机').trigger('click')
+    await flush()
+
+    expect(chipByLabel(w, '座机').classes()).not.toContain('on')
+    expect(chipByLabel(w, '座机').attributes('aria-pressed')).toBe('false')
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    const src = liveSrc(w)
+    expect(src).toContain('.card.emp-card .ec-contact .ec-col-r .ec-line:first-child{display:none;}')
+    expect(w.find('.card-status').text()).toContain('已隐藏：座机')
+    // 未保存：不能显示使用中
+    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      showContactLandline: false,
+      showContactPhone: true,
+      showContactEmail: true,
+      showContactAddress: true,
+      showCompanyNameOnCard: true,
+      showCaseButton: true,
+    }))
+
+    await chipByLabel(w, '座机').trigger('click')
+    await flush()
+    expect(chipByLabel(w, '座机').classes()).toContain('on')
+    expect(modeBtns(w)[0].classes()).toContain('active')
+    expect(liveFrame(w).exists()).toBe(false)
+  })
+
+  it('关掉手机+座机+邮箱：整块联系表收起；关公司名+案例按钮：整行收起；只留案例按钮时贴右', async () => {
+    const w = await mountPage()
+    await flush()
+
+    for (const label of ['手机', '座机', '邮箱']) {
+      await chipByLabel(w, label).trigger('click')
+      await flush()
+    }
+    let src = liveSrc(w)
+    expect(src).toContain('.card.emp-card .ec-rows{display:none;}')
+
+    await chipByLabel(w, '公司名').trigger('click')
+    await flush()
+    src = liveSrc(w)
+    expect(src).toContain('.card.emp-card .ec-line3{justify-content:flex-end;}')
+    expect(src).not.toContain('.ec-line3{display:none;}')
+
+    await chipByLabel(w, '案例按钮').trigger('click')
+    await flush()
+    src = liveSrc(w)
+    expect(src).toContain('.card.emp-card .ec-line3{display:none;}')
+    expect(w.find('.card-status').text()).toContain('已隐藏：公司名 / 案例按钮 / 手机 / 座机 / 邮箱')
+  })
+
+  it('load 读回背景/遮罩/隐藏字段：直接落在实时预览，状态条与「使用中」同步', async () => {
+    const w = await mountPage({
+      ...DEFAULT_LAYOUT,
+      cardBgImage: BG_URL,
+      cardBgMask: 60,
+      showContactEmail: false,
+      showContactAddress: false,
+    })
+    await flush()
+
+    expect(bgThumbs(w)[1].classes()).toContain('selected')
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    const src = liveSrc(w)
+    expect(src).toContain('class="card emp-card has-bg"')
+    expect(src).toContain('rgba(0,0,0,0.6)')
+    expect(src).toContain('.ec-col-r .ec-line:last-child{display:none;}')
+    expect(src).toContain('.card.emp-card .ec-addr{display:none;}')
+    expect(chipByLabel(w, '邮箱').classes()).not.toContain('on')
+    expect(w.find('.card-status').text()).toContain('背景：黑金流纹')
+    expect(w.find('.card-status').text()).toContain('遮罩 60%')
+    expect(w.find('.card-status').text()).toContain('已隐藏：邮箱 / 地址')
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      cardBgImage: BG_URL,
+      cardBgMask: 60,
+      showContactEmail: false,
+      showContactAddress: false,
+    }))
+  })
+
+  it('旧后端不下发新字段：缺省无背景 / 遮罩 40 / 全显示，静态封面与「使用中」零突变', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT })
+    await flush()
+
+    expect(w.find('.bg-thumb-none').classes()).toContain('selected')
+    expect(w.findAll('.field-chip.on')).toHaveLength(6)
+    expect(modeBtns(w)[0].classes()).toContain('active')
+    expect(w.find('.card-status').text()).toContain('信息全显示')
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+    expect(w.find('.mode-hint').text()).toBe('未选变体或背景，两视图一致')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+      ...CARD_DEFAULTS,
+    })
+  })
+
+  it('素材拉不到：背景区留空并提示升级，其它步骤照常保存', async () => {
+    mocks.listLibrary.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage()
+    await flush()
+
+    expect(w.findAll('.bg-thumb')).toHaveLength(0)
+    expect(w.text()).toContain('当前服务端版本未提供名片卡背景素材')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalled()
+  })
+
+  it('refreshShowFields：样式页保存后只同步 6 个开关，不动本页背景草稿', async () => {
+    const w = await mountPage()
+    await flush()
+    await bgThumbs(w)[1].trigger('click')
+    await flush()
+    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+
+    mocks.getHomeLayout.mockResolvedValueOnce({
+      ...DEFAULT_LAYOUT, cardBgImage: BG_URL, cardBgMask: 60,
+      showContactPhone: false,
+    })
+    await (w.vm as any).refreshShowFields()
+    await flush()
+
+    expect(chipByLabel(w, '手机').classes()).not.toContain('on')
+    // 背景草稿保留用户刚选的（没被后端旧值冲掉）
+    expect(bgThumbs(w)[1].classes()).toContain('selected')
+  })
+
+  it('预览窗按 375×812 真机比例显示，并在提示里写明', async () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'MpTheme.vue'), 'utf-8')
+    expect(src).toMatch(/\.theme-preview\s*\{[^}]*aspect-ratio:\s*375 \/ 812/)
+    const w = await mountPage()
+    expect(w.find('.pane-hint').text()).toContain('375×812 真机比例')
   })
 })

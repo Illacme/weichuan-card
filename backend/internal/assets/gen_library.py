@@ -603,6 +603,27 @@ BACKGROUNDS = [
     ("bg-iot", "智能科技", ((6, 40, 72), (16, 152, 190)), "tech", ["智能", "物联网", "前沿"]),
 ]
 
+# 名片卡背景：750×520 横版（名片卡按 375 宽 × ~260 高展示，2x 出图）。
+# 与首页全屏背景（750×1334 竖幅）刻意分开一个分类：比例不同，且名片卡上
+# 叠的是白字姓名/职位/联系表，全部选深色系保证对比度，不提供浅色款。
+# 字段：id, 名称, 上下渐变色, motif, 调性, 搜索标签
+CBG_W, CBG_H = 750, 520
+CBG_THUMB_W, CBG_THUMB_H = 360, 250
+CARD_BACKGROUNDS = [
+    ("cbg-noir-gold", "黑金流纹", ((10, 10, 12), (58, 42, 20)), "silk", "luxury", ["黑金", "流纹", "尊贵"]),
+    ("cbg-marble-dark", "玄石纹理", ((38, 38, 42), (18, 18, 20)), "marble", "luxury", ["石材", "暗纹", "沉稳"]),
+    ("cbg-ocean-deep", "深海光束", ((6, 34, 56), (12, 74, 110)), "ocean", "clean", ["深海", "光束", "静谧"]),
+    ("cbg-tech-grid", "科技格线", ((10, 18, 36), (26, 44, 80)), "grid", "clean", ["科技", "格线", "理性"]),
+    ("cbg-forest-mist", "墨绿山林", ((8, 32, 24), (22, 78, 56)), "forest", "nature", ["墨绿", "自然", "沉稳"]),
+    ("cbg-royal-arc", "皇家弧纹", ((10, 28, 72), (28, 64, 140)), "arcstripe", "clean", ["皇家蓝", "弧纹", "金融"]),
+    ("cbg-amber-silk", "暖金丝绸", ((46, 32, 18), (120, 84, 40)), "silk", "luxury", ["暖金", "丝绸", "高端"]),
+    ("cbg-violet-nebula", "星云紫", ((28, 22, 60), (76, 29, 149)), "nebula", "vivid", ["紫", "星云", "梦幻"]),
+    ("cbg-charcoal-hex", "炭黑蜂巢", ((20, 22, 26), (56, 64, 78)), "hexcell", "clean", ["炭黑", "蜂巢", "工业"]),
+    ("cbg-teal-waves", "青碧水波", ((6, 40, 52), (14, 104, 124)), "waves", "nature", ["青碧", "水波", "清新"]),
+    ("cbg-wine-bloom", "酒红柔光", ((52, 16, 30), (120, 40, 64)), "bloom", "soft", ["酒红", "柔光", "雅致"]),
+    ("cbg-slate-ridge", "岩灰山脊", ((26, 34, 46), (64, 78, 96)), "ridge", "clean", ["岩灰", "山脊", "冷峻"]),
+]
+
 # 头像：员工暂无照片时的默认头像（渐变圆角方块 + 白色人形剪影）
 AVATARS = [
     ("avatar-1", "默认头像 · 蓝", ((26, 140, 255), (14, 111, 224))),
@@ -2513,6 +2534,26 @@ def make_background(item_id, name, colors, motif, tags):
             "tags": tags + ["背景", "全屏", motif, STYLE_NAMES[style_of(item_id)]]}
 
 
+def make_card_background(item_id, name, colors, motif, style, tags):
+    """名片卡背景：横版渐变 + motif + 暗角；全部深色系，名片卡上叠白字可读。
+    与 make_background 的差别只有尺寸 / 目录 / 分类 / 调性显式传入（不查 STYLE_MAP，
+    避免把 12 个新 id 也塞进封面海报的调性分组表）。"""
+    img = vgrad((CBG_W, CBG_H), *colors).convert("RGBA")
+    BG_MOTIFS[motif](img)
+    _vignette(img)
+    path = os.path.join(OUT, "cardbgs", item_id + ".jpg")
+    img.convert("RGB").save(path, "JPEG", quality=86)
+    thumb = img.convert("RGB").resize((CBG_THUMB_W, CBG_THUMB_H), Image.LANCZOS)
+    tpath = os.path.join(OUT, "thumbs", "cardbgs", item_id + ".jpg")
+    thumb.save(tpath, "JPEG", quality=80)
+    return {"id": item_id, "name": name, "category": "cardbg",
+            "style": style,
+            "file": "cardbgs/%s.jpg" % item_id,
+            "thumb": "thumbs/cardbgs/%s.jpg" % item_id,
+            "width": CBG_W, "height": CBG_H,
+            "tags": tags + ["名片卡背景", "名片", motif, STYLE_NAMES[style]]}
+
+
 # ── 海报绘制 ──────────────────────────────────────────────────────────
 # 海报构图固定：上部标题区（主标题 + 副标题 + 印章）+ 下部信息区（压深，
 # 供小程序 canvas 用浅色文字绘制员工信息）。标题烧进图里、员工信息实时画，
@@ -3016,8 +3057,8 @@ CREDITS = """# 常用开源素材库 · 许可与来源
 - **图标（icons/）**：取自 [Lucide](https://lucide.dev) v%s（ISC License），
   经 rsvg-convert 光栅化并合成到渐变圆角方块。ISC 许可全文见
   `../library-src/LICENSE-Lucide.txt`。
-- **封面（covers/）、背景（backgrounds/）、LOGO（logos/）、头像（avatars/）
-  与海报（posters/）**：由生成脚本程序绘制（渐变 + 几何图形/人形剪影），
+- **封面（covers/）、背景（backgrounds/）、名片卡背景（cardbgs/）、LOGO（logos/）、
+  头像（avatars/）与海报（posters/）**：由生成脚本程序绘制（渐变 + 几何图形/人形剪影），
   无第三方素材，可自由使用。海报上的中文标题使用系统宋体渲染。
 
 重新生成：`python3 gen_library.py`
@@ -3026,8 +3067,8 @@ CREDITS = """# 常用开源素材库 · 许可与来源
 
 
 def main():
-    for sub in ("icons", "covers", "logos", "avatars", "backgrounds", "posters",
-                "thumbs/covers", "thumbs/backgrounds", "thumbs/posters"):
+    for sub in ("icons", "covers", "logos", "avatars", "backgrounds", "posters", "cardbgs",
+                "thumbs/covers", "thumbs/backgrounds", "thumbs/posters", "thumbs/cardbgs"):
         os.makedirs(os.path.join(OUT, sub), exist_ok=True)
     fetch_lucide_license()
 
@@ -3050,6 +3091,9 @@ def main():
     print("backgrounds: %d" % len(BACKGROUNDS))
     for bid, name, colors, motif, tags in BACKGROUNDS:
         items.append(make_background(bid, name, colors, motif, tags))
+    print("cardbgs: %d" % len(CARD_BACKGROUNDS))
+    for bid, name, colors, motif, style, tags in CARD_BACKGROUNDS:
+        items.append(make_card_background(bid, name, colors, motif, style, tags))
     print("posters: %d" % len(POSTERS))
     for pid, name, title, sub, colors, motif, style, tags in POSTERS:
         items.append(make_poster(pid, name, title, sub, colors, motif, style, tags))
@@ -3098,6 +3142,7 @@ def main():
             {"key": "logo", "name": "LOGO"},
             {"key": "avatar", "name": "头像"},
             {"key": "background", "name": "背景"},
+            {"key": "cardbg", "name": "名片卡背景"},
             {"key": "poster", "name": "海报"},
         ],
         "items": items,

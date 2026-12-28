@@ -1805,3 +1805,65 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   color: #fff;
 }
 .code-modal-btn-hover { opacity: 0.82; }
+
+/* ===== 0095 名片卡背景（.emp-card.has-bg）：背景层 + 遮罩 + 文字反白 =====
+   只有选了名片卡背景（card_bg_image 非空且加载成功）才挂 .has-bg。
+   放文件末尾并用 .emp-card.has-bg 前缀提高特异性，压过上面四套整体风格的
+   基础颜色（风格规则只改尺寸/布局、不改颜色，所以不需要 !important）。
+   背景层与遮罩都是 absolute 铺满整卡，内容层 .ec-head / .ec-rows 抬到 z-index:1。 */
+.emp-card.has-bg {
+  position: relative;
+  overflow: hidden;
+}
+.emp-card .ec-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  border-radius: inherit;
+}
+.emp-card .ec-bg-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  background: #000;
+  pointer-events: none;
+}
+.emp-card.has-bg .ec-head,
+.emp-card.has-bg .ec-rows {
+  position: relative;
+  z-index: 1;
+}
+.emp-card.has-bg .ec-name { color: #fff; }
+.emp-card.has-bg .ec-title { color: rgba(255, 255, 255, 0.82); }
+.emp-card.has-bg .ec-cname { color: #fff; }
+.emp-card.has-bg .ec-addr { color: rgba(255, 255, 255, 0.82); }
+.emp-card.has-bg .ec-label { color: rgba(255, 255, 255, 0.72); }
+.emp-card.has-bg .ec-val { color: #fff; }
+.emp-card.has-bg .ec-rows-line {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.92) 0, rgba(255, 255, 255, 0.92) 34%, rgba(255, 255, 255, 0.3) 34%, rgba(255, 255, 255, 0.3) 100%);
+}
+.emp-card.has-bg .case-btn {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+.emp-card.has-bg .case-arrow { color: #fff; }
+.emp-card.has-bg .ec-logo-fallback {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+/* 深底上的企业 LOGO：加一层近白衬底，避免深色 LOGO 融进背景看不见；
+   box-sizing 让衬底内缩不改变区块既定宽高（logoW 按区块宽算）。 */
+.emp-card.has-bg .ec-logo-slot {
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 8rpx;
+  padding: 4rpx;
+  box-sizing: border-box;
+}
+.emp-card.has-bg .ec-avatar { border-color: rgba(255, 255, 255, 0.92); }

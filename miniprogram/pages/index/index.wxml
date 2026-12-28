@@ -73,7 +73,8 @@
         show-company-name="{{showCompanyNameOnCard}}" show-case-button="{{showCaseButton}}"
         show-contact-phone="{{showContactPhone}}" show-contact-landline="{{showContactLandline}}"
         show-contact-email="{{showContactEmail}}" show-contact-address="{{showContactAddress}}"
-        show-card-code-entry="{{showCardCodeEntry}}" card-code-badge-style="{{cardCodeBadgeStyle}}" bind:showcode="onShowCode"
+        show-card-code-entry="{{showCardCodeEntry}}" card-code-badge-style="{{cardCodeBadgeStyle}}"
+        card-bg="{{cardBg}}" card-bg-mask="{{cardBgMask}}" bind:showcode="onShowCode"
         bind:entercase="onEnterCase" />
       <!-- P2 自定义字段：后端只下发有值的项，端上归一后按行展示。
            没有字段时整块不渲染，不给访客留一块空白标题。 -->

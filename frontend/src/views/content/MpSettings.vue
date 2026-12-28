@@ -181,7 +181,13 @@ async function onSaveActive() {
   // 风格保存成功后，「名片页面样式」页的 LOGO 预览要换成新风格的姿态：它按当前风格
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，
   // 不重载那一页的表单，客户在那边未保存的编辑不会被冲掉。
+  // refreshStyle 一次请求同时重读当前风格与名片卡 6 个展示信息开关：
+  //  · 风格决定 LOGO 预览姿态；
+  //  · 6 个开关与风格页 chips 同源，样式页若先打开过、一直挂着，不同步的话
+  //    它再保存一次会把刚改的开关覆盖回去。
   if (tab.value === 'theme') await (appearanceRef.value as any)?.refreshStyle?.()
+  // 反向同理：样式页保存后，已挂载的风格页 chips 同步这 6 项
+  else if (tab.value === 'appearance') await (themeRef.value as any)?.refreshShowFields?.()
 }
 
 // 刷新公开接口缓存（与系统设置页「立即刷新缓存」同一接口）：

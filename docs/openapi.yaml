@@ -617,6 +617,15 @@ paths:
                     minimum: 0
                     maximum: 100
                     description: 背景遮罩浓度 0~100
+                  cardBgImage:
+                    type: string
+                    description: 名片卡背景图 URL，空串=无背景（白底卡片）；内置素材 /api/assets/file/cardbgs/... 或上传资源
+                  cardBgMask:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+                    default: 40
+                    description: 名片卡背景遮罩浓度 0~100，背景图上叠黑色蒙层保证白字可读
                   bgGradientStrength:
                     type: integer
                     minimum: 0
@@ -3920,6 +3929,15 @@ paths:
                         minimum: 0
                         maximum: 100
                         description: 背景遮罩浓度，0=不压暗
+                      cardBgImage:
+                        type: string
+                        description: 名片卡背景图 URL，空串=无背景（白底卡片）
+                      cardBgMask:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        default: 40
+                        description: 名片卡背景遮罩浓度 0~100
                       bgGradientStrength:
                         type: integer
                         minimum: 0
@@ -4215,6 +4233,14 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 100
+                cardBgImage:
+                  type: string
+                  description: 名片卡背景图，空串=清空；内置素材 /api/assets/file/cardbgs/... 只读直连，其余走资源归一；指针语义，未提供保持原值
+                cardBgMask:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: 名片卡背景遮罩浓度 0~100；指针语义，未提供保持原值
                 bgGradientStrength:
                   type: integer
                   minimum: 0
