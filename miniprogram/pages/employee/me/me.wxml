@@ -80,6 +80,13 @@
         <text class="cell-label">生成海报</text>
         <text class="cell-arrow">›</text>
       </view>
+      <!-- 0096：名片样式（员工端有限自助）。企业开了整体风格 / 名片卡背景任一开关才出现，
+           都没开时不给一个点进去全是灰的入口。 -->
+      <view class="cell" bindtap="goStyle" hover-class="cell-hover" wx:if="{{staffStyleEnabled || staffCardBgEnabled}}">
+        <text class="cell-label">名片样式</text>
+        <text class="cell-value">自选风格与背景</text>
+        <text class="cell-arrow">›</text>
+      </view>
       <!-- 团队成员（名片墙）：按员工逐个授权，后台「员工管理 → 操作 → 功能授权」勾选，
            **默认不显示**。看全员名单是额外能力，不是每个员工都该有。
            入口只在登录后的「我的」里，名片页（访客分享链路）不放——企业要传播的是

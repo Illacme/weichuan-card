@@ -34,7 +34,7 @@ func TestResourceRefWriteSiteCounts(t *testing.T) {
 		// company-info.logo / company-profile(videoUrl/videoBackupUrl/cover 循环) /
 		// category.icon ×2 / project.cover / service.icon ×2 / home-layout.bgImage /
 		// home-layout.cardBgImage（0095，内置素材分支不调用、上传分支调用一次）
-		"content.go": {single: 9, multi: 1},
+		"content.go": {single: 10, multi: 1},
 		// open-apply / card-modify 提交 / 开通审批 / 超管新增 / 超管编辑 / 名片修改审批
 		"apply.go": {single: 6, multi: 0},
 	}

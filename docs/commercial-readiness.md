@@ -12,7 +12,7 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **179 paths**，最后同步 2026-12-21。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **181 paths**，最后同步 2026-12-28。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
 > 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
 > 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。
@@ -8018,3 +8018,23 @@ Chrome CDP 量测按钮与标题同行（y=549 vs 544）、位于卡片网格上
 Chrome CDP 实测：六步齐全、13 个背景缩略图（含无背景）、预览窗 280×604（≈375:812）、
 选背景后 iframe 卡片 `has-bg` + cover 背景 + 白字、chips 关座机/地址后对应行 `display:none`、
 状态条与「使用中」同步，恢复默认后回静态封面；测试站 `:8080` 未受影响。
+
+## 第一百五十轮：分享封面 + 员工端有限自助 + 海报入口前置（2026-12-28）
+
+对照竞品 C 端编辑范式落地 P1 三项（④ 分享封面 / ⑤ 员工端有限自助 / ⑥ 名片海报入口前置）：
+
+| 面 | 改动 |
+|---|---|
+| 迁移 0096 | `0096_share_cover_staff_style.sql`：`home_layouts` 追加 `share_cover`（空串=未配置）、`staff_style_enabled` / `staff_card_bg_enabled`（默认 0）；新建 `staff_style_overrides`（`staff_id` 唯一，`style_id` / `card_bg_mode` / `card_bg_image` / `card_bg_mask`）；重生成 `0001_init.sql`（35 表）与 manifest（history 96 个）；基线保真测试计数同步 |
+| 分享封面 | admin `GET/PUT /api/admin/home-layout` 与公开 `GET /api/home-layout` 下发 `shareCover`（指针语义，内置素材 `/api/assets/file/...` 直连、上传资源走 `normalizeResourceRef`）；小程序 `onShareAppMessage` 非空时带绝对 `imageUrl`（微信 5:4 裁切），未配置不传该键 |
+| 员工端有限自助 | 新接口 `GET /api/employee/style-options`（白名单开关 + 企业当前风格 + 本人覆盖 + 4 套整体风格 + 12 张内置 cardbg 素材 + 授权态）与 `PUT /api/employee/style`（指针语义：只改提交的维度；风格走 `mptemplate.NormalizeStyle` 白名单、高级款需授权；背景只接受内置 cardbg 完整引用，上传对象 / 外链拒绝；企业未开放的维度直接拒绝）；`/api/employee/me` 根级下发两个开关；`/api/card` 根级 `cardStyle` 合并当前生效覆盖（`cardBgImage` 空串=明确无背景；按员工归属企业 origin 解析）；企业关开关后覆盖保留不生效、重开恢复 |
+| 小程序端 | 新页 `pages/employee/style/style`（整体风格 4 选 1 + 跟随企业；名片卡背景横滑：跟随企业 / 无背景 / 素材 + 遮罩滑杆；未开放维度置灰且不提交）；「我的」页按两开关任一显示「名片样式」入口；首页 `loadAll` 用 `cardStyle` 覆盖 `resolveTheme` 风格轴（品牌配色仍跟随企业）与 `cardBg/cardBgMask`；名片卡下方新增「生成名片海报」入口区块（内容流，不占固定两键底栏） |
+| 后台风格页 | `MpTheme.vue` 六步 → **八步**：第 7 步「分享封面」（`UploadField`，上传 / 素材库）、第 8 步「员工自助」（两个 `el-switch`）；保存同提交 `shareCover` / `staffStyleEnabled` / `staffCardBgEnabled`，`isCurrentInUse` 纳入三项；`content.ts` 类型与兜底同步 |
+| 守门与文档 | 新增 `handler/staffstyle_test.go`（开关关闭越权拒绝 / 白名单 / 素材白名单 / mode=none 空串 / 关开关覆盖保留 / shareCover 往返）；`ref_boundaries_test.go`（`shareCover` 真资源、`cardBgMode`/`staffCardBgEnabled` 白名单、小程序 assetUrl 新消费点 `style.ts`）、`ref_p0a_guard_test.go`（登记 `staffstyle.go` 出参解析）、`resourceref_test.go`（content.go 写入点 10）；`miniprogram/tests/employee_style.spec.ts` 15 例 + `types_contract.spec.ts` 对账更新；`MpTheme.spec.ts` 60 例、`MpSettings.spec.ts` 32 例；OpenAPI 179 → **181 paths**（`/api/employee/style-options`、`/api/employee/style` + 新字段）、`tenant-storage-url-boundaries.md` 同步 |
+
+**验证**：`go build ./...` / `go vet ./...` / `go test ./...`、`npx vitest run`（175 文件 / 3101 例）、
+`vue-tsc --noEmit`、`eslint .`、`vite build`、`gen_theme_previews.py --check`、`check_openapi.py`（181 paths / 180 路由）全绿。
+正式站后端 `:8081` 已应用 0096 并重启（`/api/home-layout` 返回 `shareCover=""`，`/api/employee/style-options` 未登录 401）；
+前端壳 `index-DLmEIvUn.js` → `index-Cvy-xyXx.js`（本地 dist 同步一致）；Chrome CDP 实测八步齐全、
+第 7 步上传 / 素材库按钮可见、第 8 步两开关切换保存后 `/api/admin/home-layout` 往返 true/true → false/false 并恢复原状，
+「使用中」状态同步；测试站 `:8080` 未受影响。

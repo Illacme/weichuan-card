@@ -13,7 +13,7 @@ import { normalizeCardFields } from '../../utils/cardFields'
 // 四个接口的响应信封类型（utils/types.ts）。传进来只是让 IDE / review 能看见字段，
 // 运行期不产生任何代码；不传泛型时 request 默认就是 ApiResult<any>，与旧行为等价。
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
-import { applyTheme, bindTheme, resolveTheme, variantClass } from '../../utils/theme'
+import { applyTheme, bindTheme, normalizeStyle, resolveTheme, variantClass } from '../../utils/theme'
 import { ensurePrivacy } from '../../utils/privacy'
 
 // 精选案例循环效果的端上白名单，与后端 model.FeaturedEffect* 一一对应。
@@ -122,6 +122,9 @@ Page({
     // 空串 = 无背景（白底卡片，存量默认）；cardBgMask 0~100，组件内除 100 当蒙层透明度。
     cardBg: '',
     cardBgMask: 40,
+    // 0096：转发分享封面（后台「名片页面样式 → 分享封面」配置）。空串 = 未配置，
+    // onShareAppMessage 不传 imageUrl，沿用微信默认截图。
+    shareCover: '',
     // 顶部品牌主色浓度 0~100（默认 100=原色）。两个 alpha 供 wxml 内联进渐变：
     // bgGradientAlpha=浓度/100，bgGradientFadeAlpha=前者×0.9（保证 12% 处比顶部淡）。
     // 缺省 1 / 0.9 与 wxss fallback 一致，兼容旧后端未下发字段的情况。
@@ -524,6 +527,11 @@ Page({
       // 旧后端只下发 templateId 时拆成 (style, brand)；缓存到 Storage 并广播给
       // 已渲染的页面栈，否则从名片墙点进名片时那一页还停在默认蓝（下次冷启动才统一）。
       const sel = resolveTheme(layout)
+      // 0096：员工端有限自助的整体风格覆盖（/api/card 根级 cardStyle）。
+      // 品牌配色仍跟随企业 VI，只覆盖风格轴；缺省/空串 = 跟随企业当前风格。
+      // 后端已按白名单归一过，端上再走一次 normalizeStyle 兜底，未知值回落 default。
+      const cs = card.cardStyle
+      if (cs && cs.styleId) sel.styleId = normalizeStyle(cs.styleId)
       applyTheme(sel.styleId, sel.brandColorId, getCompanyId())
       // 风格系统 v2：把后端已解析的变体组合归一成 .mv-* class。第 1 期 app.wxss
       // 无对应规则，挂到根节点也不改变视觉；空组合返回空串，零突变。
@@ -585,9 +593,19 @@ Page({
       const leadEntryTitle = normalizeTitle(layout.leadEntryTitle)
       // 0095：名片卡背景图与遮罩。旧后端不下发 → 空串 / 40（无背景白底卡片，零突变）；
       // 遮罩端上再钳一次 0~100，防脏值让 opacity 越界。
-      const cardBg = assetUrl(layout.cardBgImage || '')
+      let cardBg = assetUrl(layout.cardBgImage || '')
       const rawCardMask = layout.cardBgMask ?? 40
-      const cardBgMask = Math.max(0, Math.min(100, Number(rawCardMask) || 0))
+      let cardBgMask = Math.max(0, Math.min(100, Number(rawCardMask) || 0))
+      // 0096：员工覆盖优先。cardBgImage 用「字段存在」判断——空串表示员工明确选了
+      // 「无背景」，按真值判断会把企业背景又铺回来。
+      if (cs) {
+        if (typeof cs.cardBgImage === 'string') cardBg = assetUrl(cs.cardBgImage)
+        if (typeof cs.cardBgMask === 'number' && !isNaN(cs.cardBgMask)) {
+          cardBgMask = Math.max(0, Math.min(100, cs.cardBgMask))
+        }
+      }
+      // 0096：分享封面（后台配置，空串 = 未配置）
+      const shareCover = assetUrl(layout.shareCover || '')
       this.setData({
         employee: cardData.employee,
         company: cardData.company,
@@ -607,6 +625,8 @@ Page({
         // 0095：名片卡背景（空串 = 不渲染背景层，走原有白底卡片）
         cardBg,
         cardBgMask,
+        // 0096：转发分享封面（空串 = 沿用微信默认截图）
+        shareCover,
         // 顶部主色浓度：?? 而非 ||，让 0（几乎不显主色）成为合法值而非被当缺省弹回 100。
         // 服务端的 clampMask 已钳制 0~100，端上再兜一次防旧后端下发脏值。
         bgGradientStrength: strength,
@@ -758,7 +778,7 @@ Page({
     // 转发名片埋点（targetId=0，区别于案例/服务详情的转发）。
     // 转发量是「员工愿不愿意把这张名片推出去」的直接信号——销售动力指标。
     track('share', this.data.staffId)
-    return {
+    const payload: { title: string; path: string; imageUrl?: string } = {
       // 名片还没加载出来时的兜底标题：用产品名，**不能**用任何具体企业名——
       // 一套代码多租户，写死某个客户名对第二个客户就是错的。
       title: (c && (c.shortName || c.fullName)) || FALLBACK_BRAND,
@@ -767,6 +787,10 @@ Page({
         this.data.staffId +
         (cid > 0 ? '&companyId=' + cid : ''),
     }
+    // 0096：后台配了分享封面就带上（必须绝对地址，微信按 5:4 裁切）；
+    // 没配时不传 imageUrl，沿用微信默认的页面截图。
+    if (this.data.shareCover) payload.imageUrl = this.data.shareCover
+    return payload
   },
   // 左上角「我的」入口：底部 tabBar 已移除，改由 navigateTo 进入「我的」页
   goMe() {

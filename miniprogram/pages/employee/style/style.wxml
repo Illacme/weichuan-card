@@ -1,0 +1,73 @@
+<view class="esty">
+  <view class="esty-state" wx:if="{{loading}}">加载中…</view>
+  <view class="esty-state esty-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="esty-retry" bindtap="load">重试</text>
+  </view>
+  <block wx:else>
+    <!-- 两个开关都关：企业已统一配置，页面只解释、不给任何可点选项 -->
+    <view class="esty-locked-all" wx:if="{{!allowStyle && !allowCardBg}}">
+      企业已统一配置名片样式，暂未开放员工自选
+    </view>
+
+    <!-- 整体风格 -->
+    <view class="esty-group">
+      <view class="esty-group-head">
+        <text class="esty-group-title">整体风格</text>
+        <text class="esty-locked" wx:if="{{!allowStyle}}">企业已统一配置</text>
+      </view>
+      <view class="esty-group-sub">品牌配色跟随企业 VI，不随个人修改</view>
+      <view class="esty-styles {{allowStyle ? '' : 'is-locked'}}">
+        <view class="esty-style {{styleId === '' ? 'on' : ''}}" data-id="" bindtap="pickStyle">
+          <view class="esty-style-name">跟随企业</view>
+          <view class="esty-style-desc">{{companyStyleName ? '当前：' + companyStyleName : '使用企业当前风格'}}</view>
+        </view>
+        <view wx:for="{{styles}}" wx:key="id"
+          class="esty-style {{styleId === item.id ? 'on' : ''}} {{item.disabled ? 'is-disabled' : ''}}"
+          data-id="{{item.id}}" bindtap="pickStyle">
+          <view class="esty-style-name">{{item.name}}</view>
+          <view class="esty-style-desc">{{item.disabled ? '未开通高级模板' : item.description}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 名片卡背景 -->
+    <view class="esty-group">
+      <view class="esty-group-head">
+        <text class="esty-group-title">名片卡背景</text>
+        <text class="esty-locked" wx:if="{{!allowCardBg}}">企业已统一配置</text>
+      </view>
+      <scroll-view class="esty-bgs {{allowCardBg ? '' : 'is-locked'}}" scroll-x enable-flex>
+        <view class="esty-bg esty-bg-plain {{cardBgMode === '' ? 'on' : ''}}"
+          data-mode="" data-ref="" bindtap="pickBg">
+          <view class="esty-bg-plain-txt">跟随企业</view>
+        </view>
+        <view class="esty-bg esty-bg-plain {{cardBgMode === 'none' ? 'on' : ''}}"
+          data-mode="none" data-ref="" bindtap="pickBg">
+          <view class="esty-bg-plain-txt">无背景</view>
+        </view>
+        <view wx:for="{{cardBgs}}" wx:key="id"
+          class="esty-bg {{cardBgMode === 'image' && cardBgImage === item.ref ? 'on' : ''}}"
+          data-mode="image" data-ref="{{item.ref}}" bindtap="pickBg">
+          <image wx:if="{{bgFail[index] !== item.thumb}}" class="esty-bg-img" src="{{item.thumb}}" mode="aspectFill"
+            binderror="onImgFail" data-fail="bgFail" data-idx="{{index}}" data-src="{{item.thumb}}" />
+          <view wx:else class="esty-bg-img esty-bg-fail">加载失败</view>
+          <view class="esty-bg-name">{{item.name}}</view>
+        </view>
+      </scroll-view>
+      <view class="esty-mask" wx:if="{{allowCardBg && cardBgMode === 'image'}}">
+        <text class="esty-mask-label">遮罩浓度</text>
+        <slider class="esty-mask-slider" min="0" max="100" step="5" value="{{cardBgMask}}"
+          activeColor="#3b82f6" block-size="18" bindchanging="onMaskChange" bindchange="onMaskChange" />
+        <text class="esty-mask-val">{{cardBgMask}}</text>
+      </view>
+    </view>
+
+    <view class="esty-foot" wx:if="{{allowStyle || allowCardBg}}">
+      <button class="esty-save {{dirty && !saving ? '' : 'is-off'}}" disabled="{{!dirty || saving}}" bindtap="onSave">
+        {{saving ? '保存中…' : '保存'}}
+      </button>
+      <view class="esty-foot-tip">保存后立即生效于你的名片；企业关闭开关后会恢复为企业统一配置</view>
+    </view>
+  </block>
+</view>

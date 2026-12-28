@@ -263,6 +263,15 @@ export interface HomeLayoutData {
   cardBgImage: string
   /** 0095 名片卡背景遮罩浓度 0~100（默认 40）：背景图上叠黑色蒙层保证白字可读 */
   cardBgMask: number
+  /**
+   * 0096 转发分享封面图（空串 = 未配置，沿用微信默认页面截图）。
+   * 微信按 5:4 裁切；内置素材 /api/assets/file/... 或上传资源。
+   */
+  shareCover: string
+  /** 0096 是否允许员工自选整体风格（4 套整体风格之一；品牌配色仍由企业统一控制） */
+  staffStyleEnabled: boolean
+  /** 0096 是否允许员工自选名片卡背景（跟随企业 / 无背景 / 内置 cardbg 素材 + 遮罩） */
+  staffCardBgEnabled: boolean
   /** 首页顶部品牌主色浓度 0~100，100=原色（默认）；无背景图时生效 */
   bgGradientStrength: number
   /** 首页「经典业绩」最多显示的业绩分类数 0~20；0=隐藏分类网格，精选案例不受影响 */
@@ -384,6 +393,10 @@ export function getHomeLayout() {
           bgMask: 0,
           cardBgImage: '',
           cardBgMask: 40,
+          // 0096：兜底与后端缺省一致（未配置分享封面 / 员工自助默认关闭）
+          shareCover: '',
+          staffStyleEnabled: false,
+          staffCardBgEnabled: false,
           bgGradientStrength: 100,
           categoryLimit: 20,
           featuredCount: 3,

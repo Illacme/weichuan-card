@@ -222,7 +222,13 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   card_bg_image VARCHAR(512) NOT NULL DEFAULT ''
   COMMENT '名片卡背景图：空串=无背景（白底卡片）；内置素材 /api/assets/file/cardbgs/xxx.jpg 或上传后的资源引用',
   card_bg_mask INT NOT NULL DEFAULT 40
-  COMMENT '名片卡背景遮罩浓度 0~100：背景图上叠黑色蒙层保证卡上白字可读，缺省 40'
+  COMMENT '名片卡背景遮罩浓度 0~100：背景图上叠黑色蒙层保证卡上白字可读，缺省 40',
+  share_cover VARCHAR(512) NOT NULL DEFAULT ''
+  COMMENT '分享封面图：空串=微信默认截屏；内置素材 /api/assets/file/... 或上传后的资源引用',
+  staff_style_enabled TINYINT(1) NOT NULL DEFAULT 0
+  COMMENT '是否允许员工在员工端自选整体风格（品牌配色仍跟随企业），缺省 0',
+  staff_card_bg_enabled TINYINT(1) NOT NULL DEFAULT 0
+  COMMENT '是否允许员工在员工端自选名片卡背景与遮罩，缺省 0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (
@@ -700,3 +706,17 @@ CREATE TABLE IF NOT EXISTS company_register_applies (
   KEY idx_cra_username (admin_username),
   KEY idx_cra_company (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台小程序访客自助注册企业申请';
+
+CREATE TABLE IF NOT EXISTS staff_style_overrides (
+  id             BIGINT       NOT NULL AUTO_INCREMENT,
+  company_id     BIGINT       NOT NULL DEFAULT 0 COMMENT '员工归属企业 id',
+  staff_id       BIGINT       NOT NULL DEFAULT 0 COMMENT '员工 id（一个员工一行）',
+  style_id       VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '员工自选整体风格：空=跟随企业',
+  card_bg_mode   VARCHAR(16)  NOT NULL DEFAULT '' COMMENT '名片卡背景覆盖：空=跟随企业 / none=无背景 / image=用内置素材',
+  card_bg_image  VARCHAR(512) NOT NULL DEFAULT '' COMMENT '员工选的内置名片卡背景（/api/assets/file/cardbgs/xxx.jpg）',
+  card_bg_mask   INT          NOT NULL DEFAULT 40 COMMENT '员工选的背景遮罩浓度 0~100',
+  updated_at     DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_staff_style_staff (staff_id),
+  KEY idx_staff_style_company (company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='员工对名片样式的有限自助覆盖（0096）';

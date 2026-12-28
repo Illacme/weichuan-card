@@ -217,6 +217,16 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				companyShortName = comp.ShortName
 			}
 		}
+		// 0096：企业是否开放员工自选名片样式（「我的」页据此显示「名片样式」入口）。
+		// 与 /api/employee/style-options 同一口径；查不到配置行即未开放。
+		staffStyleEnabled, staffCardBgEnabled := false, false
+		if e.CompanyID > 0 {
+			var hl model.HomeLayout
+			if res := db.Select("staff_style_enabled", "staff_card_bg_enabled").Limit(1).
+				Find(&hl, "company_id = ?", e.CompanyID); res.Error == nil && res.RowsAffected > 0 {
+				staffStyleEnabled, staffCardBgEnabled = hl.StaffStyleEnabled, hl.StaffCardBgEnabled
+			}
+		}
 		// 出参解析：头像是资源引用，库里是裸键（t/<cid>/x）时必须补回 /uploads/ 前缀。
 		// 少了这一步，小程序 assetUrl 会把裸键当相对路径拼成 /t/5/x.jpg（少一层 uploads），
 		// 头像静默裂图——请求 200、无报错。e 是本次查询的局部变量，解析不影响 DB。
@@ -240,7 +250,10 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showStatEntry":   e.ShowStatEntry,
 			"showAdminEntry":  e.ShowAdminEntry,
 			"showLeadEntry":   e.ShowLeadEntry,
-			"companyName":     companyName, "companyShortName": companyShortName,
+			// 0096：企业白名单开关——员工端是否出现「名片样式」自助入口
+			"staffStyleEnabled":  staffStyleEnabled,
+			"staffCardBgEnabled": staffCardBgEnabled,
+			"companyName":        companyName, "companyShortName": companyShortName,
 		})
 	})
 

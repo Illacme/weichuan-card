@@ -52,6 +52,8 @@ const CARD_DEFAULTS = {
   showCompanyNameOnCard: true, showCaseButton: true,
   showContactPhone: true, showContactLandline: true,
   showContactEmail: true, showContactAddress: true,
+  // 0096：分享封面（空串 = 未配置）与员工自助开关（缺省关闭 = 企业统一配置）
+  shareCover: '', staffStyleEnabled: false, staffCardBgEnabled: false,
 }
 
 const DEFAULT_LAYOUT = {
@@ -85,6 +87,16 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+// 0096：分享封面用 UploadField（上传 / 素材库）；测试里换成只暴露 v-model 的输入桩，
+// 不拉起真实上传组件（那会连带请求素材库 / 预签名接口）。
+vi.mock('@/components/UploadField.vue', () => ({
+  default: defineComponent({
+    name: 'UploadFieldStub',
+    props: ['modelValue', 'libraryType', 'multiple', 'tip'],
+    emits: ['update:modelValue'],
+    template: `<input class="uf-stub" :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
+  }),
+}))
 
 import { ElMessage } from 'element-plus'
 
@@ -120,6 +132,13 @@ const ElOption = defineComponent({
   props: ['label', 'value'],
   template: `<option class="el-option" :value="value">{{ label }}</option>`,
 })
+// 0096：员工自助开关（el-switch）桩：原生 checkbox，setValue 驱动 v-model。
+const ElSwitch = defineComponent({
+  name: 'ElSwitch',
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  template: `<input type="checkbox" class="el-switch" :checked="modelValue" @change="$emit('update:modelValue', $event.target.checked)" />`,
+})
 
 const mountOpts = {
   global: {
@@ -131,6 +150,7 @@ const mountOpts = {
       'el-slider': ElSlider,
       'el-select': ElSelect,
       'el-option': ElOption,
+      'el-switch': ElSwitch,
     },
     directives: { loading: {} },
   },
@@ -168,7 +188,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
 
     expect(mocks.getHomeLayout).toHaveBeenCalledTimes(1)
     expect(mocks.getStylePresets).toHaveBeenCalledTimes(1)
-    expect(w.findAll('.picker-step')).toHaveLength(6)
+    expect(w.findAll('.picker-step')).toHaveLength(8)
     expect(w.text()).toContain('整体风格')
     expect(w.text()).toContain('品牌配色')
     expect(w.text()).toContain('顶部主色浓度')
@@ -978,7 +998,7 @@ describe('content/MpTheme（页面排版）', () => {
     await flush()
     expect(w.find('.guide-body').exists()).toBe(true)
     expect(w.find('.guide-btn').attributes('aria-expanded')).toBe('true')
-    expect(w.find('.guide-body').text()).toContain('六步配置')
+    expect(w.find('.guide-body').text()).toContain('八步配置')
     expect(w.find('.guide-body').text()).toContain('预览与生效')
   })
 
@@ -1034,13 +1054,15 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('页面共 6 步：第 5 步名片卡背景（横滑素材 + 无背景）、第 6 步展示信息 chips', async () => {
+  it('页面共 8 步：第 5 步名片卡背景（横滑素材 + 无背景）、第 6 步展示信息 chips、第 7 步分享封面、第 8 步员工自助', async () => {
     const w = await mountPage()
     await flush()
-    expect(w.findAll('.picker-step')).toHaveLength(6)
+    expect(w.findAll('.picker-step')).toHaveLength(8)
     const steps = w.findAll('.picker-step')
     expect(steps[4].find('h4').text()).toBe('名片卡背景')
     expect(steps[5].find('h4').text()).toBe('展示信息')
+    expect(steps[6].find('h4').text()).toBe('分享封面')
+    expect(steps[7].find('h4').text()).toBe('员工自助')
     // 默认无背景：无背景按钮选中，不显示遮罩滑杆，chips 全部开启
     expect(bgThumbs(w)).toHaveLength(3)
     expect(w.find('.bg-thumb-none').classes()).toContain('selected')
@@ -1270,3 +1292,83 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     expect(w.find('.pane-hint').text()).toContain('375×812 真机比例')
   })
 })
+
+// ===== 0096：分享封面（第 7 步） + 员工自助开关（第 8 步） =====
+const SHARE_URL = '/uploads/t/1/share-cover.png'
+
+describe('content/MpTheme（0096 分享封面 + 员工自助）', () => {
+  const coverInput = (w: any) => w.find('.share-cover-field .uf-stub')
+  const staffSwitches = (w: any) => w.findAll('.staff-switch-row .el-switch')
+
+  beforeEach(() => {
+    mocks.getHomeLayout.mockReset()
+    mocks.saveHomeLayout.mockClear()
+    mocks.getStylePresets.mockReset()
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS, enabled: false } })
+    mocks.listLibrary.mockReset()
+    mocks.listLibrary.mockResolvedValue({ code: 0, data: { items: BG_ITEMS } })
+    ;(ElMessage.success as any).mockClear()
+  })
+
+  it('缺省：分享封面为空、员工自助两个开关都关，保存带上缺省值且「使用中」零突变', async () => {
+    const w = await mountPage()
+    await flush()
+    expect(coverInput(w).attributes('value')).toBe('')
+    expect(staffSwitches(w)).toHaveLength(2)
+    expect((staffSwitches(w)[0].element as HTMLInputElement).checked).toBe(false)
+    expect((staffSwitches(w)[1].element as HTMLInputElement).checked).toBe(false)
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+      ...CARD_DEFAULTS,
+    })
+  })
+
+  it('设置分享封面：保存提交 shareCover，未保存前不显示「使用中」', async () => {
+    const w = await mountPage()
+    await flush()
+    await coverInput(w).setValue(SHARE_URL)
+    await flush()
+    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      shareCover: SHARE_URL,
+      staffStyleEnabled: false,
+      staffCardBgEnabled: false,
+    }))
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+  })
+
+  it('打开员工自助开关：保存提交两个开关，load 读回并保持「使用中」', async () => {
+    const w = await mountPage({
+      ...DEFAULT_LAYOUT,
+      shareCover: SHARE_URL,
+      staffStyleEnabled: true,
+      staffCardBgEnabled: true,
+    })
+    await flush()
+    expect(coverInput(w).attributes('value')).toBe(SHARE_URL)
+    expect((staffSwitches(w)[0].element as HTMLInputElement).checked).toBe(true)
+    expect((staffSwitches(w)[1].element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+
+    // 关掉「整体风格」维度：进未保存态，保存提交 false / true
+    await staffSwitches(w)[0].setValue(false)
+    await flush()
+    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      shareCover: SHARE_URL,
+      staffStyleEnabled: false,
+      staffCardBgEnabled: true,
+    }))
+  })
+})
+

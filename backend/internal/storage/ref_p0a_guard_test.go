@@ -33,9 +33,9 @@ func TestRefWiringGate(t *testing.T) {
 
 	// 允许出现 ref API 的文件（出参侧 + 写入侧 + 签名修正 + 各自单测）。
 	sanctioned := map[string]bool{
-		filepath.Join(root, "model", "refs.go"):              true, // 解析口径集中地
-		filepath.Join(root, "model", "refs_test.go"):         true, // model 解析单测
-		filepath.Join(root, "handler", "handler.go"):         true, // 9 条公开只读接口出参
+		filepath.Join(root, "model", "refs.go"):      true, // 解析口径集中地
+		filepath.Join(root, "model", "refs_test.go"): true, // model 解析单测
+		filepath.Join(root, "handler", "handler.go"): true, // 9 条公开只读接口出参
 		// 平台门户白名单 /api/public/portal-companies：企业 LOGO 出参按企业归属
 		// 解析成绝对 URL，与 handler.go 的 /api/team avatar 同口径（只读、不写库）。
 		filepath.Join(root, "handler", "settings.go"):        true,
@@ -72,6 +72,10 @@ func TestRefWiringGate(t *testing.T) {
 		// 键归属（不生成新键），与 signHandler 同一口径；签的是库里已有的对象键。
 		filepath.Join(root, "handler", "private_object.go"):      true,
 		filepath.Join(root, "handler", "private_object_test.go"): true,
+		// 第一百五十轮：员工端有限自助（0096）。/api/card 根级 cardStyle.cardBgImage
+		// 是出参侧解析（内置素材按员工归属企业的 origin 拼绝对 URL），只读不写库，
+		// 与 handler.go 的公开出参同口径。
+		filepath.Join(root, "handler", "staffstyle.go"): true,
 	}
 
 	writeAPI := regexp.MustCompile(`storage\.(NormalizeRef|NormalizeOrKeep|ObjectKeyFor|ParseRef|IsNormalizedRef)\s*\(`)

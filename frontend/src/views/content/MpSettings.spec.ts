@@ -618,6 +618,8 @@ describe('content/MpSettings', () => {
       showCompanyNameOnCard: true, showCaseButton: true,
       showContactPhone: true, showContactLandline: true,
       showContactEmail: true, showContactAddress: true,
+      // 0096：分享封面（缺省空串）与员工自助开关（缺省关闭）
+      shareCover: '', staffStyleEnabled: false, staffCardBgEnabled: false,
     })
   })
 

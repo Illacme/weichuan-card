@@ -102,7 +102,8 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `cover` | `models.go:155`（CompanyProfile）、`:197`（ProjectCase） | 封面 |
 | `icon` | `models.go:183`（Category）、`:216`（BizService） | 图标 |
 | `bgImage` | `models.go:267` | 首页背景 |
-| `cardBgImage` | `models.go:940`（0095） | 名片卡背景图：内置 `/api/assets/file/cardbgs/...` 只读直连或上传后归一；出参过 `ResolveResourceRef` |
+| `cardBgImage` | `models.go:937`（0095 HomeLayout）、`:969`（0096 StaffStyleOverride） | 名片卡背景图：内置 `/api/assets/file/cardbgs/...` 只读直连或上传后归一；出参过 `ResolveResourceRef`。员工覆盖表只存内置素材白名单里的引用，`/api/card` 根级 `cardStyle.cardBgImage` 由 `handler/staffstyle.go` 按员工归属企业的 origin 解析 |
+| `shareCover` | `models.go:943`（0096） | 转发分享封面图：内置 `/api/assets/file/...` 只读直连或上传后归一；后台 GET / 公开 `/api/home-layout` 出参过 `ResolveResourceRef` |
 | `url` | `media_check.go:27` | 送检时的绝对地址 |
 
 **两个隐藏边界**（守门单独钉住，最容易漏）：
@@ -159,7 +160,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 
 | 路由 | 下发内容 | 60s 边缘缓存 |
 | --- | --- | --- |
-| `/api/card` | `employee` / `company` / `profile` 三个模型整体 | ✅ `:126` |
+| `/api/card` | `employee` / `company` / `profile` 三个模型整体；0096 起根级 `cardStyle.cardBgImage`（员工覆盖，按员工归属企业 origin 解析，解析在 `cdnCache` 之前完成） | ✅ `:126` |
 | `/api/company` | `"logo": ci.Logo` | ❌ |
 | `/api/team` | 白名单 `"avatar": e.Avatar` | ❌ `:206` 刻意不设 |
 | `/api/achievements` | `categories` / `featured` 模型数组（含 `icon` / `cover`） | ✅ `:240` |
@@ -167,7 +168,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `/api/projects/:id` | 显式 `gin.H` 的 `cover` + `album` 数组 | ❌ |
 | `/api/services` | `data: s` 模型数组 | ✅ `:308` |
 | `/api/services/:id` | 内嵌 `model.BizService` + `timeMode` | ❌ |
-| `/api/home-layout` | 根级 `bgImage` / `cardBgImage` | ✅ `:361` |
+| `/api/home-layout` | 根级 `bgImage` / `cardBgImage` / `shareCover` | ✅ `:361` |
 
 **时序约束**：带缓存的 5 条，解析必须在 `cdnCache(c)` **之前**完成；
 错误分支仍不许带缓存头（`public_list_test.go` 已钉）。
@@ -198,6 +199,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | R14 | `handler/apply.go:109`（`/api/employee/me`）、`:842`（员工导出）、`handler/wechat_binding.go:66`（`employeeBindingRows`，后台员工列表 + `?staffIds=`） | `"data": e` / `"data": list` | 员工模型（含 `avatar`），**第五十七轮已接**（「我的」+ 导出），**第六十九轮后补**：列表这条出口漏接，新上传归一成裸键后后台头像裂图（上传成功却显示「加载失败」），已在 `employeeBindingRows` 内 `e.ResolveRefs(model.PlatformOrigin())` 收口 |
 | R15 | `handler/settings.go:73` / `handler/wechat_admin.go:91` | `"data": items` / `rows` | **核查后判定无需接**（见下，仅指配置元数据接口；同文件新增的门户出参另见 R16） |
 | R16 | `handler/settings.go` `/api/public/portal-companies` | `gin.H{"logo": ...}` | 平台门户白名单企业的 LOGO，**已接**：`model.ResolveResourceRef(ci.Logo, publicOriginFor(id))`，按企业归属选 origin，与 §3.1 `/api/company` 同口径。只读出参、不写库；`TestRefWiringGate` 的 sanctioned 集合已登记 `settings.go` |
+| R17 | `handler/staffstyle.go:108`（`effectiveCardStyle`） | `/api/card` 根级 `cardStyle.cardBgImage` | 0096 员工端有限自助：员工覆盖的名片卡背景（仅内置 cardbg 素材白名单内的引用）按员工归属企业 origin 解析成可直取 URL，只读出参、不写库；`TestRefWiringGate` 的 sanctioned 集合已登记 `staffstyle.go` |
 
 **第六十九轮：出参 origin 在 §3.1 与 §3.2 之间刻意不同**（不是漏点）：
 

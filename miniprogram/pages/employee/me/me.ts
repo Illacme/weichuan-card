@@ -34,6 +34,11 @@ Page({
     showStatEntry: true,
     showAdminEntry: false,
     showLeadEntry: false,
+    // 0096：企业是否开放员工自选整体风格 / 名片卡背景（/api/employee/me 根级下发）。
+    // 两个都为 false 时「名片样式」入口不出现——企业已统一配置，不给员工一个点进去
+    // 全是灰的页面。缺省 false（旧后端不下发时入口自然隐藏）。
+    staffStyleEnabled: false,
+    staffCardBgEnabled: false,
     // 绑定请求在途：防连点（连点会连发两个 code，后一个必然失效并报错）
     bindingWechat: false,
     pwdVisible: false,
@@ -165,6 +170,7 @@ Page({
       this.setData({
         me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
         showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        staffStyleEnabled: false, staffCardBgEnabled: false,
       })
       return
     }
@@ -188,6 +194,9 @@ Page({
         showAdminEntry: r.showAdminEntry === true,
         // 访客线索默认不显示：字段缺失一律 false（额外能力，0077）。
         showLeadEntry: r.showLeadEntry === true,
+        // 0096：员工自助开关，字段缺失一律 false（企业未开放）。
+        staffStyleEnabled: r.staffStyleEnabled === true,
+        staffCardBgEnabled: r.staffCardBgEnabled === true,
       })
       // 线索计数与名片信息互不阻塞：分开拉，失败只在角标处显式提示，不拖垮整页。
       // 0077：菜单默认不显示，未授权时不发这个请求——菜单都没有，拉取纯属浪费。
@@ -197,6 +206,7 @@ Page({
       this.setData({
         me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
         showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        staffStyleEnabled: false, staffCardBgEnabled: false,
       })
     }
   },
@@ -312,6 +322,11 @@ Page({
   goPoster() {
     if (!this.data.me) return
     wx.navigateTo({ url: '/pages/poster/poster?staffId=' + this.data.me.staffId })
+  },
+  // 0096：名片样式（员工端有限自助）。只在企业开了任一开关时入口可见；
+  // 页面内部再按各自开关分别置灰，避免「开了一个维度另一个维度也能改」。
+  goStyle() {
+    wx.navigateTo({ url: '/pages/employee/style/style' })
   },
   // 团队成员（名片墙）：只在登录后的「我的」里提供，名片页（访客分享链路）不放这个入口。
   // 企业要让访客看的是**自己员工那张名片**，把「这家公司还有谁」摆在访客眼前等于替企业
@@ -455,6 +470,7 @@ Page({
     this.setData({
       me: null, pendingModify: false, pwdVisible: false, leadNew: 0, leadCountFailed: false,
       showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        staffStyleEnabled: false, staffCardBgEnabled: false,
     })
     if (!silent) wx.showToast({ title: '已退出登录' })
   },

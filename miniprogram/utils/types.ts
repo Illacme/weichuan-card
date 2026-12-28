@@ -116,11 +116,26 @@ export interface CardField {
   value: string | string[]
 }
 
+/**
+ * /api/card 根级 cardStyle（0096 员工端有限自助的「生效覆盖」）。
+ * 企业未开启对应开关、或员工没保存过覆盖时整个键不下发，端上按缺省（跟随企业）渲染。
+ */
+export interface CardStyle {
+  /** 整体风格覆盖（4 套整体风格之一）；缺省 = 跟随企业当前风格 */
+  styleId?: string
+  /** 名片卡背景覆盖：空串 = 明确无背景；字段缺省 = 跟随企业当前背景 */
+  cardBgImage?: string
+  /** 名片卡背景遮罩浓度 0..100 */
+  cardBgMask?: number
+}
+
 export type CardResp = Envelope & {
   employee?: Employee
   company?: CompanyInfo
   profile?: CompanyProfile
   fields?: CardField[]
+  /** 0096：员工覆盖生效的整体风格 / 名片卡背景 */
+  cardStyle?: CardStyle
 }
 
 /** /api/achievements 的 categories 元素（model.AchievementCategory） */
@@ -188,6 +203,12 @@ export type HomeLayoutResp = Envelope & {
   featuredSwipeEnabled?: boolean
   /** 门户员工名片墙是否显示（0094），缺省 true；仅显式 false 关闭 */
   showTeamWall?: boolean
+  /** 0095：名片卡背景图（空串 = 无背景白底卡片，缺省）；0096 起可被员工覆盖（见 /api/card 的 cardStyle） */
+  cardBgImage?: string
+  /** 0095：名片卡背景遮罩浓度 0..100，缺省 40 */
+  cardBgMask?: number
+  /** 0096：转发分享封面图（空串 = 未配置，沿用微信默认截图）；微信按 5:4 裁切 */
+  shareCover?: string
   /**
    * 业绩分类封面图**下方**是否再显示一行名称，缺省 false。
    * 设计稿把名称画进了封面图（「居住住宅」这类带字方图），再渲染就重复；

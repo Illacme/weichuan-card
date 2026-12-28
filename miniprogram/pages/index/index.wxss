@@ -192,6 +192,27 @@
   justify-content: space-between;
 }
 .mp-lead-entry-hover { opacity: 0.9; }
+
+/* 0096：名片海报入口（首屏，紧跟名片卡）。与留资入口同一版式语言：
+   左侧标题 + 副标题，右侧主色胶囊按钮；不抢底部两键主操作。 */
+.mp-poster-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mp-poster-entry-hover { opacity: 0.9; }
+.mp-poster-txt { flex: 1; min-width: 0; }
+.mp-poster-title { font-size: 30rpx; font-weight: 600; color: #1a1a1a; }
+.mp-poster-sub { margin-top: 8rpx; font-size: 24rpx; color: #8a8f99; line-height: 1.5; }
+.mp-poster-chip {
+  flex: none;
+  margin-left: 20rpx;
+  padding: 12rpx 26rpx;
+  border-radius: 999rpx;
+  font-size: 26rpx;
+  color: #fff;
+  background: var(--wc-primary);
+}
 .lead-entry-txt { flex: 1; min-width: 0; }
 .lead-entry-title { font-size: 30rpx; font-weight: 600; color: #1a1a1a; }
 .lead-entry-sub { margin-top: 8rpx; font-size: 24rpx; color: #8a8f99; line-height: 1.5; }

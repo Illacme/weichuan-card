@@ -8,6 +8,7 @@
     "pages/lead/lead",
     "pages/employee/me/me",
     "pages/employee/leads/leads",
+    "pages/employee/style/style",
     "pages/employee/stat/stat",
     "pages/apply/open/open",
     "pages/apply/company/company",

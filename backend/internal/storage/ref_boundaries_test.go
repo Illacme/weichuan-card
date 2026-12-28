@@ -213,6 +213,13 @@ func TestP0bResourceJSONFieldsMatchBoundaryList(t *testing.T) {
 		// 出参统一过 ResolveResourceRef）；cardBgMask 是 0~100 的遮罩浓度整数，与 bgMask 同类。
 		"cardBgImage": true,
 		"cardBgMask":  true,
+		// 0096：分享封面（微信转发封面图）同样是资源字段：内置素材 /api/assets/file/...
+		// 只读直连或上传归一，出参统一过 ResolveResourceRef。
+		"shareCover": true,
+		// 0096：以下两个含 bg 前缀但不是资源引用——cardBgMode 是 ''/none/image 枚举，
+		// staffCardBgEnabled 是 bool 开关（与 bgMask / videoFallbackUrl 同类）。
+		"cardBgMode":         true,
+		"staffCardBgEnabled": true,
 		// 8 个同名但不是「资源引用」的白名单（理由见清单 §2）
 		"videoFallbackUrl":   true, // bool 开关
 		"bgMask":             true, // int 蒙层浓度
@@ -320,8 +327,11 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/employee/edit/edit.ts":        true,
 		"pages/employee/login/login.ts":      true,
 		"pages/employee/me/me.ts":            true,
-		"pages/index/index.ts":               true,
-		"pages/mydata/mydata.ts":             true,
+		// 0096：名片样式页的背景缩略图来自 /api/assets/file/thumbs/cardbgs/...（内置素材，
+		// 只读直连），端上仍统一经 assetUrl 拼绝对地址（与其它页面同一口径）。
+		"pages/employee/style/style.ts": true,
+		"pages/index/index.ts":          true,
+		"pages/mydata/mydata.ts":        true,
 		// 平台门户可见企业共享缓存：门户首页与「我的」切换组件共用，企业 LOGO
 		// 来自 /api/public/portal-companies，后端已按企业归属解析成绝对 URL
 		//（公网域名原样、裸键补 /uploads/），与 /api/team 的 avatar 同一口径。

@@ -144,8 +144,16 @@ func New(db *gorm.DB) *gin.Engine {
 		// 员工字段按 staffId 取）。读失败不阻断名片主链路，publicCardFields 内部
 		// 记日志并退回空数组——端上不会为缺失字段渲染一块空白。
 		fields := publicCardFields(db, e.CompanyID, staffID)
+		// 0096：员工端有限自助的生效覆盖（整体风格 / 名片卡背景）。无覆盖或企业未开启
+		// 时不带这个键，旧端 / 存量行为零变化。放在 /api/card 而不是 /api/home-layout：
+		// 后者按企业缓存（同企业所有员工共享同一 URL），按员工变化的覆盖不能进那份缓存。
+		cardStyle := effectiveCardStyle(c, db, staffID, e.CompanyID, origin)
 		cdnCache(c)
-		c.JSON(http.StatusOK, gin.H{"code": 0, "employee": e, "company": ci, "profile": cp, "fields": fields})
+		resp := gin.H{"code": 0, "employee": e, "company": ci, "profile": cp, "fields": fields}
+		if cardStyle != nil {
+			resp["cardStyle"] = cardStyle
+		}
+		c.JSON(http.StatusOK, resp)
 	})
 
 	// 企业公开信息（多租户分发用）：小程序申请页展示「申请目标企业」、
@@ -468,6 +476,8 @@ func New(db *gorm.DB) *gin.Engine {
 		// 0095：名片卡背景图与遮罩浓度。无配置行时缺省空串 / 40 = 无背景白底卡片。
 		cardBgImage := ""
 		cardBgMask := 40
+		// 0096：分享封面（转发名片给好友时的封面图）。无配置行时缺省空串 = 微信默认截屏。
+		shareCover := ""
 		// 无配置行时浓度回默认 100（原色），与 admin GET / 模型 tag / 迁移一致。
 		bgGradient := 100
 		// 首页业绩分类 / 精选案例展示配置，缺省同迁移默认值（20 / 3 / static），
@@ -529,6 +539,7 @@ func New(db *gorm.DB) *gin.Engine {
 			}
 			bgImage, bgMask = l.BgImage, l.BgMask
 			cardBgImage, cardBgMask = l.CardBgImage, clampMask(l.CardBgMask)
+			shareCover = l.ShareCover
 			bgGradient = clampMask(l.BgGradientStrength)
 			categoryLimit = clampInt(l.CategoryLimit, 0, 20)
 			featuredCount = clampInt(l.FeaturedCount, 0, 3)
@@ -581,6 +592,7 @@ func New(db *gorm.DB) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "order": order, "bgImage": model.ResolveResourceRef(bgImage, origin), "bgMask": bgMask,
 			"cardBgImage": model.ResolveResourceRef(cardBgImage, origin), "cardBgMask": cardBgMask,
+			"shareCover":            model.ResolveResourceRef(shareCover, origin),
 			"bgGradientStrength":    bgGradient,
 			"categoryLimit":         categoryLimit,
 			"featuredCount":         featuredCount,

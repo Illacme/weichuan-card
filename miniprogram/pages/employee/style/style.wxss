@@ -1,0 +1,218 @@
+.esty {
+  min-height: 100vh;
+  padding-bottom: 40rpx;
+  background: #f5f6f8;
+}
+
+.esty-state {
+  padding: 80rpx 24rpx;
+  text-align: center;
+  color: #8a8f99;
+  font-size: 26rpx;
+}
+
+.esty-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.esty-retry {
+  color: var(--wc-primary, #409eff);
+}
+
+.esty-locked-all {
+  margin: 24rpx;
+  padding: 28rpx 24rpx;
+  background: #fff;
+  border-radius: 16rpx;
+  color: #8a8f99;
+  font-size: 26rpx;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.esty-group {
+  margin: 24rpx 24rpx 0;
+  padding: 24rpx;
+  background: #fff;
+  border-radius: 16rpx;
+}
+
+.esty-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.esty-group-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.esty-locked {
+  font-size: 22rpx;
+  color: #b0b4bd;
+}
+
+.esty-group-sub {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #8a8f99;
+}
+
+/* 企业未开放的维度整块置灰，但仍展示当前选择，员工知道自己的名片现在长什么样 */
+.is-locked {
+  opacity: 0.45;
+}
+
+.esty-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.esty-style {
+  width: calc(50% - 8rpx);
+  box-sizing: border-box;
+  padding: 20rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid #e6e8ec;
+  background: #fafbfc;
+}
+
+.esty-style.on {
+  border-color: var(--wc-primary, #409eff);
+  background: var(--wc-primary-soft, #eaf1ff);
+}
+
+.esty-style.is-disabled {
+  opacity: 0.45;
+}
+
+.esty-style-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.esty-style-desc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8a8f99;
+  line-height: 1.4;
+}
+
+.esty-bgs {
+  display: flex;
+  white-space: nowrap;
+  margin-top: 20rpx;
+}
+
+.esty-bg {
+  flex: none;
+  width: 168rpx;
+  margin-right: 16rpx;
+  border-radius: 12rpx;
+  border: 3rpx solid transparent;
+  overflow: hidden;
+  background: #f2f3f5;
+}
+
+.esty-bg.on {
+  border-color: var(--wc-primary, #409eff);
+}
+
+.esty-bg-plain {
+  height: 128rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2rpx dashed #cfd3da;
+}
+
+.esty-bg-plain.on {
+  border: 3rpx solid var(--wc-primary, #409eff);
+}
+
+.esty-bg-plain-txt {
+  font-size: 24rpx;
+  color: #5a5f69;
+}
+
+.esty-bg-img {
+  display: block;
+  width: 168rpx;
+  height: 128rpx;
+}
+
+.esty-bg-name {
+  padding: 8rpx 10rpx;
+  font-size: 22rpx;
+  color: #5a5f69;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.esty-mask {
+  display: flex;
+  align-items: center;
+  margin-top: 20rpx;
+}
+
+.esty-mask-label {
+  flex: none;
+  font-size: 24rpx;
+  color: #5a5f69;
+}
+
+.esty-mask-slider {
+  flex: 1;
+  margin: 0 12rpx;
+}
+
+.esty-mask-val {
+  flex: none;
+  width: 56rpx;
+  text-align: right;
+  font-size: 24rpx;
+  color: #5a5f69;
+}
+
+.esty-foot {
+  margin: 32rpx 24rpx 0;
+}
+
+.esty-save {
+  height: 84rpx;
+  line-height: 84rpx;
+  border-radius: 42rpx;
+  background: var(--wc-primary, #409eff);
+  color: #fff;
+  font-size: 30rpx;
+  border: none;
+}
+
+.esty-save.is-off {
+  opacity: 0.45;
+}
+
+.esty-foot-tip {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: #8a8f99;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.esty-bg-fail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  color: #b0b4bd;
+}

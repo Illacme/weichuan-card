@@ -414,6 +414,28 @@ paths:
                         type: { type: string, enum: [text, single_select, multi_select, date, number] }
                         scope: { type: string, enum: [company, employee] }
                         value: { description: multi_select 为字符串数组，其余为字符串 }
+                  cardStyle:
+                    type: object
+                    description: |
+                      0096 员工端有限自助的「生效覆盖」：企业开启了对应开关、且该员工保存过
+                      覆盖时才下发整个键（否则键不存在，端上按企业配置渲染）。只合并
+                      员工可改的两个维度，品牌配色仍跟随企业 VI：
+                      - styleId：整体风格覆盖（4 套整体风格之一）；
+                      - cardBgImage / cardBgMask：名片卡背景覆盖。cardBgImage 为**空串**
+                        表示员工明确选了「无背景」（键存在），端上必须按「字段是否存在」
+                        判断，不能按真值判断，否则会把企业背景又铺回来。
+                    properties:
+                      styleId:
+                        type: string
+                        description: 整体风格 id（default / ink / warm / teal）；缺省 = 跟随企业
+                      cardBgImage:
+                        type: string
+                        description: 名片卡背景 URL（内置素材 /api/assets/file/cardbgs/...）；空串 = 明确无背景；键缺省 = 跟随企业
+                      cardBgMask:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+                        description: 名片卡背景遮罩浓度 0~100（cardBgImage 存在时才有意义）
 
   /api/achievements:
     get:
@@ -626,6 +648,12 @@ paths:
                     maximum: 100
                     default: 40
                     description: 名片卡背景遮罩浓度 0~100，背景图上叠黑色蒙层保证白字可读
+                  shareCover:
+                    type: string
+                    description: |
+                      0096 转发分享封面图（后台「名片页面样式 → 分享封面」配置），空串=未配置。
+                      小程序 onShareAppMessage 在非空时带上 imageUrl（绝对地址），微信按 5:4 裁切；
+                      未配置时不传 imageUrl，沿用微信默认页面截图。员工自选样式不覆盖它。
                   bgGradientStrength:
                     type: integer
                     minimum: 0
@@ -1419,6 +1447,99 @@ paths:
         "200":
           description: code=0 已更新；code=1 参数错误 / 线索不存在
 
+  /api/employee/style-options:
+    get:
+      tags: [员工端]
+      summary: 本人可用的名片样式选项（员工端有限自助，0096）
+      description: |
+        返回企业两个白名单开关（allowStyle / allowCardBg）、企业当前风格（「跟随企业」
+        选项的说明用）、本人已保存的覆盖（override）、4 套整体风格清单（只含整体风格，
+        不含品牌色系——配色由企业统一控制）与内置名片卡背景素材清单（cardbg 分类，12 张）。
+        `entitled` 为高级风格授权态，端上把 advanced 且未开通的选项置灰（当前内置 4 款
+        恒 false，保留字段供未来扩展）。只能读本人（staffId 来自令牌）。
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: code=0 成功；code=1 未找到员工 / code=401 未登录
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: object
+                    properties:
+                      allowStyle: { type: boolean, description: 企业是否开放员工自选整体风格 }
+                      allowCardBg: { type: boolean, description: 企业是否开放员工自选名片卡背景 }
+                      entitled: { type: boolean, description: 本租户是否开通高级风格模板 }
+                      company:
+                        type: object
+                        description: 企业当前生效的风格与品牌配色（已按授权回落）
+                        properties:
+                          styleId: { type: string }
+                          brandColorId: { type: string, nullable: true }
+                      override:
+                        type: object
+                        description: 本人已保存的覆盖（无覆盖时为缺省值）
+                        properties:
+                          styleId: { type: string, description: 空串 = 跟随企业 }
+                          cardBgMode: { type: string, enum: ["", none, image] }
+                          cardBgImage: { type: string }
+                          cardBgMask: { type: integer }
+                      styles:
+                        type: array
+                        description: 4 套整体风格（id / name / description / advanced）
+                        items: { type: object }
+                      cardBgs:
+                        type: array
+                        description: 内置 cardbg 素材（id / name / file / thumb）
+                        items: { type: object }
+
+  /api/employee/style:
+    put:
+      tags: [员工端]
+      summary: 保存本人名片样式覆盖（员工端有限自助，0096）
+      description: |
+        只能保存本人（staffId 来自令牌）。两个维度各自受企业开关校验：
+        - 提交非空 styleId 时要求企业开放整体风格（allowStyle），且必须是 4 套整体风格
+          白名单之一；高级款需授权；
+        - 提交 cardBgMode 时要求企业开放名片卡背景（allowCardBg）：`""`=跟随企业、
+          `none`=无背景、`image`=内置 cardbg 素材（**只接受内置素材完整引用**
+          `/api/assets/file/cardbgs/...`，上传对象 / 外链一律拒绝）。
+        指针语义（与 /api/admin/home-layout 同口径）：只提交哪一维就只改哪一维，
+        传空串才是「明确清除」；只改背景不会清掉已选风格。企业关掉开关后覆盖保留但
+        不再生效，重新打开即恢复（/api/card 根级 cardStyle 下发当前生效的覆盖）。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                styleId:
+                  type: string
+                  description: 整体风格 id（default / ink / warm / teal）；空串 = 跟随企业；未提供保持原值
+                cardBgMode:
+                  type: string
+                  enum: ["", none, image]
+                  description: 名片卡背景模式；空串 = 跟随企业，none = 明确无背景，image = 用内置素材；未提供保持原值
+                cardBgImage:
+                  type: string
+                  description: cardBgMode=image 时的内置素材引用（/api/assets/file/cardbgs/...），白名单外的值拒绝
+                cardBgMask:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: 名片卡背景遮罩浓度 0~100，越界钳制；cardBgMode 为 none/空串时重置为 40
+      responses:
+        "200":
+          description: code=0 已保存；code=1 企业未开放该维度 / 风格无效 / 背景无效 / 未授权 / 保存失败
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:
@@ -1955,6 +2076,15 @@ paths:
                       本人在小程序「我的」页是否显示「访客线索」入口（根级，不在 data 内）。
                       按员工逐个授权，**默认 false = 不显示**（额外能力，0077）。
                       与 home_layouts.showLeadEntry（名片页访客留资入口）是两个不同概念。
+                  staffStyleEnabled:
+                    type: boolean
+                    description: |
+                      企业是否开放员工自选整体风格（0096，根级，不在 data 内）。
+                      缺省 false；与 staffCardBgEnabled 任一为 true 时小程序「我的」页
+                      才出现「名片样式」入口。
+                  staffCardBgEnabled:
+                    type: boolean
+                    description: 企业是否开放员工自选名片卡背景（0096，根级，不在 data 内）。缺省 false。
     put:
       tags: [员工端]
       summary: 提交名片信息修改申请（审核通过后才生效）
@@ -3938,6 +4068,15 @@ paths:
                         maximum: 100
                         default: 40
                         description: 名片卡背景遮罩浓度 0~100
+                      shareCover:
+                        type: string
+                        description: 0096 转发分享封面图 URL，空串=未配置（沿用微信默认截图）
+                      staffStyleEnabled:
+                        type: boolean
+                        description: 0096 是否允许员工自选整体风格（4 套整体风格之一）；默认 false
+                      staffCardBgEnabled:
+                        type: boolean
+                        description: 0096 是否允许员工自选名片卡背景（跟随企业 / 无背景 / 内置素材 + 遮罩）；默认 false
                       bgGradientStrength:
                         type: integer
                         minimum: 0
@@ -4241,6 +4380,15 @@ paths:
                   minimum: 0
                   maximum: 100
                   description: 名片卡背景遮罩浓度 0~100；指针语义，未提供保持原值
+                shareCover:
+                  type: string
+                  description: 0096 转发分享封面图，空串=清空；内置素材 /api/assets/file/... 只读直连，其余走资源归一；指针语义，未提供保持原值
+                staffStyleEnabled:
+                  type: boolean
+                  description: 0096 是否允许员工自选整体风格；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
+                staffCardBgEnabled:
+                  type: boolean
+                  description: 0096 是否允许员工自选名片卡背景；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
                 bgGradientStrength:
                   type: integer
                   minimum: 0

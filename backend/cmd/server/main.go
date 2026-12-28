@@ -469,6 +469,7 @@ func main() {
 	handler.RegisterSettings(r, db, cfg)                     // 系统设置：GET/PUT /api/admin/settings + GET /api/public/settings
 	handler.RegisterClientError(r)                           // 前端报错上报（无鉴权公开端点，限流 + 日志关联 X-Request-Id）
 	handler.RegisterPoster(r, db)                            // 海报个性化设置：GET/PUT /api/employee/poster-prefs（自定义背景 + 版式）
+	handler.RegisterStaffStyle(r, db) // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
 	// 首次配置状态查询（只读）：已配置时返回 configured=true；未配置时进程根本进不到这里
 	// （见开头 setup.Unconfigured 分支）。前端据此决定是否显示配置引导。
 	// /setup 别名：安装完成后还有人手动敲 /setup 时 302 回首页，不给裸 404。

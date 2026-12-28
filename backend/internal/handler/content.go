@@ -708,6 +708,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 0095：名片卡背景图与遮罩浓度。无配置行时缺省空串 / 40 = 无背景白底卡片。
 		cardBgImage := ""
 		cardBgMask := 40
+		// 0096：分享封面与员工自助白名单开关。缺省空串 / false = 沿用微信默认截屏、员工端不出现自助入口。
+		shareCover := ""
+		staffStyleEnabled, staffCardBgEnabled := false, false
 		// 无配置行（新租户）时浓度回默认 100（原色），与模型 tag / 迁移默认值一致，
 		// 前端滑杆才不会落在 0（几乎不显主色）却无从解释。
 		bgGradient := 100
@@ -777,6 +780,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			bgImage, bgMask = hl.BgImage, hl.BgMask
 			cardBgImage, cardBgMask = hl.CardBgImage, clampMask(hl.CardBgMask)
+			shareCover = hl.ShareCover
+			staffStyleEnabled, staffCardBgEnabled = hl.StaffStyleEnabled, hl.StaffCardBgEnabled
 			bgGradient = clampMask(hl.BgGradientStrength)
 			categoryLimit = clampInt(hl.CategoryLimit, 0, 20)
 			featuredCount = clampInt(hl.FeaturedCount, 0, 3)
@@ -841,6 +846,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
 			"order": order, "bgImage": model.ResolveResourceRef(bgImage, model.PlatformOrigin()), "bgMask": bgMask,
 			"cardBgImage": model.ResolveResourceRef(cardBgImage, model.PlatformOrigin()), "cardBgMask": cardBgMask,
+			"shareCover":         model.ResolveResourceRef(shareCover, model.PlatformOrigin()),
+			"staffStyleEnabled":  staffStyleEnabled,
+			"staffCardBgEnabled": staffCardBgEnabled,
 			"bgGradientStrength": bgGradient,
 			"configVersion":      configVersion,
 			"categoryLimit":      categoryLimit, "featuredCount": featuredCount,
@@ -895,6 +903,13 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 或运营自行上传的资源引用（走 normalizeResourceRef 归一成库内裸键）。
 			CardBgImage *string `json:"cardBgImage"`
 			CardBgMask  *int    `json:"cardBgMask"`
+			// 0096：分享封面（微信转发封面，5:4 居中裁切）；指针语义同上。
+			// 与 CardBgImage 同一规则：内置素材 /api/assets/file/... 不归一，其余走资源归一。
+			ShareCover *string `json:"shareCover"`
+			// 0096：员工自助白名单开关（是否允许员工自选整体风格 / 名片卡背景）。
+			// 指针语义：nil = 本次不提交；缺省 false 用 *bool 才能如实存 false。
+			StaffStyleEnabled  *bool `json:"staffStyleEnabled"`
+			StaffCardBgEnabled *bool `json:"staffCardBgEnabled"`
 			// 顶部品牌主色浓度 0~100，与背景同属「页面样式」页签；指针语义同上。
 			BgGradientStrength *int `json:"bgGradientStrength"`
 			// 首页业绩分类 / 精选案例的数量与循环效果（0049），同属「名片页面样式」页签。
@@ -1011,6 +1026,19 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				v = nv
 			}
 			req.CardBgImage = &v
+		}
+		// 0096：分享封面，规则与名片卡背景一致：内置素材只读直连不归一，其余走资源归一。
+		if req.ShareCover != nil {
+			v := strings.TrimSpace(*req.ShareCover)
+			if v != "" && !strings.HasPrefix(v, "/api/assets/file/") {
+				nv, err := normalizeResourceRef(cfg, cid, "home-layout.shareCover", v)
+				if err != nil {
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "分享封面图地址不合法，请重新选择"})
+					return
+				}
+				v = nv
+			}
+			req.ShareCover = &v
 		}
 		// 枚举值非法一律拒绝，不做「静默兜底成 date」：后台是唯一写入方，
 		// 存进一个不认识的档位只会让端上渲染出不显示也不报错的空白。
@@ -1287,6 +1315,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.CardBgMask != nil {
 				created.CardBgMask = clampMask(*req.CardBgMask)
 			}
+			// 0096：新行显式落分享封面与员工自助开关（缺省空串 / 关闭）。
+			if req.ShareCover != nil {
+				created.ShareCover = *req.ShareCover
+			}
+			if req.StaffStyleEnabled != nil {
+				created.StaffStyleEnabled = *req.StaffStyleEnabled
+			}
+			if req.StaffCardBgEnabled != nil {
+				created.StaffCardBgEnabled = *req.StaffCardBgEnabled
+			}
 			created.BgGradientStrength = 100
 			if req.BgGradientStrength != nil {
 				created.BgGradientStrength = clampMask(*req.BgGradientStrength)
@@ -1439,6 +1477,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.CardBgMask != nil {
 				upd["card_bg_mask"] = clampMask(*req.CardBgMask)
+			}
+			// 0096：分享封面与员工自助开关只在显式提交时写，局部保存不能冲掉。
+			if req.ShareCover != nil {
+				upd["share_cover"] = *req.ShareCover
+			}
+			if req.StaffStyleEnabled != nil {
+				upd["staff_style_enabled"] = *req.StaffStyleEnabled
+			}
+			if req.StaffCardBgEnabled != nil {
+				upd["staff_card_bg_enabled"] = *req.StaffCardBgEnabled
 			}
 			if req.BgGradientStrength != nil {
 				upd["bg_gradient_strength"] = clampMask(*req.BgGradientStrength)

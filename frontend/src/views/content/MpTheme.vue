@@ -9,11 +9,11 @@
         @click="guideOpen = !guideOpen"
       >
         <span class="guide-title">使用说明</span>
-        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体 · 第 5 步名片卡背景 · 第 6 步展示信息</span>
+        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体 · 第 5 步名片卡背景 · 第 6 步展示信息 · 第 7 步分享封面 · 第 8 步员工自助</span>
         <span class="guide-arrow" :class="{ open: guideOpen }" aria-hidden="true">▾</span>
       </button>
       <div v-if="guideOpen" class="guide-body">
-        <h5>六步配置</h5>
+        <h5>八步配置</h5>
         <ol>
           <li><strong>整体风格</strong>：按布局特色区分，决定首页各模块版式（分类列数、精选排法、服务卡密度、封面高度与圆角），并自带一套默认色。</li>
           <li><strong>品牌配色</strong>：只在所选风格之上替换主色、版式不变，用于对齐企业 VI 主色。<strong>4 款风格 × 11 档颜色 = 44 种组合</strong>，色板在四款风格上完全一致。</li>
@@ -21,6 +21,8 @@
           <li><strong>模块变体</strong>：可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。</li>
           <li><strong>名片卡背景</strong>：给名片卡铺一张深色纹理底图（卡上文字自动反白），可调遮罩浓度；不选则保持白底卡片。</li>
           <li><strong>展示信息</strong>：名片卡上公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址逐项开关，点一下左侧预览立即生效。</li>
+          <li><strong>分享封面</strong>：员工转发名片到微信时的封面图（微信按 5:4 裁切）；不配置则沿用微信默认的页面截图。</li>
+          <li><strong>员工自助</strong>：企业白名单开关——打开后员工可在小程序「我的 → 名片样式」里自选整体风格 / 名片卡背景；关掉后覆盖保留但不再生效。</li>
         </ol>
         <h5>预览与生效</h5>
         <ul>
@@ -411,6 +413,56 @@
             这里与「名片页面样式」页签里的同名开关是同一组字段，任一处保存都会同步；副手机号跟随「手机」一起显示或隐藏。
           </div>
         </div>
+
+        <div class="picker-step">
+          <div class="step-head">
+            <span class="step-no">7</span>
+            <div>
+              <h4>分享封面</h4>
+              <p>员工转发名片到微信时展示的封面图（微信按 5:4 裁切）；不配置则沿用微信默认的页面截图。</p>
+            </div>
+          </div>
+          <div class="share-cover-field">
+            <UploadField
+              v-model="shareCover"
+              library-type="background"
+              :multiple="false"
+              tip="建议 5:4 横幅（如 750×600），JPG/PNG，≤10MB"
+            />
+          </div>
+          <div class="strength-hint">
+            分享封面只影响「转发给朋友 / 群」时的缩略图，不改名片页本身；配置后对全部员工生效，员工自选样式不覆盖它。
+          </div>
+        </div>
+
+        <div class="picker-step">
+          <div class="step-head">
+            <span class="step-no">8</span>
+            <div>
+              <h4>员工自助</h4>
+              <p>默认由企业统一配置名片样式；打开后员工可在小程序「我的 → 名片样式」里按白名单自选。</p>
+            </div>
+          </div>
+          <div class="staff-switches">
+            <div class="staff-switch-row">
+              <div class="staff-switch-txt">
+                <div class="staff-switch-title">允许员工自选整体风格</div>
+                <div class="staff-switch-sub">4 套整体风格任选；品牌配色仍由企业统一控制</div>
+              </div>
+              <el-switch v-model="staffStyleEnabled" />
+            </div>
+            <div class="staff-switch-row">
+              <div class="staff-switch-txt">
+                <div class="staff-switch-title">允许员工自选名片卡背景</div>
+                <div class="staff-switch-sub">跟随企业 / 无背景 / 内置素材，并可调遮罩浓度</div>
+              </div>
+              <el-switch v-model="staffCardBgEnabled" />
+            </div>
+          </div>
+          <div class="strength-hint">
+            两个开关都关时员工端不出现「名片样式」入口；企业关掉开关后员工已保存的覆盖会保留，重新打开即恢复生效。
+          </div>
+        </div>
       </section>
     </div>
 
@@ -470,6 +522,7 @@ import { listLibrary, libraryFileUrl, type LibraryItem } from '@/api/assets'
 // 画布高度直接读生成脚本的产物：换素材 / 改布局后 manifest 会重写，
 // 组件跟着变，不必再手工同步一份硬编码常量（2026-11-18 换服务图时踩过）。
 import previewManifest from '@/assets/theme-previews/manifest.json'
+import UploadField from '@/components/UploadField.vue'
 
 // embedded=true：被「小程序设置」页签内嵌时不再重复自己的标题（当前仅用于约定，
 // 标题行与操作按钮已上移到父组件「小程序设置」的页签切换栏，本组件不再自行渲染）。
@@ -541,6 +594,16 @@ const cardBgList = ref<LibraryItem[]>([])
 function pickCardBg(url: string): void {
   cardBgImage.value = url
 }
+
+// ===== 0096：分享封面 + 员工自助（白名单开关） =====
+// 分享封面走 UploadField（上传 / 素材库），空串 = 未配置（沿用微信默认截图）。
+const shareCover = ref('')
+const savedShareCover = ref('')
+// 员工自助：两个开关各自控制一个维度；都关 = 企业统一配置（员工端入口隐藏）。
+const staffStyleEnabled = ref(false)
+const savedStaffStyleEnabled = ref(false)
+const staffCardBgEnabled = ref(false)
+const savedStaffCardBgEnabled = ref(false)
 type FieldKey =
   | 'showCompanyNameOnCard'
   | 'showCaseButton'
@@ -776,7 +839,10 @@ const isCurrentInUse = computed(
     JSON.stringify(layoutVariants.value) === JSON.stringify(savedLayoutVariants.value) &&
     cardBgImage.value === savedCardBgImage.value &&
     cardBgMask.value === savedCardBgMask.value &&
-    FIELD_CHIPS.every((c) => showFields.value[c.key] === savedShowFields.value[c.key])
+    FIELD_CHIPS.every((c) => showFields.value[c.key] === savedShowFields.value[c.key]) &&
+    shareCover.value === savedShareCover.value &&
+    staffStyleEnabled.value === savedStaffStyleEnabled.value &&
+    staffCardBgEnabled.value === savedStaffCardBgEnabled.value
 )
 
 // 预览图是随前端版本发布的静态资源：加载失败时移除该张 <img>，露出底层示意。
@@ -888,6 +954,10 @@ async function load() {
       loadedFields[c.key] = (d as any)?.[c.key] !== false
     }
     showFields.value = loadedFields
+    // 0096：分享封面（空串 = 未配置）与员工自助开关（缺省 false = 企业统一配置）。
+    shareCover.value = d?.shareCover || ''
+    staffStyleEnabled.value = d?.staffStyleEnabled === true
+    staffCardBgEnabled.value = d?.staffCardBgEnabled === true
     // 存量已存变体 / 背景 / 隐藏字段的企业打开页面应直接看到实时效果，而不是过期封面；
     // 都没有则回到静态封面（逐像素复刻，观感最稳）。
     previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
@@ -898,6 +968,9 @@ async function load() {
     savedCardBgImage.value = cardBgImage.value
     savedCardBgMask.value = cardBgMask.value
     savedShowFields.value = { ...loadedFields }
+    savedShareCover.value = shareCover.value
+    savedStaffStyleEnabled.value = staffStyleEnabled.value
+    savedStaffCardBgEnabled.value = staffCardBgEnabled.value
     // 名片卡背景素材清单（cardbg 分类，内置只读）：拉不到不影响其它配置保存。
     listLibrary({ type: 'cardbg', size: 60 })
       .then((res) => {
@@ -939,6 +1012,10 @@ async function save() {
       cardBgImage: cardBgImage.value,
       cardBgMask: cardBgMask.value,
       ...showFields.value,
+      // 0096：分享封面与员工自助开关（同一份 home-layout，指针语义不冲其它字段）。
+      shareCover: shareCover.value,
+      staffStyleEnabled: staffStyleEnabled.value,
+      staffCardBgEnabled: staffCardBgEnabled.value,
     })
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
@@ -947,6 +1024,9 @@ async function save() {
     savedCardBgImage.value = cardBgImage.value
     savedCardBgMask.value = cardBgMask.value
     savedShowFields.value = { ...showFields.value }
+    savedShareCover.value = shareCover.value
+    savedStaffStyleEnabled.value = staffStyleEnabled.value
+    savedStaffCardBgEnabled.value = staffCardBgEnabled.value
     ElMessage.success('已保存小程序风格模板')
   } catch {
     /* 拦截器已提示 */
@@ -1849,5 +1929,40 @@ onMounted(load)
     width: 100%;
     max-width: 320px;
   }
+}
+
+/* 0096：分享封面（第 7 步）与员工自助开关（第 8 步） */
+.share-cover-field {
+  margin-top: 12px;
+}
+.staff-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+.staff-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.staff-switch-txt {
+  min-width: 0;
+}
+.staff-switch-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.staff-switch-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #8a8f99;
+  line-height: 1.5;
 }
 </style>

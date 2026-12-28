@@ -938,6 +938,38 @@ type HomeLayout struct {
 	// CardBgMask 名片卡背景遮罩浓度 0~100：背景图上叠的黑色蒙层，保证卡上白字可读。
 	// 缺省 40；无背景图时该值不生效。
 	CardBgMask int `gorm:"column:card_bg_mask;default:40" json:"cardBgMask"`
+	// ShareCover 分享封面（0096）：转发名片给微信好友时的封面图（微信按 5:4 居中裁切）。
+	// 空串 = 沿用微信默认（截取当前页面）；支持内置素材与运营上传后的资源引用。
+	ShareCover string `gorm:"column:share_cover;size:512;default:''" json:"shareCover"`
+	// StaffStyleEnabled 是否允许员工在员工端自选「整体风格」（0096），缺省 false。
+	// 品牌配色不在员工可改范围：VI 主色由企业统一控制，员工只能换版式族。
+	// 刻意不写 gorm default:true tag（缺省 false 与零值一致，无历史包袱）。
+	StaffStyleEnabled bool `gorm:"column:staff_style_enabled" json:"staffStyleEnabled"`
+	// StaffCardBgEnabled 是否允许员工在员工端自选「名片卡背景与遮罩」（0096），缺省 false。
+	StaffCardBgEnabled bool `gorm:"column:staff_card_bg_enabled" json:"staffCardBgEnabled"`
+}
+
+// StaffStyleOverride 员工对名片样式的有限自助覆盖（0096）。
+//
+// 生效前提：企业级白名单开关打开（home_layouts.staff_style_enabled /
+// staff_card_bg_enabled）。企业关掉开关后本行保留但不再生效——企业锁定优先，
+// 重新打开时员工之前的选择还在。品牌配色不在可改范围（VI 由企业统一控制）。
+// 公开名片接口（/api/card）按此表把覆盖合并成 cardStyle 下发，端上直接采用。
+type StaffStyleOverride struct {
+	ID        int64 `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID int64 `gorm:"column:company_id;index" json:"companyId"`
+	StaffID   int64 `gorm:"column:staff_id;uniqueIndex" json:"staffId"`
+	// StyleID 员工自选整体风格：'' = 跟随企业；否则为内置风格 id（4 套之一）。
+	StyleID string `gorm:"column:style_id;size:32;default:''" json:"styleId"`
+	// CardBgMode 名片卡背景覆盖模式：'' = 跟随企业；none = 明确不要背景；image = 用下面的内置素材。
+	// 用显式模式而不是拿空串表示「不要背景」：空串同时是「没选过 / 跟随企业」的缺省值，
+	// 员工在企业有背景时主动选「无背景」必须能和「没改过」区分开。
+	CardBgMode string `gorm:"column:card_bg_mode;size:16;default:''" json:"cardBgMode"`
+	// CardBgImage 员工选的内置名片卡背景（/api/assets/file/cardbgs/xxx.jpg），仅 mode=image 生效。
+	CardBgImage string `gorm:"column:card_bg_image;size:512;default:''" json:"cardBgImage"`
+	// CardBgMask 员工选的背景遮罩浓度 0~100，仅 mode=image 生效。
+	CardBgMask int       `gorm:"column:card_bg_mask;default:40" json:"cardBgMask"`
+	UpdatedAt  time.Time `gorm:"column:updated_at" json:"updatedAt"`
 }
 
 // StatEvent 埋点原始事件

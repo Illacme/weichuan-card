@@ -48,7 +48,7 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 	// 正向：必须是若干 CREATE TABLE IF NOT EXISTS，且数量与 history 推演一致。
 	createRe := regexp.MustCompile(`(?i)CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+[a-z_][a-z0-9_]*`)
 	tables := createRe.FindAllString(string(baseline), -1)
-	require.Len(t, tables, 34, "纯净基线应恰好 34 张表（history 建 35 张，0055 删 1 张；0083 增 3 张自定义字段表、0085 增行业包启停覆盖表、0088 增企业注册申请表）")
+	require.Len(t, tables, 35, "纯净基线应恰好 35 张表（history 建 36 张，0055 删 1 张；0083 增 3 张自定义字段表、0085 增行业包启停覆盖表、0088 增企业注册申请表、0096 增员工名片样式覆盖表）")
 
 	// 归档目录必须仍在：它既是升级路径的真值源，也是老库逃生门。
 	entries, err := os.ReadDir(filepath.Join(dir, "history"))
@@ -59,5 +59,5 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 			n++
 		}
 	}
-	require.Equal(t, 95, n, "history 应保留全部 95 个历史增量（0086 源码目录 + 0087 接入方式 + 0088 企业注册申请表 + 0089 微信 openid 所属 AppID + 0090 弹码入口开关 + 0091 埋点企业维度 + 0092 弹码标识与弹层背景 + 0093 精选案例手势滑动开关 + 0094 门户员工名片墙开关 + 0095 名片卡背景）")
+	require.Equal(t, 96, n, "history 应保留全部 96 个历史增量（0086 源码目录 + 0087 接入方式 + 0088 企业注册申请表 + 0089 微信 openid 所属 AppID + 0090 弹码入口开关 + 0091 埋点企业维度 + 0092 弹码标识与弹层背景 + 0093 精选案例手势滑动开关 + 0094 门户员工名片墙开关 + 0095 名片卡背景 + 0096 分享封面与员工自助）")
 }

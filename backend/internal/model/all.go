@@ -35,5 +35,6 @@ func All() []interface{} {
 		&CompanyFieldValue{},     // P2 企业级字段值（0083）
 		&EmployeeFieldValue{},    // P2 员工级字段值（0083）
 		&IndustryPackSetting{},   // 行业包运行时启用/停用覆盖（0085；未配置时跟随编译清单）
+		&StaffStyleOverride{},    // 员工名片样式有限自助覆盖（0096；企业白名单开关控制是否生效）
 	}
 }
