@@ -55,9 +55,15 @@
           <text>{{item.sourceLabel}}</text>
           <text> · {{item.timeText}}</text>
         </view>
+        <!-- 0101：最近一次跟进 / 约定的下次跟进，列表上直接可见 -->
+        <view class="ele-follow-meta" wx:if="{{item.lastFollowText || item.nextFollowText}}">
+          <text class="ele-follow-last" wx:if="{{item.lastFollowText}}">最近跟进 {{item.lastFollowText}}</text>
+          <text class="ele-follow-next" wx:if="{{item.nextFollowText}}">下次跟进 {{item.nextFollowText}}</text>
+        </view>
         <view class="ele-actions">
-          <button class="ele-btn" data-phone="{{item.phone}}" bindtap="onCall">拨号</button>
-          <button class="ele-btn ele-btn-primary" data-id="{{item.id}}"
+          <button class="ele-btn" data-phone="{{item.phone}}" data-id="{{item.id}}" bindtap="onCall">拨号</button>
+          <button class="ele-btn ele-btn-primary" data-id="{{item.id}}" bindtap="onFollowOpen">记跟进</button>
+          <button class="ele-btn" data-id="{{item.id}}"
             disabled="{{acting === item.id}}" bindtap="onFollow">
             {{acting === item.id ? '处理中' : '改状态'}}
           </button>
@@ -69,8 +75,48 @@
     <view class="ele-more" wx:elif="{{!hasMore}}">没有更多了</view>
   </block>
 
-  <!-- 负责人与备注是管理动作：员工端只推进状态，不提供会覆盖备注的编辑入口 -->
+  <!-- 负责人指派与线索改派是管理动作：员工端只记跟进与推进状态，不提供会覆盖管理员备注的编辑入口 -->
   <view class="ele-foot" wx:if="{{list.length}}">
-    指派负责人、写跟进备注请在电脑后台「访客线索」中处理
+    指派负责人、线索改派请在电脑后台「访客线索」中处理
+  </view>
+
+  <!-- 跟进记录面板（0101）：拨号后自动弹出，也可点「记跟进」打开。
+       员工端只写自己的跟进记录，不碰管理员备注与负责人。 -->
+  <view class="ele-mask" wx:if="{{followOpen}}" bindtap="onFollowClose"></view>
+  <view class="ele-sheet" wx:if="{{followOpen}}">
+    <view class="ele-sheet-hd">
+      <text class="ele-sheet-title">记跟进{{followLeadName ? ' · ' + followLeadName : ''}}</text>
+      <text class="ele-sheet-close" bindtap="onFollowClose">×</text>
+    </view>
+    <view class="ele-sheet-body">
+      <view class="ele-field-label">联系渠道</view>
+      <view class="ele-chip-row">
+        <view wx:for="{{followChannels}}" wx:key="key"
+          class="ele-chip {{followChannel === item.key ? 'on' : ''}}"
+          data-channel="{{item.key}}" bindtap="onFollowChannel">{{item.label}}</view>
+      </view>
+      <view class="ele-field-label">跟进后状态</view>
+      <view class="ele-chip-row">
+        <view wx:for="{{followStatusOptions}}" wx:key="key"
+          class="ele-chip {{followStatus === item.key ? 'on' : ''}}"
+          data-status="{{item.key}}" bindtap="onFollowStatusPick">{{item.label}}</view>
+      </view>
+      <view class="ele-field-label">下次跟进日期（可选）</view>
+      <view class="ele-date-row">
+        <picker class="ele-date-picker" mode="date" value="{{followNextDate}}" start="{{followToday}}" bindchange="onFollowNextDate">
+          <view class="ele-date-pick">{{followNextDate || '不设置'}}</view>
+        </picker>
+        <text class="ele-date-clear" wx:if="{{followNextDate}}" bindtap="onFollowNextDateClear">清除</text>
+      </view>
+      <view class="ele-field-label">跟进内容<text class="ele-count">{{followContent.length}}/500</text></view>
+      <textarea class="ele-follow-input" value="{{followContent}}" maxlength="500"
+        placeholder="记录沟通结果与下一步安排" bindinput="onFollowContent" />
+    </view>
+    <view class="ele-sheet-ft">
+      <button class="ele-btn" bindtap="onFollowClose">取消</button>
+      <button class="ele-btn ele-btn-primary" disabled="{{followSaving}}" bindtap="onFollowSubmit">
+        {{followSaving ? '保存中' : '保存跟进'}}
+      </button>
+    </view>
   </view>
 </view>

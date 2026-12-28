@@ -645,7 +645,12 @@ CREATE TABLE IF NOT EXISTS leads (
   KEY idx_leads_phone_bidx (phone_bidx),
   KEY idx_leads_created (created_at),
   sla_notified_at DATETIME NULL
-  COMMENT 'SLA 超时通知已发送的时间；NULL = 尚未通知过'
+  COMMENT 'SLA 超时通知已发送的时间；NULL = 尚未通知过',
+  last_follow_at DATETIME NULL
+  COMMENT '最近一次跟进时间（0101，由新增跟进记录同步刷新）',
+  next_follow_at DATETIME NULL
+  COMMENT '约定的下次跟进时间（0101；NULL = 未约定，期 B 到点提醒扫描列）',
+  INDEX idx_leads_next_follow (next_follow_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访客留资线索：PII 加密落库，可凭 token 撤回删除';
 
 CREATE TABLE IF NOT EXISTS company_field_defs (
@@ -751,3 +756,20 @@ CREATE TABLE IF NOT EXISTS company_wecom_bots (
   PRIMARY KEY (id),
   UNIQUE KEY uniq_company_wecom_bot (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业微信群机器人通知配置（0100）';
+
+CREATE TABLE IF NOT EXISTS lead_follows (
+  id              BIGINT       NOT NULL AUTO_INCREMENT,
+  company_id      BIGINT       NOT NULL DEFAULT 0 COMMENT '企业 id（租户隔离）',
+  lead_id         BIGINT       NOT NULL COMMENT '所属线索 id',
+  actor_type      VARCHAR(16)  NOT NULL DEFAULT 'admin' COMMENT '跟进人类型：admin / employee',
+  actor_id        BIGINT       NOT NULL DEFAULT 0 COMMENT '管理员 id 或员工 staff_id',
+  actor_name      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '跟进人姓名快照（账号改名后仍可追溯）',
+  channel         VARCHAR(16)  NOT NULL DEFAULT 'phone' COMMENT '联系渠道：phone/wechat/visit/other',
+  status_after    VARCHAR(16)  NOT NULL DEFAULT '' COMMENT '本次跟进后线索状态（new/following/won/lost）',
+  content         TEXT         NOT NULL COMMENT '跟进内容密文（pii.Encrypt）',
+  next_follow_at  DATETIME     NULL COMMENT '约定的下次跟进时间；NULL = 未约定',
+  created_at      DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_lead_follows_lead (company_id, lead_id),
+  KEY idx_lead_follows_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索跟进记录时间线（0101）';

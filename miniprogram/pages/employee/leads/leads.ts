@@ -73,9 +73,34 @@ Page({
     wechatBound: false,
     // 续期：微信一次性订阅同意一次只发一条，已开启提醒时进本页点一下再攒一条。
     renewing: false,
+    // 0101 跟进记录面板：拨号后（或点「记跟进」）打开，记一次真实联系。
+    followOpen: false,
+    followLeadId: 0,
+    followLeadName: '',
+    followContent: '',
+    followChannel: 'phone',
+    followChannels: [
+      { key: 'phone', label: '电话' },
+      { key: 'wechat', label: '微信' },
+      { key: 'visit', label: '到店' },
+      { key: 'other', label: '其他' },
+    ],
+    followStatus: '',
+    followStatusOptions: [
+      { key: '', label: '不改状态' },
+      { key: 'following', label: '跟进中' },
+      { key: 'won', label: '已成交' },
+      { key: 'lost', label: '已放弃' },
+    ],
+    followNextDate: '',
+    followToday: '',
+    followSaving: false,
   },
 
   onShow() {
+    // 下次跟进日期选择器的最早可选日期（今天，本地时区）。
+    const now = new Date()
+    this.setData({ followToday: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` })
     void this.load(1, true)
     // 模板 ID 与开关态都静默预取：失败只是不显示续期按钮，不影响线索列表。
     void loadLeadNotifyTemplate().then(() => {
@@ -301,10 +326,116 @@ Page({
   },
 
   // 拨号：号码来自列表行，不让员工手抄一遍再拨错。
+  // 拨号后顺手弹出跟进面板（0101）：刚打完电话是记忆最新鲜的时候，
+  // 不让员工自己再找入口；不想记直接点 × 关掉即可，不影响通话。
   onCall(e: any) {
     const phone = String(e.currentTarget.dataset.phone || '')
     if (!phone) return
     wx.makePhoneCall({ phoneNumber: phone, fail: () => {} })
+    const id = Number(e.currentTarget.dataset.id)
+    if (id) {
+      const row = this.data.list.filter((r: any) => r.id === id)[0]
+      if (row) this.openFollowPanel(row)
+    }
+  },
+
+  // 记跟进：不打电话也能直接记（微信联系 / 到店面谈 / 补记）。
+  onFollowOpen(e: any) {
+    const id = Number(e.currentTarget.dataset.id)
+    if (!id) return
+    const row = this.data.list.filter((r: any) => r.id === id)[0]
+    if (row) this.openFollowPanel(row)
+  },
+
+  openFollowPanel(row: any) {
+    this.setData({
+      followOpen: true,
+      followLeadId: row.id,
+      followLeadName: row.name || '',
+      followContent: '',
+      followChannel: 'phone',
+      followStatus: '',
+      followNextDate: '',
+    })
+  },
+
+  onFollowClose() {
+    if (this.data.followSaving) return
+    this.setData({ followOpen: false })
+  },
+
+  onFollowContent(e: any) {
+    this.setData({ followContent: String((e && e.detail && e.detail.value) || '') })
+  },
+
+  onFollowChannel(e: any) {
+    const channel = e.currentTarget.dataset.channel
+    if (channel) this.setData({ followChannel: channel })
+  },
+
+  onFollowStatusPick(e: any) {
+    const status = e.currentTarget.dataset.status
+    this.setData({ followStatus: typeof status === 'string' ? status : '' })
+  },
+
+  onFollowNextDate(e: any) {
+    this.setData({ followNextDate: String((e && e.detail && e.detail.value) || '') })
+  },
+
+  onFollowNextDateClear() {
+    this.setData({ followNextDate: '' })
+  },
+
+  // 提交跟进：POST /api/employee/leads/:id/follows。
+  // 后端只认 content / channel / status / nextFollowAt，不碰管理员备注与负责人；
+  // 成功后用返回的 statusAfter / nextFollowAt 就地更新卡片，再回源刷新计数。
+  async onFollowSubmit() {
+    if (this.data.followSaving) return
+    const content = String(this.data.followContent || '').trim()
+    if (!content) {
+      wx.showToast({ title: '请填写跟进内容', icon: 'none' })
+      return
+    }
+    const id = this.data.followLeadId
+    if (!id) return
+    const payload: any = { content, channel: this.data.followChannel || 'phone' }
+    if (this.data.followStatus) payload.status = this.data.followStatus
+    if (this.data.followNextDate) payload.nextFollowAt = this.data.followNextDate
+    this.setData({ followSaving: true })
+    try {
+      const r = await request<any>('POST', `/api/employee/leads/${id}/follows`, payload)
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        wx.showToast({ title: r.msg || '保存失败', icon: 'none' })
+        return
+      }
+      const d = r.data || {}
+      const list = this.data.list.map((it: any) => {
+        if (it.id !== id) return it
+        const status = d.statusAfter || it.status
+        const lastFollowAt = d.createdAt || it.lastFollowAt || ''
+        const nextFollowAt = d.nextFollowAt || null
+        return {
+          ...it,
+          status,
+          statusLabel: STATUS_LABELS[status] || it.statusLabel || status,
+          lastFollowAt,
+          lastFollowText: timeText(lastFollowAt),
+          nextFollowAt,
+          nextFollowText: nextFollowAt ? timeText(nextFollowAt).slice(0, 10) : '',
+        }
+      })
+      this.setData({ list, followOpen: false, followSaving: false })
+      wx.showToast({ title: '已记录跟进', icon: 'success' })
+      void this.load(1, true)
+    } catch {
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' })
+    } finally {
+      this.setData({ followSaving: false })
+    }
   },
 
   onFollow(e: any) {
@@ -371,6 +502,8 @@ Page({
         statusLabel: STATUS_LABELS[it.status] || it.status,
         sourceLabel: sourceLabel(it.source),
         timeText: timeText(it.createdAt),
+        lastFollowText: timeText(it.lastFollowAt),
+        nextFollowText: it.nextFollowAt ? timeText(it.nextFollowAt).slice(0, 10) : '',
       }))
       const merged = reset ? rows : this.data.list.concat(rows)
       const total = Number(r.total) || 0

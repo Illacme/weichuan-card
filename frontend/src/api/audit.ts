@@ -163,6 +163,7 @@ export const ACTION_LABELS: Record<string, string> = {
   // 访客线索闭环：留资（明示同意）、后台跟进、访客撤回（物理删除）各自留痕
   'lead.submit': '访客提交留资',
   'lead.follow': '跟进访客线索',
+  'lead.follow.create': '新增线索跟进记录',
   'lead.withdraw': '访客撤回留资',
   'lead.export': '导出访客线索',
   'employee.lead_notify': '员工开关新线索提醒',

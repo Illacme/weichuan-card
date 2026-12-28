@@ -618,3 +618,161 @@ describe('员工端访客线索页 · 新线索提醒开关', () => {
     expect(wxml).toContain('续期')
   })
 })
+
+// 0101 跟进记录：拨号后记跟进面板（移动跟进闭环期 A）。
+// 钉住三件事：
+//  ① 拨号后自动打开面板（带 id 时），也可点「记跟进」直接打开；
+//  ② 提交只带 content/channel/status/nextFollowAt，绝不带 note/ownerAdminId；
+//  ③ 空内容不提交；成功后就地更新卡片状态 / 最近跟进 / 下次跟进并回源刷新。
+describe('员工端访客线索页 · 跟进记录（0101）', () => {
+  it('拨号后自动打开跟进面板；卡片显示最近跟进与下次跟进；也可点「记跟进」打开', async () => {
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/employee/leads') {
+        return {
+          code: 0,
+          data: [{ ...ROW, lastFollowAt: '2026-12-27T10:00:00', nextFollowAt: '2026-12-30T09:00:00' }],
+          total: 1, summary: { new: 1 },
+        }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.list[0].lastFollowText).toBe('2026-12-27 10:00')
+    expect(p.data.list[0].nextFollowText).toBe('2026-12-30')
+
+    p.onCall({ currentTarget: { dataset: { phone: '13800138000', id: 11 } } })
+    expect(wxStub.makePhoneCall).toHaveBeenCalledWith(
+      expect.objectContaining({ phoneNumber: '13800138000' })
+    )
+    expect(p.data.followOpen).toBe(true)
+    expect(p.data.followLeadId).toBe(11)
+    expect(p.data.followLeadName).toBe('李四')
+    expect(p.data.followChannel).toBe('phone')
+
+    p.onFollowClose()
+    expect(p.data.followOpen).toBe(false)
+
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+    expect(p.data.followOpen).toBe(true)
+  })
+
+  it('提交跟进：只提交 content/channel/status/nextFollowAt，成功后更新卡片并关闭面板', async () => {
+    let posted: any = null
+    mocks.request.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (m === 'GET' && path === '/api/employee/leads') {
+        return {
+          code: 0,
+          data: [posted ? { ...ROW, status: 'won', lastFollowAt: '2026-12-28T19:00:00', nextFollowAt: '2026-12-30T09:00:00' } : ROW],
+          total: 1, summary: { new: posted ? 0 : 1, won: posted ? 1 : 0 },
+        }
+      }
+      if (m === 'POST' && path === '/api/employee/leads/11/follows') {
+        posted = data
+        return {
+          code: 0,
+          data: {
+            id: 1, statusAfter: 'won', createdAt: '2026-12-28T19:00:00',
+            nextFollowAt: '2026-12-30T09:00:00',
+          },
+        }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+    p.onFollowContent({ detail: { value: '电话沟通，已签约' } })
+    p.onFollowChannel({ currentTarget: { dataset: { channel: 'wechat' } } })
+    p.onFollowStatusPick({ currentTarget: { dataset: { status: 'won' } } })
+    p.onFollowNextDate({ detail: { value: '2026-12-30' } })
+
+    await p.onFollowSubmit()
+    await flush()
+
+    expect(posted).toEqual({
+      content: '电话沟通，已签约', channel: 'wechat',
+      status: 'won', nextFollowAt: '2026-12-30',
+    })
+    expect(posted).not.toHaveProperty('note')
+    expect(posted).not.toHaveProperty('ownerAdminId')
+    expect(p.data.followOpen).toBe(false)
+    expect(p.data.list[0].status).toBe('won')
+    expect(p.data.list[0].statusLabel).toBe('已成交')
+    expect(p.data.list[0].lastFollowText).toBe('2026-12-28 19:00')
+    expect(p.data.list[0].nextFollowText).toBe('2026-12-30')
+    expect(lastToast()).toBe('已记录跟进')
+  })
+
+  it('不选状态 / 下次日期时只提交内容与渠道；空内容不提交', async () => {
+    let posted: any = null
+    mocks.request.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (path === '/api/employee/leads') {
+        return {
+          code: 0,
+          data: [posted ? { ...ROW, status: 'following', lastFollowAt: '2026-12-28T19:10:00', nextFollowAt: null } : ROW],
+          total: 1, summary: { new: posted ? 0 : 1, following: posted ? 1 : 0 },
+        }
+      }
+      if (m === 'POST' && path === '/api/employee/leads/11/follows') {
+        posted = data
+        return { code: 0, data: { id: 2, statusAfter: 'following', createdAt: '2026-12-28T19:10:00', nextFollowAt: null } }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+
+    await p.onFollowSubmit()
+    expect(posted).toBeNull()
+    expect(lastToast()).toBe('请填写跟进内容')
+
+    p.onFollowContent({ detail: { value: '  微信已加上  ' } })
+    await p.onFollowSubmit()
+    await flush()
+    expect(posted).toEqual({ content: '微信已加上', channel: 'phone' })
+    expect(p.data.list[0].status).toBe('following')
+    expect(p.data.list[0].nextFollowText).toBe('')
+  })
+
+  it('后端拒绝：提示原因且面板不关闭，不清空已填内容', async () => {
+    mocks.request.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/employee/leads') {
+        return { code: 0, data: [ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'POST' && path === '/api/employee/leads/11/follows') {
+        return { code: 1, msg: '线索不存在' }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+    p.onFollowContent({ detail: { value: '内容' } })
+    await p.onFollowSubmit()
+    expect(p.data.followOpen).toBe(true)
+    expect(p.data.followContent).toBe('内容')
+    expect(lastToast()).toBe('线索不存在')
+  })
+
+  it('WXML 守门：卡片有记跟进入口、拨号带 id、跟进面板绑定提交与关闭', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toContain('bindtap="onFollowOpen"')
+    expect(wxml).toMatch(/data-phone="\{\{item\.phone\}\}" data-id="\{\{item\.id\}\}"/)
+    expect(wxml).toContain('bindtap="onFollowSubmit"')
+    expect(wxml).toContain('bindtap="onFollowClose"')
+    expect(wxml).toContain('最近跟进')
+    expect(wxml).toContain('下次跟进')
+    // 面板里不能出现会覆盖管理员备注的字段名
+    expect(wxml).not.toContain('ownerAdminId')
+    expect(wxml).not.toContain('跟进备注')
+  })
+})

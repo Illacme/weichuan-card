@@ -161,6 +161,70 @@
         </div>
       </dl>
 
+      <!-- 跟进记录时间线（0101）：员工在小程序拨号后记的跟进、管理员在后台记的跟进
+           都落在这里；只增不改，按时间倒序。 -->
+      <div v-if="current" class="follow-history">
+        <h4>跟进记录</h4>
+        <p v-if="followsLoading" class="follow-empty">加载中…</p>
+        <p v-else-if="followsError" class="follow-empty">
+          {{ followsError }}
+          <el-button link type="primary" size="small" @click="loadFollows(current.id)">重试</el-button>
+        </p>
+        <p v-else-if="!follows.length" class="follow-empty">还没有跟进记录</p>
+        <div v-else class="follow-list">
+          <div v-for="f in follows" :key="f.id" class="follow-item">
+            <div class="follow-item-head">
+              <span class="follow-actor">{{ f.actorName || (f.actorType === 'employee' ? '员工' : '管理员') }}</span>
+              <span class="follow-actor-type">{{ f.actorType === 'employee' ? '员工' : '管理员' }}</span>
+              <span class="follow-channel">{{ channelLabel(f.channel) }}</span>
+              <span class="follow-time">{{ formatFollowTime(f.createdAt) }}</span>
+            </div>
+            <div class="follow-content">{{ f.content }}</div>
+            <div class="follow-item-meta">
+              <span v-if="f.statusAfter">跟进后状态：{{ statusLabel(f.statusAfter) }}</span>
+              <span v-if="f.nextFollowAt">下次跟进：{{ formatFollowTime(f.nextFollowAt) }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="follow-add">
+          <div class="follow-add-title">记一条跟进</div>
+          <el-input
+            v-model="followRecordForm.content"
+            type="textarea"
+            :rows="3"
+            :maxlength="500"
+            placeholder="记录本次沟通内容与下一步安排"
+          />
+          <div class="follow-add-row">
+            <el-select v-model="followRecordForm.channel" placeholder="联系渠道" style="width: 110px">
+              <el-option
+                v-for="(label, key) in LEAD_CHANNEL_LABELS"
+                :key="key"
+                :label="label"
+                :value="key"
+              />
+            </el-select>
+            <el-select v-model="followRecordForm.status" placeholder="跟进后状态" style="width: 140px">
+              <el-option label="不改状态" value="" />
+              <el-option
+                v-for="s in LEAD_STATUSES"
+                :key="s"
+                :label="LEAD_STATUS_LABELS[s]"
+                :value="s"
+              />
+            </el-select>
+            <el-date-picker
+              v-model="followRecordForm.nextDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="下次跟进日期"
+              style="width: 160px"
+            />
+            <el-button type="primary" :loading="followSaving" @click="saveFollowRecord">记录跟进</el-button>
+          </div>
+        </div>
+      </div>
+
       <div v-if="current" class="follow-panel" :class="{ 'follow-focus': followFocused }">
         <h4>编辑跟进</h4>
         <div class="follow-row">
@@ -214,12 +278,18 @@ import {
   adminLeadConversion,
   adminLeadExport,
   adminLeadFollow,
+  adminLeadFollowCreate,
+  adminLeadFollows,
   adminLeadOwners,
   adminLeads,
   markLeadsSeen,
+  LEAD_CHANNEL_LABELS,
   LEAD_STATUS_LABELS,
   LEAD_STATUSES,
   type Lead,
+  type LeadFollow,
+  type LeadFollowChannel,
+  type LeadFollowCreatePayload,
   type LeadFollowPayload,
   type LeadListQuery,
   type LeadOwner,
@@ -381,6 +451,84 @@ const followForm = reactive({ status: 'new' as LeadStatus, ownerAdminId: 0, note
 const saving = ref(false)
 const followFocused = ref(false)
 
+// 跟进记录时间线（0101）：与「编辑跟进」并存——后者改状态 / 负责人 / 旧备注，
+// 前者是只增不改的过程记录（员工在小程序拨号后记的跟进也落在这里）。
+const follows = ref<LeadFollow[]>([])
+const followsLoading = ref(false)
+const followsError = ref('')
+const followSaving = ref(false)
+const followRecordForm = reactive<{
+  content: string
+  channel: LeadFollowChannel
+  status: LeadStatus | ''
+  nextDate: string
+}>({ content: '', channel: 'phone', status: '', nextDate: '' })
+
+function resetFollowRecordForm() {
+  followRecordForm.content = ''
+  followRecordForm.channel = 'phone'
+  followRecordForm.status = ''
+  followRecordForm.nextDate = ''
+}
+
+function channelLabel(c: string): string {
+  return LEAD_CHANNEL_LABELS[c as LeadFollowChannel] || c
+}
+
+// 时间线按浏览器本地时区显示到分钟：后端时间可能带 Z / 偏移，直接截 ISO
+// 会把 UTC 时间当成本地时间显示（东八区差 8 小时）。
+function formatFollowTime(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return iso
+  const pad = (n: number) => (n < 10 ? '0' + n : '' + n)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function loadFollows(id: number) {
+  followsLoading.value = true
+  followsError.value = ''
+  try {
+    follows.value = await adminLeadFollows(id)
+  } catch (e) {
+    if (isSuperseded(e)) return
+    follows.value = []
+    followsError.value = '跟进记录加载失败'
+  } finally {
+    followsLoading.value = false
+  }
+}
+
+async function saveFollowRecord() {
+  if (!current.value || followSaving.value) return
+  const content = followRecordForm.content.trim()
+  if (!content) {
+    ElMessage.warning('请填写跟进内容')
+    return
+  }
+  followSaving.value = true
+  try {
+    const payload: LeadFollowCreatePayload = { content, channel: followRecordForm.channel }
+    if (followRecordForm.status) payload.status = followRecordForm.status
+    if (followRecordForm.nextDate) payload.nextFollowAt = followRecordForm.nextDate
+    await adminLeadFollowCreate(current.value.id, payload)
+    ElMessage.success('已记录跟进')
+    resetFollowRecordForm()
+    await loadFollows(current.value.id)
+    try {
+      current.value = await adminLead(current.value.id)
+    } catch {
+      /* 详情刷新失败不影响时间线已更新 */
+    }
+    void load()
+  } catch (e) {
+    if (isSuperseded(e)) return
+    /* 拦截器已提示 */
+  } finally {
+    followSaving.value = false
+  }
+}
+
 async function openLead(row: Lead, focusFollow = false) {
   try {
     const detail = await adminLead(row.id)
@@ -389,7 +537,11 @@ async function openLead(row: Lead, focusFollow = false) {
     followForm.ownerAdminId = detail.ownerAdminId || 0
     followForm.note = detail.note || ''
     followFocused.value = focusFollow
+    follows.value = []
+    followsError.value = ''
+    resetFollowRecordForm()
     drawerOpen.value = true
+    void loadFollows(detail.id)
     if (focusFollow) {
       await nextTick()
       const el = document.querySelector('.follow-panel')
@@ -420,6 +572,8 @@ const detailFields = computed(() => {
     { label: '负责人', value: l.ownerName || '未分配' },
     { label: '负责人编号', value: String(l.ownerAdminId) },
     { label: '跟进备注', value: l.note || '—' },
+    { label: '最近跟进', value: l.lastFollowAt || '—' },
+    { label: '下次跟进', value: l.nextFollowAt || '—' },
   ]
 })
 
@@ -600,6 +754,82 @@ onMounted(() => {
 .follow-actions {
   display: flex;
   justify-content: flex-end;
+}
+.follow-history {
+  border-top: 1px solid #ebeef5;
+  padding: 12px 0 4px;
+  margin-bottom: 12px;
+}
+.follow-history h4 {
+  margin: 0 0 10px;
+}
+.follow-empty {
+  margin: 0 0 10px;
+  color: #909399;
+  font-size: 13px;
+}
+.follow-list {
+  margin-bottom: 12px;
+}
+.follow-item {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: #f7f9fc;
+  border-radius: 6px;
+}
+.follow-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #909399;
+}
+.follow-actor {
+  color: #303133;
+  font-weight: 600;
+}
+.follow-actor-type,
+.follow-channel {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #eef2f8;
+  color: #606266;
+}
+.follow-time {
+  margin-left: auto;
+}
+.follow-content {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #303133;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.follow-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+}
+.follow-add {
+  padding: 12px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+}
+.follow-add-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #606266;
+}
+.follow-add-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 @media (max-width: 767px) {
   .status-cards {

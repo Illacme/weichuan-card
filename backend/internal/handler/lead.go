@@ -80,11 +80,16 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	r.GET("/api/admin/leads/export", middleware.AuthMiddleware(db, "admin"), leadExportHandler(db))
 	r.GET("/api/admin/leads/:id", middleware.AuthMiddleware(db, "admin"), leadDetailHandler(db))
 	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))
+	// 跟进记录时间线（0101）：只增不改的跟进过程，管理端 / 名片主人都能看与记。
+	r.GET("/api/admin/leads/:id/follows", middleware.AuthMiddleware(db, "admin"), adminLeadFollowListHandler(db))
+	r.POST("/api/admin/leads/:id/follows", middleware.AuthMiddleware(db, "admin"), adminLeadFollowCreateHandler(db))
 	// 员工端只看自己名片带来的线索：访客是冲着某个人来的，那个人得先知道有人找过他。
 	// 与管理端刻意分开：员工不是 admin，看不到全企业线索，也不能改负责人或备注
 	// （改派与备注是管理动作，员工只能推进自己这条的状态）。
 	r.GET("/api/employee/leads", middleware.AuthMiddleware(db, "employee"), employeeLeadListHandler(db))
 	r.PUT("/api/employee/leads/:id/status", middleware.AuthMiddleware(db, "employee"), employeeLeadStatusHandler(db))
+	r.GET("/api/employee/leads/:id/follows", middleware.AuthMiddleware(db, "employee"), employeeLeadFollowListHandler(db))
+	r.POST("/api/employee/leads/:id/follows", middleware.AuthMiddleware(db, "employee"), employeeLeadFollowCreateHandler(db))
 	// 员工自己开关「新线索提醒」。不是登录入口，用的是已签发的员工令牌，
 	// 不烧 jscode2session 配额（员工的 openid 登录时已采集，这里不换 code）。
 	r.POST("/api/employee/lead-notify", middleware.AuthMiddleware(db, "employee"), employeeLeadNotifyHandler(db))
@@ -223,7 +228,13 @@ func leadWithdrawHandler(db *gorm.DB) gin.HandlerFunc {
 		}
 		id := row.ID
 		// 物理删除：不留密文墓碑行。撤回权要的是数据没了，不是打了个标记。
-		if err := db.Where("id = ?", id).Delete(&model.Lead{}).Error; err != nil {
+		// 跟进记录同样含自由文本（可能写着手机号），与线索在同一事务里物理级联删除。
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("lead_id = ?", id).Delete(&model.LeadFollow{}).Error; err != nil {
+				return err
+			}
+			return tx.Where("id = ?", id).Delete(&model.Lead{}).Error
+		}); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "撤回失败，请稍后再试"})
 			return
 		}
@@ -258,6 +269,9 @@ type leadDTO struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 	// SLANotified：SLA 超时通知已发过（sla_notified_at 非空）。前端据此显示「已提醒」标记。
 	SLANotified bool `json:"slaNotified"`
+	// 跟进记录摘要（0101）：最近一次跟进 / 约定的下次跟进时间，无则为 null。
+	LastFollowAt *time.Time `json:"lastFollowAt"`
+	NextFollowAt *time.Time `json:"nextFollowAt"`
 }
 
 // decorateLeads 批量补员工姓名与负责人账号名，避免逐行查库。
@@ -305,7 +319,8 @@ func decorateLeads(db *gorm.DB, rows []model.Lead) []leadDTO {
 			Name: r.Name, Phone: r.Phone, Need: r.Need,
 			Company: r.Company, Note: r.Note,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			SLANotified: r.SLANotifiedAt != nil,
+			SLANotified:  r.SLANotifiedAt != nil,
+			LastFollowAt: r.LastFollowAt, NextFollowAt: r.NextFollowAt,
 		})
 	}
 	return out
@@ -848,6 +863,9 @@ type employeeLeadDTO struct {
 	Source    string    `json:"source"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"createdAt"`
+	// 跟进记录摘要（0101）：卡片上显示最近跟进 / 下次跟进，不用再拉时间线。
+	LastFollowAt *time.Time `json:"lastFollowAt"`
+	NextFollowAt *time.Time `json:"nextFollowAt"`
 }
 
 // employeeLeadListHandler 员工看自己名片带来的线索。
@@ -901,7 +919,8 @@ func employeeLeadListHandler(db *gorm.DB) gin.HandlerFunc {
 			out = append(out, employeeLeadDTO{
 				ID: r.ID, Name: r.Name, Phone: r.Phone, Need: r.Need,
 				Company: r.Company, Source: r.Source, Status: r.Status,
-				CreatedAt: r.CreatedAt,
+				CreatedAt:    r.CreatedAt,
+				LastFollowAt: r.LastFollowAt, NextFollowAt: r.NextFollowAt,
 			})
 		}
 		c.JSON(http.StatusOK, gin.H{

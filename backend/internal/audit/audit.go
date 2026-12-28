@@ -246,9 +246,13 @@ const (
 	// 访客线索闭环：提交（匿名，只记 staffId/source，不记任何 PII）、
 	// 后台跟进（改状态 / 负责人 / 备注）与访客撤回（物理删除）。
 	// 撤回必须留痕：PIPL 删除权被执行过这件事本身，是事后回应投诉的唯一证据。
-	ActionLeadSubmit   = "lead.submit"
-	ActionLeadFollow   = "lead.follow"
-	ActionLeadWithdraw = "lead.withdraw"
+	ActionLeadSubmit = "lead.submit"
+	ActionLeadFollow = "lead.follow"
+	// ActionLeadFollowCreate 新增一条跟进记录（员工 / 管理员在小程序或后台记录一次联系）。
+	// 与 ActionLeadFollow 区分：后者是改状态/负责人/备注，前者是只增不改的时间线记录。
+	// 只记渠道 / 状态 / 是否约了下次跟进，不记内容原文（内容可能含手机号）。
+	ActionLeadFollowCreate = "lead.follow.create"
+	ActionLeadWithdraw     = "lead.withdraw"
 	// ActionLeadExport 批量导出线索 CSV。单列一个动作而不是复用查看类动作：
 	// 导出是「把明文 PII 复制到本机」，与在页面上看一条是两种风险等级，
 	// 审计里必须能单独筛出来。

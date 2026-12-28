@@ -6,6 +6,8 @@ import http, { toPaged, type Paged, type ApiResp } from './request'
 //   GET    /api/admin/leads          列表（服务端分页 + 不受筛选影响的 summary）
 //   GET    /api/admin/leads/:id      详情
 //   PUT    /api/admin/leads/:id/follow  跟进（状态 / 负责人 / 备注）
+//   GET    /api/admin/leads/:id/follows 跟进记录时间线（0101）
+//   POST   /api/admin/leads/:id/follows 记一条跟进
 //   GET    /api/admin/lead-owners    负责人下拉（企业管理员也能调）
 // 公开留资与撤回走 /api/lead（POST/DELETE），与本模块的后台接口互不复用 DTO。
 
@@ -40,6 +42,10 @@ export interface Lead {
   updatedAt: string
   /** SLA 超时通知已发过；前端据此显示「已提醒」标记。 */
   slaNotified: boolean
+  /** 最近一次跟进时间（0101）；无则 null。 */
+  lastFollowAt?: string | null
+  /** 约定的下次跟进时间（0101）；无则 null。 */
+  nextFollowAt?: string | null
 }
 
 export interface LeadSummary {
@@ -78,6 +84,41 @@ export interface LeadFollowPayload {
 export interface LeadOwner {
   id: number
   username: string
+}
+
+/** 跟进渠道：与后端 model.NormalizeLeadChannel 同口径（phone 缺省）。 */
+export type LeadFollowChannel = 'phone' | 'wechat' | 'visit' | 'other'
+
+export const LEAD_CHANNEL_LABELS: Record<LeadFollowChannel, string> = {
+  phone: '电话',
+  wechat: '微信',
+  visit: '到店',
+  other: '其他',
+}
+
+/** 一条跟进记录（只增不改的时间线，0101）。 */
+export interface LeadFollow {
+  id: number
+  leadId: number
+  actorType: 'admin' | 'employee' | string
+  actorId: number
+  actorName: string
+  channel: LeadFollowChannel | string
+  /** 本次跟进后线索所处状态。 */
+  statusAfter: string
+  content: string
+  nextFollowAt: string | null
+  createdAt: string
+}
+
+export interface LeadFollowCreatePayload {
+  /** 必填，1~500 字；内容按 PII 加密落库，审计不记原文。 */
+  content: string
+  channel?: LeadFollowChannel
+  /** 不传 = 不改状态（待联系会自动推进到跟进中）。 */
+  status?: LeadStatus
+  /** YYYY-MM-DD 或 RFC3339；不传 = 清空下次跟进计划。 */
+  nextFollowAt?: string
 }
 
 // 空值不进 params：筛选框清空时不该把 from=&keyword= 发给后端（URL 不干净，
@@ -141,6 +182,20 @@ export function adminLeadFollow(
   config?: AxiosRequestConfig
 ): Promise<ApiResp> {
   return http.put(`/admin/leads/${id}/follow`, payload, config)
+}
+
+/** 某条线索的跟进记录时间线（0101）：按时间倒序，内容由后端按权限解密。 */
+export function adminLeadFollows(id: number, config?: AxiosRequestConfig): Promise<LeadFollow[]> {
+  return http.get(`/admin/leads/${id}/follows`, config).then((r: ApiResp) => (r?.data ?? []) as LeadFollow[])
+}
+
+/** 管理员记一条跟进（0101）：新增时间线记录并同步线索状态 / 最近 / 下次跟进。 */
+export function adminLeadFollowCreate(
+  id: number,
+  payload: LeadFollowCreatePayload,
+  config?: AxiosRequestConfig
+): Promise<LeadFollow> {
+  return http.post(`/admin/leads/${id}/follows`, payload, config).then((r: ApiResp) => r.data as LeadFollow)
 }
 
 /** 负责人下拉：用 /admin/lead-owners，企业管理员也能调。 */

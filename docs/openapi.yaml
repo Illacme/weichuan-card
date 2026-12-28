@@ -1410,6 +1410,57 @@ paths:
         "200":
           description: code=0 已保存；code=1 参数错误 / 线索不存在 / 负责人不属于本企业
 
+  /api/admin/leads/{id}/follows:
+    get:
+      tags: [超管-数据统计]
+      summary: 线索跟进记录时间线（0101）
+      description: |
+        只增不改的跟进时间线，按 created_at 倒序（最多 200 条）。内容由后端按权限解密；
+        管理端走企业范围隔离，越权访问别家线索返回 code=1。员工在小程序拨号后记的
+        跟进与管理端记的跟进都在这里。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: code=0 成功（data 为 LeadFollow 数组）；code=1 参数错误 / 线索不存在 / 查询失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LeadFollow"
+    post:
+      tags: [超管-数据统计]
+      summary: 管理员记一条线索跟进（0101）
+      description: |
+        新增一条跟进记录并同步线索摘要：last_follow_at=本次时间、next_follow_at=本次约定
+        （不传则清空旧计划）、status=显式传入值（未传且线索为待联系时自动推进到跟进中）。
+        content 必填 1~500 字，按 PII 加密落库；nextFollowAt 接受 RFC3339 或 YYYY-MM-DD
+        （纯日期按本地当天 09:00 落库）。审计 `lead.follow.create` 只记渠道 / 状态 /
+        是否约了下次，不记内容原文。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadFollowPayload"
+      responses:
+        "200":
+          description: code=0 已记录（data 为新记录）；code=1 参数错误 / 线索不存在 / 保存失败
+
   /api/employee/leads:
     get:
       tags: [员工端]
@@ -1478,6 +1529,54 @@ paths:
       responses:
         "200":
           description: code=0 已更新；code=1 参数错误 / 线索不存在
+
+  /api/employee/leads/{id}/follows:
+    get:
+      tags: [员工端]
+      summary: 本人线索的跟进记录时间线（0101）
+      description: |
+        只返回 staff_id 等于当前登录员工的线索的跟进记录，按时间倒序（最多 200 条）；
+        别人的线索与不存在的线索统一返回 code=1「线索不存在」。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        "200":
+          description: code=0 成功（data 为 LeadFollow 数组）；code=1 参数错误 / 线索不存在 / 查询失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LeadFollow"
+    post:
+      tags: [员工端]
+      summary: 名片主人拨号后记一条跟进（0101）
+      description: |
+        员工端移动跟进闭环入口：新增一条 actorType=employee 的跟进记录并同步线索摘要
+        （同管理端：last_follow_at / next_follow_at / status；未传状态时待联系自动推进到
+        跟进中）。只写 status / last_follow_at / next_follow_at，不碰管理员备注与负责人。
+        content 必填 1~500 字，加密落库；审计 `lead.follow.create`（actorType=employee）
+        不记内容原文。staff_id 条件同时承担越权检查。
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadFollowPayload"
+      responses:
+        "200":
+          description: code=0 已记录（data 为新记录）；code=1 参数错误 / 线索不存在 / 保存失败
 
   /api/employee/style-options:
     get:
@@ -10256,3 +10355,63 @@ components:
           type: integer
           format: int64
           description: 所属企业 ID
+    LeadFollow:
+      type: object
+      description: 线索跟进记录（0101，只增不改的时间线；内容按 PII 加密存储，出参按权限解密）
+      properties:
+        id:
+          type: integer
+          format: int64
+        leadId:
+          type: integer
+          format: int64
+        actorType:
+          type: string
+          enum: [admin, employee]
+          description: 跟进人类型：employee=名片主人，admin=管理员
+        actorId:
+          type: integer
+          format: int64
+          description: 管理员 id 或员工 staff_id
+        actorName:
+          type: string
+          description: 跟进人姓名快照
+        channel:
+          type: string
+          enum: [phone, wechat, visit, other]
+          description: 联系渠道
+        statusAfter:
+          type: string
+          enum: [new, following, won, lost]
+          description: 本次跟进后线索所处状态
+        content:
+          type: string
+          description: 跟进内容（授权方可读明文）
+        nextFollowAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 约定的下次跟进时间；null = 未约定
+        createdAt:
+          type: string
+          format: date-time
+    LeadFollowPayload:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          maxLength: 500
+          description: 跟进内容（去首尾空白后 1~500 字；加密落库，审计不记原文）
+        channel:
+          type: string
+          enum: [phone, wechat, visit, other]
+          default: phone
+          description: 联系渠道；缺省 phone
+        status:
+          type: string
+          enum: [new, following, won, lost]
+          description: 跟进后状态；不传 = 不改（待联系会自动推进到跟进中）
+        nextFollowAt:
+          type: string
+          description: 下次跟进时间（RFC3339 或 YYYY-MM-DD，纯日期按本地 09:00）；不传 = 清空旧计划

@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **187 paths**，最后同步 2026-12-28。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **189 paths**，最后同步 2026-12-28。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。
 > 187 paths 含企业微信群机器人通知 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post，0100：访客留资往群里发脱敏提醒）。
 > 185 paths 含线索未读红点 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post，0098：站内未读红点与已读水位）。
 > 183 paths 含企业海报模板 `/api/admin/poster-template`（get / put / delete，0097：员工默认跟随企业模板）。
@@ -8230,3 +8231,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestWecomBotConfigCRUD`、`TestWecomBotTenantIsolation`、`TestWecomBotTestEndpoint`、`TestLeadTriggersWecomGroupNotify`、`TestLeadDoesNotTriggerWecomWhenUnconfigured`、`TestWecomThrottleReserve`、`TestWecomMaskHelpers`：CRUD / 留空不改地址 / 非企业微信地址拒绝 / 按企业隔离 / 测试失败回中文原因 / 留资触发异步发送 / 未配置不发 / 节流预留 / 脱敏）、`go test ./internal/migrate/...`、`npx vitest run`（179 文件 / 3171 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（187 paths / 186 路由）全绿。
 线上：后端交叉编译替换并重启 `:8081`（首轮 pid 4125904，日志 `[MIGRATE] 已应用 1 个迁移：0100_company_wecom_bot.sql` 与 `listen :8081`，备份 `server-linux-amd64.bak-20261228191000`；随后因 lint 修复 errcheck 再换一次二进制，最终 pid 4128900、sha256 `bd094e3b…`、备份 `server-linux-amd64.bak-20261228191932`），`migrations/` 同步 history 100 + 顶层 1；前端壳 `index-m8pri_UV.js` → `index-Bp7agqIt.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/content/wecom`：新壳生效、侧栏「企业内容」组「企业微信通知」激活、标题「企业微信通知」、状态「未配置」、`.page-bar` 两端对齐、卡片 `overflow: visible`、无横向滚动，`GET /api/admin/wecom-bot` 返回 `{configured:false, enabled:false, webhookMasked:"", lastOkAt:null, lastError:"", lastErrorAt:null, companyId:101}`，「发送测试 / 解除绑定」在未配置时禁用、「保存配置」可用（未配真实 webhook，避免往真实群发消息）；测试站 `:8080` 未受影响。
 收尾：CI 首轮 gitleaks 拦下测试假 webhook（generic-api-key）且 golangci-lint 报 `resp.Body.Close` 未检查——已修（`defer func() { _ = resp.Body.Close() }()`、测试假地址改拼接且常量名避开 key 字样），最终 CI 17/17 全绿（提交 `669ca3c4`）。
+
+## 第一百六十三轮：移动跟进闭环期 A（0101，2026-12-28）
+
+增长项 2「移动跟进闭环」第一期：此前线索只有一个可被覆盖的 `note` 字段，员工在小程序拨完号没有地方记录「打了、说了什么、约了什么时候再联系」，管理员也看不到跟进过程。本轮把「一次跟进」落成只增不改的时间线，先打通「员工拨号后记跟进 → 管理员后台看到时间线」的闭环。
+
+| 面 | 改动 |
+|---|---|
+| 后端模型 | 新表 `lead_follows`（`company_id` + `lead_id` 索引、`actor_type`/`actor_id`/`actor_name` 跟进人快照、`channel`、`status_after`、`content` 用 `pii.Encrypt` 加密、`next_follow_at`、`created_at`，只增不改无 `updated_at`）；`leads` 新增 `last_follow_at` / `next_follow_at` 冗余摘要（`idx_leads_next_follow` 供期 B 到点提醒扫描）；迁移 `history/0101_lead_follows.sql`，顶层 `0001_init.sql` 重生成（38 表 580 列/索引项），history 101；`LeadFollow` 加入 `model.All()` |
+| 接口 | `GET/POST /api/admin/leads/:id/follows`（管理员看 / 记跟进）与 `GET/POST /api/employee/leads/:id/follows`（名片主人看 / 记跟进）。入参：`content` 必填 1~500 字、`channel` 缺省 `phone`（可选 `wechat/visit/other`）、`status` 可空（空=不改，线索仍为待联系时自动推进到跟进中）、`nextFollowAt` 可空（RFC3339 或 `YYYY-MM-DD`，纯日期按本地 09:00 落库；不传=清空旧计划）。新增记录与线索摘要（`status` / `last_follow_at` / `next_follow_at` / `updated_at`）在同一事务更新；管理端 `scopeCond` 按企业隔离，员工端只按 `staff_id` 归属；列表按时间倒序最多 200 条 |
+| 隐私 / 审计 | 跟进内容加密落库（`content` 列密文 `v1:` 前缀），出参按权限解密；访客撤回 `DELETE /api/lead` 在同一事务里按 `lead_id` 物理级联删除跟进记录，不留密文墓碑；新增审计 `lead.follow.create`（只记 `channel` / `status` / `hasNext`，不记内容原文；员工操作 `actorType=employee`），前端 `audit.ts` 同步中文名「新增线索跟进记录」 |
+| PC 后台 | `api/leads.ts` 新增 `adminLeadFollows` / `adminLeadFollowCreate` 与 `LeadFollow` / `LeadFollowCreatePayload` / `LEAD_CHANNEL_LABELS`，线索列表/详情出参加 `lastFollowAt` / `nextFollowAt`；`Leads.vue` 详情抽屉新增「跟进记录」时间线（跟进人 + 角色 + 渠道 + 内容 + 跟进后状态 + 下次跟进，本地时区显示到分钟）与「记一条跟进」表单（内容 / 渠道 / 跟进后状态 / 下次跟进日期），提交后刷新时间线、详情与列表；原「编辑跟进」（状态 / 负责人 / 旧备注）保留不动 |
+| 小程序员工端 | 线索卡片新增「记跟进」按钮与「最近跟进 / 下次跟进」摘要；「拨号」后自动弹出跟进面板（也可点「记跟进」直接打开）：联系渠道、跟进后状态（不改 / 跟进中 / 已成交 / 已放弃）、下次跟进日期（可选可清除）、跟进内容（0/500），提交 `POST /api/employee/leads/:id/follows`，成功后关闭面板、就地更新卡片状态与摘要并回源刷新计数；底部说明改为「指派负责人、线索改派请在电脑后台处理」 |
+| 契约 | `docs/openapi.yaml` 新增 `/api/admin/leads/{id}/follows`（get / post）与 `/api/employee/leads/{id}/follows`（get / post）+ `LeadFollow` / `LeadFollowPayload` schema，基线 187 → **189 paths**（路由 186 → 188） |
+
+**验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestLeadFollowRecordAdminFlow`：默认渠道 / 纯日期按本地 09:00 / 内容加密落库 / 摘要同步 / 未传状态自动推进与已成交不回退 / 不传下次跟进清空旧计划 / 时间线倒序 / 审计不记原文；`TestLeadFollowValidationAndIsolation`：空内容 / 超 500 字 / 非法渠道 / 非法状态 / 非法日期拒绝、跨企业管理员看不到记不了、员工只能看记自己的线索、员工记跟进不清管理员备注、员工列表带摘要；`TestLeadWithdrawCascadesFollows`：撤回后线索与跟进记录都物理删除且时间线读不到）、`go test ./internal/migrate/...`、`npx vitest run`（179 文件 / 3181 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（189 paths / 188 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（38 表 / 580 列）全绿。
+线上：后端交叉编译替换并重启 `:8081`（pid 4136493，日志 `[MIGRATE] 已应用 1 个迁移：0101_lead_follows.sql` 与 `listen :8081`，sha256 `4e610c99…`，备份 `server-linux-amd64.bak-20261228194536`），`migrations/` 同步 history 101 + 顶层 1；前端壳 `index-Bp7agqIt.js` → `index-B8ZOLP6k.js`（随后修复时间线按本地时区显示再发一次，最终壳 `index-_NZJJMkE.js`，同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站：造一条冒烟线索 → `/leads` 点「查看」抽屉出现「跟进记录 / 还没有跟进记录」与「记录跟进」按钮、详情含「最近跟进」字段 → `POST /api/admin/leads/:id/follows` 记一条跟进 → 重开抽屉时间线显示 `wqbyc 管理员 电话 2026-12-28 19:47 冒烟测试跟进记录 跟进后状态：跟进中 下次跟进：2026-12-30 09:00`（本地时区）→ `DELETE /api/lead` 撤回后时间线接口回 `code=1`、线索总数归 0（冒烟数据已清理，审计只留无 PII 的元数据）；测试站 `:8080` 未受影响。

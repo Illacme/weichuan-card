@@ -5,12 +5,13 @@
 const mocks = vi.hoisted(() => ({
   httpGet: vi.fn(),
   httpPut: vi.fn(),
+  httpPost: vi.fn(),
   rawGet: vi.fn(),
 }))
 // 导出走独立 axios 实例（./csv）：create/get 一并桩掉，否则 jsdom 下会真的发请求。
 vi.mock('axios', () => ({ default: { create: () => ({ get: mocks.rawGet }) } }))
 vi.mock('./request', () => ({
-  default: { get: mocks.httpGet, put: mocks.httpPut },
+  default: { get: mocks.httpGet, put: mocks.httpPut, post: mocks.httpPost },
   toPaged: (r: any) => ({
     list: Array.isArray(r?.data) ? r.data : [],
     total: Number(r?.total ?? 0),
@@ -25,6 +26,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   adminLead,
   adminLeadFollow,
+  adminLeadFollowCreate,
+  adminLeadFollows,
   adminLeadExport,
   adminLeadOwners,
   adminLeads,
@@ -40,6 +43,7 @@ describe('leads API', () => {
   beforeEach(() => {
     mocks.httpGet.mockReset()
     mocks.httpPut.mockReset()
+    mocks.httpPost.mockReset()
   })
 
   it('列表：路径与全部筛选参数原样透传（keyword 是精确匹配，不做前端模糊）', async () => {
@@ -106,6 +110,21 @@ describe('leads API', () => {
     expect(mocks.httpPut).toHaveBeenCalledWith('/admin/leads/42/follow', payload, undefined)
   })
 
+  it('跟进记录时间线：GET /admin/leads/:id/follows 返回 data 数组', async () => {
+    const rows = [{ id: 1, content: '拨号后确认需求', channel: 'phone' }]
+    mocks.httpGet.mockResolvedValue({ data: rows })
+    expect(await adminLeadFollows(42)).toEqual(rows)
+    expect(mocks.httpGet).toHaveBeenCalledWith('/admin/leads/42/follows', undefined)
+  })
+
+  it('记一条跟进：POST /admin/leads/:id/follows 透传 payload 并返回新记录', async () => {
+    const created = { id: 2, content: '电话确认签约', channel: 'phone', statusAfter: 'won' }
+    mocks.httpPost.mockResolvedValue({ data: created })
+    const payload = { content: '电话确认签约', channel: 'phone' as const, status: 'won' as const, nextFollowAt: '2026-12-30' }
+    expect(await adminLeadFollowCreate(42, payload)).toEqual(created)
+    expect(mocks.httpPost).toHaveBeenCalledWith('/admin/leads/42/follows', payload, undefined)
+  })
+
   it('负责人下拉只调 /admin/lead-owners，不用平台超管专属的 companies/:id/admins', async () => {
     mocks.httpGet.mockResolvedValue({ data: [{ id: 3, username: 'admin' }] })
     expect(await adminLeadOwners()).toEqual([{ id: 3, username: 'admin' }])
@@ -128,6 +147,9 @@ describe('线索契约守门', () => {
     for (const route of backendRoutes) {
       expect(LEAD_GO, `后端缺路径 ${route}`).toContain(`"${route}"`)
     }
+    expect(LEAD_GO).toContain('"/api/admin/leads/:id/follows"')
+    expect(LEAD_GO).toContain('"/api/employee/leads/:id/follows"')
+    expect(LEADS_TS).toContain('`/admin/leads/${id}/follows`')
     // 前端四个调用点，路径与 HTTP 方法一一对应。
     expect(LEADS_TS).toContain("http.get('/admin/leads'")
     expect(LEADS_TS).toContain('`/admin/leads/${id}`')
@@ -143,7 +165,7 @@ describe('线索契约守门', () => {
       won: '已成交',
       lost: '已放弃',
     })
-    for (const label of ['访客提交留资', '跟进访客线索', '访客撤回留资']) {
+    for (const label of ['访客提交留资', '跟进访客线索', '访客撤回留资', '新增线索跟进记录']) {
       expect(AUDIT_TS).toContain(label)
     }
   })

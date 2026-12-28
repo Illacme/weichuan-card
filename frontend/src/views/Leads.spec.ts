@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => ({
   })),
   adminLead: vi.fn(async (_id: number) => ({}) as any),
   adminLeadFollow: vi.fn(async () => ({ code: 0, msg: '已保存' })),
+  adminLeadFollows: vi.fn(async (_id: number) => [] as any[]),
+  adminLeadFollowCreate: vi.fn(async () => ({}) as any),
   adminLeadOwners: vi.fn(async () => [] as any[]),
   // 0098 未读红点：打开线索页后标记已读（推进水位并清侧栏红点）
   markLeadsSeen: vi.fn(async () => undefined),
@@ -57,6 +59,7 @@ const mocks = vi.hoisted(() => ({
   // 组件从这两个模块取常量，mock 必须透出同名导出，否则拿到 undefined 会崩
   LEAD_STATUS_LABELS: { new: '待联系', following: '跟进中', won: '已成交', lost: '已放弃' },
   LEAD_STATUSES: ['new', 'following', 'won', 'lost'],
+  LEAD_CHANNEL_LABELS: { phone: '电话', wechat: '微信', visit: '到店', other: '其他' },
   SOURCE_LABELS: { scan: '扫码', share_card: '转发', search: '搜索', poster: '海报', company: '企业码', unknown: '未知', other: '其他' },
 }))
 vi.mock('@/api/leads', () => mocks)
@@ -242,6 +245,9 @@ describe('Leads 视图守门', () => {
     mocks.adminLeads.mockReset()
     mocks.adminLead.mockReset()
     mocks.adminLeadFollow.mockReset()
+    mocks.adminLeadFollows.mockReset()
+    mocks.adminLeadFollows.mockImplementation(async () => [])
+    mocks.adminLeadFollowCreate.mockReset()
     mocks.adminLeadOwners.mockReset()
     mocks.markLeadsSeen.mockReset()
     mocks.markLeadsSeen.mockImplementation(async () => undefined)
@@ -258,6 +264,7 @@ describe('Leads 视图守门', () => {
       { id: 5, username: '李娜' },
     ])
     vi.mocked(ElMessage.success).mockClear()
+    vi.mocked(ElMessage.warning).mockClear()
   })
 
   it('挂载即拉列表：四档状态中文名、四档计数卡与表格都渲染', async () => {
@@ -390,7 +397,7 @@ describe('Leads 视图守门', () => {
     )!
     statusSelect.vm.$emit('update:modelValue', 'won')
     ownerSelect.vm.$emit('update:modelValue', 5)
-    await w.find('input[data-type="textarea"]').setValue('已签合同')
+    await w.find('.follow-panel input[data-type="textarea"]').setValue('已签合同')
     expect(w.find('.note-count').text()).toBe('4/500')
     await tick()
 
@@ -433,4 +440,78 @@ describe('Leads 视图守门', () => {
     expect(mocks.markLeadsSeen).toHaveBeenCalledTimes(2)
   })
 
+
+  it('跟进记录时间线：打开抽屉即拉时间线并展示跟进人 / 渠道 / 内容 / 状态', async () => {
+    mocks.adminLeadFollows.mockResolvedValue([
+      {
+        id: 1, leadId: 42, actorType: 'employee', actorId: 7, actorName: '张三',
+        channel: 'phone', statusAfter: 'following', content: '拨号后确认需求',
+        nextFollowAt: null, createdAt: '2026-01-03T09:00:00Z',
+      },
+      {
+        id: 2, leadId: 42, actorType: 'admin', actorId: 3, actorName: '王强',
+        channel: 'wechat', statusAfter: 'won', content: '已加微信并签约',
+        nextFollowAt: '2026-01-10T01:00:00Z', createdAt: '2026-01-04T09:00:00Z',
+      },
+    ])
+    const w = await mountPage()
+    await openDrawer(w)
+    expect(mocks.adminLeadFollows).toHaveBeenCalledWith(42)
+    const items = w.findAll('.follow-item')
+    expect(items).toHaveLength(2)
+    expect(items[0].text()).toContain('张三')
+    expect(items[0].text()).toContain('员工')
+    expect(items[0].text()).toContain('电话')
+    expect(items[0].text()).toContain('拨号后确认需求')
+    expect(items[0].text()).toContain('跟进中')
+    expect(items[1].text()).toContain('王强')
+    expect(items[1].text()).toContain('管理员')
+    expect(items[1].text()).toContain('微信')
+    expect(items[1].text()).toContain('下次跟进')
+  })
+
+  it('记一条跟进：提交内容 / 渠道 / 状态，成功后刷新时间线与列表', async () => {
+    mocks.adminLeadFollows.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        id: 9, leadId: 42, actorType: 'admin', actorId: 3, actorName: '王强',
+        channel: 'phone', statusAfter: 'won', content: '电话确认签约',
+        nextFollowAt: null, createdAt: '2026-01-05T09:00:00Z',
+      },
+    ])
+    const w = await mountPage()
+    const listCalls = mocks.adminLeads.mock.calls.length
+    await openDrawer(w)
+    expect(w.find('.follow-empty').text()).toContain('还没有跟进记录')
+
+    await w.find('.follow-add input[data-type="textarea"]').setValue('电话确认签约')
+    const statusSelect = w.findAllComponents(ElSelect).find(
+      (s) => s.props('placeholder') === '跟进后状态'
+    )!
+    statusSelect.vm.$emit('update:modelValue', 'won')
+    await tick()
+
+    const recordBtn = w.findAllComponents(ElButton).find((b) => b.text() === '记录跟进')!
+    await recordBtn.trigger('click')
+    await tick()
+
+    expect(mocks.adminLeadFollowCreate).toHaveBeenCalledWith(42, {
+      content: '电话确认签约',
+      channel: 'phone',
+      status: 'won',
+    })
+    expect(ElMessage.success).toHaveBeenCalledWith('已记录跟进')
+    expect(mocks.adminLeadFollows).toHaveBeenCalledTimes(2)
+    expect(mocks.adminLeads.mock.calls.length).toBe(listCalls + 1)
+    expect(w.find('.follow-item').text()).toContain('电话确认签约')
+  })
+
+  it('跟进内容为空：不提交，提示先填内容', async () => {
+    const w = await mountPage()
+    await openDrawer(w)
+    const recordBtn = w.findAllComponents(ElButton).find((b) => b.text() === '记录跟进')!
+    await recordBtn.trigger('click')
+    await tick()
+    expect(mocks.adminLeadFollowCreate).not.toHaveBeenCalled()
+    expect(ElMessage.warning).toHaveBeenCalledWith('请填写跟进内容')
+  })
 })
