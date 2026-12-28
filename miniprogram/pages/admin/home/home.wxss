@@ -371,6 +371,11 @@
   color: #2f9e5f;
 }
 
+/* 0099 未送达：用主题色提醒「开了提醒却没收到」，不误标成绿色已生效 */
+.adm-tool-state.warn {
+  color: var(--wc-primary);
+}
+
 .adm-tool-right {
   display: flex;
   align-items: center;

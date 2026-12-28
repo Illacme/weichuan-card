@@ -104,8 +104,10 @@
     <view wx:if="{{reminderReady}}" class="adm-tool adm-tool-reminder">
       <text class="adm-tool-name" bindtap="onToggleReminder">待办提醒</text>
       <view class="adm-tool-right">
-        <text class="adm-tool-state {{reminderOn ? 'on' : ''}}" bindtap="onToggleReminder">{{reminderBusy ? '处理中' : (reminderOn ? '提醒已开启' : '开启提醒')}}</text>
-        <text wx:if="{{reminderOn}}" class="adm-renew {{reminderRenewing ? 'adm-renew-disabled' : ''}}" catchtap="onRenewReminder">{{reminderRenewing ? '处理中' : '续期'}}</text>
+        <!-- 0099：上次提醒因配额用尽未送达时，状态改「上次未送达」，续期按钮改「补充授权」，
+             让用户知道开了提醒却一条没收到，并能就地补一条授权额度。 -->
+        <text class="adm-tool-state {{reminderOn ? (reminderFailed ? 'warn' : 'on') : ''}}" bindtap="onToggleReminder">{{reminderBusy ? '处理中' : (reminderOn ? (reminderFailed ? '上次未送达' : '提醒已开启') : '开启提醒')}}</text>
+        <text wx:if="{{reminderOn}}" class="adm-renew {{reminderRenewing ? 'adm-renew-disabled' : ''}}" catchtap="onRenewReminder">{{reminderRenewing ? '处理中' : (reminderFailed ? '补充授权' : '续期')}}</text>
       </view>
     </view>
   </view>

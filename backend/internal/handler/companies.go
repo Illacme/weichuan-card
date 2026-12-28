@@ -222,6 +222,9 @@ func RegisterCompanies(r *gin.Engine, db *gorm.DB, res storage.Resolver, refresh
 			// 当前账号是否在小程序里开过待办提醒：工作台据此显示开关状态。
 			// 它不是密钥，与 wechatBound 同属「用户自己的状态」，回布尔即可。
 			"todoSubscribed": a.TodoSubscribe,
+			// 0099：最近一次待办提醒因 43101（未授权/配额用尽）未送达。
+			// 工作台据此提示「上次未送达 · 补充授权」，不让配额静默耗尽。
+			"todoNotifyFailed": a.TodoNotifyFailedAt != nil,
 			// 独立版企业锁定：前端据此把「企业管理」页切为只读。
 			// 后端各写接口也有 writeLocked 拦截——双保险，避免只靠前端隐藏按钮被绕过。
 			"independentLock": independentLocked(),

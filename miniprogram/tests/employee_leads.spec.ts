@@ -82,18 +82,18 @@ function lastToast(): string {
   return calls.length ? calls[calls.length - 1][0].title : ''
 }
 
-// 让 /api/employee/me 返回指定 leadNotify，其余请求给空成功响应。
-function stubMe(leadNotify: boolean, wechatBound = true) {
+// 让 /api/employee/me 返回指定 leadNotify（0099 可带未送达标记），其余请求给空成功响应。
+function stubMe(leadNotify: boolean, wechatBound = true, leadNotifyFailed = false) {
   mocks.request.mockImplementation(async (m: string, path: string) => {
     if (m === 'GET' && path === '/api/employee/me') {
-      return { code: 0, leadNotify, wechatBound }
+      return { code: 0, leadNotify, wechatBound, leadNotifyFailed }
     }
     return { code: 0, data: [], total: 0 }
   })
 }
 
-async function leadsWithNotify(leadNotify: boolean, wechatBound = true) {
-  stubMe(leadNotify, wechatBound)
+async function leadsWithNotify(leadNotify: boolean, wechatBound = true, leadNotifyFailed = false) {
+  stubMe(leadNotify, wechatBound, leadNotifyFailed)
   const p = await load()
   p.onShow()
   await flush()
@@ -398,6 +398,40 @@ describe('员工端访客线索页 · 新线索提醒开关', () => {
     expect(mocks.requestLeadNotifySubscribe).toHaveBeenCalledTimes(1)
   })
 
+  it('0099 续期同意（正常态）：只攒额度，不上报后端、不改开关', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('accept'))
+    const p = await leadsWithNotify(true, true, false)
+
+    p.onRenewNotify()
+    await flush()
+
+    expect(mocks.request).not.toHaveBeenCalledWith('POST', '/api/employee/lead-notify', expect.anything())
+    expect(p.data.leadNotify).toBe(true)
+    expect(p.data.leadNotifyFailed).toBe(false)
+    expect(p.data.renewing).toBe(false)
+    expect(lastToast()).toContain('已续期')
+  })
+
+  it('0099 上次未送达：重新授权上报后端清标记并恢复，按钮不再挂「未送达」', async () => {
+    mocks.requestLeadNotifySubscribe.mockImplementation((emit) => emit('accept'))
+    const p = await leadsWithNotify(true, true, true)
+    expect(p.data.leadNotifyFailed).toBe(true)
+
+    p.onRenewNotify()
+    await flush()
+
+    const post = mocks.request.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/employee/lead-notify'
+    )
+    expect(post).toHaveLength(1)
+    expect(post[0][2]).toEqual({ accepted: true })
+    expect(p.data.leadNotifyFailed).toBe(false)
+    expect(p.data.leadNotify).toBe(true)
+    expect(p.data.renewing).toBe(false)
+    expect(p.data.leadNotifyBusy).toBe(false)
+    expect(lastToast()).toContain('补充授权')
+  })
+
   // 续期被拒：微信对「总是保持以上选择+拒绝」的模板不再弹窗，直接回 reject。
   // 用户看到「未同意」却无从下手——必须识别「设置里关了」并给出可操作的引导。
   it('续期被拒 + 设置里是「不接收」：先弹引导说明「去设置→通知管理→留言通知改为接收」，确认才打开设置页', async () => {
@@ -545,6 +579,17 @@ describe('员工端访客线索页 · 新线索提醒开关', () => {
     // 旧的「两条横条 + 点此关闭 + 纯文字开关」必须消失
     expect(wxml).not.toContain('点此关闭')
     expect(wxml).not.toContain('class="ele-renew-sub"')
+  })
+
+  it('0099 WXML：未送达时副标题如实说明，续期按钮改「重新授权」（源码级）', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toContain('leadNotifyFailed')
+    expect(wxml).toContain('上次提醒没送达')
+    expect(wxml).toContain('重新授权')
+    expect(wxml).toContain('上次通知未送达')
   })
 
   it('WXML 不显示假的额度余额：微信没有查询剩余订阅次数的接口（源码级）', () => {

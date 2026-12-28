@@ -8198,3 +8198,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 契约 | `docs/openapi.yaml` 新增 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post），基线 183 → **185 paths** |
 
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestLeadUnreadAndSeen`：未读口径 / 按管理员各记各的 / 按企业隔离 / seen 清零 / 新线索重新计入 / 非 new 不计入 / 401·403 鉴权）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3153 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（185 paths / 184 路由）全绿。
+
+## 第一百六十一轮：订阅配额不足引导（0099，2026-12-28）
+
+增长项 1「线索提醒可靠触达」的第二块：一次性订阅按模板计配额且没有查余额接口，43101（未授权 / 配额用尽）以前只打一行日志，用户看到的是「开了提醒却一条都没收到」。本轮把「未送达」变成可见、可自愈的状态。
+
+| 面 | 改动 |
+|---|---|
+| 后端模型 | `admins.todo_notify_failed_at` / `employees.lead_notify_failed_at`（0099 迁移，NULL=最近一次已送达或从未失败）；`Admin.TodoNotifyFailedAt`、`Employee.LeadNotifyFailedAt` 均 `json:"-"`。迁移 0099、顶层 `0001_init.sql` 重生成（36 表 552 列/索引项）、history 99 |
+| 发送侧 | `subscribe.go` 新增 `markAdminTodoNotifyFailed` / `markEmployeeLeadNotifyFailed`：`notifyAdminTodo`、`notifyPlatformAdminTodo`、`notifyEmployeeLead` 三处 switch 统一接入——发送成功清标记、`wechat.IsSubscribeNotGranted(err)`（43101）落标记、其它错误（47003 等用户补充授权解决不了的）不落。写标记失败只记日志，绝不影响业务接口 |
+| 清除侧 | `POST /api/admin/wechat/subscribe`（开启 / 续期 / 关闭）与 `POST /api/employee/lead-notify`（幂等续期分支 + 切换分支）都清标记：用户刚点过授权或明确关掉提醒，提示都该消失 |
+| 接口 | `/api/admin/me` 根级新增 `todoNotifyFailed`，`/api/employee/me` 根级新增 `leadNotifyFailed`（均布尔，与 `todoSubscribed` / `leadNotify` 并列；无新增路由，基线仍 185 paths） |
+| 小程序 | 工作台：`reminderFailed` 为真时待办提醒行状态改「上次未送达」（主题色）、续期按钮改「补充授权」；点补充授权走 `submitReminder` 带新 code 上报后端清标记并复位。员工线索页：卡片副标题「上次提醒没送达，重新授权后恢复」、底部提示「上次通知未送达，重新授权后恢复」、按钮「重新授权」；点它走 `submitLeadNotify(true)`（幂等分支清标记）。正常续期仍只攒额度、不打后端 |
+
+**验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestAdminTodoNotifyFailedFlagAndMe`、`TestPlatformAdminTodoNotifyFailedFlag`、`TestEmployeeLeadNotifyFailedFlagAndMe`、`TestAdminTodoSubscribeClearsFailedFlag`、`TestEmployeeLeadNotifyClearsFailedFlag`：43101 落标记 / 成功清标记 / 非 43101 不落 / me 布尔 / 两条开关接口清标记）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3158 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（185 paths / 184 路由）全绿。
+线上：后端交叉编译替换并重启 `:8081`（pid 4119146，日志 `[MIGRATE] 已应用 1 个迁移：0099_notify_failed_flags.sql` 与 `listen :8081`，sha256 `8eb2212a…`，备份 `server-linux-amd64.bak-20261228184602`），`migrations/` 同步 history 99 + 顶层 1；前端壳 `index-BYqsmYhJ.js` → `index-m8pri_UV.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/leads`：新壳生效、`GET /api/admin/me` 返回 `todoNotifyFailed: false`（字段存在）、`/api/admin/leads/unread` 正常；测试站 `:8080` 未受影响。

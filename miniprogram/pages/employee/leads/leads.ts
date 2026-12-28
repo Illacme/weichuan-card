@@ -66,6 +66,9 @@ Page({
     leadNotify: false,
     leadNotifyReady: false,
     leadNotifyBusy: false,
+    // 0099：最近一次新线索提醒因 43101（未授权/配额用尽）未送达，/api/employee/me 下发。
+    // 为真时卡片副标题改「上次提醒没送达」，续期按钮改「重新授权」。
+    leadNotifyFailed: false,
     // 未绑微信不发开启请求：后端也会拦，但前端先拦省一次白授权（弹窗后才知道没绑）。
     wechatBound: false,
     // 续期：微信一次性订阅同意一次只发一条，已开启提醒时进本页点一下再攒一条。
@@ -87,6 +90,7 @@ Page({
       if (r && r.code === 0) {
         this.setData({
           leadNotify: r.leadNotify === true,
+          leadNotifyFailed: r.leadNotifyFailed === true,
           wechatBound: r.wechatBound === true,
         })
       }
@@ -184,7 +188,8 @@ Page({
     try {
       const r = await request<any>('POST', '/api/employee/lead-notify', { accepted })
       if (r && r.code === 0) {
-        this.setData({ leadNotify: accepted })
+        // 后端在开启 / 续期 / 关闭时都会清掉「未送达」标记（0099），本地同步复位。
+        this.setData({ leadNotify: accepted, leadNotifyFailed: false })
         wx.showToast({ title: successTip, icon: 'none' })
       } else {
         wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
@@ -192,7 +197,7 @@ Page({
     } catch {
       wx.showToast({ title: '保存失败，请重试', icon: 'none' })
     } finally {
-      this.setData({ leadNotifyBusy: false })
+      this.setData({ leadNotifyBusy: false, renewing: false })
     }
   },
 
@@ -255,7 +260,7 @@ Page({
 
   // 续期：仅「已开启提醒」时可见（wxml 用 leadNotify 控制）。
   // 微信一次性订阅同意一次只发一条，进本页点一下再攒一条配额。
-  // 只是「攒配额」，不改服务端开关，也不上报后端。
+  // 只是「攒配额」，不改服务端开关；仅「上次未送达」时上报一次清后端标记（0099）。
   //
   // 失败路径与开关开启共用 diagnoseSubscribeFailure / guideToNotifySetting：
   // 微信有两种「没弹窗」——模板长期设成不接收（success.reject）、
@@ -265,6 +270,11 @@ Page({
     this.setData({ renewing: true })
     requestLeadNotifySubscribe((result, detail) => {
       if (result === 'accept') {
+        if (this.data.leadNotifyFailed) {
+          // 补充授权：上报一次让后端清「未送达」标记，否则提示一直挂着。
+          void this.submitLeadNotify(true, '已补充授权，提醒恢复')
+          return
+        }
         this.setData({ renewing: false })
         wx.showToast({ title: '已续期，下一条线索会通知你', icon: 'none' })
         return

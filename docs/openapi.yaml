@@ -2156,6 +2156,11 @@ paths:
                       todoSubscribed:
                         type: boolean
                         description: 当前账号是否在小程序里开过「管理员待办提醒」（与微信绑定是两回事）
+                      todoNotifyFailed:
+                        type: boolean
+                        description: |
+                          0099：最近一次待办提醒因 43101（未授权 / 一次性订阅配额用尽）未送达。
+                          小程序工作台据此提示「上次未送达 · 补充授权」；重新授权 / 续期 / 关闭提醒或下次送达成功即清除。
                       independentLock:
                         type: boolean
                         description: 独立版企业锁定：为真时后台企业管理页只读
@@ -2288,6 +2293,16 @@ paths:
                   staffCardBgEnabled:
                     type: boolean
                     description: 企业是否开放员工自选名片卡背景（0096，根级，不在 data 内）。缺省 false。
+                  leadNotify:
+                    type: boolean
+                    description: |
+                      本人是否开启了「新线索提醒」（根级，不在 data 内）；名片页留资后
+                      通过微信一次性订阅通知本人。与员工令牌、企业隔离同口径。
+                  leadNotifyFailed:
+                    type: boolean
+                    description: |
+                      0099：最近一次新线索提醒因 43101（未授权 / 一次性订阅配额用尽）未送达。
+                      小程序线索页据此提示「上次未送达 · 重新授权」；重新授权 / 续期 / 关闭提醒或下次送达成功即清除。
     put:
       tags: [员工端]
       summary: 提交名片信息修改申请（审核通过后才生效）

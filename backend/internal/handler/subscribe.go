@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"weichuan/internal/config"
 	"weichuan/internal/license"
@@ -285,6 +286,49 @@ func wxSourceOf(db *gorm.DB, cfg config.Config, companyID int64, boundAppID stri
 	return 0
 }
 
+// markAdminTodoNotifyFailed 记录 / 清除管理员待办提醒的「未送达」标记（0099）。
+//
+// 只服务 43101（未授权或一次性订阅额度用尽）——这是补充授权能解决的那一类。
+// 发送成功时顺手清掉：若之前记过失败，工作台的「补充授权」提示随之消失。
+// 写失败只记日志，绝不反过来影响业务接口（通知只是增强）。
+func markAdminTodoNotifyFailed(db *gorm.DB, adminID int64, failed bool) {
+	if db == nil || adminID <= 0 {
+		return
+	}
+	q := db.Model(&model.Admin{}).Where("id = ?", adminID)
+	var err error
+	if failed {
+		err = q.UpdateColumn("todo_notify_failed_at", time.Now()).Error
+	} else {
+		err = q.Where("todo_notify_failed_at IS NOT NULL").
+			UpdateColumn("todo_notify_failed_at", nil).Error
+	}
+	if err != nil {
+		log.Printf("[SUBSCRIBE] 更新管理员待办提醒送达标记失败 admin=%d failed=%v err=%v",
+			adminID, failed, err)
+	}
+}
+
+// markEmployeeLeadNotifyFailed 记录 / 清除员工新线索提醒的「未送达」标记（0099）。
+// 口径与 markAdminTodoNotifyFailed 完全一致，只是落在 employees 表。
+func markEmployeeLeadNotifyFailed(db *gorm.DB, staffID int64, failed bool) {
+	if db == nil || staffID <= 0 {
+		return
+	}
+	q := db.Model(&model.Employee{}).Where("staff_id = ?", staffID)
+	var err error
+	if failed {
+		err = q.UpdateColumn("lead_notify_failed_at", time.Now()).Error
+	} else {
+		err = q.Where("lead_notify_failed_at IS NOT NULL").
+			UpdateColumn("lead_notify_failed_at", nil).Error
+	}
+	if err != nil {
+		log.Printf("[SUBSCRIBE] 更新员工新线索提醒送达标记失败 staff=%d failed=%v err=%v",
+			staffID, failed, err)
+	}
+}
+
 // notifyAdminTodo 给本企业所有「已开启待办提醒」的管理员下发一条通知。
 //
 // 发不出去不是故障：微信一次性订阅按模板计配额，且没有查配额接口——
@@ -329,8 +373,11 @@ func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
 			})
 			switch {
 			case err == nil:
-				// 送达成功，无需日志
+				// 送达成功：清掉之前可能记过的「未送达」标记（无标记时是一条空更新）
+				markAdminTodoNotifyFailed(db, a.ID, false)
 			case wechat.IsSubscribeNotGranted(err):
+				// 43101：配额用尽 / 未授权。落标记让工作台提示「补充授权」，不再静默失败
+				markAdminTodoNotifyFailed(db, a.ID, true)
 				log.Printf("[SUBSCRIBE] 待办提醒未送达（用户未订阅或配额已用尽）company=%d admin=%d", n.CompanyID, a.ID)
 			default:
 				log.Printf("[SUBSCRIBE] 待办提醒发送失败 company=%d admin=%d err=%v；%s",
@@ -393,7 +440,9 @@ func notifyPlatformAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) 
 			})
 			switch {
 			case err == nil:
+				markAdminTodoNotifyFailed(db, a.ID, false)
 			case wechat.IsSubscribeNotGranted(err):
+				markAdminTodoNotifyFailed(db, a.ID, true)
 				log.Printf("[SUBSCRIBE] 平台待办提醒未送达（用户未订阅或配额已用尽）admin=%d", a.ID)
 			default:
 				log.Printf("[SUBSCRIBE] 平台待办提醒发送失败 admin=%d err=%v；%s",
@@ -482,8 +531,11 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 		})
 		switch {
 		case sendErr == nil:
-			// 送达成功，无需日志
+			// 送达成功：清掉之前可能记过的「未送达」标记
+			markEmployeeLeadNotifyFailed(db, n.StaffID, false)
 		case wechat.IsSubscribeNotGranted(sendErr):
+			// 43101：配额用尽 / 未授权。落标记让员工线索页提示「补充授权」
+			markEmployeeLeadNotifyFailed(db, n.StaffID, true)
 			log.Printf("[SUBSCRIBE] 新线索提醒未送达（用户未订阅或配额已用尽）company=%d staff=%d",
 				n.CompanyID, n.StaffID)
 		default:

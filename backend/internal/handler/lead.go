@@ -977,13 +977,21 @@ func employeeLeadNotifyHandler(db *gorm.DB) gin.HandlerFunc {
 		}
 		// 已经是目标值时是幂等重复点击：不写库，也不记审计，
 		// 否则连点两下会在审计里留下两条无法区分的开关记录。
+		// 但「续期」也走这条路径（开关本来就是开的，再上报一次 accepted=true）：
+		// 顺手清掉上次「未送达」标记（0099），否则补充授权后提示还挂着。
 		if emp.LeadNotify == req.Accepted {
+			if err := db.Model(&model.Employee{}).
+				Where("staff_id = ? AND lead_notify_failed_at IS NOT NULL", staffID).
+				UpdateColumn("lead_notify_failed_at", nil).Error; err != nil {
+				log.Printf("[SUBSCRIBE] 清除员工新线索提醒未送达标记失败 staff=%d err=%v", staffID, err)
+			}
 			c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已保存"})
 			return
 		}
 		// Updates 用 map 而非结构体：结构体会把 false 当零值忽略，关不掉提醒。
+		// lead_notify_failed_at 一并清空：刚重新授权或关闭提醒，未送达提示都该消失。
 		if err := db.Model(&model.Employee{}).Where("staff_id = ?", staffID).
-			Updates(map[string]any{"lead_notify": req.Accepted}).Error; err != nil {
+			Updates(map[string]any{"lead_notify": req.Accepted, "lead_notify_failed_at": nil}).Error; err != nil {
 			dbWriteFailed(c, "employee.lead_notify", "保存失败", err)
 			return
 		}

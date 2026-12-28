@@ -242,6 +242,9 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 新线索提醒开关：与 wechatBound 同放根级，不塞进 data=Employee 契约。
 			// 端上据此渲染「我的」页的开关态与线索页的续期按钮。
 			"leadNotify": e.LeadNotify,
+			// 0099：最近一次新线索提醒因 43101（未授权/配额用尽）未送达。
+			// 线索页据此把续期提示改成「上次未送达 · 补充授权」。
+			"leadNotifyFailed": e.LeadNotifyFailedAt != nil,
 			// 小程序「我的」页四个菜单入口的显示开关：按员工逐个授权，放在根级
 			// 而不是塞进 data——data 是 Employee 契约，小程序端多页在消费它；
 			// 新增四个布尔不需要改动那个结构。前端按 true 才渲染。

@@ -338,7 +338,37 @@ describe('工作台首页', () => {
     expect(toast).toContain('续期')
   })
 
-  it('续期 + 模板长期设成不接收：引导把「工作任务待办通知」改为接收', async () => {
+  it('0099 上次未送达：工作台提示，点补充授权上报后端清标记并恢复', async () => {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (path === '/api/admin/me') {
+        return { code: 0, data: { todoSubscribed: true, todoNotifyFailed: true } }
+      }
+      if (m === 'POST' && path === '/api/admin/wechat/subscribe') return { code: 0 }
+      return { code: 0, data: [], total: 0 }
+    })
+    mocks.requestAdminTodoSubscribe.mockImplementation((emit: any) => emit('accept'))
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.reminderOn).toBe(true)
+    expect(p.data.reminderFailed).toBe(true)
+
+    p.onRenewReminder()
+    await flush()
+
+    // 补充授权必须带上新 code 上报后端，后端才会清掉「未送达」标记
+    expect(mocks.adminRequest).toHaveBeenCalledWith(
+      'POST', '/api/admin/wechat/subscribe', { code: 'login-code-1', accepted: true }
+    )
+    expect(p.data.reminderFailed).toBe(false)
+    expect(p.data.reminderOn).toBe(true)
+    expect(p.data.reminderRenewing).toBe(false)
+    expect(p.data.reminderBusy).toBe(false)
+    const toast = wxStub.showToast.mock.calls[wxStub.showToast.mock.calls.length - 1][0].title
+    expect(toast).toContain('补充授权')
+  })
+
+  it('0099 续期 + 模板长期设成不接收：引导把「工作任务待办通知」改为接收', async () => {
     mocks.adminRequest.mockImplementation(async (_m: string, path: string) =>
       path === '/api/admin/me' ? { code: 0, data: { todoSubscribed: true } } : { code: 0 }
     )
@@ -488,6 +518,17 @@ describe('工作台首页', () => {
     expect(wxml).toContain('onRenewReminder')
     expect(wxml).toContain('reminderOn')
     expect(wxml).not.toContain('额度剩')
+  })
+
+  it('0099 WXML/WXSS：未送达时显示「上次未送达」并把续期改成「补充授权」（源码级）', () => {
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/home/home.wxml'), 'utf-8')
+    expect(wxml).toContain('reminderFailed')
+    expect(wxml).toContain('上次未送达')
+    expect(wxml).toContain('补充授权')
+    expect(wxml).toMatch(/reminderOn \? \(reminderFailed \? 'warn' : 'on'\)/)
+    const wxss = readFileSync(resolve(HERE, '../pages/admin/home/home.wxss'), 'utf-8')
+    expect(wxss).toContain('.adm-tool-state.warn')
+    expect(wxss).toMatch(/\.adm-tool-state\.warn \{[^}]*var\(--wc-primary\)/)
   })
 
   it('待办清单按「谁在等」排序：开通/修改（客户在等）→ 线索（商机）→ 违规（合规），0 条也保留入口', async () => {

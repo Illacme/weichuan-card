@@ -207,7 +207,9 @@ func adminTodoSubscribeHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到管理员"})
 			return
 		}
-		updates := map[string]any{"todo_subscribe": req.Accepted}
+		// 开启 / 关闭 / 重新授权（续期）都走这里：顺手清掉「上次未送达」标记（0099）——
+		// 用户刚点过订阅授权，要么重新攒到额度、要么明确关掉提醒，提示都该消失。
+		updates := map[string]any{"todo_subscribe": req.Accepted, "todo_notify_failed_at": nil}
 		if req.Accepted {
 			code := strings.TrimSpace(req.Code)
 			if code == "" {

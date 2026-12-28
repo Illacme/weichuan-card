@@ -43,8 +43,12 @@ type Employee struct {
 	// 「明确不要」——这里不用 *bool，新增字段没有「没表态=默认开」的历史包袱。
 	// json:"-"：不出 Employee 契约，公开接口 /api/team 等绝不携带这个开关；
 	// 端上从 /api/employee/me 的根级 leadNotify 读（与 wechatBound 同位置）。
-	LeadNotify bool      `gorm:"column:lead_notify;default:false" json:"-"`
-	CreatedAt  time.Time `gorm:"column:created_at" json:"createdAt"`
+	LeadNotify bool `gorm:"column:lead_notify;default:false" json:"-"`
+	// LeadNotifyFailedAt 新线索提醒最近一次未送达（微信 43101：未授权或一次性订阅
+	// 额度用尽）的时间（0099）。与 Admin.TodoNotifyFailedAt 同口径：只记补充授权
+	// 能解决的失败，发送成功或员工重新授权后清回 NULL。
+	LeadNotifyFailedAt *time.Time `gorm:"column:lead_notify_failed_at" json:"-"`
+	CreatedAt          time.Time  `gorm:"column:created_at" json:"createdAt"`
 
 	// ---- PII 明文：只存在内存，不落库（gorm:"-"）。读写由 pii 钩子在边界加解密，
 	//      因此 handler 仍按普通字符串使用这些字段，无感。JSON 名保持不变（对外契约不变）。
@@ -1038,7 +1042,13 @@ type Admin struct {
 	// 的线索数。按管理员各记各的：两位管理员谁先打开线索页，只清自己的红点。
 	// NULL = 从没看过，所有待联系线索都算未读。只是个人阅读状态，不记审计。
 	LeadSeenAt *time.Time `gorm:"column:lead_seen_at" json:"-"`
-	CreatedAt  time.Time  `gorm:"column:created_at" json:"createdAt"`
+	// TodoNotifyFailedAt 待办提醒最近一次未送达（微信 43101：未授权或一次性订阅
+	// 额度用尽）的时间（0099）。
+	//
+	// 只记「补充授权能解决」的失败：发送成功或管理员重新授权后清回 NULL。
+	// 端上据此在工作台提示「上次未送达 · 补充授权」，不让配额静默耗尽。
+	TodoNotifyFailedAt *time.Time `gorm:"column:todo_notify_failed_at" json:"-"`
+	CreatedAt          time.Time  `gorm:"column:created_at" json:"createdAt"`
 }
 
 // RevokedSession 已吊销会话黑名单（单设备精确吊销）。

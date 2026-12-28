@@ -55,8 +55,12 @@ Page({
     reminderReady: false,
     reminderOn: false,
     reminderBusy: false,
-    // 续期只攒微信一次性订阅额度，不改服务端开关，也不上报后端。
+    // 续期只攒微信一次性订阅额度，不改服务端开关；仅「上次未送达」时上报一次
+    // 以清掉后端标记（0099），正常续期不打后端。
     reminderRenewing: false,
+    // 0099：最近一次待办提醒因 43101（未授权/配额用尽）未送达，/api/admin/me 下发。
+    // 为真时把状态改成「上次未送达」、续期按钮改成「补充授权」。
+    reminderFailed: false,
     // 当前管理员自己的微信绑定状态：/api/admin/me 下发，不靠猜。
     adminName: '',
     wxBound: false,
@@ -208,6 +212,7 @@ Page({
         // /api/admin/me 是身份自身的状态，不需要等模板预取完就能显示。
         // 模板没配时 reminderReady=false，WXML 整块不渲染。
         reminderOn: !!mine.todoSubscribed,
+        reminderFailed: mine.todoNotifyFailed === true,
         adminName: mine.username || '',
         // 企业码弹层副标题填企业简称，与员工名片页弹层同口径
         companyName: mine.companyShortName || mine.companyName || '',
@@ -353,7 +358,8 @@ Page({
       }
       const r = await adminRequest('POST', '/api/admin/wechat/subscribe', { code, accepted })
       if (r && r.code === 0) {
-        this.setData({ reminderOn: accepted })
+        // 后端在开启 / 续期 / 关闭时都会清掉「未送达」标记（0099），本地同步复位。
+        this.setData({ reminderOn: accepted, reminderFailed: false })
         wx.showToast({ title: successTip, icon: 'none' })
       } else {
         wx.showToast({ title: (r && r.msg) || '保存失败', icon: 'none' })
@@ -361,7 +367,7 @@ Page({
     } catch {
       wx.showToast({ title: '保存失败，请重试', icon: 'none' })
     } finally {
-      this.setData({ reminderBusy: false })
+      this.setData({ reminderBusy: false, reminderRenewing: false })
     }
   },
 
@@ -420,11 +426,17 @@ Page({
 
   // 续期：一次性订阅发一条就消耗一条额度，没有查询余额的接口。
   // 已开启时点一下再攒一条；只弹微信授权，不改服务端开关、不打上报接口。
+  // 但若上次提醒因配额用尽未送达（0099），这次「补充授权」必须上报后端清标记，
+  // 否则工作台的「上次未送达」提示会一直挂着。
   onRenewReminder() {
     if (this.data.reminderRenewing) return
     this.setData({ reminderRenewing: true })
     requestAdminTodoSubscribe((result, detail) => {
       if (result === 'accept') {
+        if (this.data.reminderFailed) {
+          void this.submitReminder(true, '已补充授权，提醒恢复')
+          return
+        }
         this.setData({ reminderRenewing: false })
         wx.showToast({ title: '已续期，下一条待办会通知你', icon: 'none' })
         return

@@ -20,7 +20,8 @@
       </view>
       <view class="ele-notify-text">
         <view class="ele-notify-title">新线索提醒</view>
-        <view class="ele-notify-sub">{{leadNotify ? '有人留资时用微信通知你' : '开启后，有人留资会通知你'}}</view>
+        <!-- 0099：上次提醒因配额用尽未送达时，副标题如实说明，不再显示「有人留资时用微信通知你」 -->
+        <view class="ele-notify-sub">{{leadNotifyFailed ? '上次提醒没送达，重新授权后恢复' : (leadNotify ? '有人留资时用微信通知你' : '开启后，有人留资会通知你')}}</view>
       </view>
       <view class="ele-switch {{leadNotify ? 'on' : ''}}">
         <view class="ele-switch-knob"></view>
@@ -29,8 +30,8 @@
     <!-- 续期：一次性订阅同意一次只发一条，开启后进本页点一下再攒一条。
          微信没有查询剩余额度的接口，不显示「剩 N 条」这种拿不到的数字。 -->
     <view class="ele-notify-foot" wx:if="{{leadNotify}}">
-      <text class="ele-notify-tip">一次性订阅，额度用完可续期</text>
-      <text class="ele-renew-btn {{renewing ? 'busy' : ''}}" bindtap="onRenewNotify">{{renewing ? '处理中' : '续期'}}</text>
+      <text class="ele-notify-tip">{{leadNotifyFailed ? '上次通知未送达，重新授权后恢复' : '一次性订阅，额度用完可续期'}}</text>
+      <text class="ele-renew-btn {{renewing ? 'busy' : ''}}" bindtap="onRenewNotify">{{renewing ? '处理中' : (leadNotifyFailed ? '重新授权' : '续期')}}</text>
     </view>
   </view>
 

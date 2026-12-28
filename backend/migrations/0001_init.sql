@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS employees (
   show_lead_entry TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '是否显示员工「我的」页访客线索入口：1=显示，0=隐藏（缺省）',
   open_app_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'openid 所属小程序 AppID，空=老数据按企业口径处理',
-  INDEX idx_emp_open_app_id (open_app_id)
+  INDEX idx_emp_open_app_id (open_app_id),
+  lead_notify_failed_at DATETIME NULL
+  COMMENT '新线索提醒最近一次未送达（43101）的时间（0099，补充授权后清除）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_infos (
@@ -268,7 +270,9 @@ CREATE TABLE IF NOT EXISTS admins (
   wx_app_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'wx_openid 所属小程序 AppID，空=老数据按企业口径处理',
   INDEX idx_admins_wx_app_id (wx_app_id),
   lead_seen_at DATETIME NULL
-  COMMENT '上次查看访客线索的时间水位（0098，未读红点口径）'
+  COMMENT '上次查看访客线索的时间水位（0098，未读红点口径）',
+  todo_notify_failed_at DATETIME NULL
+  COMMENT '待办提醒最近一次未送达（43101）的时间（0099，补充授权后清除）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (
