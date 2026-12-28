@@ -113,6 +113,9 @@ type Config struct {
 	// 到期是「天」级事件，扫得再勤也不会更早发现，只会每天多几条日志；
 	// 调小只为测试或演示（下限 1 分钟，避免 time.NewTicker panic）。
 	LicenseRemindInterval time.Duration
+	// LeadSLARemindInterval 线索超时未联系 SLA 扫描间隔（LEAD_SLA_REMIND_MINUTES，
+	// 默认 1440 = 24 小时）。此前只在启动时扫一次，服务长期不重启会延迟提醒。
+	LeadSLARemindInterval time.Duration
 	// LeadFollowRemindInterval 线索到点跟进提醒扫描间隔（LEAD_FOLLOW_REMIND_MINUTES，
 	// 默认 10 分钟）。next_follow_at 精确到分钟（约定某天按当天 09:00 落库），
 	// 10 分钟扫描足以在到点后尽快提醒；下限 1 分钟，避免 time.NewTicker panic。
@@ -223,6 +226,7 @@ func Load() Config {
 		StatPurgeInterval:    time.Duration(atoi(getEnv("STAT_PURGE_MINUTES", "720"), 720)) * time.Minute,
 		// 默认 24 小时；下限 1 分钟（0/负数会让 time.NewTicker panic）
 		LicenseRemindInterval:    remindInterval(getEnv("LICENSE_REMIND_MINUTES", "1440")),
+		LeadSLARemindInterval:    positiveMinutes(getEnv("LEAD_SLA_REMIND_MINUTES", "1440"), 1440),
 		LeadFollowRemindInterval: positiveMinutes(getEnv("LEAD_FOLLOW_REMIND_MINUTES", "10"), 10),
 		LogFormat:                getEnv("LOG_FORMAT", "text"),
 		MetricsAllowCIDR:         splitList(getEnv("METRICS_ALLOW_CIDR", "")),

@@ -157,8 +157,10 @@ func main() {
 		handler.LicenseReminderNotifier(db, cfg))
 	defer stopLicenseRemind()
 
-	// 线索 SLA 超时提醒（与生产同一套逻辑，本地也能跑）
+	// 线索 SLA 超时提醒（与生产同一套逻辑与扫描间隔）
 	handler.CheckLeadSLA(db, cfg, time.Now())
+	stopLeadSLARemind := handler.StartLeadSLAReminder(db, cfg, cfg.LeadSLARemindInterval)
+	defer stopLeadSLARemind()
 
 	// 线索到点跟进提醒（0102，与生产同一套逻辑与扫描间隔）
 	handler.CheckLeadFollowDue(db, cfg, time.Now())

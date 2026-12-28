@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -20,6 +21,7 @@ import (
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
 	"weichuan/internal/pii"
+	"weichuan/internal/safego"
 	"weichuan/internal/setting"
 
 	"github.com/gin-gonic/gin"
@@ -1079,5 +1081,47 @@ func CheckLeadSLA(db *gorm.DB, cfg config.Config, now time.Time) {
 			Update("sla_notified_at", now).Error; err != nil {
 			log.Printf("[LEAD][SLA] 标记 sla_notified_at 失败（company=%d）：%v", r.CompanyID, err)
 		}
+	}
+}
+
+// DefaultLeadSLARemindInterval SLA 超时提醒的默认扫描间隔（24 小时）。
+// 超时阈值以「天」计，扫得更勤不会更早发现，只会增加空转查询。
+const DefaultLeadSLARemindInterval = 24 * time.Hour
+
+// StartLeadSLAReminder 启动后台定期 SLA 扫描，返回停止函数。
+//
+// 此前 CheckLeadSLA 只在启动时跑一次：服务长期不重启时，超时线索要等到下次
+// 重启才会补发提醒。与 StartLeadFollowReminder 同构（stop 返回即协程退出），
+// 启动先扫一次补停机期间跨过的阈值，之后每 LEAD_SLA_REMIND_MINUTES 扫一次。
+func StartLeadSLAReminder(db *gorm.DB, cfg config.Config, interval time.Duration) (stop func()) {
+	if interval <= 0 {
+		interval = DefaultLeadSLARemindInterval
+	}
+	ticker := time.NewTicker(interval)
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	var once sync.Once
+	safego.Run("lead.sla.remind", func() {
+		defer ticker.Stop()
+		defer close(stopped)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			select {
+			case <-ticker.C:
+				CheckLeadSLA(db, cfg, time.Now())
+			case <-done:
+				return
+			}
+		}
+	})
+	return func() {
+		once.Do(func() {
+			close(done)
+			<-stopped
+		})
 	}
 }

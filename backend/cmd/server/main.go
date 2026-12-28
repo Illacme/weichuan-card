@@ -328,9 +328,12 @@ func main() {
 		handler.LicenseReminderNotifier(db, cfg))
 	defer stopLicenseRemind()
 
-	// 线索 SLA 超时提醒：与授权到期提醒同一套每日扫描节奏，但走独立的检查函数——
-	// 线索超时是天级事件，扫得更勤没有收益。发过即标记 sla_notified_at，不重复发。
+	// 线索 SLA 超时提醒：启动先扫一次补停机期间超期的线索，之后每日一次
+	//（LEAD_SLA_REMIND_MINUTES，默认 1440），避免长期不重启时提醒一直延迟。
+	// 发过即标记 sla_notified_at，不重复发。
 	handler.CheckLeadSLA(db, cfg, time.Now())
+	stopLeadSLARemind := handler.StartLeadSLAReminder(db, cfg, cfg.LeadSLARemindInterval)
+	defer stopLeadSLARemind()
 
 	// 线索到点跟进提醒（0102）：按 leads.next_follow_at 扫描已到点的约定，给名片主人
 	// 与管理员各发一条聚合提醒（订阅消息，未开提醒 / 未配模板静默跳过）。启动先扫一次

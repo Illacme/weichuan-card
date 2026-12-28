@@ -8260,3 +8260,14 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestCheckLeadFollowDueNotifiesEmployeeAndAdmin`：同企业同名片主人两条到期线索聚合为管理员 1 条 + 员工 1 条、未到点 / 已成交 / 已放弃 / 已提醒过不命中不标记、未开提醒管理员不收、通知不含姓名手机号、重扫不重发；`TestLeadFollowRecordResetsReminderMarker`：记跟进约定已到点时间清空标记 → 扫描发两条并落标记 → 改约后标记清回 NULL → 再次扫描重新提醒；`TestStartLeadFollowReminderStopsCleanly`）、`go test ./internal/migrate/...`、`gen_migrations_clean_schema.py --check`（38 表 / 581 列/索引项）、`check_openapi.py`（189 paths / 188 路由）全绿；TZ=UTC 复跑通过；前端与小程序未改动（无 dist 变更）。
 线上：后端交叉编译替换并重启 `:8081`（日志 `[MIGRATE] 已应用 1 个迁移：0102_lead_follow_reminder.sql` 与 `listen :8081`，sha256 `e34dfaf3…`，备份 `server-linux-amd64.bak-20261228200216`），`migrations/` 同步 history 102 + 顶层 1，`/healthz/ready` 200。Chrome CDP 冒烟：造一条线索并 `POST /api/admin/leads/:id/follows` 约定 1 小时前到点 → 重启后端启动扫描日志出现 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工` → 二次重启同日志计数仍为 1（去重生效不重发）→ `DELETE /api/lead` 撤回后线索详情 `code=1`、线索总数归 0（冒烟数据已清理）；最终 pid 4141679；测试站 `:8080` 未受影响。
+
+## 第一百六十五轮：线索 SLA 超时提醒接入周期调度（2026-12-28）
+
+三端盘点发现的唯一后端代码缺口：`CheckLeadSLA` 此前只在 `cmd/server` / `cmd/devserver` 启动时扫一次，服务长期不重启时「超时 N 天未联系」提醒会延迟到下次重启。本轮与 0102 到点跟进提醒同构补齐周期 ticker，不改业务逻辑、不加迁移与路由。
+
+| 面 | 改动 |
+|---|---|
+| 后端调度 | `handler.StartLeadSLAReminder(db, cfg, interval)`（`DefaultLeadSLARemindInterval = 24h`），与 `StartLeadFollowReminder` 同构的 `done/stopped` + `sync.Once` 停止保证；`cmd/server` 与 `cmd/devserver` 启动先 `CheckLeadSLA` 补停机期间跨过的阈值，再挂 ticker；`config.LeadSLARemindInterval` 取自 `LEAD_SLA_REMIND_MINUTES`（默认 1440，非法/非正回落 1440） |
+| 验证 | 新增 `TestStartLeadSLAReminderFiresAndStopsCleanly`：10ms ticker 真实触发扫描、发一条管理员待办（「超过 3 天」）、落 `sla_notified_at` 去重；`stop()` 后不再发送且重复 stop 幂等；interval=0 回落默认不 panic；`go vet ./...`、`go build ./...`、`go test ./...`、`TZ=UTC` 复跑全绿；无迁移/契约/前端变更 |
+
+线上：后端交叉编译替换并重启 `:8081`（pid 4151396，sha256 `6b6cb986…`，备份 `server-linux-amd64.bak-20261228203652`），日志 `[MIGRATE] 数据库已是最新（无待应用迁移）` 与 `listen :8081`，`/healthz/ready` 200；测试站 `:8080` 未受影响。
