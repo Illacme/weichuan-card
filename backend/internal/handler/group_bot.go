@@ -53,9 +53,6 @@ var groupBotRules = []groupBotRule{
 	{groupBotFeishu, regexp.MustCompile(`^https://open\.(feishu\.cn|larksuite\.com)/open-apis/bot/v2/hook/[A-Za-z0-9_-]{8,128}$`)},
 }
 
-// wecomWebhookRe 保留原名供既有调用方使用（现仅匹配企业微信）。
-var wecomWebhookRe = groupBotRules[0].re
-
 func groupBotProviderOf(webhook string) (groupBotProvider, bool) {
 	for _, r := range groupBotRules {
 		if r.re.MatchString(webhook) {
