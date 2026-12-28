@@ -206,8 +206,9 @@ export type LogoSize = 'small' | 'medium' | 'large'
  * 语义边界（后台必须照这个说，否则客户会以为「靠左」是把 LOGO 挪到姓名旁边）：
  * 只影响内容宽度小于区块宽度的图（方块 / 竖版 LOGO）；横版长条 LOGO 会撑满区块，
  * 三档看起来完全一样。center = aspectFit 原本的居中观感，即加配置前的样子。
+ * hidden = 关闭：名片卡右上角整块不渲染（LOGO 图与无图时的企业简称兜底一起收掉）。
  */
-export type LogoAlign = 'left' | 'center' | 'right'
+export type LogoAlign = 'left' | 'center' | 'right' | 'hidden'
 
 /** 封面图名称的对齐档。与后端 model.CoverNameAlign* 一一对应；default = 跟随风格。 */
 export type CoverNameAlign = 'default' | 'left' | 'center' | 'right'

@@ -38,7 +38,7 @@ function normalizeFeaturedRatio(v: unknown): string {
 // 端上再归一一次：旧后端不下发 → 落缺省（与改造前一致）；脏数据下发未知值 →
 // 若不归一，CSS 类名匹配不上会静默退回 flex-start（靠左），比不生效更误导。
 const LOGO_SIZES = ['small', 'medium', 'large']
-const LOGO_ALIGNS = ['left', 'center', 'right']
+const LOGO_ALIGNS = ['left', 'center', 'right', 'hidden']
 
 function normalizeLogo(v: unknown, allowed: string[], fallback: string): string {
   return typeof v === 'string' && allowed.indexOf(v) >= 0 ? v : fallback

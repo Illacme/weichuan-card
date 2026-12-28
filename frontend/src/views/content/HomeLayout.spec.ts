@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import HomeLayout from './HomeLayout.vue'
 
-// 模块顺序是产品约定（首页文字展示 → … → 详情页时间显示）。
+// 模块顺序是产品约定（名片卡显示内容 → 名片 LOGO → 公司简介展示 → … → 详情页时间显示）。
 // 模板重排属于视觉要求，Vitest 挂载后看不出「谁在前」，只能读源码守门。
 // 2026-12-28 起整页背景 / 名片卡背景移到「外观风格」页签（MpTheme），本页不再有背景字段。
 const PAGE_SRC = resolve(dirname(fileURLToPath(import.meta.url)), './HomeLayout.vue')
@@ -243,18 +243,18 @@ describe('content/HomeLayout', () => {
     expect(orderTags(w)).toEqual(['经典业绩', '业务服务'])
   })
 
-  // 只挪表单项、把 divider 留在原地，会出现「标题说首页文字展示，底下是板块顺序」的错位，
-  // 所以直接钉死各分区标题在源码里的相对位置。首页文字展示（公司名/简介档位）是首块；
-  // 名片 LOGO 与名片卡显示内容紧随其后（三者都是「名片卡长什么样」），
-  // 板块显示在板块标题正上方（先定这块要不要、再定它叫什么），
-  // 板块标题紧挨板块顺序上方，业绩与案例展示紧随板块顺序，且在详情页时间显示之前。
+  // 只挪表单项、把 divider 留在原地，会出现「标题说名片卡显示内容，底下是板块顺序」的错位，
+  // 所以直接钉死各分区标题在源码里的相对位置。2026-12-28 用户要求重排：
+  // 名片卡显示内容（卡片上显示哪些字段）是首块，名片 LOGO（位置在前、可关闭）其次，
+  // 原「首页文字展示」改名「公司简介展示」排第三；之后是板块显示 → 板块标题 → 板块顺序
+  // → 业绩与案例展示 → 详情页时间显示。
   // 首页背景已于 2026-12-28 移到「外观风格」页签，不再是本页首块。
-  it('配置模块顺序：首页文字展示 → 名片 LOGO → 名片卡显示内容 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
+  it('配置模块顺序：名片卡显示内容 → 名片 LOGO → 公司简介展示 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const anchors = [
-      '首页文字展示',
-      '名片 LOGO',
       '名片卡显示内容',
+      '名片 LOGO',
+      '公司简介展示',
       '板块显示',
       '板块标题',
       '板块顺序',
@@ -272,6 +272,8 @@ describe('content/HomeLayout', () => {
 
     // 背景分区已迁走：本页模板里不应再有「首页背景」divider
     expect(src).not.toContain('<el-divider content-position="left">首页背景</el-divider>')
+    // 2026-12-28 改名：旧分区名「首页文字展示」不得残留（连同说明里的引用一起换掉）
+    expect(src).not.toContain('首页文字展示')
 
     // 「板块标题」必须紧挨「板块顺序」正上方：两者之间不能夹别的分区，
     // 否则只是「在前面」而非用户要的「移到上面」。
@@ -286,7 +288,7 @@ describe('content/HomeLayout', () => {
   it('顶部说明覆盖所有分区，并指明背景在「外观风格」页签', async () => {
     const w = await mountPage()
     const desc = w.find('p.desc').text()
-    for (const kw of ['公司名称与简介', 'LOGO 的大小与位置', '名片卡上显示哪些字段', '先后顺序', '三个板块是否整块显示', '业绩分类', '精选案例', '封面图名称', '留资入口的标题', '更新于', '外观风格']) {
+    for (const kw of ['公司名称与简介', 'LOGO 的位置（可关闭不显示）与大小', '名片卡上显示哪些字段', '先后顺序', '三个板块是否整块显示', '业绩分类', '精选案例', '封面图名称', '留资入口的标题', '更新于', '外观风格']) {
       expect(desc, `顶部说明漏了「${kw}」`).toContain(kw)
     }
   })
@@ -353,6 +355,60 @@ describe('content/HomeLayout', () => {
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
       expect.objectContaining({ logoSize: 'small', logoAlign: 'left' })
     )
+  })
+
+  it('LOGO 位置含「关闭（不显示 LOGO）」：选关闭预览收掉区块并提示，保存提交 hidden；点预设可重新显示', async () => {
+    const w = await mountPage()
+    expect(w.find('.lp-slot').exists()).toBe(true)
+    expect(w.find('.lp-off').exists()).toBe(false)
+
+    await pickRadio(w, 'LOGO 位置', '关闭（不显示 LOGO）')
+    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
+      'hidden'
+    )
+    // 关闭 = 区块整块不渲染（与小程序端 wx:if 同步），预览只剩一行说明，不留空白占位
+    expect(w.find('.lp-slot').exists()).toBe(false)
+    expect(w.find('.lp-off').text()).toContain('LOGO 已关闭')
+
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({ logoAlign: 'hidden' })
+    )
+
+    // 点预设按预设的位置 + 大小重新显示（关闭档不是单向死路）
+    const preset = w.findAll('.preset-chip').find((b: any) => b.text() === '标准')!
+    await preset.trigger('click')
+    await flush()
+    expect(w.find('.lp-slot').exists()).toBe(true)
+    expect(w.find('.lp-off').exists()).toBe(false)
+    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
+      'center'
+    )
+  })
+
+  it('LOGO 位置从后端回显为 hidden：预览直接是关闭态（回显不能写死 center）', async () => {
+    const w = await mountPage({ order: [], logoSize: 'large', logoAlign: 'hidden' })
+    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
+      'hidden'
+    )
+    expect(w.find('.lp-slot').exists()).toBe(false)
+    expect(w.find('.lp-off').exists()).toBe(true)
+  })
+
+  it('LOGO 分区内部顺序：位置 → 大小 → 预设 → 效果预览，且位置档含关闭', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    const pos = src.indexOf('<el-form-item label="LOGO 位置">')
+    const size = src.indexOf('<el-form-item label="LOGO 大小">')
+    const preset = src.indexOf('<el-form-item label="LOGO 预设">')
+    const preview = src.indexOf('<el-form-item label="效果预览">')
+    for (const [n, i] of [['位置', pos], ['大小', size], ['预设', preset], ['效果预览', preview]] as [string, number][]) {
+      expect(i, `LOGO ${n} 表单项缺失`).toBeGreaterThan(-1)
+    }
+    expect(pos, 'LOGO 位置应排在 LOGO 大小之前').toBeLessThan(size)
+    expect(size, 'LOGO 大小应排在 LOGO 预设之前').toBeLessThan(preset)
+    expect(preset, 'LOGO 预设应排在效果预览之前').toBeLessThan(preview)
+    expect(src).toContain('<el-radio value="hidden">关闭（不显示 LOGO）</el-radio>')
   })
 
   // ---- 预览必须按「当前风格」摆姿态（否则预览会骗人）----
@@ -1365,7 +1421,7 @@ describe('content/HomeLayout', () => {
     expect(checked, '一个预设取值都没校验到').toBeGreaterThan(30)
   })
 
-  it('收敛没有删档位：四组底层档位全在，组合数与文档一致（648 / 135 / 9 / 8）', () => {
+  it('收敛没有删档位：四组底层档位全在，组合数与文档一致（648 / 135 / 12 / 8）', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
 
     // 封面图名称五维：五组 radio 都还在，且每个允许值都能选到
@@ -1383,8 +1439,8 @@ describe('content/HomeLayout', () => {
     for (const v of unionValues('FeatDotSize')) expect(dot, `大小缺 ${v}`).toContain(`value="${v}"`)
     for (const v of unionValues('FeatDotAlign')) expect(dot, `对齐缺 ${v}`).toContain(`value="${v}"`)
 
-    // LOGO 2 维（3 × 3 = 9，不是 6 宫格）
-    const logo = sliceBetween(src, 'label="LOGO 大小"', 'label="效果预览"')
+    // LOGO 2 维（3 × 4 = 12：位置四档含 2026-12-28 新增的 hidden = 关闭，不是 6 宫格）
+    const logo = sliceBetween(src, 'label="LOGO 位置"', 'label="效果预览"')
     for (const v of unionValues('LogoSize')) expect(logo, `LOGO 大小缺 ${v}`).toContain(`value="${v}"`)
     for (const v of unionValues('LogoAlign')) expect(logo, `LOGO 位置缺 ${v}`).toContain(`value="${v}"`)
 
@@ -1403,7 +1459,7 @@ describe('content/HomeLayout', () => {
       unionValues('FeatDotStyle').length * unionValues('FeatDotColor').length *
       unionValues('FeatDotSize').length * unionValues('FeatDotAlign').length
     ).toBe(135)
-    expect(unionValues('LogoSize').length * unionValues('LogoAlign').length).toBe(9)
+    expect(unionValues('LogoSize').length * unionValues('LogoAlign').length).toBe(12)
     expect(2 ** 3).toBe(8)
   })
 

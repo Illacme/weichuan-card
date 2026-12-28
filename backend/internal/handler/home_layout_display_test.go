@@ -89,6 +89,19 @@ func TestHomeLayoutDisplaySwitches(t *testing.T) {
 		require.Equal(t, true, d["showContactPhone"], "其它项也不该被这次保存改动")
 	})
 
+	t.Run("LOGO 位置可选关闭（hidden）且能持久，公开接口同步下发", func(t *testing.T) {
+		// 2026-12-28：LOGO 位置档新增 hidden = 关闭（右上角整块不渲染，含简称兜底）。
+		// 不另加布尔列，与公司名 / 简介的 hidden 档同一形态；最怕的是写进去被归一成 center
+		// 或只落库不下发，那样后台看着关了、小程序照旧显示。
+		put(map[string]any{"logoAlign": "hidden"})
+		require.Equal(t, "hidden", adminGet()["logoAlign"], "关闭档必须能存进去")
+		require.Equal(t, "hidden", publicGet()["logoAlign"], "公开接口也要下发，小程序据此整块不渲染")
+		// 再打开：选回任一位置档必须能恢复（hidden 不是单向不可逆的）
+		put(map[string]any{"logoAlign": "right"})
+		require.Equal(t, "right", adminGet()["logoAlign"], "从关闭改回靠右必须能恢复")
+		require.Equal(t, "right", publicGet()["logoAlign"])
+	})
+
 	t.Run("关掉模块能持久，且公开接口跟着关", func(t *testing.T) {
 		put(map[string]any{"showServiceBlock": false})
 		require.Equal(t, false, adminGet()["showServiceBlock"], "关掉必须落库")

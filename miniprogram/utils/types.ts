@@ -228,9 +228,10 @@ export type HomeLayoutResp = Envelope & {
    */
   logoSize?: string
   /**
-   * LOGO 在「右上角区块」内的水平对齐：left / center / right，缺省 center。
+   * LOGO 在「右上角区块」内的水平对齐：left / center / right / hidden，缺省 center。
    * center = aspectFit 原本的居中观感。只影响窄图（方块 / 竖版），
    * 横版长条 LOGO 会撑满区块，三档看不出差别。
+   * hidden = 关闭：名片卡右上角整块不渲染（含无 LOGO 时的简称兜底）。
    */
   logoAlign?: string
   /**

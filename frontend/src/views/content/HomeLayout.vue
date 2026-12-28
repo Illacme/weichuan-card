@@ -23,18 +23,149 @@
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
-    <p class="desc">设置小程序首页展示哪些内容、怎么排：视频下方公司名称与简介的大小/显示与简介最多显示几行、名片右上角 LOGO 的大小与位置、名片卡上显示哪些字段（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、小程序码、访客留资入口的标题与承诺天数、门户员工名片墙，以及两个详情页是否显示「更新于」。整页背景与名片卡背景在「外观风格」页签设置。</p>
+    <p class="desc">设置小程序首页展示哪些内容、怎么排：名片卡上显示哪些字段（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）、名片右上角 LOGO 的位置（可关闭不显示）与大小、视频下方公司名称与简介的大小/显示与简介最多显示几行、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、小程序码、访客留资入口的标题与承诺天数、门户员工名片墙，以及两个详情页是否显示「更新于」。整页背景与名片卡背景在「外观风格」页签设置。</p>
 
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
     <el-form label-width="120px" style="max-width: 720px">
-      <!-- 模块顺序是产品约定：首页文字展示 → 名片 LOGO → 名片卡显示内容 → 板块显示 →
-           板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示。
+      <!-- 模块顺序是产品约定（2026-12-28 重排）：名片卡显示内容 → 名片 LOGO → 公司简介展示 →
+           板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示。
+           名片卡上的东西排最前（访客第一眼看到的就是名片卡）：先决定卡片上显示哪些字段，
+           再调卡片右上角的 LOGO（位置在前，可关闭不显示），然后才是视频下方的公司简介展示。
            每块都带标题，调整顺序时别只挪表单项、把标题留在原地。
            HomeLayout.spec.ts 有源码级守门钉死这个顺序。
            整页背景与名片卡背景原在本页顶部，2026-12-28 起移到「外观风格」页签
            （与风格/配色同页），本页不再有背景字段，保存也不提交 bgImage / bgMask。 -->
-      <el-divider content-position="left">首页文字展示</el-divider>
+      <el-divider content-position="left">名片卡显示内容</el-divider>
+
+      <p class="desc desc-tight">
+        名片卡上半部分是访客第一眼看到的东西。行业不同、素材不同，有些字段<strong>宁可收掉也不要空着</strong>：
+        纯线上服务的公司没有座机、没有门店地址，留着两行空标签只会把名片拉长；只放设计稿的企业不需要
+        「查看案例」按钮。点一下下面的胶囊开关即可显隐——<b>关闭即整行移除</b>（不是留一条空白），
+        下方内容会跟着上移。默认全部显示，与加这些开关之前完全一致。
+      </p>
+
+      <!-- 六项显隐做成一行胶囊（原外观风格页第 6 步的 chips 形态，2026-12-28 搬回唯一编辑入口）：
+           六个开关各自独立，胶囊只是省掉六行 el-form-item + 六段说明的空间；单项差异放进 title 悬停提示。 -->
+      <div class="field-chips" role="group" aria-label="名片卡显示内容">
+        <button
+          v-for="c in CARD_FIELD_CHIPS"
+          :key="c.key"
+          type="button"
+          class="field-chip"
+          :class="{ on: showFields[c.key] }"
+          :aria-pressed="showFields[c.key]"
+          :title="c.tip"
+          @click="toggleField(c.key)"
+        >{{ c.label }}</button>
+      </div>
+      <div class="bg-hint field-chips-hint">
+        蓝色高亮=显示，灰色=隐藏；鼠标悬停可看单项说明。几处容易混的：「公司名」指名片卡上的企业全称
+        （与下方「公司简介展示」里视频下方那行公司名互相独立）；「手机」连同副手机号一起显隐；
+        「座机 / 邮箱」空值本来就不渲染，这里管「有值也强制不显示」；「地址」位于联系表上方、分隔线之外，
+        由本开关单独控制，不随联系项连带消失。
+      </div>
+
+      <el-divider content-position="left">名片 LOGO</el-divider>
+
+      <p class="desc desc-tight">
+        名片卡右上角的企业 LOGO 原来是固定尺寸、固定位置：一张<strong>正方形或竖版</strong>的图会被缩到框内居中，
+        左右各留一大块空白，看起来像「浮在偏左的位置」，小尺寸图尤其明显。下面三组档位就是用来调它的；
+        不需要 LOGO 时把位置选成「关闭（不显示 LOGO）」。
+      </p>
+
+      <!-- 位置排在大小之前（2026-12-28 用户要求）：客户第一诉求是「它偏了」，先定靠哪边；
+           位置档同时承担「关闭（不显示 LOGO）」——不另加布尔字段，与「公司名称 / 简介文字」
+           的「关闭」档同一形态，后端 logoAlign 白名单增加 hidden。 -->
+      <el-form-item label="LOGO 位置">
+        <el-radio-group v-model="logoAlign">
+          <el-radio value="left">靠左</el-radio>
+          <el-radio value="center">居中（默认）</el-radio>
+          <el-radio value="right">靠右</el-radio>
+          <el-radio value="hidden">关闭（不显示 LOGO）</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">
+          只影响<strong>方块 / 竖版</strong> LOGO；<strong>横版长条</strong> LOGO 本来就会撑满整块区域，三档看不出差别。
+          想在右上角再往右挪一点，选「靠右」。选「关闭（不显示 LOGO）」时名片卡右上角整块不渲染——
+          LOGO 图与「无 LOGO 时用企业简称兜底」的入口一起收掉。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="LOGO 大小">
+        <el-radio-group v-model="logoSize">
+          <el-radio value="small">小</el-radio>
+          <el-radio value="medium">中（默认）</el-radio>
+          <el-radio value="large">大</el-radio>
+        </el-radio-group>
+        <div class="bg-hint">
+          「中」就是加这个设置前的样子（高 44rpx、区块宽 150rpx），升级后没有任何变化。位置选「关闭」时本项不起作用。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="LOGO 预设">
+        <div class="preset-bar">
+          <button
+            v-for="p in LOGO_PRESETS"
+            :key="p.id"
+            type="button"
+            class="preset-chip"
+            :class="{ 'preset-chip--on': activeLogoPreset === p.id }"
+            :title="p.hint"
+            @click="applyLogoPreset(p)"
+          >{{ p.label }}</button>
+          <!-- 「自定义」是 span、没有点击处理：客户自己配的组合不会因为多点一下就丢 -->
+          <span
+            class="preset-chip preset-chip--custom"
+            :class="{ 'preset-chip--on': !activeLogoPreset }"
+            title="当前是自定义组合，上面两档照常可调"
+          >自定义</span>
+        </div>
+        <div class="bg-hint">
+          预设只是「一次填好位置 + 大小」的快捷方式，点完仍可逐项微调。位置关闭时点任一预设会按预设重新显示 LOGO；
+          库里存着的 12 种组合（位置 4 档 × 大小 3 档）一种都没少——不在这几档里时显示「自定义」，它只是状态，点了不会重置。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="效果预览">
+        <div>
+          <!-- 预览必须按「当前风格」摆姿态。LOGO 区块在卡片里的落点由风格决定：
+               标准/浅墨贴着卡片右边缘、暖色换行到姓名下方居中、青色因头像在右而落在中部。
+               只画一种姿态，暖色 / 青色的客户就是对着一个不存在的落点调档位。 -->
+          <div class="logo-preview">
+            <!-- 用方块占位模拟「正方形 LOGO」——正是会被压缩、最能看出位置差别的那种。
+                 区块与方块的尺寸按真实比例（1rpx = 0.5px @375）换算，别为了好看放大，
+                 否则客户按预览调完到真机上会不一致；卡宽与头像只是示意。
+                 位置选「关闭」时整个区块不渲染（与小程序端 wx:if 同步）。 -->
+            <div class="lp-card" :class="`lp-layout-${logoLayout}`">
+              <span class="lp-avatar" />
+              <span class="lp-info">
+                <span class="lp-line1">
+                  <span class="lp-name-group">
+                    <span class="lp-name">姓名</span>
+                    <span class="lp-title">职位</span>
+                  </span>
+                  <span
+                    v-if="logoAlign !== 'hidden'"
+                    class="lp-slot"
+                    :class="[`lp-slot-${logoSize}`, `lp-align-${logoAlign}`]"
+                  >
+                    <span class="lp-img" :class="`lp-img-${logoSize}`" />
+                  </span>
+                </span>
+              </span>
+            </div>
+            <div v-if="logoAlign === 'hidden'" class="lp-off">LOGO 已关闭：名片卡右上角不显示 LOGO</div>
+          </div>
+          <div class="bg-hint">
+            当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行，彩色块代表方块 LOGO，虚线框是 LOGO 区块本身。
+            <br />
+            区块在卡片里的落点由「外观风格」决定（标准/浅墨贴右边缘、暖色换到姓名下方居中、青色落在头像左侧），
+            本页只调区块<strong>内部</strong>的左 / 中 / 右；位置选「关闭」时区块整块不渲染。
+          </div>
+        </div>
+      </el-form-item>
+
+      <el-divider content-position="left">公司简介展示</el-divider>
 
       <p class="desc desc-tight">
         控制小程序首页视频下方两行文字的<strong>大小与是否显示</strong>。「关闭」时小程序端会移除该行节点、
@@ -78,123 +209,6 @@
           8 是上限：再多就等于没截断，还不如直接填 0。
         </div>
       </el-form-item>
-
-      <el-divider content-position="left">名片 LOGO</el-divider>
-
-      <p class="desc desc-tight">
-        名片卡右上角的企业 LOGO 原来是固定尺寸、固定位置：一张<strong>正方形或竖版</strong>的图会被缩到框内居中，
-        左右各留一大块空白，看起来像「浮在偏左的位置」，小尺寸图尤其明显。这两组档位就是用来调它的。
-      </p>
-
-      <el-form-item label="LOGO 预设">
-        <div class="preset-bar">
-          <button
-            v-for="p in LOGO_PRESETS"
-            :key="p.id"
-            type="button"
-            class="preset-chip"
-            :class="{ 'preset-chip--on': activeLogoPreset === p.id }"
-            :title="p.hint"
-            @click="applyLogoPreset(p)"
-          >{{ p.label }}</button>
-          <!-- 「自定义」是 span、没有点击处理：客户自己配的组合不会因为多点一下就丢 -->
-          <span
-            class="preset-chip preset-chip--custom"
-            :class="{ 'preset-chip--on': !activeLogoPreset }"
-            title="当前是自定义组合，下面两档照常可调"
-          >自定义</span>
-        </div>
-        <div class="bg-hint">
-          预设只是「一次填好这两档」的快捷方式，点完仍可逐项微调。下面「LOGO 大小 / 位置」照常生效，
-          库里存着的 9 种组合一种都没少——不在这几档里时显示「自定义」，它只是状态，点了不会重置。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="LOGO 大小">
-        <el-radio-group v-model="logoSize">
-          <el-radio value="small">小</el-radio>
-          <el-radio value="medium">中（默认）</el-radio>
-          <el-radio value="large">大</el-radio>
-        </el-radio-group>
-        <div class="bg-hint">
-          「中」就是加这个设置前的样子（高 44rpx、区块宽 150rpx），升级后没有任何变化。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="LOGO 位置">
-        <el-radio-group v-model="logoAlign">
-          <el-radio value="left">靠左</el-radio>
-          <el-radio value="center">居中（默认）</el-radio>
-          <el-radio value="right">靠右</el-radio>
-        </el-radio-group>
-        <div class="bg-hint">
-          只影响<strong>方块 / 竖版</strong> LOGO；<strong>横版长条</strong> LOGO 本来就会撑满整块区域，三档看不出差别。
-          想在右上角再往右挪一点，选「靠右」。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="效果预览">
-        <div>
-          <!-- 预览必须按「当前风格」摆姿态。LOGO 区块在卡片里的落点由风格决定：
-               标准/浅墨贴着卡片右边缘、暖色换行到姓名下方居中、青色因头像在右而落在中部。
-               只画一种姿态，暖色 / 青色的客户就是对着一个不存在的落点调档位。 -->
-          <div class="logo-preview">
-            <!-- 用方块占位模拟「正方形 LOGO」——正是会被压缩、最能看出位置差别的那种。
-                 区块与方块的尺寸按真实比例（1rpx = 0.5px @375）换算，别为了好看放大，
-                 否则客户按预览调完到真机上会不一致；卡宽与头像只是示意。 -->
-            <div class="lp-card" :class="`lp-layout-${logoLayout}`">
-              <span class="lp-avatar" />
-              <span class="lp-info">
-                <span class="lp-line1">
-                  <span class="lp-name-group">
-                    <span class="lp-name">姓名</span>
-                    <span class="lp-title">职位</span>
-                  </span>
-                  <span class="lp-slot" :class="[`lp-slot-${logoSize}`, `lp-align-${logoAlign}`]">
-                    <span class="lp-img" :class="`lp-img-${logoSize}`" />
-                  </span>
-                </span>
-              </span>
-            </div>
-          </div>
-          <div class="bg-hint">
-            当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行，彩色块代表方块 LOGO，虚线框是 LOGO 区块本身。
-            <br />
-            区块在卡片里的落点由「外观风格」决定（标准/浅墨贴右边缘、暖色换到姓名下方居中、青色落在头像左侧），
-            本页只调区块<strong>内部</strong>的左 / 中 / 右。
-          </div>
-        </div>
-      </el-form-item>
-
-      <el-divider content-position="left">名片卡显示内容</el-divider>
-
-      <p class="desc desc-tight">
-        名片卡上半部分是访客第一眼看到的东西。行业不同、素材不同，有些字段<strong>宁可收掉也不要空着</strong>：
-        纯线上服务的公司没有座机、没有门店地址，留着两行空标签只会把名片拉长；只放设计稿的企业不需要
-        「查看案例」按钮。点一下下面的胶囊开关即可显隐——<b>关闭即整行移除</b>（不是留一条空白），
-        下方内容会跟着上移。默认全部显示，与加这些开关之前完全一致。
-      </p>
-
-      <!-- 六项显隐做成一行胶囊（原外观风格页第 6 步的 chips 形态，2026-12-28 搬回唯一编辑入口）：
-           六个开关各自独立，胶囊只是省掉六行 el-form-item + 六段说明的空间；单项差异放进 title 悬停提示。 -->
-      <div class="field-chips" role="group" aria-label="名片卡显示内容">
-        <button
-          v-for="c in CARD_FIELD_CHIPS"
-          :key="c.key"
-          type="button"
-          class="field-chip"
-          :class="{ on: showFields[c.key] }"
-          :aria-pressed="showFields[c.key]"
-          :title="c.tip"
-          @click="toggleField(c.key)"
-        >{{ c.label }}</button>
-      </div>
-      <div class="bg-hint field-chips-hint">
-        蓝色高亮=显示，灰色=隐藏；鼠标悬停可看单项说明。几处容易混的：「公司名」指名片卡上的企业全称
-        （与上方「首页文字展示」里视频下方那行公司名互相独立）；「手机」连同副手机号一起显隐；
-        「座机 / 邮箱」空值本来就不渲染，这里管「有值也强制不显示」；「地址」位于联系表上方、分隔线之外，
-        由本开关单独控制，不随联系项连带消失。
-      </div>
 
       <el-divider content-position="left">板块显示</el-divider>
 
@@ -763,7 +777,7 @@ const CARD_FIELD_CHIPS: { key: CardFieldKey; label: string; tip: string }[] = [
   {
     key: 'showCompanyNameOnCard',
     label: '公司名',
-    tip: '名片卡上的企业全称（不是「首页文字展示」里视频下方那行）；关掉后「查看案例」按钮自动贴右缘',
+    tip: '名片卡上的企业全称（不是「公司简介展示」里视频下方那行）；关掉后「查看案例」按钮自动贴右缘',
   },
   {
     key: 'showCaseButton',
@@ -810,7 +824,7 @@ const leadEntryTitle = ref('')
 
 // ---- 预设快捷条 ----------------------------------------------------------
 // 这四组的自由度大到客户不知道从哪下手：封面图名称 5 维 648 种组合、分页指示条
-// 4 维 135 种、LOGO 尺寸×位置 9 种、三个标题开关 8 种。预设把常见意图做成一键。
+// 4 维 135 种、LOGO 尺寸×位置 12 种（位置含关闭档）、三个标题开关 8 种。预设把常见意图做成一键。
 //
 // 三条不变式（改这里之前先读）：
 //   1. **底层字段一个都不删**：预设只是「一次写多个 ref」，每一档仍可单独微调，
@@ -937,7 +951,8 @@ function applyFeatDotPreset(p: Preset<FeatDotTuple>) {
 }
 
 type LogoTuple = { size: LogoSize; align: LogoAlign }
-// 3 × 3 = 9 种，不是 6 宫格：尺寸和位置是两个独立轴，别按「六宫格」去想。
+// 3 × 4 = 12 种（位置含 2026-12-28 新增的 hidden 关闭档），不是 6 宫格：
+// 尺寸和位置是两个独立轴，别按「六宫格」去想。
 const LOGO_PRESETS: Array<Preset<LogoTuple>> = [
   {
     id: 'standard',
@@ -1346,6 +1361,12 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
 .lp-card {
   display: flex;
   align-items: center;
+}
+/* LOGO 位置选「关闭」时预览里不留空位，只给一行说明 */
+.lp-off {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #909399;
 }
 .lp-avatar {
   width: 22px;

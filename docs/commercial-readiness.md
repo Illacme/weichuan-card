@@ -8075,3 +8075,23 @@ Chrome CDP 实测正式站：页签改名与导语生效、外观页 6 步、第
 Chrome CDP 实测正式站：内容页 6 枚胶囊单行 32px、`aria-pressed` 切换与恢复、无 `.bg-preview` 残留；
 员工管理页收起态 42px、摘要「未开启 · 员工统一使用企业配置」、面板未渲染、0 个开关；点「配置」展开 303px、
 两开关出现、点「收起」复原；测试站 `:8080` 未受影响。
+
+## 第一百五十三轮：内容页分区重排 + LOGO 位置前置并可关闭 + 「公司简介展示」（2026-12-28）
+
+用户要求：「名片卡显示内容」放最上面 → LOGO 配置（先是位置设置、需支持关闭）→ 原「首页文字展示」改名「公司简介展示」。
+
+| 面 | 改动 |
+|---|---|
+| 分区重排 | `HomeLayout.vue` 新顺序：**名片卡显示内容 → 名片 LOGO → 公司简介展示 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 分页指示条 → 封面图名称 → 详情页时间显示**；原「首页文字展示」divider 改名「公司简介展示」，顶部说明、chips 提示、MpSettings 注释与 `real-device-acceptance.md` 引用同步；`HomeLayout.spec` 顺序守门更新并断言旧名不残留 |
+| LOGO 位置前置 | 名片 LOGO 分区内顺序改为 **LOGO 位置 → LOGO 大小 → LOGO 预设 → 效果预览**；「LOGO 位置」新增第 4 档 **`hidden`「关闭（不显示 LOGO）」**——不另加布尔列，与「公司名称 / 简介文字」的关闭档同一形态；预览在关闭时收掉 `.lp-slot` 并显示「LOGO 已关闭」，点任一预设按预设重新显示；组合数 3×4=12 |
+| 后端 | `model.LogoAlignHidden = "hidden"`，`NormalizeLogoAlign` 接受 hidden（非法值仍落 center，缺省零突变）；admin GET/PUT 与公开 `GET /api/home-layout` 原样往返（无迁移、无新字段）；`home_layout_display_test.go` 新增 hidden 存 / 公开下发 / 改回 right 恢复用例；OpenAPI 三处 `logoAlign` 枚举加 `hidden` 并补描述（`featDotAlign` 等其它三档字段不受影响） |
+| 小程序端 | `pages/index/index.ts` 的 `LOGO_ALIGNS` 白名单加 `hidden`；`employee-card/index.wxml` 的 LOGO 区块 `wx:if` 与简称兜底 `wx:elif` 都加 `logoAlign !== 'hidden'`（关了不显示 LOGO、也不冒简称药丸）；`utils/types.ts` 注释同步；`home_logo_style.spec.ts` 白名单 / 常量 / 枚举 / WXML 关闭态守门 |
+| 守门 | `HomeLayout.spec.ts`：LOGO 位置含关闭档（选关闭→预览无 `.lp-slot` 有 `.lp-off`→保存提交 `logoAlign: hidden`→点预设恢复）、后端下发 hidden 回显、LOGO 分区内部顺序、组合数 9 → 12；`miniprogram/tests/home_logo_style.spec.ts` 25 例 |
+
+**验证**：`go vet ./...`、`go test ./...`、`npx vitest run`（175 文件 / 3107 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（181 paths）全绿。
+正式站后端已交叉编译替换重启（`:8081` 新 pid 4036060，迁移无待应用，`:8080` 未动）；
+前端壳 `index-0Ke_ypqG.js` → `index-S6ahqzOy.js`（本地 dist 同步），`/healthz/ready` 200；
+Chrome CDP 实测正式站：分区顺序为 名片卡显示内容 → 名片 LOGO → 公司简介展示 → 板块显示…、
+LOGO 表单项顺序 位置/大小/预设/效果预览、位置 4 档含「关闭（不显示 LOGO）」；
+选关闭 → `.lp-slot` 消失 + 「LOGO 已关闭」提示 → 保存后 admin GET 与公开 GET 均为 `logoAlign: hidden`
+（公开接口带 60s CDN 缓存，缓存过期后复核一致）→ 已还原为 `logoAlign: center`；测试站 `:8080` 未受影响。

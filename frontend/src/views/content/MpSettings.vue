@@ -59,7 +59,7 @@
         <HomeLayout ref="appearanceRef" embedded />
       </el-tab-pane>
       <!-- 外观页独立成第三个页签，不塞进「内容与展示」里当第四块：
-           那一页的分区顺序（首页文字展示 → … → 详情页时间显示）是产品约定，
+           那一页的分区顺序（名片卡显示内容 → 名片 LOGO → 公司简介展示 → … → 详情页时间显示）是产品约定，
            HomeLayout.spec.ts 用源码 indexOf 钉死了，插一块就得改约定。
            页内再按服务端下发的 series 分「整体风格」与「品牌配色」两组。 -->
       <el-tab-pane label="外观风格" name="theme" lazy>

@@ -505,6 +505,9 @@ const (
 	LogoAlignLeft   = "left"   // 靠区块左缘
 	LogoAlignCenter = "center" // 居中（缺省，= 原 aspectFit 的观感）
 	LogoAlignRight  = "right"  // 靠区块右缘（= 贴卡片右边缘）
+	// LogoAlignHidden 关闭：名片卡右上角整块不渲染（LOGO 图与「无图时用企业简称兜底」
+	// 一起收掉）。不另加布尔列，与 companyNameScale / introFontScale 的 hidden 档同一形态。
+	LogoAlignHidden = "hidden"
 )
 
 // 缺省档位：两者都取「加配置前」的表现。
@@ -526,10 +529,10 @@ func NormalizeLogoSize(v string) string {
 	}
 }
 
-// NormalizeLogoAlign 归一位置档；空串与非法值都落回 center（原观感）。
+// NormalizeLogoAlign 归一位置档（含 hidden = 关闭不显示）；空串与非法值都落回 center（原观感）。
 func NormalizeLogoAlign(v string) string {
 	switch v {
-	case LogoAlignLeft, LogoAlignCenter, LogoAlignRight:
+	case LogoAlignLeft, LogoAlignCenter, LogoAlignRight, LogoAlignHidden:
 		return v
 	default:
 		return DefaultLogoAlign

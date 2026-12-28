@@ -169,6 +169,18 @@ describe('名片 LOGO 档位（0053）', () => {
       .toContain('class="ec-logo')
   })
 
+  it('LOGO 位置为 hidden（关闭）时：LOGO 区块与简称兜底都不渲染', () => {
+    // 区块 wx:if 与兜底 wx:elif 都必须带 logoAlign !== 'hidden'：
+    // 漏掉区块 = 关了还显示 LOGO；漏掉兜底 = LOGO 关了却冒出一个企业简称药丸。
+    const slotStart = WXML.lastIndexOf('<view', WXML.indexOf('ec-logo-slot'))
+    const slotTag = WXML.slice(slotStart, WXML.indexOf('>', slotStart))
+    expect(slotTag).toContain("logoAlign !== 'hidden'")
+    const fbStart = WXML.lastIndexOf('<view', WXML.indexOf('ec-logo-fallback'))
+    const fbTag = WXML.slice(fbStart, WXML.indexOf('>', fbStart))
+    expect(fbTag).toContain("logoAlign !== 'hidden'")
+    expect(fbTag).toContain('wx:elif')
+  })
+
   it('image 挂 bindload 才能拿到原始宽高比——没有它位置档永远不动', () => {
     const imgStart = WXML.indexOf('class="ec-logo ')
     expect(imgStart, '找不到 LOGO 的 image').toBeGreaterThan(-1)
@@ -188,7 +200,8 @@ describe('名片 LOGO 档位（0053）', () => {
 
   it('端上按白名单归一：旧后端不下发 / 脏值都落缺省 medium + center', () => {
     expect(PAGE_TS).toMatch(/LOGO_SIZES\s*=\s*\[\s*'small'\s*,\s*'medium'\s*,\s*'large'\s*\]/)
-    expect(PAGE_TS).toMatch(/LOGO_ALIGNS\s*=\s*\[\s*'left'\s*,\s*'center'\s*,\s*'right'\s*\]/)
+    // 2026-12-28：位置档新增 hidden = 关闭（右上角整块不渲染）；白名单漏了它，后台关了端上照旧显示
+    expect(PAGE_TS).toMatch(/LOGO_ALIGNS\s*=\s*\[\s*'left'\s*,\s*'center'\s*,\s*'right'\s*,\s*'hidden'\s*\]/)
     // 兜底值必须写死在调用点，不能从 layout 里取——旧后端就是没有这两个字段
     expect(PAGE_TS).toContain("normalizeLogo(layout.logoSize, LOGO_SIZES, 'medium')")
     expect(PAGE_TS).toContain("normalizeLogo(layout.logoAlign, LOGO_ALIGNS, 'center')")
@@ -200,6 +213,7 @@ describe('名片 LOGO 档位（0053）', () => {
     expect(MODEL).toContain('LogoSizeLarge  = "large"')
     expect(MODEL).toContain('LogoAlignLeft   = "left"')
     expect(MODEL).toContain('LogoAlignRight  = "right"')
+    expect(MODEL).toContain('LogoAlignHidden = "hidden"')
     expect(MODEL).toContain('DefaultLogoSize  = LogoSizeMedium')
     expect(MODEL).toContain('DefaultLogoAlign = LogoAlignCenter')
     // json tag 必须与端上 types.ts 对齐
@@ -212,11 +226,13 @@ describe('名片 LOGO 档位（0053）', () => {
     for (const v of ['small', 'medium', 'large']) {
       expect(LAYOUT_VUE, `后台缺 LOGO 大小档 ${v}`).toContain(`<el-radio value="${v}">`)
     }
-    for (const v of ['left', 'center', 'right']) {
+    for (const v of ['left', 'center', 'right', 'hidden']) {
       expect(LAYOUT_VUE, `后台缺 LOGO 位置档 ${v}`).toContain(`<el-radio value="${v}">`)
     }
     expect(LAYOUT_VUE).toContain('中（默认）')
     expect(LAYOUT_VUE).toContain('居中（默认）')
+    // 位置档同时承担「关闭」：与「公司名称 / 简介文字」的关闭档同一形态
+    expect(LAYOUT_VUE).toContain('关闭（不显示 LOGO）')
   })
 
   it('后台预览的像素值 = 真机 rpx / 2（1rpx = 0.5px @375），三档逐值对齐', () => {
@@ -244,7 +260,9 @@ describe('名片 LOGO 档位（0053）', () => {
     expect(hits.length).toBeGreaterThanOrEqual(3)
     expect(OPENAPI).toContain('logoAlign:')
     expect(OPENAPI).toContain('enum: [small, medium, large]')
-    expect(OPENAPI).toContain('enum: [left, center, right]')
+    // logoAlign 三处枚举都含 hidden（关闭）；featDotAlign 等其它三档字段不受影响
+    expect((OPENAPI.match(/enum: \[left, center, right, hidden\]/g) || []).length).toBe(3)
+    expect(OPENAPI).toContain('enum: [left, center, right]\n')
   })
 })
 

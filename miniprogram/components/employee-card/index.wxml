@@ -38,9 +38,10 @@
              单独包一层而不是直接给 image 设宽高，是因为 aspectFit 会把图缩到框内居中——
              方块 LOGO 因此左右各留空白，看起来「浮在偏左」。组件按 bindload 拿到的
              原始宽高比把 image 宽度收到内容宽（见 index.ts 的 logoWidth），位置档才真的起作用。
-             区块也挂 wx:if：没配 LOGO 时不能凭空占掉 150rpx 的行宽。 -->
+             区块也挂 wx:if：没配 LOGO 时不能凭空占掉 150rpx 的行宽。
+             位置档选「关闭」时（logoAlign === 'hidden'）区块与下方简称兜底都不渲染。 -->
         <view
-          wx:if="{{company.logo && logoFail !== company.logo}}"
+          wx:if="{{logoAlign !== 'hidden' && company.logo && logoFail !== company.logo}}"
           class="ec-logo-slot ec-logo-slot-{{logoSize}} ec-logo-align-{{logoAlign}}{{showCardCodeEntry !== false && cardCodeBadgeStyle === 'pill' ? ' ec-logo-slot-pill' : ''}}"
           bindtap="onShowCode" data-kind="company" hover-class="ec-code-hover"
         >
@@ -53,7 +54,7 @@
         <!-- 无 LOGO 或 LOGO 加载失败时，用企业简称做可点击的企业码兜底（用户定稿）：
              不占 LOGO 的档位规则，也不与下方公司全称重复——简称短、药丸形态在行尾更稳。 -->
         <view
-          wx:elif="{{company.shortName && showCardCodeEntry !== false}}"
+          wx:elif="{{logoAlign !== 'hidden' && company.shortName && showCardCodeEntry !== false}}"
           class="ec-logo-fallback{{cardCodeBadgeStyle === 'pill' ? ' ec-logo-fallback-pill' : ''}}"
           bindtap="onShowCode" data-kind="company" hover-class="ec-code-hover"
         >
