@@ -271,3 +271,32 @@ func TestUploadScriptKeepsEventLoopAlive(t *testing.T) {
 		t.Errorf("成功、异常、硬超时与早期参数错误路径都须调用 finish()，实际 %d 处", n)
 	}
 }
+
+// 代码上传密钥经 JSON 序列化入库后换行可能变成字面量 \n（反斜杠 + n），
+// Node crypto 解析不了单行 PEM，会让 miniprogram-ci 反复静默退出 / 编译卡死。
+// normalizeKey 必须把字面量转义还原为真实换行，再走既有的空格复活规则。
+func TestNormalizeKeyUnescapesLiteralPEMNewlines(t *testing.T) {
+	const escaped = `-----BEGIN TEST PRIVATE KEY-----\nAAAABBBB\n-----END TEST PRIVATE KEY-----\n`
+	got := normalizeKey(escaped)
+	want := "-----BEGIN TEST PRIVATE KEY-----\nAAAABBBB\n-----END TEST PRIVATE KEY-----"
+	if got != want {
+		t.Fatalf("字面量 \\n 未还原为真实换行：got=%q want=%q", got, want)
+	}
+	if len(KeyProblems(escaped)) != 0 {
+		t.Errorf("还原后的 PEM 应通过 KeyProblems：%v", KeyProblems(escaped))
+	}
+	// CRLF 字面量同样要还原
+	const crlfEscaped = `-----BEGIN TEST PRIVATE KEY-----\r\nAAAABBBB\r\n-----END TEST PRIVATE KEY-----\r\n`
+	if got := normalizeKey(crlfEscaped); got != want {
+		t.Fatalf("字面量 \\r\\n 未还原：got=%q want=%q", got, want)
+	}
+	// 真实换行与既有空格形态不能被破坏
+	const real = "-----BEGIN TEST PRIVATE KEY-----\nAAAABBBB\n-----END TEST PRIVATE KEY-----"
+	if got := normalizeKey(real); got != want {
+		t.Fatalf("真实换行 PEM 被误改：got=%q", got)
+	}
+}
+
+// 代码上传密钥经 JSON 序列化入库后换行可能变成字面量 \n（反斜杠 + n），
+// Node crypto 解析不了单行 PEM，会让 miniprogram-ci 反复静默退出 / 编译卡死。
+// normalizeKey 必须把字面量转义还原为真实换行，再走既有的空格复活规则。

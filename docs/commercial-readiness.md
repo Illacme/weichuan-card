@@ -8313,3 +8313,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`（含 `TestEmployeeLeadDueFilter`、`TestLeadDueFilterAndNotifiedField`）、`npx vitest run`（179 文件 / 3193 例）、`vue-tsc --noEmit`、`eslint src`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4191472，sha256 `33e44c82…`，备份 `server-linux-amd64.bak-20261228224859`，日志 `[MIGRATE] 数据库已是最新（无待应用迁移）` 与 `listen :8081`），前端壳 `index-CPctYhjh.js` → `index-BGxpabFw.js`（同步本地 dist），`/healthz/ready` 200，迁移清单一致（顶层 1 + history 102），测试站 `:8080` 未受影响。Chrome CDP 实测正式站：新壳生效、`/api/admin/me` 含 `todoNotifyFailed:false`、`GET /api/admin/leads?due=1` code=0、无 JS 异常、筛选栏「已到点待跟进」可见。
+
+## 第一百六十九轮：小程序体验版直接发布与上传密钥字面量换行修复（2026-12-28）
+
+按用户要求直接把当前三端成果发布为小程序体验版，不再让用户经微信开发者工具手工上传。
+
+| 面 | 改动 |
+|---|---|
+| 后端上传修复 | `internal/mpupload/mpupload.go` 的 `normalizeKey`：新增字面量 `\r\n` / `\n` / `\r` 反转义（仅在含 PEM BEGIN/END 标记时执行），再走既有 CRLF 与空格复活规则。线上 `sys_setting.wx_upload_key` 经 JSON 序列化入库后换行变成了字面量 `\n`，Node crypto 无法解析单行 PEM，`miniprogram-ci` 反复静默退出 / 编译卡死到 4 分钟硬超时；修复后恢复后台代传（密钥不入库改动、不回显明文） |
+| 测试 | `internal/mpupload/mpupload_test.go` 新增 `TestNormalizeKeyUnescapesLiteralPEMNewlines`（字面量 `\n` / `\r\n` 还原、KeyProblems 通过、真实换行不被破坏） |
+| 体验版发布 | `scripts/stamp_mp_version.sh` 盖章 `BUILD_HASH=93de0bee`（提交 `2d444105`）→ 重建 `outputs/mp-*`（3 profile / 199 代码文件，`--check` 全过）→ `PROFILES=platform,langhui ./scripts/sync_mp_packages.sh` 同步正式站；再通过后台接口 `POST /api/admin/companies/{0,101}/releases/upload` 上传：平台版 `1.0.75`（AppID `wx00db4778d65bc546`，记录 id=145）、朗汇独立版 `1.0.69`（AppID `wx272fb6d6c900d3f1`，记录 id=146），均 `draft / 待提审`、`source=backend`，描述含 `BUILD_HASH=93de0bee` |
+| 验收文档 | `docs/real-device-acceptance.md` 执行单第 0 步改为「后台代传体验版 + 长按核对 BUILD_HASH」 |
+
+**验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿。`build_mp_package.py --check` 三 profile 通过；远端 `BUILD_HASH=93de0bee` 与员工端到期筛选/提醒状态代码核对一致。线上后端交叉编译替换并重启 `:8081`（pid 10373，sha256 `99eeca21…`，备份 `server-linux-amd64.bak-20261228232911`，日志 `[MIGRATE] 数据库已是最新` 与 `listen :8081`），`/healthz/ready` 200，测试站 `:8080` 未受影响。排障发现经 EdgeOne 访问长耗时上传接口会触发 524，改由服务器本机 `127.0.0.1:8081` 调用后台接口绕过；临时诊断脚本已清理。真机验收按 `docs/real-device-acceptance.md` 第 0–13 步执行（T61–T74、T76，T75 已 ✅）。
