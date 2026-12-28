@@ -11,6 +11,7 @@ import MpTheme from './MpTheme.vue'
 import MyIndustryPack from './MyIndustryPack.vue'
 import CustomFields from './CustomFields.vue'
 import { routes } from '@/router'
+import { ElMessageBox } from 'element-plus'
 
 // 「小程序设置」= 一个菜单项 + 五个页签（访客先看到谁 / 名片页面样式 / 整体风格 /
 // 我的行业包 / 自定义字段）。
@@ -57,6 +58,7 @@ vi.mock('@/api/audit', () => ({ ACTION_LABELS: {} }))
 vi.mock('@/store/auth', () => ({ useAuthStore: () => authState }))
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, Plus: {} }))
 
@@ -848,5 +850,31 @@ describe('content/MpSettings', () => {
     expect(src, '操作按钮没有另起一行').toMatch(
       /@media \(max-width: 767px\)\s*\{[\s\S]*?\.tab-actions\s*\{[^}]*width:\s*100%[^}]*justify-content:\s*flex-end/s,
     )
+  })
+
+  it('「内容与展示」有未保存修改：保存按钮旁提示，切页签先确认（取消留下 / 确认丢弃）', async () => {
+    const { w } = await mountPage('?tab=appearance')
+    expect(w.find('.save-dirty').exists()).toBe(false)
+    // 点一枚名片卡显隐胶囊制造未保存修改
+    const chip = w.findAll('.field-chip').find((b: any) => b.text() === '地址')
+    expect(chip).toBeDefined()
+    await chip!.trigger('click')
+    await flush()
+    expect(w.find('.save-dirty').exists()).toBe(true)
+
+    // 取消确认：留在内容页
+    ;(ElMessageBox.confirm as any).mockRejectedValueOnce(new Error('cancel'))
+    const themeTab = w.findAll('.tab').find((b: any) => b.text() === '外观风格')
+    expect(themeTab).toBeDefined()
+    await themeTab!.trigger('click')
+    await flush()
+    expect(w.find('.save-dirty').exists()).toBe(true)
+    expect(pane(w, 'appearance').exists()).toBe(true)
+
+    // 确认丢弃：切到外观风格
+    ;(ElMessageBox.confirm as any).mockResolvedValueOnce('confirm')
+    await themeTab!.trigger('click')
+    await flush()
+    expect(pane(w, 'theme').exists()).toBe(true)
   })
 })

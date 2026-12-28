@@ -36,6 +36,23 @@
             <el-switch v-model="selfCardBgEnabled" />
           </div>
         </div>
+        <div class="self-custom">
+          <div class="self-custom-info">
+            <span class="self-custom-label">已自定义名片样式的员工</span>
+            <span class="self-custom-count" :class="{ on: selfCustomCount > 0 }">
+              {{ selfCustomLoaded ? `${selfCustomCount} 人` : '—' }}
+            </span>
+          </div>
+          <el-button
+            size="small"
+            :loading="selfResetLoading"
+            :disabled="!selfCustomLoaded || selfCustomCount === 0"
+            @click="resetSelfOverrides"
+          >全部恢复企业默认</el-button>
+          <div class="self-custom-hint">
+            清空所有员工自选的风格与名片卡背景，全部恢复跟随企业；上面的企业开关与其它配置不受影响。
+          </div>
+        </div>
         <div class="self-actions">
           <el-button type="primary" size="small" :loading="selfSaving" :disabled="!selfLoaded" @click="saveSelfStyle">保存</el-button>
           <span v-if="selfDirty" class="self-dirty">有未保存的修改</span>
@@ -303,6 +320,16 @@
           <p class="field-tip">开启后该员工的「我的」页显示「企业管理员」入口</p>
         </el-form-item>
       </el-form>
+      <!-- 名片样式自助是企业级开关（不是按员工的菜单授权），不放进上面五项里混着配：
+           这里只读提示当前企业是否开放，并给一个「去配置」直达员工自助样式面板。 -->
+      <p class="entries-self-note">
+        名片样式自助（企业级，对全员生效）：
+        <span v-if="selfOnCount > 0" class="entries-self-on">
+          已开启 — 员工可自选{{ selfStyleEnabled ? '整体风格' : '' }}{{ selfStyleEnabled && selfCardBgEnabled ? '、' : '' }}{{ selfCardBgEnabled ? '名片卡背景' : '' }}
+        </span>
+        <span v-else>未开启 — 员工统一使用企业配置</span>
+        <el-button link type="primary" size="small" class="entries-self-link" @click="openSelfStyleFromEntries">去配置</el-button>
+      </p>
       <template #footer>
         <el-button @click="entriesVisible = false">取消</el-button>
         <el-button type="primary" :loading="entriesSaving" @click="submitEntries">保存授权</el-button>
@@ -392,7 +419,7 @@ import {
   exportEmployees,
 } from '@/api/employees'
 import { getWxacode } from '@/api/wechat'
-import { getHomeLayout, saveHomeLayout } from '@/api/content'
+import { getHomeLayout, saveHomeLayout, getStaffStyleOverrideCount, resetStaffStyleOverrides } from '@/api/content'
 import UploadField from '@/components/UploadField.vue'
 import ImageThumb from '@/components/ImageThumb.vue'
 import WechatBindingCell from '@/components/WechatBindingCell.vue'
@@ -699,13 +726,53 @@ const selfExpanded = ref(false)
 const selfOnCount = computed(
   () => (selfStyleEnabled.value ? 1 : 0) + (selfCardBgEnabled.value ? 1 : 0)
 )
+// 已自定义名片样式的员工数 + 一键恢复企业默认（后端 /api/admin/staff-style/overrides）
+const selfCustomCount = ref(0)
+const selfCustomLoaded = ref(false)
+const selfResetLoading = ref(false)
 const selfSummaryText = computed(() => {
   if (selfOnCount.value === 0) return '未开启 · 员工统一使用企业配置'
   const parts: string[] = []
   if (selfStyleEnabled.value) parts.push('可自选整体风格')
   if (selfCardBgEnabled.value) parts.push('可自选名片卡背景')
-  return `已开启 ${selfOnCount.value}/2 · ${parts.join('、')}`
+  const base = `已开启 ${selfOnCount.value}/2 · ${parts.join('、')}`
+  // 有员工自定义过时把人数也写进收起态状态条：管理员一眼能看到「开是开了，有多少人在用」
+  return selfCustomCount.value > 0 ? `${base} · ${selfCustomCount.value} 人已自定义` : base
 })
+async function loadSelfCustomCount() {
+  try {
+    selfCustomCount.value = await getStaffStyleOverrideCount()
+    selfCustomLoaded.value = true
+  } catch {
+    /* 拦截器已提示；计数显示「—」，重置按钮保持禁用 */
+  }
+}
+async function resetSelfOverrides() {
+  if (selfResetLoading.value || !selfCustomLoaded.value || selfCustomCount.value === 0) return
+  const confirmed = await ElMessageBox.confirm(
+    `确认把 ${selfCustomCount.value} 名员工自选的名片样式全部恢复为企业默认？员工端会回到企业统一配置。`,
+    '提示',
+    { type: 'warning' }
+  )
+    .then(() => true)
+    .catch(() => false)
+  if (!confirmed) return
+  selfResetLoading.value = true
+  try {
+    const cleared = await resetStaffStyleOverrides()
+    selfCustomCount.value = 0
+    ElMessage.success(`已全部恢复企业默认（清掉 ${cleared} 名员工的自定义）`)
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    selfResetLoading.value = false
+  }
+}
+// 功能授权弹窗里的「去配置」：关闭弹窗并展开顶部员工自助样式面板
+function openSelfStyleFromEntries() {
+  entriesVisible.value = false
+  selfExpanded.value = true
+}
 const selfDirty = computed(
   () =>
     selfLoaded.value &&
@@ -750,6 +817,7 @@ async function saveSelfStyle() {
 onMounted(() => {
   void load()
   void loadSelfStyle()
+  void loadSelfCustomCount()
 })
 </script>
 
@@ -840,6 +908,54 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   margin-top: 14px;
+}
+.self-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #ebeef5;
+}
+.self-custom-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.self-custom-label {
+  font-size: 13px;
+  color: #606266;
+}
+.self-custom-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: #909399;
+}
+.self-custom-count.on {
+  color: #1a8cff;
+}
+.self-custom-hint {
+  flex: 0 0 100%;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.6;
+}
+.entries-self-note {
+  margin: 0;
+  padding: 8px 12px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.7;
+}
+.entries-self-on {
+  color: #1a8cff;
+}
+.entries-self-link {
+  margin-left: 4px;
+  vertical-align: baseline;
 }
 .self-dirty {
   font-size: 12px;

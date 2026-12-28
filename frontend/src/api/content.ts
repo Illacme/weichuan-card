@@ -454,3 +454,17 @@ export function getHomeLayout() {
 export function saveHomeLayout(p: Partial<HomeLayoutData>) {
   return http.put('/admin/home-layout', p)
 }
+
+/** 已自定义名片样式的员工数（员工自助样式管理） */
+export function getStaffStyleOverrideCount() {
+  return http
+    .get('/admin/staff-style/overrides')
+    .then((r: any) => Number(r?.data?.count ?? 0))
+}
+
+/** 一键恢复全部员工为企业默认样式；返回本次清掉的自定义人数 */
+export function resetStaffStyleOverrides() {
+  return http
+    .delete('/admin/staff-style/overrides')
+    .then((r: any) => Number(r?.data?.cleared ?? 0))
+}

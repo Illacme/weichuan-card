@@ -209,6 +209,18 @@
   text-align: center;
 }
 
+.esty-reset {
+  margin-top: 20rpx;
+  font-size: 26rpx;
+  color: var(--wc-primary, #409eff);
+  text-align: center;
+  line-height: 1.6;
+}
+
+.esty-reset-hover {
+  opacity: 0.7;
+}
+
 .esty-bg-fail {
   display: flex;
   align-items: center;

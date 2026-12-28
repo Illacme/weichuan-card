@@ -1541,6 +1541,64 @@ paths:
         "200":
           description: code=0 已保存；code=1 企业未开放该维度 / 风格无效 / 背景无效 / 未授权 / 保存失败
 
+  /api/admin/staff-style/overrides:
+    get:
+      tags: [管理端]
+      summary: 已自定义名片样式的员工数（员工自助样式管理）
+      description: |
+        统计本企业中「已自定义名片样式」的员工数：至少有一维真的改了
+        （`style_id` 非空，或名片卡背景选了 `none` / `image`）。只存了一行空值
+        （保存后又改回跟随企业）不计入。按 `targetCompanyID` 隔离（企业管理员固定本企业，
+        平台超管按 `?companyId=` 选企业）。员工管理页「员工自助样式」据此显示人数。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功；code=1 查询失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+                        description: 已自定义名片样式的员工数
+    delete:
+      tags: [管理端]
+      summary: 一键恢复全部员工为企业默认样式
+      description: |
+        删除本企业全部员工的样式覆盖行，所有员工恢复「跟随企业」。返回被清掉的自定义人数
+        （`cleared`，口径同 GET 的 count）。有员工被清掉时记审计 `staffstyle.reset`
+        （只记人数，不记员工信息）。按 `targetCompanyID` 隔离——平台超管的 `scopeCond`
+        会放开全表，此处刻意不用它，避免误删其它租户的覆盖。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功；code=1 查询或删除失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: object
+                    properties:
+                      cleared:
+                        type: integer
+                        description: 本次清掉的自定义人数（0 = 原本就没人自定义）
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:

@@ -4,7 +4,11 @@
          本页不再重复渲染自己的页签栏。独立访问时才需要它。 -->
     <div v-if="!props.embedded" class="page-bar">
       <h3>内容与展示</h3>
-      <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
+      <div class="page-bar-actions">
+        <!-- 不用 el-tag：页面里 .el-tag 已被「当前顺序」占用，测试按 .el-tag 取顺序标签 -->
+        <span v-if="dirty" class="dirty-tag">有未保存的修改</span>
+        <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
+      </div>
     </div>
 
     <!-- 拉取失败时表单停在各字段的初始默认值上，而本页「保存」是全量提交（所见即所存）。
@@ -23,6 +27,10 @@
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
+    <!-- 表单 + 右侧实时预览（与「外观风格」页同一套预览骨架：375px 手机画布 iframe，
+         表单改一项预览跟着变，保存前就能看到效果）。窄屏时预览落到表单下方。 -->
+    <div class="layout-workbench">
+    <div class="layout-form-col">
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
     <el-form label-width="120px" style="max-width: 720px">
@@ -293,6 +301,16 @@
         <div class="bg-hint">默认原图不裁切；选比例后按该比例居中裁切。</div>
       </el-form-item>
 
+      <!-- 高级设置默认折叠（渐进披露）：分页指示条 / 封面图名称 / 详情页时间 / 小程序码
+           都是低频细调项，全展开会把常用项（名片卡、LOGO、公司简介、板块）淹没在长表单里。
+           用原生 details：内容 DOM 始终存在（按 label 定位的测试与无障碍读屏都能拿到），
+           不引入额外组件、不改变各分区源码顺序（HomeLayout.spec 有顺序守门）。 -->
+      <details class="adv-settings">
+        <summary class="adv-summary">
+          高级设置
+          <span class="adv-sub">封面图名称 · 分页指示条 · 详情页时间 · 小程序码</span>
+        </summary>
+        <div class="adv-body">
       <el-divider content-position="left">分页指示条</el-divider>
 
       <p class="desc desc-tight">精选案例多页轮播时显示的分页指示条样式。</p>
@@ -487,6 +505,8 @@
           <div class="bg-hint">无论选哪一档，小程序码都落在纯白安全区上，不影响扫码。</div>
         </el-form-item>
       </template>
+        </div>
+      </details>
 
       <el-divider content-position="left">访客留资</el-divider>
 
@@ -534,13 +554,41 @@
         <el-button v-if="!props.embedded" type="primary" :loading="saving" @click="save">保存</el-button>
       </el-form-item>
     </el-form>
+    </div>
+    <aside class="pv-pane">
+      <div class="pv-head">
+        <span class="pv-title">首页预览</span>
+        <span class="pv-style">{{ logoStyleLabel }}</span>
+      </div>
+      <div class="pv-stage">
+        <iframe
+          v-if="loadOk"
+          class="pv-frame"
+          :srcdoc="liveHtml"
+          :style="pvFrameStyle"
+          title="首页实时预览"
+          sandbox="allow-same-origin"
+          @load="onLiveFrameLoad"
+        />
+        <div v-else class="pv-empty">{{ loading ? '加载中…' : '配置未加载成功，预览不可用' }}</div>
+      </div>
+      <span class="pv-badge">实时预览 · 非真机截图</span>
+      <div class="pv-foot">
+        <div class="pv-foot-line">随表单修改即时更新，点「保存」后才会生效。</div>
+        <div class="pv-foot-note">
+          含名片卡、LOGO、公司简介、业绩与服务板块；封面图名称、分页指示条、留资入口、详情页时间、小程序码与门户名片墙以真机为准。
+        </div>
+      </div>
+    </aside>
+    </div>
   </el-card>
 </template>
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
+import { buildLivePreviewHtml, liveCanvasHeight } from '@/utils/themeLivePreview'
 import {
   getHomeLayout,
   saveHomeLayout,
@@ -914,8 +962,146 @@ const LOGO_STYLE_LAYOUTS: Record<string, string> = {
   teal: 'reverse',
 }
 const styleId = ref('default')
+// 以下四项只读回显、供实时预览用（本页不提交）：品牌色系 / 模块变体 / 名片卡背景。
+// 它们由「外观风格」页签维护，getHomeLayout 一并下发；缺省按零值兜底，旧后端也不报错。
+const brandColorId = ref<string | null>(null)
+const layoutVariants = ref<Record<string, string>>({})
+const cardBgImage = ref('')
+const cardBgMask = ref(40)
 const logoStyleLabel = computed(() => LOGO_STYLE_LABELS[styleId.value] || LOGO_STYLE_LABELS.default)
 const logoLayout = computed(() => LOGO_STYLE_LAYOUTS[styleId.value] || 'row')
+
+// 当前板块顺序（只换「经典业绩 / 业务服务」先后；实时预览与「当前顺序」标签共用）
+const order = computed(() => {
+  const rest = BLOCKS.filter((b) => b !== firstBlock.value)
+  return [firstBlock.value, ...rest]
+})
+
+// ---- 实时预览（375px 手机画布 iframe，与「外观风格」页同一套纯函数）----
+// 表单改任何一项，liveHtml 重算 → iframe srcdoc 刷新 → 预览即时跟着变。
+// 只读的 styleId / brandColorId / variants / 名片卡背景一起带上，预览才与真机同色同版式。
+const liveHtml = computed(() =>
+  loadOk.value
+    ? buildLivePreviewHtml({
+        styleId: styleId.value,
+        brandColorId: brandColorId.value,
+        variants: layoutVariants.value,
+        baseUrl: import.meta.env.BASE_URL,
+        cardBgImage: cardBgImage.value,
+        cardBgMask: cardBgMask.value,
+        fields: showFields.value,
+        layout: {
+          logoAlign: logoAlign.value,
+          logoSize: logoSize.value,
+          companyNameScale: companyNameScale.value,
+          introFontScale: introFontScale.value,
+          introClamp: introClamp.value,
+          showProfileBlock: showProfileBlock.value,
+          showServiceBlock: showServiceBlock.value,
+          showMoreCases: showMoreCases.value,
+          showIntroTitle: showIntroTitle.value,
+          showAchievementTitle: showAchievementTitle.value,
+          showServiceTitle: showServiceTitle.value,
+          introTitle: introTitle.value,
+          achievementTitle: achievementTitle.value,
+          serviceTitle: serviceTitle.value,
+          order: order.value,
+          categoryLimit: categoryLimit.value,
+          featuredCount: featuredCount.value,
+          featuredRatio: featuredRatio.value,
+        },
+      })
+    : ''
+)
+// 画布 375px 定宽，预览窗内宽 278px：用 zoom 等比缩小整张 iframe，保持底栏绝对定位比例。
+// 高度按加载后各可见板块的真实底边自适应（板块隐藏 / 换序后不留下大片空白或裁切）。
+const PV_ZOOM = 278 / 375
+const pvMeasured = ref(0)
+watch(liveHtml, () => {
+  pvMeasured.value = 0
+})
+function onLiveFrameLoad(e: Event): void {
+  const frame = e.target as HTMLIFrameElement | null
+  const doc = frame?.contentDocument
+  if (!doc) return
+  const blocks = [...doc.querySelectorAll('.card, .section')]
+  if (!blocks.length) return
+  // 隐藏的板块 display:none，getBoundingClientRect 为 0，不会把底边撑大
+  const bottom = Math.max(...blocks.map((el) => el.getBoundingClientRect().bottom))
+  if (!bottom) return
+  // 与静态出图模板同口径：最后板块下留 12px + 底栏 60px + 画布底部留白 20px
+  const height = Math.ceil(bottom + 12 + 60 + 20)
+  doc.documentElement.style.height = `${height}px`
+  doc.body.style.height = `${height}px`
+  const phone = doc.querySelector('.phone') as HTMLElement | null
+  if (phone) phone.style.height = `${height}px`
+  pvMeasured.value = height
+}
+const pvFrameStyle = computed(() => ({
+  width: '375px',
+  height: `${pvMeasured.value || liveCanvasHeight(styleId.value)}px`,
+  zoom: String(PV_ZOOM),
+}))
+
+// ---- 未保存修改跟踪（保存与缓存提示）----
+// 表单是全量提交（所见即所存），load 时记一份快照，任何字段与快照不同即视为脏。
+// 用途：① 保存按钮旁提示「有未保存的修改」；② 切页签 / 关页面前确认，避免配了半天
+// 结果切走就丢；③ 保存成功后刷新快照，提示随之消失。
+const savedSnapshot = ref('')
+function formSnapshot(): string {
+  return JSON.stringify({
+    order: order.value,
+    categoryLimit: categoryLimit.value,
+    featuredCount: featuredCount.value,
+    featuredEffect: featuredEffect.value,
+    featuredSwipeEnabled: featuredSwipeEnabled.value,
+    showTeamWall: showTeamWall.value,
+    featuredRatio: featuredRatio.value,
+    showCategoryName: showCategoryName.value,
+    showFeaturedName: showFeaturedName.value,
+    showServiceName: showServiceName.value,
+    projectTimeMode: projectTimeMode.value,
+    serviceTimeMode: serviceTimeMode.value,
+    companyNameScale: companyNameScale.value,
+    introFontScale: introFontScale.value,
+    logoSize: logoSize.value,
+    logoAlign: logoAlign.value,
+    showLeadEntry: showLeadEntry.value,
+    showCardCodeEntry: showCardCodeEntry.value,
+    cardCodeBadgeStyle: cardCodeBadgeStyle.value,
+    codeModalStyle: codeModalStyle.value,
+    leadPromiseDays: leadPromiseDays.value,
+    coverNameAlign: coverNameAlign.value,
+    coverNameFont: coverNameFont.value,
+    coverNameWeight: coverNameWeight.value,
+    coverNameStyle: coverNameStyle.value,
+    coverNameSize: coverNameSize.value,
+    featDotStyle: featDotStyle.value,
+    featDotColor: featDotColor.value,
+    featDotSize: featDotSize.value,
+    featDotAlign: featDotAlign.value,
+    showIntroTitle: showIntroTitle.value,
+    showAchievementTitle: showAchievementTitle.value,
+    showServiceTitle: showServiceTitle.value,
+    introTitle: introTitle.value,
+    achievementTitle: achievementTitle.value,
+    serviceTitle: serviceTitle.value,
+    showProfileBlock: showProfileBlock.value,
+    showServiceBlock: showServiceBlock.value,
+    showMoreCases: showMoreCases.value,
+    showFields: showFields.value,
+    introClamp: introClamp.value,
+    leadEntryTitle: leadEntryTitle.value,
+  })
+}
+const dirty = computed(() => loadOk.value && formSnapshot() !== savedSnapshot.value)
+
+function onBeforeUnload(e: BeforeUnloadEvent): void {
+  if (!dirty.value) return
+  e.preventDefault()
+  // 兼容旧浏览器：returnValue 赋空串即触发离开确认
+  e.returnValue = ''
+}
 
 // 把档位翻译成「小程序上会看到什么」，比让客户理解 hidden/date/minute 直观。
 // 时间取当下（不是真实内容时间，只演示格式），够用且不会误导成「这是某条内容的时间」。
@@ -927,11 +1113,6 @@ function modePreview(mode: string): string {
   if (mode === 'minute') return `更新于 ${date} ${pad(d.getHours())}:${pad(d.getMinutes())}`
   return `更新于 ${date}`
 }
-
-const order = computed(() => {
-  const rest = BLOCKS.filter((b) => b !== firstBlock.value)
-  return [firstBlock.value, ...rest]
-})
 
 function blockLabel(b: string) {
   return b === 'achievement' ? '经典业绩' : '业务服务'
@@ -999,8 +1180,15 @@ async function load() {
     introClamp.value = d?.introClamp ?? 0
     leadEntryTitle.value = d?.leadEntryTitle || ''
     styleId.value = d?.styleId || 'default'
+    // 实时预览用的只读项（本页不提交）
+    brandColorId.value = d?.brandColorId ?? null
+    layoutVariants.value = d?.layoutVariants || {}
+    cardBgImage.value = d?.cardBgImage || ''
+    cardBgMask.value = d?.cardBgMask ?? 40
     // 全部字段都回填完才置成功：中途抛错会走到 catch，那一轮不能算加载成功。
     // refreshStyle 不置这个标记——它只重读风格用于 LOGO 预览姿态，本页表单没动过。
+    // 快照必须在 loadOk 之前记：dirty 以「加载成功 + 与快照不同」为真。
+    savedSnapshot.value = formSnapshot()
     loadOk.value = true
   } catch {
     /* 拦截器已提示 */
@@ -1071,7 +1259,8 @@ async function save() {
       introClamp: introClamp.value,
       leadEntryTitle: leadEntryTitle.value,
     })
-    ElMessage.success('已保存小程序展示设置')
+    savedSnapshot.value = formSnapshot()
+    ElMessage.success('已保存小程序展示设置，访客下次进入小程序即可看到最新内容')
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -1087,16 +1276,26 @@ async function refreshStyle() {
   try {
     const d = await getHomeLayout()
     styleId.value = d?.styleId || 'default'
+    // 风格与品牌色系可能一起换（外观页保存的是两轴），预览要跟着变
+    brandColorId.value = d?.brandColorId ?? null
+    layoutVariants.value = d?.layoutVariants || {}
   } catch {
     /* 拦截器已提示；预览退回上一次的风格，不影响本页保存 */
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  void load()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
 
 // 内嵌在「小程序设置」时，父组件用 ref 调这里的 load/save 来驱动切换栏右侧按钮的
 // loading 态；首页样式页无「未填完不可保存」的限制，故不暴露 disabled 判定。
-defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
+// dirty 供父组件在保存按钮旁提示未保存，并在切页签 / 离开页面时确认。
+defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave, dirty })
 </script>
 
 <style scoped>
@@ -1113,6 +1312,151 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
    若和灰色说明文字同权重，管理员会以为是页面装饰而去找「保存为什么没反应」。 */
 .load-fail-alert {
   margin-bottom: 16px;
+}
+.page-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dirty-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #fdf6ec;
+  border: 1px solid #f3d19e;
+  color: #b88230;
+  font-size: 12px;
+  line-height: 1.6;
+}
+/* 表单 + 实时预览两栏：表单保持 720 上限（与其它设置页对齐），预览贴右、滚动时吸顶。
+   窄屏（<1180px）堆叠成一列，预览落到表单下方并取消吸顶，避免挤掉表单宽度。 */
+.layout-workbench {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+.layout-form-col {
+  flex: 1;
+  min-width: 0;
+}
+.pv-pane {
+  flex: none;
+  width: 302px;
+  position: sticky;
+  /* 顶栏 + 「小程序设置」吸顶切换栏（约 45px）之下，滚动表单时预览始终可见 */
+  top: 56px;
+  padding: 12px 12px 10px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+.pv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.pv-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.pv-style {
+  font-size: 12px;
+  color: #909399;
+}
+.pv-stage {
+  position: relative;
+  width: 278px;
+  max-height: 560px;
+  overflow: auto;
+  border: 1px solid #ebeef5;
+  border-radius: 12px;
+  background: #f5f7fa;
+}
+.pv-frame {
+  display: block;
+  border: 0;
+  /* width / height / zoom 由 inline style 按 375px 画布 + 实测高度给出 */
+  transform-origin: top left;
+}
+.pv-empty {
+  height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #909399;
+  font-size: 12px;
+}
+.pv-badge {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #b1b3b8;
+  text-align: center;
+}
+.pv-foot {
+  margin-top: 6px;
+}
+.pv-foot-line {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.6;
+}
+.pv-foot-note {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #909399;
+  line-height: 1.6;
+}
+@media (max-width: 1179px) {
+  .layout-workbench {
+    flex-direction: column;
+  }
+  .pv-pane {
+    position: static;
+    width: 100%;
+    max-width: 302px;
+  }
+}
+/* 高级设置折叠区：原生 details，默认收起；标题用浅底条，展开后内部各分区照常排版 */
+.adv-settings {
+  margin: 8px 0 4px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.adv-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  list-style: none;
+  user-select: none;
+}
+.adv-summary::-webkit-details-marker {
+  display: none;
+}
+.adv-summary::before {
+  content: '▸';
+  color: #909399;
+  font-size: 12px;
+}
+.adv-settings[open] > .adv-summary::before {
+  content: '▾';
+}
+.adv-sub {
+  font-weight: 400;
+  font-size: 12px;
+  color: #909399;
+}
+.adv-body {
+  padding: 0 12px 8px;
 }
 /* 每个分区标题下的一句短说明（整页长说明已删除：页签导语已覆盖，详见 MpSettings） */
 .desc-tight {

@@ -15,7 +15,7 @@
           :class="{ active: tab === t.name }"
           role="tab"
           :aria-selected="tab === t.name"
-          @click="tab = t.name"
+          @click="switchTab(t.name)"
         >{{ t.label }}</button>
       </div>
       <!-- 可写页签共用「保存 / 重新加载」按钮：操作哪个页就驱动哪个内嵌子组件的
@@ -23,6 +23,7 @@
            其余页叫「保存」。「我的行业包」只读，不渲染保存按钮，但重新加载仍共用。
            自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。 -->
       <div class="tab-actions">
+        <span v-if="appearanceDirty" class="save-dirty">有未保存的修改</span>
         <el-button
           v-if="tab !== 'industry-pack'"
           type="primary"
@@ -81,10 +82,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { refreshPublicCache } from '@/api/settings'
 import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
@@ -168,6 +169,45 @@ const activeDisabled = computed(() => {
   // 故未成功加载过就禁用保存；HomeLayout 内部同样有守卫，这里是让禁用态看得见。
   return !((appearanceRef.value as any)?.canSave ?? true)
 })
+// 「内容与展示」页有未保存修改时（HomeLayout 暴露 dirty）：保存按钮旁给出提示，
+// 切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签暂未做脏检查，保持直接切换。
+const appearanceDirty = computed(
+  () => tab.value === 'appearance' && (appearanceRef.value as any)?.dirty === true
+)
+async function confirmDiscard(): Promise<boolean> {
+  try {
+    await ElMessageBox.confirm(
+      '「内容与展示」有未保存的修改，离开后这些修改会丢失，确定继续？',
+      '提示',
+      { type: 'warning', confirmButtonText: '丢弃修改', cancelButtonText: '留下继续编辑' }
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+async function switchTab(name: TabName) {
+  if (name === tab.value) return
+  if (appearanceDirty.value && !(await confirmDiscard())) return
+  tab.value = name
+  syncQuery()
+}
+// 离开本路由（切侧边菜单 / 关标签页）时同样先确认：用全局 beforeEach 注册并在卸载时
+// 注销，而不是 onBeforeRouteLeave——后者要求组件在 RouterView 内，单测直接挂载时
+// 会刷警告，且行为等价。
+let removeLeaveGuard: (() => void) | null = null
+onMounted(() => {
+  removeLeaveGuard = router.beforeEach(async (to, from) => {
+    // 只拦「真正离开本页」：页签切换只改 query（path 不变），不该再弹一次确认
+    if (from.path !== route.path || to.path === from.path) return true
+    if (!appearanceDirty.value) return true
+    return confirmDiscard()
+  })
+})
+onBeforeUnmount(() => {
+  if (removeLeaveGuard) removeLeaveGuard()
+  removeLeaveGuard = null
+})
 // 保存按钮文案：外观页叫「保存风格」，其余叫「保存」，与各自独立页保持一致。
 const saveLabel = computed(() => (tab.value === 'theme' ? '保存风格' : '保存'))
 // 仅风格页的保存有「不改动其它设置」的范围说明。
@@ -176,7 +216,9 @@ const saveTitle = computed(() =>
     ? '仅提交外观相关设置（风格 / 配色 / 变体 / 背景 / 分享封面），不改动板块顺序、显示内容与详情页时间显示。'
     : tab.value === 'custom-fields'
       ? '只提交当前范围的字段值；新增 / 编辑字段定义请用页内按钮。'
-      : ''
+      : appearanceDirty.value
+        ? '提交本页全部展示设置（当前有未保存的修改）'
+        : ''
 )
 function onReloadActive() {
   ;(activeRef.value as any)?.load?.()
@@ -309,6 +351,16 @@ async function onRefreshCache() {
   gap: 8px;
   margin-left: auto;
   padding-left: 16px;
+}
+.save-dirty {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #fdf6ec;
+  border: 1px solid #f3d19e;
+  color: #b88230;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
 }
 /* 手机端页签栏改两行：三个页签 + 「保存/重新加载」两个按钮同排时，
    375px 屏上按钮会被挤出可视区。页签独占一行、按钮另起一行右对齐，

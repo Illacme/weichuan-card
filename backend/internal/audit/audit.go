@@ -183,6 +183,9 @@ const (
 	// 差别是操作者为员工自己（actor_type=employee）。Detail 里绝不写 openid 或掩码——
 	// 掩码同样是可关联的标识碎片，见 handler/wechat_binding.go 的统一口径。
 	ActionEmployeeWXBind = "employee.wx_bind"
+	// ActionStaffStyleReset 企业管理员一键清空本企业全部员工的样式覆盖（全部恢复跟随企业）。
+	// 影响所有员工已保存的自选风格 / 名片卡背景，属于批量破坏性写操作，必须留痕。
+	ActionStaffStyleReset = "staffstyle.reset"
 
 	ActionApplyApprove = "apply.approve"
 	ActionApplyReject  = "apply.reject"

@@ -743,7 +743,9 @@ describe('content/HomeLayout', () => {
     await saveButton(w).trigger('click')
     await flush()
 
-    expect(ElMessage.success).toHaveBeenCalledWith('已保存小程序展示设置')
+    expect(ElMessage.success).toHaveBeenCalledWith(
+      '已保存小程序展示设置，访客下次进入小程序即可看到最新内容'
+    )
   })
 
   it('保存失败：不提示成功，按钮可从 loading 复位', async () => {
@@ -1545,5 +1547,90 @@ describe('content/HomeLayout', () => {
       .findAll('.el-button')
       .filter((b: any) => b.text() === '保存' || b.text() === '重新加载')
     expect(selfActions.length).toBe(0)
+  })
+
+  // ---- 2026-12-28：内容与展示页实时预览 / 高级设置折叠 / 未保存修改提示 ----
+  it('实时预览：按当前配置渲染 iframe，改字段显隐 / 板块顺序 / LOGO 关闭，预览立即跟着变', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'],
+      styleId: 'default',
+      brandColorId: null,
+      layoutVariants: {},
+    })
+    const frame = () => w.find('iframe.pv-frame')
+    expect(frame().exists()).toBe(true)
+    const html0 = frame().attributes('srcdoc') || ''
+    expect(html0).toContain('class="phone ')
+    expect(html0).toContain('示例企业全称有限公司')
+    // 默认业绩在前（按板块节点定位，CSS 里的同名类不算）
+    const ACH = '<div class="section mp-achievements"'
+    const SVC = '<div class="section mp-services"'
+    expect(html0.indexOf(ACH)).toBeLessThan(html0.indexOf(SVC))
+
+    // 关掉名片卡「地址」→ 预览注入隐藏 CSS
+    await turnOff(w, '地址')
+    expect(frame().attributes('srcdoc')).toContain('.card.emp-card .ec-addr{display:none;}')
+
+    // 板块换序 → 预览里业务服务排到业绩前
+    await pickRadio(w, '谁在前', '服务在前，业绩在后')
+    const html1 = frame().attributes('srcdoc') || ''
+    expect(html1.indexOf(SVC)).toBeGreaterThan(-1)
+    expect(html1.indexOf(SVC)).toBeLessThan(html1.indexOf(ACH))
+
+    // LOGO 关闭 → 预览隐藏 logo-ph
+    await pickRadio(w, 'LOGO 位置', '关闭（不显示 LOGO）')
+    expect(frame().attributes('srcdoc')).toContain('.card.emp-card .logo-ph{display:none;}')
+  })
+
+  it('实时预览：配置未加载成功时不渲染 iframe（不拿默认值冒充企业配置）', async () => {
+    mocks.getHomeLayout.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage()
+    expect(w.find('iframe.pv-frame').exists()).toBe(false)
+    expect(w.find('.pv-empty').text()).toContain('预览不可用')
+  })
+
+  it('高级设置默认折叠：封面名称 / 分页指示条 / 详情页时间 / 小程序码 收进 details，常用项留在外面', async () => {
+    const w = await mountPage()
+    const adv = w.find('details.adv-settings')
+    expect(adv.exists()).toBe(true)
+    expect(adv.attributes('open')).toBeUndefined()
+    const text = adv.text()
+    for (const t of ['分页指示条', '封面图名称', '详情页时间显示', '小程序码']) {
+      expect(text, `高级设置里缺 ${t}`).toContain(t)
+    }
+    expect(text).not.toContain('访客留资')
+    expect(text).not.toContain('名片 LOGO')
+
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    const open = src.indexOf('<details class="adv-settings">')
+    const close = src.indexOf('</details>', open)
+    expect(open).toBeGreaterThan(-1)
+    expect(close).toBeGreaterThan(open)
+    for (const d of ['分页指示条', '封面图名称', '详情页时间显示', '小程序码']) {
+      const i = src.indexOf(`<el-divider content-position="left">${d}</el-divider>`)
+      expect(i, `${d} 不在折叠区内`).toBeGreaterThan(open)
+      expect(i).toBeLessThan(close)
+    }
+    expect(src.indexOf('<el-divider content-position="left">访客留资</el-divider>')).toBeGreaterThan(close)
+  })
+
+  it('未保存修改：改动后出现提示，保存成功后消失', async () => {
+    const w = await mountPage()
+    expect(w.find('.dirty-tag').exists()).toBe(false)
+    await turnOff(w, '手机')
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(false)
+  })
+
+  it('未保存修改：保存失败时提示仍在（没有真的存进去不能当成已保存）', async () => {
+    mocks.saveHomeLayout.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage()
+    await turnOff(w, '邮箱')
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
   })
 })

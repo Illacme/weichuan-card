@@ -139,6 +139,14 @@ Page({
     this.setData({ cardBgMask: v, dirty: true })
   },
 
+  // 一键恢复跟随企业：两个维度都清回空串（= 跟随企业），保存时仍只提交企业开放了的维度。
+  // 已经是跟随企业时直接忽略，不把页面标脏。
+  resetToCompany() {
+    if (!this.data.allowStyle && !this.data.allowCardBg) return
+    if (this.data.styleId === '' && this.data.cardBgMode === '' && this.data.cardBgImage === '') return
+    this.setData({ styleId: '', cardBgMode: '', cardBgImage: '', dirty: true })
+  },
+
   async onSave() {
     if (this.data.saving) return
     if (!this.data.allowStyle && !this.data.allowCardBg) return

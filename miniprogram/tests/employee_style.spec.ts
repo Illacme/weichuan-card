@@ -310,6 +310,47 @@ describe('名片样式页（employee/style）', () => {
     await p.onSave()
     expect(mocks.request.mock.calls.filter((a: any[]) => a[0] === 'PUT')).toHaveLength(0)
   })
+
+  it('恢复跟随企业：一键清回空串并标脏，保存时两个维度都提交空串', async () => {
+    const opt = {
+      code: 0,
+      data: {
+        ...OPTIONS.data,
+        override: {
+          styleId: 'ink',
+          cardBgMode: 'image',
+          cardBgImage: '/api/assets/file/cardbgs/cbg-noir-gold.jpg',
+          cardBgMask: 55,
+        },
+      },
+    }
+    mocks.request.mockImplementation(async (m: string, path: string) => {
+      if (path === '/api/employee/style-options') return opt
+      if (m === 'PUT') return { code: 0 }
+      return {}
+    })
+    const p = await stylePage()
+    expect(p.data.styleId).toBe('ink')
+    expect(p.data.cardBgMode).toBe('image')
+    p.resetToCompany()
+    expect(p.data.styleId).toBe('')
+    expect(p.data.cardBgMode).toBe('')
+    expect(p.data.cardBgImage).toBe('')
+    expect(p.data.dirty).toBe(true)
+    await p.onSave()
+    const put = mocks.request.mock.calls.find((a: any[]) => a[0] === 'PUT' && a[1] === '/api/employee/style')
+    expect(put![2]).toEqual({ styleId: '', cardBgMode: '' })
+
+    // 已是跟随企业时再点不把页面标脏
+    p.setData({ dirty: false })
+    p.resetToCompany()
+    expect(p.data.dirty).toBe(false)
+  })
+
+  it('恢复跟随企业入口只在有自定义时渲染（wxml 守门）', () => {
+    const wxml = read('miniprogram/pages/employee/style/style.wxml')
+    expect(wxml).toMatch(/class="esty-reset"[^>]*wx:if="\{\{styleId !== '' \|\| cardBgMode !== ''\}\}"[^>]*bindtap="resetToCompany"/)
+  })
 })
 
 describe('「我的」页名片样式入口（0096）', () => {

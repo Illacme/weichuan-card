@@ -150,4 +150,150 @@ describe('themeLivePreview（模块变体实时预览纯函数）', () => {
     expect(line3Off).toContain('.card.emp-card .ec-line3{display:none;}')
     expect(line3Off).not.toContain('justify-content:flex-end')
   })
+
+  // ===== 「内容与展示」页版式注入（layout）=====
+  it('layout 缺省不注入任何版式 CSS / 结构（外观风格页预览零突变）', () => {
+    const html = buildLivePreviewHtml({ styleId: 'default', brandColorId: null, baseUrl: '/' })
+    expect(html).not.toContain('cv-title')
+    expect(html).not.toContain('.phone .mp-profile')
+  })
+
+  it('LOGO 档位：hidden 整块隐藏；其余按大小给 slot 尺寸并在 slot 内对齐', () => {
+    const hidden = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { logoAlign: 'hidden', logoSize: 'large' },
+    })
+    expect(hidden).toContain('.card.emp-card .logo-ph{display:none;}')
+    expect(hidden).not.toContain('.logo-ph{width:')
+
+    const left = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { logoAlign: 'left', logoSize: 'small' },
+    })
+    expect(left).toContain(
+      '.card.emp-card .logo-ph{width:55px;height:18px;padding:0 4px;justify-content:flex-start;}'
+    )
+
+    const right = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { logoAlign: 'right', logoSize: 'large' },
+    })
+    expect(right).toContain('width:95px;height:26px')
+    expect(right).toContain('justify-content:flex-end;')
+  })
+
+  it('公司名 / 简介字号按档位注入（default 与 ink 基线不同），hidden 隐藏节点', () => {
+    const big = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { companyNameScale: 'large', introFontScale: 'large' },
+    })
+    expect(big).toContain('.phone .mp-profile .pf-text .company-name{font-size:18px;}')
+    expect(big).toContain('.phone .mp-profile .pf-text .intro{font-size:15px;}')
+
+    const inkMid = buildLivePreviewHtml({
+      styleId: 'ink', brandColorId: null,
+      layout: { companyNameScale: 'medium', introFontScale: 'small' },
+    })
+    expect(inkMid).toContain('.phone .mp-profile .pf-text .company-name{font-size:13px;}')
+    expect(inkMid).toContain('.phone .mp-profile .pf-text .intro{font-size:11px;}')
+
+    const off = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { companyNameScale: 'hidden', introFontScale: 'hidden', introClamp: 3 },
+    })
+    expect(off).toContain(
+      '.phone .mp-profile .pf-text .company-name,.phone .mp-profile .pf-text .company-name-line{display:none;}'
+    )
+    expect(off).toContain('.phone .mp-profile .pf-text .intro{display:none;}')
+    // 简介关闭时不再叠加行数折叠（避免两条规则互相打架）
+    expect(off).not.toContain('-webkit-line-clamp')
+  })
+
+  it('简介行数上限用 -webkit-line-clamp 折叠，0 不注入', () => {
+    const clamped = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { introFontScale: 'large', introClamp: 5 },
+    })
+    expect(clamped).toContain('-webkit-line-clamp:5;')
+    expect(clamped).toContain('-webkit-box-orient:vertical;')
+    const zero = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { introClamp: 0 },
+    })
+    expect(zero).not.toContain('-webkit-line-clamp')
+  })
+
+  it('板块整块显隐 / 更多案例 / 标题隐藏与改名 / 换序', () => {
+    const html = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: {
+        showProfileBlock: false,
+        showServiceBlock: false,
+        showMoreCases: false,
+        showAchievementTitle: false,
+        showServiceTitle: false,
+        achievementTitle: '核心<业绩>',
+        serviceTitle: '服务 & 方案',
+        order: ['service', 'achievement'],
+      },
+    })
+    expect(html).toContain('.phone .mp-profile{display:none;}')
+    expect(html).toContain('.phone .mp-services{display:none;}')
+    expect(html).toContain('.phone .mp-achievements .sec-more{display:none;}')
+    expect(html).toContain(
+      '.phone .mp-achievements .sec-title,.phone .mp-achievements .sec-line{display:none;}'
+    )
+    expect(html).toContain(
+      '.phone .mp-services .sec-title,.phone .mp-services .sec-line{display:none;}'
+    )
+    // 自定义标题必须转义后进 HTML
+    expect(html).toContain('<span class="sec-title">核心&lt;业绩&gt;</span>')
+    expect(html).toContain('<span class="sec-title">服务 &amp; 方案</span>')
+    // 业务服务在前：源码里 mp-services 出现在 mp-achievements 之前，且两块都还在
+    const svcIdx = html.indexOf('<div class="section mp-services"')
+    const achIdx = html.indexOf('<div class="section mp-achievements"')
+    expect(svcIdx).toBeGreaterThan(-1)
+    expect(achIdx).toBeGreaterThan(-1)
+    expect(svcIdx).toBeLessThan(achIdx)
+    expect(html.indexOf('<span class="music">')).toBeGreaterThan(achIdx)
+  })
+
+  it('业绩分类数量 / 精选数量 / 裁切比例：按数量隐藏多余占位，按比例改裁切', () => {
+    const few = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { categoryLimit: 3, featuredCount: 1, featuredRatio: '16:9' },
+    })
+    expect(few).toContain('.phone .mp-achievements .cat-grid .cat-item:nth-child(n+4){display:none;}')
+    expect(few).toContain('.phone .mp-achievements .featured .feat-item:nth-child(n+2){display:none;}')
+    expect(few).toContain(
+      '.phone .mp-achievements .feat-cover{height:auto;aspect-ratio:16 / 9;object-fit:cover;}'
+    )
+
+    const none = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { categoryLimit: 0, featuredCount: 0, featuredRatio: 'none' },
+    })
+    expect(none).toContain('.phone .mp-achievements .cat-grid{display:none;}')
+    expect(none).toContain('.phone .mp-achievements .featured{display:none;}')
+    expect(none).not.toContain('aspect-ratio')
+  })
+
+  it('公司简介标题：显示时注入封面左上角（可改名），隐藏时不注入节点也不注入样式', () => {
+    const shown = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { showIntroTitle: true },
+    })
+    expect(shown).toContain('<div class="cv-title">公司简介</div>')
+    expect(shown).toContain('.phone .mp-profile .cv-title{')
+    const renamed = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { showIntroTitle: true, introTitle: '关于我们' },
+    })
+    expect(renamed).toContain('<div class="cv-title">关于我们</div>')
+    const hidden = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { showIntroTitle: false, introTitle: '关于我们' },
+    })
+    expect(hidden).not.toContain('cv-title')
+  })
 })

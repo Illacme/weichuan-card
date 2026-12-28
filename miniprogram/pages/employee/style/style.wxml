@@ -68,6 +68,9 @@
         {{saving ? '保存中…' : '保存'}}
       </button>
       <view class="esty-foot-tip">保存后立即生效于你的名片；企业关闭开关后会恢复为企业统一配置</view>
+      <!-- 已有自定义时才出现：一键清回「跟随企业」（仍需点保存才提交） -->
+      <view class="esty-reset" wx:if="{{styleId !== '' || cardBgMode !== ''}}" bindtap="resetToCompany"
+        hover-class="esty-reset-hover">恢复跟随企业（清除我的自定义）</view>
     </view>
   </block>
 </view>

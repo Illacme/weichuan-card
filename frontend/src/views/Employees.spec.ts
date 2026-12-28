@@ -40,6 +40,8 @@ const mocks = vi.hoisted(() => ({
 const contentMocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(async (): Promise<any> => ({})),
   saveHomeLayout: vi.fn(async (_p: any) => ({ code: 0 })),
+  getStaffStyleOverrideCount: vi.fn(async () => 0),
+  resetStaffStyleOverrides: vi.fn(async () => 0),
 }))
 const isPhoneRef = vi.hoisted(() => ({ value: false }))
 const {
@@ -220,6 +222,10 @@ describe('Employees', () => {
     contentMocks.getHomeLayout.mockReset()
     contentMocks.getHomeLayout.mockResolvedValue({})
     contentMocks.saveHomeLayout.mockClear()
+    contentMocks.getStaffStyleOverrideCount.mockReset()
+    contentMocks.getStaffStyleOverrideCount.mockResolvedValue(0)
+    contentMocks.resetStaffStyleOverrides.mockReset()
+    contentMocks.resetStaffStyleOverrides.mockResolvedValue(0)
     vi.mocked(ElMessageBox.confirm).mockClear()
     vi.mocked(ElMessageBox.confirm).mockImplementation(async () => 'confirm' as any)
   })
@@ -626,6 +632,51 @@ describe('Employees · 员工自助样式', () => {
     expect(src).toContain('const selfExpanded = ref(false)')
     expect(src).toContain('v-if="selfExpanded"')
   })
+
+  it('已自定义人数：面板显示人数与「全部恢复企业默认」，确认后清空并归零', async () => {
+    contentMocks.getHomeLayout.mockResolvedValueOnce({ staffStyleEnabled: true, staffCardBgEnabled: true })
+    contentMocks.getStaffStyleOverrideCount.mockResolvedValueOnce(3)
+    contentMocks.resetStaffStyleOverrides.mockResolvedValueOnce(3)
+    const w = mountEmployees()
+    await flushLoad(w)
+
+    // 收起态状态条也写出人数（开了开关，还要知道有多少人在用）
+    expect(w.find('.self-bar-summary').text()).toBe(
+      '已开启 2/2 · 可自选整体风格、可自选名片卡背景 · 3 人已自定义'
+    )
+    await openPanel(w)
+    expect(w.find('.self-custom-count').text()).toBe('3 人')
+    expect(w.find('.self-custom-count').classes()).toContain('on')
+
+    const resetBtn = () => w.find('.self-custom .el-button')
+    expect(resetBtn().attributes('disabled')).toBeUndefined()
+    await resetBtn().trigger('click')
+    await vi.waitFor(() => expect(contentMocks.resetStaffStyleOverrides).toHaveBeenCalledTimes(1))
+    await flushLoad(w)
+    expect(w.find('.self-custom-count').text()).toBe('0 人')
+    expect(w.find('.self-custom-count').classes()).not.toContain('on')
+    // 归零后按钮禁用，避免无意义的二次请求
+    expect(resetBtn().attributes('disabled')).toBeDefined()
+  })
+
+  it('已自定义人数：取消确认不调用重置接口；人数为 0 时按钮禁用', async () => {
+    const w = mountEmployees()
+    await flushLoad(w)
+    await openPanel(w)
+    expect(w.find('.self-custom-count').text()).toBe('0 人')
+    expect(w.find('.self-custom .el-button').attributes('disabled')).toBeDefined()
+
+    contentMocks.getStaffStyleOverrideCount.mockResolvedValueOnce(2)
+    contentMocks.resetStaffStyleOverrides.mockResolvedValueOnce(2)
+    const w2 = mountEmployees()
+    await flushLoad(w2)
+    await openPanel(w2)
+    ;(ElMessageBox.confirm as any).mockRejectedValueOnce(new Error('cancel'))
+    await w2.find('.self-custom .el-button').trigger('click')
+    await flushLoad(w2)
+    expect(contentMocks.resetStaffStyleOverrides).not.toHaveBeenCalled()
+    expect(w2.find('.self-custom-count').text()).toBe('2 人')
+  })
 })
 
 describe('Employees · 功能授权弹窗', () => {
@@ -705,6 +756,22 @@ describe('Employees · 功能授权弹窗', () => {
   it('老数据缺字段：海报/统计仍按默认开，团队/管理员/线索按默认关', async () => {
     const w = await openWith(rowWith(), '功能授权')
     expect(switchValues(w)).toEqual(['true', 'false', 'false', 'true', 'false'])
+  })
+
+  it('功能授权弹窗里只读提示企业级名片样式自助，并可「去配置」展开员工自助样式面板', async () => {
+    contentMocks.getHomeLayout.mockResolvedValueOnce({ staffStyleEnabled: true, staffCardBgEnabled: false })
+    const w = await openWith(rowWith(), '功能授权')
+    const note = w.find('.entries-self-note')
+    expect(note.exists()).toBe(true)
+    expect(note.text()).toContain('已开启')
+    expect(note.text()).toContain('整体风格')
+    // 只是企业级只读提示，不把公司级开关塞进按员工的五项授权里
+    expect(w.findAll('.el-dialog .el-switch')).toHaveLength(5)
+
+    await w.find('.entries-self-link').trigger('click')
+    await flushLoad(w)
+    expect(w.find('.el-dialog').exists()).toBe(false)
+    expect(w.find('.self-panel').exists()).toBe(true)
   })
 
   it('回填已有授权值：五项都按后端返回的状态显示', async () => {

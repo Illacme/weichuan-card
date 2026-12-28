@@ -12,7 +12,7 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **181 paths**，最后同步 2026-12-28。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **182 paths**，最后同步 2026-12-28。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
 > 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
 > 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。
@@ -8140,3 +8140,18 @@ Chrome CDP 实测正式站：默认 radios 顺序为 关闭 / 靠左 / 居中 / 
 **验证**：`npx vitest run`（175 文件 / 3108 例）、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
 前端壳 `index-CM0EKBpV.js` → `index-CLB-lMfB.js`（同步本地 dist），`/healthz/ready` 200；
 Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / 手机 / 座机 / 邮箱，悬停提示随项对应、全部默认高亮；测试站 `:8080` 未受影响。
+
+## 第一百五十七轮：内容与展示实时预览 + 高级设置折叠 + 未保存提示 + 员工自助样式管理（2026-12-28）
+
+用户同意把「能自己做的事项」一次清掉（不含需发版的小程序真机验收与增长项）。
+
+| 面 | 改动 |
+|---|---|
+| 1.1 实时预览 | `HomeLayout.vue` 改成「表单 + 右侧 375px 手机画布 iframe」两栏（窄屏堆叠）；`themeLivePreview.ts` 新增 `LivePreviewLayout`（LOGO 位置/大小/关闭、公司名与简介字号档与行数、板块整块显隐、三处标题改名/隐藏、业绩/服务换序、分类与精选数量、精选裁切比例、封面左上角「公司简介」标题），全部靠模板字符串替换 + 末尾 CSS 注入，`live-preview.json` 生成物零改动；只读带上 `brandColorId / layoutVariants / cardBgImage / cardBgMask`，加载失败不渲染 iframe。预览范围（不含封面图名称 / 分页指示条 / 留资入口 / 详情页时间 / 小程序码 / 门户名片墙）写在预览脚注 |
+| 1.2 高级设置折叠 | 低频四项（分页指示条 → 封面图名称 → 详情页时间显示 → 小程序码）包进原生 `<details class="adv-settings">` 默认收起，DOM 始终存在、源码分区顺序不变（顺序守门与按 label 定位的测试照常成立）；访客留资 / 门户名片墙留在外面 |
+| 1.3 保存与缓存提示 | `HomeLayout` 记录加载快照、`dirty` 计算并暴露给父组件；独立页页签栏显示「有未保存的修改」，`MpSettings` 切换栏保存按钮旁显示提示、切页签 / 离开路由先确认（`router.beforeEach` 守卫，不拦同 path 的 query 变更），关闭/刷新页面走 `beforeunload`；保存成功提示改为「已保存小程序展示设置，访客下次进入小程序即可看到最新内容」 |
+| 2 员工自助样式管理 | 后端新增 `GET/DELETE /api/admin/staff-style/overrides`（按 `targetCompanyID` 隔离，不用 `scopeCond`；DELETE 清空本企业覆盖行、返回 `cleared` 并记审计 `staffstyle.reset`）；员工管理页自助样式面板显示「已自定义名片样式的员工 N 人」+「全部恢复企业默认」（确认后清空并归零），收起态状态条也带人数；功能授权弹窗加企业级只读提示与「去配置」直达；小程序员工样式页新增「恢复跟随企业（清除我的自定义）」快捷入口（已有自定义才显示） |
+| 契约 | `docs/openapi.yaml` 新增 `/api/admin/staff-style/overrides`（get + delete），基线 181 → **182 paths**；审计动作 `staffstyle.reset` 同步 `api/audit.ts` 标签 |
+
+**验证**：`npx vitest run`（175 文件 / 3126 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（182 paths / 181 路由）、`gen_theme_previews.py --check`、`go vet ./...`、`go build ./...`、`go test ./...` 全绿。
+前端壳 `index-CLB-lMfB.js` → `index-BA6eGYEV.js`（同步本地 dist），后端已交叉编译替换并重启 `:8081`（pid 4078972，`listen :8081`），`/healthz/ready` 200；Chrome CDP 实测正式站：预览 iframe 正常渲染且改「地址」胶囊后 srcdoc 立即注入 `.ec-addr{display:none;}`、高级设置默认收起、切页签弹确认框可取消留下、员工管理页自助面板显示 0 人且重置按钮禁用、`GET /api/admin/staff-style/overrides` 返回 `{code:0,data:{count:0}}`；未保存数据，测试站 `:8080` 未受影响。

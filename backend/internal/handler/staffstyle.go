@@ -2,10 +2,12 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"weichuan/internal/assets"
+	"weichuan/internal/audit"
 	"weichuan/internal/license"
 	"weichuan/internal/middleware"
 	"weichuan/internal/model"
@@ -300,5 +302,54 @@ func RegisterStaffStyle(r *gin.Engine, db *gorm.DB) {
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "已保存"})
+	})
+}
+
+// RegisterStaffStyleAdmin 注册企业管理员侧的员工自助样式管理接口：
+//
+//	GET    /api/admin/staff-style/overrides  本企业「已自定义名片样式」的员工数
+//	DELETE /api/admin/staff-style/overrides  一键清空本企业全部员工覆盖（全部恢复跟随企业）
+//
+// 按 targetCompanyID 隔离（企业管理员固定本企业，平台超管按 ?companyId= 选企业）。
+// 刻意不用 scopeCond：平台超管下它会放开全表，DELETE 会误伤所有租户的数据。
+func RegisterStaffStyleAdmin(r *gin.Engine, db *gorm.DB) {
+	admin := middleware.AuthMiddleware(db, "admin")
+	// 「已自定义」= 至少有一维真的改了：style_id 非空，或背景选了 none / image。
+	// 只存了一行空值（曾经保存后又改回跟随企业）不算自定义，否则数字会虚高。
+	customized := func(q *gorm.DB, companyID int64) *gorm.DB {
+		return q.Model(&model.StaffStyleOverride{}).
+			Where("company_id = ?", companyID).
+			Where("style_id <> '' OR card_bg_mode <> '' OR card_bg_image <> ''")
+	}
+
+	r.GET("/api/admin/staff-style/overrides", admin, func(c *gin.Context) {
+		var n int64
+		if err := customized(db, targetCompanyID(c)).Count(&n).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"count": n}})
+	})
+
+	r.DELETE("/api/admin/staff-style/overrides", admin, func(c *gin.Context) {
+		companyID := targetCompanyID(c)
+		var n int64
+		if err := customized(db, companyID).Count(&n).Error; err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		// 清空该企业全部覆盖行（含空值行）：恢复后员工端读到的就是「跟随企业」
+		if err := db.Where("company_id = ?", companyID).Delete(&model.StaffStyleOverride{}).Error; err != nil {
+			dbWriteFailed(c, "重置员工名片样式", "重置失败，请稍后重试", err)
+			return
+		}
+		if n > 0 {
+			audit.Record(db, c, audit.Entry{
+				Action: audit.ActionStaffStyleReset, TargetType: "company",
+				TargetID: strconv.FormatInt(companyID, 10),
+				Detail:   map[string]any{"cleared": n},
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"cleared": n}})
 	})
 }

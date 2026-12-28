@@ -220,3 +220,68 @@ func TestStaffStyleAndShareCover(t *testing.T) {
 	_, body = c.do("GET", "/api/home-layout", nil, "")
 	require.EqualValues(t, "", body["shareCover"])
 }
+
+// 管理员侧员工样式覆盖管理：已自定义人数统计 + 一键恢复企业默认。
+//
+// 守这几件事：
+//  1. 未登录 / 员工令牌不能访问管理接口；
+//  2. 员工保存覆盖后计数为 1；员工自己改回「跟随企业」（空串）后计数归零；
+//  3. DELETE 清空本企业全部覆盖行，返回 cleared=人数，/api/card 不再下发 cardStyle；
+//  4. 重复 DELETE 返回 cleared=0 且不报错；清空后员工仍可重新保存。
+func TestStaffStyleAdminOverrides(t *testing.T) {
+	r, db := setupEngineWithDB(t)
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+	empToken := loginEmployee(t, c)
+	var emp model.Employee
+	require.NoError(t, db.First(&emp, "phone_bidx = ?", pii.BlindIndex("13900000999")).Error)
+	staffID := emp.StaffID
+	cardPath := "/api/card?staffId=" + strconv.FormatInt(staffID, 10)
+
+	_, body := c.do("GET", "/api/admin/staff-style/overrides", nil, "")
+	require.NotEqualValues(t, 0, body["code"], "未登录必须被拒")
+	_, body = c.do("GET", "/api/admin/staff-style/overrides", nil, empToken)
+	require.NotEqualValues(t, 0, body["code"], "员工令牌不能访问管理员接口")
+
+	_, body = c.do("GET", "/api/admin/staff-style/overrides", nil, adminToken)
+	require.EqualValues(t, 0, body["code"], "查询失败：%v", body)
+	require.EqualValues(t, 0, body["data"].(map[string]interface{})["count"], "初始应为 0")
+
+	_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{"staffStyleEnabled": true}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("PUT", "/api/employee/style", map[string]interface{}{"styleId": "ink"}, empToken)
+	require.EqualValues(t, 0, body["code"], "员工保存失败：%v", body)
+
+	_, body = c.do("GET", "/api/admin/staff-style/overrides", nil, adminToken)
+	require.EqualValues(t, 1, body["data"].(map[string]interface{})["count"], "有 1 人自定义后计数应为 1")
+
+	// 员工改回「跟随企业」→ 不再算自定义（空值行不虚增计数）
+	_, body = c.do("PUT", "/api/employee/style", map[string]interface{}{"styleId": ""}, empToken)
+	require.EqualValues(t, 0, body["code"], "改回跟随企业失败：%v", body)
+	_, body = c.do("GET", "/api/admin/staff-style/overrides", nil, adminToken)
+	require.EqualValues(t, 0, body["data"].(map[string]interface{})["count"], "改回跟随企业后计数应归零")
+
+	// 再存一次，一键恢复企业默认
+	_, body = c.do("PUT", "/api/employee/style", map[string]interface{}{"styleId": "ink"}, empToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("DELETE", "/api/admin/staff-style/overrides", nil, adminToken)
+	require.EqualValues(t, 0, body["code"], "重置失败：%v", body)
+	require.EqualValues(t, 1, body["data"].(map[string]interface{})["cleared"])
+
+	var cnt int64
+	require.NoError(t, db.Model(&model.StaffStyleOverride{}).Where("company_id = ?", emp.CompanyID).Count(&cnt).Error)
+	require.EqualValues(t, 0, cnt, "重置后本企业覆盖行必须全部删除")
+
+	_, body = c.do("GET", cardPath, nil, "")
+	_, has := body["cardStyle"]
+	require.False(t, has, "清空覆盖后 /api/card 不下发 cardStyle")
+
+	// 重复删除：cleared=0 且不报错
+	_, body = c.do("DELETE", "/api/admin/staff-style/overrides", nil, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, 0, body["data"].(map[string]interface{})["cleared"])
+
+	// 清空不影响企业开关：员工可重新保存覆盖
+	_, body = c.do("PUT", "/api/employee/style", map[string]interface{}{"styleId": "warm"}, empToken)
+	require.EqualValues(t, 0, body["code"], "清空后员工应仍可保存：%v", body)
+}
