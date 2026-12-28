@@ -754,6 +754,35 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     expect(w.text()).toContain('变体实时预览 · 非真机截图')
   })
 
+  it('实时预览画布按内容底边自适应：不裁掉业务服务、不留大片空白', async () => {
+    const w = await mountPage()
+    await variantSelects(w)[0].setValue('magazine')
+    await flush()
+    const frame = liveFrame(w)
+    expect(frame.exists()).toBe(true)
+    const phone = { style: {} as Record<string, string> }
+    const doc = {
+      documentElement: { style: {} as Record<string, string> },
+      body: { style: {} as Record<string, string> },
+      querySelector: (sel: string) => (sel === '.phone' ? phone : null),
+      querySelectorAll: (sel: string) => {
+        expect(sel).toBe('.card, .section')
+        return [
+          { getBoundingClientRect: () => ({ bottom: 1121 }) },
+          { getBoundingClientRect: () => ({ bottom: 1328 }) },
+        ]
+      },
+    }
+    Object.defineProperty(frame.element, 'contentDocument', { value: doc, configurable: true })
+    await frame.trigger('load')
+    await flush()
+    // 1328 + 12(间隙) + 60(底栏) + 20(底部留白) = 1420
+    expect(doc.documentElement.style.height).toBe('1420px')
+    expect(doc.body.style.height).toBe('1420px')
+    expect(phone.style.height).toBe('1420px')
+    expect(liveFrame(w).attributes('style')).toContain('1420px')
+  })
+
   it('变体切回 default：自动回到静态封面', async () => {
     const w = await mountPage()
     await variantSelects(w)[0].setValue('sidebar')

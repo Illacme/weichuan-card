@@ -7967,3 +7967,23 @@ Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/�
 `npx vitest run`（174 文件 / 3068 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、
 `gen_theme_previews.py --check`、`scripts/check_openapi.py`（179 paths / 178 路由）全绿。
 正式站后端 `:8081` 与前端同步更新，壳 `index-DleplEd-.js` → `index-2cOrOkha.js`，测试站 `:8080` 未受影响。
+
+## 第一百四十七轮：实时预览画布随模块变体自适应（2026-12-28）
+
+用户按正式站截图反馈：杂志封面与画廊展陈的预览里「业务服务」看不到图标，商务名录的「业务服务」下方留大片空白。
+
+**根因**：`live-preview.json` 模板把 `html/body/.phone` 高度钉死为 `canvasByStyle[styleId]`
+（默认风格 1229px），底栏 `.bar` 绝对定位在该画布底部；模块变体重排整页后不再匹配：
+杂志封面内容底边 1328px、画廊展陈 1308px，均超出画布被裁掉，底栏（y=1169）直接压在
+业务服务图标上；商务名录内容底边仅 884px，底栏上方空出 285px。
+
+| 面 | 改动 |
+|---|---|
+| 实时预览 | `MpTheme.vue` 给 `iframe.live-frame` 加 `@load="onLiveFrameLoad"`：加载后读内部 `.card, .section` 的真实底边，按「12px 间隙 + 60px 底栏 + 20px 底部留白」回写 `html/body/.phone` 高度并同步 iframe CSS 高度；`watch(liveHtml)` 在切换变体时重置测量值。不写死任何预设高度，任意单模块微调 / 跨族组合都自适应 |
+| 守门 | `MpTheme.spec.ts` 新增「实时预览画布按内容底边自适应」用例，断言 1328→1420px 并回写三处高度 |
+
+**验证**：正式站 Chrome CDP 实测三套预设 canvas 高度 1420 / 976 / 1401，底栏与内容间距恒 33px、
+零图标断图；杂志封面与画廊展陈 2×2 服务图标完整可见，商务名录 3 列清单紧贴底栏无空白；
+叠在紧凑信息 / 宽松亲和 / 疏排透气三套整体风格上同样 gap=33、断图 0。
+`npx vitest run` 174 文件 / 3069 例、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
+正式站壳 `index-2cOrOkha.js` → `index-4X_ZJEmL.js`（本地 dist 同步一致）。

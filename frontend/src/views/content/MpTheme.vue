@@ -159,6 +159,7 @@
                 :style="liveFrameStyle"
                 title="模块变体实时预览"
                 sandbox="allow-same-origin"
+                @load="onLiveFrameLoad"
               />
             </div>
             <span class="preview-badge">变体实时预览 · 非真机截图</span>
@@ -379,7 +380,7 @@
 
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { getHomeLayout, saveHomeLayout, type ThemeTemplate } from '@/api/content'
 import { getStylePresets, type StylePreset } from '@/api/stylePresets'
 // 模块变体实时预览：静态 PNG 只作封面，改动变体后在 iframe 里用同一套
@@ -500,11 +501,32 @@ const liveHtml = computed(() =>
     : ''
 )
 // 画布按 375px 设计，预览窗口约 278px 宽：用 zoom 等比缩小整张 iframe，
-// 保持绝对定位底栏 / 固定画布高度的比例不变；高度按当前风格收口。
+// 保持绝对定位底栏的比例不变。
+// 高度不能只用 manifest 的「整体风格静态画布高」：模块变体会重排整页高度，
+// 套用后可能出现「内容超出画布被裁掉、底栏压住业务服务图标」（杂志封面 / 画廊展陈）
+// 或「内容很短、底栏上方留大片空白」（商务名录）。iframe 加载后按真实板块底边
+// 自适应收口，任何单模块微调与跨族组合都能装下且不留空。
 const LIVE_ZOOM = 278 / 375
+const measuredLiveHeight = ref(0)
+watch(liveHtml, () => { measuredLiveHeight.value = 0 })
+function onLiveFrameLoad(e: Event): void {
+  const frame = e.target as HTMLIFrameElement | null
+  const doc = frame?.contentDocument
+  if (!doc) return
+  const blocks = [...doc.querySelectorAll('.card, .section')]
+  if (!blocks.length) return
+  const bottom = Math.max(...blocks.map((el) => el.getBoundingClientRect().bottom))
+  // 与静态出图模板同口径：最后板块下留 12px + 底栏 60px + 画布底部留白 20px
+  const height = Math.ceil(bottom + 12 + 60 + 20)
+  doc.documentElement.style.height = `${height}px`
+  doc.body.style.height = `${height}px`
+  const phone = doc.querySelector('.phone') as HTMLElement | null
+  if (phone) phone.style.height = `${height}px`
+  measuredLiveHeight.value = height
+}
 const liveFrameStyle = computed(() => ({
   width: '375px',
-  height: `${liveCanvasHeight(styleId.value)}px`,
+  height: `${measuredLiveHeight.value || liveCanvasHeight(styleId.value)}px`,
   zoom: String(LIVE_ZOOM),
 }))
 
