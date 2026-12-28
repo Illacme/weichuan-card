@@ -8130,3 +8130,13 @@ Chrome CDP 实测正式站：页首无整页说明（`p.desc:not(.desc-tight)` 0
 Chrome CDP 实测正式站：默认 radios 顺序为 关闭 / 靠左 / 居中 / 靠右 且四组配置齐全；选关闭后 大小 / 预设 / 效果预览
 三项均不存在、`.lp-slot` 消失、提示切换为已关闭；保存后 admin GET 为 `logoAlign: hidden`；选回居中三组恢复；
 已保存还原为 `logoAlign: center`；测试站 `:8080` 未受影响。
+
+## 第一百五十六轮：名片卡显示内容 chips 顺序调整（地址紧跟公司名，2026-12-28）
+
+用户要求「名片卡显示内容的地址应该放在公司名称后面」。`HomeLayout.vue` 的 `CARD_FIELD_CHIPS` 顺序改为
+**公司名 → 地址 → 案例按钮 → 手机 → 座机 → 邮箱**（只调整胶囊展示顺序；字段 key、默认值、保存 payload、后端与小程序契约不变）。
+`HomeLayout.spec.ts` 新增 chips 顺序守门。
+
+**验证**：`npx vitest run`（175 文件 / 3108 例）、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿；
+前端壳 `index-CM0EKBpV.js` → `index-CLB-lMfB.js`（同步本地 dist），`/healthz/ready` 200；
+Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / 手机 / 座机 / 邮箱，悬停提示随项对应、全部默认高亮；测试站 `:8080` 未受影响。

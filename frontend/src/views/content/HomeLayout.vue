@@ -661,6 +661,11 @@ const CARD_FIELD_CHIPS: { key: CardFieldKey; label: string; tip: string }[] = [
     tip: '名片卡上的企业全称（不是「公司简介展示」里视频下方那行）；关掉后「查看案例」按钮自动贴右缘',
   },
   {
+    key: 'showContactAddress',
+    label: '地址',
+    tip: '位于联系表上方、分隔线之外，由本开关单独控制；关掉联系项不会连带它',
+  },
+  {
     key: 'showCaseButton',
     label: '案例按钮',
     tip: '名片卡右侧的「查看案例」小药丸；关掉后访客仍可从「经典业绩」板块进入案例',
@@ -679,11 +684,6 @@ const CARD_FIELD_CHIPS: { key: CardFieldKey; label: string; tip: string }[] = [
     key: 'showContactEmail',
     label: '邮箱',
     tip: '空值本来就不渲染；这里管「有值也不显示」',
-  },
-  {
-    key: 'showContactAddress',
-    label: '地址',
-    tip: '位于联系表上方、分隔线之外，由本开关单独控制；关掉联系项不会连带它',
   },
 ]
 function allCardFieldsOn(): Record<CardFieldKey, boolean> {

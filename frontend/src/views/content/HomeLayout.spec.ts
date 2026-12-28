@@ -1095,6 +1095,13 @@ describe('content/HomeLayout', () => {
   function cardChipOn(w: any, label: string): boolean {
     return cardChipBtn(w, label)?.classes().includes('on') === true
   }
+  it('名片卡显示内容 chips 顺序：公司名 → 地址 → 案例按钮 → 手机 → 座机 → 邮箱（地址紧跟公司名称）', async () => {
+    const w = await mountPage()
+    expect(w.findAll('.field-chip').map((b: any) => b.text())).toEqual([
+      '公司名', '地址', '案例按钮', '手机', '座机', '邮箱',
+    ])
+  })
+
   /** 关掉某一项：六枚胶囊点一下、三枚板块开关点 el-switch */
   async function turnOff(w: any, label: string) {
     const chip = cardChipBtn(w, label)
