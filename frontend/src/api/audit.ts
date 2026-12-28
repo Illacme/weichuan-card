@@ -97,6 +97,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'staffstyle.reset': '重置员工名片样式',
   'poster.template.save': '保存企业海报模板',
   'poster.template.reset': '恢复默认海报模板',
+  'wecom.bot.save': '保存企业微信通知配置',
+  'wecom.bot.delete': '解除企业微信通知绑定',
+  'wecom.bot.test': '测试企业微信通知',
   'apply.approve': '通过申请',
   'apply.reject': '驳回申请',
   // 备份：执行与下载都是「数据离开系统边界」，与导出员工信息同级敏感

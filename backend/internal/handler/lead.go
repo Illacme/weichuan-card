@@ -182,6 +182,17 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			Remark:    "点开查看并联系",
 			Page:      "pages/employee/leads/leads",
 		})
+		// 企业微信群机器人（0100）：企业配了销售群机器人就同步发一条（访客姓名 / 手机号
+		// 在群消息里脱敏，完整信息回后台或小程序看）。未配置 / 停用时静默跳过；
+		// 发送失败只记日志与 last_error，绝不影响留资成功。
+		dispatchWecomLead(db, wecomLeadNotice{
+			CompanyID: emp.CompanyID,
+			StaffName: emp.Name,
+			Source:    row.Source,
+			Need:      need,
+			Name:      name,
+			Phone:     phone,
+		})
 		// token 只在这一次响应里出现，服务端只留盲索引。端上要把它写进本地
 		// Storage，供「撤回留资」使用；清缓存后无法找回，需重新提交。
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{

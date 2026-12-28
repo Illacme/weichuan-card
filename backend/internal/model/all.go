@@ -37,5 +37,6 @@ func All() []interface{} {
 		&IndustryPackSetting{},   // 行业包运行时启用/停用覆盖（0085；未配置时跟随编译清单）
 		&StaffStyleOverride{},    // 员工名片样式有限自助覆盖（0096；企业白名单开关控制是否生效）
 		&PosterTemplate{},        // 企业级海报模板（0097；员工默认跟随，可自定义后恢复跟随）
+		&CompanyWecomBot{},       // 企业微信群机器人通知配置（0100；新线索发到销售群）
 	}
 }

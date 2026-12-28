@@ -1240,6 +1240,29 @@ type PosterTemplate struct {
 	UpdatedAt time.Time `gorm:"column:updated_at" json:"updatedAt"`
 }
 
+// CompanyWecomBot 企业微信「群机器人」通知配置（0100；按企业唯一一行）。
+//
+// 为什么单独一张表而不是塞 sys_setting：webhook 按企业各配各的（一家企业一个
+// 销售群），sys_setting 没有租户维度；也不放 company_wx——那是小程序凭据，
+// 权限与变更频率都不同。
+//
+// 安全边界：webhook 地址里的 key 等于「往这个群发消息」的凭据，落库前用
+// pii.Encrypt 加密，接口只回掩码；发送只允许发往 qyapi.weixin.qq.com 的
+// webhook/send（handler/wecom.go 严格校验，防 SSRF）。
+// LastError / LastOKAt 只记最近一次发送结果，供后台页提示「上次发送失败」，
+// 不参与任何对外 DTO 之外的通知决策。
+type CompanyWecomBot struct {
+	ID          int64      `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
+	CompanyID   int64      `gorm:"column:company_id;uniqueIndex" json:"companyId"`
+	WebhookEnc  string     `gorm:"column:webhook_enc;type:text;not null" json:"-"`
+	Enabled     bool       `gorm:"column:enabled;not null;default:true" json:"enabled"`
+	LastOKAt    *time.Time `gorm:"column:last_ok_at" json:"lastOkAt"`
+	LastError   string     `gorm:"column:last_error;type:varchar(255);not null;default:''" json:"lastError"`
+	LastErrorAt *time.Time `gorm:"column:last_error_at" json:"lastErrorAt"`
+	CreatedAt   time.Time  `gorm:"column:created_at" json:"createdAt"`
+	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updatedAt"`
+}
+
 // CompanyWXApp 租户的小程序凭据（一个企业一个小程序）。
 //
 // 为什么单独一张表而不是塞进 company / sys_setting：

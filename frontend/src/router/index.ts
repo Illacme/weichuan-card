@@ -111,6 +111,14 @@ export const routes = [
         meta: { title: '小程序设置', group: '企业内容' },
       },
       {
+        // 企业微信通知（0100）：企业微信群机器人 webhook，新访客线索发到销售群。
+        // 与「小程序设置」同属企业级配置，但走独立接口与独立页，不占页签。
+        path: 'content/wecom',
+        name: 'wecom',
+        component: () => import('@/views/content/WecomNotify.vue'),
+        meta: { title: '企业微信通知', group: '企业内容' },
+      },
+      {
         // 旧路径「我的行业包」已并入小程序设置第四页签：独立菜单去掉后，文档、
         // 收藏、聊天记录里的旧链接仍要能落到对应页签。不带 meta.group —— 它不再是菜单项。
         path: 'content/my-industry-pack',

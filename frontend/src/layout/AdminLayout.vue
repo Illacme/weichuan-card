@@ -492,6 +492,8 @@ const allMenuGroups = [
       // 前三者接口与保存各自独立；后两者低频，其中行业包只读。对客户是同一件事
       // 「我的小程序长什么样与低频字段」，不再拆出「自定义字段」一级菜单。
       { path: '/content/mp-settings', title: '小程序设置' },
+      // 企业微信通知：群机器人 webhook，新访客线索发到销售群（0100）
+      { path: '/content/wecom', title: '企业微信通知' },
     ],
   },
   {

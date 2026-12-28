@@ -737,3 +737,17 @@ CREATE TABLE IF NOT EXISTS poster_templates (
   PRIMARY KEY (id),
   UNIQUE KEY uniq_poster_template_company (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业级海报模板（0097）';
+
+CREATE TABLE IF NOT EXISTS company_wecom_bots (
+  id             BIGINT       NOT NULL AUTO_INCREMENT,
+  company_id     BIGINT       NOT NULL DEFAULT 0 COMMENT '企业 id（一家企业一行）',
+  webhook_enc    TEXT         NOT NULL COMMENT '企业微信群机器人 webhook 地址（pii.Encrypt 密文）',
+  enabled        TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '是否启用：1=启用，0=停用（保留配置不发消息）',
+  last_ok_at     DATETIME     NULL COMMENT '最近一次发送成功时间',
+  last_error     VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次发送失败的友好提示（不含 webhook）',
+  last_error_at  DATETIME     NULL COMMENT '最近一次发送失败时间',
+  created_at     DATETIME     NULL,
+  updated_at     DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_company_wecom_bot (company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业微信群机器人通知配置（0100）';

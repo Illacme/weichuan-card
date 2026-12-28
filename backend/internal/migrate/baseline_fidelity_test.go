@@ -4,7 +4,7 @@ package migrate
 // 只有 CREATE TABLE，不含任何 ALTER / 数据 UPDATE / DROP / INSERT。
 //
 // 背景：商用把当前版本固化为产品初始版，全新安装走纯净 DDL，升级安装走
-// history/ 的 99 个增量。基线与 history 的结构等价由真实 MySQL 对账测试
+// history/ 的 100 个增量。基线与 history 的结构等价由真实 MySQL 对账测试
 // （clean_schema_parity_test.go，CI backend-mysql job）保证——那是最强验证。
 // 本测试是零依赖的静态防线，挡住「有人把历史拼接版、或夹带数据搬迁的 SQL
 // 重新写回基线」这类回退：拼接版能在空库跑通，但会让交付物重新背上历史包袱。
@@ -48,7 +48,7 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 	// 正向：必须是若干 CREATE TABLE IF NOT EXISTS，且数量与 history 推演一致。
 	createRe := regexp.MustCompile(`(?i)CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+[a-z_][a-z0-9_]*`)
 	tables := createRe.FindAllString(string(baseline), -1)
-	require.Len(t, tables, 36, "纯净基线应恰好 36 张表（history 建 37 张，0055 删 1 张；0083 增 3 张自定义字段表、0085 增行业包启停覆盖表、0088 增企业注册申请表、0096 增员工名片样式覆盖表、0097 增企业海报模板表）")
+	require.Len(t, tables, 37, "纯净基线应恰好 37 张表（history 建 38 张，0055 删 1 张；0083 增 3 张自定义字段表、0085 增行业包启停覆盖表、0088 增企业注册申请表、0096 增员工名片样式覆盖表、0097 增企业海报模板表、0100 增企业微信群机器人配置表）")
 
 	// 归档目录必须仍在：它既是升级路径的真值源，也是老库逃生门。
 	entries, err := os.ReadDir(filepath.Join(dir, "history"))
@@ -59,5 +59,5 @@ func TestBaselineIsCleanSchema(t *testing.T) {
 			n++
 		}
 	}
-	require.Equal(t, 99, n, "history 应保留全部 99 个历史增量（0086 源码目录 + 0087 接入方式 + 0088 企业注册申请表 + 0089 微信 openid 所属 AppID + 0090 弹码入口开关 + 0091 埋点企业维度 + 0092 弹码标识与弹层背景 + 0093 精选案例手势滑动开关 + 0094 门户员工名片墙开关 + 0095 名片卡背景 + 0096 分享封面与员工自助 + 0097 企业海报模板与跟随开关 + 0098 管理员线索已读水位 + 0099 提醒未送达标记）")
+	require.Equal(t, 100, n, "history 应保留全部 100 个历史增量（0086 源码目录 + 0087 接入方式 + 0088 企业注册申请表 + 0089 微信 openid 所属 AppID + 0090 弹码入口开关 + 0091 埋点企业维度 + 0092 弹码标识与弹层背景 + 0093 精选案例手势滑动开关 + 0094 门户员工名片墙开关 + 0095 名片卡背景 + 0096 分享封面与员工自助 + 0097 企业海报模板与跟随开关 + 0098 管理员线索已读水位 + 0099 提醒未送达标记 + 0100 企业微信群机器人配置）")
 }

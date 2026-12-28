@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **185 paths**，最后同步 2026-12-28。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **187 paths**，最后同步 2026-12-28。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 187 paths 含企业微信群机器人通知 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post，0100：访客留资往群里发脱敏提醒）。
 > 185 paths 含线索未读红点 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post，0098：站内未读红点与已读水位）。
 > 183 paths 含企业海报模板 `/api/admin/poster-template`（get / put / delete，0097：员工默认跟随企业模板）。
 > 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
@@ -8213,3 +8214,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestAdminTodoNotifyFailedFlagAndMe`、`TestPlatformAdminTodoNotifyFailedFlag`、`TestEmployeeLeadNotifyFailedFlagAndMe`、`TestAdminTodoSubscribeClearsFailedFlag`、`TestEmployeeLeadNotifyClearsFailedFlag`：43101 落标记 / 成功清标记 / 非 43101 不落 / me 布尔 / 两条开关接口清标记）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3158 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（185 paths / 184 路由）全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4119146，日志 `[MIGRATE] 已应用 1 个迁移：0099_notify_failed_flags.sql` 与 `listen :8081`，sha256 `8eb2212a…`，备份 `server-linux-amd64.bak-20261228184602`），`migrations/` 同步 history 99 + 顶层 1；前端壳 `index-BYqsmYhJ.js` → `index-m8pri_UV.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/leads`：新壳生效、`GET /api/admin/me` 返回 `todoNotifyFailed: false`（字段存在）、`/api/admin/leads/unread` 正常；测试站 `:8080` 未受影响。
+
+## 第一百六十二轮：企业微信群机器人通知（0100，2026-12-28）
+
+增长项 1「线索提醒可靠触达」的第三块：站内未读红点与微信订阅提醒都依赖管理员打开后台 / 点授权，管理员不看小程序时线索仍可能漏掉。本轮新增「企业微信群机器人」通道——访客留资后往企业微信群发一条脱敏提醒，与红点、订阅提醒并列，互不依赖。
+
+| 面 | 改动 |
+|---|---|
+| 后端模型 | 新表 `company_wecom_bots`（`company_id` 唯一、`webhook_enc` 用 `pii.Encrypt` 加密、`enabled` 默认 1、`last_ok_at`、`last_error`、`last_error_at`）；迁移 `history/0100_company_wecom_bot.sql`、顶层 `0001_init.sql` 重生成（37 表 563 列/索引项）、history 100；`CompanyWecomBot` 加入 `model.All()` |
+| 发送侧 | `handler/wecom.go`：`postWecomWebhook` POST `{msgtype:"markdown", markdown:{content}}` 解析 `errcode/errmsg`，`wecomErrText` 把 93000 / 45009 / 40001·40014·41001 翻成中文原因；`deliverWecom` 先按企业节流（`wecomMinInterval = 3s`）再发，成功写 `lastOkAt` 清失败记录，失败写 `lastError` / `lastErrorAt`；`buildWecomLeadMarkdown` 中访客姓名（留姓 + 最多 4 星号）与手机号（前 3 后 4）脱敏、需求截 40 字、尾句引导登录后台查看；`dispatchWecomLead` 异步发送，失败只记日志不影响留资 |
+| 接口 | `RegisterWecomBotAdmin`：`GET /api/admin/wecom-bot`（只回掩码 `webhookMasked`）、`PUT /api/admin/wecom-bot`（`webhook` 留空=不改地址、换地址清上次记录、新配置不传 `enabled` 默认启用；地址正则只允许 `https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=[A-Za-z0-9_-]{8,128}` 防 SSRF）、`DELETE /api/admin/wecom-bot`（幂等）、`POST /api/admin/wecom-bot/test`（失败 `code=1` + 中文原因）。均按 `targetCompanyID(c)` 隔离；审计 `wecom.bot.save` / `wecom.bot.delete` / `wecom.bot.test`（不记地址原文，测试失败记失败结果） |
+| PC 后台 | 新增「企业内容 → 企业微信通知」页（`views/content/WecomNotify.vue`、`api/wecom.ts`）：状态标签（未配置 / 已停用 / 已启用）、上次失败原因与时间 / 上次成功时间、保存配置 / 发送测试 / 解除绑定；首次拉取失败禁用保存避免覆盖；客户端同正则先拦非法地址；留空不把掩码当地址提交 |
+| 契约 | `docs/openapi.yaml` 新增 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post）+ `WecomBotConfig` schema，基线 185 → **187 paths**（路由 184 → 186） |
+
+**验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestWecomBotConfigCRUD`、`TestWecomBotTenantIsolation`、`TestWecomBotTestEndpoint`、`TestLeadTriggersWecomGroupNotify`、`TestLeadDoesNotTriggerWecomWhenUnconfigured`、`TestWecomThrottleReserve`、`TestWecomMaskHelpers`：CRUD / 留空不改地址 / 非企业微信地址拒绝 / 按企业隔离 / 测试失败回中文原因 / 留资触发异步发送 / 未配置不发 / 节流预留 / 脱敏）、`go test ./internal/migrate/...`、`npx vitest run`（179 文件 / 3171 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（187 paths / 186 路由）全绿。
+线上：后端交叉编译替换并重启 `:8081`（pid 4125904，日志 `[MIGRATE] 已应用 1 个迁移：0100_company_wecom_bot.sql` 与 `listen :8081`，sha256 `e8b0df8a…`，备份 `server-linux-amd64.bak-20261228191000`），`migrations/` 同步 history 100 + 顶层 1；前端壳 `index-m8pri_UV.js` → `index-Bp7agqIt.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/content/wecom`：新壳生效、侧栏「企业内容」组「企业微信通知」激活、标题「企业微信通知」、状态「未配置」、`.page-bar` 两端对齐、卡片 `overflow: visible`、无横向滚动，`GET /api/admin/wecom-bot` 返回 `{configured:false, enabled:false, webhookMasked:"", lastOkAt:null, lastError:"", lastErrorAt:null, companyId:101}`，「发送测试 / 解除绑定」在未配置时禁用、「保存配置」可用（未配真实 webhook，避免往真实群发消息）；测试站 `:8080` 未受影响。

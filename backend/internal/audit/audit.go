@@ -190,6 +190,13 @@ const (
 	ActionPosterTemplateSave = "poster.template.save"
 	// ActionPosterTemplateReset 企业管理员把海报模板恢复为内置默认（删掉企业模板行）。
 	ActionPosterTemplateReset = "poster.template.reset"
+	// ActionWecomBotSave 企业管理员保存 / 启停企业微信群机器人通知（0100）。
+	// Detail 只记是否改了地址与开关，绝不写 webhook 原文（含 key）。
+	ActionWecomBotSave = "wecom.bot.save"
+	// ActionWecomBotDelete 企业管理员解除企业微信群机器人绑定（删掉配置行）。
+	ActionWecomBotDelete = "wecom.bot.delete"
+	// ActionWecomBotTest 企业管理员点「发送测试」，验证群机器人是否接通。
+	ActionWecomBotTest = "wecom.bot.test"
 
 	ActionApplyApprove = "apply.approve"
 	ActionApplyReject  = "apply.reject"

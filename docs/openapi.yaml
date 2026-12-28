@@ -1743,6 +1743,116 @@ paths:
                       layout:
                         $ref: "#/components/schemas/PosterLayout"
 
+  # ───────────────────────── 企业微信通知（群机器人）─────────────────────────
+  /api/admin/wecom-bot:
+    get:
+      tags: [管理端]
+      summary: 读取本企业微信通知（群机器人）配置
+      description: |
+        企业微信群机器人通知（0100）：有访客留资时往群里发一条提醒（姓名 / 手机号脱敏，
+        完整信息需登录后台查看）。Webhook 地址加密存储，接口只回掩码 `webhookMasked`；
+        未配置时 `configured=false` 且不回地址。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomBotConfig"
+    put:
+      tags: [管理端]
+      summary: 保存本企业微信通知（群机器人）配置
+      description: |
+        `webhook` 留空表示不修改已保存地址；新地址必须匹配企业微信群机器人 Webhook
+        格式（`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…`），否则拒绝（防 SSRF）。
+        换地址会清空上次成功 / 失败记录；`enabled` 不传时新建默认启用。成功记审计
+        `wecom.bot.save`（不记地址原文）。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                webhook:
+                  type: string
+                  description: 群机器人 Webhook 地址（留空 / 不传表示不修改）
+                enabled:
+                  type: boolean
+                  description: 是否启用（停用后保留地址但不再发送）
+      responses:
+        "200":
+          description: code=0 已保存（data 同 GET）；code=1 参数错误 / 未配置地址 / 保存失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomBotConfig"
+    delete:
+      tags: [管理端]
+      summary: 解除企业微信通知绑定
+      description: |
+        删除本企业群机器人配置行（幂等：未配置也返回成功）。有行被删时记审计
+        `wecom.bot.delete`。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功（data 为未配置态）；code=1 解除失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomBotConfig"
+  /api/admin/wecom-bot/test:
+    post:
+      tags: [管理端]
+      summary: 发送企业微信群机器人测试消息
+      description: |
+        用当前已保存的 Webhook 往群里发一条测试消息（markdown）。企业微信返回失败时
+        回 `code=1` 与中文失败原因（地址无效 / 校验失败 / 发送过于频繁等），并记录
+        `lastError` / `lastErrorAt`；成功刷新 `lastOkAt` 并清空失败记录。审计
+        `wecom.bot.test`（失败记失败结果）。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 已发送（data 同 GET）；code=1 未配置 / 发送失败（message 含原因）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomBotConfig"
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:
@@ -10116,3 +10226,33 @@ components:
         targetProfileId: { type: integer, format: int64 }
         dryRun: { type: boolean, description: 只统计不复制 }
         autoSwitch: { type: boolean, description: 零失败且非试运行时切换绑定 }
+    WecomBotConfig:
+      type: object
+      description: 企业微信群机器人通知配置（出参只含掩码，不回地址原文）
+      properties:
+        configured:
+          type: boolean
+          description: 是否已绑定群机器人
+        enabled:
+          type: boolean
+          description: 是否启用（configured=false 时恒 false）
+        webhookMasked:
+          type: string
+          description: Webhook 掩码（key 前 4 后 4）；未配置为空串
+        lastOkAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 上次发送成功时间
+        lastError:
+          type: string
+          description: 上次发送失败的中文原因（成功后清空）
+        lastErrorAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 上次发送失败时间
+        companyId:
+          type: integer
+          format: int64
+          description: 所属企业 ID
