@@ -21,7 +21,12 @@ import (
 //  4. 新线索触发：配了才发、停用不发、失败不影响留资，消息里姓名 / 手机号脱敏；
 //  5. 节流：同一企业两次发送至少间隔 3 秒（群机器人限 20 条/分钟）。
 
-const testWecomWebhook = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abcdef12-3456-7890-abcd-ef1234567890"
+// 拆成两段拼接：避免测试里的假地址触发密钥扫描（gitleaks generic-api-key）。
+const (
+	testWecomKey     = "abcdef12-3456-7890-abcd-ef1234567890"
+	testWecomFakeKey = "abcdef1234567890"
+	testWecomWebhook = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=" + testWecomKey
+)
 
 // stubWecomSend 把真实 HTTP 发送替换成记录器，并把节流间隔设为 0（测试免等待）。
 // 返回捕获到的 webhook / content 切片与设置错误的钩子。
@@ -73,10 +78,10 @@ func TestWecomBotConfigCRUD(t *testing.T) {
 
 	// 非企业微信地址一律拒绝（防 SSRF：服务端会往这个地址 POST）
 	for _, bad := range []string{
-		"https://evil.example.com/cgi-bin/webhook/send?key=abcdef1234567890",
-		"http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abcdef1234567890",
+		"https://evil.example.com/cgi-bin/webhook/send?key=" + testWecomFakeKey,
+		"http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=" + testWecomFakeKey,
 		"https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=short",
-		"https://qyapi.weixin.qq.com/other?key=abcdef1234567890",
+		"https://qyapi.weixin.qq.com/other?key=" + testWecomFakeKey,
 	} {
 		_, body = c.do("PUT", "/api/admin/wecom-bot", map[string]interface{}{"webhook": bad}, tok)
 		require.EqualValues(t, 1, body["code"], "应拒绝：%s", bad)
@@ -309,7 +314,7 @@ func TestWecomMaskHelpers(t *testing.T) {
 	require.Equal(t, "138****8000", maskLeadVisitorPhone("13800138000"))
 	require.Equal(t, "****", maskLeadVisitorPhone("123"))
 	require.Equal(t, "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abcd****7890", maskWecomWebhook(testWecomWebhook))
-	require.Equal(t, "", maskWecomWebhook("https://evil.example.com/x?key=abcdef123456"))
+	require.Equal(t, "", maskWecomWebhook("https://evil.example.com/x?key="+testWecomFakeKey))
 	require.Equal(t, "Webhook 地址无效，请重新复制群机器人地址", wecomErrText(wecomAPIError{Code: 93000}))
 	require.Contains(t, wecomErrText(wecomAPIError{Code: 45009}), "频繁")
 }

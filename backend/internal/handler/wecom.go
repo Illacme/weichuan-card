@@ -293,7 +293,7 @@ func postWecomWebhook(webhook, content string) error {
 	if err != nil {
 		return fmt.Errorf("网络异常：%v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)

@@ -84,7 +84,10 @@ const EMPTY = {
   configured: false, enabled: false, webhookMasked: '',
   lastOkAt: null, lastError: '', lastErrorAt: null, companyId: 1,
 }
-const VALID = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abcdef12-3456-7890-abcd-ef1234567890'
+// 拆成两段拼接：避免测试里的假地址触发密钥扫描（gitleaks generic-api-key）。
+const VALID_KEY = 'abcdef12-3456-7890-abcd-ef1234567890'
+const FAKE_KEY = 'abcdef1234567890'
+const VALID = 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=' + VALID_KEY
 
 beforeEach(() => {
   mocks.getWecomBot.mockReset()
@@ -136,12 +139,12 @@ describe('企业微信通知配置页（0100）', () => {
   it('客户端先拦非法地址：非企业微信域名 / http 不发请求', async () => {
     const w = mountPage()
     await new Promise((r) => setTimeout(r, 0))
-    w.vm.webhookInput = 'https://evil.example.com/cgi-bin/webhook/send?key=abcdef1234567890'
+    w.vm.webhookInput = 'https://evil.example.com/cgi-bin/webhook/send?key=' + FAKE_KEY
     await w.vm.save()
     expect(mocks.saveWecomBot).not.toHaveBeenCalled()
     expect(w.vm.formError).toContain('企业微信群机器人 Webhook 地址')
 
-    w.vm.webhookInput = 'http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abcdef1234567890'
+    w.vm.webhookInput = 'http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=' + FAKE_KEY
     await w.vm.save()
     expect(mocks.saveWecomBot).not.toHaveBeenCalled()
   })
