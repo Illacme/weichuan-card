@@ -8285,3 +8285,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestWecomGroupRemindersOnDueFollowAndSLA`：到点与 SLA 各推一条群消息、无 PII、订阅通知并行、重复扫描不重发、停用机器人静默跳过；`TZ=UTC` 复跑）、`npx vitest run`（179 文件 / 3185 例，新增 4 例覆盖历史时间线映射、面板叠加保留草稿、失败重试与 WXML 只读守门）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4166678，sha256 `4f58fc2c…`，备份 `server-linux-amd64.bak-20261228213037`），日志 `[MIGRATE] 数据库已是最新` 与 `listen :8081`，`/healthz/ready` 200；前端 Web 与迁移无变更，测试站 `:8080` 未受影响。
 收尾（2026-12-28 21:55）：用户提供正式站企业微信群机器人 Webhook 后已通过 `PUT /api/admin/wecom-bot` 落库加密（页面只回掩码 `58c2****7c9a`）；同步修正 `WecomNotify.vue` 导语与绑定提示，补一条文案守门断言，前端壳 `index-_NZJJMkE.js` → `index-8J0y7trS.js`（同步本地 dist）。`POST /api/admin/wecom-bot/test` 成功（`lastOkAt` 21:52:29，无 `lastError`）；CDP 造一条冒烟线索并记到点跟进，留资新线索群通知 `lastOkAt` 21:54:23 送达，重启后端触发启动扫描日志 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工`，到点跟进群提醒 `lastOkAt` 21:54:29 送达（两次均无失败记录）；撤回冒烟线索后 `leadsTotal=0`，最终 pid 4175663。SLA 超时群提醒与停用机器人静默跳过已由 `TestWecomGroupRemindersOnDueFollowAndSLA` 覆盖；T75 详见真机验收文档。
+
+## 第一百六十七轮：到点跟进可执行性三件套（2026-12-28）
+
+把 0102 的「提醒到了」做到「点进去就能干活」：约定时间精确到分钟、后台一键筛出已到点线索、提醒发出状态可见。
+
+| 面 | 改动 |
+|---|---|
+| 后端 | `leadDTO` 只读下发 `nextFollowNotifiedAt`（模型字段仍 `json:"-"` 仅内部去重）；`leadFilteredQuery` 新增 `due=1`（`next_follow_at <= now AND status IN (new, following)`，与 `CheckLeadFollowDue` 同口径，已提醒过的仍保留；非法值回「筛选参数错误」）；列表按 `due=1` 单独分支 `next_follow_at ASC, id DESC`，常规仍 `created_at DESC, id DESC`；导出复用 `leadFilteredQuery`，`due` 同口径 |
+| PC 后台 | `api/leads.ts` 加 `nextFollowNotifiedAt` / `due?: 1`；`Leads.vue` 筛选栏加「已到点待跟进」切换按钮（与状态卡正交，再点取消），表格加「下次跟进」列（本地时区到分钟，已发提醒挂「提醒已发」tag），详情字段加「跟进提醒已发」，记一条跟进的下次时间改 `el-date-picker type="datetime"`（本地 `YYYY-MM-DDTHH:mm` → `toISOString()` 提交 RFC3339） |
+| 小程序员工端 | `pages/employee/leads` 下次跟进改日期 + 时间双 picker（默认 09:00、清除日期回落 09:00），本地时间合成 RFC3339 提交（避免纯日期被后端回落成 09:00 丢掉所选时刻）；卡片「下次跟进」与历史时间线「下次跟进」都显示到本地分钟 |
+| 契约 / 迁移 | `docs/openapi.yaml` 为 `/api/admin/leads` 与 `/api/admin/leads/export` 补 `due` 参数与 `nextFollowNotifiedAt` 说明；无新路由与表结构变化，保持 189 paths / 188 路由、38 表 / 581 列/索引项 |
+
+**验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`（新增 `TestLeadDueFilterAndNotifiedField`：到期三条含已提醒一条、升序、未来/已成交排除、`due=2` 拒绝、列表与详情只读下发、导出共用过滤）、`npx vitest run`（179 文件 / 3190 例，PC 新增 3 例、员工端新增 2 例，共 41 例）、`vue-tsc --noEmit`、`eslint src`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。真机验收项 T76 见 `docs/real-device-acceptance.md`。
+线上：后端交叉编译替换并重启 `:8081`（首轮 pid 4182660，sha256 `95088afe…`，备份 `server-linux-amd64.bak-20261228221842`；重启触发启动扫描后最终 pid 4183711），日志 `[MIGRATE] 数据库已是最新（无待应用迁移）`、`listen :8081` 与 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工`，`/healthz/ready` 200；前端壳 `index-8J0y7trS.js` → `index-CPctYhjh.js`（同步本地 dist），迁移清单核对一致（顶层 1 + history 102），测试站 `:8080` 未受影响。Chrome CDP 实测正式站：新壳生效、筛选栏「已到点待跟进」与表格「下次跟进」列可见；造冒烟线索并 `POST /api/admin/leads/:id/follows` 约定 20:50 本地（RFC3339 `12:50Z`）→ `GET /api/admin/leads?due=1` 命中该条且 `nextFollowAt` 精确到分钟 → 重启触发到点提醒后 `nextFollowNotifiedAt` 落库 `14:21:19Z`，页面点「已到点待跟进」显示「提醒已发」tag → `DELETE /api/lead` 撤回后 `leadsTotal=0`、详情 `code=1`（冒烟数据已清理）。

@@ -274,6 +274,9 @@ type leadDTO struct {
 	// 跟进记录摘要（0101）：最近一次跟进 / 约定的下次跟进时间，无则为 null。
 	LastFollowAt *time.Time `json:"lastFollowAt"`
 	NextFollowAt *time.Time `json:"nextFollowAt"`
+	// NextFollowNotifiedAt 到点跟进提醒已发出的时间（0102 落库，第一百六十七轮只读下发）：
+	// 前端据此展示「已提醒时间」，让管理员知道这条约定已经推过，不必人工重复催。
+	NextFollowNotifiedAt *time.Time `json:"nextFollowNotifiedAt"`
 }
 
 // decorateLeads 批量补员工姓名与负责人账号名，避免逐行查库。
@@ -321,8 +324,10 @@ func decorateLeads(db *gorm.DB, rows []model.Lead) []leadDTO {
 			Name: r.Name, Phone: r.Phone, Need: r.Need,
 			Company: r.Company, Note: r.Note,
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			SLANotified:  r.SLANotifiedAt != nil,
-			LastFollowAt: r.LastFollowAt, NextFollowAt: r.NextFollowAt,
+			SLANotified:          r.SLANotifiedAt != nil,
+			LastFollowAt:         r.LastFollowAt,
+			NextFollowAt:         r.NextFollowAt,
+			NextFollowNotifiedAt: r.NextFollowNotifiedAt,
 		})
 	}
 	return out
@@ -375,6 +380,16 @@ func leadFilteredQuery(c *gin.Context, db *gorm.DB) (*gorm.DB, string) {
 			return nil, "日期参数错误"
 		}
 		q = q.Where("created_at < ?", end.AddDate(0, 0, 1).Format("2006-01-02")+" 00:00:00")
+	}
+	// due=1：只看「已到点待跟进」——已约定下次时间、时间已到、状态未终结。
+	// 与到点提醒 CheckLeadFollowDue 的口径一致；列表与导出共用本函数，不会漂移。
+	due := strings.TrimSpace(c.Query("due"))
+	if due != "" && due != "1" {
+		return nil, "筛选参数错误"
+	}
+	if due == "1" {
+		q = q.Where("next_follow_at IS NOT NULL AND next_follow_at <= ? AND status IN ?",
+			time.Now(), []string{model.LeadStatusNew, model.LeadStatusFollowing})
 	}
 	return q, ""
 }
@@ -454,8 +469,14 @@ func leadListHandler(db *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		var rows []model.Lead
-		if err := q.Order("created_at DESC").Order("id DESC").
-			Offset((page - 1) * size).Limit(size).Find(&rows).Error; err != nil {
+		var ordered *gorm.DB
+		if strings.TrimSpace(c.Query("due")) == "1" {
+			// 「已到点待跟进」按到期时间从早到晚排：最久没跟的排最前（不叠加默认排序）。
+			ordered = q.Order("next_follow_at ASC").Order("id DESC")
+		} else {
+			ordered = q.Order("created_at DESC").Order("id DESC")
+		}
+		if err := ordered.Offset((page - 1) * size).Limit(size).Find(&rows).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}

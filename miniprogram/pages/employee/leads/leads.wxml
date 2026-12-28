@@ -106,10 +106,13 @@
           class="ele-chip {{followStatus === item.key ? 'on' : ''}}"
           data-status="{{item.key}}" bindtap="onFollowStatusPick">{{item.label}}</view>
       </view>
-      <view class="ele-field-label">下次跟进日期（可选）</view>
+      <view class="ele-field-label">下次跟进时间（可选，精确到分钟）</view>
       <view class="ele-date-row">
         <picker class="ele-date-picker" mode="date" value="{{followNextDate}}" start="{{followToday}}" bindchange="onFollowNextDate">
-          <view class="ele-date-pick">{{followNextDate || '不设置'}}</view>
+          <view class="ele-date-pick">{{followNextDate || '选择日期'}}</view>
+        </picker>
+        <picker class="ele-time-picker" mode="time" value="{{followNextTime}}" bindchange="onFollowNextTime">
+          <view class="ele-date-pick">{{followNextTime}}</view>
         </picker>
         <text class="ele-date-clear" wx:if="{{followNextDate}}" bindtap="onFollowNextDateClear">清除</text>
       </view>

@@ -96,6 +96,9 @@
           clearable
           style="width: 260px"
         />
+        <el-button :type="filters.due === 1 ? 'primary' : 'default'" @click="onDueToggle">
+          已到点待跟进
+        </el-button>
         <el-button type="primary" @click="onSearch">查询</el-button>
         <el-button @click="onReset">重置</el-button>
       </div>
@@ -118,6 +121,12 @@
         <el-table-column label="所属员工" width="140" v-if="!isPhone">
           <template #default="{ row }">
             {{ row.staffName ? `${row.staffName}（${row.staffId}）` : `#${row.staffId}` }}
+          </template>
+        </el-table-column>
+        <el-table-column label="下次跟进" width="175" v-if="!isPhone">
+          <template #default="{ row }">
+            <span>{{ formatFollowTime(row.nextFollowAt) || '—' }}</span>
+            <el-tag v-if="row.nextFollowNotifiedAt" type="info" size="small" style="margin-left: 4px">提醒已发</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="120">
@@ -214,11 +223,11 @@
               />
             </el-select>
             <el-date-picker
-              v-model="followRecordForm.nextDate"
-              type="date"
-              value-format="YYYY-MM-DD"
-              placeholder="下次跟进日期"
-              style="width: 160px"
+              v-model="followRecordForm.nextAt"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm"
+              placeholder="下次跟进时间（本地）"
+              style="width: 190px"
             />
             <el-button type="primary" :loading="followSaving" @click="saveFollowRecord">记录跟进</el-button>
           </div>
@@ -319,7 +328,8 @@ const filters = reactive<{
   source: string
   staffId: string
   keyword: string
-}>({ status: '', source: '', staffId: '', keyword: '' })
+  due: 1 | undefined
+}>({ status: '', source: '', staffId: '', keyword: '', due: undefined })
 
 // 连续换筛选 / 翻页会发多次请求，旧响应不能盖掉新结果；signal 真取消在途请求。
 const guard = latestOnly()
@@ -348,6 +358,7 @@ function queryParams(): LeadListQuery {
     keyword: filters.keyword || undefined,
     from: range.value ? range.value[0] : undefined,
     to: range.value ? range.value[1] : undefined,
+    due: filters.due,
   }
 }
 
@@ -420,6 +431,12 @@ function onStatusCard(s: LeadStatus) {
   page.value = 1
   void load()
 }
+function onDueToggle() {
+  // 「已到点待跟进」与状态卡正交：按到期时间升序看所有未终结线索，再点取消。
+  filters.due = filters.due === 1 ? undefined : 1
+  page.value = 1
+  void load()
+}
 function onSearch() {
   page.value = 1
   void load()
@@ -430,6 +447,7 @@ function onReset() {
   filters.source = ''
   filters.staffId = ''
   filters.keyword = ''
+  filters.due = undefined
   range.value = null
   page.value = 1
   void load()
@@ -461,14 +479,14 @@ const followRecordForm = reactive<{
   content: string
   channel: LeadFollowChannel
   status: LeadStatus | ''
-  nextDate: string
-}>({ content: '', channel: 'phone', status: '', nextDate: '' })
+  nextAt: string
+}>({ content: '', channel: 'phone', status: '', nextAt: '' })
 
 function resetFollowRecordForm() {
   followRecordForm.content = ''
   followRecordForm.channel = 'phone'
   followRecordForm.status = ''
-  followRecordForm.nextDate = ''
+  followRecordForm.nextAt = ''
 }
 
 function channelLabel(c: string): string {
@@ -510,7 +528,11 @@ async function saveFollowRecord() {
   try {
     const payload: LeadFollowCreatePayload = { content, channel: followRecordForm.channel }
     if (followRecordForm.status) payload.status = followRecordForm.status
-    if (followRecordForm.nextDate) payload.nextFollowAt = followRecordForm.nextDate
+    // 选择器给的是浏览器本地时间，转 RFC3339 UTC 再提交；后端解析后按本地时区显示。
+    if (followRecordForm.nextAt) {
+      const d = new Date(followRecordForm.nextAt)
+      if (!isNaN(d.getTime())) payload.nextFollowAt = d.toISOString()
+    }
     await adminLeadFollowCreate(current.value.id, payload)
     ElMessage.success('已记录跟进')
     resetFollowRecordForm()
@@ -572,8 +594,9 @@ const detailFields = computed(() => {
     { label: '负责人', value: l.ownerName || '未分配' },
     { label: '负责人编号', value: String(l.ownerAdminId) },
     { label: '跟进备注', value: l.note || '—' },
-    { label: '最近跟进', value: l.lastFollowAt || '—' },
-    { label: '下次跟进', value: l.nextFollowAt || '—' },
+    { label: '最近跟进', value: formatFollowTime(l.lastFollowAt || null) || '—' },
+    { label: '下次跟进', value: formatFollowTime(l.nextFollowAt || null) || '—' },
+    { label: '跟进提醒已发', value: formatFollowTime(l.nextFollowNotifiedAt || null) || '—' },
   ]
 })
 

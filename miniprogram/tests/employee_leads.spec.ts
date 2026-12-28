@@ -640,7 +640,7 @@ describe('员工端访客线索页 · 跟进记录（0101）', () => {
     p.onShow()
     await flush()
     expect(p.data.list[0].lastFollowText).toBe('2026-12-27 10:00')
-    expect(p.data.list[0].nextFollowText).toBe('2026-12-30')
+    expect(p.data.list[0].nextFollowText).toBe('2026-12-30 09:00')
 
     p.onCall({ currentTarget: { dataset: { phone: '13800138000', id: 11 } } })
     expect(wxStub.makePhoneCall).toHaveBeenCalledWith(
@@ -692,17 +692,23 @@ describe('员工端访客线索页 · 跟进记录（0101）', () => {
     await p.onFollowSubmit()
     await flush()
 
-    expect(posted).toEqual({
-      content: '电话沟通，已签约', channel: 'wechat',
-      status: 'won', nextFollowAt: '2026-12-30',
-    })
+    // 默认时间 09:00，按本地时区转 RFC3339 提交，避免后端把纯日期回落成 09:00 时丢掉用户所选时间
+    expect(posted.content).toBe('电话沟通，已签约')
+    expect(posted.channel).toBe('wechat')
+    expect(posted.status).toBe('won')
+    const submitted = new Date(posted.nextFollowAt)
+    expect(submitted.getFullYear()).toBe(2026)
+    expect(submitted.getMonth()).toBe(11)
+    expect(submitted.getDate()).toBe(30)
+    expect(submitted.getHours()).toBe(9)
+    expect(submitted.getMinutes()).toBe(0)
     expect(posted).not.toHaveProperty('note')
     expect(posted).not.toHaveProperty('ownerAdminId')
     expect(p.data.followOpen).toBe(false)
     expect(p.data.list[0].status).toBe('won')
     expect(p.data.list[0].statusLabel).toBe('已成交')
     expect(p.data.list[0].lastFollowText).toBe('2026-12-28 19:00')
-    expect(p.data.list[0].nextFollowText).toBe('2026-12-30')
+    expect(p.data.list[0].nextFollowText).toBe('2026-12-30 09:00')
     expect(lastToast()).toBe('已记录跟进')
   })
 
@@ -781,7 +787,7 @@ describe('员工端访客线索页 · 跟进记录只读弹层（第一百六十
   const FOLLOW_ROW = {
     ...ROW,
     lastFollowText: '2026-12-28 19:00',
-    nextFollowText: '2026-12-30',
+    nextFollowText: '2026-12-30 09:00',
   }
 
   it('点卡片跟进摘要拉取时间线：员工/管理员角色、渠道、状态、下次跟进齐全', async () => {
@@ -823,7 +829,7 @@ describe('员工端访客线索页 · 跟进记录只读弹层（第一百六十
     expect(p.data.historyList).toHaveLength(2)
     expect(p.data.historyList[0]).toMatchObject({
       actorName: '张三', actorLabel: '员工', channelLabel: '电话',
-      statusLabel: '跟进中', content: '电话沟通，约周六到店', nextText: '2026-12-30',
+      statusLabel: '跟进中', content: '电话沟通，约周六到店', nextText: '2026-12-30 09:00',
     })
     expect(p.data.historyList[1]).toMatchObject({
       actorName: 'wqbyc', actorLabel: '管理员', channelLabel: '微信',
@@ -895,5 +901,67 @@ describe('员工端访客线索页 · 跟进记录只读弹层（第一百六十
     expect(wxml).toContain('ele-history-item')
     expect(wxml).not.toContain('ownerAdminId')
     expect(wxml).not.toContain('onFollowHistoryDelete')
+  })
+})
+
+// 第一百六十七轮：下次跟进精确到分钟（日期 + 时间双 picker）。
+// 只发 YYYY-MM-DD 会被后端 parseLeadNextFollow 回落成 09:00，所以必须转 RFC3339。
+describe('员工端访客线索页 · 下次跟进精确时间（第一百六十七轮）', () => {
+  it('日期 + 时间选择器组合成 RFC3339 提交，卡片显示到本地分钟', async () => {
+    let posted: any = null
+    mocks.request.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (m === 'GET' && path === '/api/employee/leads') {
+        return {
+          code: 0,
+          data: [posted ? { ...ROW, nextFollowAt: posted.nextFollowAt } : ROW],
+          total: 1, summary: { new: 1 },
+        }
+      }
+      if (m === 'POST' && path === '/api/employee/leads/11/follows') {
+        posted = data
+        return { code: 0, data: { id: 3, statusAfter: 'following', createdAt: '2026-12-28T19:20:00', nextFollowAt: posted.nextFollowAt } }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+    expect(p.data.followNextDate).toBe('')
+    expect(p.data.followNextTime).toBe('09:00')
+
+    p.onFollowContent({ detail: { value: '约好下午两点半回访' } })
+    p.onFollowNextDate({ detail: { value: '2026-12-30' } })
+    p.onFollowNextTime({ detail: { value: '14:30' } })
+    await p.onFollowSubmit()
+    await flush()
+
+    const d = new Date(posted.nextFollowAt)
+    expect(d.getFullYear()).toBe(2026)
+    expect(d.getMonth()).toBe(11)
+    expect(d.getDate()).toBe(30)
+    expect(d.getHours()).toBe(14)
+    expect(d.getMinutes()).toBe(30)
+    expect(p.data.list[0].nextFollowText).toBe('2026-12-30 14:30')
+
+    // 清除日期时时间回落默认 09:00，不残留上次选的 14:30
+    p.onFollowOpen({ currentTarget: { dataset: { id: 11 } } })
+    p.onFollowNextDate({ detail: { value: '2026-12-31' } })
+    p.onFollowNextTime({ detail: { value: '16:00' } })
+    p.onFollowNextDateClear()
+    expect(p.data.followNextDate).toBe('')
+    expect(p.data.followNextTime).toBe('09:00')
+  })
+
+  it('WXML 守门：日期与时间两个 picker 均绑定，且未把 wx:if 与 wx:for 放同一标签', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/employee/leads/leads.wxml'),
+      'utf-8',
+    )
+    expect(wxml).toContain('mode="date"')
+    expect(wxml).toContain('mode="time"')
+    expect(wxml).toContain('bindchange="onFollowNextDate"')
+    expect(wxml).toContain('bindchange="onFollowNextTime"')
+    expect(wxml).toContain('下次跟进时间（可选，精确到分钟）')
   })
 })

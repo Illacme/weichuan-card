@@ -47,6 +47,17 @@ function timeText(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+// 日期 + 时间（本地）→ RFC3339 UTC：后端 parseLeadNextFollow 按 RFC3339 解析，
+// 若只发 YYYY-MM-DD 会静默回落 09:00，约定几点就丢几点。
+function nextFollowISO(date: string, time: string): string {
+  const ymd = date.split('-').map(Number)
+  const hm = (time || '09:00').split(':').map(Number)
+  if (ymd.length !== 3 || hm.length < 2 || ymd.some(isNaN) || hm.some(isNaN)) return date
+  const d = new Date(ymd[0], ymd[1] - 1, ymd[2], hm[0], hm[1])
+  if (isNaN(d.getTime())) return date
+  return d.toISOString()
+}
+
 const guard = latestGuard()
 
 Page({
@@ -101,6 +112,7 @@ Page({
       { key: 'lost', label: '已放弃' },
     ],
     followNextDate: '',
+    followNextTime: '09:00',
     followToday: '',
     followSaving: false,
     // 第一百六十六轮：跟进记录只读弹层（复用 GET /api/employee/leads/:id/follows）。
@@ -373,6 +385,7 @@ Page({
       followChannel: 'phone',
       followStatus: '',
       followNextDate: '',
+      followNextTime: '09:00',
     })
   },
 
@@ -429,7 +442,7 @@ Page({
         channelLabel: CHANNEL_LABELS[it.channel] || '电话',
         statusLabel: it.statusAfter ? (STATUS_LABELS[it.statusAfter] || '') : '',
         content: it.content || '',
-        nextText: it.nextFollowAt ? timeText(it.nextFollowAt).slice(0, 10) : '',
+        nextText: it.nextFollowAt ? timeText(it.nextFollowAt) : '',
         timeText: timeText(it.createdAt),
       }))
       this.setData({ historyList: list, historyLoading: false, historyError: '' })
@@ -465,8 +478,13 @@ Page({
     this.setData({ followNextDate: String((e && e.detail && e.detail.value) || '') })
   },
 
+  onFollowNextTime(e: any) {
+    const value = String((e && e.detail && e.detail.value) || '')
+    if (value) this.setData({ followNextTime: value })
+  },
+
   onFollowNextDateClear() {
-    this.setData({ followNextDate: '' })
+    this.setData({ followNextDate: '', followNextTime: '09:00' })
   },
 
   // 提交跟进：POST /api/employee/leads/:id/follows。
@@ -483,7 +501,9 @@ Page({
     if (!id) return
     const payload: any = { content, channel: this.data.followChannel || 'phone' }
     if (this.data.followStatus) payload.status = this.data.followStatus
-    if (this.data.followNextDate) payload.nextFollowAt = this.data.followNextDate
+    if (this.data.followNextDate) {
+      payload.nextFollowAt = nextFollowISO(this.data.followNextDate, this.data.followNextTime)
+    }
     this.setData({ followSaving: true })
     try {
       const r = await request<any>('POST', `/api/employee/leads/${id}/follows`, payload)
@@ -508,7 +528,7 @@ Page({
           lastFollowAt,
           lastFollowText: timeText(lastFollowAt),
           nextFollowAt,
-          nextFollowText: nextFollowAt ? timeText(nextFollowAt).slice(0, 10) : '',
+          nextFollowText: nextFollowAt ? timeText(nextFollowAt) : '',
         }
       })
       this.setData({ list, followOpen: false, followSaving: false })
@@ -586,7 +606,7 @@ Page({
         sourceLabel: sourceLabel(it.source),
         timeText: timeText(it.createdAt),
         lastFollowText: timeText(it.lastFollowAt),
-        nextFollowText: it.nextFollowAt ? timeText(it.nextFollowAt).slice(0, 10) : '',
+        nextFollowText: it.nextFollowAt ? timeText(it.nextFollowAt) : '',
       }))
       const merged = reset ? rows : this.data.list.concat(rows)
       const total = Number(r.total) || 0

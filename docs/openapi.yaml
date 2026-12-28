@@ -1261,7 +1261,8 @@ paths:
         new=待联系 / following=跟进中 / won=已成交 / lost=已放弃。
         keyword 只做姓名与手机号的**精确**匹配（盲索引等值），不做模糊搜索。
         平台超管不带 companyId 时可跨租户查看；企业管理员固定本企业。
-        每条线索含 slaNotified 布尔：SLA 超时通知已发过时为 true，前端据此显示「已提醒」标记。
+        每条线索含 slaNotified 布尔（SLA 超时通知已发过）与 nextFollowNotifiedAt（到点跟进提醒已发时间，null = 未提醒），
+        前端据此显示「已提醒」标记。due=1 只看 next_follow_at <= now 且状态未终结的线索，按到期时间升序。
       security:
         - cookieAuth: []
       parameters:
@@ -1274,6 +1275,7 @@ paths:
         - { name: keyword, in: query, description: 姓名或手机号精确匹配, schema: { type: string } }
         - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
         - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: due, in: query, description: 传 1 只看已到点待跟进（next_follow_at <= now 且 new/following），按到期时间升序, schema: { type: string, enum: ["1"] } }
       responses:
         "200":
           description: code=0 成功（data / total / page / size / summary）；code=1 参数错误 / 查询失败
@@ -1349,7 +1351,7 @@ paths:
       tags: [超管-数据统计]
       summary: 导出访客线索 CSV
       description: |
-        与 GET /api/admin/leads 共用同一套筛选参数（status / source / staffId / keyword / from / to），
+        与 GET /api/admin/leads 共用同一套筛选参数（status / source / staffId / keyword / from / to / due），
         差别只有两条：不分页（导出即全量）、单次上限 5000 条。
         姓名 / 手机号 / 来访单位 / 需求 / 备注为解密后的明文；文件带 UTF-8 BOM，Excel 双击可直接打开。
         每次导出写一条 lead.export 审计，只记条数与筛选条件，不记任何 PII。
@@ -1364,6 +1366,7 @@ paths:
         - { name: keyword, in: query, description: 姓名或手机号精确匹配, schema: { type: string } }
         - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
         - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: due, in: query, description: 传 1 只导出已到点待跟进（与列表同口径）, schema: { type: string, enum: ["1"] } }
       responses:
         "200":
           description: 成功返回 text/csv 文件流；失败返回 JSON（code=1 参数错误 / 无数据 / 超过 5000 条上限）

@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => ({
   adminLead: vi.fn(async (_id: number) => ({}) as any),
   adminLeadFollow: vi.fn(async () => ({ code: 0, msg: '已保存' })),
   adminLeadFollows: vi.fn(async (_id: number) => [] as any[]),
-  adminLeadFollowCreate: vi.fn(async () => ({}) as any),
+  adminLeadFollowCreate: vi.fn(async (_id: number, _payload?: any) => ({}) as any),
   adminLeadOwners: vi.fn(async () => [] as any[]),
   // 0098 未读红点：打开线索页后标记已读（推进水位并清侧栏红点）
   markLeadsSeen: vi.fn(async () => undefined),
@@ -106,9 +106,10 @@ const ElOption = defineComponent({
 })
 const ElDatePicker = defineComponent({
   name: 'ElDatePicker',
-  props: ['modelValue', 'type', 'valueFormat', 'clearable', 'startPlaceholder', 'endPlaceholder'],
+  props: ['modelValue', 'type', 'valueFormat', 'clearable', 'startPlaceholder', 'endPlaceholder', 'placeholder'],
   emits: ['update:modelValue'],
-  template: `<div class="el-date-picker" @click="$emit('update:modelValue', ['2026-01-01', '2026-01-31'])" />`,
+  template: `<div class="el-date-picker" :data-type="type || 'daterange'" :data-placeholder="placeholder || ''"
+    @click="$emit('update:modelValue', type === 'datetime' ? '2026-12-30T14:30' : ['2026-01-01', '2026-01-31'])" />`,
 })
 const ElTag = defineComponent({
   name: 'ElTag',
@@ -513,5 +514,84 @@ describe('Leads 视图守门', () => {
     await tick()
     expect(mocks.adminLeadFollowCreate).not.toHaveBeenCalled()
     expect(ElMessage.warning).toHaveBeenCalledWith('请填写跟进内容')
+  })
+
+  it('已到点待跟进筛选：带 due=1 拉列表，再点取消；与状态卡正交', async () => {
+    const w = await mountPage()
+    const dueBtn = w.findAllComponents(ElButton).find((b) => b.text() === '已到点待跟进')!
+    await dueBtn.trigger('click')
+    await tick()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(
+      expect.objectContaining({ due: 1, page: 1 }),
+      expect.anything()
+    )
+    await w.find('.status-card[data-status="following"]').trigger('click')
+    await tick()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(
+      expect.objectContaining({ due: 1, status: 'following' }),
+      expect.anything()
+    )
+    await dueBtn.trigger('click')
+    await tick()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(
+      expect.objectContaining({ due: undefined }),
+      expect.anything()
+    )
+    await w.findAllComponents(ElButton).find((b) => b.text() === '重置')!.trigger('click')
+    await tick()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: undefined, due: undefined }),
+      expect.anything()
+    )
+  })
+
+  it('下次跟进与提醒已发：表格列与详情字段都可见，时间按本地时区显示', async () => {
+    const row = {
+      ...LEAD,
+      nextFollowAt: '2026-12-30T06:30:00Z',
+      nextFollowNotifiedAt: '2026-12-29T01:00:00Z',
+    }
+    mocks.adminLeads.mockResolvedValue({
+      list: [row], total: 1, page: 1, size: 20,
+      summary: { new: 1, following: 0, won: 0, lost: 0 },
+    })
+    mocks.adminLead.mockResolvedValue(row)
+    const w = await mountPage()
+    const col = w.find('.el-table-column[data-label="下次跟进"]')
+    expect(col.exists()).toBe(true)
+    const d = new Date(row.nextFollowAt)
+    expect(col.text()).toContain(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)
+    expect(col.text()).toContain('提醒已发')
+
+    await openDrawer(w)
+    const fields = w.find('.lead-fields').text()
+    expect(fields).toContain('最近跟进')
+    expect(fields).toContain('下次跟进')
+    expect(fields).toContain('跟进提醒已发')
+  })
+
+  it('记一条跟进可选本地精确时间，提交转成 RFC3339', async () => {
+    const w = await mountPage()
+    await openDrawer(w)
+    await w.find('.follow-add input[data-type="textarea"]').setValue('约好下午两点半回访')
+    const picker = w.findAllComponents(ElDatePicker).find(
+      (p) => p.props('placeholder') === '下次跟进时间（本地）'
+    )!
+    expect(picker.props('type')).toBe('datetime')
+    expect(picker.props('valueFormat')).toBe('YYYY-MM-DDTHH:mm')
+    await picker.trigger('click')
+    await tick()
+
+    const recordBtn = w.findAllComponents(ElButton).find((b) => b.text() === '记录跟进')!
+    await recordBtn.trigger('click')
+    await tick()
+    const payload = mocks.adminLeadFollowCreate.mock.calls[0][1]
+    const d = new Date(payload.nextFollowAt)
+    expect(d.getFullYear()).toBe(2026)
+    expect(d.getMonth()).toBe(11)
+    expect(d.getDate()).toBe(30)
+    expect(d.getHours()).toBe(14)
+    expect(d.getMinutes()).toBe(30)
+    expect(payload.nextFollowAt).toMatch(/Z$|[+-]\d\d:\d\d$/)
   })
 })

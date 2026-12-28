@@ -46,6 +46,8 @@ export interface Lead {
   lastFollowAt?: string | null
   /** 约定的下次跟进时间（0101）；无则 null。 */
   nextFollowAt?: string | null
+  /** 到点跟进提醒已发出的时间（0102 落库，只读）；无则 null。 */
+  nextFollowNotifiedAt?: string | null
 }
 
 export interface LeadSummary {
@@ -71,6 +73,8 @@ export interface LeadListQuery {
   /** YYYY-MM-DD 闭区间，按 created_at。 */
   from?: string
   to?: string
+  /** 传 1 只看已到点待跟进（next_follow_at <= now 且 new/following），按到期时间升序。 */
+  due?: 1
 }
 
 export interface LeadFollowPayload {
@@ -133,6 +137,7 @@ function cleanQuery(q: LeadListQuery): Record<string, string | number> {
   if (q.keyword) out.keyword = q.keyword
   if (q.from) out.from = q.from
   if (q.to) out.to = q.to
+  if (q.due === 1) out.due = 1
   return out
 }
 

@@ -376,12 +376,15 @@
   gap: 16rpx;
 }
 .ele-date-picker {
+  flex: 1.4;
+}
+.ele-time-picker {
   flex: 1;
 }
 .ele-date-pick {
   height: 76rpx;
   line-height: 76rpx;
-  padding: 0 20rpx;
+  padding: 0 16rpx;
   border-radius: 12rpx;
   background: #f7f8fa;
   font-size: 28rpx;
