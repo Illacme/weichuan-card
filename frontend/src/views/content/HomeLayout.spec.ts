@@ -1633,4 +1633,33 @@ describe('content/HomeLayout', () => {
     await flush()
     expect(w.find('.dirty-tag').exists()).toBe(true)
   })
+
+  // 预览栏吸顶：el-card / el-card__body 默认 overflow 会把 sticky 夹在卡片里（滚动时
+  // 预览栏跟着整张卡片滚走或被裁掉）。必须放开外壳 overflow + 预览栏 sticky 对齐吸顶
+  // 页签栏（.tabs-bar）下方 8px，且与 MpSettings 放开 .el-tabs__content 配套，缺一不可。
+  it('实时预览吸顶：卡片外壳放开 overflow，预览栏 sticky 停在吸顶页签栏下方', () => {
+    const src = readFileSync(PAGE_SRC, 'utf-8')
+    // 模板：卡片必须带可被样式命中的 class（裸 el-card 没有稳定钩子）
+    expect(src).toMatch(/<el-card class="home-layout-card">/)
+    // 外壳 + 卡片 body 都要放开 overflow，否则 sticky 被夹在卡片内
+    expect(src).toMatch(/\.home-layout-card\s*\{[^}]*overflow:\s*visible;/)
+    expect(src).toMatch(/\.home-layout-card :deep\(\.el-card__body\)\s*\{[^}]*overflow:\s*visible;/)
+    // 预览栏：sticky + top 与 MpTheme 同口径（--tabs-bar-h 45px - 16px + 8px）
+    expect(src).toMatch(/\.pv-pane\s*\{[^}]*position:\s*sticky;/)
+    expect(src).toMatch(/\.pv-pane\s*\{[^}]*top:\s*calc\(var\(--tabs-bar-h,\s*45px\)\s*-\s*16px\s*\+\s*8px\);/)
+    // 矮屏底部顶上来时不能压住吸顶栏：限高 + 自身滚动
+    expect(src).toMatch(/\.pv-pane\s*\{[^}]*max-height:\s*calc\(100vh - 150px\);/)
+    expect(src).toMatch(/\.pv-pane\s*\{[^}]*overflow-y:\s*auto;/)
+    // 窄屏堆叠时取消吸顶，同时解除限高（否则横向堆叠后预览栏被截成一小段可滚动条）
+    expect(src).toMatch(/@media \(max-width: 1179px\)[\s\S]*?\.pv-pane\s*\{[^}]*position:\s*static;[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/)
+
+    // 父级 MpSettings 必须已放开 .el-tabs__content 的 overflow，否则外层照样裁切 sticky
+    const settings = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), './MpSettings.vue'),
+      'utf-8',
+    )
+    expect(settings).toMatch(/\.mp-settings :deep\(\.el-tabs__content\)\s*\{[^}]*overflow:\s*visible;/)
+    // 预览栏的 top 依赖 --tabs-bar-h 变量，变量必须在父级定义
+    expect(settings).toMatch(/--tabs-bar-h:\s*45px;/)
+  })
 })

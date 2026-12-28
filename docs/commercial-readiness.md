@@ -8155,3 +8155,13 @@ Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / �
 
 **验证**：`npx vitest run`（175 文件 / 3126 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（182 paths / 181 路由）、`gen_theme_previews.py --check`、`go vet ./...`、`go build ./...`、`go test ./...` 全绿。
 前端壳 `index-CLB-lMfB.js` → `index-BA6eGYEV.js`（同步本地 dist），后端已交叉编译替换并重启 `:8081`（pid 4078972，`listen :8081`），`/healthz/ready` 200；Chrome CDP 实测正式站：预览 iframe 正常渲染且改「地址」胶囊后 srcdoc 立即注入 `.ec-addr{display:none;}`、高级设置默认收起、切页签弹确认框可取消留下、员工管理页自助面板显示 0 人且重置按钮禁用、`GET /api/admin/staff-style/overrides` 返回 `{code:0,data:{count:0}}`；未保存数据，测试站 `:8080` 未受影响。
+
+## 第一百五十八轮：内容与展示实时预览栏吸顶（2026-12-28）
+
+用户反馈「内容与展示」页右侧实时预览滚动时被遮挡/跟着卡片滚走。根因是 `HomeLayout.vue` 外层 `<el-card>` 未放开 overflow（`.el-card` 默认 `overflow: hidden`，会把子元素 `position: sticky` 夹在「不滚动的卡片」里），叠加 `.pv-pane` 原 `top: 56px` 与「小程序设置」吸顶页签栏（`.tabs-bar` 可见高 45px）不对齐。
+
+- `HomeLayout.vue`：`<el-card>` 加 `class="home-layout-card"`，样式 `.home-layout-card { overflow: visible; }` + `.home-layout-card :deep(.el-card__body) { overflow: visible; }`（与 `MpTheme.vue` 的 `.mp-theme-card`、`MpSettings.vue` 的 `:deep(.el-tabs__content) { overflow: visible }` 三处配套，缺一不可）。
+- `.pv-pane` 的 `top` 改为 `calc(var(--tabs-bar-h, 45px) - 16px + 8px)`（=37px，吸顶页签栏下方 8px，与 MpTheme `.preview-pane` 同口径）；加 `max-height: calc(100vh - 150px)` + `overflow-y: auto` + `z-index: 1`（矮屏滚到页底被 `.layout-workbench` 下沿顶上来时，预览栏自身滚动而不压住吸顶栏）；`@media (max-width: 1179px)` 堆叠时 `position: static` + `max-height: none` + `overflow: visible`。
+- `HomeLayout.spec.ts` 新增 1 例源码守门：卡片 class、两处 overflow visible、`.pv-pane` sticky/top/限高/自身滚动、窄屏复位，并交叉校验 `MpSettings.vue` 的 `.el-tabs__content` overflow visible 与 `--tabs-bar-h: 45px` 变量存在。
+
+**验证**：`npx vitest run`（175 文件 / 3127 例）、`vue-tsc --noEmit`、`eslint`、`vite build` 全绿。前端壳 `index-BA6eGYEV.js` → `index-CR_Le_Cw.js`（同步本地 dist），`/healthz/ready` 200；Chrome CDP 实测正式站 1440×957：卡片与 body 计算样式均 `overflow: visible`、`.pv-pane` `position: sticky; top: 37px`，滚动 700px 与滚到底后预览栏顶边恒在 113px、吸顶栏底边 106px（间隙 7px、无重叠，`elementFromPoint` 命中 `pv-pane`），iframe 画布完整可见；未保存数据，测试站 `:8080` 未受影响。

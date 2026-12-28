@@ -1,5 +1,5 @@
 <template>
-    <el-card>
+    <el-card class="home-layout-card">
     <!-- 内嵌在「小程序设置」页签里时，重新加载由父组件切换栏右侧的按钮统一提供，
          本页不再重复渲染自己的页签栏。独立访问时才需要它。 -->
     <div v-if="!props.embedded" class="page-bar">
@@ -1328,6 +1328,16 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave, dirty
   font-size: 12px;
   line-height: 1.6;
 }
+/* 卡片外壳必须放开 overflow：el-card / el-card__body 默认带 hidden，会把内部
+   .pv-pane 的 sticky 夹在「不滚动的卡片」里，向上滚动时预览栏跟着整张卡片一起滚走
+   （或被卡片边界裁掉）。放开后 sticky 才相对真正滚动的 .admin-main 生效。
+   与 MpSettings 的 .el-tabs__content 放开 overflow 配套，缺一不可（同 MpTheme）。 */
+.home-layout-card {
+  overflow: visible;
+}
+.home-layout-card :deep(.el-card__body) {
+  overflow: visible;
+}
 /* 表单 + 实时预览两栏：表单保持 720 上限（与其它设置页对齐），预览贴右、滚动时吸顶。
    窄屏（<1180px）堆叠成一列，预览落到表单下方并取消吸顶，避免挤掉表单宽度。 */
 .layout-workbench {
@@ -1343,8 +1353,18 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave, dirty
   flex: none;
   width: 302px;
   position: sticky;
-  /* 顶栏 + 「小程序设置」吸顶切换栏（约 45px）之下，滚动表单时预览始终可见 */
-  top: 56px;
+  /* 吸顶页签栏（.tabs-bar）可见高 45px，sticky 的 top 参照 .admin-main 内容区
+     上沿（比顶栏低 16px，而 .tabs-bar top:-16px 正好贴顶栏底边），故让预览栏
+     顶边停在页签栏下方 8px：45 - 16 + 8 = 37px。与 MpTheme .preview-pane 同口径。 */
+  top: calc(var(--tabs-bar-h, 45px) - 16px + 8px);
+  /* 矮屏（如 1366×768）滚到页面底部时，sticky 会被 .layout-workbench 下沿顶上来：
+     该下沿在视口底上方 37px（卡片 20px 内边距 + 页面 16px 内边距 + 1px 边框），
+     吸顶后的顶边在视口顶下方 113px（顶栏 60px + 内容区 16px padding + 37px），
+     故高度上限 ≤ 100vh - 150px，否则预览顶边会被页签栏压住；超出由预览栏自身
+     滚动，手机画布始终完整可见。 */
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  z-index: 1;
   padding: 12px 12px 10px;
   background: #fff;
   border: 1px solid #ebeef5;
@@ -1418,6 +1438,8 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave, dirty
     position: static;
     width: 100%;
     max-width: 302px;
+    max-height: none;
+    overflow: visible;
   }
 }
 /* 高级设置折叠区：原生 details，默认收起；标题用浅底条，展开后内部各分区照常排版 */
