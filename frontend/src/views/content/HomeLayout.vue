@@ -23,7 +23,7 @@
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
-    <p class="desc">设置小程序首页展示哪些内容、怎么排：视频下方公司名称与简介的大小/显示与简介最多显示几行、名片右上角 LOGO 的大小与位置、名片卡上显示哪些字段（公司名 / 查看案例按钮 / 手机 / 座机 / 邮箱 / 地址）、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、小程序码、访客留资入口的标题与承诺天数、门户员工名片墙，以及两个详情页是否显示「更新于」。整页背景与名片卡背景在「外观风格」页签设置。</p>
+    <p class="desc">设置小程序首页展示哪些内容、怎么排：视频下方公司名称与简介的大小/显示与简介最多显示几行、名片右上角 LOGO 的大小与位置、名片卡上显示哪些字段（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、小程序码、访客留资入口的标题与承诺天数、门户员工名片墙，以及两个详情页是否显示「更新于」。整页背景与名片卡背景在「外观风格」页签设置。</p>
 
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
@@ -171,52 +171,30 @@
       <p class="desc desc-tight">
         名片卡上半部分是访客第一眼看到的东西。行业不同、素材不同，有些字段<strong>宁可收掉也不要空着</strong>：
         纯线上服务的公司没有座机、没有门店地址，留着两行空标签只会把名片拉长；只放设计稿的企业不需要
-        「查看案例」按钮。这些都是<b>关闭即整行移除</b>（不是留一条空白），下方内容会跟着上移。
-        默认全部显示，与加这些开关之前完全一致。
+        「查看案例」按钮。点一下下面的胶囊开关即可显隐——<b>关闭即整行移除</b>（不是留一条空白），
+        下方内容会跟着上移。默认全部显示，与加这些开关之前完全一致。
       </p>
 
-      <el-form-item label="卡片公司名">
-        <el-switch v-model="showCompanyNameOnCard" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          企业全称那一行（<b>不是</b>上面「首页文字展示」里视频下方那行公司名，两者互相独立）。
-          关掉后「查看案例」按钮会自动贴到右缘，不会悬在左边。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="查看案例按钮">
-        <el-switch v-model="showCaseButton" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          名片卡右侧那个小药丸。关掉后访客仍可从「经典业绩」板块进入案例。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="手机号">
-        <el-switch v-model="showContactPhone" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          关掉即整列移除（含<b>副手机号</b>——它是手机那一格的第二行，没有独立开关，
-          单独留一个没有标签的号码更难理解）。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="座机号">
-        <el-switch v-model="showContactLandline" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          员工没填座机时这一行本来就不渲染；这里管的是「有值也强制不显示」。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="邮箱">
-        <el-switch v-model="showContactEmail" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">同上：空值本来就不渲染，这里管「有值也不显示」。</div>
-      </el-form-item>
-
-      <el-form-item label="地址">
-        <el-switch v-model="showContactAddress" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">
-          地址在名片卡里位于联系表<b>上方</b>、分隔线之外，由本开关单独控制：
-          把上面三个联系项都关掉，它仍会照常显示（不会连带消失）。
-        </div>
-      </el-form-item>
+      <!-- 六项显隐做成一行胶囊（原外观风格页第 6 步的 chips 形态，2026-12-28 搬回唯一编辑入口）：
+           六个开关各自独立，胶囊只是省掉六行 el-form-item + 六段说明的空间；单项差异放进 title 悬停提示。 -->
+      <div class="field-chips" role="group" aria-label="名片卡显示内容">
+        <button
+          v-for="c in CARD_FIELD_CHIPS"
+          :key="c.key"
+          type="button"
+          class="field-chip"
+          :class="{ on: showFields[c.key] }"
+          :aria-pressed="showFields[c.key]"
+          :title="c.tip"
+          @click="toggleField(c.key)"
+        >{{ c.label }}</button>
+      </div>
+      <div class="bg-hint field-chips-hint">
+        蓝色高亮=显示，灰色=隐藏；鼠标悬停可看单项说明。几处容易混的：「公司名」指名片卡上的企业全称
+        （与上方「首页文字展示」里视频下方那行公司名互相独立）；「手机」连同副手机号一起显隐；
+        「座机 / 邮箱」空值本来就不渲染，这里管「有值也强制不显示」；「地址」位于联系表上方、分隔线之外，
+        由本开关单独控制，不随联系项连带消失。
+      </div>
 
       <el-divider content-position="left">板块显示</el-divider>
 
@@ -768,15 +746,65 @@ const serviceTitle = ref('')
 // 所以这里必须用 `!== false` 回填而不是 `=== true`：后端还是旧版本时响应里没有这些
 // 字段，`=== true` 会把开关显示成「已关闭」，客户以为内容丢了，一保存就真的关掉了。
 // introClamp 用 ?? 而不是 ||：0 是合法值（= 不截断），|| 会把它和「没配置」混为一谈。
-const showCompanyNameOnCard = ref(true)
-const showCaseButton = ref(true)
 const showProfileBlock = ref(true)
 const showServiceBlock = ref(true)
 const showMoreCases = ref(true)
-const showContactPhone = ref(true)
-const showContactLandline = ref(true)
-const showContactEmail = ref(true)
-const showContactAddress = ref(true)
+// 名片卡六项显隐：唯一编辑入口在本页（外观风格页只读回显），形态是一行胶囊 chips
+// （原在外观风格页第 6 步，2026-12-28 搬回并保留胶囊形态省空间）。
+// 六项各自独立、缺省 true；单项差异放 tip 悬停提示，不再占六段说明的行数。
+type CardFieldKey =
+  | 'showCompanyNameOnCard'
+  | 'showCaseButton'
+  | 'showContactPhone'
+  | 'showContactLandline'
+  | 'showContactEmail'
+  | 'showContactAddress'
+const CARD_FIELD_CHIPS: { key: CardFieldKey; label: string; tip: string }[] = [
+  {
+    key: 'showCompanyNameOnCard',
+    label: '公司名',
+    tip: '名片卡上的企业全称（不是「首页文字展示」里视频下方那行）；关掉后「查看案例」按钮自动贴右缘',
+  },
+  {
+    key: 'showCaseButton',
+    label: '案例按钮',
+    tip: '名片卡右侧的「查看案例」小药丸；关掉后访客仍可从「经典业绩」板块进入案例',
+  },
+  {
+    key: 'showContactPhone',
+    label: '手机',
+    tip: '关掉即整列移除，含副手机号（它是手机那一格的第二行，没有独立开关）',
+  },
+  {
+    key: 'showContactLandline',
+    label: '座机',
+    tip: '员工没填座机时本来就不渲染；这里管「有值也强制不显示」',
+  },
+  {
+    key: 'showContactEmail',
+    label: '邮箱',
+    tip: '空值本来就不渲染；这里管「有值也不显示」',
+  },
+  {
+    key: 'showContactAddress',
+    label: '地址',
+    tip: '位于联系表上方、分隔线之外，由本开关单独控制；关掉联系项不会连带它',
+  },
+]
+function allCardFieldsOn(): Record<CardFieldKey, boolean> {
+  return {
+    showCompanyNameOnCard: true,
+    showCaseButton: true,
+    showContactPhone: true,
+    showContactLandline: true,
+    showContactEmail: true,
+    showContactAddress: true,
+  }
+}
+const showFields = ref<Record<CardFieldKey, boolean>>(allCardFieldsOn())
+function toggleField(k: CardFieldKey): void {
+  showFields.value = { ...showFields.value, [k]: !showFields.value[k] }
+}
 const introClamp = ref(0)
 const leadEntryTitle = ref('')
 
@@ -1065,15 +1093,13 @@ async function load() {
     // 0079：九个开关一律 `!== false`（缺省显示），行数 0 与空标题都是合法值。
     // 这几行的 `!== false` 若写成 `=== true`，旧后端不下发时后台会把客户本来
     // 正在显示的内容全部显示成「已关闭」——看着像丢数据，一保存就真丢了。
-    showCompanyNameOnCard.value = d?.showCompanyNameOnCard !== false
-    showCaseButton.value = d?.showCaseButton !== false
     showProfileBlock.value = d?.showProfileBlock !== false
     showServiceBlock.value = d?.showServiceBlock !== false
     showMoreCases.value = d?.showMoreCases !== false
-    showContactPhone.value = d?.showContactPhone !== false
-    showContactLandline.value = d?.showContactLandline !== false
-    showContactEmail.value = d?.showContactEmail !== false
-    showContactAddress.value = d?.showContactAddress !== false
+    // 名片卡六项显隐同样是 `!== false`（缺省显示）：旧后端不下发时不能显示成已隐藏。
+    const f = allCardFieldsOn()
+    for (const c of CARD_FIELD_CHIPS) f[c.key] = d?.[c.key] !== false
+    showFields.value = f
     introClamp.value = d?.introClamp ?? 0
     leadEntryTitle.value = d?.leadEntryTitle || ''
     styleId.value = d?.styleId || 'default'
@@ -1141,15 +1167,11 @@ async function save() {
       // 0079：十一项全量带上。本页是全量提交（所见即所存），漏掉任何一项，
       // 后端指针语义会把它当成「本次不提交」保持原值——客户点了开关却发现没生效，
       // 而且不报错。新增字段时这段必须同步加。
-      showCompanyNameOnCard: showCompanyNameOnCard.value,
-      showCaseButton: showCaseButton.value,
       showProfileBlock: showProfileBlock.value,
       showServiceBlock: showServiceBlock.value,
-      showContactPhone: showContactPhone.value,
-      showContactLandline: showContactLandline.value,
-      showContactEmail: showContactEmail.value,
-      showContactAddress: showContactAddress.value,
       showMoreCases: showMoreCases.value,
+      // 名片卡六项显隐：chips 状态全量展开提交（指针语义下漏一项 = 保持原值不生效）。
+      ...showFields.value,
       introClamp: introClamp.value,
       leadEntryTitle: leadEntryTitle.value,
     })
@@ -1217,6 +1239,38 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
   color: #909399;
   font-size: 12px;
   line-height: 1.6;
+}
+/* 名片卡显示内容：六枚胶囊开关（与外观风格页的配色 / 风格胶囊同一形态）。
+   一行放得下就一行，放不下换行；选中蓝底蓝边，灰=隐藏。 */
+.field-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.field-chip {
+  padding: 6px 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #606266;
+  background: #fff;
+  border: 1px solid #dcdfe6;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.field-chip:hover {
+  border-color: #8cc4ff;
+  color: #1a8cff;
+}
+.field-chip.on {
+  color: #1a8cff;
+  background: #ecf5ff;
+  border-color: #1a8cff;
+  font-weight: 600;
+}
+.field-chips-hint {
+  margin-top: 0;
 }
 /* 预设快捷条：一行可换行的小药丸。选中的那个是「当前命中哪个预设」的反查结果，
    不是单独存的状态——所以客户手动改一档，高亮会自己掉回「自定义」。 */

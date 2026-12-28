@@ -8059,3 +8059,19 @@ Chrome CDP 实测正式站：页签改名与导语生效、外观页 6 步、第
 `.field-chip` 0 / `.staff-switch-row` 0、保存外观不改 6 个 `show*` 与员工自助字段、员工管理页顶部卡片在两开关可保存；
 写入 `/uploads/library/bg1.jpg` + `bgMask=30` 后外观页回显 `.bg-preview`、遮罩 opacity 0.3、状态条「整页背景已设」，
 测完已还原为 `bgImage="" / bgMask=0`；测试站 `:8080` 未受影响。
+
+## 第一百五十二轮：名片卡显隐改胶囊 + 员工自助样式收起为一行（省版面，2026-12-28）
+
+承接上一轮的信息架构收敛，把两块占版面最多的配置压紧：
+
+| 面 | 改动 |
+|---|---|
+| 内容与展示 · 名片卡显示内容 | `HomeLayout.vue` 六项显隐由六个 `el-form-item + el-switch + 六段 bg-hint` 改为**一行胶囊 chips**（`CARD_FIELD_CHIPS`：公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址，`aria-pressed` + `.on` 高亮，单项差异放 `title` 悬停提示），状态收成 `showFields` 一份记录，保存 `...showFields.value` 全量提交；缺省仍 `!== false`（旧后端不下发显示为开）；实测整段由约 450px 压到 32px 一行 |
+| 员工管理 · 员工自助样式 | `Employees.vue` 顶部整块 `el-card` 改为**默认收起的一行状态条**（`.self-style-bar`，实测 42px）：左侧标题 + 状态摘要（「未开启 · 员工统一使用企业配置」或「已开启 N/2 · 可自选整体风格、可自选名片卡背景」），右侧「配置 ▾ / 收起 ▴」按钮；点开才渲染 `v-if="selfExpanded"` 面板（两个开关 + 说明 + 保存）；保存成功自动收起回紧凑态；未保存勾选在收起再展开时保留 |
+| 守门 | `HomeLayout.spec.ts`：六项显隐改走 `cardChipOn/cardChipBtn` 断言（缺省开 / 逐项关提交 false 不连带 / 后端 false 回显为灰）、模板守门按 `CARD_FIELD_CHIPS` key 校验、`type="button"` 计数 4 → 5；`Employees.spec.ts`：默认收起不渲染面板、展开 / 收起保留勾选、状态条文案与 `.on`、保存后自动收起、拉取失败禁用保存、源码守门（`selfExpanded = ref(false)` + `v-if`） |
+
+**验证**：无迁移、后端不变；`npx vitest run`（175 文件 / 3103 例）、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿。
+前端壳 `index-mDzF3D9C.js` → `index-0Ke_ypqG.js`（同步本地 dist），`/healthz/ready` 200；
+Chrome CDP 实测正式站：内容页 6 枚胶囊单行 32px、`aria-pressed` 切换与恢复、无 `.bg-preview` 残留；
+员工管理页收起态 42px、摘要「未开启 · 员工统一使用企业配置」、面板未渲染、0 个开关；点「配置」展开 303px、
+两开关出现、点「收起」复原；测试站 `:8080` 未受影响。

@@ -1,39 +1,47 @@
 <template>
   <div>
     <!-- 员工自助样式（原在「小程序设置 → 外观风格」页第 8 步，2026-12-28 移到员工管理）：
-         两个开关控制员工能否在小程序「我的 → 名片样式」里自选。读写的是同一份
-         /api/admin/home-layout（后端 PUT 指针语义，只提交这两个字段，不冲别的页签配置）。
-         放在员工管理页顶部，是因为它管的是「员工能自己改什么」的权限，不是小程序外观。 -->
-    <el-card class="self-style-card">
-      <div class="self-head">
-        <h3>员工自助样式</h3>
+         这是「员工能自己改什么」的权限开关，绝大多数企业用不到，所以默认收起成一行状态条
+         （只占一行，不抢员工列表的版面），点「配置」才展开两个开关。
+         读写的是同一份 /api/admin/home-layout（后端 PUT 指针语义，只提交这两个字段，不冲别的页签配置）。 -->
+    <div class="self-style-bar" :class="{ open: selfExpanded }">
+      <div class="self-bar-head">
+        <div class="self-bar-info">
+          <span class="self-bar-name">员工自助样式</span>
+          <span class="self-bar-summary" :class="{ on: selfOnCount > 0 }">{{ selfSummaryText }}</span>
+        </div>
+        <el-button link type="primary" class="self-toggle" @click="selfExpanded = !selfExpanded">
+          {{ selfExpanded ? '收起' : '配置' }}<span class="self-caret">{{ selfExpanded ? '▴' : '▾' }}</span>
+        </el-button>
+      </div>
+      <div v-if="selfExpanded" class="self-panel">
         <p class="self-intro">
           默认由企业统一配置名片样式（在「小程序设置 → 外观风格」里配）。打开后员工可在小程序
           「我的 → 名片样式」里按下面的白名单自选；关掉后员工已保存的选择会保留但不再生效，
           重新打开即恢复。两个开关都关时员工端不出现「名片样式」入口。
         </p>
-      </div>
-      <div class="self-rows">
-        <div class="self-row">
-          <div class="self-txt">
-            <div class="self-title">允许员工自选整体风格</div>
-            <div class="self-sub">4 套整体风格任选；品牌配色仍由企业统一控制</div>
+        <div class="self-rows">
+          <div class="self-row">
+            <div class="self-txt">
+              <div class="self-title">允许员工自选整体风格</div>
+              <div class="self-sub">4 套整体风格任选；品牌配色仍由企业统一控制</div>
+            </div>
+            <el-switch v-model="selfStyleEnabled" />
           </div>
-          <el-switch v-model="selfStyleEnabled" />
-        </div>
-        <div class="self-row">
-          <div class="self-txt">
-            <div class="self-title">允许员工自选名片卡背景</div>
-            <div class="self-sub">跟随企业 / 无背景 / 内置素材，并可调遮罩浓度</div>
+          <div class="self-row">
+            <div class="self-txt">
+              <div class="self-title">允许员工自选名片卡背景</div>
+              <div class="self-sub">跟随企业 / 无背景 / 内置素材，并可调遮罩浓度</div>
+            </div>
+            <el-switch v-model="selfCardBgEnabled" />
           </div>
-          <el-switch v-model="selfCardBgEnabled" />
+        </div>
+        <div class="self-actions">
+          <el-button type="primary" size="small" :loading="selfSaving" :disabled="!selfLoaded" @click="saveSelfStyle">保存</el-button>
+          <span v-if="selfDirty" class="self-dirty">有未保存的修改</span>
         </div>
       </div>
-      <div class="self-actions">
-        <el-button type="primary" :loading="selfSaving" :disabled="!selfLoaded" @click="saveSelfStyle">保存</el-button>
-        <span v-if="selfDirty" class="self-dirty">有未保存的修改</span>
-      </div>
-    </el-card>
+    </div>
 
     <el-card>
       <div class="page-bar">
@@ -685,6 +693,19 @@ const savedSelfStyleEnabled = ref(false)
 const savedSelfCardBgEnabled = ref(false)
 const selfLoaded = ref(false)
 const selfSaving = ref(false)
+// 默认收起：这是权限开关，不常用；收起时一行状态条就把「开没开、开了哪几项」说清楚，
+// 需要改时点「配置」再展开两个开关。保存成功后自动收起，回到紧凑态。
+const selfExpanded = ref(false)
+const selfOnCount = computed(
+  () => (selfStyleEnabled.value ? 1 : 0) + (selfCardBgEnabled.value ? 1 : 0)
+)
+const selfSummaryText = computed(() => {
+  if (selfOnCount.value === 0) return '未开启 · 员工统一使用企业配置'
+  const parts: string[] = []
+  if (selfStyleEnabled.value) parts.push('可自选整体风格')
+  if (selfCardBgEnabled.value) parts.push('可自选名片卡背景')
+  return `已开启 ${selfOnCount.value}/2 · ${parts.join('、')}`
+})
 const selfDirty = computed(
   () =>
     selfLoaded.value &&
@@ -716,6 +737,8 @@ async function saveSelfStyle() {
     })
     savedSelfStyleEnabled.value = selfStyleEnabled.value
     savedSelfCardBgEnabled.value = selfCardBgEnabled.value
+    // 保存成功即收起：状态条已把「已开启几项、哪几项」写清楚，不必继续占着展开区。
+    selfExpanded.value = false
     ElMessage.success('已保存员工自助样式设置')
   } catch {
     /* 拦截器已提示 */
@@ -731,12 +754,50 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 员工自助样式卡片：放在员工列表上方，与下方列表卡片留出间距 */
-.self-style-card {
+/* 员工自助样式：默认收起成一行状态条（权限开关不常用，不占整块版面），展开后才见两个开关 */
+.self-style-bar {
   margin-bottom: 16px;
+  padding: 10px 16px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
 }
-.self-head h3 {
-  margin: 0 0 6px;
+.self-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.self-bar-info {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.self-bar-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.self-bar-summary {
+  font-size: 12px;
+  color: #909399;
+}
+.self-bar-summary.on {
+  color: #1a8cff;
+}
+.self-toggle {
+  flex: none;
+}
+.self-caret {
+  margin-left: 2px;
+  font-size: 12px;
+}
+.self-panel {
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px dashed #ebeef5;
 }
 .self-intro {
   margin: 0;
@@ -748,7 +809,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 .self-row {
   display: flex;

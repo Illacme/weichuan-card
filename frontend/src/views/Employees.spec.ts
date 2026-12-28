@@ -532,28 +532,56 @@ describe('Employees', () => {
 // 员工自助样式：原在「小程序设置 → 外观风格」页第 8 步，2026-12-28 移到员工管理页顶部。
 // 它管的是「员工能自己改什么」的权限，不是小程序外观，所以和员工资料放一页。
 describe('Employees · 员工自助样式', () => {
+  const selfToggle = (w: any) => w.find('.self-toggle')
   const selfSwitches = (w: any) => w.findAll('.self-row .el-switch')
   const selfSaveBtn = (w: any) =>
     w.findAll('.self-actions .el-button').find((b: any) => b.text() === '保存')!
+  async function openPanel(w: any) {
+    await selfToggle(w).trigger('click')
+    await flushLoad(w)
+  }
 
-  it('挂载即拉取并回显两个开关（默认都关 = 企业统一配置）', async () => {
+  it('默认收起：只一行状态条（未开启），不渲染两个开关；点「配置」才展开', async () => {
     const w = mountEmployees()
     await flushLoad(w)
 
     expect(contentMocks.getHomeLayout).toHaveBeenCalledTimes(1)
+    expect(w.find('.self-style-bar').text()).toContain('员工自助样式')
+    expect(w.find('.self-bar-summary').text()).toBe('未开启 · 员工统一使用企业配置')
+    expect(selfToggle(w).text()).toContain('配置')
+    // 不常用：收起态不渲染面板，员工列表不被挤压
+    expect(w.find('.self-panel').exists()).toBe(false)
+    expect(selfSwitches(w)).toHaveLength(0)
+
+    await openPanel(w)
+    expect(selfToggle(w).text()).toContain('收起')
     expect(selfSwitches(w)).toHaveLength(2)
     expect(selfSwitches(w)[0].attributes('data-model-value')).toBe('false')
     expect(selfSwitches(w)[1].attributes('data-model-value')).toBe('false')
-    expect(w.find('.self-style-card').text()).toContain('允许员工自选整体风格')
-    expect(w.find('.self-style-card').text()).toContain('允许员工自选名片卡背景')
+    expect(w.find('.self-style-bar').text()).toContain('允许员工自选整体风格')
+    expect(w.find('.self-style-bar').text()).toContain('允许员工自选名片卡背景')
+
+    // 收起再展开：未保存的勾选保留在内存里，不会被收起清掉
+    await selfSwitches(w)[0].trigger('click')
+    await flushLoad(w)
+    expect(selfSwitches(w)[0].attributes('data-model-value')).toBe('true')
+    await selfToggle(w).trigger('click')
+    await flushLoad(w)
+    expect(w.find('.self-panel').exists()).toBe(false)
+    await openPanel(w)
+    expect(selfSwitches(w)[0].attributes('data-model-value')).toBe('true')
   })
 
-  it('后端已打开时回显为开；关掉其中一个保存只提交这两个字段', async () => {
+  it('后端已打开时收起态直接写出已开启项；关掉其中一个保存只提交这两个字段并自动收起', async () => {
     contentMocks.getHomeLayout.mockResolvedValueOnce({
       staffStyleEnabled: true, staffCardBgEnabled: true,
     })
     const w = mountEmployees()
     await flushLoad(w)
+    expect(w.find('.self-bar-summary').text()).toBe('已开启 2/2 · 可自选整体风格、可自选名片卡背景')
+    expect(w.find('.self-bar-summary').classes()).toContain('on')
+
+    await openPanel(w)
     expect(selfSwitches(w)[0].attributes('data-model-value')).toBe('true')
     expect(selfSwitches(w)[1].attributes('data-model-value')).toBe('true')
     expect(w.find('.self-dirty').exists()).toBe(false)
@@ -570,13 +598,18 @@ describe('Employees · 员工自助样式', () => {
       staffCardBgEnabled: true,
     })
     await flushLoad(w)
+    // 保存成功自动收起，状态条同步为 1/2，不留展开区
+    expect(w.find('.self-panel').exists()).toBe(false)
+    expect(selfToggle(w).text()).toContain('配置')
+    expect(w.find('.self-bar-summary').text()).toBe('已开启 1/2 · 可自选名片卡背景')
     expect(w.find('.self-dirty').exists()).toBe(false)
   })
 
-  it('拉取失败：保存按钮禁用，直接调用也不发请求（不会把开关写回默认关闭）', async () => {
+  it('拉取失败：展开后保存按钮禁用，直接调用也不发请求（不会把开关写回默认关闭）', async () => {
     contentMocks.getHomeLayout.mockRejectedValueOnce(new Error('500'))
     const w = mountEmployees()
     await flushLoad(w)
+    await openPanel(w)
 
     expect(selfSaveBtn(w).attributes('disabled')).toBeDefined()
     await (w.vm as any).saveSelfStyle()
@@ -584,11 +617,14 @@ describe('Employees · 员工自助样式', () => {
     expect(contentMocks.saveHomeLayout).not.toHaveBeenCalled()
   })
 
-  it('源码守门：卡片位于员工列表上方，文案写明入口在「小程序设置 → 外观风格」', () => {
+  it('源码守门：状态条位于员工列表上方、默认收起（面板 v-if），文案写明入口在「小程序设置 → 外观风格」', () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), './Employees.vue'), 'utf-8')
-    expect(src.indexOf('class="self-style-card"')).toBeGreaterThan(-1)
-    expect(src.indexOf('class="self-style-card"')).toBeLessThan(src.indexOf('<h3>员工管理</h3>'))
+    expect(src.indexOf('class="self-style-bar"')).toBeGreaterThan(-1)
+    expect(src.indexOf('class="self-style-bar"')).toBeLessThan(src.indexOf('<h3>员工管理</h3>'))
     expect(src).toContain('「小程序设置 → 外观风格」')
+    // 默认收起：初值 false + 面板 v-if，不常用功能不默认占版面
+    expect(src).toContain('const selfExpanded = ref(false)')
+    expect(src).toContain('v-if="selfExpanded"')
   })
 })
 

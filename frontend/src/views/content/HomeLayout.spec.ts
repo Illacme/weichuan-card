@@ -979,11 +979,14 @@ describe('content/HomeLayout', () => {
   // 这十一项的共同陷阱是「缺省」：九个开关的缺省是「显示」，旧后端不下发时后台
   // 必须显示成开着的；行数 0 与空标题都是合法值，用 || 兜底会被当成「没配置」。
   // 两种错法都不报错——前者让客户以为内容丢了，后者让「不限制」被改成别的档。
-  const CARD_SWITCHES: Array<[string, string]> = [
-    ['卡片公司名', 'showCompanyNameOnCard'],
-    ['查看案例按钮', 'showCaseButton'],
-    ['手机号', 'showContactPhone'],
-    ['座机号', 'showContactLandline'],
+  //
+  // 2026-12-28 起名片卡六项显隐改回一行胶囊 chips（原外观风格页第 6 步的形态，
+  // 这里才是唯一编辑入口），另三项板块整块开关仍是 el-switch。
+  const CARD_CHIPS: Array<[string, string]> = [
+    ['公司名', 'showCompanyNameOnCard'],
+    ['案例按钮', 'showCaseButton'],
+    ['手机', 'showContactPhone'],
+    ['座机', 'showContactLandline'],
     ['邮箱', 'showContactEmail'],
     ['地址', 'showContactAddress'],
   ]
@@ -992,16 +995,32 @@ describe('content/HomeLayout', () => {
     ['业务服务', 'showServiceBlock'],
     ['更多案例入口', 'showMoreCases'],
   ]
-  const ALL_SWITCHES = [...CARD_SWITCHES, ...BLOCK_SWITCHES]
+  const ALL_SWITCHES = [...CARD_CHIPS, ...BLOCK_SWITCHES]
 
   function switchOn(w: any, label: string) {
     return formItemByLabel(w, label).find('.el-switch').attributes('data-on')
+  }
+  function cardChipBtn(w: any, label: string) {
+    return w.findAll('.field-chip').find((b: any) => b.text() === label)
+  }
+  function cardChipOn(w: any, label: string): boolean {
+    return cardChipBtn(w, label)?.classes().includes('on') === true
+  }
+  /** 关掉某一项：六枚胶囊点一下、三枚板块开关点 el-switch */
+  async function turnOff(w: any, label: string) {
+    const chip = cardChipBtn(w, label)
+    if (chip) await chip.trigger('click')
+    else await formItemByLabel(w, label).find('.el-switch').trigger('click')
+    await flush()
   }
 
   it('九个开关：旧后端不下发时全部回显为「显示」，不许显示成已关闭', async () => {
     // 默认 mock 刻意不带 0079 字段，模拟「后端还是旧二进制」
     const w = await mountPage()
-    for (const [label] of ALL_SWITCHES) {
+    for (const [label] of CARD_CHIPS) {
+      expect(cardChipOn(w, label), `${label} 缺省回显不是「显示」`).toBe(true)
+    }
+    for (const [label] of BLOCK_SWITCHES) {
       expect(switchOn(w, label), `${label} 缺省回显不是「显示」`).toBe('true')
     }
   })
@@ -1009,9 +1028,12 @@ describe('content/HomeLayout', () => {
   it('九个开关：逐个关掉后随保存提交 false，且不连带关掉别的项', async () => {
     for (const [label, key] of ALL_SWITCHES) {
       const w = await mountPage()
-      await formItemByLabel(w, label).find('.el-switch').trigger('click')
-      await flush()
-      expect(switchOn(w, label), `${label} 点了没切换`).toBe('false')
+      await turnOff(w, label)
+      if (cardChipBtn(w, label)) {
+        expect(cardChipOn(w, label), `${label} 点了没切换`).toBe(false)
+      } else {
+        expect(switchOn(w, label), `${label} 点了没切换`).toBe('false')
+      }
 
       await saveButton(w).trigger('click')
       await flush()
@@ -1033,11 +1055,11 @@ describe('content/HomeLayout', () => {
       showCaseButton: false,
     })
     expect(switchOn(w, '公司简介')).toBe('false')
-    expect(switchOn(w, '地址')).toBe('false')
-    expect(switchOn(w, '查看案例按钮')).toBe('false')
+    expect(cardChipOn(w, '地址')).toBe(false)
+    expect(cardChipOn(w, '案例按钮')).toBe(false)
     // 其余仍为开：一次只关一项，别把整个「名片卡显示内容」段误读成共用字段
-    expect(switchOn(w, '卡片公司名')).toBe('true')
-    expect(switchOn(w, '手机号')).toBe('true')
+    expect(cardChipOn(w, '公司名')).toBe(true)
+    expect(cardChipOn(w, '手机')).toBe(true)
     expect(switchOn(w, '更多案例入口')).toBe('true')
   })
 
@@ -1077,9 +1099,17 @@ describe('content/HomeLayout', () => {
 
   it('0079 十一个控件都在模板里；文案里不再有「更多案例始终保留」的旧说法', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
-    for (const [, key] of ALL_SWITCHES) {
+    // 板块三项仍是 el-switch；名片卡六项是 chips，按 key 登记在 CARD_FIELD_CHIPS 里
+    for (const [, key] of BLOCK_SWITCHES) {
       expect(src, `${key} 没有控件`).toContain(`v-model="${key}"`)
     }
+    for (const [, key] of CARD_CHIPS) {
+      expect(src, `${key} 没进 chips`).toContain(`key: '${key}'`)
+    }
+    expect(src).toContain('v-for="c in CARD_FIELD_CHIPS"')
+    expect(src).toContain(':aria-pressed="showFields[c.key]"')
+    // 胶囊形态：六项显隐不再渲染成六个 el-form-item + 六段说明
+    expect(src).not.toContain('v-model="showContactAddress"')
     expect(src).toContain('v-model="introClamp"')
     expect(src).toContain('v-model="leadEntryTitle"')
     expect(src).toContain('<el-divider content-position="left">名片卡显示内容</el-divider>')
@@ -1384,8 +1414,9 @@ describe('content/HomeLayout', () => {
     for (const tag of customs) {
       expect(tag[0]).not.toContain('@click')
     }
-    // 预设本身必须是按钮且 type=button：在 form 里默认是 submit，点了会误触发表单提交
-    expect(src.match(/type="button"/g)?.length ?? 0).toBe(4)
+    // 预设本身必须是按钮且 type=button：在 form 里默认是 submit，点了会误触发表单提交。
+    // 4 个预设按钮 + 1 个名片卡显隐胶囊（v-for 六枚共用同一个 type="button"）= 5。
+    expect(src.match(/type="button"/g)?.length ?? 0).toBe(5)
   })
 
 
