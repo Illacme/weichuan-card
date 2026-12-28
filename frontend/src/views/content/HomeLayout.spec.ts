@@ -365,18 +365,27 @@ describe('content/HomeLayout', () => {
     )
   })
 
-  it('LOGO 位置含「关闭（不显示 LOGO）」：选关闭预览收掉区块并提示，保存提交 hidden；点预设可重新显示', async () => {
+  const hasFormItem = (w: any, label: string) =>
+    w.findAll('.el-form-item').some((i: any) => i.find('label').text() === label)
+
+  it('LOGO 位置选「关闭」：下面三组配置（大小 / 预设 / 效果预览）一起收起，只留一句已关闭提示；选回位置才展开', async () => {
     const w = await mountPage()
+    // 默认居中：位置 / 大小 / 预设 / 效果预览都在，预览里有 LOGO 区块
+    expect(hasFormItem(w, 'LOGO 大小')).toBe(true)
+    expect(hasFormItem(w, 'LOGO 预设')).toBe(true)
+    expect(hasFormItem(w, '效果预览')).toBe(true)
     expect(w.find('.lp-slot').exists()).toBe(true)
-    expect(w.find('.lp-off').exists()).toBe(false)
 
     await pickRadio(w, 'LOGO 位置', '关闭（不显示 LOGO）')
     expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
       'hidden'
     )
-    // 关闭 = 区块整块不渲染（与小程序端 wx:if 同步），预览只剩一行说明，不留空白占位
+    // 渐进披露：关闭时不显示 LOGO，调大小 / 预设 / 预览没有意义，整组收起
+    expect(hasFormItem(w, 'LOGO 大小')).toBe(false)
+    expect(hasFormItem(w, 'LOGO 预设')).toBe(false)
+    expect(hasFormItem(w, '效果预览')).toBe(false)
     expect(w.find('.lp-slot').exists()).toBe(false)
-    expect(w.find('.lp-off').text()).toContain('LOGO 已关闭')
+    expect(formItemByLabel(w, 'LOGO 位置').text()).toContain('已关闭')
 
     await saveButton(w).trigger('click')
     await flush()
@@ -384,27 +393,27 @@ describe('content/HomeLayout', () => {
       expect.objectContaining({ logoAlign: 'hidden' })
     )
 
-    // 点预设按预设的位置 + 大小重新显示（关闭档不是单向死路）
-    const preset = w.findAll('.preset-chip').find((b: any) => b.text() === '标准')!
-    await preset.trigger('click')
-    await flush()
+    // 选回任一位置档：三组配置与预览一起回来（关闭不是单向死路）
+    await pickRadio(w, 'LOGO 位置', '靠左')
+    expect(hasFormItem(w, 'LOGO 大小')).toBe(true)
+    expect(hasFormItem(w, 'LOGO 预设')).toBe(true)
+    expect(hasFormItem(w, '效果预览')).toBe(true)
     expect(w.find('.lp-slot').exists()).toBe(true)
-    expect(w.find('.lp-off').exists()).toBe(false)
-    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
-      'center'
-    )
+    expect(w.find('.lp-slot').classes()).toContain('lp-align-left')
   })
 
-  it('LOGO 位置从后端回显为 hidden：预览直接是关闭态（回显不能写死 center）', async () => {
+  it('后端下发 logoAlign=hidden：位置回显关闭，下面三组配置同样不渲染（不能写死 center）', async () => {
     const w = await mountPage({ order: [], logoSize: 'large', logoAlign: 'hidden' })
     expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
       'hidden'
     )
+    expect(hasFormItem(w, 'LOGO 大小')).toBe(false)
+    expect(hasFormItem(w, 'LOGO 预设')).toBe(false)
+    expect(hasFormItem(w, '效果预览')).toBe(false)
     expect(w.find('.lp-slot').exists()).toBe(false)
-    expect(w.find('.lp-off').exists()).toBe(true)
   })
 
-  it('LOGO 分区内部顺序：位置 → 大小 → 预设 → 效果预览，且位置档含关闭', () => {
+  it('LOGO 分区内部顺序：位置 → 大小 → 预设 → 效果预览；位置档「关闭」排第一，其余三组包在 v-if 里', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const pos = src.indexOf('<el-form-item label="LOGO 位置">')
     const size = src.indexOf('<el-form-item label="LOGO 大小">')
@@ -416,7 +425,23 @@ describe('content/HomeLayout', () => {
     expect(pos, 'LOGO 位置应排在 LOGO 大小之前').toBeLessThan(size)
     expect(size, 'LOGO 大小应排在 LOGO 预设之前').toBeLessThan(preset)
     expect(preset, 'LOGO 预设应排在效果预览之前').toBeLessThan(preview)
-    expect(src).toContain('<el-radio value="hidden">关闭（不显示 LOGO）</el-radio>')
+
+    // 关闭档必须是第一个选项，随后才是 靠左 / 居中 / 靠右
+    const hiddenRadio = src.indexOf('<el-radio value="hidden">关闭（不显示 LOGO）</el-radio>')
+    const leftRadio = src.indexOf('<el-radio value="left">靠左</el-radio>')
+    const centerRadio = src.indexOf('<el-radio value="center">居中（默认）</el-radio>')
+    const rightRadio = src.indexOf('<el-radio value="right">靠右</el-radio>')
+    expect(hiddenRadio, '关闭档缺失').toBeGreaterThan(pos)
+    expect(hiddenRadio, '关闭档应排在靠左之前').toBeLessThan(leftRadio)
+    expect(leftRadio).toBeLessThan(centerRadio)
+    expect(centerRadio).toBeLessThan(rightRadio)
+
+    // 三组配置必须整体包在 v-if="logoAlign !== 'hidden'" 里（漏包一个 = 关了还露出来）
+    const gate = src.indexOf(`<template v-if="logoAlign !== 'hidden'">`)
+    expect(gate, '缺少关闭时的 v-if 包裹').toBeGreaterThan(pos)
+    expect(gate, 'v-if 必须包住 LOGO 大小 / 预设 / 效果预览 全部三组').toBeLessThan(size)
+    const gateEnd = src.indexOf('</template>', preview)
+    expect(gateEnd, 'v-if 没在效果预览之后闭合').toBeGreaterThan(preview)
   })
 
   // ---- 预览必须按「当前风格」摆姿态（否则预览会骗人）----

@@ -63,14 +63,20 @@
            的「关闭」档同一形态，后端 logoAlign 白名单增加 hidden。 -->
       <el-form-item label="LOGO 位置">
         <el-radio-group v-model="logoAlign">
+          <el-radio value="hidden">关闭（不显示 LOGO）</el-radio>
           <el-radio value="left">靠左</el-radio>
           <el-radio value="center">居中（默认）</el-radio>
           <el-radio value="right">靠右</el-radio>
-          <el-radio value="hidden">关闭（不显示 LOGO）</el-radio>
         </el-radio-group>
-        <div class="bg-hint">只影响方块 / 竖版 LOGO；横版长条会撑满整块，三档看不出差别。</div>
+        <div v-if="logoAlign === 'hidden'" class="bg-hint">
+          已关闭：名片卡右上角不显示 LOGO（也不显示企业简称兜底）；选任一位置即可重新显示。
+        </div>
+        <div v-else class="bg-hint">只影响方块 / 竖版 LOGO；横版长条会撑满整块，三档看不出差别。</div>
       </el-form-item>
 
+      <!-- 关闭时下面三组配置一并收起：不显示 LOGO 时调大小 / 预设 / 预览都没有意义，
+           留着只会让人误以为它们还在生效（现代设置页的渐进披露）。 -->
+      <template v-if="logoAlign !== 'hidden'">
       <el-form-item label="LOGO 大小">
         <el-radio-group v-model="logoSize">
           <el-radio value="small">小</el-radio>
@@ -97,7 +103,7 @@
             title="当前是自定义组合，可继续单独调整"
           >自定义</span>
         </div>
-        <div class="bg-hint">点一下套用常用组合，仍可单独微调；关闭状态下点预设会重新显示 LOGO。</div>
+        <div class="bg-hint">点一下套用常用组合，仍可单独微调。</div>
       </el-form-item>
 
       <el-form-item label="效果预览">
@@ -119,7 +125,6 @@
                     <span class="lp-title">职位</span>
                   </span>
                   <span
-                    v-if="logoAlign !== 'hidden'"
                     class="lp-slot"
                     :class="[`lp-slot-${logoSize}`, `lp-align-${logoAlign}`]"
                   >
@@ -128,13 +133,13 @@
                 </span>
               </span>
             </div>
-            <div v-if="logoAlign === 'hidden'" class="lp-off">LOGO 已关闭：名片卡右上角不显示 LOGO</div>
           </div>
           <div class="bg-hint">
             当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行；区块落点由「外观风格」决定，本页只调区块内部的对齐。
           </div>
         </div>
       </el-form-item>
+      </template>
 
       <el-divider content-position="left">公司简介展示</el-divider>
 
@@ -1238,12 +1243,6 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
 .lp-card {
   display: flex;
   align-items: center;
-}
-/* LOGO 位置选「关闭」时预览里不留空位，只给一行说明 */
-.lp-off {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #909399;
 }
 .lp-avatar {
   width: 22px;

@@ -8114,3 +8114,19 @@ Chrome CDP 实测正式站：页首无整页说明（`p.desc:not(.desc-tight)` 0
 `.bg-hint` 最长 49 字、控件与分区顺序齐全、提示全部独占一行；点「保存」前后 admin GET 仅 `configVersion` +1、
 其余字段逐项一致（公开接口字段与后台共享键一致，`companyNameScale` / `introFontScale` 等仍由简介接口下发，未动）；
 测试站 `:8080` 未受影响。
+
+## 第一百五十五轮：LOGO 关闭置首位 + 关闭时收起其余配置（渐进披露，2026-12-28）
+
+用户提出：「LOGO 位置」把「关闭」放第一位，关闭时下面的配置项（大小 / 预设 / 效果预览）不该显示，选非关闭才展示。
+
+| 面 | 改动 |
+|---|---|
+| 位置档顺序 | `HomeLayout.vue` 的 LOGO 位置单选改为 **关闭（不显示 LOGO）→ 靠左 → 居中（默认）→ 靠右**；存储仍复用 `logoAlign = 'hidden'`，后端 / 小程序契约零改动 |
+| 渐进披露 | `logoAlign === 'hidden'` 时「LOGO 大小 / LOGO 预设 / 效果预览」整组用 `<template v-if="logoAlign !== 'hidden'">` 收起（不再渲染空预览与 `.lp-off` 占位）；「LOGO 位置」下的提示切换为「已关闭：名片卡右上角不显示 LOGO（也不显示企业简称兜底）；选任一位置即可重新显示。」；选回任一位置档三组配置与预览一起回来 |
+| 守门 | `HomeLayout.spec.ts` 重写关闭交互用例：默认四组齐全 → 选关闭后三组 form-item 与 `.lp-slot` 全部消失、提示含「已关闭」、保存提交 `logoAlign: hidden` → 选回靠左三组与预览恢复且 `lp-align-left`；后端回显 hidden 同样不渲染三组；源码守门钉住关闭档排在靠左之前、`v-if` 必须包住三组全部且闭合在效果预览之后 |
+
+**验证**：`npx vitest run`（175 文件 / 3107 例）、`vue-tsc --noEmit`、`eslint .`、`vite build` 全绿。
+前端壳 `index-ZC_ge9nd.js` → `index-CM0EKBpV.js`（同步本地 dist），`/healthz/ready` 200；
+Chrome CDP 实测正式站：默认 radios 顺序为 关闭 / 靠左 / 居中 / 靠右 且四组配置齐全；选关闭后 大小 / 预设 / 效果预览
+三项均不存在、`.lp-slot` 消失、提示切换为已关闭；保存后 admin GET 为 `logoAlign: hidden`；选回居中三组恢复；
+已保存还原为 `logoAlign: center`；测试站 `:8080` 未受影响。
