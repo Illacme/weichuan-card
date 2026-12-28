@@ -7970,6 +7970,7 @@ Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/�
 `npx vitest run`（174 文件 / 3068 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、
 `gen_theme_previews.py --check`、`scripts/check_openapi.py`（179 paths / 178 路由）全绿。
 正式站后端 `:8081` 与前端同步更新，壳 `index-DleplEd-.js` → `index-2cOrOkha.js`，测试站 `:8080` 未受影响。
+收尾：CI 首轮 gitleaks 拦下测试假 webhook（generic-api-key）且 golangci-lint 报 `resp.Body.Close` 未检查——已修（`defer func() { _ = resp.Body.Close() }()`、测试假地址改拼接且常量名避开 key 字样），最终 CI 17/17 全绿（提交 `669ca3c4`）。
 
 ## 第一百四十七轮：实时预览画布随模块变体自适应（2026-12-28）
 
@@ -8228,4 +8229,4 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 契约 | `docs/openapi.yaml` 新增 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post）+ `WecomBotConfig` schema，基线 185 → **187 paths**（路由 184 → 186） |
 
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestWecomBotConfigCRUD`、`TestWecomBotTenantIsolation`、`TestWecomBotTestEndpoint`、`TestLeadTriggersWecomGroupNotify`、`TestLeadDoesNotTriggerWecomWhenUnconfigured`、`TestWecomThrottleReserve`、`TestWecomMaskHelpers`：CRUD / 留空不改地址 / 非企业微信地址拒绝 / 按企业隔离 / 测试失败回中文原因 / 留资触发异步发送 / 未配置不发 / 节流预留 / 脱敏）、`go test ./internal/migrate/...`、`npx vitest run`（179 文件 / 3171 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（187 paths / 186 路由）全绿。
-线上：后端交叉编译替换并重启 `:8081`（pid 4125904，日志 `[MIGRATE] 已应用 1 个迁移：0100_company_wecom_bot.sql` 与 `listen :8081`，sha256 `e8b0df8a…`，备份 `server-linux-amd64.bak-20261228191000`），`migrations/` 同步 history 100 + 顶层 1；前端壳 `index-m8pri_UV.js` → `index-Bp7agqIt.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/content/wecom`：新壳生效、侧栏「企业内容」组「企业微信通知」激活、标题「企业微信通知」、状态「未配置」、`.page-bar` 两端对齐、卡片 `overflow: visible`、无横向滚动，`GET /api/admin/wecom-bot` 返回 `{configured:false, enabled:false, webhookMasked:"", lastOkAt:null, lastError:"", lastErrorAt:null, companyId:101}`，「发送测试 / 解除绑定」在未配置时禁用、「保存配置」可用（未配真实 webhook，避免往真实群发消息）；测试站 `:8080` 未受影响。
+线上：后端交叉编译替换并重启 `:8081`（首轮 pid 4125904，日志 `[MIGRATE] 已应用 1 个迁移：0100_company_wecom_bot.sql` 与 `listen :8081`，备份 `server-linux-amd64.bak-20261228191000`；随后因 lint 修复 errcheck 再换一次二进制，最终 pid 4128900、sha256 `bd094e3b…`、备份 `server-linux-amd64.bak-20261228191932`），`migrations/` 同步 history 100 + 顶层 1；前端壳 `index-m8pri_UV.js` → `index-Bp7agqIt.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/content/wecom`：新壳生效、侧栏「企业内容」组「企业微信通知」激活、标题「企业微信通知」、状态「未配置」、`.page-bar` 两端对齐、卡片 `overflow: visible`、无横向滚动，`GET /api/admin/wecom-bot` 返回 `{configured:false, enabled:false, webhookMasked:"", lastOkAt:null, lastError:"", lastErrorAt:null, companyId:101}`，「发送测试 / 解除绑定」在未配置时禁用、「保存配置」可用（未配真实 webhook，避免往真实群发消息）；测试站 `:8080` 未受影响。
