@@ -332,6 +332,13 @@ func main() {
 	// 线索超时是天级事件，扫得更勤没有收益。发过即标记 sla_notified_at，不重复发。
 	handler.CheckLeadSLA(db, cfg, time.Now())
 
+	// 线索到点跟进提醒（0102）：按 leads.next_follow_at 扫描已到点的约定，给名片主人
+	// 与管理员各发一条聚合提醒（订阅消息，未开提醒 / 未配模板静默跳过）。启动先扫一次
+	// 把停机期间到点的补上，之后按 LEAD_FOLLOW_REMIND_MINUTES（默认 10 分钟）周期扫描。
+	handler.CheckLeadFollowDue(db, cfg, time.Now())
+	stopLeadFollowRemind := handler.StartLeadFollowReminder(db, cfg, cfg.LeadFollowRemindInterval)
+	defer stopLeadFollowRemind()
+
 	r := handler.New(db)
 	// 可信反代：gin 的内置缺省是「信任所有代理」（启动日志自己会打一行
 	// "You trusted all proxies, this is NOT safe"）。那样 c.ClientIP() 直接采信

@@ -41,11 +41,15 @@ type Lead struct {
 	SLANotifiedAt *time.Time `gorm:"column:sla_notified_at" json:"-"`
 	// LastFollowAt / NextFollowAt 是跟进时间线的冗余摘要（0101）：每次新增跟进记录
 	// 同步刷新，列表页不必逐条线索查 lead_follows 就能显示「最近跟进 / 下次跟进」。
-	// NextFollowAt 为 NULL 表示当前没有约定的下次跟进（期 B 到点提醒据此扫描）。
+	// NextFollowAt 为 NULL 表示当前没有约定的下次跟进（0102 到点提醒据此扫描）。
 	LastFollowAt *time.Time `gorm:"column:last_follow_at" json:"lastFollowAt"`
 	NextFollowAt *time.Time `gorm:"column:next_follow_at" json:"nextFollowAt"`
-	CreatedAt    time.Time  `gorm:"column:created_at;index" json:"createdAt"`
-	UpdatedAt    time.Time  `gorm:"column:updated_at" json:"updatedAt"`
+	// NextFollowNotifiedAt 到点跟进提醒最近一次已发送的时间（0102）。
+	// 一次约定只提醒一次：发出后写入，新增跟进记录重设 next_follow_at 时清回 NULL。
+	// json:"-"：纯内部去重状态，不出任何对外契约。
+	NextFollowNotifiedAt *time.Time `gorm:"column:next_follow_notified_at" json:"-"`
+	CreatedAt            time.Time  `gorm:"column:created_at;index" json:"createdAt"`
+	UpdatedAt            time.Time  `gorm:"column:updated_at" json:"updatedAt"`
 
 	// 明文只在内存里流转，绝不落库、绝不出现在日志。
 	Name    string `gorm:"-" json:"name"`

@@ -650,7 +650,9 @@ CREATE TABLE IF NOT EXISTS leads (
   COMMENT '最近一次跟进时间（0101，由新增跟进记录同步刷新）',
   next_follow_at DATETIME NULL
   COMMENT '约定的下次跟进时间（0101；NULL = 未约定，期 B 到点提醒扫描列）',
-  INDEX idx_leads_next_follow (next_follow_at)
+  INDEX idx_leads_next_follow (next_follow_at),
+  next_follow_notified_at DATETIME NULL
+  COMMENT '到点跟进提醒最近一次已发送时间（0102，重设 next_follow_at 时清空）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访客留资线索：PII 加密落库，可凭 token 撤回删除';
 
 CREATE TABLE IF NOT EXISTS company_field_defs (

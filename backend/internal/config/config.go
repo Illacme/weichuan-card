@@ -113,6 +113,10 @@ type Config struct {
 	// 到期是「天」级事件，扫得再勤也不会更早发现，只会每天多几条日志；
 	// 调小只为测试或演示（下限 1 分钟，避免 time.NewTicker panic）。
 	LicenseRemindInterval time.Duration
+	// LeadFollowRemindInterval 线索到点跟进提醒扫描间隔（LEAD_FOLLOW_REMIND_MINUTES，
+	// 默认 10 分钟）。next_follow_at 精确到分钟（约定某天按当天 09:00 落库），
+	// 10 分钟扫描足以在到点后尽快提醒；下限 1 分钟，避免 time.NewTicker panic。
+	LeadFollowRemindInterval time.Duration
 	// LogFormat 日志形态（LOG_FORMAT：text / json，默认 text）。
 	// json = 每行一个 JSON 对象，供 Loki / ELK / 云日志服务按字段检索（C8 集中日志）；
 	// text 保留 [WARN] 等既有前缀，本地开发与已有 grep 规则不受影响。
@@ -218,10 +222,11 @@ func Load() Config {
 		AuditPurgeInterval:   time.Duration(atoi(getEnv("AUDIT_PURGE_MINUTES", "720"), 720)) * time.Minute,
 		StatPurgeInterval:    time.Duration(atoi(getEnv("STAT_PURGE_MINUTES", "720"), 720)) * time.Minute,
 		// 默认 24 小时；下限 1 分钟（0/负数会让 time.NewTicker panic）
-		LicenseRemindInterval: remindInterval(getEnv("LICENSE_REMIND_MINUTES", "1440")),
-		LogFormat:             getEnv("LOG_FORMAT", "text"),
-		MetricsAllowCIDR:      splitList(getEnv("METRICS_ALLOW_CIDR", "")),
-		TrustedProxies:        parseTrustedProxies(getEnv("TRUSTED_PROXIES", "")),
+		LicenseRemindInterval:    remindInterval(getEnv("LICENSE_REMIND_MINUTES", "1440")),
+		LeadFollowRemindInterval: positiveMinutes(getEnv("LEAD_FOLLOW_REMIND_MINUTES", "10"), 10),
+		LogFormat:                getEnv("LOG_FORMAT", "text"),
+		MetricsAllowCIDR:         splitList(getEnv("METRICS_ALLOW_CIDR", "")),
+		TrustedProxies:           parseTrustedProxies(getEnv("TRUSTED_PROXIES", "")),
 	}
 }
 
@@ -232,6 +237,16 @@ func remindInterval(raw string) time.Duration {
 	n := atoi(raw, 1440)
 	if n <= 0 {
 		n = 1440
+	}
+	return time.Duration(n) * time.Minute
+}
+
+// positiveMinutes 解析「分钟」为间隔：非法 / 非正数回落默认值（下限 1 分钟，
+// 避免 time.NewTicker(0) panic）。与 remindInterval 同理由：提醒任务配错不该拦启动。
+func positiveMinutes(raw string, def int) time.Duration {
+	n := atoi(raw, def)
+	if n <= 0 {
+		n = def
 	}
 	return time.Duration(n) * time.Minute
 }

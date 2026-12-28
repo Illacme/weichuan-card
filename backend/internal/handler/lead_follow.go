@@ -157,7 +157,10 @@ func createLeadFollow(db *gorm.DB, c *gin.Context, lead model.Lead, actorType st
 			"status":         statusAfter,
 			"last_follow_at": now,
 			"next_follow_at": in.next,
-			"updated_at":     now,
+			// 新约定重新计时（0102）：清掉上一次到点提醒的去重标记，
+			// 否则改约到更晚时间后，到点时会被旧标记挡住不再提醒。
+			"next_follow_notified_at": nil,
+			"updated_at":              now,
 		}).Error
 	})
 	if err != nil {
