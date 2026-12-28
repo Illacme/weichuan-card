@@ -295,6 +295,7 @@ func main() {
 	handler.RegisterPoster(r, db)                            // 海报个性化设置：GET/PUT /api/employee/poster-prefs
 	handler.RegisterStaffStyle(r, db)                        // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
 	handler.RegisterStaffStyleAdmin(r, db)                   // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
+	handler.RegisterPosterTemplateAdmin(r, db)               // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
 	// 安装状态查询与 /setup 别名：必须与生产（cmd/server）一致。
 	// 缺了前者会让前端启动探针 GET /api/setup/status 每次都吃 404——
 	// 功能上无碍（前端把查不到按「已配置」处理，见 api/setup.ts 的注释），

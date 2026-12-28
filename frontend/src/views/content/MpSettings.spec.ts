@@ -29,6 +29,9 @@ const mpMocks = vi.hoisted(() => ({
 const contentMocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(),
   saveHomeLayout: vi.fn(async (_p: any) => ({ code: 0 })),
+  getPosterTemplate: vi.fn(),
+  savePosterTemplate: vi.fn(async (_p: any) => ({ layout: {}, configured: true })),
+  resetPosterTemplate: vi.fn(async () => ({ layout: {}, configured: false })),
 }))
 const settingsMocks = vi.hoisted(() => ({
   refreshPublicCache: vi.fn(async () => ({ code: 0, data: { cacheVersion: 2 } })),
@@ -313,6 +316,27 @@ describe('content/MpSettings', () => {
       ],
     })
     contentMocks.saveHomeLayout.mockClear()
+    contentMocks.getPosterTemplate.mockReset()
+    contentMocks.getPosterTemplate.mockResolvedValue({
+      configured: true,
+      layout: {
+        template: 'center', textColor: 'light', showAvatar: true, showName: true, showTitle: true,
+        showCompany: true, showAddress: true, showPhone: false, showLandline: false, showEmail: false,
+        showQr: true, avatarSize: 88, qrSize: 104, customText: '', offsetX: 0, offsetY: 0,
+        qrOffsetX: 0, qrOffsetY: 0, dailyDateStyle: 'quiet',
+      },
+    })
+    contentMocks.savePosterTemplate.mockClear()
+    contentMocks.savePosterTemplate.mockResolvedValue({
+      configured: true,
+      layout: {
+        template: 'center', textColor: 'light', showAvatar: true, showName: true, showTitle: true,
+        showCompany: true, showAddress: true, showPhone: false, showLandline: false, showEmail: false,
+        showQr: true, avatarSize: 88, qrSize: 104, customText: '', offsetX: 0, offsetY: 0,
+        qrOffsetX: 0, qrOffsetY: 0, dailyDateStyle: 'quiet',
+      },
+    })
+    contentMocks.resetPosterTemplate.mockClear()
     settingsMocks.refreshPublicCache.mockClear()
     settingsMocks.refreshPublicCache.mockResolvedValue({ code: 0, data: { cacheVersion: 2 } })
     authState.isPlatform = false
@@ -837,6 +861,7 @@ describe('content/MpSettings', () => {
     expect(src).toContain('ref="entryRef"')
     expect(src).toContain('ref="appearanceRef"')
     expect(src).toContain('ref="themeRef"')
+    expect(src).toContain('ref="posterRef"')
     expect(src).toContain('ref="packRef"')
     expect(src).toContain('ref="fieldsRef"')
   })
@@ -876,5 +901,68 @@ describe('content/MpSettings', () => {
     await themeTab!.trigger('click')
     await flush()
     expect(pane(w, 'theme').exists()).toBe(true)
+  })
+
+  it('默认不挂载「海报模板」页签；?tab=poster 落在该页签并拉一次模板，切回不重复请求', async () => {
+    const { w } = await mountPage()
+    expect(contentMocks.getPosterTemplate).not.toHaveBeenCalled()
+    expect(pane(w, 'poster').exists()).toBe(false)
+
+    const { w: w2 } = await mountPage('?tab=poster')
+    expect(contentMocks.getPosterTemplate).toHaveBeenCalledTimes(1)
+    expect(pane(w2, 'poster').exists()).toBe(true)
+    expect(pane(w2, 'poster').find('.tab-intro').text()).toContain('生成海报')
+
+    await pickTab(w2, 'appearance')
+    await pickTab(w2, 'poster')
+    expect(contentMocks.getPosterTemplate).toHaveBeenCalledTimes(1)
+  })
+
+  it('海报模板页：切换栏「保存」提交企业模板维度（不含个人标语 / 位移 / 日期样式）', async () => {
+    const { w } = await mountPage('?tab=poster')
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存'))
+    expect(save).toBeDefined()
+    await save!.trigger('click')
+    await flush()
+    expect(contentMocks.savePosterTemplate).toHaveBeenCalledTimes(1)
+    const arg = contentMocks.savePosterTemplate.mock.calls[0][0]
+    expect(arg).toMatchObject({
+      template: 'center', textColor: 'light', showPhone: false, avatarSize: 88, qrSize: 104,
+    })
+    expect(arg).not.toHaveProperty('customText')
+    expect(arg).not.toHaveProperty('offsetX')
+    expect(arg).not.toHaveProperty('dailyDateStyle')
+  })
+
+  it('海报模板加载失败：保存按钮禁用（避免把默认值写回去覆盖已有模板）', async () => {
+    contentMocks.getPosterTemplate.mockRejectedValueOnce(new Error('500'))
+    const { w } = await mountPage('?tab=poster')
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存'))
+    expect(save!.attributes('disabled')).toBeDefined()
+  })
+
+  it('「海报模板」有未保存修改：保存旁提示，切页签先确认（取消留下）', async () => {
+    const { w } = await mountPage('?tab=poster')
+    expect(w.find('.save-dirty').exists()).toBe(false)
+    const card = w
+      .findAll('.el-tab-pane[data-name="poster"] .el-radio')
+      .find((b: any) => b.text() === '卡片')
+    expect(card).toBeDefined()
+    await card!.trigger('click')
+    await flush()
+    expect(w.find('.save-dirty').exists()).toBe(true)
+
+    ;(ElMessageBox.confirm as any).mockRejectedValueOnce(new Error('cancel'))
+    const themeTab = w.findAll('.tab').find((b: any) => b.text() === '外观风格')
+    await themeTab!.trigger('click')
+    await flush()
+    expect(w.find('.save-dirty').exists()).toBe(true)
+    expect(pane(w, 'poster').exists()).toBe(true)
   })
 })

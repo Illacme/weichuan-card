@@ -1599,6 +1599,119 @@ paths:
                         type: integer
                         description: 本次清掉的自定义人数（0 = 原本就没人自定义）
 
+  /api/admin/poster-template:
+    get:
+      tags: [管理端]
+      summary: 读取本企业海报模板（员工默认跟随的版式）
+      description: |
+        企业级海报模板（0097）：管理员统一配置员工海报的版式 / 文字配色 / 元素显隐 /
+        头像与二维码尺寸，员工默认跟随；员工自己改版式后转为自定义，可在海报页
+        「恢复跟随企业」。个人标语（customText）、位移与当日日期样式恒归员工自己。
+        未配置时回内置默认版式 + `configured=false`。按 `targetCompanyID` 隔离
+        （企业管理员固定本企业，平台超管按 `?companyId=` 选企业）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: object
+                    properties:
+                      configured:
+                        type: boolean
+                        description: 本企业是否已保存海报模板（false = 回内置默认版式）
+                      layout:
+                        $ref: "#/components/schemas/PosterLayout"
+    put:
+      tags: [管理端]
+      summary: 保存本企业海报模板（整份版式覆盖写）
+      description: |
+        与员工端同一套白名单归一（非法模板 / 配色落默认、越界值夹紧、尺寸吸附档位）。
+        企业模板只管品牌级维度：版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸；
+        个人项（customText / 位移 / dailyDateStyle）一律清回默认后入库。
+        成功记审计 `poster.template.save`。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                layout:
+                  type: object
+                  description: 版式补丁形态（同员工端 layout；缺省字段取默认值）
+                  properties:
+                    template: { type: string }
+                    showAvatar: { type: boolean }
+                    showName: { type: boolean }
+                    showTitle: { type: boolean }
+                    showCompany: { type: boolean }
+                    showAddress: { type: boolean }
+                    showPhone: { type: boolean }
+                    showLandline: { type: boolean }
+                    showEmail: { type: boolean }
+                    showQr: { type: boolean }
+                    textColor: { type: string }
+                    qrSize: { type: integer }
+                    avatarSize: { type: integer }
+      responses:
+        "200":
+          description: code=0 已保存（data 同 GET）；code=1 参数错误 / 保存失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: object
+                    properties:
+                      configured:
+                        type: boolean
+                      layout:
+                        $ref: "#/components/schemas/PosterLayout"
+    delete:
+      tags: [管理端]
+      summary: 恢复默认海报模板
+      description: |
+        删除本企业海报模板行，员工端跟随者回落内置默认版式。有行被删时记审计
+        `poster.template.reset`；重复删除幂等成功且不再记审计。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功（data 为内置默认版式 + configured=false）；code=1 重置失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: object
+                    properties:
+                      configured:
+                        type: boolean
+                      layout:
+                        $ref: "#/components/schemas/PosterLayout"
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:
@@ -2450,6 +2563,12 @@ paths:
                     qrSize: { type: integer }
                     avatarSize: { type: integer }
                     dailyDateStyle: { type: string, enum: [quiet, center, bold], description: 当日风格日期的有限预设；quiet=左上小字默认 }
+                followCompany:
+                  type: boolean
+                  description: |
+                    是否跟随企业海报模板（0097）。true = 版式 / 配色 / 元素 / 尺寸用企业模板
+                    （个人只保留 customText、位移与 dailyDateStyle）；false = 自定义，整份 layout 生效。
+                    不传时：新行按 false（老客户端提交的版式照旧生效），已有行保持库里的值。
       responses:
         "200":
           description: code=0 成功；code=1 参数错误 / 保存失败
@@ -9746,6 +9865,17 @@ components:
           description: |
             false = 服务端没有可信记录（新员工 / 从没调过）。此时员工端沿用本机缓存，
             公开快照端一律从默认值重算。
+        followCompany:
+          type: boolean
+          description: |
+            是否跟随企业海报模板（0097）。没有设置行的员工也按 true 下发（个人项取默认），
+            此时 layout 已是企业模板（未配置即内置默认）；公开快照与员工端同口径。
+        companyTemplate:
+          type: boolean
+          description: 本企业是否配置过海报模板（false = 企业模板未配置，跟随者用内置默认版式）
+        companyLayout:
+          $ref: "#/components/schemas/PosterLayout"
+          description: 企业模板本身（未配置时即内置默认版式），供端上「恢复跟随企业」时本地立即切换
 
     StatSourceItem:
       type: object

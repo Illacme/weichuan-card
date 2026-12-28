@@ -213,8 +213,9 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	// 都会拿到 gin 的 404 纯文本——JSON 解析报 "invalid character 'p' after top-level
 	// value"（"404 page not found" 里的 p），看不出是路由缺失。
 	RegisterPoster(r, db)
-	RegisterStaffStyle(r, db)      // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
-	RegisterStaffStyleAdmin(r, db) // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
+	RegisterStaffStyle(r, db)          // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
+	RegisterStaffStyleAdmin(r, db)     // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
+	RegisterPosterTemplateAdmin(r, db) // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
 
 	// 静态托管需要目录存在
 	require.NoError(t, os.MkdirAll(cfg.UploadDir, 0755))

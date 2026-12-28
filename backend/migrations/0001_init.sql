@@ -399,7 +399,9 @@ CREATE TABLE IF NOT EXISTS poster_prefs (
   UNIQUE KEY uk_poster_prefs_staff (staff_id),
   KEY idx_poster_prefs_company (company_id),
   follow_daily TINYINT(1) NOT NULL DEFAULT 1
-  COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景'
+  COMMENT '是否跟随当日海报：1=每天自动换风格（默认），0=沿用手选背景',
+  follow_company TINYINT(1) NOT NULL DEFAULT 0
+  COMMENT '是否跟随企业海报模板：1=跟随（版式/配色/元素/尺寸用企业模板），0=员工自定义，缺省 0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='员工海报个性化设置（自定义背景 + 版式）';
 
 CREATE TABLE IF NOT EXISTS company_wx_app (
@@ -720,3 +722,12 @@ CREATE TABLE IF NOT EXISTS staff_style_overrides (
   UNIQUE KEY uniq_staff_style_staff (staff_id),
   KEY idx_staff_style_company (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='员工对名片样式的有限自助覆盖（0096）';
+
+CREATE TABLE IF NOT EXISTS poster_templates (
+  id          BIGINT      NOT NULL AUTO_INCREMENT,
+  company_id  BIGINT      NOT NULL DEFAULT 0 COMMENT '企业 id（一家企业一行）',
+  layout      TEXT        NULL COMMENT '企业海报版式 JSON（白名单归一后写入）',
+  updated_at  DATETIME    NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_poster_template_company (company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业级海报模板（0097）';

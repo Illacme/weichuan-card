@@ -443,7 +443,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		// 存在性与停用判定与 /api/card 同一口径（code:1 不存在 / code:2 停用）：
 		// 停用的员工不该继续对外发他的版式与自定义背景。
 		var e model.Employee
-		if err := db.Select("staff_id, status").Where("staff_id = ?", staffID).First(&e).Error; err != nil {
+		if err := db.Select("staff_id, status, company_id").Where("staff_id = ?", staffID).First(&e).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "员工不存在"})
 			return
 		}
@@ -457,8 +457,11 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 				// 没存过（新员工 / 从没调过版式）：回默认而不是 404——
 				// 客户端据此照旧走内置默认款、当天节日/节气或当日风格，几种
 				// 情况渲染结果本来就一样。exists=false 让端上不必区分。
+				// 0097：没有行时按跟随企业处理，layout 是企业模板（未配置即内置默认），
+				// 访客看到的和员工进页面看到的必须是同一张。
+				layout, followCompany, companyLayout, configured := effectivePosterLayout(db, e.CompanyID, nil)
 				c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-					staffID, "", nil, DefaultPosterLayout(), false, true)})
+					staffID, "", nil, layout, false, true, followCompany, companyLayout, configured)})
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
@@ -466,12 +469,15 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		}
 		// 只回当前选中那一张自定义背景，不回整份清单（见 publicPosterBackgrounds）
 		bgs := decodePosterBackgrounds(p.Backgrounds)
+		layout, followCompany, companyLayout, configured := effectivePosterLayout(db, e.CompanyID, &p)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-			staffID, p.BgID, publicPosterBackgrounds(p.BgID, bgs), decodePosterLayout(p.Layout), true, p.FollowDaily)})
+			staffID, p.BgID, publicPosterBackgrounds(p.BgID, bgs), layout, true, p.FollowDaily,
+			followCompany, companyLayout, configured)})
 	})
 
 	r.GET("/api/employee/poster-prefs", emp, func(c *gin.Context) {
 		staffID := c.GetInt64("staffId")
+		companyID := c.GetInt64("companyId")
 		var p model.PosterPref
 		if err := db.Where("staff_id = ?", staffID).First(&p).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -479,18 +485,22 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 				// 「老用户但没调过」——两种情况渲染结果本来就一样。
 				// exists=false 是给客户端的一个信号：服务端没有可信记录，
 				// 请沿用本机缓存的选择（否则换新账号第一进页面会把手挑的背景冲掉）。
+				// 0097：没有行时按跟随企业处理，layout 为企业模板（未配置即内置默认）。
 				// staffId 一并返回：海报页会被转发给任何人，登录员工也可能打开
 				// **别人**的海报页，端上要靠它判断「这张是不是我的」才能决定给不给
 				// 编辑入口——否则还得为这个判断单独打一次 /api/employee/me。
+				layout, followCompany, companyLayout, configured := effectivePosterLayout(db, companyID, nil)
 				c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-					staffID, "", nil, DefaultPosterLayout(), false, true)})
+					staffID, "", nil, layout, false, true, followCompany, companyLayout, configured)})
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
 			return
 		}
+		layout, followCompany, companyLayout, configured := effectivePosterLayout(db, companyID, &p)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-			staffID, p.BgID, decodePosterBackgrounds(p.Backgrounds), decodePosterLayout(p.Layout), true, p.FollowDaily)})
+			staffID, p.BgID, decodePosterBackgrounds(p.Backgrounds), layout, true, p.FollowDaily,
+			followCompany, companyLayout, configured)})
 	})
 
 	r.PUT("/api/employee/poster-prefs", emp, func(c *gin.Context) {
@@ -504,6 +514,11 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 			// false = 员工手挑了背景、明确退出跟随。老客户端不传这个字段时
 			// 不会被存成 false，升级后自动落到默认开的新行为。
 			FollowDaily *bool `json:"followDaily"`
+			// FollowCompany（0097）：是否跟随企业海报模板。
+			// nil 的语义分两种（同 followDaily）：新行 = false（老客户端不认这个字段，
+			// 它提交的版式必须照旧生效，否则老客户端调了版式却被企业模板盖掉）；
+			// 已有行 = 保持库里的值（一次普通保存不该改掉员工的跟随选择）。
+			FollowCompany *bool `json:"followCompany"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -540,10 +555,15 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		err := db.Where("staff_id = ?", staffID).First(&p).Error
 		switch {
 		case errors.Is(err, gorm.ErrRecordNotFound):
+			// 新行且老客户端没传 followCompany：按「自定义」存，保证它提交的版式照旧生效。
+			followCompany := false
+			if req.FollowCompany != nil {
+				followCompany = *req.FollowCompany
+			}
 			p = model.PosterPref{
 				StaffID: staffID, CompanyID: companyID,
 				BgID: bgID, Backgrounds: string(bgJSON), Layout: string(layoutJSON),
-				FollowDaily: followDaily,
+				FollowDaily: followDaily, FollowCompany: followCompany,
 			}
 			if err := db.Create(&p).Error; err != nil {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败"})
@@ -557,6 +577,9 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 			if req.FollowDaily != nil {
 				p.FollowDaily = followDaily // 只有明确表态才覆盖，nil 保持原值
 			}
+			if req.FollowCompany != nil {
+				p.FollowCompany = *req.FollowCompany // 同上：nil 保持原值
+			}
 			if p.CompanyID == 0 {
 				p.CompanyID = companyID // 历史行 / 早期未写租户：顺手补上
 			}
@@ -569,7 +592,10 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 
 		// 回传归一后的结果：客户端据此纠正自己的本地状态（比如上传了第 10 张被截断、
 		// 或者选中的自定义背景刚好被这次保存丢掉），避免「本地显示有、后端没有」的错位。
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(staffID, bgID, bgs, layout, true, followDaily)})
+		// layout 回传的是**生效版式**：跟随企业时把刚存的个人项与企业模板合并后再回。
+		effLayout, effFollow, companyLayout, configured := effectivePosterLayout(db, companyID, &p)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
+			staffID, bgID, bgs, effLayout, true, followDaily, effFollow, companyLayout, configured)})
 	})
 }
 
@@ -607,16 +633,79 @@ func isPosterBgAvailable(bgID string, bgs []PosterBackground) bool {
 	return false
 }
 
+// companyPosterTemplate 读取企业的海报模板（0097）。
+// 未配置（没有行）时返回内置默认版式与 configured=false——存量租户与没配过模板的
+// 企业升级前后行为完全一致；读取失败也只记日志并回落默认（模板是体验项，不能因为
+// 一行脏数据让整个海报页打不开）。
+func companyPosterTemplate(db *gorm.DB, companyID int64) (PosterLayout, bool) {
+	if companyID <= 0 {
+		return DefaultPosterLayout(), false
+	}
+	var tpl model.PosterTemplate
+	if err := db.Where("company_id = ?", companyID).First(&tpl).Error; err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.Printf("[POSTER][WARN] 读取企业海报模板失败（company=%d，已回落默认版式）：%v", companyID, err)
+		}
+		return DefaultPosterLayout(), false
+	}
+	return decodePosterLayout(tpl.Layout), true
+}
+
+// mergePosterLayout 把「企业模板（或内置默认）」与「员工个人项」合成生效版式：
+// 版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸取 base（企业统一品牌口径）；
+// 个人标语（customText）、位移与当日日期样式取 personal（员工自己的内容与微调）。
+//
+// 为什么个人项不跟着企业模板走：标语是员工的一句话签名、位移是他按自己姓名长度
+// 拖出来的安全位置——企业换一套模板就把这些冲掉，等于每次运营调版式员工都要重调。
+func mergePosterLayout(base, personal PosterLayout) PosterLayout {
+	out := base
+	out.CustomText = personal.CustomText
+	out.OffsetX = personal.OffsetX
+	out.OffsetY = personal.OffsetY
+	out.QrOffsetX = personal.QrOffsetX
+	out.QrOffsetY = personal.QrOffsetY
+	out.DailyDateStyle = personal.DailyDateStyle
+	return out
+}
+
+// effectivePosterLayout 计算某员工此刻生效的版式、是否跟随企业，以及企业模板本身。
+// p 为 nil 表示员工没有海报设置行（新员工 / 从没调过）：按跟随企业处理，个人项取默认。
+//
+// 三种情形：
+//   - 没有行：跟随企业（个人项默认），layout = 企业模板（未配置即内置默认）；
+//   - 有行且 follow_company=true：企业模板 + 该行里的个人项；
+//   - 有行且 follow_company=false：员工自定义，整份 layout 生效（企业模板只作回传，
+//     供端上「恢复跟随企业」时本地即可切换）。
+func effectivePosterLayout(db *gorm.DB, companyID int64, p *model.PosterPref) (layout PosterLayout, followCompany bool, companyLayout PosterLayout, configured bool) {
+	companyLayout, configured = companyPosterTemplate(db, companyID)
+	if p == nil {
+		return mergePosterLayout(companyLayout, DefaultPosterLayout()), true, companyLayout, configured
+	}
+	personal := decodePosterLayout(p.Layout)
+	if p.FollowCompany {
+		return mergePosterLayout(companyLayout, personal), true, companyLayout, configured
+	}
+	return personal, false, companyLayout, configured
+}
+
 // posterPrefPayload 统一响应形状：员工端与公开快照共用，端上不必分两套解析。
 //
 // followDaily 也要下发：访客打开别人分享的海报时要按「员工是否跟随当日」决定
 // 默认选哪张——员工关掉了跟随，访客看到的就是他手挑的那张，而不是被当日风格
 // 覆盖成另一张。两端看到同一张，是海报能当营销物料的前提（见 RegisterPoster 注释）。
-func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layout PosterLayout, exists bool, followDaily bool) gin.H {
+//
+// followCompany / companyTemplate / companyLayout（0097）：layout 已是**生效版式**
+// （跟随企业时已合并企业模板），端上直接照 layout 渲染即可；companyLayout 单独回传
+// 是为了「恢复跟随企业」时本地立即切回企业模板，不必再打一次接口。
+func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layout PosterLayout, exists bool, followDaily bool, followCompany bool, companyLayout PosterLayout, companyTemplate bool) gin.H {
 	if bgs == nil {
 		bgs = []PosterBackground{} // 序列化成 []，客户端不必判 null
 	}
-	return gin.H{"staffId": staffID, "bgId": bgID, "backgrounds": bgs, "layout": layout, "exists": exists, "followDaily": followDaily}
+	return gin.H{
+		"staffId": staffID, "bgId": bgID, "backgrounds": bgs, "layout": layout, "exists": exists,
+		"followDaily": followDaily, "followCompany": followCompany,
+		"companyLayout": companyLayout, "companyTemplate": companyTemplate,
+	}
 }
 
 // decodePosterLayout 读库并归一。库里可能有历史脏值（改过白名单 / 手工改库），

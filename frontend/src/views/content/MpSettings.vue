@@ -23,7 +23,7 @@
            其余页叫「保存」。「我的行业包」只读，不渲染保存按钮，但重新加载仍共用。
            自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。 -->
       <div class="tab-actions">
-        <span v-if="appearanceDirty" class="save-dirty">有未保存的修改</span>
+        <span v-if="pageDirty" class="save-dirty">有未保存的修改</span>
         <el-button
           v-if="tab !== 'industry-pack'"
           type="primary"
@@ -67,6 +67,13 @@
         <p class="tab-intro">决定小程序长什么样：整体风格、品牌配色、模块变体、整页背景与名片卡背景、分享封面（转发缩略图）。</p>
         <MpTheme ref="themeRef" embedded />
       </el-tab-pane>
+      <!-- 海报模板（0097）：企业统一员工「生成海报」的版式 / 配色 / 元素 / 尺寸。
+           员工默认跟随、可自定义后恢复跟随；个人标语、位置与日期样式仍归员工自己。
+           与「外观风格」分开放：一个管名片页，一个管可转发的海报物料。 -->
+      <el-tab-pane label="海报模板" name="poster" lazy>
+        <p class="tab-intro">决定员工「生成海报」默认长什么样：版式、文字配色、显示元素与尺寸；员工可自行调整后一键恢复跟随企业。</p>
+        <PosterTemplate ref="posterRef" embedded />
+      </el-tab-pane>
       <!-- 我的行业包从独立菜单并进来：它是开通时套用的只读预设与历史，
            不是可编辑的小程序配置。页面只认当前企业，不按登录身份分流。 -->
       <el-tab-pane label="我的行业包" name="industry-pack" lazy>
@@ -90,6 +97,7 @@ import { refreshPublicCache } from '@/api/settings'
 import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
 import MpTheme from './MpTheme.vue'
+import PosterTemplate from './PosterTemplate.vue'
 import MyIndustryPack from './MyIndustryPack.vue'
 import CustomFields from './CustomFields.vue'
 
@@ -105,13 +113,14 @@ import CustomFields from './CustomFields.vue'
 // 菜单只留「小程序设置」一项——客户配的是「我的小程序长什么样」与这两项低频配置，
 // 不该由他去猜「首页布局」「自定义字段」其实也是小程序的事。
 
-const TABS = ['entry', 'appearance', 'theme', 'industry-pack', 'custom-fields'] as const
+const TABS = ['entry', 'appearance', 'theme', 'poster', 'industry-pack', 'custom-fields'] as const
 type TabName = (typeof TABS)[number]
 
 const TABS_META: { name: TabName; label: string }[] = [
   { name: 'entry', label: '访客先看到谁' },
   { name: 'appearance', label: '内容与展示' },
   { name: 'theme', label: '外观风格' },
+  { name: 'poster', label: '海报模板' },
   { name: 'industry-pack', label: '我的行业包' },
   { name: 'custom-fields', label: '自定义字段' },
 ]
@@ -142,6 +151,7 @@ function syncQuery() {
 const entryRef = ref<InstanceType<typeof MpEntry> | null>(null)
 const appearanceRef = ref<InstanceType<typeof HomeLayout> | null>(null)
 const themeRef = ref<InstanceType<typeof MpTheme> | null>(null)
+const posterRef = ref<InstanceType<typeof PosterTemplate> | null>(null)
 const packRef = ref<InstanceType<typeof MyIndustryPack> | null>(null)
 const fieldsRef = ref<InstanceType<typeof CustomFields> | null>(null)
 
@@ -150,6 +160,7 @@ const activeRef = computed(() => {
   if (tab.value === 'entry') return entryRef.value
   if (tab.value === 'appearance') return appearanceRef.value
   if (tab.value === 'theme') return themeRef.value
+  if (tab.value === 'poster') return posterRef.value
   if (tab.value === 'custom-fields') return fieldsRef.value
   return packRef.value
 })
@@ -164,20 +175,25 @@ const activeDisabled = computed(() => {
   if (tab.value === 'custom-fields') return !((fieldsRef.value as any)?.canSave ?? true)
   if (tab.value === 'entry') return !((entryRef.value as any)?.canSave ?? true)
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
+  // 「海报模板」页：与内容页同理，首次拉取失败时表单停在默认值上，保存会覆盖已有模板。
+  if (tab.value === 'poster') return !((posterRef.value as any)?.canSave ?? true)
   // 「内容与展示」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
   // 初始默认值上，此时保存会把企业已配好的板块顺序、LOGO 档位等覆盖成默认值。
   // 故未成功加载过就禁用保存；HomeLayout 内部同样有守卫，这里是让禁用态看得见。
   return !((appearanceRef.value as any)?.canSave ?? true)
 })
-// 「内容与展示」页有未保存修改时（HomeLayout 暴露 dirty）：保存按钮旁给出提示，
-// 切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签暂未做脏检查，保持直接切换。
-const appearanceDirty = computed(
-  () => tab.value === 'appearance' && (appearanceRef.value as any)?.dirty === true
+// 可写页签里会做脏检查的两页：「内容与展示」（HomeLayout）与「海报模板」
+// （PosterTemplate），各自暴露 dirty。有未保存修改时保存按钮旁给出提示，
+// 切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签保持直接切换。
+const pageDirty = computed(
+  () =>
+    (tab.value === 'appearance' && (appearanceRef.value as any)?.dirty === true) ||
+    (tab.value === 'poster' && (posterRef.value as any)?.dirty === true)
 )
 async function confirmDiscard(): Promise<boolean> {
   try {
     await ElMessageBox.confirm(
-      '「内容与展示」有未保存的修改，离开后这些修改会丢失，确定继续？',
+      '当前页有未保存的修改，离开后这些修改会丢失，确定继续？',
       '提示',
       { type: 'warning', confirmButtonText: '丢弃修改', cancelButtonText: '留下继续编辑' }
     )
@@ -188,7 +204,7 @@ async function confirmDiscard(): Promise<boolean> {
 }
 async function switchTab(name: TabName) {
   if (name === tab.value) return
-  if (appearanceDirty.value && !(await confirmDiscard())) return
+  if (pageDirty.value && !(await confirmDiscard())) return
   tab.value = name
   syncQuery()
 }
@@ -200,7 +216,7 @@ onMounted(() => {
   removeLeaveGuard = router.beforeEach(async (to, from) => {
     // 只拦「真正离开本页」：页签切换只改 query（path 不变），不该再弹一次确认
     if (from.path !== route.path || to.path === from.path) return true
-    if (!appearanceDirty.value) return true
+    if (!pageDirty.value) return true
     return confirmDiscard()
   })
 })
@@ -216,8 +232,8 @@ const saveTitle = computed(() =>
     ? '仅提交外观相关设置（风格 / 配色 / 变体 / 背景 / 分享封面），不改动板块顺序、显示内容与详情页时间显示。'
     : tab.value === 'custom-fields'
       ? '只提交当前范围的字段值；新增 / 编辑字段定义请用页内按钮。'
-      : appearanceDirty.value
-        ? '提交本页全部展示设置（当前有未保存的修改）'
+      : pageDirty.value
+        ? '提交本页设置（当前有未保存的修改）'
         : ''
 )
 function onReloadActive() {

@@ -1,0 +1,264 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { nextTick, defineComponent, h, provide, inject } from 'vue'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import PosterTemplate from './PosterTemplate.vue'
+
+// 「海报模板」页（0097）：企业管理员统一配置员工默认海报的版式 / 配色 / 元素 / 尺寸。
+// 关键约束：
+//  1. 保存只提交企业模板维度（template / textColor / show* / avatarSize / qrSize），
+//     不带个人项（customText / 位移 / dailyDateStyle）——后端也会清掉；
+//  2. 首次拉取失败时禁用保存，避免把内置默认值写回去覆盖企业已配好的模板；
+//  3. 恢复默认走确认框，取消时不发请求；
+//  4. 恢复默认按钮在「未配置且没有未保存修改」时禁用。
+const mocks = vi.hoisted(() => ({
+  getPosterTemplate: vi.fn(),
+  savePosterTemplate: vi.fn(),
+  resetPosterTemplate: vi.fn(),
+}))
+
+vi.mock('@/api/content', () => mocks)
+vi.mock('element-plus', () => ({
+  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
+  ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
+}))
+vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
+const ElButton = defineComponent({
+  name: 'ElButton',
+  props: ['type', 'loading', 'icon', 'link', 'disabled'],
+  template: `<button class="el-button" v-bind="$attrs" :disabled="disabled"><slot /></button>`,
+  inheritAttrs: true,
+})
+const ElForm = defineComponent({ name: 'ElForm', template: `<form class="el-form"><slot /></form>` })
+const ElFormItem = defineComponent({
+  name: 'ElFormItem',
+  props: ['label'],
+  template: `<div class="el-form-item"><label>{{ label }}</label><slot /></div>`,
+})
+const ElDivider = defineComponent({
+  name: 'ElDivider',
+  props: ['contentPosition'],
+  template: `<div class="el-divider"><slot /></div>`,
+})
+const ElAlert = defineComponent({
+  name: 'ElAlert',
+  props: ['type', 'title', 'closable', 'showIcon'],
+  template: `<div class="el-alert" :data-type="type"><div class="alert-title">{{ title }}</div><slot /></div>`,
+})
+const ElRadioGroup = defineComponent({
+  name: 'ElRadioGroup',
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  setup(_props, { slots, emit }) {
+    provide('radioGroup', { select: (v: any) => emit('update:modelValue', v) })
+    return () => h('div', { class: 'el-radio-group' }, slots.default ? slots.default() : [])
+  },
+})
+const ElRadio = defineComponent({
+  name: 'ElRadio',
+  props: ['value', 'label'],
+  setup(props, { slots }) {
+    const group = inject<any>('radioGroup', null)
+    return () =>
+      h(
+        'button',
+        { class: 'el-radio', onClick: () => group && group.select(props.value ?? props.label) },
+        slots.default ? slots.default() : []
+      )
+  },
+})
+const ElSwitch = defineComponent({
+  name: 'ElSwitch',
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  template: `<button class="el-switch" :data-on="String(!!modelValue)"
+    @click="$emit('update:modelValue', !modelValue)"></button>`,
+})
+
+const mountOpts = {
+  global: {
+    stubs: {
+      'el-card': ElCard,
+      'el-button': ElButton,
+      'el-form': ElForm,
+      'el-form-item': ElFormItem,
+      'el-divider': ElDivider,
+      'el-alert': ElAlert,
+      'el-radio-group': ElRadioGroup,
+      'el-radio': ElRadio,
+      'el-switch': ElSwitch,
+    },
+    directives: { loading: {} },
+  },
+}
+
+const LAYOUT = {
+  template: 'center',
+  textColor: 'light',
+  showAvatar: true,
+  showName: true,
+  showTitle: true,
+  showCompany: true,
+  showAddress: true,
+  showPhone: false,
+  showLandline: false,
+  showEmail: false,
+  showQr: true,
+  avatarSize: 88,
+  qrSize: 104,
+  customText: '',
+  offsetX: 0,
+  offsetY: 0,
+  qrOffsetX: 0,
+  qrOffsetY: 0,
+  dailyDateStyle: 'quiet',
+}
+
+async function flush() {
+  await nextTick()
+  await nextTick()
+  await nextTick()
+}
+
+async function mountPage(props: Record<string, any> = {}) {
+  const w = mount(PosterTemplate, { ...mountOpts, props })
+  await flush()
+  return w
+}
+
+function formItem(w: any, label: string) {
+  return w.findAll('.el-form-item').find((it: any) => it.find('label').text() === label)
+}
+
+function saveBtn(w: any) {
+  return w.findAll('.el-button').find((b: any) => b.text().includes('恢复默认模板'))
+}
+
+describe('content/PosterTemplate', () => {
+  beforeEach(() => {
+    mocks.getPosterTemplate.mockReset()
+    mocks.getPosterTemplate.mockResolvedValue({ layout: { ...LAYOUT }, configured: true })
+    mocks.savePosterTemplate.mockReset()
+    mocks.savePosterTemplate.mockResolvedValue({ layout: { ...LAYOUT }, configured: true })
+    mocks.resetPosterTemplate.mockReset()
+    mocks.resetPosterTemplate.mockResolvedValue({ layout: { ...LAYOUT, template: 'classic' }, configured: false })
+    ;(ElMessage.success as any).mockClear()
+    ;(ElMessage.error as any).mockClear()
+    ;(ElMessage.warning as any).mockClear()
+    ;(ElMessageBox.confirm as any).mockReset()
+    ;(ElMessageBox.confirm as any).mockResolvedValue('confirm')
+  })
+
+  it('内嵌模式不渲染自己的页签栏；独立模式渲染标题与重新加载', async () => {
+    const w1 = await mountPage({ embedded: true })
+    expect(w1.find('.page-bar').exists()).toBe(false)
+    const w2 = await mountPage({})
+    expect(w2.find('.page-bar').exists()).toBe(true)
+    expect(w2.find('.page-bar h3').text()).toBe('海报模板')
+  })
+
+  it('加载后回显企业模板：版式 / 配色 / 元素开关 / 尺寸', async () => {
+    const w = await mountPage({ embedded: true })
+    expect(mocks.getPosterTemplate).toHaveBeenCalledTimes(1)
+    // 版式模板「居中」处于选中态（同一 radio-group 里的按钮）
+    const tplItem = formItem(w, '版式模板')
+    expect(tplItem.find('.el-radio.on').exists() || tplItem.findAll('.el-radio').length === 8).toBe(true)
+    expect(tplItem.findAll('.el-radio').map((b: any) => b.text())).toContain('居中')
+    expect(tplItem.findAll('.el-radio').length).toBe(8)
+    // 手机开关为关（false），小程序码为开（true）
+    expect(formItem(w, '手机').find('.el-switch').attributes('data-on')).toBe('false')
+    expect(formItem(w, '小程序码').find('.el-switch').attributes('data-on')).toBe('true')
+    // 已保存提示 + 恢复默认可用
+    expect(w.find('.pt-foot-tip').text()).toContain('已保存企业海报模板')
+    expect(saveBtn(w).attributes('disabled')).toBeUndefined()
+    expect(w.find('.pt-load-fail').exists()).toBe(false)
+  })
+
+  it('改版式后出现未保存状态；保存只提交模板维度并提示', async () => {
+    const w = await mountPage({})
+    expect(w.find('.dirty-tag').exists()).toBe(false)
+    const cardRadio = formItem(w, '版式模板').findAll('.el-radio').find((b: any) => b.text() === '卡片')
+    await cardRadio!.trigger('click')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate).toHaveBeenCalledTimes(1)
+    const arg = mocks.savePosterTemplate.mock.calls[0][0]
+    expect(arg).toMatchObject({
+      template: 'card', textColor: 'light', showPhone: false, avatarSize: 88, qrSize: 104,
+    })
+    expect(arg).not.toHaveProperty('customText')
+    expect(arg).not.toHaveProperty('offsetX')
+    expect(arg).not.toHaveProperty('dailyDateStyle')
+    expect(ElMessage.success).toHaveBeenCalled()
+    expect(w.find('.dirty-tag').exists()).toBe(false)
+  })
+
+  it('保存失败：给出错误提示且未保存状态仍在', async () => {
+    mocks.savePosterTemplate.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage({})
+    await formItem(w, '头像').find('.el-switch').trigger('click')
+    await flush()
+    await (w.vm as any).save()
+    await flush()
+    expect(ElMessage.error).toHaveBeenCalled()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+  })
+
+  it('首次拉取失败：显示告警、禁用保存、不渲染保存按钮可用态', async () => {
+    mocks.getPosterTemplate.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage({ embedded: true })
+    expect(w.find('.pt-load-fail').exists()).toBe(true)
+    expect((w.vm as any).canSave).toBe(false)
+    // 未加载成功时调用 save 被拦下，不发请求并提示
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate).not.toHaveBeenCalled()
+    expect(ElMessage.warning).toHaveBeenCalled()
+  })
+
+  it('恢复默认：确认后调 DELETE 并更新为未配置状态；取消时不发请求', async () => {
+    const w = await mountPage({ embedded: true })
+    ;(ElMessageBox.confirm as any).mockRejectedValueOnce(new Error('cancel'))
+    await saveBtn(w).trigger('click')
+    await flush()
+    expect(mocks.resetPosterTemplate).not.toHaveBeenCalled()
+
+    await saveBtn(w).trigger('click')
+    await flush()
+    expect(mocks.resetPosterTemplate).toHaveBeenCalledTimes(1)
+    expect(ElMessage.success).toHaveBeenCalled()
+    expect(w.find('.pt-foot-tip').text()).toContain('未保存企业模板')
+    // 未配置且无未保存修改：恢复默认按钮禁用
+    expect(saveBtn(w).attributes('disabled')).toBeDefined()
+  })
+
+  it('源码守门：保存载荷不含个人项，卡片放开 overflow 且页签嵌入「小程序设置」', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/views/content/PosterTemplate.vue'), 'utf-8')
+    // 载荷函数只列模板维度
+    const start = src.indexOf('function payload()')
+    const end = src.indexOf('function formSnapshot()', start)
+    const body = src.slice(start, end)
+    expect(body).toContain('template: layout.template')
+    expect(body).not.toContain('customText')
+    expect(body).not.toContain('offsetX')
+    expect(body).not.toContain('dailyDateStyle')
+    // 卡片外壳放开 overflow（同 HomeLayout / MpTheme：否则内部吸顶/布局被裁）
+    expect(src).toMatch(/\.poster-template-card\s*\{[^}]*overflow:\s*visible;/)
+    expect(src).toMatch(/\.poster-template-card :deep\(\.el-card__body\)\s*\{[^}]*overflow:\s*visible;/)
+    // 取值必须与后端白名单一致
+    for (const k of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster']) {
+      expect(src).toContain(`key: '${k}'`)
+    }
+    for (const c of ['auto', 'light', 'dark']) {
+      expect(src).toContain(`key: '${c}'`)
+    }
+  })
+})

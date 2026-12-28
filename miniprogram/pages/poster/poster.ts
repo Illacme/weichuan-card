@@ -273,6 +273,12 @@ Page({
     // followDaily：是否跟随当日风格。默认开（后端列 default 1，端上初值也 true），
     // 员工手挑背景时置 false 退出，重开走设置项。老后端不回这个字段时保持 true。
     followDaily: true,
+    // 企业海报模板（0097）：followCompany = 是否跟随企业模板；companyTemplate =
+    // 企业是否配置过模板；companyLayout = 企业模板本身（恢复跟随时本地立即切换）。
+    // 初值 false / null：老后端不下发这些字段时行为与以前完全一致（自有版式生效）。
+    followCompany: false,
+    companyTemplate: false,
+    companyLayout: null as any,
     // 底部面板：工具条（背景 / 版式 / 元素 / 配色 / 头像 / 位置）+ 只显示
     // 当前工具的那一行选项。默认落在背景上——换背景是最高频的操作。
     tool: 'bg',
@@ -571,7 +577,13 @@ Page({
     // 本机那份是员工自己手机上的偏好，跟访客无关。访客一律从默认重新算，
     // 这样「别人看到的」永远等于「员工排的」（公开快照 exists=false 时
     // 说明员工根本没调过，此时默认版式本来就是他要的效果）。
-    const layout = normalizeLayout(pd && pd.exists ? pd.layout : owner ? this.readLayout() : null)
+    // 0097：跟随企业的员工即使没有设置行（exists=false），也以服务端下发的生效版式
+    // （企业模板）为准——否则新员工永远看不到企业模板，只有自己改过的人看得到。
+    const followCompany = !!(pd && pd.followCompany === true)
+    const companyTemplate = !!(pd && pd.companyTemplate === true)
+    const companyLayout = pd && pd.companyLayout ? normalizeLayout(pd.companyLayout) : null
+    const useServerLayout = !!(pd && (pd.exists || followCompany))
+    const layout = normalizeLayout(useServerLayout ? pd.layout : owner ? this.readLayout() : null)
     const savedBg = pd && pd.exists ? pd.bgId || BG_NONE : owner ? this.readBg() : null
     // followDaily：后端有值用后端（含公开快照，保证访客看到的是员工的选择）；
     // 老后端没下发时保持端上默认 true，不能因为字段缺失就退出新行为。
@@ -602,6 +614,9 @@ Page({
       dailyBg: dailyPick && bgId === dailyPick.id ? dailyPick : null,
       canEdit: owner,
       followDaily,
+      followCompany,
+      companyTemplate,
+      companyLayout,
       // 只读态的一行说明：访客进来看见的是一整块海报加两个按钮，
       // 不写清楚「这是谁的、我能做什么」，他会以为这是个打不开的页面。
       visitorTip: owner || !cardResp ? '' : visitorTipOf(cardResp),
@@ -1070,7 +1085,31 @@ Page({
   // 遮罩反而会在每次点选项时白闪一下。
   applyLayout(patch: any) {
     const layout = normalizeLayout({ ...this.data.layout, ...patch })
-    this.setData({ layout, error: false, tempFilePath: '' })
+    const next: any = { layout, error: false, tempFilePath: '' }
+    // 改到企业模板管控的维度（版式 / 文字配色 / 元素显隐 / 尺寸）即转为自定义，
+    // 不再跟随企业模板；只改个人项（标语 / 位移 / 日期样式）保持跟随状态。
+    if (this.data.followCompany && touchesCompanyLayout(patch)) next.followCompany = false
+    this.setData(next)
+    this.saveLayout(layout)
+    this.syncPrefs()
+    this.draw()
+  },
+  // 恢复跟随企业（0097）：用企业模板换回版式 / 配色 / 元素 / 尺寸，个人项
+  // （标语、位移、当日日期样式）原样保留。本地立即切换并同步后端，不重拉整页。
+  restoreCompany() {
+    if (!this.data.canEdit || !this.data.companyTemplate) return
+    const base = normalizeLayout(this.data.companyLayout || null)
+    const cur = this.data.layout
+    const layout = normalizeLayout({
+      ...base,
+      customText: cur.customText,
+      offsetX: cur.offsetX,
+      offsetY: cur.offsetY,
+      qrOffsetX: cur.qrOffsetX,
+      qrOffsetY: cur.qrOffsetY,
+      dailyDateStyle: cur.dailyDateStyle,
+    })
+    this.setData({ layout, followCompany: true, error: false, tempFilePath: '' })
     this.saveLayout(layout)
     this.syncPrefs()
     this.draw()
@@ -1093,6 +1132,7 @@ Page({
       backgrounds: this.data.customs.map((b: any) => ({ id: b.id, name: b.name, file: b.raw || b.fileUrl })),
       layout: this.data.layout,
       followDaily: this.data.followDaily,
+      followCompany: this.data.followCompany,
     }
     return request('PUT', '/api/employee/poster-prefs', body)
       .then((r: any) => {
@@ -2013,6 +2053,18 @@ function measureBox(
   if (card) grow(card.x, card.x + card.w, card.y, card.y + card.h)
   if (left === Infinity) return { left: 0, right: 0, top: 0, bottom: 0 }
   return { left, right, top, bottom }
+}
+
+// touchesCompanyLayout 这次版式改动是否碰到「企业模板管控」的维度（0097）。
+// 版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸归企业模板；个人标语、位移与
+// 当日日期样式恒归员工自己，改它们不算退出跟随企业。
+export function touchesCompanyLayout(patch: any): boolean {
+  if (!patch || typeof patch !== 'object') return false
+  const keys = [
+    'template', 'textColor', 'showAvatar', 'showName', 'showTitle', 'showCompany',
+    'showAddress', 'showPhone', 'showLandline', 'showEmail', 'showQr', 'avatarSize', 'qrSize',
+  ]
+  return keys.some((k) => Object.prototype.hasOwnProperty.call(patch, k))
 }
 
 // normalizeLayout 客户端侧的版式归一，与后端 handler/poster.go 的

@@ -468,3 +468,50 @@ export function resetStaffStyleOverrides() {
     .delete('/admin/staff-style/overrides')
     .then((r: any) => Number(r?.data?.cleared ?? 0))
 }
+
+// ===== 企业海报模板（0097） =====
+// 员工在小程序「生成海报」里默认跟随企业模板（版式 / 配色 / 元素 / 尺寸）；
+// 员工自己改版式后转为自定义，可在海报页一键「恢复跟随企业」。
+export interface PosterLayoutData {
+  template: string
+  showAvatar: boolean
+  showName: boolean
+  showTitle: boolean
+  showCompany: boolean
+  showAddress: boolean
+  showPhone: boolean
+  showLandline: boolean
+  showEmail: boolean
+  showQr: boolean
+  textColor: string
+  customText: string
+  offsetX: number
+  offsetY: number
+  qrOffsetX: number
+  qrOffsetY: number
+  qrSize: number
+  avatarSize: number
+  dailyDateStyle: string
+}
+export interface PosterTemplateData {
+  layout: Partial<PosterLayoutData>
+  configured: boolean
+}
+/** 读取本企业海报模板（未配置时后端回内置默认版式 + configured=false） */
+export function getPosterTemplate(): Promise<PosterTemplateData> {
+  return http
+    .get('/admin/poster-template')
+    .then((r: any) => (r?.data ?? { layout: {}, configured: false }) as PosterTemplateData)
+}
+/** 保存本企业海报模板（整份版式覆盖写；个人项由后端清回默认） */
+export function savePosterTemplate(layout: Partial<PosterLayoutData>): Promise<PosterTemplateData> {
+  return http
+    .put('/admin/poster-template', { layout })
+    .then((r: any) => (r?.data ?? { layout, configured: true }) as PosterTemplateData)
+}
+/** 恢复默认海报模板（删除本企业模板行，员工端回落内置默认版式） */
+export function resetPosterTemplate(): Promise<PosterTemplateData> {
+  return http
+    .delete('/admin/poster-template')
+    .then((r: any) => (r?.data ?? { layout: {}, configured: false }) as PosterTemplateData)
+}

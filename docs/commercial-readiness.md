@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **182 paths**，最后同步 2026-12-28。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **183 paths**，最后同步 2026-12-28。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 183 paths 含企业海报模板 `/api/admin/poster-template`（get / put / delete，0097：员工默认跟随企业模板）。
 > 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
 > 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。
 > 178 paths 含企业自助注册链路的 6 条路径（`/api/company-register/config`、`/api/company-register/apply`、
@@ -8165,3 +8166,21 @@ Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / �
 - `HomeLayout.spec.ts` 新增 1 例源码守门：卡片 class、两处 overflow visible、`.pv-pane` sticky/top/限高/自身滚动、窄屏复位，并交叉校验 `MpSettings.vue` 的 `.el-tabs__content` overflow visible 与 `--tabs-bar-h: 45px` 变量存在。
 
 **验证**：`npx vitest run`（175 文件 / 3127 例）、`vue-tsc --noEmit`、`eslint`、`vite build` 全绿。前端壳 `index-BA6eGYEV.js` → `index-CR_Le_Cw.js`（同步本地 dist），`/healthz/ready` 200；Chrome CDP 实测正式站 1440×957：卡片与 body 计算样式均 `overflow: visible`、`.pv-pane` `position: sticky; top: 37px`，滚动 700px 与滚到底后预览栏顶边恒在 113px、吸顶栏底边 106px（间隙 7px、无重叠，`elementFromPoint` 命中 `pv-pane`），iframe 画布完整可见；未保存数据，测试站 `:8080` 未受影响。
+
+## 第一百五十九轮：企业级海报模板（员工默认跟随、可自定义、一键恢复跟随，2026-12-28）
+
+用户同意按建议先落地 3 个增长项里唯一无外部依赖的一项：企业统一配置「生成海报」默认版式，员工默认跟随，改过之后转自定义并可一键恢复跟随企业。与上一轮员工自助样式同构。
+
+| 面 | 改动 |
+|---|---|
+| 后端模型 | 新表 `poster_templates`（`company_id` 唯一 + `layout` TEXT JSON）；`poster_prefs` 加 `follow_company TINYINT(1) DEFAULT 0`（存量行都视为自定义，零突变；**没有设置行的员工读取侧按跟随企业**）。迁移 `history/0097_poster_template.sql`，顶层 `0001_init.sql` 重生成（36 表），`manifest_gen.go` 与 `baseline_fidelity_test.go` 计数同步（history 97） |
+| 维度边界 | 企业模板只管品牌级维度：版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸；**个人项 `customText`、位移、`dailyDateStyle` 恒归员工自己**（`mergePosterLayout(base, personal)`），管理员 PUT 时把个人项清回默认不入库 |
+| 生效规则 | `effectivePosterLayout(db, companyID, p)`：无设置行 → 企业模板 + 默认个人项、`followCompany=true`；跟随中 → 企业模板 + 个人项；自定义 → 个人整份。`followCompany` 的 nil 语义：新行默认 false（老客户端提交的版式照旧生效）、已有行保持库值 |
+| 接口 | 新增 `GET/PUT/DELETE /api/admin/poster-template`（`targetCompanyID(c)` 隔离；PUT 白名单归一；DELETE 恢复默认幂等）；`GET /api/poster-prefs` 与 `GET/PUT /api/employee/poster-prefs` 响应新增 `followCompany` / `companyTemplate` / `companyLayout`（`layout` 为生效版式）；审计 `poster.template.save` / `poster.template.reset`（`api/audit.ts` 同步标签） |
+| 后台 | 新组件 `PosterTemplate.vue`（内嵌/独立两态）：8 档版式、3 档文字配色、9 个元素开关、头像 3 档、二维码 4 档；加载失败禁用保存；`payload()` 只含模板维度；脏标记 + 恢复默认确认。挂进「小程序设置 → 海报模板」页签（`MpSettings.vue` TABS 加 `poster`，`pageDirty` = appearance 或 poster 任一脏） |
+| 小程序 | 海报页新增 `.tpl-bar` 状态条（「当前使用企业统一模板」/「已自定义版式（未跟随企业模板）」+「恢复跟随企业」按钮，仅企业配置了模板时显示）；改企业维度自动退出跟随，只改个人项保持跟随；`restoreCompany()` 换回企业维度并保留个人标语/位移/日期样式；`savePrefsNow` 带上 `followCompany` |
+| 契约 | `docs/openapi.yaml` 新增 `/api/admin/poster-template`（get/put/delete）+ `PosterPrefsPayload` 三字段 + PUT 补丁 `followCompany`，基线 182 → **183 paths** |
+
+**验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestPosterTemplateAdminAndEffective` 全链路 15 段）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3145 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（183 paths / 182 路由）全绿。
+线上：后端交叉编译替换并重启 `:8081`（pid 4095408，日志 `[MIGRATE] 已应用 1 个迁移：0097_poster_template.sql` 与 `listen :8081`），`migrations/` 同步 history 97 + 顶层 1；前端壳 `index-CR_Le_Cw.js` → `index-D2su_egr.js`（同步本地 dist），`/healthz/ready` 200。
+Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报模板」存在且激活、无横向滚动，卡片 `overflow: visible`，渲染 18 个单选（8 版式 + 3 配色 + 3 头像 + 4 二维码）+ 9 个开关，脚注「当前未保存企业模板：员工端使用内置默认版式」；`GET /api/admin/poster-template` 返回 `{code:0,data:{layout,configured:false}}`（19 个版式键齐全）；实测 PUT（center/dark/座机开，夹带 `customText`/`offsetX`/`dailyDateStyle`）→ GET 回读确认个人项被清回默认 → DELETE 恢复默认 → GET `configured:false`（测试数据已还原为未配置）。测试站 `:8080` 未受影响。

@@ -1199,9 +1199,29 @@ type PosterPref struct {
 	// FollowDaily 是否跟随「当日海报」：每天自动换成本日风格（节日/节气优先）。
 	// 列 NOT NULL DEFAULT 1——老员工升级后默认开启，无需迁移脚本回填。
 	// 员工手选背景时由客户端显式写 false 关掉；重新开启走设置项。
-	FollowDaily bool      `gorm:"column:follow_daily;default:1" json:"-"`
-	CreatedAt   time.Time `gorm:"column:created_at" json:"-"`
-	UpdatedAt   time.Time `gorm:"column:updated_at" json:"-"`
+	FollowDaily bool `gorm:"column:follow_daily;default:1" json:"-"`
+	// FollowCompany 是否跟随企业海报模板（0097）：
+	//   true  = 版式 / 配色 / 元素显隐 / 头像与二维码尺寸用企业模板，
+	//           个人只保留 customText、位移与当日日期样式；
+	//   false = 员工自定义，整份 Layout 生效。
+	// 列 NOT NULL DEFAULT 0：存量行都是「员工自己调过的」，升级后行为不变；
+	// 新员工（没有本行）在读取侧按跟随企业处理。
+	FollowCompany bool      `gorm:"column:follow_company" json:"-"`
+	CreatedAt     time.Time `gorm:"column:created_at" json:"-"`
+	UpdatedAt     time.Time `gorm:"column:updated_at" json:"-"`
+}
+
+// PosterTemplate 企业级海报模板（0097）：企业管理员统一配置的员工默认海报版式。
+//
+// 一家企业最多一行（company_id 唯一）；没有行 = 未配置，员工端回落内置默认版式。
+// 只管「版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸」这类品牌级维度；
+// 个人标语（customText）、位移与当日日期样式始终归员工自己（见 handler/poster.go
+// 的 mergePosterLayout），所以本表里的 Layout 存的是完整合法版式但个人项恒为默认值。
+type PosterTemplate struct {
+	ID        int64     `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
+	CompanyID int64     `gorm:"column:company_id;uniqueIndex" json:"companyId"`
+	Layout    string    `gorm:"column:layout;type:text" json:"-"` // 版式 JSON（见 handler/poster.go）
+	UpdatedAt time.Time `gorm:"column:updated_at" json:"updatedAt"`
 }
 
 // CompanyWXApp 租户的小程序凭据（一个企业一个小程序）。

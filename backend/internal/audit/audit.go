@@ -186,6 +186,10 @@ const (
 	// ActionStaffStyleReset 企业管理员一键清空本企业全部员工的样式覆盖（全部恢复跟随企业）。
 	// 影响所有员工已保存的自选风格 / 名片卡背景，属于批量破坏性写操作，必须留痕。
 	ActionStaffStyleReset = "staffstyle.reset"
+	// ActionPosterTemplateSave 企业管理员保存本企业的海报模板（员工默认跟随）。
+	ActionPosterTemplateSave = "poster.template.save"
+	// ActionPosterTemplateReset 企业管理员把海报模板恢复为内置默认（删掉企业模板行）。
+	ActionPosterTemplateReset = "poster.template.reset"
 
 	ActionApplyApprove = "apply.approve"
 	ActionApplyReject  = "apply.reject"

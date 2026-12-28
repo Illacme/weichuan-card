@@ -67,6 +67,14 @@
     </view>
   </view>
 
+  <!-- 企业海报模板状态条（0097）：企业配了模板才显示。跟随中只说明；员工改过
+       版式 / 配色 / 元素 / 尺寸后转为自定义，给「恢复跟随企业」入口（只换回企业
+       版式，个人标语与拖动位置保留）。只读态不显示——访客改不了也恢复不了。 -->
+  <view class="tpl-bar" wx:if="{{!loading && !error && canEdit && companyTemplate}}">
+    <text class="tpl-bar-txt">{{followCompany ? '当前使用企业统一模板' : '已自定义版式（未跟随企业模板）'}}</text>
+    <text class="tpl-bar-btn" wx:if="{{!followCompany}}" bindtap="restoreCompany">恢复跟随企业</text>
+  </view>
+
   <!-- 常驻提示：拖动这件事没有任何视觉线索，藏进工具里没人会发现。
        只读态不显示——访客没有拖动可拖的东西。 -->
   <view class="drag-tip" wx:if="{{!loading && !error && canEdit}}">按住海报拖动信息区 · 按住二维码可单独挪码</view>

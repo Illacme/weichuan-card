@@ -1,0 +1,340 @@
+<template>
+  <el-card class="poster-template-card">
+    <!-- 内嵌在「小程序设置」页签里时，重新加载由父组件切换栏右侧的按钮统一提供；
+         独立访问时才渲染自己的页签栏。 -->
+    <div v-if="!props.embedded" class="page-bar">
+      <h3>海报模板</h3>
+      <div class="page-bar-actions">
+        <span v-if="dirty" class="dirty-tag">有未保存的修改</span>
+        <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
+      </div>
+    </div>
+
+    <!-- 拉取失败时表单停在内置默认值上，此时保存会把企业已配好的海报模板覆盖成默认版式，
+         故首次加载未成功时禁用保存并说明原因（与「内容与展示」页同口径）。 -->
+    <el-alert
+      v-if="!loadOk && !loading"
+      type="error"
+      :closable="false"
+      show-icon
+      class="pt-load-fail"
+      title="海报模板未加载成功，已禁用保存"
+    >
+      页面上现在显示的是内置默认版式，不是该企业的实际模板。此时保存会覆盖已有模板。
+      <el-button link type="primary" size="small" @click="load">重新加载</el-button>
+    </el-alert>
+
+    <p class="pt-intro">
+      员工在小程序「生成海报」里默认套用这里的版式、配色、显示元素与尺寸。员工自己改版式 / 配色 / 元素后转为「自定义」，可在海报页一键「恢复跟随企业」；个人标语、拖动位置与当日日期样式始终由员工自己设置，不受本模板影响。
+    </p>
+
+    <el-form label-width="120px" class="pt-form">
+      <el-divider content-position="left">版式与配色</el-divider>
+      <el-form-item label="版式模板">
+        <el-radio-group v-model="layout.template" class="pt-radios">
+          <el-radio v-for="t in TEMPLATES" :key="t.key" :value="t.key" :label="t.key">{{ t.name }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="文字配色">
+        <el-radio-group v-model="layout.textColor" class="pt-radios">
+          <el-radio v-for="c in TEXT_COLORS" :key="c.key" :value="c.key" :label="c.key">{{ c.name }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+
+      <el-divider content-position="left">显示元素</el-divider>
+      <el-form-item v-for="t in TOGGLES" :key="t.key" :label="t.label">
+        <el-switch v-model="(layout as any)[t.key]" />
+        <span class="pt-tip">{{ t.tip }}</span>
+      </el-form-item>
+
+      <el-divider content-position="left">尺寸</el-divider>
+      <el-form-item label="头像大小">
+        <el-radio-group v-model="layout.avatarSize" class="pt-radios">
+          <el-radio v-for="a in AVATAR_SIZES" :key="a.value" :value="a.value" :label="a.value">{{ a.name }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item label="二维码大小">
+        <el-radio-group v-model="layout.qrSize" class="pt-radios">
+          <el-radio v-for="q in QR_SIZES" :key="q.value" :value="q.value" :label="q.value">{{ q.name }}</el-radio>
+        </el-radio-group>
+      </el-form-item>
+    </el-form>
+
+    <div class="pt-foot">
+      <el-button
+        :loading="resetting"
+        :disabled="!loadOk || resetting || (!configured && !dirty)"
+        @click="resetDefault"
+      >恢复默认模板</el-button>
+      <span class="pt-foot-tip">
+        {{ configured
+          ? '当前已保存企业海报模板：员工端默认跟随，员工仍可在海报页自定义后恢复跟随'
+          : '当前未保存企业模板：员工端使用内置默认版式' }}
+      </span>
+    </div>
+  </el-card>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, computed, onMounted } from 'vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  getPosterTemplate,
+  savePosterTemplate,
+  resetPosterTemplate,
+  type PosterLayoutData,
+} from '@/api/content'
+
+const props = defineProps<{ embedded?: boolean }>()
+
+// 版式 / 配色 / 元素 / 尺寸的取值必须与后端 handler/poster.go 的白名单一一对应，
+// 否则保存回去会被归一成默认值（管理员选了「居中」却变回「经典」）。
+const TEMPLATES = [
+  { key: 'classic', name: '经典' },
+  { key: 'center', name: '居中' },
+  { key: 'minimal', name: '极简' },
+  { key: 'card', name: '卡片' },
+  { key: 'split', name: '分栏' },
+  { key: 'left', name: '大字' },
+  { key: 'stack', name: '清单' },
+  { key: 'poster', name: '画报' },
+]
+const TEXT_COLORS = [
+  { key: 'auto', name: '自动（按背景）' },
+  { key: 'light', name: '浅色字' },
+  { key: 'dark', name: '深色字' },
+]
+// 默认值与后端 DefaultPosterLayout 一致：座机 / 邮箱默认关（以前从不出现在海报上），
+// 其余默认开（含小程序码——它是海报唯一的落地入口）。
+const TOGGLES: { key: keyof PosterLayoutData; label: string; tip: string }[] = [
+  { key: 'showAvatar', label: '头像', tip: '员工头像' },
+  { key: 'showName', label: '姓名', tip: '关闭后职位升为标题行' },
+  { key: 'showTitle', label: '职位', tip: '' },
+  { key: 'showCompany', label: '公司', tip: '' },
+  { key: 'showAddress', label: '地址', tip: '' },
+  { key: 'showPhone', label: '手机', tip: '' },
+  { key: 'showLandline', label: '座机', tip: '默认关闭，需要时打开' },
+  { key: 'showEmail', label: '邮箱', tip: '默认关闭，需要时打开' },
+  { key: 'showQr', label: '小程序码', tip: '海报唯一的扫码入口，建议保持开启' },
+]
+const AVATAR_SIZES = [
+  { value: 56, name: '小' },
+  { value: 72, name: '中' },
+  { value: 88, name: '大' },
+]
+const QR_SIZES = [
+  { value: 0, name: '自动' },
+  { value: 76, name: '小' },
+  { value: 104, name: '中' },
+  { value: 140, name: '大' },
+]
+
+const DEFAULT_LAYOUT: PosterLayoutData = {
+  template: 'classic',
+  showAvatar: true,
+  showName: true,
+  showTitle: true,
+  showCompany: true,
+  showAddress: true,
+  showPhone: true,
+  showLandline: false,
+  showEmail: false,
+  showQr: true,
+  textColor: 'auto',
+  customText: '',
+  offsetX: 0,
+  offsetY: 0,
+  qrOffsetX: 0,
+  qrOffsetY: 0,
+  qrSize: 0,
+  avatarSize: 72,
+  dailyDateStyle: 'quiet',
+}
+
+const layout = reactive<PosterLayoutData>({ ...DEFAULT_LAYOUT })
+const loading = ref(false)
+const saving = ref(false)
+const resetting = ref(false)
+const loadOk = ref(false)
+const configured = ref(false)
+const savedSnapshot = ref('')
+
+function applyLayout(p: Partial<PosterLayoutData> | null | undefined) {
+  const src = p || {}
+  layout.template = typeof src.template === 'string' ? src.template : DEFAULT_LAYOUT.template
+  layout.textColor = typeof src.textColor === 'string' ? src.textColor : DEFAULT_LAYOUT.textColor
+  layout.customText = typeof src.customText === 'string' ? src.customText : ''
+  layout.offsetX = Number(src.offsetX ?? 0)
+  layout.offsetY = Number(src.offsetY ?? 0)
+  layout.qrOffsetX = Number(src.qrOffsetX ?? 0)
+  layout.qrOffsetY = Number(src.qrOffsetY ?? 0)
+  layout.qrSize = Number(src.qrSize ?? 0)
+  layout.avatarSize = Number(src.avatarSize ?? 72)
+  layout.dailyDateStyle = typeof src.dailyDateStyle === 'string' ? src.dailyDateStyle : 'quiet'
+  for (const t of TOGGLES) {
+    const k = t.key
+    if (typeof (DEFAULT_LAYOUT as any)[k] === 'boolean') {
+      ;(layout as any)[k] = typeof (src as any)[k] === 'boolean' ? (src as any)[k] : (DEFAULT_LAYOUT as any)[k]
+    }
+  }
+}
+
+// 只提交企业模板维度：个人项（customText / 位移 / dailyDateStyle）不随模板保存，
+// 后端也会把它们清回默认（员工自己的那几项从员工设置行读）。
+function payload(): Partial<PosterLayoutData> {
+  return {
+    template: layout.template,
+    textColor: layout.textColor,
+    showAvatar: layout.showAvatar,
+    showName: layout.showName,
+    showTitle: layout.showTitle,
+    showCompany: layout.showCompany,
+    showAddress: layout.showAddress,
+    showPhone: layout.showPhone,
+    showLandline: layout.showLandline,
+    showEmail: layout.showEmail,
+    showQr: layout.showQr,
+    avatarSize: layout.avatarSize,
+    qrSize: layout.qrSize,
+  }
+}
+function formSnapshot(): string {
+  return JSON.stringify(payload())
+}
+const dirty = computed(() => loadOk.value && formSnapshot() !== savedSnapshot.value)
+const canSave = computed(() => loadOk.value && !loading.value)
+
+async function load() {
+  loading.value = true
+  try {
+    const d = await getPosterTemplate()
+    applyLayout(d?.layout)
+    configured.value = d?.configured === true
+    savedSnapshot.value = formSnapshot()
+    loadOk.value = true
+  } catch {
+    // 拉取失败保持 loadOk=false：保存被禁用，避免把默认值写回去覆盖已有模板
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save() {
+  if (!loadOk.value) {
+    ElMessage.warning('海报模板未加载成功，已阻止保存以免覆盖已有模板，请先重新加载')
+    return
+  }
+  saving.value = true
+  try {
+    const d = await savePosterTemplate(payload())
+    applyLayout(d?.layout)
+    configured.value = true
+    savedSnapshot.value = formSnapshot()
+    ElMessage.success('已保存企业海报模板，员工下次打开海报页即可看到')
+  } catch {
+    ElMessage.error('保存失败，请稍后重试')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function resetDefault() {
+  if (!loadOk.value || resetting.value) return
+  try {
+    await ElMessageBox.confirm(
+      '确定把企业海报模板恢复为内置默认版式吗？保存后员工端跟随者将按默认版式显示（员工个人标语与位置不受影响）。',
+      '提示',
+      { type: 'warning', confirmButtonText: '恢复默认', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  resetting.value = true
+  try {
+    const d = await resetPosterTemplate()
+    applyLayout(d?.layout)
+    configured.value = d?.configured === true
+    savedSnapshot.value = formSnapshot()
+    ElMessage.success('已恢复默认海报模板')
+  } catch {
+    ElMessage.error('恢复失败，请稍后重试')
+  } finally {
+    resetting.value = false
+  }
+}
+
+onMounted(() => {
+  void load()
+})
+
+defineExpose({ load, save, loading, saving, loadOk, canSave, dirty, configured })
+</script>
+
+<style scoped>
+.poster-template-card {
+  overflow: visible;
+}
+.poster-template-card :deep(.el-card__body) {
+  overflow: visible;
+}
+.page-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.page-bar h3 {
+  margin: 0;
+}
+.page-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dirty-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #fdf6ec;
+  border: 1px solid #f3d19e;
+  color: #b88230;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.pt-load-fail {
+  margin-bottom: 12px;
+}
+.pt-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #606266;
+  line-height: 1.7;
+  max-width: 760px;
+}
+.pt-form {
+  max-width: 720px;
+}
+.pt-radios {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.pt-tip {
+  margin-left: 10px;
+  font-size: 12px;
+  color: #909399;
+}
+.pt-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  max-width: 720px;
+}
+.pt-foot-tip {
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.6;
+}
+</style>

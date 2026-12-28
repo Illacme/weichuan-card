@@ -95,6 +95,8 @@ export const ACTION_LABELS: Record<string, string> = {
   // 与「管理员绑定微信」分开记，便于按 actor_type 区分是谁给谁开的口子
   'employee.wx_bind': '员工绑定微信',
   'staffstyle.reset': '重置员工名片样式',
+  'poster.template.save': '保存企业海报模板',
+  'poster.template.reset': '恢复默认海报模板',
   'apply.approve': '通过申请',
   'apply.reject': '驳回申请',
   // 备份：执行与下载都是「数据离开系统边界」，与导出员工信息同级敏感
