@@ -45,15 +45,14 @@ const STYLE_IDS = STYLE_ITEMS.map((t) => t.id)
 const BRAND_IDS = BRAND_ITEMS.map((t) => t.id)
 const comboId = (s: string, b: string | null) => `${s}--${b || 'default'}`
 
-// 0095：风格页保存时还会带上名片卡背景与 6 个展示信息开关（缺省值）。
+// 外观页保存时一并提交的背景与分享封面缺省值（整页背景、名片卡背景、分享封面）。
 // 各用例的保存断言统一展开这份默认值，改字段时只改一处。
+// 展示信息 6 个 show* 与员工自助 2 个开关已不在本页提交（唯一入口分别是
+// 「内容与展示」页与「员工管理」页），因此这里刻意不含它们。
 const CARD_DEFAULTS = {
+  bgImage: '', bgMask: 0,
   cardBgImage: '', cardBgMask: 40,
-  showCompanyNameOnCard: true, showCaseButton: true,
-  showContactPhone: true, showContactLandline: true,
-  showContactEmail: true, showContactAddress: true,
-  // 0096：分享封面（空串 = 未配置）与员工自助开关（缺省关闭 = 企业统一配置）
-  shareCover: '', staffStyleEnabled: false, staffCardBgEnabled: false,
+  shareCover: '',
 }
 
 const DEFAULT_LAYOUT = {
@@ -95,6 +94,15 @@ vi.mock('@/components/UploadField.vue', () => ({
     props: ['modelValue', 'libraryType', 'multiple', 'tip'],
     emits: ['update:modelValue'],
     template: `<input class="uf-stub" :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
+  }),
+}))
+// 整页背景原图查看器：只在点效果预览时出现，桩成可点击关闭的浮层即可
+vi.mock('@/components/ImageViewer.vue', () => ({
+  default: defineComponent({
+    name: 'ImageViewerStub',
+    props: ['urlList'],
+    emits: ['close'],
+    template: `<div class="image-viewer" @click="$emit('close')">{{ urlList[0] }}</div>`,
   }),
 }))
 
@@ -188,7 +196,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
 
     expect(mocks.getHomeLayout).toHaveBeenCalledTimes(1)
     expect(mocks.getStylePresets).toHaveBeenCalledTimes(1)
-    expect(w.findAll('.picker-step')).toHaveLength(8)
+    expect(w.findAll('.picker-step')).toHaveLength(6)
     expect(w.text()).toContain('整体风格')
     expect(w.text()).toContain('品牌配色')
     expect(w.text()).toContain('顶部主色浓度')
@@ -363,7 +371,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
       layoutVariants: {},
       ...CARD_DEFAULTS,
     })
-    expect(ElMessage.success).toHaveBeenCalledWith('已保存小程序风格模板')
+    expect(ElMessage.success).toHaveBeenCalledWith('已保存外观风格设置')
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
   })
 
@@ -998,7 +1006,7 @@ describe('content/MpTheme（页面排版）', () => {
     await flush()
     expect(w.find('.guide-body').exists()).toBe(true)
     expect(w.find('.guide-btn').attributes('aria-expanded')).toBe('true')
-    expect(w.find('.guide-body').text()).toContain('八步配置')
+    expect(w.find('.guide-body').text()).toContain('六步配置')
     expect(w.find('.guide-body').text()).toContain('预览与生效')
   })
 
@@ -1028,21 +1036,21 @@ describe('content/MpTheme（页面排版）', () => {
   })
 })
 
-// ===== 0095：名片卡背景素材（第 5 步） + 展示信息 chips（第 6 步） + 375×812 真机比例 =====
+// ===== 0095：背景（第 5 步：整页背景 + 名片卡背景） + 375×812 真机比例 =====
 const BG_ITEMS = [
   { id: 'cbg-noir-gold', name: '黑金流纹', category: 'cardbg', style: 'premium', file: 'cardbgs/cbg-noir-gold.jpg', thumb: 'thumbs/cardbgs/cbg-noir-gold.jpg', width: 750, height: 520, tags: [] },
   { id: 'cbg-tech-grid', name: '科技网格', category: 'cardbg', style: 'tech', file: 'cardbgs/cbg-tech-grid.jpg', thumb: 'thumbs/cardbgs/cbg-tech-grid.jpg', width: 750, height: 520, tags: [] },
 ]
 const BG_URL = '/api/assets/file/cardbgs/cbg-noir-gold.jpg'
+const PAGE_BG_URL = '/uploads/t/1/page-bg.jpg'
 
-describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机比例）', () => {
+describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
   const modeBtns = (w: any) => w.findAll('.preview-mode .mode-btn')
   const liveFrame = (w: any) => w.find('iframe.live-frame')
   const liveSrc = (w: any) => liveFrame(w).attributes('srcdoc') || ''
   const bgThumbs = (w: any) => w.findAll('.bg-strip .bg-thumb')
-  const fieldChips = (w: any) => w.findAll('.field-chip')
-  const chipByLabel = (w: any, label: string) =>
-    fieldChips(w).find((c: any) => c.text() === label)
+  const pageBg = (w: any) => w.find('.page-bg')
+  const cardBg = (w: any) => w.find('.card-bg')
 
   beforeEach(() => {
     mocks.getHomeLayout.mockReset()
@@ -1054,28 +1062,95 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('页面共 8 步：第 5 步名片卡背景（横滑素材 + 无背景）、第 6 步展示信息 chips、第 7 步分享封面、第 8 步员工自助', async () => {
+  it('页面共 6 步：第 5 步背景（整页背景 + 名片卡背景同区）、第 6 步分享封面（转发缩略图）', async () => {
     const w = await mountPage()
     await flush()
-    expect(w.findAll('.picker-step')).toHaveLength(8)
+    expect(w.findAll('.picker-step')).toHaveLength(6)
     const steps = w.findAll('.picker-step')
-    expect(steps[4].find('h4').text()).toBe('名片卡背景')
-    expect(steps[5].find('h4').text()).toBe('展示信息')
-    expect(steps[6].find('h4').text()).toBe('分享封面')
-    expect(steps[7].find('h4').text()).toBe('员工自助')
-    // 默认无背景：无背景按钮选中，不显示遮罩滑杆，chips 全部开启
+    expect(steps[4].find('h4').text()).toBe('背景')
+    expect(steps[4].text()).toContain('整页背景（铺满名片页）')
+    expect(steps[4].text()).toContain('名片卡背景（只铺在卡片里）')
+    expect(steps[5].find('h4').text()).toBe('分享封面（转发缩略图）')
+    // 展示信息与员工自助不再出现在外观页：唯一入口分别是「内容与展示」页与「员工管理」页
+    expect(w.findAll('.field-chip')).toHaveLength(0)
+    expect(w.findAll('.staff-switch-row')).toHaveLength(0)
+    // 默认无背景：名片卡无背景按钮选中、整页无预览，只有第 3 步顶部浓度一条滑杆
     expect(bgThumbs(w)).toHaveLength(3)
     expect(w.find('.bg-thumb-none').classes()).toContain('selected')
-    expect(w.findAll('.strength-row')).toHaveLength(1) // 只有第 3 步顶部浓度
-    expect(fieldChips(w)).toHaveLength(6)
-    expect(w.findAll('.field-chip.on')).toHaveLength(6)
+    expect(w.findAll('.strength-row')).toHaveLength(1)
+    expect(pageBg(w).find('.bg-preview').exists()).toBe(false)
     expect(mocks.listLibrary).toHaveBeenCalledWith({ type: 'cardbg', size: 60 })
     // 预览区底部状态条：无背景 / 信息全显示
-    expect(w.find('.card-status').text()).toContain('背景：无背景')
+    expect(w.find('.card-status').text()).toContain('名片卡背景：无背景')
     expect(w.find('.card-status').text()).toContain('信息全显示')
   })
 
-  it('点选背景素材：自动切实时预览、注入 has-bg 与反白规则、保存带上背景与遮罩', async () => {
+  it('整页背景：上传后出现遮罩滑杆与版式预览，拖遮罩即时变深浅，保存提交 bgImage/bgMask', async () => {
+    const w = await mountPage()
+    await flush()
+
+    await pageBg(w).find('.uf-stub').setValue(PAGE_BG_URL)
+    await flush()
+    const rows = pageBg(w).findAll('.strength-row')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].find('.strength-label').text()).toBe('遮罩浓度')
+    expect(rows[0].find('.strength-val').text()).toBe('0%')
+    const preview = pageBg(w).find('.bg-preview')
+    expect(preview.exists()).toBe(true)
+    expect(preview.find('.bg-preview-img').attributes('src')).toBe(PAGE_BG_URL)
+    expect(preview.find('.bg-preview-mask').attributes('style')).toContain('0')
+    expect(w.find('.card-status').text()).toContain('整页背景已设')
+
+    await rows[0].find('input.el-slider').setValue('55')
+    await flush()
+    expect(pageBg(w).find('.strength-row .strength-val').text()).toBe('55%')
+    expect(pageBg(w).find('.bg-preview-mask').attributes('style')).toContain('0.55')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+      ...CARD_DEFAULTS,
+      bgImage: PAGE_BG_URL,
+      bgMask: 55,
+    })
+  })
+
+  it('整页背景：点预览打开原图查看器；「清除背景」把图与遮罩一起归零', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT, bgImage: PAGE_BG_URL, bgMask: 70 })
+    await flush()
+    await pageBg(w).find('.bg-preview').trigger('click')
+    await flush()
+    expect(w.find('.image-viewer').exists()).toBe(true)
+    await w.find('.image-viewer').trigger('click')
+    await flush()
+    expect(w.find('.image-viewer').exists()).toBe(false)
+
+    const clear = pageBg(w).findAll('.el-button').find((b: any) => b.text() === '清除背景')!
+    await clear.trigger('click')
+    await flush()
+    expect(pageBg(w).find('.bg-preview').exists()).toBe(false)
+    expect(w.find('.card-status').text()).not.toContain('整页背景已设')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({ bgImage: '', bgMask: 0 }))
+  })
+
+  it('load 读回整页背景与遮罩：预览同步，未改动时保存原样写回并保持「使用中」', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT, bgImage: PAGE_BG_URL, bgMask: 30 })
+    await flush()
+    expect(pageBg(w).find('.bg-preview-mask').attributes('style')).toContain('0.3')
+    expect(w.find('.pane-combo-line').text()).toContain('使用中')
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      bgImage: PAGE_BG_URL,
+      bgMask: 30,
+    }))
+  })
+
+  it('点选名片卡背景素材：自动切实时预览、注入 has-bg 与反白规则、保存带上背景与遮罩', async () => {
     const w = await mountPage()
     await flush()
 
@@ -1096,8 +1171,8 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     // 有覆盖项时不再提示「两视图一致」
     expect(w.find('.mode-hint').exists()).toBe(false)
     // 状态条显示背景名与遮罩
-    expect(w.find('.card-status').text()).toContain('背景：黑金流纹')
-    expect(w.find('.card-status').text()).toContain('遮罩 40%')
+    expect(w.find('.card-status').text()).toContain('名片卡背景：黑金流纹')
+    expect(w.find('.card-status').text()).toContain('名片卡遮罩 40%')
 
     await (w.vm as any).save()
     await flush()
@@ -1110,23 +1185,23 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     })
   })
 
-  it('遮罩浓度滑杆：拖动即时更新预览里的蒙层透明度，保存新值；点回无背景可清空', async () => {
+  it('名片卡遮罩滑杆：拖动即时更新预览里的蒙层透明度，保存新值；点回无背景可清空', async () => {
     const w = await mountPage()
     await flush()
     await bgThumbs(w)[1].trigger('click')
     await flush()
 
-    const rows = w.findAll('.strength-row')
-    expect(rows).toHaveLength(2)
-    const maskRow = rows[1]
+    const rows = cardBg(w).findAll('.strength-row')
+    expect(rows).toHaveLength(1)
+    const maskRow = rows[0]
     expect(maskRow.find('.strength-label').text()).toBe('遮罩浓度')
     expect(maskRow.find('.strength-val').text()).toBe('40%')
 
     await maskRow.find('input.el-slider').setValue('75')
     await flush()
-    expect(w.findAll('.strength-row')[1].find('.strength-val').text()).toBe('75%')
+    expect(cardBg(w).find('.strength-row .strength-val').text()).toBe('75%')
     expect(liveSrc(w)).toContain('rgba(0,0,0,0.75)')
-    expect(w.find('.card-status').text()).toContain('遮罩 75%')
+    expect(w.find('.card-status').text()).toContain('名片卡遮罩 75%')
 
     await (w.vm as any).save()
     await flush()
@@ -1140,68 +1215,10 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     await flush()
     expect(w.find('.bg-thumb-none').classes()).toContain('selected')
     expect(modeBtns(w)[0].classes()).toContain('active')
-    expect(w.find('.card-status').text()).toContain('背景：无背景')
+    expect(w.find('.card-status').text()).toContain('名片卡背景：无背景')
   })
 
-  it('展示信息 chips：点掉「座机」即时隐藏对应行、自动切实时预览，再点恢复并回静态封面', async () => {
-    const w = await mountPage()
-    await flush()
-
-    await chipByLabel(w, '座机').trigger('click')
-    await flush()
-
-    expect(chipByLabel(w, '座机').classes()).not.toContain('on')
-    expect(chipByLabel(w, '座机').attributes('aria-pressed')).toBe('false')
-    expect(modeBtns(w)[1].classes()).toContain('active')
-    const src = liveSrc(w)
-    expect(src).toContain('.card.emp-card .ec-contact .ec-col-r .ec-line:first-child{display:none;}')
-    expect(w.find('.card-status').text()).toContain('已隐藏：座机')
-    // 未保存：不能显示使用中
-    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
-
-    await (w.vm as any).save()
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
-      showContactLandline: false,
-      showContactPhone: true,
-      showContactEmail: true,
-      showContactAddress: true,
-      showCompanyNameOnCard: true,
-      showCaseButton: true,
-    }))
-
-    await chipByLabel(w, '座机').trigger('click')
-    await flush()
-    expect(chipByLabel(w, '座机').classes()).toContain('on')
-    expect(modeBtns(w)[0].classes()).toContain('active')
-    expect(liveFrame(w).exists()).toBe(false)
-  })
-
-  it('关掉手机+座机+邮箱：整块联系表收起；关公司名+案例按钮：整行收起；只留案例按钮时贴右', async () => {
-    const w = await mountPage()
-    await flush()
-
-    for (const label of ['手机', '座机', '邮箱']) {
-      await chipByLabel(w, label).trigger('click')
-      await flush()
-    }
-    let src = liveSrc(w)
-    expect(src).toContain('.card.emp-card .ec-rows{display:none;}')
-
-    await chipByLabel(w, '公司名').trigger('click')
-    await flush()
-    src = liveSrc(w)
-    expect(src).toContain('.card.emp-card .ec-line3{justify-content:flex-end;}')
-    expect(src).not.toContain('.ec-line3{display:none;}')
-
-    await chipByLabel(w, '案例按钮').trigger('click')
-    await flush()
-    src = liveSrc(w)
-    expect(src).toContain('.card.emp-card .ec-line3{display:none;}')
-    expect(w.find('.card-status').text()).toContain('已隐藏：公司名 / 案例按钮 / 手机 / 座机 / 邮箱')
-  })
-
-  it('load 读回背景/遮罩/隐藏字段：直接落在实时预览，状态条与「使用中」同步', async () => {
+  it('展示信息只读：后端下发的隐藏项在实时预览与状态条同步，本页不提交 6 个 show* 字段', async () => {
     const w = await mountPage({
       ...DEFAULT_LAYOUT,
       cardBgImage: BG_URL,
@@ -1218,20 +1235,23 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     expect(src).toContain('rgba(0,0,0,0.6)')
     expect(src).toContain('.ec-col-r .ec-line:last-child{display:none;}')
     expect(src).toContain('.card.emp-card .ec-addr{display:none;}')
-    expect(chipByLabel(w, '邮箱').classes()).not.toContain('on')
-    expect(w.find('.card-status').text()).toContain('背景：黑金流纹')
-    expect(w.find('.card-status').text()).toContain('遮罩 60%')
+    expect(w.find('.card-status').text()).toContain('名片卡背景：黑金流纹')
+    expect(w.find('.card-status').text()).toContain('名片卡遮罩 60%')
     expect(w.find('.card-status').text()).toContain('已隐藏：邮箱 / 地址')
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
+    // 本页没有任何可点的展示信息开关（唯一编辑入口在「内容与展示」页）
+    expect(w.findAll('.field-chip')).toHaveLength(0)
 
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
-      cardBgImage: BG_URL,
-      cardBgMask: 60,
-      showContactEmail: false,
-      showContactAddress: false,
-    }))
+    const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload).toMatchObject({ cardBgImage: BG_URL, cardBgMask: 60 })
+    for (const k of [
+      'showCompanyNameOnCard', 'showCaseButton', 'showContactPhone',
+      'showContactLandline', 'showContactEmail', 'showContactAddress',
+    ]) {
+      expect(payload, `${k} 不应由外观页提交`).not.toHaveProperty(k)
+    }
   })
 
   it('旧后端不下发新字段：缺省无背景 / 遮罩 40 / 全显示，静态封面与「使用中」零突变', async () => {
@@ -1239,7 +1259,6 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     await flush()
 
     expect(w.find('.bg-thumb-none').classes()).toContain('selected')
-    expect(w.findAll('.field-chip.on')).toHaveLength(6)
     expect(modeBtns(w)[0].classes()).toContain('active')
     expect(w.find('.card-status').text()).toContain('信息全显示')
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
@@ -1266,25 +1285,6 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
     expect(mocks.saveHomeLayout).toHaveBeenCalled()
   })
 
-  it('refreshShowFields：样式页保存后只同步 6 个开关，不动本页背景草稿', async () => {
-    const w = await mountPage()
-    await flush()
-    await bgThumbs(w)[1].trigger('click')
-    await flush()
-    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
-
-    mocks.getHomeLayout.mockResolvedValueOnce({
-      ...DEFAULT_LAYOUT, cardBgImage: BG_URL, cardBgMask: 60,
-      showContactPhone: false,
-    })
-    await (w.vm as any).refreshShowFields()
-    await flush()
-
-    expect(chipByLabel(w, '手机').classes()).not.toContain('on')
-    // 背景草稿保留用户刚选的（没被后端旧值冲掉）
-    expect(bgThumbs(w)[1].classes()).toContain('selected')
-  })
-
   it('预览窗按 375×812 真机比例显示，并在提示里写明', async () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'MpTheme.vue'), 'utf-8')
     expect(src).toMatch(/\.theme-preview\s*\{[^}]*aspect-ratio:\s*375 \/ 812/)
@@ -1293,12 +1293,11 @@ describe('content/MpTheme（0095 名片卡背景 + 展示信息 chips + 真机�
   })
 })
 
-// ===== 0096：分享封面（第 7 步） + 员工自助开关（第 8 步） =====
+// ===== 0096：分享封面（第 6 步，转发缩略图） =====
 const SHARE_URL = '/uploads/t/1/share-cover.png'
 
-describe('content/MpTheme（0096 分享封面 + 员工自助）', () => {
+describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
   const coverInput = (w: any) => w.find('.share-cover-field .uf-stub')
-  const staffSwitches = (w: any) => w.findAll('.staff-switch-row .el-switch')
 
   beforeEach(() => {
     mocks.getHomeLayout.mockReset()
@@ -1310,13 +1309,10 @@ describe('content/MpTheme（0096 分享封面 + 员工自助）', () => {
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('缺省：分享封面为空、员工自助两个开关都关，保存带上缺省值且「使用中」零突变', async () => {
+  it('缺省：分享封面为空，保存带上缺省值且「使用中」零突变', async () => {
     const w = await mountPage()
     await flush()
     expect(coverInput(w).attributes('value')).toBe('')
-    expect(staffSwitches(w)).toHaveLength(2)
-    expect((staffSwitches(w)[0].element as HTMLInputElement).checked).toBe(false)
-    expect((staffSwitches(w)[1].element as HTMLInputElement).checked).toBe(false)
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
 
     await (w.vm as any).save()
@@ -1339,36 +1335,32 @@ describe('content/MpTheme（0096 分享封面 + 员工自助）', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
       shareCover: SHARE_URL,
-      staffStyleEnabled: false,
-      staffCardBgEnabled: false,
     }))
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
   })
 
-  it('打开员工自助开关：保存提交两个开关，load 读回并保持「使用中」', async () => {
-    const w = await mountPage({
-      ...DEFAULT_LAYOUT,
-      shareCover: SHARE_URL,
-      staffStyleEnabled: true,
-      staffCardBgEnabled: true,
-    })
+  it('分享封面：load 读回已保存的值并保持「使用中」', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT, shareCover: SHARE_URL })
     await flush()
     expect(coverInput(w).attributes('value')).toBe(SHARE_URL)
-    expect((staffSwitches(w)[0].element as HTMLInputElement).checked).toBe(true)
-    expect((staffSwitches(w)[1].element as HTMLInputElement).checked).toBe(true)
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
+  })
 
-    // 关掉「整体风格」维度：进未保存态，保存提交 false / true
-    await staffSwitches(w)[0].setValue(false)
+  it('员工自助开关不在外观页：不渲染两个开关，保存也不提交 staff* 字段', async () => {
+    const w = await mountPage()
     await flush()
-    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+    expect(w.findAll('.staff-switch-row')).toHaveLength(0)
+    expect(w.text()).not.toContain('允许员工自选整体风格')
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
-      shareCover: SHARE_URL,
-      staffStyleEnabled: false,
-      staffCardBgEnabled: true,
-    }))
+    const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload).not.toHaveProperty('staffStyleEnabled')
+    expect(payload).not.toHaveProperty('staffCardBgEnabled')
+  })
+
+  it('外观页不再暴露 refreshShowFields：展示信息只在「内容与展示」页可改', async () => {
+    const w = await mountPage()
+    await flush()
+    expect((w.vm as any).refreshShowFields).toBeUndefined()
   })
 })
-

@@ -1,8 +1,8 @@
 <template>
   <div class="mp-settings">
     <!-- 自有的标签页切换栏：① 复用 el-tabs 的页签切换 / lazy 挂载能力，但隐藏其原生
-         header（hidden-header），改用这里的 .tabs-bar 渲染页签，方便把「风格模板」页专属的
-         「保存风格 / 重新加载」按钮放在同一行最右侧；
+         header（hidden-header），改用这里的 .tabs-bar 渲染页签，方便把「保存 / 重新加载 /
+         刷新缓存」按钮放在同一行最右侧；
          ② .tabs-bar 在页面滚动时固定顶部（sticky），管理员翻阅 12 张风格卡时仍能随时点
          页签或右侧按钮，不必滚回顶部。tab 同时驱动 el-tabs 的 v-model 与这里的选中态。 -->
     <div class="tabs-bar">
@@ -49,14 +49,21 @@
       <el-tab-pane label="访客先看到谁" name="entry" lazy>
         <MpEntry ref="entryRef" embedded />
       </el-tab-pane>
-      <el-tab-pane label="名片页面样式" name="appearance" lazy>
+      <!-- 两个页签按用户心智切分（2026-12-28 收敛重复配置）：
+           「内容与展示」= 放什么、显示哪些、怎么排（HomeLayout）；
+           「外观风格」= 长什么样（MpTheme：风格 / 配色 / 变体 / 背景 / 分享封面）。
+           只有一处能改的字段不再跨页重复出现：6 个展示信息开关只在内容页，
+           整页背景与名片卡背景只在外观页，员工自助开关在「员工管理」页。 -->
+      <el-tab-pane label="内容与展示" name="appearance" lazy>
+        <p class="tab-intro">决定小程序展示哪些内容、怎么排：板块顺序与显示、名片卡显示哪些字段、LOGO 与封面名称、留资入口等。</p>
         <HomeLayout ref="appearanceRef" embedded />
       </el-tab-pane>
-      <!-- 风格模板独立成第三个页签，不塞进「名片页面样式」里当第四块：
-           那一页的三块顺序（首页背景 → 板块顺序 → 详情页时间显示）是产品约定，
+      <!-- 外观页独立成第三个页签，不塞进「内容与展示」里当第四块：
+           那一页的分区顺序（首页文字展示 → … → 详情页时间显示）是产品约定，
            HomeLayout.spec.ts 用源码 indexOf 钉死了，插一块就得改约定。
            页内再按服务端下发的 series 分「整体风格」与「品牌配色」两组。 -->
-      <el-tab-pane label="风格模板" name="theme" lazy>
+      <el-tab-pane label="外观风格" name="theme" lazy>
+        <p class="tab-intro">决定小程序长什么样：整体风格、品牌配色、模块变体、整页背景与名片卡背景、分享封面（转发缩略图）。</p>
         <MpTheme ref="themeRef" embedded />
       </el-tab-pane>
       <!-- 我的行业包从独立菜单并进来：它是开通时套用的只读预设与历史，
@@ -87,8 +94,9 @@ import CustomFields from './CustomFields.vue'
 
 // 小程序端「访客第一眼」的三件事 + 两项低频配置：
 //   ① 入口：扫体验版二维码 / 直接打开（裸启动）时，先看到名片墙还是某位员工的名片；
-//   ② 样式：名片首页的板块顺序与背景，以及两个详情页是否显示「更新于」；
-//   ③ 风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）；
+//   ② 内容与展示：名片首页的板块顺序、显示内容与档位，以及两个详情页是否显示「更新于」；
+//   ③ 外观风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）、
+//      模块变体、整页背景与名片卡背景、分享封面；
 //   ④ 我的行业包：开通时套用的只读预设与历史，低频但查客诉时要用；
 //   ⑤ 自定义字段：行业包带入或自建的字段及字段值，低频且不是写内容主流程。
 // 前三件各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
@@ -101,8 +109,8 @@ type TabName = (typeof TABS)[number]
 
 const TABS_META: { name: TabName; label: string }[] = [
   { name: 'entry', label: '访客先看到谁' },
-  { name: 'appearance', label: '名片页面样式' },
-  { name: 'theme', label: '风格模板' },
+  { name: 'appearance', label: '内容与展示' },
+  { name: 'theme', label: '外观风格' },
   { name: 'industry-pack', label: '我的行业包' },
   { name: 'custom-fields', label: '自定义字段' },
 ]
@@ -113,7 +121,7 @@ const router = useRouter()
 // 页签写进 URL（?tab=appearance）：
 // ① 旧路由 /content/home-layout、/content/mp-entry、/content/my-industry-pack 与
 //    /content/custom-fields 重定向进来时能落到对应页签；
-// ② 同事之间照文档说的「小程序设置 → 名片首页样式」发链接，打开就是那一页。
+// ② 同事之间照文档说的「小程序设置 → 内容与展示 / 外观风格」发链接，打开就是那一页。
 // 作用域由后端按「当前企业」决定（企业管理员本企业、平台超管按 ?companyId=），
 // 前端不按登录身份隐藏页签。
 function fromQuery(): TabName {
@@ -155,17 +163,17 @@ const activeDisabled = computed(() => {
   if (tab.value === 'custom-fields') return !((fieldsRef.value as any)?.canSave ?? true)
   if (tab.value === 'entry') return !((entryRef.value as any)?.canSave ?? true)
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
-  // 「名片页面样式」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
-  // 初始默认值上，此时保存会把企业已配好的背景、板块顺序、LOGO 档位等覆盖成默认值。
+  // 「内容与展示」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
+  // 初始默认值上，此时保存会把企业已配好的板块顺序、LOGO 档位等覆盖成默认值。
   // 故未成功加载过就禁用保存；HomeLayout 内部同样有守卫，这里是让禁用态看得见。
   return !((appearanceRef.value as any)?.canSave ?? true)
 })
-// 保存按钮文案：风格页叫「保存风格」，其余叫「保存」，与各自独立页保持一致。
+// 保存按钮文案：外观页叫「保存风格」，其余叫「保存」，与各自独立页保持一致。
 const saveLabel = computed(() => (tab.value === 'theme' ? '保存风格' : '保存'))
 // 仅风格页的保存有「不改动其它设置」的范围说明。
 const saveTitle = computed(() =>
   tab.value === 'theme'
-    ? '仅提交模板选择，不改动首页背景、板块顺序与详情页时间显示。'
+    ? '仅提交外观相关设置（风格 / 配色 / 变体 / 背景 / 分享封面），不改动板块顺序、显示内容与详情页时间显示。'
     : tab.value === 'custom-fields'
       ? '只提交当前范围的字段值；新增 / 编辑字段定义请用页内按钮。'
       : ''
@@ -178,16 +186,12 @@ async function onSaveActive() {
   if (tab.value === 'industry-pack') return
   const active = activeRef.value as any
   await active?.save?.()
-  // 风格保存成功后，「名片页面样式」页的 LOGO 预览要换成新风格的姿态：它按当前风格
+  // 外观保存成功后，「内容与展示」页的 LOGO 预览要换成新风格的姿态：它按当前风格
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，
   // 不重载那一页的表单，客户在那边未保存的编辑不会被冲掉。
-  // refreshStyle 一次请求同时重读当前风格与名片卡 6 个展示信息开关：
-  //  · 风格决定 LOGO 预览姿态；
-  //  · 6 个开关与风格页 chips 同源，样式页若先打开过、一直挂着，不同步的话
-  //    它再保存一次会把刚改的开关覆盖回去。
+  // 反向不需要：6 个展示信息开关的唯一编辑入口已在「内容与展示」页，外观页只读回显
+  // 且不提交它们，两页之间不再有会被互相覆盖的同名字段（refreshShowFields 已删除）。
   if (tab.value === 'theme') await (appearanceRef.value as any)?.refreshStyle?.()
-  // 反向同理：样式页保存后，已挂载的风格页 chips 同步这 6 项
-  else if (tab.value === 'appearance') await (themeRef.value as any)?.refreshShowFields?.()
 }
 
 // 刷新公开接口缓存（与系统设置页「立即刷新缓存」同一接口）：
@@ -289,6 +293,14 @@ async function onRefreshCache() {
   bottom: 0;
   height: 2px;
   background: #1a8cff;
+}
+/* 页签导语：紧贴切换栏下方一行灰字，先讲清这一页管什么，再进卡片。
+   与页签同宽、不另起卡片，避免看起来像又一张表单。 */
+.tab-intro {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #909399;
 }
 .tab-actions {
   flex: none;

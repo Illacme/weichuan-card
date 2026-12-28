@@ -8038,3 +8038,24 @@ Chrome CDP 实测：六步齐全、13 个背景缩略图（含无背景）、预
 前端壳 `index-DLmEIvUn.js` → `index-Cvy-xyXx.js`（本地 dist 同步一致）；Chrome CDP 实测八步齐全、
 第 7 步上传 / 素材库按钮可见、第 8 步两开关切换保存后 `/api/admin/home-layout` 往返 true/true → false/false 并恢复原状，
 「使用中」状态同步；测试站 `:8080` 未受影响。
+
+## 第一百五十一轮：收敛小程序设置两页重复配置（信息架构，2026-12-28）
+
+「外观风格」与「内容与展示」两页签此前都能改展示信息 / 背景，保存后还互相刷新（`refreshStyle` / `refreshShowFields`），
+同一字段两个入口、两页全量提交会互相覆盖。按「外观页决定长什么样、内容页决定放什么显示哪些怎么排、权限开关归员工管理」收敛：
+
+| 面 | 改动 |
+|---|---|
+| 页签改名 | `MpSettings.vue`：`appearance` → 「内容与展示」、`theme` → 「外观风格」，各加一句导语；保存提示 theme 分支改为「仅提交外观相关设置（风格 / 配色 / 变体 / 背景 / 分享封面）…」 |
+| 外观风格页 | `MpTheme.vue` 八步 → **六步**：1 整体风格、2 品牌配色、3 顶部主色浓度、4 模块变体、5 背景（「整页背景（铺满名片页）」`bgImage`/`bgMask` + 「名片卡背景（只铺在卡片里）」`cardBgImage`/`cardBgMask` 同区）、6 分享封面（转发缩略图）；删除第 6 步 6 枚展示信息 chips 与第 8 步员工自助两开关；`showFields` 仅只读回显（实时预览 `fieldsCss` + 状态条「已隐藏：…」），不提交 6 个 `show*`；删除 `refreshShowFields`；状态条两枚「背景：… / 遮罩 …%」改名「名片卡背景：… / 名片卡遮罩 …%」并新增「整页背景已设」 |
+| 内容与展示页 | `HomeLayout.vue` 删除整块「首页背景」（UploadField、遮罩滑杆、效果预览、ImageViewer），不再读写/提交 `bgImage`/`bgMask`；6 个 `show*` 开关只此一处可编辑；`refreshStyle()` 只重读 `styleId`；LOGO 文案「由「外观风格」决定」 |
+| 员工管理页 | `Employees.vue` 顶部新增「员工自助样式」卡片（`selfStyleEnabled` / `selfCardBgEnabled` 两开关 + 未保存提示 + 保存按钮），读写 `/api/admin/home-layout` 的 `staffStyleEnabled` / `staffCardBgEnabled`；`MpSettings.onSaveActive` 仅 theme 分支调 `refreshStyle` |
+| 守门与文档 | `MpTheme.spec.ts`（六步、整页背景上传/遮罩/预览/查看器/清除/回读、展示信息只读不提交、员工自助不在外观页、`refreshShowFields` 已删、状态条新文案）、`MpSettings.spec.ts`（两页保存字段边界 + 页签名与导语）、`HomeLayout.spec.ts`（无背景控件）、`Employees.spec.ts`（员工自助 4 例）、`miniprogram/tests/home_logo_style.spec.ts`；`docs/openapi.yaml` 只改描述文字（字段与路径不变，181 paths） |
+
+**验证**：无迁移、后端不变；`npx vitest run`（175 文件 / 3103 例）、`vue-tsc --noEmit`、`eslint .`、
+`vite build`、`gen_theme_previews.py --check`、`check_openapi.py`（181 paths / 180 路由）全绿。
+前端壳 `index-Cvy-xyXx.js` → `index-BZJUBZw-.js` → `index-mDzF3D9C.js`（同步本地 dist），`/healthz/ready` 200；
+Chrome CDP 实测正式站：页签改名与导语生效、外观页 6 步、第 5 步两子标题与整页背景上传/清除、名片卡 13 缩略图、
+`.field-chip` 0 / `.staff-switch-row` 0、保存外观不改 6 个 `show*` 与员工自助字段、员工管理页顶部卡片在两开关可保存；
+写入 `/uploads/library/bg1.jpg` + `bgMask=30` 后外观页回显 `.bg-preview`、遮罩 opacity 0.3、状态条「整页背景已设」，
+测完已还原为 `bgImage="" / bgMask=0`；测试站 `:8080` 未受影响。

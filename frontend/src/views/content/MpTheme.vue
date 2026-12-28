@@ -1,6 +1,6 @@
 <template>
   <el-card class="mp-theme-card">
-    <!-- 使用说明默认收起：第一屏直接留给预览与四步配置，避免大段文字把页面压乱 -->
+    <!-- 使用说明默认收起：第一屏直接留给预览与六步配置，避免大段文字把页面压乱 -->
     <div class="guide-toggle">
       <button
         type="button"
@@ -9,21 +9,24 @@
         @click="guideOpen = !guideOpen"
       >
         <span class="guide-title">使用说明</span>
-        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体 · 第 5 步名片卡背景 · 第 6 步展示信息 · 第 7 步分享封面 · 第 8 步员工自助</span>
+        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体 · 第 5 步背景 · 第 6 步分享封面</span>
         <span class="guide-arrow" :class="{ open: guideOpen }" aria-hidden="true">▾</span>
       </button>
       <div v-if="guideOpen" class="guide-body">
-        <h5>八步配置</h5>
+        <h5>六步配置</h5>
         <ol>
           <li><strong>整体风格</strong>：按布局特色区分，决定首页各模块版式（分类列数、精选排法、服务卡密度、封面高度与圆角），并自带一套默认色。</li>
           <li><strong>品牌配色</strong>：只在所选风格之上替换主色、版式不变，用于对齐企业 VI 主色。<strong>4 款风格 × 11 档颜色 = 44 种组合</strong>，色板在四款风格上完全一致。</li>
           <li><strong>顶部主色浓度</strong>：调首页顶部主色深浅，拖动时左侧预览实时变化。</li>
           <li><strong>模块变体</strong>：可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。</li>
-          <li><strong>名片卡背景</strong>：给名片卡铺一张深色纹理底图（卡上文字自动反白），可调遮罩浓度；不选则保持白底卡片。</li>
-          <li><strong>展示信息</strong>：名片卡上公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址逐项开关，点一下左侧预览立即生效。</li>
-          <li><strong>分享封面</strong>：员工转发名片到微信时的封面图（微信按 5:4 裁切）；不配置则沿用微信默认的页面截图。</li>
-          <li><strong>员工自助</strong>：企业白名单开关——打开后员工可在小程序「我的 → 名片样式」里自选整体风格 / 名片卡背景；关掉后覆盖保留但不再生效。</li>
+          <li><strong>背景</strong>：两处互不影响——「整页背景」铺满整个名片页（含顶部），可调黑色遮罩浓度；「名片卡背景」只给名片卡铺一张深色纹理底图（卡上文字自动反白），不选则保持白底卡片。</li>
+          <li><strong>分享封面（转发缩略图）</strong>：员工转发名片到微信时的封面图（微信按 5:4 裁切）；不配置则沿用微信默认的页面截图。</li>
         </ol>
+        <h5>不在这里的配置</h5>
+        <ul>
+          <li>名片卡上显示哪些信息（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）、板块顺序与标题、留资入口等，统一在「内容与展示」页签调整；本页只读展示已隐藏项，不改也不提交它们。</li>
+          <li>是否允许员工自选整体风格 / 名片卡背景，在「员工管理」页的「员工自助样式」里开关。</li>
+        </ul>
         <h5>预览与生效</h5>
         <ul>
           <li>风格与色系随小程序版本内置，后台只记录「选了哪一款」，保存后访客端即时生效，无需重新上传代码或提审。</li>
@@ -176,16 +179,18 @@
           </div>
           <!-- 真机比例预览 + 当前名片卡状态：预览窗按 375×812 真机比例显示，
                下方把「背景 / 遮罩 / 哪些字段被隐藏」直接写出来，管理员不必回右侧
-               翻第 5、6 步才知道当前预览里发生了什么（尤其切回静态封面时）。 -->
+               翻步骤才知道当前预览里发生了什么（尤其切回静态封面时）。
+               展示信息只在这里只读提示，可编辑入口在「内容与展示」页签。 -->
           <div class="card-status">
-            <span class="card-status-pill">背景：{{ cardBgName }}</span>
-            <span v-if="cardBgImage" class="card-status-pill">遮罩 {{ cardBgMask }}%</span>
+            <span class="card-status-pill">名片卡背景：{{ cardBgName }}</span>
+            <span v-if="cardBgImage" class="card-status-pill">名片卡遮罩 {{ cardBgMask }}%</span>
+            <span v-if="bgImage" class="card-status-pill">整页背景已设</span>
             <span v-if="hiddenFieldLabels.length" class="card-status-pill off">
               已隐藏：{{ hiddenFieldLabels.join(' / ') }}
             </span>
             <span v-else class="card-status-pill">信息全显示</span>
           </div>
-          <div class="pane-hint">预览窗按 375×812 真机比例显示；切换右侧选项即可换图，点页签右上角的「保存风格」才会生效。</div>
+          <div class="pane-hint">预览窗按 375×812 真机比例显示；切换右侧选项即可换图，点页签右上角的「保存风格」才会生效。展示信息在「内容与展示」页签调整。</div>
         </div>
       </aside>
 
@@ -354,39 +359,108 @@
           <div class="step-head">
             <span class="step-no">5</span>
             <div>
-              <h4>名片卡背景</h4>
-              <p>给名片卡铺一张深色纹理底图，卡上文字自动反白；不选则保持白底卡片。只影响名片卡，不改版式与品牌配色。</p>
+              <h4>背景</h4>
+              <p>两处背景互不影响：整页背景铺满整个名片页（含顶部），名片卡背景只铺在名片卡里。只改背景，不改版式与品牌配色。</p>
             </div>
           </div>
-          <div v-if="cardBgList.length" class="bg-strip">
-            <button
-              type="button"
-              class="bg-thumb bg-thumb-none"
-              :class="{ selected: !cardBgImage }"
-              @click="pickCardBg('')"
-            >无背景</button>
-            <button
-              v-for="it in cardBgList"
-              :key="it.id"
-              type="button"
-              class="bg-thumb"
-              :class="{ selected: cardBgImage === libraryFileUrl(it.file) }"
-              :title="it.name"
-              @click="pickCardBg(libraryFileUrl(it.file))"
-            >
-              <img :src="libraryFileUrl(it.thumb)" :alt="it.name" loading="lazy" />
-            </button>
+
+          <!-- 整页背景：原在「内容与展示」页签，归到外观页与名片卡背景同区——
+               两者都是「长什么样」的视觉底图，放一起才不会出现「改个背景要回另一页」。
+               命名刻意写清铺满范围，避免与只铺在卡片里的名片卡背景混淆。 -->
+          <div class="bg-sub page-bg">
+            <div class="bg-sub-title">整页背景（铺满名片页）</div>
+            <div class="page-bg-field">
+              <UploadField
+                v-model="bgImage"
+                library-type="background"
+                :multiple="false"
+                tip="建议竖幅 750×1334 以上，JPG/PNG，≤10MB"
+              />
+            </div>
+            <div class="strength-hint">
+              从素材库「背景」分类可直接选用内置高端商务背景；留空则保持小程序默认底色。
+            </div>
+            <template v-if="bgImage">
+              <div class="strength-row">
+                <span class="strength-label">遮罩浓度</span>
+                <el-slider v-model="bgMask" :min="0" :max="100" :step="5" style="flex: 1" />
+                <span class="strength-val">{{ bgMask }}%</span>
+              </div>
+              <div class="strength-hint">
+                数值就是黑色遮罩的不透明度：0% 为原图、25% 为叠一层 25% 不透明的黑、100% 全黑。
+                背景图较花时调高可压暗，保证白色卡片与文字清晰可读；它不改变图片本身，只改变上面这层黑。
+              </div>
+              <div class="bg-preview-row">
+                <!-- 按真机首页版式复刻的示意：背景铺满含顶部，黑遮罩夹在背景与卡片之间。
+                     只放中性占位内容，不含任何真实企业资料；不是真机截图，最终以真机为准。
+                     点击整块可放大看原图（遮罩会压暗细节）。 -->
+                <div class="bg-preview clickable" @click="bgViewer = true">
+                  <img class="bg-preview-img" :src="bgImage" alt="背景预览" />
+                  <div class="bg-preview-mask" :style="{ opacity: bgMask / 100 }" />
+                  <div class="bp-ui">
+                    <div class="bp-nav">
+                      <span class="bp-me"><i class="bp-me-icon" />我的</span>
+                      <span class="bp-name">企业简称</span>
+                    </div>
+                    <div class="bp-card bp-person">
+                      <i class="bp-avatar" />
+                      <span class="bp-person-lines"><i /><i /><i /></span>
+                    </div>
+                    <div class="bp-video"><i class="bp-play" /></div>
+                    <div class="bp-card bp-block">
+                      <span class="bp-sec-title">经典业绩</span>
+                      <span class="bp-grid"><i v-for="n in 4" :key="n" /></span>
+                    </div>
+                    <div class="bp-card bp-block">
+                      <span class="bp-sec-title">业务服务</span>
+                      <span class="bp-grid"><i v-for="n in 4" :key="n" /></span>
+                    </div>
+                    <div class="bp-actions"><span>一键拨号</span><span>存入通讯录</span></div>
+                  </div>
+                </div>
+                <div class="bg-preview-side">
+                  <div class="strength-hint">
+                    按真机首页版式绘制的示意图（非真机截图）；背景含顶部整幅铺满，卡片浮在遮罩之上。
+                    拖动遮罩浓度可即时看深浅变化；点预览可放大看原图。
+                  </div>
+                  <el-button link type="primary" @click="clearBg">清除背景</el-button>
+                </div>
+              </div>
+            </template>
           </div>
-          <div v-else class="step-disabled">
-            当前服务端版本未提供名片卡背景素材，升级服务端后可选；也可保持不选，名片卡仍是白底。
-          </div>
-          <div v-if="cardBgImage" class="strength-row">
-            <span class="strength-label">遮罩浓度</span>
-            <el-slider v-model="cardBgMask" :min="0" :max="100" :step="5" style="flex: 1" />
-            <span class="strength-val">{{ cardBgMask }}%</span>
-          </div>
-          <div class="strength-hint">
-            遮罩是背景图上叠的黑色蒙层：调高背景更暗、白字更清晰；调低纹理更透。选了背景会自动切到左侧「实时变体」预览。
+
+          <div class="bg-sub card-bg">
+            <div class="bg-sub-title">名片卡背景（只铺在卡片里）</div>
+            <div v-if="cardBgList.length" class="bg-strip">
+              <button
+                type="button"
+                class="bg-thumb bg-thumb-none"
+                :class="{ selected: !cardBgImage }"
+                @click="pickCardBg('')"
+              >无背景</button>
+              <button
+                v-for="it in cardBgList"
+                :key="it.id"
+                type="button"
+                class="bg-thumb"
+                :class="{ selected: cardBgImage === libraryFileUrl(it.file) }"
+                :title="it.name"
+                @click="pickCardBg(libraryFileUrl(it.file))"
+              >
+                <img :src="libraryFileUrl(it.thumb)" :alt="it.name" loading="lazy" />
+              </button>
+            </div>
+            <div v-else class="step-disabled">
+              当前服务端版本未提供名片卡背景素材，升级服务端后可选；也可保持不选，名片卡仍是白底。
+            </div>
+            <div v-if="cardBgImage" class="strength-row">
+              <span class="strength-label">遮罩浓度</span>
+              <el-slider v-model="cardBgMask" :min="0" :max="100" :step="5" style="flex: 1" />
+              <span class="strength-val">{{ cardBgMask }}%</span>
+            </div>
+            <div class="strength-hint">
+              遮罩是背景图上叠的黑色蒙层：调高背景更暗、白字更清晰；调低纹理更透。选了背景会自动切到左侧「实时变体」预览。
+            </div>
           </div>
         </div>
 
@@ -394,31 +468,7 @@
           <div class="step-head">
             <span class="step-no">6</span>
             <div>
-              <h4>展示信息</h4>
-              <p>名片卡上哪些信息展示给访客：点一下开关即时在左侧预览生效；关掉即整行移除，下方内容自动上移。</p>
-            </div>
-          </div>
-          <div class="field-chips">
-            <button
-              v-for="c in FIELD_CHIPS"
-              :key="c.key"
-              type="button"
-              class="field-chip"
-              :class="{ on: showFields[c.key] }"
-              :aria-pressed="showFields[c.key]"
-              @click="toggleField(c.key)"
-            >{{ c.label }}</button>
-          </div>
-          <div class="strength-hint">
-            这里与「名片页面样式」页签里的同名开关是同一组字段，任一处保存都会同步；副手机号跟随「手机」一起显示或隐藏。
-          </div>
-        </div>
-
-        <div class="picker-step">
-          <div class="step-head">
-            <span class="step-no">7</span>
-            <div>
-              <h4>分享封面</h4>
+              <h4>分享封面（转发缩略图）</h4>
               <p>员工转发名片到微信时展示的封面图（微信按 5:4 裁切）；不配置则沿用微信默认的页面截图。</p>
             </div>
           </div>
@@ -432,35 +482,6 @@
           </div>
           <div class="strength-hint">
             分享封面只影响「转发给朋友 / 群」时的缩略图，不改名片页本身；配置后对全部员工生效，员工自选样式不覆盖它。
-          </div>
-        </div>
-
-        <div class="picker-step">
-          <div class="step-head">
-            <span class="step-no">8</span>
-            <div>
-              <h4>员工自助</h4>
-              <p>默认由企业统一配置名片样式；打开后员工可在小程序「我的 → 名片样式」里按白名单自选。</p>
-            </div>
-          </div>
-          <div class="staff-switches">
-            <div class="staff-switch-row">
-              <div class="staff-switch-txt">
-                <div class="staff-switch-title">允许员工自选整体风格</div>
-                <div class="staff-switch-sub">4 套整体风格任选；品牌配色仍由企业统一控制</div>
-              </div>
-              <el-switch v-model="staffStyleEnabled" />
-            </div>
-            <div class="staff-switch-row">
-              <div class="staff-switch-txt">
-                <div class="staff-switch-title">允许员工自选名片卡背景</div>
-                <div class="staff-switch-sub">跟随企业 / 无背景 / 内置素材，并可调遮罩浓度</div>
-              </div>
-              <el-switch v-model="staffCardBgEnabled" />
-            </div>
-          </div>
-          <div class="strength-hint">
-            两个开关都关时员工端不出现「名片样式」入口；企业关掉开关后员工已保存的覆盖会保留，重新打开即恢复生效。
           </div>
         </div>
       </section>
@@ -507,6 +528,9 @@
         </div>
       </div>
     </div>
+
+    <!-- 整页背景原图查看器：点第 5 步的效果预览块打开（遮罩会压暗细节，看原图用） -->
+    <ImageViewer v-if="bgViewer && bgImage" :url-list="[bgImage]" @close="bgViewer = false" />
   </el-card>
 </template>
 
@@ -523,6 +547,7 @@ import { listLibrary, libraryFileUrl, type LibraryItem } from '@/api/assets'
 // 组件跟着变，不必再手工同步一份硬编码常量（2026-11-18 换服务图时踩过）。
 import previewManifest from '@/assets/theme-previews/manifest.json'
 import UploadField from '@/components/UploadField.vue'
+import ImageViewer from '@/components/ImageViewer.vue'
 
 // embedded=true：被「小程序设置」页签内嵌时不再重复自己的标题（当前仅用于约定，
 // 标题行与操作按钮已上移到父组件「小程序设置」的页签切换栏，本组件不再自行渲染）。
@@ -583,7 +608,7 @@ function clearVariants(): void {
   previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
 }
 
-// ===== 0095：名片卡背景（横滑素材） + 展示信息（chips 即时预览） =====
+// ===== 0095：名片卡背景（横滑素材） + 整页背景（从「内容与展示」页签迁来） =====
 // 背景素材走内置素材库 cardbg 分类（后端内嵌、公开只读）：列表项直接存
 // /api/assets/file/cardbgs/xxx.jpg，不经上传存储，任何部署形态都能加载。
 const cardBgImage = ref('')
@@ -595,15 +620,24 @@ function pickCardBg(url: string): void {
   cardBgImage.value = url
 }
 
-// ===== 0096：分享封面 + 员工自助（白名单开关） =====
+// 整页背景：原在「内容与展示」页签（HomeLayout），2026-12-28 起归外观页与名片卡背景同区——
+// 两处都是「长什么样」的底图，分在两页才是重复配置的根源。bgImage 空串 = 不设背景；
+// bgMask 0~100 为黑色遮罩不透明度（0 = 原图）。后端 PUT 是指针语义，不提交的字段保持原值。
+const bgImage = ref('')
+const savedBgImage = ref('')
+const bgMask = ref(0)
+const savedBgMask = ref(0)
+// 整页背景原图全屏查看器（点击效果预览块打开）
+const bgViewer = ref(false)
+function clearBg(): void {
+  bgImage.value = ''
+  bgMask.value = 0
+}
+
+// ===== 0096：分享封面（转发缩略图） =====
 // 分享封面走 UploadField（上传 / 素材库），空串 = 未配置（沿用微信默认截图）。
 const shareCover = ref('')
 const savedShareCover = ref('')
-// 员工自助：两个开关各自控制一个维度；都关 = 企业统一配置（员工端入口隐藏）。
-const staffStyleEnabled = ref(false)
-const savedStaffStyleEnabled = ref(false)
-const staffCardBgEnabled = ref(false)
-const savedStaffCardBgEnabled = ref(false)
 type FieldKey =
   | 'showCompanyNameOnCard'
   | 'showCaseButton'
@@ -611,8 +645,11 @@ type FieldKey =
   | 'showContactLandline'
   | 'showContactEmail'
   | 'showContactAddress'
-// 展示信息 chips：与「名片页面样式」页签的开关是同一组字段，这里只把它们提到
-// 名片卡旁边、点一下就能在预览里看到显隐变化（真机是整行移除，不是留空）。
+// 展示信息：**唯一可编辑入口在「内容与展示」页签（HomeLayout）**，本页只读回显，
+// 用于实时预览里画出隐藏效果、以及预览区底部状态条提示「已隐藏：…」。
+// 这里刻意不再放可点 chips、save() 也不提交这 6 个字段：两页都能改时，任一边全量
+// 保存都会把另一边刚改的值覆盖回去，必须靠跨页 refresh 互救（2026-12-28 用户反馈
+// 两页重复配置后收敛为「只有一处能改」）。
 const FIELD_CHIPS: { key: FieldKey; label: string }[] = [
   { key: 'showCompanyNameOnCard', label: '公司名' },
   { key: 'showCaseButton', label: '案例按钮' },
@@ -632,10 +669,6 @@ function allFieldsOn(): Record<FieldKey, boolean> {
   }
 }
 const showFields = ref<Record<FieldKey, boolean>>(allFieldsOn())
-const savedShowFields = ref<Record<FieldKey, boolean>>(allFieldsOn())
-function toggleField(k: FieldKey): void {
-  showFields.value = { ...showFields.value, [k]: !showFields.value[k] }
-}
 // 预览区底部状态条：把当前名片卡背景名与隐藏字段直接写出来，不用回右侧翻步骤
 const cardBgName = computed(() => {
   if (!cardBgImage.value) return '无背景'
@@ -837,12 +870,11 @@ const isCurrentInUse = computed(
     brandColorId.value === savedBrandColorId.value &&
     bgGradientStrength.value === savedBgGradientStrength.value &&
     JSON.stringify(layoutVariants.value) === JSON.stringify(savedLayoutVariants.value) &&
+    bgImage.value === savedBgImage.value &&
+    bgMask.value === savedBgMask.value &&
     cardBgImage.value === savedCardBgImage.value &&
     cardBgMask.value === savedCardBgMask.value &&
-    FIELD_CHIPS.every((c) => showFields.value[c.key] === savedShowFields.value[c.key]) &&
-    shareCover.value === savedShareCover.value &&
-    staffStyleEnabled.value === savedStaffStyleEnabled.value &&
-    staffCardBgEnabled.value === savedStaffCardBgEnabled.value
+    shareCover.value === savedShareCover.value
 )
 
 // 预览图是随前端版本发布的静态资源：加载失败时移除该张 <img>，露出底层示意。
@@ -946,18 +978,21 @@ async function load() {
       if (v && v !== 'default') cleaned[k] = v
     }
     layoutVariants.value = cleaned
-    // 0095：名片卡背景与展示信息显隐。旧后端不下发 → 空串 / 40 / 全显示（零突变）。
+    // 0095：名片卡背景。旧后端不下发 → 空串 / 40（零突变）。
     cardBgImage.value = d?.cardBgImage || ''
     cardBgMask.value = d?.cardBgMask ?? 40
+    // 整页背景（原「内容与展示」页签迁来）：旧后端不下发 → 空串 / 0。
+    bgImage.value = d?.bgImage || ''
+    bgMask.value = d?.bgMask ?? 0
+    // 展示信息只读回显（唯一可编辑入口在「内容与展示」页签）：用于实时预览与状态条提示，
+    // 本页不编辑也不提交它们。
     const loadedFields = allFieldsOn()
     for (const c of FIELD_CHIPS) {
       loadedFields[c.key] = (d as any)?.[c.key] !== false
     }
     showFields.value = loadedFields
-    // 0096：分享封面（空串 = 未配置）与员工自助开关（缺省 false = 企业统一配置）。
+    // 0096：分享封面（空串 = 未配置）。
     shareCover.value = d?.shareCover || ''
-    staffStyleEnabled.value = d?.staffStyleEnabled === true
-    staffCardBgEnabled.value = d?.staffCardBgEnabled === true
     // 存量已存变体 / 背景 / 隐藏字段的企业打开页面应直接看到实时效果，而不是过期封面；
     // 都没有则回到静态封面（逐像素复刻，观感最稳）。
     previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
@@ -965,12 +1000,11 @@ async function load() {
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
     savedLayoutVariants.value = { ...cleaned }
+    savedBgImage.value = bgImage.value
+    savedBgMask.value = bgMask.value
     savedCardBgImage.value = cardBgImage.value
     savedCardBgMask.value = cardBgMask.value
-    savedShowFields.value = { ...loadedFields }
     savedShareCover.value = shareCover.value
-    savedStaffStyleEnabled.value = staffStyleEnabled.value
-    savedStaffCardBgEnabled.value = staffCardBgEnabled.value
     // 名片卡背景素材清单（cardbg 分类，内置只读）：拉不到不影响其它配置保存。
     listLibrary({ type: 'cardbg', size: 60 })
       .then((res) => {
@@ -999,8 +1033,9 @@ async function load() {
 async function save() {
   saving.value = true
   try {
-    // 提交两轴 + 顶部浓度：这三个都属于「风格模板」页签，后端 PUT 对未提供的
-    // 字段保持原值，故不会冲掉背景图/遮罩/板块顺序等别的页签字段。
+    // 本页只提交「外观」维度：风格两轴 + 顶部浓度 + 模块变体 + 两处背景 + 分享封面。
+    // 后端 PUT 是指针语义，未提供的字段保持原值——展示信息（6 个 show*）、板块顺序、
+    // 留资入口、员工自助开关都归别的页面管，本页不提交，也就冲不掉它们。
     // brandColorId 为 null = 用该风格默认色，后端会写 NULL 而不是留下旧色系。
     await saveHomeLayout({
       styleId: styleId.value,
@@ -1008,26 +1043,24 @@ async function save() {
       bgGradientStrength: bgGradientStrength.value,
       // 模块变体组合（只含非 default 覆盖项）。空对象 = 清空覆盖，回到全局风格。
       layoutVariants: { ...layoutVariants.value },
-      // 0095：名片卡背景与展示信息显隐（同一份 home-layout，指针语义不冲其它字段）。
+      // 两处背景各自独立：整页背景（铺满名片页）与名片卡背景（只铺在卡片里）。
+      bgImage: bgImage.value,
+      bgMask: bgMask.value,
       cardBgImage: cardBgImage.value,
       cardBgMask: cardBgMask.value,
-      ...showFields.value,
-      // 0096：分享封面与员工自助开关（同一份 home-layout，指针语义不冲其它字段）。
+      // 0096：分享封面（转发缩略图）。
       shareCover: shareCover.value,
-      staffStyleEnabled: staffStyleEnabled.value,
-      staffCardBgEnabled: staffCardBgEnabled.value,
     })
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
     savedBgGradientStrength.value = bgGradientStrength.value
     savedLayoutVariants.value = { ...layoutVariants.value }
+    savedBgImage.value = bgImage.value
+    savedBgMask.value = bgMask.value
     savedCardBgImage.value = cardBgImage.value
     savedCardBgMask.value = cardBgMask.value
-    savedShowFields.value = { ...showFields.value }
     savedShareCover.value = shareCover.value
-    savedStaffStyleEnabled.value = staffStyleEnabled.value
-    savedStaffCardBgEnabled.value = staffCardBgEnabled.value
-    ElMessage.success('已保存小程序风格模板')
+    ElMessage.success('已保存外观风格设置')
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -1035,25 +1068,10 @@ async function save() {
   }
 }
 
-// 只重读 6 个展示信息开关：与「名片页面样式」页签同一组字段，那边保存后本页若
-// 还停在旧值，再点保存会把对方刚改的开关覆盖回去。不碰本页风格 / 变体 / 背景草稿。
-async function refreshShowFields() {
-  try {
-    const d = await getHomeLayout()
-    const f = allFieldsOn()
-    for (const c of FIELD_CHIPS) f[c.key] = (d as any)?.[c.key] !== false
-    showFields.value = f
-    savedShowFields.value = { ...f }
-    syncPreviewMode()
-  } catch {
-    /* 拦截器已提示；本页表单保持原值，不影响保存 */
-  }
-}
-
 // 操作按钮（重新加载 / 保存风格）已上移到父组件「小程序设置」的页签切换栏，
 // 通过 ref 调用本组件暴露的 load / save；loading / saving / templates 一并暴露，
 // 供父组件驱动按钮的 loading 与 disabled 态。
-defineExpose({ load, save, loading, saving, templates, refreshShowFields })
+defineExpose({ load, save, loading, saving, templates })
 
 onMounted(load)
 </script>
@@ -1419,6 +1437,201 @@ onMounted(load)
   color: #909399;
   line-height: 1.6;
 }
+/* 背景（第 5 步）：两处背景同区上下排，各自有小标题，别让管理员分不清
+   「铺满整页」与「只铺在名片卡里」。 */
+.bg-sub + .bg-sub {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed #e4e7ed;
+}
+.bg-sub-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.page-bg-field {
+  margin-top: 10px;
+}
+/* 整页背景效果预览（从「内容与展示」页签原样迁来）：按真机首页版式复刻的中性占位示意图，
+   左图右说明。尺寸与遮罩叠层逻辑保持不变，改尺寸前先看 HomeLayout 历史与
+   MpTheme.spec 的 0095/整页背景用例。 */
+.bg-preview-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 12px;
+}
+.bg-preview-side {
+  flex: 1;
+  min-width: 0;
+}
+.bg-preview-side .strength-hint {
+  margin-top: 0;
+}
+.bg-preview {
+  position: relative;
+  flex: none;
+  width: 180px;
+  height: 320px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #ebeef5;
+  background: #f2f4f7;
+}
+.bg-preview.clickable {
+  cursor: zoom-in;
+}
+.bg-preview-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.bg-preview-mask {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+.bp-ui {
+  position: absolute;
+  inset: 0;
+}
+.bp-nav {
+  position: relative;
+  height: 34px;
+  padding: 8px 8px 0;
+}
+.bp-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  font-size: 9px;
+  color: #333;
+  background: rgba(255, 255, 255, 0.82);
+  border-radius: 10px;
+}
+.bp-me-icon {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #409eff;
+}
+.bp-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 9px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 500;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+.bp-card {
+  margin: 5px 6px 0;
+  padding: 6px 7px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.bp-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  box-sizing: border-box;
+}
+.bp-avatar {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #d9e4f2;
+}
+.bp-person-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bp-person-lines i {
+  height: 4px;
+  border-radius: 2px;
+  background: #d7dce5;
+}
+.bp-person-lines i:nth-child(1) { width: 72%; }
+.bp-person-lines i:nth-child(2) { width: 46%; }
+.bp-person-lines i:nth-child(3) { width: 86%; }
+.bp-video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 74px;
+  margin: 5px 6px 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.bp-play {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #409eff;
+  position: relative;
+}
+.bp-play::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 6px;
+  border-left: 7px solid #fff;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+.bp-sec-title {
+  display: block;
+  width: 44px;
+  height: 4px;
+  margin-bottom: 5px;
+  border-radius: 2px;
+  background: #9fb4cc;
+}
+.bp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+.bp-grid i {
+  height: 20px;
+  border-radius: 4px;
+  background: #e6eef8;
+  border: 1px solid #dce7f4;
+}
+.bp-actions {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 7px;
+  display: flex;
+  gap: 6px;
+}
+.bp-actions span {
+  flex: 1;
+  padding: 5px 0;
+  text-align: center;
+  font-size: 9px;
+  border-radius: 12px;
+  background: #fff;
+  color: #606266;
+  border: 1px solid #dcdfe6;
+}
+.bp-actions span:first-child {
+  background: #409eff;
+  color: #fff;
+  border-color: #409eff;
+}
 /* 名片卡背景（第 5 步）：横滑缩略图，选中态与色彩/预设卡片同一套蓝框；
    缩略图按 750x520 横版裁切显示，避免竖图把条拉高。 */
 .bg-strip {
@@ -1470,34 +1683,6 @@ onMounted(load)
   flex: none;
   font-size: 13px;
   color: #606266;
-}
-/* 展示信息（第 6 步）：chips 开关，选中蓝底蓝边与色彩选项一致 */
-.field-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-.field-chip {
-  padding: 6px 14px;
-  font-size: 13px;
-  line-height: 1.4;
-  color: #606266;
-  background: #fff;
-  border: 1px solid #dcdfe6;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-}
-.field-chip:hover {
-  border-color: #8cc4ff;
-  color: #1a8cff;
-}
-.field-chip.on {
-  color: #1a8cff;
-  background: #ecf5ff;
-  border-color: #1a8cff;
-  font-weight: 600;
 }
 /* 模块变体（第 4 步）：每行一个模块 + 一个下拉，白名单来自后端合同层 */
 .variant-grid {
@@ -1931,38 +2116,8 @@ onMounted(load)
   }
 }
 
-/* 0096：分享封面（第 7 步）与员工自助开关（第 8 步） */
+/* 0096：分享封面（第 6 步，转发缩略图） */
 .share-cover-field {
   margin-top: 12px;
-}
-.staff-switches {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 12px;
-}
-.staff-switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fafbfc;
-}
-.staff-switch-txt {
-  min-width: 0;
-}
-.staff-switch-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1f2329;
-}
-.staff-switch-sub {
-  margin-top: 2px;
-  font-size: 12px;
-  color: #8a8f99;
-  line-height: 1.5;
 }
 </style>

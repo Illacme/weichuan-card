@@ -36,6 +36,11 @@ const mocks = vi.hoisted(() => ({
   exportEmployees: vi.fn(async () => {}),
 }))
 // 手机断点开关：useBreakpoint 的 isPhone 由用例按需置 true，验证窄屏卡片视图路径
+// 员工自助样式卡片读写 /api/admin/home-layout（与「小程序设置」同一份配置）
+const contentMocks = vi.hoisted(() => ({
+  getHomeLayout: vi.fn(async (): Promise<any> => ({})),
+  saveHomeLayout: vi.fn(async (_p: any) => ({ code: 0 })),
+}))
 const isPhoneRef = vi.hoisted(() => ({ value: false }))
 const {
   listEmployees,
@@ -52,6 +57,7 @@ import { getWxacode } from '@/api/wechat'
 
 vi.mock('@/api/employees', () => mocks)
 vi.mock('@/api/wechat', () => ({ getWxacode: mocks.getWxacode }))
+vi.mock('@/api/content', () => contentMocks)
 vi.mock('@/composables/useBreakpoint', async () => {
   const { ref } = await import('vue')
   return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
@@ -211,6 +217,9 @@ describe('Employees', () => {
     vi.mocked(exportEmployees).mockClear()
     vi.mocked(getWxacode).mockClear()
     vi.mocked(getWxacode).mockResolvedValue('') // 默认拉不到小程序码（未配微信凭据的降级路径）
+    contentMocks.getHomeLayout.mockReset()
+    contentMocks.getHomeLayout.mockResolvedValue({})
+    contentMocks.saveHomeLayout.mockClear()
     vi.mocked(ElMessageBox.confirm).mockClear()
     vi.mocked(ElMessageBox.confirm).mockImplementation(async () => 'confirm' as any)
   })
@@ -520,6 +529,69 @@ describe('Employees', () => {
 //   1. 默认值两组相反，老数据缺字段按同样的默认处理；
 //   2. 回填已有值，保存走**独立**接口（不能混进编辑资料）；
 //   3. 关掉也要**显式传 false**（后端按地图更新，省略就等于保持原值）。
+// 员工自助样式：原在「小程序设置 → 外观风格」页第 8 步，2026-12-28 移到员工管理页顶部。
+// 它管的是「员工能自己改什么」的权限，不是小程序外观，所以和员工资料放一页。
+describe('Employees · 员工自助样式', () => {
+  const selfSwitches = (w: any) => w.findAll('.self-row .el-switch')
+  const selfSaveBtn = (w: any) =>
+    w.findAll('.self-actions .el-button').find((b: any) => b.text() === '保存')!
+
+  it('挂载即拉取并回显两个开关（默认都关 = 企业统一配置）', async () => {
+    const w = mountEmployees()
+    await flushLoad(w)
+
+    expect(contentMocks.getHomeLayout).toHaveBeenCalledTimes(1)
+    expect(selfSwitches(w)).toHaveLength(2)
+    expect(selfSwitches(w)[0].attributes('data-model-value')).toBe('false')
+    expect(selfSwitches(w)[1].attributes('data-model-value')).toBe('false')
+    expect(w.find('.self-style-card').text()).toContain('允许员工自选整体风格')
+    expect(w.find('.self-style-card').text()).toContain('允许员工自选名片卡背景')
+  })
+
+  it('后端已打开时回显为开；关掉其中一个保存只提交这两个字段', async () => {
+    contentMocks.getHomeLayout.mockResolvedValueOnce({
+      staffStyleEnabled: true, staffCardBgEnabled: true,
+    })
+    const w = mountEmployees()
+    await flushLoad(w)
+    expect(selfSwitches(w)[0].attributes('data-model-value')).toBe('true')
+    expect(selfSwitches(w)[1].attributes('data-model-value')).toBe('true')
+    expect(w.find('.self-dirty').exists()).toBe(false)
+
+    await selfSwitches(w)[0].trigger('click')
+    await flushLoad(w)
+    expect(w.find('.self-dirty').exists()).toBe(true)
+
+    await selfSaveBtn(w).trigger('click')
+    await vi.waitFor(() => expect(contentMocks.saveHomeLayout).toHaveBeenCalledTimes(1))
+    // 只提交两个开关：后端 PUT 指针语义，风格 / 背景 / 内容页配置保持原值
+    expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
+      staffStyleEnabled: false,
+      staffCardBgEnabled: true,
+    })
+    await flushLoad(w)
+    expect(w.find('.self-dirty').exists()).toBe(false)
+  })
+
+  it('拉取失败：保存按钮禁用，直接调用也不发请求（不会把开关写回默认关闭）', async () => {
+    contentMocks.getHomeLayout.mockRejectedValueOnce(new Error('500'))
+    const w = mountEmployees()
+    await flushLoad(w)
+
+    expect(selfSaveBtn(w).attributes('disabled')).toBeDefined()
+    await (w.vm as any).saveSelfStyle()
+    await flushLoad(w)
+    expect(contentMocks.saveHomeLayout).not.toHaveBeenCalled()
+  })
+
+  it('源码守门：卡片位于员工列表上方，文案写明入口在「小程序设置 → 外观风格」', () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), './Employees.vue'), 'utf-8')
+    expect(src.indexOf('class="self-style-card"')).toBeGreaterThan(-1)
+    expect(src.indexOf('class="self-style-card"')).toBeLessThan(src.indexOf('<h3>员工管理</h3>'))
+    expect(src).toContain('「小程序设置 → 外观风格」')
+  })
+})
+
 describe('Employees · 功能授权弹窗', () => {
   const rowWith = (extra: any = {}) => ({
     staffId: 9,

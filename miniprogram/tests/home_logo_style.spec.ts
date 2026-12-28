@@ -326,7 +326,8 @@ describe('后台 LOGO 预览按风格摆姿态', () => {
 
   it('文案写明「区块在卡片里的落点由风格决定」，别让客户以为本页能挪整块', () => {
     expect(LAYOUT_VUE).toContain('当前风格')
-    expect(LAYOUT_VUE).toContain('由「风格模板」决定')
+    // 2026-12-28 页签改名：「风格模板」→「外观风格」，文案随之同步
+    expect(LAYOUT_VUE).toContain('由「外观风格」决定')
     expect(LAYOUT_VUE, '旧文案「右侧空白就是卡片右边缘」在暖色 / 青色下是错的').not.toContain(
       '右侧空白就是卡片右边缘'
     )

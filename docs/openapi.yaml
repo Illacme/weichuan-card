@@ -586,7 +586,7 @@ paths:
   /api/home-layout:
     get:
       tags: [公开内容]
-      summary: 小程序展示配置（板块顺序 + 首页背景 + 风格模板）
+      summary: 小程序展示配置（内容与展示 + 外观风格 + 分享封面）
       description: |
         字段都在**响应根级**，不在 `data` 里。首页 `loadAll` 一次拿到全部配置，
         不需要再为详情页时间档位、展示数量或整体风格多打一次请求。
@@ -601,7 +601,7 @@ paths:
         0072 起下发 `showLeadEntry` / `leadPromiseDays`：名片页内容流末尾的访客留资入口
         是否展示（缺省 true = 加开关前的行为），以及留资成功后对访客承诺的「N 天内联系」
         天数（缺省 0 = 不承诺，只说「我会尽快联系您」）。两项都由后台
-        「小程序设置 → 名片页面样式」配置，与内部线索超时提醒天数（`lead_sla_days`）
+        「小程序设置 → 内容与展示」配置，与内部线索超时提醒天数（`lead_sla_days`）
         **刻意分开**——合成一处，调内部提醒阈值就会悄悄改掉对外话术。
 
         P5 起主题是两轴全叉乘：`style`「整体风格」按布局特色命名，决定四个模块的列数 /
@@ -651,7 +651,7 @@ paths:
                   shareCover:
                     type: string
                     description: |
-                      0096 转发分享封面图（后台「名片页面样式 → 分享封面」配置），空串=未配置。
+                      0096 转发分享封面图（后台「外观风格 → 分享封面（转发缩略图）」配置），空串=未配置。
                       小程序 onShareAppMessage 在非空时带上 imageUrl（绝对地址），微信按 5:4 裁切；
                       未配置时不传 imageUrl，沿用微信默认页面截图。员工自选样式不覆盖它。
                   bgGradientStrength:
@@ -4017,7 +4017,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/CompanyScope"
       tags: [超管-内容管理]
-      summary: 小程序展示配置（首页顺序 + 背景 + 视频下方文字档位 + 详情页时间档位 + 风格模板）
+      summary: 小程序展示配置（内容与展示 + 外观风格：板块顺序 / 显示内容 / 背景 / 风格模板 / 分享封面）
       security:
         - cookieAuth: []
       responses:
@@ -4042,18 +4042,18 @@ paths:
                         enum: [large, medium, small, hidden]
                         default: large
                         description: >-
-                          首页视频下方「公司名称」展示档位（控件在「名片页面样式」页签）。
+                          首页视频下方「公司名称」展示档位（控件在「内容与展示」页签）。
                           物理列在 company_infos，经本端点读写；hidden=端上移除该行节点。
                       introFontScale:
                         type: string
                         enum: [large, medium, small, hidden]
                         default: large
                         description: >-
-                          首页视频下方「简介文字」展示档位（控件在「名片页面样式」页签）。
+                          首页视频下方「简介文字」展示档位（控件在「内容与展示」页签）。
                           物理列在 company_profiles，经本端点读写；hidden=端上移除该行节点。
                       bgImage:
                         type: string
-                        description: 首页背景图 URL，空串=不设背景（保持灰底）
+                        description: 整页背景图 URL（后台「外观风格 → 整页背景（铺满名片页）」），空串=不设背景（保持默认底色）
                       bgMask:
                         type: integer
                         minimum: 0
@@ -4073,10 +4073,10 @@ paths:
                         description: 0096 转发分享封面图 URL，空串=未配置（沿用微信默认截图）
                       staffStyleEnabled:
                         type: boolean
-                        description: 0096 是否允许员工自选整体风格（4 套整体风格之一）；默认 false
+                        description: 0096 是否允许员工自选整体风格（4 套整体风格之一；后台「员工管理 → 员工自助样式」配置）；默认 false
                       staffCardBgEnabled:
                         type: boolean
-                        description: 0096 是否允许员工自选名片卡背景（跟随企业 / 无背景 / 内置素材 + 遮罩）；默认 false
+                        description: 0096 是否允许员工自选名片卡背景（跟随企业 / 无背景 / 内置素材 + 遮罩；后台「员工管理 → 员工自助样式」配置）；默认 false
                       bgGradientStrength:
                         type: integer
                         minimum: 0
@@ -4096,7 +4096,7 @@ paths:
                         minimum: 0
                         maximum: 20
                         default: 20
-                        description: 首页业绩分类最多显示数量（控件在「名片页面样式」页签）；0=隐藏分类网格，缺省 20=不截断
+                        description: 首页业绩分类最多显示数量（控件在「内容与展示」页签）；0=隐藏分类网格，缺省 20=不截断
                       featuredCount:
                         type: integer
                         minimum: 0
@@ -4316,13 +4316,15 @@ paths:
       summary: 更新小程序展示配置
       description: |
         所有字段都是**可选**：未提供的字段保持原值（服务端用指针区分「未提供」与
-        「显式传空」），三个页签各存各的——只提交主题字段不会冲掉板块顺序、
-        背景与时间档位。`bgImage` 传空串表示清空背景；`order` 未提供时保持原值，
-        新建配置行则落缺省顺序。`bgGradientStrength`（顶部主色浓度 0~100）归「风格模板」
-        页签，与 `styleId` / `brandColorId` 一起提交；100=原色、缺省保持原值；无背景图时才生效。
+        「显式传空」），各页签各存各的——只提交外观字段不会冲掉板块顺序、显示内容与
+        时间档位。`bgImage` 传空串表示清空背景；`order` 未提供时保持原值，
+        新建配置行则落缺省顺序。`bgImage` / `bgMask`（整页背景 + 遮罩）与 `bgGradientStrength`
+        （顶部主色浓度 0~100）归「外观风格」页签，与 `styleId` / `brandColorId` 一起提交；
+        100=原色、缺省保持原值；无背景图时浓度才生效。展示信息 6 个 show* 只在「内容与展示」
+        页编辑，`staffStyleEnabled` / `staffCardBgEnabled` 只在「员工管理」页编辑。
         时间档位与主题 id 传枚举外的值一律拒绝（code=1），不做静默兜底。
         `companyNameScale` / `introFontScale`（首页视频下方公司名 / 简介的四档展示）
-        控件归本「名片页面样式」页签，随本端点读写；物理列仍在 company_infos /
+        控件归本「内容与展示」页签，随本端点读写；物理列仍在 company_infos /
         company_profiles，用窄更新只碰这两列，不传即保持原值。非法值归一成 large
         （纯展示偏好，不因此拒掉整次保存）。
         `logoSize` / `logoAlign`（0053，名片卡右上角企业 LOGO 的三档尺寸 / 三档位置）
@@ -4385,10 +4387,10 @@ paths:
                   description: 0096 转发分享封面图，空串=清空；内置素材 /api/assets/file/... 只读直连，其余走资源归一；指针语义，未提供保持原值
                 staffStyleEnabled:
                   type: boolean
-                  description: 0096 是否允许员工自选整体风格；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
+                  description: 0096 是否允许员工自选整体风格（后台「员工管理 → 员工自助样式」）；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
                 staffCardBgEnabled:
                   type: boolean
-                  description: 0096 是否允许员工自选名片卡背景；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
+                  description: 0096 是否允许员工自选名片卡背景（后台「员工管理 → 员工自助样式」）；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
                 bgGradientStrength:
                   type: integer
                   minimum: 0
@@ -4619,7 +4621,7 @@ paths:
                     type: string
                     enum: [default, badge, portrait, sidebar, split, cover, compact, grid, horizontal, featured, icon-grid, list, cards, magazine, directory, gallery]
                   description: >-
-                    风格系统 v2 第 2 期单模块变体覆盖（风格模板页第 4 步）。键为模块
+                    风格系统 v2 第 2 期单模块变体覆盖（外观风格页第 4 步）。键为模块
                     （hero/profile/achievements/services/lead），值必须在该模块的白名单内；
                     省略 = 保持库值不变，传空对象 = 清空全部覆盖、回到 styleId 版式。
                     default 表示跟随整体风格，落库时不单独收录。非法键 / 值整单拒绝，不写库。
@@ -8912,7 +8914,7 @@ components:
           type: string
           enum: [large, medium, small, hidden]
           description: >-
-            兼容旧调用的可选字段：控件已迁到「名片页面样式」页签，走 home-layout PUT 提交。
+            兼容旧调用的可选字段：控件已迁到「内容与展示」页签，走 home-layout PUT 提交。
             本接口不传即不写这列（保持原值）；若显式传入，非法值按 large 处理。
             hidden=关闭后首页不再渲染公司名行。
 
@@ -9004,7 +9006,7 @@ components:
           type: string
           enum: [large, medium, small, hidden]
           description: >-
-            兼容旧调用的可选字段：控件已迁到「名片页面样式」页签，走 home-layout PUT 提交。
+            兼容旧调用的可选字段：控件已迁到「内容与展示」页签，走 home-layout PUT 提交。
             本接口不传即不写这列（保持原值）；若显式传入，非法值按 large（30rpx）处理。
             hidden=关闭后首页不再渲染简介行。
         videoSource:

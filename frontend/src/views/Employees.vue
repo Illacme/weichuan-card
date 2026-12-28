@@ -1,5 +1,40 @@
 <template>
   <div>
+    <!-- 员工自助样式（原在「小程序设置 → 外观风格」页第 8 步，2026-12-28 移到员工管理）：
+         两个开关控制员工能否在小程序「我的 → 名片样式」里自选。读写的是同一份
+         /api/admin/home-layout（后端 PUT 指针语义，只提交这两个字段，不冲别的页签配置）。
+         放在员工管理页顶部，是因为它管的是「员工能自己改什么」的权限，不是小程序外观。 -->
+    <el-card class="self-style-card">
+      <div class="self-head">
+        <h3>员工自助样式</h3>
+        <p class="self-intro">
+          默认由企业统一配置名片样式（在「小程序设置 → 外观风格」里配）。打开后员工可在小程序
+          「我的 → 名片样式」里按下面的白名单自选；关掉后员工已保存的选择会保留但不再生效，
+          重新打开即恢复。两个开关都关时员工端不出现「名片样式」入口。
+        </p>
+      </div>
+      <div class="self-rows">
+        <div class="self-row">
+          <div class="self-txt">
+            <div class="self-title">允许员工自选整体风格</div>
+            <div class="self-sub">4 套整体风格任选；品牌配色仍由企业统一控制</div>
+          </div>
+          <el-switch v-model="selfStyleEnabled" />
+        </div>
+        <div class="self-row">
+          <div class="self-txt">
+            <div class="self-title">允许员工自选名片卡背景</div>
+            <div class="self-sub">跟随企业 / 无背景 / 内置素材，并可调遮罩浓度</div>
+          </div>
+          <el-switch v-model="selfCardBgEnabled" />
+        </div>
+      </div>
+      <div class="self-actions">
+        <el-button type="primary" :loading="selfSaving" :disabled="!selfLoaded" @click="saveSelfStyle">保存</el-button>
+        <span v-if="selfDirty" class="self-dirty">有未保存的修改</span>
+      </div>
+    </el-card>
+
     <el-card>
       <div class="page-bar">
         <h3>员工管理</h3>
@@ -349,6 +384,7 @@ import {
   exportEmployees,
 } from '@/api/employees'
 import { getWxacode } from '@/api/wechat'
+import { getHomeLayout, saveHomeLayout } from '@/api/content'
 import UploadField from '@/components/UploadField.vue'
 import ImageThumb from '@/components/ImageThumb.vue'
 import WechatBindingCell from '@/components/WechatBindingCell.vue'
@@ -639,10 +675,115 @@ async function exportAll() {
   }
 }
 
-onMounted(load)
+// ---- 员工自助样式（白名单开关）----
+// 默认都关 = 企业统一配置（员工端入口隐藏）；后端缺省也是 false，故这里用 === true 回填。
+// 首次拉取失败时禁用保存：表单停在默认「关」上，此时提交会把企业已打开的开关关掉，
+// 员工端「名片样式」入口会静默消失。
+const selfStyleEnabled = ref(false)
+const selfCardBgEnabled = ref(false)
+const savedSelfStyleEnabled = ref(false)
+const savedSelfCardBgEnabled = ref(false)
+const selfLoaded = ref(false)
+const selfSaving = ref(false)
+const selfDirty = computed(
+  () =>
+    selfLoaded.value &&
+    (selfStyleEnabled.value !== savedSelfStyleEnabled.value ||
+      selfCardBgEnabled.value !== savedSelfCardBgEnabled.value)
+)
+
+async function loadSelfStyle() {
+  try {
+    const d = await getHomeLayout()
+    selfStyleEnabled.value = d?.staffStyleEnabled === true
+    selfCardBgEnabled.value = d?.staffCardBgEnabled === true
+    savedSelfStyleEnabled.value = selfStyleEnabled.value
+    savedSelfCardBgEnabled.value = selfCardBgEnabled.value
+    selfLoaded.value = true
+  } catch {
+    /* 拦截器已提示；拉不到时保存按钮保持禁用，不会把开关写回默认关闭 */
+  }
+}
+
+async function saveSelfStyle() {
+  if (!selfLoaded.value) return
+  selfSaving.value = true
+  try {
+    // 只提交这两个字段：后端 PUT 是指针语义，风格 / 背景 / 内容页配置保持原值。
+    await saveHomeLayout({
+      staffStyleEnabled: selfStyleEnabled.value,
+      staffCardBgEnabled: selfCardBgEnabled.value,
+    })
+    savedSelfStyleEnabled.value = selfStyleEnabled.value
+    savedSelfCardBgEnabled.value = selfCardBgEnabled.value
+    ElMessage.success('已保存员工自助样式设置')
+  } catch {
+    /* 拦截器已提示 */
+  } finally {
+    selfSaving.value = false
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadSelfStyle()
+})
 </script>
 
 <style scoped>
+/* 员工自助样式卡片：放在员工列表上方，与下方列表卡片留出间距 */
+.self-style-card {
+  margin-bottom: 16px;
+}
+.self-head h3 {
+  margin: 0 0 6px;
+}
+.self-intro {
+  margin: 0;
+  color: #606266;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.self-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+.self-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.self-txt {
+  min-width: 0;
+}
+.self-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
+}
+.self-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #8a8f99;
+  line-height: 1.5;
+}
+.self-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.self-dirty {
+  font-size: 12px;
+  color: #e6a23c;
+}
 .page-bar {
   display: flex;
   align-items: center;

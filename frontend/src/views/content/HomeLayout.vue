@@ -3,12 +3,12 @@
     <!-- 内嵌在「小程序设置」页签里时，重新加载由父组件切换栏右侧的按钮统一提供，
          本页不再重复渲染自己的页签栏。独立访问时才需要它。 -->
     <div v-if="!props.embedded" class="page-bar">
-      <h3>小程序页面样式</h3>
+      <h3>内容与展示</h3>
       <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
     </div>
 
     <!-- 拉取失败时表单停在各字段的初始默认值上，而本页「保存」是全量提交（所见即所存）。
-         若此时照常提交，会把该企业已配好的背景、板块顺序、LOGO 档位、封面名称样式
+         若此时照常提交，会把该企业已配好的板块顺序、LOGO 档位、封面名称样式
          一次性覆盖成默认值——没人报错，客户只看到自己配好的东西全回了出厂态，
          属于最难排查的静默数据丢失。故首次加载未成功时直接禁用保存并在此说明原因。 -->
     <el-alert
@@ -23,73 +23,17 @@
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
-    <p class="desc">设置小程序首页背景、视频下方公司名称与简介的大小/显示与简介最多显示几行、名片右上角 LOGO 的大小与位置、名片卡上显示哪些字段（公司名 / 查看案例按钮 / 手机 / 座机 / 邮箱 / 地址）、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、访客留资入口的标题，以及两个详情页是否显示「更新于」。</p>
+    <p class="desc">设置小程序首页展示哪些内容、怎么排：视频下方公司名称与简介的大小/显示与简介最多显示几行、名片右上角 LOGO 的大小与位置、名片卡上显示哪些字段（公司名 / 查看案例按钮 / 手机 / 座机 / 邮箱 / 地址）、首页「经典业绩」与「业务服务」的先后顺序、三个板块是否整块显示与标题的改名、业绩分类与精选案例的展示数量与效果、「封面图名称」（封面图下是否再显示名称）、小程序码、访客留资入口的标题与承诺天数、门户员工名片墙，以及两个详情页是否显示「更新于」。整页背景与名片卡背景在「外观风格」页签设置。</p>
 
     <!-- 表单宽度与「访客先看到谁」对齐（720）：560 时「从素材库选择」按钮的文字会被
          挤成两行，撑满卡片后这个窄表单也显得孤零零 -->
     <el-form label-width="120px" style="max-width: 720px">
-      <!-- 模块顺序是产品约定：首页背景 → 板块顺序 → 详情页时间显示。
-           三块都带标题，调整顺序时别只挪表单项、把标题留在原地。
-           HomeLayout.spec.ts 有源码级守门钉死这个顺序。 -->
-      <el-divider content-position="left">首页背景</el-divider>
-
-      <el-form-item label="背景图">
-        <UploadField v-model="bgImage" library-type="background" :multiple="false" tip="建议竖幅 750×1334 以上，JPG/PNG，≤10MB" />
-        <div class="bg-hint">
-          从素材库「背景」分类可直接选用内置高端商务背景；留空则保持小程序默认灰底。
-        </div>
-      </el-form-item>
-
-      <el-form-item label="遮罩浓度">
-        <div class="mask-row">
-          <el-slider v-model="bgMask" :min="0" :max="100" :step="5" :disabled="!bgImage" style="flex: 1" />
-          <span class="mask-val">{{ bgMask }}%</span>
-        </div>
-        <div class="bg-hint">
-          数值就是黑色遮罩的不透明度：0% 为原图、25% 为叠一层 25% 不透明的黑、100% 全黑。
-          背景图较花时调高可压暗，保证白色卡片与文字清晰可读。它不改变图片本身，只改变上面这层黑。
-        </div>
-      </el-form-item>
-
-      <!-- 顶部主色浓度滑杆已移到「风格模板」页签（与品牌配色同页，调色即看即时预览），
-           保存也归「保存风格」。后端 PUT 是部分更新，本页不提交该字段就不会冲掉它。 -->
-
-      <el-form-item v-if="bgImage" label="效果预览">
-        <!-- 按真机首页版式复刻的示意：背景铺满含顶部，黑遮罩夹在背景与卡片之间。
-             只放中性占位内容，不含任何真实企业资料；不是真机截图，最终以真机为准。
-             点击整块可放大看原图（遮罩会压暗细节）。 -->
-        <div class="bg-preview clickable" @click="bgViewer = true">
-          <img class="bg-preview-img" :src="bgImage" alt="背景预览" />
-          <div class="bg-preview-mask" :style="{ opacity: bgMask / 100 }" />
-          <div class="bp-ui">
-            <div class="bp-nav">
-              <span class="bp-me"><i class="bp-me-icon" />我的</span>
-              <span class="bp-name">企业简称</span>
-            </div>
-            <div class="bp-card bp-person">
-              <i class="bp-avatar" />
-              <span class="bp-person-lines"><i /><i /><i /></span>
-            </div>
-            <div class="bp-video"><i class="bp-play" /></div>
-            <div class="bp-card bp-block">
-              <span class="bp-sec-title">{{ firstBlock === 'service' ? '业务服务' : '经典业绩' }}</span>
-              <span class="bp-grid"><i v-for="n in 4" :key="n" /></span>
-            </div>
-            <div class="bp-card bp-block">
-              <span class="bp-sec-title">{{ firstBlock === 'service' ? '经典业绩' : '业务服务' }}</span>
-              <span class="bp-grid"><i v-for="n in 4" :key="n" /></span>
-            </div>
-            <div class="bp-actions"><span>一键拨号</span><span>存入通讯录</span></div>
-          </div>
-        </div>
-        <div class="bg-hint">按真机首页版式绘制的示意图（非真机截图）；背景含顶部整幅铺满，卡片浮在遮罩之上。拖动遮罩浓度可即时看深浅变化。</div>
-      </el-form-item>
-
-      <!-- 首页视频下方「公司名称 / 简介文字」的展示档位：四档 = 大 / 中 / 小 / 关闭。
-           控件从「公司信息」「公司简介」页搬来，是因为客户按呈现效果反复调整这两处，
-           归到「页面样式」页签和背景/顺序/时间档位放一起，改版式时一处就能配齐。
-           物理列仍在 company_infos / company_profiles，本页经 home-layout 端点窄更新，
-           不提交时保持原值（指针语义），不会冲掉别处字段。 -->
+      <!-- 模块顺序是产品约定：首页文字展示 → 名片 LOGO → 名片卡显示内容 → 板块显示 →
+           板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示。
+           每块都带标题，调整顺序时别只挪表单项、把标题留在原地。
+           HomeLayout.spec.ts 有源码级守门钉死这个顺序。
+           整页背景与名片卡背景原在本页顶部，2026-12-28 起移到「外观风格」页签
+           （与风格/配色同页），本页不再有背景字段，保存也不提交 bgImage / bgMask。 -->
       <el-divider content-position="left">首页文字展示</el-divider>
 
       <p class="desc desc-tight">
@@ -216,7 +160,7 @@
           <div class="bg-hint">
             当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行，彩色块代表方块 LOGO，虚线框是 LOGO 区块本身。
             <br />
-            区块在卡片里的落点由「风格模板」决定（标准/浅墨贴右边缘、暖色换到姓名下方居中、青色落在头像左侧），
+            区块在卡片里的落点由「外观风格」决定（标准/浅墨贴右边缘、暖色换到姓名下方居中、青色落在头像左侧），
             本页只调区块<strong>内部</strong>的左 / 中 / 右。
           </div>
         </div>
@@ -713,12 +657,10 @@
 
       <el-form-item>
         <!-- 内嵌时保存由父组件切换栏右侧按钮统一提供；独立访问才在本页渲染。
-             「清除背景」是跟背景字段绑定的便捷操作，留在表单内不动。 -->
+             背景（含「清除背景」）已移到「外观风格」页签，本页不再有背景字段。 -->
         <el-button v-if="!props.embedded" type="primary" :loading="saving" @click="save">保存</el-button>
-        <el-button v-if="bgImage" link @click="clearBg">清除背景</el-button>
       </el-form-item>
     </el-form>
-    <ImageViewer v-if="bgViewer && bgImage" :url-list="[bgImage]" @close="bgViewer = false" />
   </el-card>
 </template>
 
@@ -746,10 +688,7 @@ import {
   type CardCodeBadgeStyle,
   type CodeModalStyle,
 } from '@/api/content'
-import UploadField from '@/components/UploadField.vue'
-import ImageViewer from '@/components/ImageViewer.vue'
-
-// embedded=true：被「小程序设置」内嵌在「名片页面样式」页签里时，不再重复自己的标题。
+// embedded=true：被「小程序设置」内嵌在「内容与展示」页签里时，不再重复自己的标题。
 const props = defineProps<{ embedded?: boolean }>()
 
 const BLOCKS = ['achievement', 'service']
@@ -764,13 +703,9 @@ const loadOk = ref(false)
 // 父组件「小程序设置」的页签切换栏据此禁用共用的保存按钮。
 const canSave = computed(() => loadOk.value && !loading.value)
 const firstBlock = ref<string>('achievement')
-// 首页背景（可选增强）：空串=不设背景；遮罩 0~100
-const bgImage = ref('')
-// 背景原图全屏查看器（点击效果预览块打开）
-const bgViewer = ref(false)
-const bgMask = ref(0)
-// 顶部品牌主色浓度已移到「风格模板」页签管理（与品牌配色同页，调色即看即时预览）。
-// 本页不读写、不提交该字段；后端 PUT 是部分更新，故保存本页不会冲掉它。
+// 整页背景（bgImage / bgMask）与顶部主色浓度（bgGradientStrength）都不在本页：
+// 前者 2026-12-28 起移到「外观风格」页签与名片卡背景同区，后者原本就在那边。
+// 本页不读写、不提交这三个字段；后端 PUT 是部分更新，故保存本页不会冲掉它们。
 // 首页业绩分类 / 精选案例的展示配置（0049）。缺省取上限与 static，与升级前一致。
 const categoryLimit = ref(20)
 const featuredCount = ref(3)
@@ -1083,8 +1018,6 @@ async function load() {
   try {
     const d = await getHomeLayout()
     if (d && d.order && d.order.length) firstBlock.value = d.order[0]
-    bgImage.value = d?.bgImage || ''
-    bgMask.value = d?.bgMask || 0
     // ?? 而非 ||：0（隐藏分类网格 / 隐藏精选案例）都是合法值
     categoryLimit.value = d?.categoryLimit ?? 20
     featuredCount.value = d?.featuredCount ?? 3
@@ -1164,14 +1097,12 @@ async function save() {
   }
   saving.value = true
   try {
-    // 背景与板块顺序一起提交：bgImage 传空串即清空（后端区分「未提供」与「空串」）。
-    // 顶部浓度归「风格模板」页签管理，本页不提交（后端 PUT 部分更新，不会冲掉它）；
+    // 本页只提交「内容与展示」维度（板块顺序、显示内容、档位等）。背景（bgImage /
+    // bgMask）与顶部浓度归「外观风格」页签，本页不提交（后端 PUT 部分更新，不会冲掉它们）；
     // 两个时间档位全量带上（不传后端会保持原值，但这里本就都渲染出来了，
     // 全量提交更符合「所见即所存」）。
     await saveHomeLayout({
       order: order.value,
-      bgImage: bgImage.value,
-      bgMask: bgMask.value,
       categoryLimit: categoryLimit.value,
       featuredCount: featuredCount.value,
       featuredEffect: featuredEffect.value,
@@ -1230,27 +1161,14 @@ async function save() {
   }
 }
 
-function clearBg() {
-  bgImage.value = ''
-  bgMask.value = 0
-}
-
-// 只重读「当前风格」与名片卡 6 个展示信息开关，供 MpSettings 在「风格模板」
-// 保存成功后调用（一次请求，不重复拉取）：
-//  · LOGO 预览的姿态跟着风格走，客户刚换完风格回来看到的必须是新姿态；
-//  · 名片卡 6 个开关与风格页 chips 是同一组字段，那边刚保存，本页若先打开过、
-//    一直挂着，旧值再保存会把刚改的开关覆盖回去。
-// 刻意不调 load()——那会把本页还没保存的编辑（背景图、板块顺序、档位）一起冲掉。
+// 只重读「当前风格」，供 MpSettings 在「外观风格」保存成功后调用（一次请求，不重复拉取）：
+// LOGO 预览的姿态跟着风格走（标准/浅墨贴右、暖色换到姓名下方、青色落在头像左侧），
+// 客户刚换完风格回来看到的必须是新姿态。6 个展示信息开关的唯一编辑入口已在本页，
+// 不再需要跨页同步它们。刻意不调 load()——那会把本页还没保存的编辑一起冲掉。
 async function refreshStyle() {
   try {
     const d = await getHomeLayout()
     styleId.value = d?.styleId || 'default'
-    showCompanyNameOnCard.value = d?.showCompanyNameOnCard !== false
-    showCaseButton.value = d?.showCaseButton !== false
-    showContactPhone.value = d?.showContactPhone !== false
-    showContactLandline.value = d?.showContactLandline !== false
-    showContactEmail.value = d?.showContactEmail !== false
-    showContactAddress.value = d?.showContactAddress !== false
   } catch {
     /* 拦截器已提示；预览退回上一次的风格，不影响本页保存 */
   }
@@ -1356,19 +1274,6 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
 .lead-sample {
   color: #303133;
   font-weight: 500;
-}
-.mask-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-}
-.mask-val {
-  width: 44px;
-  flex-shrink: 0;
-  color: #606266;
-  font-size: 13px;
-  text-align: right;
 }
 /* 名片 LOGO 效果预览：按 1rpx = 0.5px（375 视口）换算真实比例，
    放大只会让客户按预览调完、到真机上对不上。
@@ -1495,171 +1400,5 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave })
 .lp-img-large {
   width: 26px;
   height: 26px;
-}
-/* 效果预览：按真机首页版式复刻的中性占位示意图——
-   背景整幅铺底（含顶部）+ 黑遮罩 + 半透明白卡片 + 悬浮操作条。
-   以前只有一张图 + 一个白方块，客户看不出深浅是否合适（2026-11-25 用户反馈）。 */
-.bg-preview {
-  position: relative;
-  width: 180px;
-  height: 320px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid #ebeef5;
-  background: #f2f4f7;
-}
-.bg-preview.clickable {
-  cursor: zoom-in;
-}
-.bg-preview-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.bg-preview-mask {
-  position: absolute;
-  inset: 0;
-  background: #000;
-}
-.bp-ui {
-  position: absolute;
-  inset: 0;
-}
-.bp-nav {
-  position: relative;
-  height: 34px;
-  padding: 8px 8px 0;
-}
-.bp-me {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  font-size: 9px;
-  color: #333;
-  background: rgba(255, 255, 255, 0.82);
-  border-radius: 10px;
-}
-.bp-me-icon {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #409eff;
-}
-.bp-name {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 9px;
-  text-align: center;
-  font-size: 10px;
-  font-weight: 500;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
-}
-.bp-card {
-  margin: 5px 6px 0;
-  padding: 6px 7px;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-}
-.bp-person {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  box-sizing: border-box;
-}
-.bp-avatar {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #d9e4f2;
-}
-.bp-person-lines {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.bp-person-lines i {
-  height: 4px;
-  border-radius: 2px;
-  background: #d7dce5;
-}
-.bp-person-lines i:nth-child(1) { width: 72%; }
-.bp-person-lines i:nth-child(2) { width: 46%; }
-.bp-person-lines i:nth-child(3) { width: 86%; }
-.bp-video {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 74px;
-  margin: 5px 6px 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-}
-.bp-play {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #409eff;
-  position: relative;
-}
-.bp-play::after {
-  content: "";
-  position: absolute;
-  left: 9px;
-  top: 6px;
-  border-left: 7px solid #fff;
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-}
-.bp-sec-title {
-  display: block;
-  width: 44px;
-  height: 4px;
-  margin-bottom: 5px;
-  border-radius: 2px;
-  background: #9fb4cc;
-}
-.bp-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-}
-.bp-grid i {
-  height: 20px;
-  border-radius: 4px;
-  background: #e6eef8;
-  border: 1px solid #dce7f4;
-}
-.bp-actions {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 7px;
-  display: flex;
-  gap: 6px;
-}
-.bp-actions span {
-  flex: 1;
-  padding: 5px 0;
-  text-align: center;
-  font-size: 9px;
-  border-radius: 12px;
-  background: #fff;
-  color: #606266;
-  border: 1px solid #dcdfe6;
-}
-.bp-actions span:first-child {
-  background: #409eff;
-  color: #fff;
-  border-color: #409eff;
 }
 </style>

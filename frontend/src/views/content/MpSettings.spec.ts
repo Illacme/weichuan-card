@@ -613,13 +613,12 @@ describe('content/MpSettings', () => {
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: {},
-      // 0095：风格页同时提交名片卡背景与 6 个展示信息开关（缺省值）
+      // 外观页提交自己的维度：整页背景 + 名片卡背景 + 分享封面（缺省值）。
+      // 展示信息 6 个 show* 归「内容与展示」页、员工自助 2 个开关归「员工管理」页，
+      // 这里刻意不再出现——两页都能改就会被另一页的保存覆盖回去。
+      bgImage: '', bgMask: 0,
       cardBgImage: '', cardBgMask: 40,
-      showCompanyNameOnCard: true, showCaseButton: true,
-      showContactPhone: true, showContactLandline: true,
-      showContactEmail: true, showContactAddress: true,
-      // 0096：分享封面（缺省空串）与员工自助开关（缺省关闭）
-      shareCover: '', staffStyleEnabled: false, staffCardBgEnabled: false,
+      shareCover: '',
     })
   })
 
@@ -709,8 +708,7 @@ describe('content/MpSettings', () => {
     await flush()
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       order: ['achievement', 'service'],
-      bgImage: '',
-      bgMask: 0,
+      // 整页背景（bgImage / bgMask）已移到「外观风格」页，本页不再提交
       categoryLimit: 20,
       featuredCount: 3,
       featuredEffect: 'static',
@@ -794,6 +792,22 @@ describe('content/MpSettings', () => {
     const payload = contentMocks.saveHomeLayout.mock.calls.at(-1)![0]
     expect(payload.showLeadEntry).toBe(true)
     expect(payload.leadPromiseDays).toBe(0)
+  })
+
+  // 两个配置页签按用户心智改名：外观页管「长什么样」、内容页管「放什么 / 显示哪些」，
+  // 各带一句导语；旧名字「名片页面样式 / 风格模板」会让客户分不清该去哪一页改。
+  it('页签改名为「内容与展示」/「外观风格」并各带一句导语', async () => {
+    const { w } = await mountPage()
+    const labels = w.findAll('.tab').map((b: any) => b.text())
+    expect(labels).toContain('内容与展示')
+    expect(labels).toContain('外观风格')
+    expect(labels).not.toContain('名片页面样式')
+    expect(labels).not.toContain('风格模板')
+
+    await pickTab(w, 'appearance')
+    expect(pane(w, 'appearance').find('.tab-intro').text()).toContain('展示哪些内容')
+    await pickTab(w, 'theme')
+    expect(pane(w, 'theme').find('.tab-intro').text()).toContain('长什么样')
   })
 
   // 源码级守门：防止「切换栏不再固定顶部」或「按钮又退回卡片里」这类只改样式/位置的回归。

@@ -6,16 +6,16 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import HomeLayout from './HomeLayout.vue'
 
-// 模块顺序是产品约定（首页背景 → 板块顺序 → 详情页时间显示）。
+// 模块顺序是产品约定（首页文字展示 → … → 详情页时间显示）。
 // 模板重排属于视觉要求，Vitest 挂载后看不出「谁在前」，只能读源码守门。
+// 2026-12-28 起整页背景 / 名片卡背景移到「外观风格」页签（MpTheme），本页不再有背景字段。
 const PAGE_SRC = resolve(dirname(fileURLToPath(import.meta.url)), './HomeLayout.vue')
 
-// 首页布局页：板块顺序 + 背景图 + 遮罩浓度。
+// 「内容与展示」页：板块顺序 + 名片卡显示内容 + 各档位。
 // 关键约束是「保存时提交的是完整顺序数组」——只提交 firstBlock 会让后端
-// 无从拼出顺序；以及「清除背景必须连遮罩一起归零」，否则留下一个
-// 对纯灰底生效的遮罩值，下次设背景时浓度莫名其妙。
-// 顶部主色浓度已移到「风格模板」页签（与品牌配色同页，调色即看即时预览），
-// 本页不读写、不提交该字段；后端 PUT 是部分更新，保存本页不会冲掉它。
+// 无从拼出顺序。
+// 顶部主色浓度、整页背景与名片卡背景都已移到「外观风格」页签（与风格/配色同页），
+// 本页不读写、不提交这三个字段；后端 PUT 是部分更新，保存本页不会冲掉它们。
 const mocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(async (): Promise<any> => ({
     order: ['achievement', 'service'],
@@ -243,16 +243,15 @@ describe('content/HomeLayout', () => {
     expect(orderTags(w)).toEqual(['经典业绩', '业务服务'])
   })
 
-  // 只挪表单项、把 divider 留在原地，会出现「标题说首页背景，底下是板块顺序」的错位，
-  // 所以直接钉死七个分区标题在源码里的相对位置。首页文字展示（公司名/简介档位）
-  // 必须夹在「首页背景」与「板块标题」中间——这是产品约定的插入位置；
-  // 名片 LOGO 与名片卡显示内容紧随首页文字展示（三者都是「名片卡长什么样」），
+  // 只挪表单项、把 divider 留在原地，会出现「标题说首页文字展示，底下是板块顺序」的错位，
+  // 所以直接钉死各分区标题在源码里的相对位置。首页文字展示（公司名/简介档位）是首块；
+  // 名片 LOGO 与名片卡显示内容紧随其后（三者都是「名片卡长什么样」），
   // 板块显示在板块标题正上方（先定这块要不要、再定它叫什么），
   // 板块标题紧挨板块顺序上方，业绩与案例展示紧随板块顺序，且在详情页时间显示之前。
-  it('配置模块顺序：首页背景 → 首页文字展示 → 名片 LOGO → 名片卡显示内容 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
+  // 首页背景已于 2026-12-28 移到「外观风格」页签，不再是本页首块。
+  it('配置模块顺序：首页文字展示 → 名片 LOGO → 名片卡显示内容 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const anchors = [
-      '首页背景',
       '首页文字展示',
       '名片 LOGO',
       '名片卡显示内容',
@@ -271,6 +270,9 @@ describe('content/HomeLayout', () => {
     })
     expect(idx).toEqual([...idx].sort((a, b) => a - b))
 
+    // 背景分区已迁走：本页模板里不应再有「首页背景」divider
+    expect(src).not.toContain('<el-divider content-position="left">首页背景</el-divider>')
+
     // 「板块标题」必须紧挨「板块顺序」正上方：两者之间不能夹别的分区，
     // 否则只是「在前面」而非用户要的「移到上面」。
     const titleDiv = '<el-divider content-position="left">板块标题</el-divider>'
@@ -281,10 +283,10 @@ describe('content/HomeLayout', () => {
 
   // 顶部说明漏写分区时，运营只看第一眼会以为这个页签只有背景和顺序——
   // 后来加的「业绩与案例展示」「封面图名称」正是这样被漏掉的（2026-11-18 盘点）。
-  it('顶部说明覆盖所有分区，不只列首页背景与板块顺序', async () => {
+  it('顶部说明覆盖所有分区，并指明背景在「外观风格」页签', async () => {
     const w = await mountPage()
     const desc = w.find('p.desc').text()
-    for (const kw of ['首页背景', '公司名称与简介', 'LOGO 的大小与位置', '名片卡上显示哪些字段', '先后顺序', '三个板块是否整块显示', '业绩分类', '精选案例', '封面图名称', '留资入口的标题', '更新于']) {
+    for (const kw of ['公司名称与简介', 'LOGO 的大小与位置', '名片卡上显示哪些字段', '先后顺序', '三个板块是否整块显示', '业绩分类', '精选案例', '封面图名称', '留资入口的标题', '更新于', '外观风格']) {
       expect(desc, `顶部说明漏了「${kw}」`).toContain(kw)
     }
   })
@@ -440,8 +442,6 @@ describe('content/HomeLayout', () => {
 
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       order: ['service', 'achievement'],
-      bgImage: '',
-      bgMask: 0,
       categoryLimit: 20,
       featuredCount: 3,
       featuredEffect: 'static',
@@ -628,134 +628,24 @@ describe('content/HomeLayout', () => {
     expect(formItemByLabel(w, '业务服务名称').find('.el-switch').attributes('data-on')).toBe('true')
   })
 
-  // 没有背景图时遮罩没有意义：滑块要禁用，否则用户拖了半天看不到任何变化
-  it('没有背景图：滑块禁用，且不显示预览与「清除背景」', async () => {
-    const w = await mountPage()
+  // 整页背景（bgImage / bgMask）与名片卡背景已移到「外观风格」页签（MpTheme），
+  // 本页不再渲染背景控件、load 读到旧值也不展示、保存也不提交这两个字段——
+  // 否则两页都能改背景，谁最后保存谁覆盖对方。
+  it('本页不再有背景控件：load 返回背景也不渲染上传/滑杆/预览，保存不提交 bgImage/bgMask', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'], bgImage: '/uploads/bg.jpg', bgMask: 40,
+    })
 
-    expect(w.find('.el-slider').attributes('disabled')).toBeDefined()
+    expect(w.findAll('.upload-field')).toHaveLength(0)
+    expect(w.findAll('.el-slider')).toHaveLength(0)
     expect(w.find('.bg-preview').exists()).toBe(false)
     expect(w.findAll('.el-button').some((b: any) => b.text() === '清除背景')).toBe(false)
-  })
 
-  it('有背景图：滑块可用、显示预览与「清除背景」', async () => {
-    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '/uploads/bg.jpg', bgMask: 40 })
-
-    expect(w.find('.el-slider').attributes('disabled')).toBeUndefined()
-    expect(w.find('.bg-preview').exists()).toBe(true)
-    expect(w.find('.mask-val').text()).toBe('40%')
-  })
-
-  // 2026-11-25 用户反馈后台预览太简陋（一张图 + 一个白方块），看不出深浅是否合适。
-  // 改为按真机首页版式复刻：透明顶栏、名片卡、视频卡、按 order 排的板块网格、底部操作条。
-  it('效果预览按真机版式复刻，遮罩浓度即时反映在预览上', async () => {
-    const w = await mountPage({
-      order: ['service', 'achievement'], bgImage: '/uploads/bg.jpg', bgMask: 25,
-    })
-    const p = w.find('.bg-preview')
-    expect(p.find('.bp-nav').exists(), '缺透明顶栏，背景图铺不满顶部').toBe(true)
-    expect(p.find('.bp-person').exists(), '缺名片卡').toBe(true)
-    expect(p.find('.bp-video').exists(), '缺视频卡').toBe(true)
-    expect(p.find('.bp-actions').exists(), '缺底部操作条').toBe(true)
-    expect(p.findAll('.bp-grid i').length, '板块网格应有 8 个占位块').toBe(8)
-    expect(p.find('.bp-sec-title').text(), '板块顺序没跟着 order 走').toBe('业务服务')
-    expect(p.find('.bg-preview-mask').attributes('style')).toContain('0.25')
-  })
-
-  it('选中的背景图随保存提交，遮罩浓度一起带上', async () => {
-    const w = await mountPage()
-
-    await w.find('.upload-field').trigger('click')
-    await flush()
-    await w.find('.el-slider').setValue(60)
-    await flush()
     await saveButton(w).trigger('click')
     await flush()
-
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
-      order: ['achievement', 'service'],
-      bgImage: '/uploads/bg.jpg',
-      bgMask: 60,
-      categoryLimit: 20,
-      featuredCount: 3,
-      featuredEffect: 'static',
-      featuredSwipeEnabled: true,
-      showTeamWall: true,
-      featuredRatio: 'none',
-      showCategoryName: false,
-      showFeaturedName: false,
-      showServiceName: false,
-      projectTimeMode: 'date',
-      serviceTimeMode: 'date',
-      companyNameScale: 'large',
-      introFontScale: 'large',
-      logoSize: 'medium',
-      logoAlign: 'center',
-      // 0072 留资两项：mock 没下发 → 按缺省回显（显示 + 不承诺），且必须随保存提交
-      showLeadEntry: true,
-      leadPromiseDays: 0,
-      coverNameAlign: 'default',
-      coverNameFont: 'default',
-      coverNameWeight: 'default',
-      coverNameStyle: 'default',
-      coverNameSize: 'medium',
-      featDotStyle: 'bar',
-      featDotColor: 'theme',
-      featDotSize: 'medium',
-      featDotAlign: 'center',
-      showIntroTitle: true,
-      showAchievementTitle: true,
-      showServiceTitle: true,
-      introTitle: '',
-      achievementTitle: '',
-      serviceTitle: '',
-      // 0079 十一项：mock 没下发 → 按缺省回显（九项显示 / 不截断 / 空标题）。
-      // 这段刻意写成全量而非 objectContaining：漏提交任何一项，后端指针语义会当成
-      // 「本次不提交」保持原值，客户点了开关没生效且不报错——必须逐项钉住。
-      showCompanyNameOnCard: true,
-      showCaseButton: true,
-      showProfileBlock: true,
-      showServiceBlock: true,
-      showMoreCases: true,
-      showContactPhone: true,
-      showContactLandline: true,
-      showContactEmail: true,
-      showContactAddress: true,
-      showCardCodeEntry: true,
-      cardCodeBadgeStyle: 'corner',
-      codeModalStyle: 'classic',
-      introClamp: 0,
-      leadEntryTitle: '',
-    })
-  })
-
-  // 只清图不清遮罩，会留下一个「对灰底生效」的浓度，下次设图时莫名其妙。
-  it('清除背景：图与遮罩一起归零', async () => {
-    const w = await mountPage({
-      order: ['achievement', 'service'], bgImage: '/uploads/bg.jpg', bgMask: 70,
-    })
-
-    const clear = w.findAll('.el-button').find((b: any) => b.text() === '清除背景')!
-    await clear.trigger('click')
-    await flush()
-
-    expect(w.find('.bg-preview').exists()).toBe(false)
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ bgImage: '', bgMask: 0 })
-    )
-  })
-
-  it('点击效果预览打开原图查看器，关闭后移除', async () => {
-    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '/uploads/bg.jpg', bgMask: 10 })
-
-    await w.find('.bg-preview').trigger('click')
-    await flush()
-    expect(w.find('.image-viewer').exists()).toBe(true)
-
-    await w.find('.image-viewer').trigger('click')
-    await flush()
-    expect(w.find('.image-viewer').exists()).toBe(false)
+    const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload).not.toHaveProperty('bgImage')
+    expect(payload).not.toHaveProperty('bgMask')
   })
 
   it('保存成功提示', async () => {
