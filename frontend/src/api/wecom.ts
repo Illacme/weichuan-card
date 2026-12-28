@@ -1,7 +1,7 @@
 import type { AxiosRequestConfig } from 'axios'
 import http from './request'
 
-// 企业微信「群机器人」通知配置（0100）。
+// 群机器人通知配置（0100 企业微信 → 第 170 轮扩展钉钉 / 飞书）。
 //
 // 后端契约见 backend/internal/handler/wecom.go：
 //   GET    /api/admin/wecom-bot       本企业配置（未配置 configured=false）
@@ -14,6 +14,7 @@ import http from './request'
 export interface WecomBotConfig {
   configured: boolean
   enabled: boolean
+  provider?: string
   webhookMasked: string
   lastOkAt: string | null
   lastError: string

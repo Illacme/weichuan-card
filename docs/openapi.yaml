@@ -1853,11 +1853,13 @@ paths:
   /api/admin/wecom-bot:
     get:
       tags: [管理端]
-      summary: 读取本企业微信通知（群机器人）配置
+      summary: 读取本企业群机器人通知配置
       description: |
-        企业微信群机器人通知（0100）：有访客留资时往群里发一条提醒（姓名 / 手机号脱敏，
-        完整信息需登录后台查看）。Webhook 地址加密存储，接口只回掩码 `webhookMasked`；
-        未配置时 `configured=false` 且不回地址。按 `targetCompanyID` 隔离。
+        群机器人通知（0100 企业微信 → 第 170 轮扩展钉钉 / 飞书）：有访客留资、线索到点
+        跟进或超时未联系时往群里发一条提醒（姓名 / 手机号脱敏，完整信息需登录后台查看）。
+        厂商由 Webhook 域名自动识别，`provider` 取 `wecom` / `dingtalk` / `feishu`；
+        地址加密存储，接口只回掩码 `webhookMasked`；未配置时 `configured=false` 且不回地址。
+        按 `targetCompanyID` 隔离。
       security:
         - bearerAuth: []
       parameters:
@@ -1876,10 +1878,12 @@ paths:
                     $ref: "#/components/schemas/WecomBotConfig"
     put:
       tags: [管理端]
-      summary: 保存本企业微信通知（群机器人）配置
+      summary: 保存本企业群机器人通知配置
       description: |
-        `webhook` 留空表示不修改已保存地址；新地址必须匹配企业微信群机器人 Webhook
-        格式（`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…`），否则拒绝（防 SSRF）。
+        `webhook` 留空表示不修改已保存地址；新地址必须匹配企微 / 钉钉 / 飞书官方群机器人
+        Webhook 格式（企微 `https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…`、
+        钉钉 `https://oapi.dingtalk.com/robot/send?access_token=…`、
+        飞书 `https://open.feishu.cn/open-apis/bot/v2/hook/…`），否则拒绝（防 SSRF）。
         换地址会清空上次成功 / 失败记录；`enabled` 不传时新建默认启用。成功记审计
         `wecom.bot.save`（不记地址原文）。按 `targetCompanyID` 隔离。
       security:
@@ -1913,7 +1917,7 @@ paths:
                     $ref: "#/components/schemas/WecomBotConfig"
     delete:
       tags: [管理端]
-      summary: 解除企业微信通知绑定
+      summary: 解除群机器人通知绑定
       description: |
         删除本企业群机器人配置行（幂等：未配置也返回成功）。有行被删时记审计
         `wecom.bot.delete`。按 `targetCompanyID` 隔离。
@@ -1936,12 +1940,13 @@ paths:
   /api/admin/wecom-bot/test:
     post:
       tags: [管理端]
-      summary: 发送企业微信群机器人测试消息
+      summary: 发送群机器人测试消息
       description: |
-        用当前已保存的 Webhook 往群里发一条测试消息（markdown）。企业微信返回失败时
-        回 `code=1` 与中文失败原因（地址无效 / 校验失败 / 发送过于频繁等），并记录
-        `lastError` / `lastErrorAt`；成功刷新 `lastOkAt` 并清空失败记录。审计
-        `wecom.bot.test`（失败记失败结果）。按 `targetCompanyID` 隔离。
+        用当前已保存的 Webhook 往群里发一条测试消息（企微 / 钉钉为 markdown，飞书为 text，
+        正文含「线索」以兼容关键词安全校验）。厂商返回失败时回 `code=1` 与中文失败原因
+        （地址无效 / 安全校验未通过 / 发送过于频繁等），并记录 `lastError` / `lastErrorAt`；
+        成功刷新 `lastOkAt` 并清空失败记录。审计 `wecom.bot.test`（失败记失败结果）。
+        按 `targetCompanyID` 隔离。
       security:
         - bearerAuth: []
       parameters:
@@ -10334,7 +10339,7 @@ components:
         autoSwitch: { type: boolean, description: 零失败且非试运行时切换绑定 }
     WecomBotConfig:
       type: object
-      description: 企业微信群机器人通知配置（出参只含掩码，不回地址原文）
+      description: 群机器人通知配置（企微 / 钉钉 / 飞书；出参只含掩码，不回地址原文）
       properties:
         configured:
           type: boolean
@@ -10342,9 +10347,12 @@ components:
         enabled:
           type: boolean
           description: 是否启用（configured=false 时恒 false）
+        provider:
+          type: string
+          description: 群机器人厂商（wecom / dingtalk / feishu）；未配置为空串
         webhookMasked:
           type: string
-          description: Webhook 掩码（key 前 4 后 4）；未配置为空串
+          description: Webhook 掩码（凭据前 4 后 4）；未配置为空串
         lastOkAt:
           type: string
           format: date-time

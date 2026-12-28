@@ -8326,3 +8326,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 验收文档 | `docs/real-device-acceptance.md` 执行单第 0 步改为「后台代传体验版 + 长按核对 BUILD_HASH」 |
 
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿。`build_mp_package.py --check` 三 profile 通过；远端 `BUILD_HASH=93de0bee` 与员工端到期筛选/提醒状态代码核对一致。线上后端交叉编译替换并重启 `:8081`（pid 10373，sha256 `99eeca21…`，备份 `server-linux-amd64.bak-20261228232911`，日志 `[MIGRATE] 数据库已是最新` 与 `listen :8081`），`/healthz/ready` 200，测试站 `:8080` 未受影响。排障发现经 EdgeOne 访问长耗时上传接口会触发 524，改由服务器本机 `127.0.0.1:8081` 调用后台接口绕过；临时诊断脚本已清理。真机验收按 `docs/real-device-acceptance.md` 第 0–13 步执行（T61–T74、T76，T75 已 ✅）。
+
+### 第一百六十九轮补记（2026-12-29 复传体验版）
+用户确认直接操作服务器 `miniprogram-ci` 上传即可；经后台接口（`upload-readiness` 探活 `ready=true` → `POST /api/admin/companies/{0,101}/releases/upload`）本机直连 `:8081` 复传两款体验版：平台版 `1.0.76`（AppID `wx00db4778d65bc546`，id=147）、朗汇独立版 `1.0.70`（AppID `wx272fb6d6c900d3f1`，id=148），均 `draft / 待提审`、`source=backend`，描述含 `BUILD_HASH=93de0bee`。微信体验版以最新上传版本为准。
+
+## 第一百七十轮：群机器人通知扩展至钉钉 / 飞书（2026-12-29）
+
+按「先上钉钉/飞书通用群机器人（复用现有发送器，成本最低、覆盖面最明显）」落地，沿用 `company_wecom_bots` 表与 `/api/admin/wecom-bot` 四条接口，**零迁移、paths 仍 189 / 路由 188**。
+
+| 面 | 改动 |
+|---|---|
+| 后端通道 | 新增 `internal/handler/group_bot.go`：域名白名单自动识别 `wecom` / `dingtalk` / `feishu`（含 Lark），按厂商构造消息体（企微 `markdown.content`、钉钉 `markdown.text`+title、飞书 `text.content`）与解析业务错误码（企微/钉钉 `errcode`、飞书 `code`/`StatusCode`）；保留 `pii.Encrypt` 加密落库、掩码回显、按企业 3 秒节流、脱敏与「发送失败不影响业务」；`wecom.go` 的 `wecomBotPayload` 增只读 `provider`，测试消息含「线索」以兼容钉钉/飞书关键词安全校验 |
+| 守门测试 | 新增 `internal/handler/group_bot_test.go`（3 例）：三厂商识别/掩码/SSRF 拒绝、三厂商消息体与成功失败响应解析、钉钉/飞书换绑后新线索触发与脱敏口径不变 |
+| PC 后台 | `views/content/WecomNotify.vue` 改名「群机器人通知」，三厂商正则校验、按 `provider` 显示厂商标签、提示「关键词设为『线索』」与「触发厂商限频或安全校验」；同步 `router/index.ts`、`layout/AdminLayout.vue` 菜单标题、`api/wecom.ts` 类型；`WecomNotify.spec.ts` 更新断言并 +2 例（钉钉/飞书合法地址与非法变体） |
+| 契约 | `docs/openapi.yaml` 更新 `/api/admin/wecom-bot{,/test}` 描述与 `WecomBotConfig.provider`（paths 数量不变） |
+
+**验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 179 文件 / 3195 例全过、`vue-tsc` 与 `eslint` 干净；`vite build --outDir /tmp/wc-p170-dist` 部署正式站（壳 `index-BGxpabFw.js` → `index-B6o-eEVn.js`，同步本地 `frontend/dist`）；后端交叉编译 sha256 `db64980a…` 替换并重启 `:8081`（pid 151587，备份 `server-linux-amd64.bak-20261229073746`，日志 `[MIGRATE] 数据库已是最新`、`listen :8081`），`/healthz/ready` 200，测试站 `:8080` 未受影响。线上 `GET /api/admin/wecom-bot?companyId=101` 返回 `provider='wecom'`、掩码 `58c2****7c9a` 不变，既有企微群机器人继续生效；钉钉/飞书完整链路由单测覆盖（不改动线上真实绑定）。

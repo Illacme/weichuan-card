@@ -2,13 +2,11 @@ package handler
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,31 +21,28 @@ import (
 	"gorm.io/gorm"
 )
 
-// 企业微信群机器人通知（0100）：增长项 1「线索提醒可靠触达」的外部通道。
+// 群机器人通知（0100 起于企业微信，第 170 轮扩展到钉钉 / 飞书）：
+// 增长项 1「线索提醒可靠触达」的外部通道，厂商适配见 group_bot.go。
 //
-// 为什么是群机器人而不是自建应用消息：群机器人只需要管理员在企微群里加一个
+// 为什么是群机器人而不是自建应用消息：群机器人只需要管理员在群里加一个
 // 机器人、把 webhook 贴进后台，零通讯录权限、零成员映射，最快能跑起来；
 // 自建应用要 corpId / agentId / secret / IP 白名单 / userid 映射，留作二期。
 // 现有站内未读红点与微信一次性订阅继续保留，群机器人是「多一条更可靠的通道」，
 // 不是替代——发送失败绝不影响留资成功。
 //
 // 安全边界：
-//   - webhook 地址里的 key 等于往这个群发消息的凭据：落库用 pii.Encrypt 加密，
+//   - webhook 地址里的凭据等于往这个群发消息的钥匙：落库用 pii.Encrypt 加密，
 //     接口只回掩码（前 4 后 4），审计不记原文；
-//   - 发送目标严格限制为 qyapi.weixin.qq.com 的 webhook/send（正则校验 + 保存时
+//   - 发送目标严格限制为企微 / 钉钉 / 飞书官方 webhook 域名（正则校验 + 保存时
 //     拒绝其它地址），防止管理员把服务端当跳板打内网（SSRF）；
 //   - 消息里访客姓名 / 手机号脱敏，完整联系方式回后台 / 小程序查看——群消息
 //     同样会出现在手机锁屏通知上，口径与订阅消息一致。
-
-// wecomWebhookRe 企业微信群机器人 webhook 的合法形态。
-// key 实际是 UUID 形态（36 位十六进制 + 连字符），这里放宽到 8~128 位
-// 字母数字下划线连字符，兼容企业微信可能调整长度；主机与路径必须精确匹配。
-var wecomWebhookRe = regexp.MustCompile(`^https://qyapi\.weixin\.qq\.com/cgi-bin/webhook/send\?key=[A-Za-z0-9_-]{8,128}$`)
 
 // wecomBotPayload 后台页读到的配置（绝不回 webhook 原文）。
 type wecomBotPayload struct {
 	Configured    bool       `json:"configured"`
 	Enabled       bool       `json:"enabled"`
+	Provider      string     `json:"provider"`
 	WebhookMasked string     `json:"webhookMasked"`
 	LastOKAt      *time.Time `json:"lastOkAt"`
 	LastError     string     `json:"lastError"`
@@ -55,32 +50,22 @@ type wecomBotPayload struct {
 	CompanyID     int64      `json:"companyId"`
 }
 
-// maskWecomWebhook 只保留 key 的前 4 位与后 4 位，中间打码。
-// 连掩码都只回给已登录的企业管理员——它仍然是「这个群有机器人」的标识碎片。
-func maskWecomWebhook(webhook string) string {
-	const prefix = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key="
-	if !strings.HasPrefix(webhook, prefix) {
-		return ""
-	}
-	key := strings.TrimPrefix(webhook, prefix)
-	if len(key) <= 8 {
-		return prefix + "****"
-	}
-	return prefix + key[:4] + "****" + key[len(key)-4:]
-}
-
 // wecomBotPayloadOf 把配置行转成接口出参。
 func wecomBotPayloadOf(row *model.CompanyWecomBot, companyID int64) wecomBotPayload {
 	if row == nil {
 		return wecomBotPayload{CompanyID: companyID}
 	}
-	masked := ""
+	masked, provider := "", ""
 	if plain, err := pii.Decrypt(row.WebhookEnc); err == nil {
 		masked = maskWecomWebhook(plain)
+		if p, ok := groupBotProviderOf(plain); ok {
+			provider = string(p)
+		}
 	}
 	return wecomBotPayload{
 		Configured:    row.ID > 0 && masked != "",
 		Enabled:       row.Enabled,
+		Provider:      provider,
 		WebhookMasked: masked,
 		LastOKAt:      row.LastOKAt,
 		LastError:     row.LastError,
@@ -134,8 +119,8 @@ func RegisterWecomBotAdmin(r *gin.Engine, db *gorm.DB) {
 			return
 		}
 		webhook := strings.TrimSpace(req.Webhook)
-		if webhook != "" && !wecomWebhookRe.MatchString(webhook) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请填写企业微信群机器人 Webhook 地址（https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…）"})
+		if webhook != "" && !validGroupBotWebhook(webhook) {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请填写企业微信 / 钉钉 / 飞书群机器人 Webhook 地址：" + groupBotWebhookHint})
 			return
 		}
 		if webhook == "" && req.Enabled == nil {
@@ -148,7 +133,7 @@ func RegisterWecomBotAdmin(r *gin.Engine, db *gorm.DB) {
 			return
 		}
 		if row == nil && webhook == "" {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先填写企业微信群机器人 Webhook 地址"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先填写群机器人 Webhook 地址"})
 			return
 		}
 		if row == nil {
@@ -217,7 +202,7 @@ func RegisterWecomBotAdmin(r *gin.Engine, db *gorm.DB) {
 			return
 		}
 		if row == nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先配置企业微信群机器人"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先配置群机器人"})
 			return
 		}
 		webhook, decErr := pii.Decrypt(row.WebhookEnc)
@@ -225,7 +210,7 @@ func RegisterWecomBotAdmin(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "Webhook 配置无法读取，请重新填写地址"})
 			return
 		}
-		content := "### 微传名片 · 测试通知\n> 企业微信通知已接通，新访客线索、到点跟进与超时提醒会发到这个群。\n> 访客手机号与姓名在群消息中脱敏，完整信息请登录管理后台或小程序查看。"
+		content := "### 微传名片 · 线索测试通知\n> 群机器人已接通，新访客线索、到点跟进与超时提醒会发到这个群。\n> 访客手机号与姓名在群消息中脱敏，完整信息请登录管理后台或小程序查看。"
 		if err := deliverWecom(db, companyID, webhook, content); err != nil {
 			audit.Record(db, c, audit.Entry{
 				Action: audit.ActionWecomBotTest, TargetType: "company",
@@ -258,10 +243,11 @@ type wecomLeadNotice struct {
 	Phone     string // 访客手机号（消息里脱敏）
 }
 
-// wecomAPIError 企业微信业务错误（HTTP 200 但 errcode != 0）。
+// wecomAPIError 群机器人业务错误（HTTP 200 但业务码非 0）。Provider 为空时按企业微信处理。
 type wecomAPIError struct {
-	Code int
-	Msg  string
+	Provider groupBotProvider
+	Code     int
+	Msg      string
 }
 
 func (e wecomAPIError) Error() string {
@@ -269,18 +255,19 @@ func (e wecomAPIError) Error() string {
 }
 
 // sendWecomWebhook 可测替换点（同 sendSubscribe）：测试里换成记录器，
-// 不依赖外网也不触发真实企微群消息。
+// 不依赖外网也不触发真实群消息。
 var sendWecomWebhook = postWecomWebhook
 
-// wecomHTTPClient 单独一个带超时的客户端：企业微信卡住时不能把通知 goroutine 永远挂住。
+// wecomHTTPClient 单独一个带超时的客户端：厂商卡住时不能把通知 goroutine 永远挂住。
 var wecomHTTPClient = &http.Client{Timeout: 5 * time.Second}
 
-// postWecomWebhook 把 markdown 消息 POST 到群机器人 webhook。
+// postWecomWebhook 按 webhook 域名识别厂商，构造消息体并 POST 到群机器人。
 func postWecomWebhook(webhook, content string) error {
-	payload, err := json.Marshal(map[string]any{
-		"msgtype":  "markdown",
-		"markdown": map[string]string{"content": content},
-	})
+	provider, ok := groupBotProviderOf(webhook)
+	if !ok {
+		return errors.New("群机器人地址不受支持")
+	}
+	payload, err := groupBotRequestBody(provider, content)
 	if err != nil {
 		return err
 	}
@@ -298,35 +285,13 @@ func postWecomWebhook(webhook, content string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	var out struct {
-		Errcode int    `json:"errcode"`
-		Errmsg  string `json:"errmsg"`
-	}
-	if err := json.Unmarshal(body, &out); err != nil {
-		return errors.New("响应无法解析")
-	}
-	if out.Errcode != 0 {
-		return wecomAPIError{Code: out.Errcode, Msg: out.Errmsg}
-	}
-	return nil
+	return parseGroupBotResp(provider, body)
 }
 
 // wecomErrText 把发送错误翻成管理员看得懂的一句话（落 last_error 用）。
-// 不包含 webhook 原文，避免把 key 写进库里的错误列或日志。
+// 不包含 webhook 原文，避免把凭据写进库里的错误列或日志。
 func wecomErrText(err error) string {
-	var apiErr wecomAPIError
-	if errors.As(err, &apiErr) {
-		switch apiErr.Code {
-		case 93000:
-			return "Webhook 地址无效，请重新复制群机器人地址"
-		case 45009:
-			return "发送过于频繁（企业微信群机器人限 20 条/分钟）"
-		case 40001, 40014, 41001:
-			return "Webhook 校验失败，请重新复制群机器人地址"
-		}
-		return fmt.Sprintf("企业微信返回错误 %d：%s", apiErr.Code, clipRunes(apiErr.Msg, 40))
-	}
-	return clipRunes(err.Error(), 80)
+	return groupBotErrorText(err)
 }
 
 // wecomMinInterval 同一企业两次发送的最小间隔。

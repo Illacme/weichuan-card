@@ -110,7 +110,7 @@ describe('企业微信通知配置页（0100）', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(w.vm.cfg.configured).toBe(false)
     expect(w.find('.wecom-status').text()).toBe('未配置')
-    expect(w.find('.wecom-webhook').attributes('placeholder')).toContain('qyapi.weixin.qq.com')
+    expect(w.find('.wecom-webhook').attributes('placeholder')).toContain('企业微信 / 钉钉 / 飞书')
 
     await w.vm.save()
     expect(mocks.saveWecomBot).not.toHaveBeenCalled()
@@ -131,7 +131,7 @@ describe('企业微信通知配置页（0100）', () => {
     expect(w.vm.cfg.webhookMasked).toContain('abcd****7890')
     expect(w.vm.webhookInput).toBe('')
     expect(w.vm.formError).toBe('')
-    expect(ElMessage.success).toHaveBeenCalledWith('已保存企业微信通知配置')
+    expect(ElMessage.success).toHaveBeenCalledWith('已保存群机器人通知配置')
     expect(w.find('.wecom-status').text()).toBe('已启用')
     expect(w.text()).toContain('abcd****7890')
     expect(w.text()).toContain('到点跟进与超时提醒会发到群里')
@@ -143,7 +143,7 @@ describe('企业微信通知配置页（0100）', () => {
     w.vm.webhookInput = 'https://evil.example.com/cgi-bin/webhook/send?key=' + FAKE_TAIL
     await w.vm.save()
     expect(mocks.saveWecomBot).not.toHaveBeenCalled()
-    expect(w.vm.formError).toContain('企业微信群机器人 Webhook 地址')
+    expect(w.vm.formError).toContain('企业微信 / 钉钉 / 飞书群机器人 Webhook 地址')
 
     w.vm.webhookInput = 'http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=' + FAKE_TAIL
     await w.vm.save()
@@ -185,7 +185,7 @@ describe('企业微信通知配置页（0100）', () => {
     expect(mocks.testWecomBot).toHaveBeenCalledTimes(1)
     expect(w.vm.cfg.lastOkAt).toBe('2026-12-28T19:00:00+08:00')
     expect(w.text()).toContain('上次发送成功')
-    expect(ElMessage.success).toHaveBeenCalledWith('测试消息已发送，请查看企业微信群')
+    expect(ElMessage.success).toHaveBeenCalledWith('测试消息已发送，请查看群聊')
   })
 
   it('发送测试失败：行内显示后端失败原因（含地址无效 / 限频提示）', async () => {
@@ -222,7 +222,7 @@ describe('企业微信通知配置页（0100）', () => {
     await w.vm.remove()
     expect(mocks.deleteWecomBot).toHaveBeenCalledTimes(1)
     expect(w.vm.cfg.configured).toBe(false)
-    expect(ElMessage.success).toHaveBeenCalledWith('已解除企业微信通知绑定')
+    expect(ElMessage.success).toHaveBeenCalledWith('已解除群机器人通知绑定')
     expect(w.find('.wecom-status').text()).toBe('未配置')
   })
 
@@ -234,5 +234,39 @@ describe('企业微信通知配置页（0100）', () => {
     expect(w.text()).toContain('未加载成功')
     await w.vm.save()
     expect(mocks.saveWecomBot).not.toHaveBeenCalled()
+  })
+
+  it('钉钉 / 飞书 Webhook 通过前端校验并提交，展示对应厂商标签', async () => {
+    const dingTail = 'abcdef1234567890abcdef1234567890'
+    const feishuTail = 'abcdef1234567890abcdef123456'
+    for (const tc of [
+      { url: 'https://oapi.dingtalk.com/robot/send?access_token=' + dingTail, provider: 'dingtalk', label: '钉钉群机器人' },
+      { url: 'https://open.feishu.cn/open-apis/bot/v2/hook/' + feishuTail, provider: 'feishu', label: '飞书群机器人' },
+    ]) {
+      mocks.saveWecomBot.mockResolvedValueOnce({ ...CONFIGURED, provider: tc.provider })
+      const w = mountPage()
+      await new Promise((r) => setTimeout(r, 0))
+      w.vm.webhookInput = tc.url
+      await w.vm.save()
+      expect(mocks.saveWecomBot).toHaveBeenCalledWith({ webhook: tc.url, enabled: true })
+      expect(w.vm.formError).toBe('')
+      expect(w.text()).toContain(tc.label)
+    }
+  })
+
+  it('非白名单的钉钉 / 飞书变体地址（http、短凭据、异域）被客户端拦住', async () => {
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+    for (const bad of [
+      'http://oapi.dingtalk.com/robot/send?access_token=' + FAKE_TAIL,
+      'https://oapi.dingtalk.com/robot/send?access_token=short',
+      'https://open.feishu.cn/other/hook/' + FAKE_TAIL,
+      'https://evil.example.com/open-apis/bot/v2/hook/' + FAKE_TAIL,
+    ]) {
+      w.vm.webhookInput = bad
+      await w.vm.save()
+      expect(mocks.saveWecomBot).not.toHaveBeenCalled()
+      expect(w.vm.formError).toContain('企业微信 / 钉钉 / 飞书')
+    }
   })
 })

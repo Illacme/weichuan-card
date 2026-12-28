@@ -1,7 +1,7 @@
 <template>
   <el-card class="wecom-card">
     <div class="page-bar">
-      <h3>企业微信通知</h3>
+      <h3>群机器人通知</h3>
       <div class="page-bar-actions">
         <el-tag :type="statusTag.type" effect="plain" size="small" class="wecom-status">{{ statusTag.text }}</el-tag>
         <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
@@ -14,14 +14,14 @@
       :closable="false"
       show-icon
       class="wecom-alert"
-      title="企业微信通知配置未加载成功，已禁用保存"
+      title="群机器人通知配置未加载成功，已禁用保存"
     >
       页面上现在显示的不是该企业的实际配置，此时保存会覆盖已有设置。
       <el-button link type="primary" size="small" @click="load">重新加载</el-button>
     </el-alert>
 
     <p class="wecom-intro">
-      配好企业微信群机器人后，有新访客留资、线索到点跟进或超时未联系时会往群里发一条提醒（访客姓名与手机号脱敏，跟进提醒只含条数；完整信息请到「访客线索」查看）。这是站内未读红点与微信订阅提醒之外更可靠的一条通道：不占一次性订阅配额，发送失败不影响留资，也不影响前两条通道。
+      支持企业微信、钉钉与飞书群机器人：配好 Webhook 后，有新访客留资、线索到点跟进或超时未联系时会往群里发一条提醒（访客姓名与手机号脱敏，跟进提醒只含条数；完整信息请到「访客线索」查看）。这是站内未读红点与微信订阅提醒之外更可靠的一条通道：不占一次性订阅配额，发送失败不影响留资，也不影响前两条通道。
     </p>
 
     <el-alert
@@ -32,7 +32,7 @@
       class="wecom-alert wecom-last-error"
       :title="`上次发送失败：${cfg.lastError}`"
     >
-      失败时间：{{ formatTime(cfg.lastErrorAt) }}。请检查群机器人是否被移除、是否超出 20 条/分钟，改好后点「发送测试」验证。
+      失败时间：{{ formatTime(cfg.lastErrorAt) }}。请检查群机器人是否被移除、是否触发厂商限频或安全校验，改好后点「发送测试」验证。
     </el-alert>
     <p v-else-if="cfg.lastOkAt" class="wecom-last-ok">上次发送成功：{{ formatTime(cfg.lastOkAt) }}</p>
 
@@ -55,7 +55,7 @@
           :placeholder="inputPlaceholder"
         />
         <div class="wecom-tip">
-          在企业微信群里点「群机器人 → 添加机器人」，复制 Webhook 地址粘贴到这里；地址只保存不显示，留空表示不修改已保存的地址。
+          在企业微信 / 钉钉 / 飞书群里添加群机器人后，复制 Webhook 地址粘贴到这里（按域名自动识别厂商）；地址只保存不显示，留空表示不修改已保存的地址。钉钉 / 飞书如开启「关键词」安全校验，请把关键词设为「线索」。
         </div>
       </el-form-item>
       <el-form-item label="启用通知">
@@ -78,7 +78,7 @@
       >解除绑定</el-button>
       <span class="wecom-foot-tip">
         {{ cfg.configured
-          ? `当前已绑定群机器人（${cfg.webhookMasked}），${cfg.enabled ? '新线索、到点跟进与超时提醒会发到群里' : '当前已停用'}`
+          ? `当前已绑定${providerLabel}（${cfg.webhookMasked}），${cfg.enabled ? '新线索、到点跟进与超时提醒会发到群里' : '当前已停用'}`
           : '当前未配置：新线索与跟进提醒只走站内红点与微信订阅提醒' }}
       </span>
     </div>
@@ -123,11 +123,22 @@ const statusTag = computed(() => {
   return { text: '已启用', type: 'success' as const }
 })
 
+const providerLabel = computed(() => {
+  const names: Record<string, string> = { wecom: '企业微信群机器人', dingtalk: '钉钉群机器人', feishu: '飞书群机器人' }
+  return names[cfg.value.provider || ''] || '群机器人'
+})
+
 const inputPlaceholder = computed(() =>
   cfg.value.configured
     ? `已配置：${cfg.value.webhookMasked}（留空表示不修改）`
-    : 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…'
+    : '企业微信 / 钉钉 / 飞书群机器人 Webhook 地址'
 )
+
+const WEBHOOK_PATTERNS = [
+  /^https:\/\/qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?key=[A-Za-z0-9_-]{8,128}$/,
+  /^https:\/\/oapi\.dingtalk\.com\/robot\/send\?access_token=[A-Za-z0-9_-]{8,128}$/,
+  /^https:\/\/open\.(feishu\.cn|larksuite\.com)\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9_-]{8,128}$/,
+]
 
 function formatTime(iso: string | null): string {
   if (!iso) return '—'
@@ -161,8 +172,8 @@ async function load() {
 
 function validateWebhook(url: string): string {
   if (!url) return ''
-  if (!/^https:\/\/qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?key=[A-Za-z0-9_-]{8,128}$/.test(url)) {
-    return '请填写企业微信群机器人 Webhook 地址（https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…）'
+  if (!WEBHOOK_PATTERNS.some((re) => re.test(url))) {
+    return '请填写企业微信 / 钉钉 / 飞书群机器人 Webhook 地址（按域名自动识别厂商）'
   }
   return ''
 }
@@ -171,7 +182,7 @@ async function save() {
   if (!loadOk.value || saving.value) return
   const url = webhookInput.value.trim()
   if (!cfg.value.configured && !url) {
-    formError.value = '请先填写企业微信群机器人 Webhook 地址'
+    formError.value = '请先填写群机器人 Webhook 地址'
     return
   }
   const bad = validateWebhook(url)
@@ -186,7 +197,7 @@ async function save() {
     if (url) payload.webhook = url
     const d = await saveWecomBot(payload)
     apply(d)
-    ElMessage.success('已保存企业微信通知配置')
+    ElMessage.success('已保存群机器人通知配置')
   } catch (e: any) {
     formError.value = e?.message || '保存失败，请稍后重试'
   } finally {
@@ -201,7 +212,7 @@ async function test() {
   try {
     const d = await testWecomBot()
     apply(d)
-    ElMessage.success('测试消息已发送，请查看企业微信群')
+    ElMessage.success('测试消息已发送，请查看群聊')
   } catch (e: any) {
     formError.value = e?.message || '发送失败，请稍后重试'
   } finally {
@@ -213,7 +224,7 @@ async function remove() {
   if (!loadOk.value || !cfg.value.configured || deleting.value) return
   try {
     await ElMessageBox.confirm(
-      '确定解除企业微信群机器人绑定吗？解除后新访客线索不再发到这个群（站内红点与微信订阅提醒不受影响）。',
+      '确定解除群机器人绑定吗？解除后新访客线索不再发到这个群（站内红点与微信订阅提醒不受影响）。',
       '提示',
       { type: 'warning', confirmButtonText: '解除绑定', cancelButtonText: '取消' }
     )
@@ -225,7 +236,7 @@ async function remove() {
   try {
     const d = await deleteWecomBot()
     apply(d)
-    ElMessage.success('已解除企业微信通知绑定')
+    ElMessage.success('已解除群机器人通知绑定')
   } catch (e: any) {
     formError.value = e?.message || '解除失败，请稍后重试'
   } finally {
