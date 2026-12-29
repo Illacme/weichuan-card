@@ -207,6 +207,9 @@ const (
 	// ActionWecomAppUserids 企业管理员批量维护管理员 / 员工的企微 userid 定向映射。
 	// Detail 只记变更条数，不记 userid 原文。
 	ActionWecomAppUserids = "wecom.app.userids"
+	// ActionNotifyPreferenceSave 管理员 / 员工本人开关企微或钉钉定向提醒（0106）。
+	// Detail 只记开关值，不记 userid 原文。
+	ActionNotifyPreferenceSave = "notify.preference.save"
 
 	ActionApplyApprove = "apply.approve"
 	ActionApplyReject  = "apply.reject"

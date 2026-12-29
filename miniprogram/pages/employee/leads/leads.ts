@@ -5,7 +5,7 @@
 // 也就不会出现「员工点一下把管理员写的备注覆盖掉」的问题
 // （后端 /api/employee/leads/:id/status 也只写 status，不碰 note）。
 import { request } from '../../../utils/request'
-import { latestGuard, isSuperseded } from '../../../utils/latest'
+import { latestGuard, isSuperseded, type RequestSignal } from '../../../utils/latest'
 import { sourceLabel } from '../../../utils/track'
 import {
   loadLeadNotifyTemplate, hasLeadNotifyTemplate, requestLeadNotifySubscribe,
@@ -13,6 +13,10 @@ import {
   subscribeGuideContent, restoredTitle, classifySubscribeFailure, subscribeFailureMessage,
   type SubscribeFailDetail, type SubscribeSnapshot,
 } from '../../../utils/subscribe'
+import {
+  getEmployeeNotifyPreference, setEmployeeDirectedNotify,
+  type NotifyPreference,
+} from '../../../utils/notifyPreference'
 
 const LOGIN_PAGE = '/pages/employee/login/login'
 
@@ -90,6 +94,12 @@ Page({
     // 0099：最近一次新线索提醒因 43101（未授权/配额用尽）未送达，/api/employee/me 下发。
     // 为真时卡片副标题改「上次提醒没送达」，续期按钮改「重新授权」。
     leadNotifyFailed: false,
+    // 0106：本人「企微 / 钉钉定向提醒」偏好。仅当企业已配置定向应用且
+    // 本人已绑定对应 userid 时才显示卡片，避免给没绑定的人一个无效开关。
+    directedVisible: false,
+    directedNotify: true,
+    directedBusy: false,
+    directedProviderLabel: '企业微信',
     // 未绑微信不发开启请求：后端也会拦，但前端先拦省一次白授权（弹窗后才知道没绑）。
     wechatBound: false,
     // 续期：微信一次性订阅同意一次只发一条，已开启提醒时进本页点一下再攒一条。
@@ -137,6 +147,48 @@ Page({
       this.setData({ leadNotifyReady: hasLeadNotifyTemplate() })
     })
     void this.loadNotifyState()
+  },
+
+  applyDirectedPreference(p: NotifyPreference | null | undefined) {
+    if (!p || !p.directedConfigured || !p.directedBound) {
+      this.setData({ directedVisible: false })
+      return
+    }
+    this.setData({
+      directedVisible: true,
+      directedNotify: p.directedNotify,
+      directedProviderLabel: p.directedProvider === 'dingtalk' ? '钉钉' : '企业微信',
+    })
+  },
+
+  async loadDirectedPreference(signal: RequestSignal) {
+    try {
+      const r = await getEmployeeNotifyPreference(signal)
+      if (!guard.isCurrent(signal)) return
+      if (r && r.code === 0) this.applyDirectedPreference(r.data)
+      else this.setData({ directedVisible: false })
+    } catch (e) {
+      if (isSuperseded(e) || !guard.isCurrent(signal)) return
+      this.setData({ directedVisible: false })
+    }
+  },
+
+  async onToggleDirectedNotify() {
+    if (this.data.directedBusy || !this.data.directedVisible) return
+    this.setData({ directedBusy: true })
+    try {
+      const r = await setEmployeeDirectedNotify(!this.data.directedNotify)
+      if (r && r.code === 0) {
+        this.applyDirectedPreference(r.data)
+        wx.showToast({ title: r.data.directedNotify ? '已开启定向提醒' : '已关闭定向提醒', icon: 'none' })
+      } else {
+        wx.showToast({ title: r?.msg || '保存失败', icon: 'none' })
+      }
+    } catch {
+      wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
+    } finally {
+      this.setData({ directedBusy: false })
+    }
   },
 
   async loadNotifyState() {
@@ -595,6 +647,7 @@ Page({
 
   async load(page: number, reset: boolean) {
     const sig = guard.next()
+    if (reset) void this.loadDirectedPreference(sig)
     this.setData(reset ? { loading: true, error: '', moreError: '' } : { moreError: '' })
     const query: any = { page, size: this.data.size }
     if (this.data.status !== 'all') query.status = this.data.status

@@ -219,6 +219,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterWecomBotAdmin(r, db)       // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	RegisterWecomAppAdmin(r, db)       // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 	RegisterNotifyHealthAdmin(r, db)   // 通知通道投递状态：GET /api/admin/notify/health
+	RegisterNotifyPreference(r, db)   // 本人提醒偏好：GET/PUT /api/me/notify-preference
 
 	// 静态托管需要目录存在
 	require.NoError(t, os.MkdirAll(cfg.UploadDir, 0755))

@@ -41,6 +41,22 @@
     </view>
   </view>
 
+  <!-- 0106：本人「企微 / 钉钉定向提醒」偏好开关。未配置定向应用或未绑定本人 userid 时不渲染。 -->
+  <view class="ele-notify-card" wx:if="{{directedVisible}}">
+    <view class="ele-notify-main" bindtap="onToggleDirectedNotify">
+      <view class="ele-notify-icon">
+        <view class="ele-notify-bell"></view>
+      </view>
+      <view class="ele-notify-text">
+        <view class="ele-notify-title">{{directedProviderLabel}}定向提醒</view>
+        <view class="ele-notify-sub">{{directedNotify ? '线索与到点跟进会发到你的' + directedProviderLabel : '已关闭，线索与到点跟进不再发到你的' + directedProviderLabel}}</view>
+      </view>
+      <view class="ele-switch {{directedNotify ? 'on' : ''}} {{directedBusy ? 'busy' : ''}}">
+        <view class="ele-switch-knob"></view>
+      </view>
+    </view>
+  </view>
+
   <view class="ele-state" wx:if="{{loading && !list.length}}">加载中…</view>
   <view class="ele-state ele-error" wx:elif="{{error}}">
     <text>{{error}}</text>

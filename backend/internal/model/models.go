@@ -25,6 +25,9 @@ type Employee struct {
 	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
 	// DingtalkUserid 钉钉通讯录成员 userid（0104），与 WecomUserid 独立，绝不混发。
 	DingtalkUserid string `gorm:"column:dingtalk_userid;size:64;not null;default:''" json:"-"`
+	// DirectedNotify 本人是否接收企微 / 钉钉定向提醒（0106）。
+	// 缺省 true 保证存量行为不变；关闭只影响这一人的定向提醒，不清 userid 映射。
+	DirectedNotify bool   `gorm:"column:directed_notify;not null;default:true" json:"-"`
 	PasswordHash   string `gorm:"column:password_hash" json:"-"`
 	Status         string `gorm:"column:status;default:enabled" json:"status"` // enabled / disabled
 	TokenVersion   int    `gorm:"column:token_version;default:0" json:"-"`     // 安全戳：改密/禁用自增，令旧令牌失效
@@ -1039,6 +1042,8 @@ type Admin struct {
 	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
 	// DingtalkUserid 钉钉通讯录成员 userid（0104），与 WecomUserid 独立。
 	DingtalkUserid string `gorm:"column:dingtalk_userid;size:64;not null;default:''" json:"-"`
+	// DirectedNotify 本人是否接收企微 / 钉钉定向提醒（0106），缺省 true 兼容存量。
+	DirectedNotify bool `gorm:"column:directed_notify;not null;default:true" json:"-"`
 	// TodoSubscribe 是否在小程序里同意过「管理员待办提醒」。
 	//
 	// 为什么不能只看 WXOpenID：绑定微信是为了免密登录，那是被动能力；

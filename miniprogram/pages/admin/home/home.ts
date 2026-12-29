@@ -18,6 +18,10 @@ import {
 import { wxLoginCode } from '../../../utils/wechat'
 import { onImgFail } from '../../../utils/thumb'
 import { assetUrl } from '../../../utils/request'
+import {
+  getAdminNotifyPreference, setAdminDirectedNotify,
+  type NotifyPreference,
+} from '../../../utils/notifyPreference'
 import { ensurePrivacy } from '../../../utils/privacy'
 import { getCompanyId } from '../../../utils/tenant'
 
@@ -61,6 +65,11 @@ Page({
     // 0099：最近一次待办提醒因 43101（未授权/配额用尽）未送达，/api/admin/me 下发。
     // 为真时把状态改成「上次未送达」、续期按钮改成「补充授权」。
     reminderFailed: false,
+    // 0106：本人「企微 / 钉钉定向提醒」偏好；未配置或未绑定本人 userid 时不显示。
+    directedVisible: false,
+    directedNotify: true,
+    directedBusy: false,
+    directedProviderLabel: '企业微信',
     // 当前管理员自己的微信绑定状态：/api/admin/me 下发，不靠猜。
     adminName: '',
     wxBound: false,
@@ -98,6 +107,36 @@ Page({
     })
   },
 
+  applyDirectedPreference(p: NotifyPreference | null | undefined) {
+    if (!p || !p.directedConfigured || !p.directedBound) {
+      this.setData({ directedVisible: false })
+      return
+    }
+    this.setData({
+      directedVisible: true,
+      directedNotify: p.directedNotify,
+      directedProviderLabel: p.directedProvider === 'dingtalk' ? '钉钉' : '企业微信',
+    })
+  },
+
+  async onToggleDirectedNotify() {
+    if (this.data.directedBusy || !this.data.directedVisible) return
+    this.setData({ directedBusy: true })
+    try {
+      const r = await setAdminDirectedNotify(!this.data.directedNotify)
+      if (r && r.code === 0) {
+        this.applyDirectedPreference(r.data)
+        wx.showToast({ title: r.data.directedNotify ? '已开启定向提醒' : '已关闭定向提醒', icon: 'none' })
+      } else {
+        wx.showToast({ title: r?.msg || '保存失败', icon: 'none' })
+      }
+    } catch {
+      wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
+    } finally {
+      this.setData({ directedBusy: false })
+    }
+  },
+
   onUnload() {
     guard.cancel()
   },
@@ -114,7 +153,7 @@ Page({
     const one = (path: string, query?: any) =>
       adminRequest('GET', path, query, sig).catch(() => ({ code: -1 }))
     try {
-      const [open, modify, sec, staff, stats, lic, me, leads, unread, registers] = await Promise.all([
+      const [open, modify, sec, staff, stats, lic, me, leads, unread, registers, pref] = await Promise.all([
         one('/api/admin/apply/open', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/apply/modify', { page: 1, size: 1, status: 'pending' }),
         one('/api/admin/media-checks/config'),
@@ -129,8 +168,10 @@ Page({
         // 平台维度：仅平台超管可读（/api/admin/company-registers 挂平台超管中间件）；
         // 企业管理员调用会失败，单靠 catch 兜底不影响主流程，但白烧一次 403 请求。
         one('/api/admin/company-registers', { page: 1, size: 1, status: 'pending' }),
+        getAdminNotifyPreference(sig).catch(() => ({ code: -1 } as any)),
       ])
       if (!guard.isCurrent(sig)) return
+      this.applyDirectedPreference(pref.code === 0 ? pref.data : null)
       const mine = me.code === 0 && (me as any).data ? (me as any).data : {}
       const isPlatform = mine.isPlatform === true
       // 平台超管没有企业维度的待办（开通申请 / 名片修改 / 线索 / 违规图片都按企业归属），

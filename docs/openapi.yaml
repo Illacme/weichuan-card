@@ -2133,6 +2133,64 @@ paths:
                   data:
                     $ref: "#/components/schemas/NotifyHealthData"
 
+  # ───────────────────────── 本人提醒偏好（0106）─────────────────────────
+  /api/me/notify-preference:
+    get:
+      tags: [小程序]
+      summary: 读取本人提醒偏好与定向提醒绑定状态
+      description: |
+        员工与管理员共用，身份只从鉴权令牌取（0106）。返回微信一次性订阅开关
+        `wxSubscribed` / `wxLabel`、企微或钉钉定向提醒本人偏好 `directedNotify`、
+        当前企业是否配置并启用定向应用 `directedConfigured`、本人是否已绑定当前
+        厂商 userid `directedBound`。小程序仅在 `directedConfigured && directedBound`
+        时展示本人开关卡片。不返回 userid、openid 与任何 PII。
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: code=0 返回本人偏好；code=401 未登录
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/NotifyPreference"
+    put:
+      tags: [小程序]
+      summary: 开关本人的企微 / 钉钉定向提醒
+      description: |
+        仅接受 `directedNotify`（布尔，必填），不能通过本接口修改微信订阅开关
+        `wxSubscribed`（那必须走微信授权流程）。只更新 `employees.directed_notify`
+        或 `admins.directed_notify` 单列，不清空 userid 映射、不碰姓名 / 手机密文列。
+        审计 `notify.preference.save` 只记开关值不记 userid。关闭后定向投递按人过滤，
+        群机器人与微信订阅不受影响。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [directedNotify]
+              properties:
+                directedNotify: { type: boolean, description: true=接收定向提醒，false=关闭 }
+      responses:
+        "200":
+          description: code=0 返回最新偏好；code=1 参数错误
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/NotifyPreference"
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:
@@ -10547,6 +10605,7 @@ components:
         name: { type: string, description: 管理员用户名或员工姓名 }
         wecomUserid: { type: string, description: 企业微信通讯录 userid；空串=未绑定 }
         dingtalkUserid: { type: string, description: 钉钉通讯录 userid（0104）；空串=未绑定 }
+        directedNotify: { type: boolean, description: 本人是否开启定向提醒（0106）；false 时在小程序显示「本人已关」 }
     WecomAppConfig:
       type: object
       description: 企业自建应用定向提醒配置（出参只含 secret 掩码，不回原文）
@@ -10615,6 +10674,17 @@ components:
           type: array
           items: { $ref: "#/components/schemas/NotifyHealthChannel" }
           description: 群机器人 / 定向提醒 / 微信订阅消息三条通道状态
+    NotifyPreference:
+      type: object
+      description: 本人提醒偏好（0106；不含 userid / openid / PII）
+      properties:
+        role: { type: string, enum: [employee, admin], description: 当前登录身份 }
+        wxSubscribed: { type: boolean, description: 微信一次性订阅开关（只读，必须走授权流程） }
+        wxLabel: { type: string, description: 订阅提醒中文名（新线索提醒 / 待办提醒） }
+        directedNotify: { type: boolean, description: 本人是否接收企微 / 钉钉定向提醒 }
+        directedProvider: { type: string, enum: [wecom, dingtalk], description: 当前企业定向提醒厂商 }
+        directedConfigured: { type: boolean, description: 企业是否已配置并启用定向应用 }
+        directedBound: { type: boolean, description: 本人是否已绑定当前厂商 userid }
     LeadFollow:
       type: object
       description: 线索跟进记录（0101，只增不改的时间线；内容按 PII 加密存储，出参按权限解密）

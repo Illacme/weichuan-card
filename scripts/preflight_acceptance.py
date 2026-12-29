@@ -86,12 +86,20 @@ def check_static_codes(repo):
         text = p.read_text(encoding="utf-8", errors="replace")
         record(code, name, needle in text, f"{rel} 含 {needle!r}")
 
-    # 迁移与基线一致性
+    # 迁移与基线一致性：期望值直接取 baseline_fidelity_test.go（Go 侧守门真值源），
+    # 避免每加一个 history 增量就漏改这份自检脚本。
     history = sorted((repo / "backend/migrations/history").glob("*.sql"))
     baseline = (repo / "backend/migrations/0001_init.sql").read_text(encoding="utf-8")
     tables = re.findall(r"(?i)CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([a-z_][a-z0-9_]*)", baseline)
-    record("MIG", "history 与纯净基线", len(history) == 105 and len(tables) == 40,
-           f"history={len(history)} 个（末位 {history[-1].name}），基线 {len(tables)} 张表")
+    fidelity = (repo / "backend/internal/migrate/baseline_fidelity_test.go").read_text(encoding="utf-8")
+    want_history = re.search(r"require\.Equal\(t,\s*(\d+),\s*n,", fidelity)
+    want_tables = re.search(r"require\.Len\(t,\s*tables,\s*(\d+),", fidelity)
+    ok = bool(want_history and want_tables
+              and len(history) == int(want_history.group(1))
+              and len(tables) == int(want_tables.group(1)))
+    record("MIG", "history 与纯净基线", ok,
+           f"history={len(history)} 个（末位 {history[-1].name}），基线 {len(tables)} 张表；"
+           f"期望 {want_history.group(1) if want_history else '?'} / {want_tables.group(1) if want_tables else '?'}")
 
 
 def check_http(base, env_file):
@@ -166,6 +174,15 @@ def check_http(base, env_file):
         fails = [f"{c['label']}:{c['lastError']}" for c in d.get("channels", []) if c.get("lastError")]
         record("0105", "通道投递失败提示", True,
                "；".join(fails) if fails else "当前无未恢复的通道失败")
+
+        pref = authed_get("/api/me/notify-preference")
+        p = pref.get("data", {})
+        keys = {"role", "directedNotify", "directedProvider", "directedConfigured", "directedBound"}
+        ok = pref.get("code") == 0 and keys.issubset(p.keys())
+        record("0106", "本人提醒偏好接口", ok,
+               f"role={p.get('role')} directedNotify={p.get('directedNotify')} "
+               f"provider={p.get('directedProvider')} configured={p.get('directedConfigured')} "
+               f"bound={p.get('directedBound')}" if ok else str(pref)[:120])
     except Exception as e:
         record("AUTH", "登录态契约（三通道状态）", False, str(e))
 

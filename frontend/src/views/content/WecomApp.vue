@@ -129,6 +129,7 @@
           <div v-for="a in cfg.admins" :key="`a-${a.id}`" class="wa-map-row">
             <span class="wa-map-name">{{ a.name }}</span>
             <el-input v-model="adminMap[String(a.id)]" class="wa-map-input" clearable :placeholder="`管理员${providerLabel} userid`" />
+            <span v-if="!a.directedNotify" class="wa-map-off" title="本人在小程序关闭了定向提醒">本人已关</span>
           </div>
           <p v-if="!cfg.admins.length" class="wa-map-empty">暂无管理员</p>
         </div>
@@ -137,6 +138,7 @@
           <div v-for="e in cfg.employees" :key="`e-${e.id}`" class="wa-map-row">
             <span class="wa-map-name">{{ e.name }}</span>
             <el-input v-model="staffMap[String(e.id)]" class="wa-map-input" clearable :placeholder="`员工${providerLabel} userid`" />
+            <span v-if="!e.directedNotify" class="wa-map-off" title="本人在小程序关闭了定向提醒">本人已关</span>
           </div>
           <p v-if="!cfg.employees.length" class="wa-map-empty">暂无员工</p>
         </div>
@@ -558,6 +560,14 @@ defineExpose({
   align-items: center;
   gap: 10px;
   margin-bottom: 8px;
+}
+.wa-map-off {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: #e6a23c;
+  background: #fdf6ec;
+  border-radius: 3px;
+  padding: 1px 5px;
 }
 .wa-map-name {
   width: 110px;

@@ -133,6 +133,13 @@ describe('工作台首页', () => {
         code: 0,
         data: { todoSubscribed: true, username: '周老板', wechatBound: true, wxOpenidMasked: 'oX***abcd' },
       }
+      if (path === '/api/me/notify-preference') return {
+        code: 0,
+        data: {
+          role: 'admin', wxSubscribed: true, wxLabel: '待办提醒', directedNotify: true,
+          directedProvider: 'dingtalk', directedConfigured: true, directedBound: true,
+        },
+      }
       return { code: 1 }
     })
     const p = await load('../pages/admin/home/home')
@@ -149,8 +156,11 @@ describe('工作台首页', () => {
     expect(p.data.registerPending).toBe(0)
     // 访客线索待办项带「未读」数（0098）：待联系 6 条里上次看过后新来的 2 条。
     expect(p.data.todos.find((t: any) => t.key === 'lead').unread).toBe(2)
-    // 十个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数。
-    expect(mocks.adminRequest).toHaveBeenCalledTimes(10)
+    // 0106：企业配了钉钉定向应用且绑定本人 userid 时，工作台显示本人偏好开关。
+    expect(p.data.directedVisible).toBe(true)
+    expect(p.data.directedProviderLabel).toBe('钉钉')
+    // 十一个 GET 全带 signal：onShow / 下拉并发时旧计数不能盖新计数，旧偏好也不能盖新偏好。
+    expect(mocks.adminRequest).toHaveBeenCalledTimes(11)
     for (const c of mocks.adminRequest.mock.calls) {
       expect(c[3]).toEqual(SIGNAL)
     }
@@ -837,6 +847,49 @@ describe('工作台首页', () => {
     expect(wxml).toContain('{{item.unread}} 条未读')
     const wxss = readFileSync(resolve(HERE, '../pages/admin/home/home.wxss'), 'utf8')
     expect(wxss).toContain('.adm-todo-unread {')
+  })
+
+  it('0106 本人定向提醒：未绑定不显示，关闭/恢复只提交 directedNotify 且不接 signal', async () => {
+    let bound = false
+    mocks.adminRequest.mockImplementation(async (m: string, path: string, data?: any) => {
+      if (path === '/api/me/notify-preference') {
+        if (m === 'PUT') return {
+          code: 0,
+          data: {
+            role: 'admin', wxSubscribed: true, wxLabel: '待办提醒', directedNotify: !!data?.directedNotify,
+            directedProvider: 'wecom', directedConfigured: true, directedBound: true,
+          },
+        }
+        return {
+          code: 0,
+          data: {
+            role: 'admin', wxSubscribed: true, wxLabel: '待办提醒', directedNotify: true,
+            directedProvider: 'wecom', directedConfigured: true, directedBound: bound,
+          },
+        }
+      }
+      return { code: 0, data: [], total: 0 }
+    })
+    const p = await load('../pages/admin/home/home')
+    p.onShow()
+    await flush()
+    expect(p.data.directedVisible).toBe(false)
+    p.onToggleDirectedNotify()
+    await flush()
+    expect(mocks.adminRequest.mock.calls.some((c: any[]) => c[0] === 'PUT' && c[1] === '/api/me/notify-preference')).toBe(false)
+
+    bound = true
+    p.onShow()
+    await flush()
+    expect(p.data.directedVisible).toBe(true)
+    expect(p.data.directedNotify).toBe(true)
+    p.onToggleDirectedNotify()
+    await flush()
+    expect(mocks.adminRequest).toHaveBeenCalledWith('PUT', '/api/me/notify-preference', { directedNotify: false })
+    expect(p.data.directedNotify).toBe(false)
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已关闭定向提醒' }))
+    const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT' && c[1] === '/api/me/notify-preference')[0]
+    expect(put[3]).toBeUndefined()
   })
 })
 

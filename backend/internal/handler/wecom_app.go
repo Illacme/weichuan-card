@@ -102,12 +102,13 @@ func directedFieldLabels(provider string) (corp, agent, secret string) {
 	return "CorpID", "AgentID", "Secret"
 }
 
-// wecomAppBinding 后台页展示的一条成员映射（ID + 姓名/用户名 + 双平台 userid）。
+// wecomAppBinding 后台页展示的一条成员映射（ID + 姓名/用户名 + 双平台 userid + 本人偏好）。
 type wecomAppBinding struct {
 	ID             int64  `json:"id"`
 	Name           string `json:"name"`
 	WecomUserid    string `json:"wecomUserid"`
 	DingtalkUserid string `json:"dingtalkUserid"`
+	DirectedNotify bool   `json:"directedNotify"`
 }
 
 // wecomAppPayload 后台页读到的配置（绝不回 secret 原文）。
@@ -159,24 +160,26 @@ func wecomAppPayloadOf(db *gorm.DB, row *model.CompanyWecomApp, companyID int64)
 	// 名单只回本企业成员：平台超管 ?companyId= 选谁就只看谁，绝不跨租户。
 	// 两套 userid 一次回全，前端按当前 provider 切换展示与编辑列。
 	var admins []model.Admin
-	if err := db.Select("id, username, wecom_userid, dingtalk_userid").
+	if err := db.Select("id, username, wecom_userid, dingtalk_userid, directed_notify").
 		Where("company_id = ?", companyID).Order("id ASC").Find(&admins).Error; err != nil {
 		return out, err
 	}
 	for _, a := range admins {
 		out.Admins = append(out.Admins, wecomAppBinding{
-			ID: a.ID, Name: a.Username, WecomUserid: a.WecomUserid, DingtalkUserid: a.DingtalkUserid,
+			ID: a.ID, Name: a.Username, WecomUserid: a.WecomUserid,
+			DingtalkUserid: a.DingtalkUserid, DirectedNotify: a.DirectedNotify,
 		})
 	}
 	// name 列是 PII 密文，Select 时必须带 name 列，AfterFind 会解密到 Employee.Name。
 	var emps []model.Employee
-	if err := db.Select("staff_id, name, wecom_userid, dingtalk_userid").
+	if err := db.Select("staff_id, name, wecom_userid, dingtalk_userid, directed_notify").
 		Where("company_id = ?", companyID).Order("staff_id ASC").Find(&emps).Error; err != nil {
 		return out, err
 	}
 	for _, e := range emps {
 		out.Employees = append(out.Employees, wecomAppBinding{
-			ID: e.StaffID, Name: e.Name, WecomUserid: e.WecomUserid, DingtalkUserid: e.DingtalkUserid,
+			ID: e.StaffID, Name: e.Name, WecomUserid: e.WecomUserid,
+			DingtalkUserid: e.DingtalkUserid, DirectedNotify: e.DirectedNotify,
 		})
 	}
 	return out, nil
@@ -426,7 +429,7 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 		} else {
 			var admins []model.Admin
 			if err := db.Select("id, wecom_userid, dingtalk_userid").
-				Where("company_id = ?", companyID).Find(&admins).Error; err != nil {
+				Where("company_id = ? AND directed_notify = ?", companyID, true).Find(&admins).Error; err != nil {
 				dbWriteFailed(c, "测试定向提醒", "测试失败，请稍后重试", err)
 				return
 			}
@@ -845,7 +848,7 @@ func dispatchWecomAppTodo(db *gorm.DB, n adminTodoNotice) {
 		provider, _ := validDirectedProvider(row.Provider)
 		var admins []model.Admin
 		if err := db.Select("id, wecom_userid, dingtalk_userid").
-			Where("company_id = ?", n.CompanyID).Find(&admins).Error; err != nil {
+			Where("company_id = ? AND directed_notify = ?", n.CompanyID, true).Find(&admins).Error; err != nil {
 			log.Printf("[DIRECTED-APP] 查询管理员映射失败 company=%d err=%v", n.CompanyID, err)
 			return
 		}
@@ -879,8 +882,8 @@ func dispatchWecomAppEmployeeLead(db *gorm.DB, n employeeLeadNotice) {
 		provider, _ := validDirectedProvider(row.Provider)
 		var emp model.Employee
 		res := db.Select("staff_id, wecom_userid, dingtalk_userid").
-			Where("staff_id = ? AND company_id = ? AND status = ?",
-				n.StaffID, n.CompanyID, "enabled").Limit(1).Find(&emp)
+			Where("staff_id = ? AND company_id = ? AND status = ? AND directed_notify = ?",
+				n.StaffID, n.CompanyID, "enabled", true).Limit(1).Find(&emp)
 		if res.Error != nil {
 			log.Printf("[DIRECTED-APP] 查询员工映射失败 company=%d staff=%d err=%v",
 				n.CompanyID, n.StaffID, res.Error)

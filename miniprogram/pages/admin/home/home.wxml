@@ -110,6 +110,13 @@
         <text wx:if="{{reminderOn}}" class="adm-renew {{reminderRenewing ? 'adm-renew-disabled' : ''}}" catchtap="onRenewReminder">{{reminderRenewing ? '处理中' : (reminderFailed ? '补充授权' : '续期')}}</text>
       </view>
     </view>
+    <!-- 0106：本人「企微 / 钉钉定向提醒」偏好，未绑定对应 userid 时不渲染。 -->
+    <view wx:if="{{directedVisible}}" class="adm-tool adm-tool-directed" bindtap="onToggleDirectedNotify">
+      <text class="adm-tool-name">{{directedProviderLabel}}定向提醒</text>
+      <view class="adm-tool-right">
+        <text class="adm-tool-state {{directedNotify ? 'on' : ''}}">{{directedBusy ? '处理中' : (directedNotify ? '已开启' : '已关闭')}}</text>
+      </view>
+    </view>
   </view>
 
   <!-- 平台模式下 license=null：标题与卡片一起隐藏，不留一个空标题。 -->

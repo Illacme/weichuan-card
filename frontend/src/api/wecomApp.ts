@@ -17,6 +17,7 @@ export interface WecomAppBinding {
   name: string
   wecomUserid: string
   dingtalkUserid: string
+  directedNotify: boolean
 }
 
 export interface WecomAppConfig {

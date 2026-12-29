@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **192 paths**，最后同步 2026-12-29。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **193 paths**，最后同步 2026-12-29。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉定向提醒）。
 > 192 paths 含通知通道投递状态 `/api/admin/notify/health`（get，0105：群机器人 / 定向提醒 / 微信订阅三通道失败统一可见）。
 > 191 paths 含企微自建应用定向提醒 `/api/admin/wecom-app`（get / put / delete）与 `/api/admin/wecom-app/test`（post，0103：按 userid 定向触达负责人与管理员）。
 > 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。
@@ -8420,3 +8421,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3207 例、`vue-tsc`、`eslint`、`vite build` 全绿；迁移与 OpenAPI 零改动（history 105、基线 40 表 / 611 项、192 paths / 191 路由）。
 线上：后端交叉编译 sha256 `01f02a4e…` 替换并重启 `:8081`（pid `241347`，备份 `server-linux-amd64.bak-20261229124200`），日志 `[MIGRATE] 数据库已是最新`；前端壳 `index-Q1xsXnKO.js` → `index-Csy-2Yqd.js`（同步本地 `frontend/dist`）；服务器侧前置自检 0 失败、`/healthz/ready` 200，测试站 `:8080` 未受影响。
 收尾（2026-12-29 12:47）：提交 `95cf15b4` 已推送 `origin/main`，CI run **52450697962 17/17 全绿**（含 golangci-lint、gitleaks、MySQL/PostgreSQL parity、端到端冒烟）。
+
+## 第一百七十六轮：按人通道偏好（0106，2026-12-29）
+
+承接第 175 轮「通知投递可观测与重试」，补齐上一轮 P2 建议中的「按人通道偏好」：员工与管理员可自行关闭 / 恢复企微或钉钉定向提醒，不必让管理员清空 userid 映射。微信一次性订阅仍走微信授权流程，群机器人发到群无个人偏好维度。
+
+| 面 | 改动 |
+|---|---|
+| 迁移 / 模型 | 新增 `history/0106_notify_preferences.sql`：`employees.directed_notify` 与 `admins.directed_notify`（`TINYINT(1) NOT NULL DEFAULT 1`，缺省开启保证存量兼容）；模型两处加 `DirectedNotify bool`（`json:"-"`）；重生成 `0001_init.sql`（40 表 / 613 列/索引项）、清单与 `baseline_fidelity_test`（history 106） |
+| 本人偏好接口 | 新增 `GET/PUT /api/me/notify-preference`（两处 main + `handler_test.buildEngine` 注册）：role / staffId / companyId 全取鉴权上下文，不接受他人 ID；PUT 只收 `directedNotify` 指针、只 `UpdateColumn` 单列，绝不碰 userid 映射与姓名 / 手机 PII 密文列，也不接受 `wxSubscribed` 绕过微信明示同意；同时回传微信订阅状态、当前厂商、是否已配置 / 已绑定，供小程序统一渲染偏好卡；审计动作 `notify.preference.save` |
+| 投递过滤 | `wecom_app.go` 管理员待办、员工线索与定向提醒测试默认管理员读取加 `AND directed_notify = true`；`wecomAppBinding` 增 `directedNotify` 出参，PC 成员映射行显示「本人已关」标签 |
+| 小程序 | 新增 `utils/notifyPreference.ts`（员工 `request` / 管理员 `adminRequest` 双身份通道，读接口接 `latestGuard` signal、写接口不接）；员工线索页与管理员工作台在「企业已配置且本人已绑定 userid」时渲染「{{directedProviderLabel}}定向提醒」开关，关闭后不收定向消息、恢复后恢复 |
+| 守门与自检 | 新增 `notify_preference_test.go`：缺省开启、员工/管理员关闭后不发定向消息、只改单列不破坏 PII 密文与 userid 映射、PUT 夹带 `wxSubscribed` 被忽略、恢复投递；`admin_workbench.spec.ts` +1 例与并发 signal 断言 10→11；`preflight_acceptance.py` 的 history/基线期望改从 `baseline_fidelity_test.go` 动态读取并新增 `0106` 登录态偏好接口核对；OpenAPI 193 paths / 192 路由 |
+
+**验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3208 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（193 paths / 192 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（40 表 / 613 项）全绿。
+线上：后端交叉编译 sha256 `732e1e58…` 替换并重启 `:8081`（pid `249507`，备份 `server-linux-amd64.bak-0105`），补传 `0001_init.sql` 与 `history/0106_notify_preferences.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0106_notify_preferences.sql`；前端壳 `index-Csy-2Yqd.js` → `index-C54P5JyR.js`（同步本地 `frontend/dist`）；本地预检 14/14、服务器侧登录态预检（`0106` 偏好接口实测 `role=admin directedNotify=True provider=wecom configured=False bound=False`）0 失败，`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。

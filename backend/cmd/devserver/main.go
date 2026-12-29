@@ -306,6 +306,7 @@ func main() {
 	handler.RegisterWecomBotAdmin(r, db)                     // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	handler.RegisterWecomAppAdmin(r, db)                     // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 	handler.RegisterNotifyHealthAdmin(r, db)                 // 通知通道投递状态：GET /api/admin/notify/health
+	handler.RegisterNotifyPreference(r, db)                  // 本人提醒偏好：GET/PUT /api/me/notify-preference
 	// 安装状态查询与 /setup 别名：必须与生产（cmd/server）一致。
 	// 缺了前者会让前端启动探针 GET /api/setup/status 每次都吃 404——
 	// 功能上无碍（前端把查不到按「已配置」处理，见 api/setup.ts 的注释），

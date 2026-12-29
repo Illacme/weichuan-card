@@ -71,10 +71,10 @@ const CONFIGURED = {
   ...EMPTY,
   configured: true, enabled: true, corpId: 'wwcorp123456', agentId: '1000002',
   secretMasked: 'app-****3456',
-  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang', dingtalkUserid: 'ding.boss' }],
+  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang', dingtalkUserid: 'ding.boss', directedNotify: true }],
   employees: [
-    { id: 11, name: '张三', wecomUserid: 'sales.zhang', dingtalkUserid: 'ding.zhang' },
-    { id: 12, name: '李四', wecomUserid: '', dingtalkUserid: '' },
+    { id: 11, name: '张三', wecomUserid: 'sales.zhang', dingtalkUserid: 'ding.zhang', directedNotify: true },
+    { id: 12, name: '李四', wecomUserid: '', dingtalkUserid: '', directedNotify: false },
   ],
 }
 

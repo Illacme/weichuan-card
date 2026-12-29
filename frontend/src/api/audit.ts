@@ -104,6 +104,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'wecom.app.delete': '解除企微定向提醒绑定',
   'wecom.app.test': '测试企微定向提醒',
   'wecom.app.userids': '维护企微成员映射',
+  'notify.preference.save': '保存本人提醒偏好',
   'apply.approve': '通过申请',
   'apply.reject': '驳回申请',
   // 备份：执行与下载都是「数据离开系统边界」，与导出员工信息同级敏感
