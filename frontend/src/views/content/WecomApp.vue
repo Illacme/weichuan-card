@@ -1,6 +1,6 @@
 <template>
   <el-card class="wa-card">
-    <div class="page-bar">
+    <div v-if="!props.embedded" class="page-bar">
       <h3>企微定向提醒</h3>
       <div class="page-bar-actions">
         <el-tag :type="statusTag.type" effect="plain" size="small" class="wa-status">{{ statusTag.text }}</el-tag>
@@ -131,6 +131,10 @@ import {
   type WecomAppConfig,
   type WecomAppSavePayload,
 } from '@/api/wecomApp'
+
+// embedded=true：被「消息通知」页签内嵌时隐藏自己的 h3 与重新加载标题栏，
+// 标题由外层唯一渲染；独立访问旧链接时仍显示完整标题栏。
+const props = defineProps<{ embedded?: boolean }>()
 
 const EMPTY: WecomAppConfig = {
   configured: false,

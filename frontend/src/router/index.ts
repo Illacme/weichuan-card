@@ -111,20 +111,22 @@ export const routes = [
         meta: { title: '小程序设置', group: '企业内容' },
       },
       {
-        // 群机器人通知（0100 企业微信 → 第 170 轮扩展钉钉 / 飞书）：webhook 发到销售群。
-        // 与「小程序设置」同属企业级配置，但走独立接口与独立页，不占页签。
-        path: 'content/wecom',
-        name: 'wecom',
-        component: () => import('@/views/content/WecomNotify.vue'),
-        meta: { title: '群机器人通知', group: '企业内容' },
+        // 消息通知（第 172 轮整合）：群机器人广播与企微自建应用定向提醒收进同一菜单的
+        // 两个页签，都是「线索提醒发到哪」的外部通道；旧链接重定向到对应 ?tab=。
+        path: 'content/notify',
+        name: 'notify',
+        component: () => import('@/views/content/NotifySettings.vue'),
+        meta: { title: '消息通知', group: '企业内容' },
       },
       {
-        // 企微自建应用定向提醒（0103）：按通讯录 userid 定向推给负责人与管理员。
-        // 与群机器人广播并列，独立接口与独立页，不占页签。
+        // 旧路径兼容：群机器人通知（0100 → 第 170 轮扩展钉钉 / 飞书）
+        path: 'content/wecom',
+        redirect: { path: '/content/notify', query: { tab: 'bot' } },
+      },
+      {
+        // 旧路径兼容：企微自建应用定向提醒（0103）
         path: 'content/wecom-app',
-        name: 'wecom-app',
-        component: () => import('@/views/content/WecomApp.vue'),
-        meta: { title: '企微定向提醒', group: '企业内容' },
+        redirect: { path: '/content/notify', query: { tab: 'app' } },
       },
       {
         // 旧路径「我的行业包」已并入小程序设置第四页签：独立菜单去掉后，文档、

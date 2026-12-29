@@ -8358,3 +8358,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | PC 后台 | 新增 `api/wecomApp.ts`、`views/content/WecomApp.vue`（凭据表单 + 成员映射双栏 + 测试 userid）与 `WecomApp.spec.ts`（5 例）；路由 `content/wecom-app`、菜单、`storageGuides.ts` 悬停说明、`AdminLayout.spec.ts` 菜单数 22→23、审计中文标签同步 |
 | 契约 / 文档 | `docs/openapi.yaml` 增 2 paths / 4 操作 + `WecomAppConfig` / `WecomAppBinding` schema，基线 189→**191 paths**；`docs/real-device-acceptance.md` 执行单第 0 步体验版号订正为 `1.0.76` / `1.0.70` |
 收尾（2026-12-29 09:37）：提交 `e8b90ebb` 已推送 `origin/main`，CI run `52425885330` **17/17 全绿**。线上后端交叉编译 sha256 `e67cd958…`（备份 `server-linux-amd64.bak-20261229093111`）替换并重启 `:8081`，补传 `0001_init.sql` 与 `history/0103_company_wecom_app.sql` 后重启应用迁移成功（日志 `[MIGRATE] 已应用 1 个迁移：0103_company_wecom_app.sql`、`listen :8081`，最终 pid `184257`）；前端壳 `index-B6o-eEVn.js` → `index-r5E8D_WN.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，测试站 `:8080` 未受影响。线上冒烟 `GET /api/admin/wecom-app` 返回 `code=0 / configured=false / companyId=101 / admins=1 / employees=10`，未配置时测试接口返回中文提示；企微自建应用真实凭据与服务器出口 IP 白名单需企业在企微后台配置后填入本页。
+
+## 第一百七十二轮：通知配置菜单整合 + 其他定向平台可行性评估（2026-12-29）
+
+把「群机器人通知」与「企微定向提醒」两个一级菜单收进同一个「消息通知」页签，沿用「小程序设置」的 sticky 页签栏与 `?tab=` 约定；后端、迁移、OpenAPI（191 paths）与审计动作零改动。
+
+| 面 | 改动 |
+|---|---|
+| 新壳页 | `frontend/src/views/content/NotifySettings.vue`：内容区唯一 h3「消息通知」+ sticky 两页签（群机器人 / 企微定向提醒），`el-tabs` 用 `lazy`，切换同步 `?tab=`；两页各自 intro 一句话说明用途 |
+| 子组件 | `WecomNotify.vue` / `WecomApp.vue` 新增 `embedded` prop：内嵌时隐藏自身 `.page-bar`（h3 + 重新加载标题栏），独立访问旧链接时仍显示 |
+| 路由 / 菜单 | `router/index.ts` 新增 `content/notify`（meta.group=企业内容），旧 `content/wecom` 与 `content/wecom-app` 改 redirect 到 `/content/notify?tab=bot` / `?tab=app`；`AdminLayout.vue` 菜单 23→22，`storageGuides.ts` 的 `MENU_GUIDES` 收敛为 `/content/notify` 一条，`AdminLayout.spec.ts` 菜单数同步 |
+| 守门测试 | 新增 `NotifySettings.spec.ts`（4 例）：唯一 h3 与 lazy 不额外挂载、`?tab=app` 直达与切换同步 URL、旧路由重定向、embedded 与单菜单静态守门 |
+
+**其他平台定向提醒可行性**（按推荐顺序）：钉钉企业内部应用（`appKey/appSecret` + `agentId` + `userid_list`，与企微同构，首选下一家）→ 飞书自建应用（`tenant_access_token` + `open_id`，`im/v1/messages` 一次只能发一人需循环，且 open_id 需通讯录反查）→ 邮件 SMTP 汇总（低频合适）；短信/语音因手机号出域与「锁屏脱敏、不落 PII」口径冲突，不建议。三套平台的成员标识互不通用，扩展需按平台分列或改为 `(company_id, staff_id, platform, external_id)` 映射表。

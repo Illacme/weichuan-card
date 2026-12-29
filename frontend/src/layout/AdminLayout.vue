@@ -521,10 +521,8 @@ const allMenuGroups = [
       // 前三者接口与保存各自独立；后两者低频，其中行业包只读。对客户是同一件事
       // 「我的小程序长什么样与低频字段」，不再拆出「自定义字段」一级菜单。
       { path: '/content/mp-settings', title: '小程序设置' },
-      // 群机器人通知：企微 / 钉钉 / 飞书 webhook，新访客线索发到销售群（0100）
-      { path: '/content/wecom', title: '群机器人通知' },
-      // 企微自建应用定向提醒：按 userid 精准触达线索负责人与管理员（0103）
-      { path: '/content/wecom-app', title: '企微定向提醒' },
+      // 消息通知：两个页签收拢群机器人广播（企微 / 钉钉 / 飞书）与企微自建应用定向提醒
+      { path: '/content/notify', title: '消息通知' },
     ],
   },
   {
