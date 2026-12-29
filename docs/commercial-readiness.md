@@ -8498,3 +8498,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **守门与验证**：新增 `admin_stat.spec.ts` **10 例**（近 7 天逐天补零 7 根 / 升序 / 值 `[5,0,0,0,0,0,3]` / peak / 高度 100%·60%·0% / 轴标位置 / `label=MM-DD`；内容浏览与裂变与电话合计口径且切指标不重查；点柱子显示当天三项、再点取消、切区间清选中；全 0 空态与缺字段不炸；401 跳转与业务失败文案；按员工默认前 8 截断、同值 `staffId` 升序稳定、缺名兜底「未命名」、零事件员工展开后可见；点行展开 / 收起且同一时间一人；切排序按合计口径重排且不重查、切区间保留排序与指标；WXML 守门 16 个绑定 + 不含 `<canvas>` + JSON 标题；WXSS 守门）。WXML 守门做反向验证（改坏 `onMetricChange` 立即变红后恢复）。前端全量 `vitest` **183 文件 / 3242 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / **204** 文件）全部通过；`preflight_acceptance.py` 新增 `0180` 两项静态核对，本地预检 **22/22**。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动（复用既有 `GET /api/admin/stats`）。
 线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=59291fbf`，远端两 profile `pages/admin/stat/stat.wxml` 已含 `onStaffSortChange`），后台代传体验版成功：平台版 1.0.81（id=157，wx00db4778d65bc546）、朗汇版 1.0.75（id=158，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=59291fbf`。真机验收单新增 T79 待验。
+
+## 第一百八十一轮：H5 手机端 15 页响应式适配（P2，2026-12-29）
+
+移动端盘点里 P2 是「手机浏览器打开 PC 后台时，还有 15 页只靠全局 responsive.css 兜底、没有专门适配」。本轮把最后这 15 页全部接上 `useBreakpoint()` 的 `isPhone`，由根节点 `.phone-mode` 驱动结构性手机布局，并同步补上全局公共规则与逐页守门。
+
+| 面 | 改动 |
+|---|---|
+| 公共规则 | `styles/responsive.css` 新增 `.phone-mode` 块：6 页签栏改横向滑动不折行、单选组可换行并加间距、告警块内边距与字号微收；与 `@media` 通用兜底互补，`isPhone` 显式驱动便于按断点单测 |
+| 小程序设置簇（7 页） | `MpSettings` 页签横滑 + 操作按钮另起一行等宽均分 + 手机提示「左右滑动切换页签」；`HomeLayout` / `MpTheme` 把实时预览从「落到长表单页尾」改为手机端「实时预览」按钮唤起全屏浮层（可关闭，桌面/平板仍两栏吸顶不变）；`WecomApp` 厂商切换全宽、成员映射两列改单列且每行「姓名在上 + 输入框全宽」、测试 userid 与底部三按钮全宽；`WecomNotify` 开关说明另起一行、按钮等宽；`PosterTemplate` 单选竖排、提示另起一行；`MyIndustryPack` 只读信息行改上下两行；`MpEntry` 与 `CustomFields` 单选竖排 / 字段行上下排布并加大点按区 |
+| 消息通知簇（1 页） | `NotifySettings` 三通道投递状态手机端改单列，状态标签与「重测 / 去配置」允许换行并加大点按区 |
+| 其余 7 页 | `CompanyInfo` / `CompanyProfile` 表单铺满、视频号接入指引取消 140px 左缩进并改竖排；`CdnRefresh` 提交按钮全宽、官方入口链接加大点按区；`IndustryHub` 页签横滑加大点按区；`Settings` 操作按钮等宽换行、分组标题取消二次吸顶（避免与顶部工具条叠加吃掉半屏） |
+| 守门与验证 | 新增 `phoneH5Adaptation.spec.ts`（5 例）：15 页逐页静态核对 `useBreakpoint` / `isPhone` / `.phone-mode` 与各自手机 CSS 规则、全局横滑与换行规则、MpSettings 与 NotifySettings 与 CdnRefresh 的断点切换运行时用例；`HomeLayout.spec.ts`、`MpTheme.spec.ts` 各 +1 例手机预览浮层开合运行时用例；`MpSettings.spec.ts` 窄屏守门改按 `.phone-mode` 校验；`preflight_acceptance.py` 新增 `0181` 两项静态核对（本地 **24/24**）。反向验证：摘掉 `WecomApp.vue` 的 `.phone-mode` 绑定守门立即变红后恢复 |
+
+**验证**：前端 `vitest` **184 文件 / 3249 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --check`（3 profile / 204 文件）全部通过。本轮纯 PC 前端（H5）改动，零后端 / 零迁移 / 零 OpenAPI / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。
+
+线上：正式站前端壳 `index-DUwePmzu.js` → `index-BIIKLg9H.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，线上产物已核对含「左右滑动切换页签」与「收起预览」；后端 pid `262390`、测试站 `:8080`（pid `3682652`）未受影响。
