@@ -22,10 +22,12 @@ type Employee struct {
 	// WecomUserid 企业微信自建应用通讯录里的成员 userid（0103）。
 	// 只在本企业后台「企微定向提醒」页维护，供按 staff_id 定向派单；
 	// json:"-" 不进公开 /api/team 等任何契约；空串=不通过企微应用收提醒。
-	WecomUserid  string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
-	PasswordHash string `gorm:"column:password_hash" json:"-"`
-	Status       string `gorm:"column:status;default:enabled" json:"status"` // enabled / disabled
-	TokenVersion int    `gorm:"column:token_version;default:0" json:"-"`     // 安全戳：改密/禁用自增，令旧令牌失效
+	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
+	// DingtalkUserid 钉钉通讯录成员 userid（0104），与 WecomUserid 独立，绝不混发。
+	DingtalkUserid string `gorm:"column:dingtalk_userid;size:64;not null;default:''" json:"-"`
+	PasswordHash   string `gorm:"column:password_hash" json:"-"`
+	Status         string `gorm:"column:status;default:enabled" json:"status"` // enabled / disabled
+	TokenVersion   int    `gorm:"column:token_version;default:0" json:"-"`     // 安全戳：改密/禁用自增，令旧令牌失效
 	// ---- 小程序「我的」页菜单授权（四项，按员工逐个授权）----
 	// 产品口径：海报 / 统计是「本职功能」默认给（true）；团队成员 / 管理员登录是
 	// 「额外能力」默认拒绝（false）。管理员在员工列表「操作 → 功能授权」弹窗里逐个勾选。
@@ -1035,6 +1037,8 @@ type Admin struct {
 	// WecomUserid 企业微信自建应用通讯录里的成员 userid（0103），与 Employee.WecomUserid 同口径。
 	// 供管理员待办定向触达；json:"-" 不进任何对外契约。
 	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
+	// DingtalkUserid 钉钉通讯录成员 userid（0104），与 WecomUserid 独立。
+	DingtalkUserid string `gorm:"column:dingtalk_userid;size:64;not null;default:''" json:"-"`
 	// TodoSubscribe 是否在小程序里同意过「管理员待办提醒」。
 	//
 	// 为什么不能只看 WXOpenID：绑定微信是为了免密登录，那是被动能力；
@@ -1270,18 +1274,24 @@ type CompanyWecomBot struct {
 	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updatedAt"`
 }
 
-// CompanyWecomApp 企业微信自建应用定向提醒配置（0103）。
+// CompanyWecomApp 企业自建应用定向提醒配置（0103 企微 → 0104 扩展钉钉）。
 //
-// 与 CompanyWecomBot（群机器人广播）并列的两条外部通道之一：
-// 自建应用按企微通讯录 userid 定向发消息给线索负责人 / 本企业管理员，
-// 不刷群、不占小程序一次性订阅配额；两者都不替代站内红点与订阅消息。
+// 与 CompanyWecomBot（群机器人广播）并列的外部通道：按厂商通讯录 userid
+// 定向发消息给线索负责人 / 本企业管理员，不刷群、不占小程序一次性订阅配额；
+// 不替代站内红点与订阅消息。
 //
-// 安全边界：corp_id / agent_id 为公开标识，secret 用 pii.Encrypt 加密落到
-// secret_enc，接口只回掩码；发送端点固定为 qyapi.weixin.qq.com，不接收
-// 用户传入 URL；失败只记 last_error，绝不影响留资与跟进业务。
+// Provider 取 wecom（企业微信自建应用）或 dingtalk（钉钉企业内部应用）：
+//   - corp_id：企微 CorpID / 钉钉 AppKey；
+//   - agent_id：企微自建应用 AgentId / 钉钉企业内部应用 AgentId（均为数字串）；
+//   - secret_enc：对应 Secret / AppSecret 的 pii.Encrypt 密文；
+//   - 成员映射按平台分列（wecom_userid / dingtalk_userid），绝不混发。
+//
+// 安全边界：发送端点固定为官方域名，不接收用户传入 URL；失败只记 last_error，
+// 绝不影响留资与跟进业务。
 type CompanyWecomApp struct {
 	ID          int64      `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
 	CompanyID   int64      `gorm:"column:company_id;uniqueIndex" json:"companyId"`
+	Provider    string     `gorm:"column:provider;size:16;not null;default:'wecom'" json:"provider"`
 	CorpID      string     `gorm:"column:corp_id;size:64;not null;default:''" json:"corpId"`
 	AgentID     string     `gorm:"column:agent_id;size:32;not null;default:''" json:"agentId"`
 	SecretEnc   string     `gorm:"column:secret_enc;type:text;not null" json:"-"`

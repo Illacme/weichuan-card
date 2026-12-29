@@ -8372,3 +8372,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **其他平台定向提醒可行性**（按推荐顺序）：钉钉企业内部应用（`appKey/appSecret` + `agentId` + `userid_list`，与企微同构，首选下一家）→ 飞书自建应用（`tenant_access_token` + `open_id`，`im/v1/messages` 一次只能发一人需循环，且 open_id 需通讯录反查）→ 邮件 SMTP 汇总（低频合适）；短信/语音因手机号出域与「锁屏脱敏、不落 PII」口径冲突，不建议。三套平台的成员标识互不通用，扩展需按平台分列或改为 `(company_id, staff_id, platform, external_id)` 映射表。
 收尾（2026-12-29 09:58）：提交 `6736ecc9` 已推送 `origin/main`，CI run `52428774406` **17/17 全绿**。后端与迁移零改动（线上 pid `184257`、history 103、OpenAPI 191 paths 不变）；前端壳 `index-r5E8D_WN.js` → `index-Bo-HZsvS.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，测试站 `:8080` 正常。前端 `vitest` 181 文件 / 3204 例、`vue-tsc`、`eslint` 全绿；线上入口收敛为「企业内容 → 消息通知」，旧链接自动重定向到对应页签。
+
+## 第一百七十三轮：定向提醒扩展至钉钉企业内部应用（0104，2026-12-29）
+
+按「企业微信 / 钉钉双厂商定向提醒」落地：沿用 `company_wecom_apps` 表与 `/api/admin/wecom-app` 四条接口，两套通讯录成员 userid 分列存储、绝不混发。
+
+| 面 | 改动 |
+|---|---|
+| 迁移 / 模型 | 新增 `history/0104_dingtalk_directed_notify.sql`：`company_wecom_apps.provider`（缺省 `wecom`，存量行向后兼容）、`employees.dingtalk_userid`、`admins.dingtalk_userid`（`json:"-"`）；`0001_init.sql` 重生成（39 表 / 599 列/索引项）、清单与 `baseline_fidelity_test` history 104 |
+| 后端发送 | `internal/handler/wecom_app.go` 按 provider 分派：企微 `qyapi.weixin.qq.com` gettoken + `message/send`（`touser` 以 `|` 分隔），钉钉 `oapi.dingtalk.com` gettoken（`appkey`/`appsecret`）+ `topapi/message/corpconversation/asyncsend_v2`（`agent_id` + `userid_list` 逗号分隔）；token 缓存 key 加 provider、按企业整批失效、每批 100 人、按企业 3 秒节流、双厂商错误码中文文案与 `last_error` 回写；PUT 切换厂商须给齐新应用三件套，避免沿用旧凭据误发；`dispatchAdminTodo` / `dispatchEmployeeLead` 按当前 provider 选对应 userid 列，消息仍只含事项与条数、无访客 PII |
+| 守门测试 | `internal/handler/wecom_app_test.go` 新增 2 例（共 6 例）：钉钉配置 CRUD / AppKey 加密落库 / 掩码 / 两套 userid 共存不串用 / 定向投递 / 测试接口 / 切回企微须给齐凭据；`httptest` 验证企微 `touser` 与钉钉 `userid_list` 实际请求体与参数名 |
+| PC 后台 | `api/wecomApp.ts` 增 `provider` / `dingtalkUserid`；`views/content/WecomApp.vue` 增厂商切换按钮，字段文案随厂商联动（CorpID/AgentID/Secret ↔ AppKey/AgentId/AppSecret），成员映射按 provider 切列，未保存新凭据禁止测试；`NotifySettings.vue` 第二页签改名「定向提醒」；`WecomApp.spec.ts` +1 例（6 例）、`NotifySettings.spec.ts` 同步 |
+| 契约 | `docs/openapi.yaml` 更新 `/api/admin/wecom-app{,/test}` 描述与 `WecomAppConfig.provider` / `WecomAppBinding.dingtalkUserid`，paths 仍 **191** |
+
+**验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3205 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（191 paths / 190 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（39 表 / 599 项）全绿。
+线上：后端交叉编译 sha256 `1a7917e4…` 替换并重启 `:8081`（pid `202570`，备份 `server-linux-amd64.bak-20261229102500`），补传 `0001_init.sql` 与 `history/0104_dingtalk_directed_notify.sql` 后重启应用迁移成功（日志 `[MIGRATE] 已应用 1 个迁移：0104_dingtalk_directed_notify.sql`、`listen :8081`）；前端壳 `index-Bo-HZsvS.js` → `index-D0_fJyoY.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，`GET /api/admin/wecom-app` 返回 `{"code":401,"msg":"未登录"}`（路由已注册），测试站 `:8080` 未受影响。钉钉真实 AppKey / AgentId / AppSecret、出口 IP 白名单与成员 userid 映射需企业在钉钉开放平台配置后填入「消息通知 → 定向提醒」。

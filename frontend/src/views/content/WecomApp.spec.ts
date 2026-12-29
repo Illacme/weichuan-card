@@ -3,13 +3,14 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick } from 'vue'
 import WecomApp from './WecomApp.vue'
 
-// 「企微定向提醒」页（0103）：企业微信自建应用按 userid 定向触达。
+// 「定向提醒」页（0103 企微 → 0104 钉钉）：企业自建应用按 userid 定向触达。
 // 钉住的关键约束：
-//  1. 未配置时首次保存必须填全 CorpID / AgentID / Secret，格式错客户端先拦；
+//  1. 未配置时首次保存必须填全 CorpID/AppKey、AgentID/AgentId、Secret/AppSecret，格式错客户端先拦；
 //  2. 已配置后凭据留空只提交 enabled，绝不把 secretMasked 当原文回填；
-//  3. 成员映射只提交相对服务端发生变化的那几项，不整表覆盖；
+//  3. 成员映射只提交相对服务端发生变化的那几项，不整表覆盖，且按 provider 切列；
 //  4. 测试发送带指定 userid，失败行内展示后端原因；解除绑定保留成员映射；
-//  5. 首次拉取失败禁用保存，避免用空配置覆盖已有设置。
+//  5. 首次拉取失败禁用保存，避免用空配置覆盖已有设置；
+//  6. 切换钉钉厂商时字段文案、映射列与 provider 请求参数联动，未保存新凭据禁止测试。
 const mocks = vi.hoisted(() => ({
   getWecomApp: vi.fn(),
   saveWecomApp: vi.fn(),
@@ -63,17 +64,17 @@ const ElSwitch = defineComponent({
 })
 
 const EMPTY = {
-  configured: false, enabled: false, corpId: '', agentId: '', secretMasked: '',
+  configured: false, enabled: false, provider: 'wecom', corpId: '', agentId: '', secretMasked: '',
   lastOkAt: null, lastError: '', lastErrorAt: null, companyId: 1, admins: [], employees: [],
 }
 const CONFIGURED = {
   ...EMPTY,
   configured: true, enabled: true, corpId: 'wwcorp123456', agentId: '1000002',
   secretMasked: 'app-****3456',
-  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang' }],
+  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang', dingtalkUserid: 'ding.boss' }],
   employees: [
-    { id: 11, name: '张三', wecomUserid: 'sales.zhang' },
-    { id: 12, name: '李四', wecomUserid: '' },
+    { id: 11, name: '张三', wecomUserid: 'sales.zhang', dingtalkUserid: 'ding.zhang' },
+    { id: 12, name: '李四', wecomUserid: '', dingtalkUserid: '' },
   ],
 }
 
@@ -97,7 +98,7 @@ describe('WecomApp 企微定向提醒', () => {
   it('未配置时首次保存必须填全凭据并校验格式', async () => {
     const w = mountPage()
     await new Promise((r) => setTimeout(r, 0))
-    expect(w.text()).toContain('企微定向提醒')
+    expect(w.text()).toContain('定向提醒')
     expect(w.text()).toContain('未配置')
 
     await w.vm.save()
@@ -199,5 +200,42 @@ describe('WecomApp 企微定向提醒', () => {
     expect(w.text()).toContain('未加载成功')
     await w.vm.save()
     expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+  })
+
+  it('切换钉钉：文案与映射列联动，未保存新凭据禁止测试', async () => {
+    mocks.getWecomApp.mockResolvedValue({ ...CONFIGURED })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(w.vm.providerInput).toBe('wecom')
+    expect(w.vm.staffMap['11']).toBe('sales.zhang')
+
+    w.vm.switchProvider('dingtalk')
+    await nextTick()
+    expect(w.text()).toContain('AppKey')
+    expect(w.text()).toContain('AppSecret')
+    expect(w.vm.staffMap['11']).toBe('ding.zhang')
+    expect(w.vm.adminMap['7']).toBe('ding.boss')
+    expect(w.vm.switchHint).toContain('切换为钉钉企业内部应用')
+
+    await w.vm.test()
+    expect(mocks.testWecomApp).not.toHaveBeenCalled()
+    await w.vm.save()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+    expect(w.vm.formError).toContain('AppKey、AgentId 与 AppSecret')
+
+    w.vm.corpInput = 'dingappkey12345678'
+    w.vm.agentInput = '3000003'
+    w.vm.secretInput = 'ding-app-secret-789012'
+    await w.vm.save()
+    expect(mocks.saveWecomApp).toHaveBeenCalledWith({
+      provider: 'dingtalk', enabled: true,
+      corpId: 'dingappkey12345678', agentId: '3000003', secret: 'ding-app-secret-789012',
+    })
+
+    w.vm.staffMap['12'] = 'ding.li'
+    await w.vm.saveMappings()
+    expect(mocks.saveWecomApp).toHaveBeenLastCalledWith({
+      provider: 'dingtalk', staffUserids: { '12': 'ding.li' }, adminUserids: {},
+    })
   })
 })

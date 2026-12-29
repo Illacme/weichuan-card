@@ -4,7 +4,7 @@
       <h3>消息通知</h3>
     </div>
 
-    <!-- 吸顶页签栏：把「群机器人广播」与「企微自建应用定向提醒」两条外部通道收进
+    <!-- 吸顶页签栏：把「群机器人广播」与「企微 / 钉钉自建应用定向提醒」两条外部通道收进
          同一个菜单，按 ?tab= 同步，旧链接 /content/wecom 与 /content/wecom-app
          重定向到这里的对应页签。标题只在本页内容区出现一次，两个内嵌页用 embedded
          隐藏自己的 h3，避免多标题。 -->
@@ -28,8 +28,8 @@
         <p class="tab-intro">往企业微信 / 钉钉 / 飞书群广播脱敏线索与跟进提醒；零通讯录权限、不占小程序订阅配额。</p>
         <WecomNotify embedded />
       </el-tab-pane>
-      <el-tab-pane label="企微定向提醒" name="app" lazy>
-        <p class="tab-intro">按企微通讯录 userid 把线索与到点跟进推给名片主人本人、把管理员待办推给已绑定管理员，不刷群。</p>
+      <el-tab-pane label="定向提醒" name="app" lazy>
+        <p class="tab-intro">按企业微信 / 钉钉通讯录 userid 把线索与到点跟进推给名片主人本人、把管理员待办推给已绑定管理员，不刷群。</p>
         <WecomApp embedded />
       </el-tab-pane>
     </el-tabs>
@@ -47,14 +47,14 @@ type TabName = (typeof TABS)[number]
 
 const TABS_META: { name: TabName; label: string }[] = [
   { name: 'bot', label: '群机器人' },
-  { name: 'app', label: '企微定向提醒' },
+  { name: 'app', label: '定向提醒' },
 ]
 
 const route = useRoute()
 const router = useRouter()
 
 // 页签写进 URL（?tab=app）：旧路由重定向进来能落到对应页签，
-// 同事之间照「消息通知 → 企微定向提醒」发链接打开就是那一页。
+// 同事之间照「消息通知 → 定向提醒」发链接打开就是那一页。
 function fromQuery(): TabName {
   const q = String(route.query.tab || '')
   return TABS_META.some((t) => t.name === q) ? (q as TabName) : TABS[0]

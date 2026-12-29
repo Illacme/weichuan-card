@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS employees (
   lead_notify_failed_at DATETIME NULL
   COMMENT '新线索提醒最近一次未送达（43101）的时间（0099，补充授权后清除）',
   wecom_userid VARCHAR(64) NOT NULL DEFAULT ''
-  COMMENT '企业微信自建应用成员 userid（定向提醒用，0103）'
+  COMMENT '企业微信自建应用成员 userid（定向提醒用，0103）',
+  dingtalk_userid VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '钉钉通讯录成员 userid（定向提醒用，与 wecom_userid 独立，0104）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_infos (
@@ -276,7 +278,9 @@ CREATE TABLE IF NOT EXISTS admins (
   todo_notify_failed_at DATETIME NULL
   COMMENT '待办提醒最近一次未送达（43101）的时间（0099，补充授权后清除）',
   wecom_userid VARCHAR(64) NOT NULL DEFAULT ''
-  COMMENT '企业微信自建应用成员 userid（定向提醒用，0103）'
+  COMMENT '企业微信自建应用成员 userid（定向提醒用，0103）',
+  dingtalk_userid VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '钉钉通讯录成员 userid（定向提醒用，与 wecom_userid 独立，0104）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (
@@ -793,5 +797,7 @@ CREATE TABLE IF NOT EXISTS company_wecom_apps (
   created_at     DATETIME     NULL,
   updated_at     DATETIME     NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uniq_company_wecom_app (company_id)
+  UNIQUE KEY uniq_company_wecom_app (company_id),
+  provider VARCHAR(16) NOT NULL DEFAULT 'wecom'
+  COMMENT '定向提醒厂商：wecom=企业微信自建应用，dingtalk=钉钉企业内部应用（0104）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业微信自建应用定向提醒配置（0103）';

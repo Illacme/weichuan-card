@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import NotifySettings from './NotifySettings.vue'
 import { routes } from '@/router'
 
-// 「消息通知」= 一个菜单项 + 两个页签（群机器人 / 企微定向提醒）。
+// 「消息通知」= 一个菜单项 + 两个页签（群机器人 / 定向提醒）。
 // 钉住四件事：
 //  1. 内容区只有一个 h3「消息通知」，两个内嵌子组件在 embedded 时隐藏自身标题栏；
 //  2. 未激活页签 lazy，不额外打接口；
@@ -82,7 +82,7 @@ describe('NotifySettings 消息通知整合页', () => {
     const { w } = await mountPage()
     expect(w.findAll('h3')).toHaveLength(1)
     expect(w.find('h3').text()).toBe('消息通知')
-    expect(w.findAll('.tab').map((t) => t.text())).toEqual(['群机器人', '企微定向提醒'])
+    expect(w.findAll('.tab').map((t) => t.text())).toEqual(['群机器人', '定向提醒'])
     expect(w.find('.child-bot').attributes('data-embedded')).toBe('true')
     expect(w.find('.child-app').exists()).toBe(false)
   })

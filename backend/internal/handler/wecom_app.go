@@ -24,26 +24,35 @@ import (
 	"gorm.io/gorm"
 )
 
-// 企业微信自建应用定向提醒（0103）：群机器人（0100）按企业往一个群广播，
-// 自建应用则按通讯录 userid 把「这条线索的负责人」或「本企业管理员」精准触达。
+// 企业自建应用定向提醒（0103 企微 → 0104 扩展钉钉）：群机器人（0100）按企业往一个群广播，
+// 自建应用则按厂商通讯录 userid 把「这条线索的负责人」或「本企业管理员」精准触达。
 //
 // 与群机器人 / 订阅消息 / 站内红点并列，是第四条外部通道：
 //   - 不占小程序一次性订阅配额（43101 那个坑与这里无关）；
 //   - 不刷群，线索只推给绑定的那个人；
 //   - 发送失败绝不影响留资与跟进业务，未配置 / 停用 / 成员未映射时静默跳过。
 //
+// 厂商差异（0104）：provider=wecom 走企微自建应用（corp_id=CorpID、secret_enc=Secret），
+// provider=dingtalk 走钉钉企业内部应用（corp_id=AppKey、secret_enc=AppSecret），两套
+// 成员 userid 分列存储（wecom_userid / dingtalk_userid），绝不混发。
+//
 // 安全边界：
-//   - 发送端点固定为 qyapi.weixin.qq.com，不接受用户传入 URL（无 SSRF 面）；
+//   - 发送端点固定为 qyapi.weixin.qq.com / oapi.dingtalk.com，不接受用户传入 URL（无 SSRF 面）；
 //   - corp_id / agent_id 是公开标识，secret 用 pii.Encrypt 加密落 secret_enc，
 //     接口只回掩码，审计与日志绝不记原文；
 //   - 消息内容只有事项与条数，不含访客姓名 / 手机号 / 需求原文（锁屏可见）。
 //
-//	GET    /api/admin/wecom-app       本企业配置 + 成员 userid 映射（未配置 configured=false）
+//	GET    /api/admin/wecom-app       本企业配置 + 双平台成员 userid 映射（未配置 configured=false）
 //	PUT    /api/admin/wecom-app       保存 / 启停凭据，或单独更新成员映射（留空表示不改）
 //	DELETE /api/admin/wecom-app       解除应用绑定（删配置行，保留成员映射）
 //	POST   /api/admin/wecom-app/test  往指定 userid 或已绑定管理员发一条测试消息
 //
 // 按 targetCompanyID 隔离（企业管理员固定本企业，平台超管按 ?companyId= 选企业）。
+
+const (
+	directedWecom    = "wecom"
+	directedDingtalk = "dingtalk"
+)
 
 var (
 	wecomAppCorpIDRe  = regexp.MustCompile(`^[A-Za-z0-9_-]{2,64}$`)
@@ -51,22 +60,61 @@ var (
 	wecomAppUserIDRe  = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 )
 
-const (
-	wecomAppTokenEndpoint = "https://qyapi.weixin.qq.com/cgi-bin/gettoken"
-	wecomAppSendEndpoint  = "https://qyapi.weixin.qq.com/cgi-bin/message/send"
+// 端点为包级 var，单测可以指向 httptest 验证实际请求体；生产恒为下面两个固定厂商域名（无 SSRF 面）。
+var (
+	wecomAppTokenEndpoint    = "https://qyapi.weixin.qq.com/cgi-bin/gettoken"
+	wecomAppSendEndpoint     = "https://qyapi.weixin.qq.com/cgi-bin/message/send"
+	dingtalkAppTokenEndpoint = "https://oapi.dingtalk.com/gettoken"
+	dingtalkAppSendEndpoint  = "https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2"
 )
 
-// wecomAppBinding 后台页展示的一条成员映射（ID + 姓名/用户名 + 企微 userid）。
+// validDirectedProvider 归一化 provider：空串（0103 存量行）按 wecom 处理。
+func validDirectedProvider(p string) (string, bool) {
+	switch strings.TrimSpace(p) {
+	case "", directedWecom:
+		return directedWecom, true
+	case directedDingtalk:
+		return directedDingtalk, true
+	}
+	return "", false
+}
+
+// directedUseridColumn 返回该厂商的成员映射列名（只返回受控常量，绝不拼接用户输入）。
+func directedUseridColumn(provider string) string {
+	if provider == directedDingtalk {
+		return "dingtalk_userid"
+	}
+	return "wecom_userid"
+}
+
+func directedProviderLabel(provider string) string {
+	if provider == directedDingtalk {
+		return "钉钉企业内部应用"
+	}
+	return "企业微信自建应用"
+}
+
+// directedFieldLabels 返回该厂商在配置表单里的三个字段名（企微沿用 0103 文案）。
+func directedFieldLabels(provider string) (corp, agent, secret string) {
+	if provider == directedDingtalk {
+		return "AppKey", "AgentId", "AppSecret"
+	}
+	return "CorpID", "AgentID", "Secret"
+}
+
+// wecomAppBinding 后台页展示的一条成员映射（ID + 姓名/用户名 + 双平台 userid）。
 type wecomAppBinding struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	WecomUserid string `json:"wecomUserid"`
+	ID             int64  `json:"id"`
+	Name           string `json:"name"`
+	WecomUserid    string `json:"wecomUserid"`
+	DingtalkUserid string `json:"dingtalkUserid"`
 }
 
 // wecomAppPayload 后台页读到的配置（绝不回 secret 原文）。
 type wecomAppPayload struct {
 	Configured   bool              `json:"configured"`
 	Enabled      bool              `json:"enabled"`
+	Provider     string            `json:"provider"`
 	CorpID       string            `json:"corpId"`
 	AgentID      string            `json:"agentId"`
 	SecretMasked string            `json:"secretMasked"`
@@ -88,9 +136,13 @@ func maskWecomSecret(secret string) string {
 
 // wecomAppPayloadOf 把配置行 + 本企业成员映射拼成接口出参。
 func wecomAppPayloadOf(db *gorm.DB, row *model.CompanyWecomApp, companyID int64) (wecomAppPayload, error) {
-	out := wecomAppPayload{CompanyID: companyID, Admins: []wecomAppBinding{}, Employees: []wecomAppBinding{}}
+	out := wecomAppPayload{
+		CompanyID: companyID, Provider: directedWecom,
+		Admins: []wecomAppBinding{}, Employees: []wecomAppBinding{},
+	}
 	if row != nil {
 		out.Enabled = row.Enabled
+		out.Provider, _ = validDirectedProvider(row.Provider)
 		out.CorpID = row.CorpID
 		out.AgentID = row.AgentID
 		out.LastOKAt = row.LastOKAt
@@ -105,22 +157,27 @@ func wecomAppPayloadOf(db *gorm.DB, row *model.CompanyWecomApp, companyID int64)
 		return out, nil
 	}
 	// 名单只回本企业成员：平台超管 ?companyId= 选谁就只看谁，绝不跨租户。
+	// 两套 userid 一次回全，前端按当前 provider 切换展示与编辑列。
 	var admins []model.Admin
-	if err := db.Select("id, username, wecom_userid").
+	if err := db.Select("id, username, wecom_userid, dingtalk_userid").
 		Where("company_id = ?", companyID).Order("id ASC").Find(&admins).Error; err != nil {
 		return out, err
 	}
 	for _, a := range admins {
-		out.Admins = append(out.Admins, wecomAppBinding{ID: a.ID, Name: a.Username, WecomUserid: a.WecomUserid})
+		out.Admins = append(out.Admins, wecomAppBinding{
+			ID: a.ID, Name: a.Username, WecomUserid: a.WecomUserid, DingtalkUserid: a.DingtalkUserid,
+		})
 	}
 	// name 列是 PII 密文，Select 时必须带 name 列，AfterFind 会解密到 Employee.Name。
 	var emps []model.Employee
-	if err := db.Select("staff_id, name, wecom_userid").
+	if err := db.Select("staff_id, name, wecom_userid, dingtalk_userid").
 		Where("company_id = ?", companyID).Order("staff_id ASC").Find(&emps).Error; err != nil {
 		return out, err
 	}
 	for _, e := range emps {
-		out.Employees = append(out.Employees, wecomAppBinding{ID: e.StaffID, Name: e.Name, WecomUserid: e.WecomUserid})
+		out.Employees = append(out.Employees, wecomAppBinding{
+			ID: e.StaffID, Name: e.Name, WecomUserid: e.WecomUserid, DingtalkUserid: e.DingtalkUserid,
+		})
 	}
 	return out, nil
 }
@@ -145,12 +202,12 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 		companyID := targetCompanyID(c)
 		row, err := loadRow(companyID)
 		if err != nil {
-			dbWriteFailed(c, "读取企微定向提醒配置", "读取失败，请稍后重试", err)
+			dbWriteFailed(c, "读取定向提醒配置", "读取失败，请稍后重试", err)
 			return
 		}
 		data, err := wecomAppPayloadOf(db, row, companyID)
 		if err != nil {
-			dbWriteFailed(c, "读取企微定向提醒配置", "读取失败，请稍后重试", err)
+			dbWriteFailed(c, "读取定向提醒配置", "读取失败，请稍后重试", err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
@@ -159,6 +216,7 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 	r.PUT("/api/admin/wecom-app", admin, func(c *gin.Context) {
 		companyID := targetCompanyID(c)
 		var req struct {
+			Provider     string            `json:"provider"`
 			CorpID       string            `json:"corpId"`
 			AgentID      string            `json:"agentId"`
 			Secret       string            `json:"secret"`
@@ -170,25 +228,31 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
+		provider, ok := validDirectedProvider(req.Provider)
+		if !ok {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "定向提醒厂商不支持"})
+			return
+		}
+		corpLabel, agentLabel, secretLabel := directedFieldLabels(provider)
 		corpID, agentID, secret := strings.TrimSpace(req.CorpID), strings.TrimSpace(req.AgentID), strings.TrimSpace(req.Secret)
 		if corpID != "" && !wecomAppCorpIDRe.MatchString(corpID) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "CorpID 格式不正确"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": corpLabel + " 格式不正确"})
 			return
 		}
 		if agentID != "" && !wecomAppAgentIDRe.MatchString(agentID) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "AgentID 必须是数字"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": agentLabel + " 必须是数字"})
 			return
 		}
 		if secret != "" && (len(secret) < 8 || len(secret) > 256) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "Secret 长度应在 8~256 之间"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": secretLabel + " 长度应在 8~256 之间"})
 			return
 		}
-		staffMap, staffIDs, err := parseWecomUseridMap(req.StaffUserids)
+		staffMap, staffIDs, err := parseWecomUseridMap(req.StaffUserids, provider)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
 			return
 		}
-		adminMap, adminIDs, err := parseWecomUseridMap(req.AdminUserids)
+		adminMap, adminIDs, err := parseWecomUseridMap(req.AdminUserids, provider)
 		if err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
 			return
@@ -208,24 +272,31 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 				return
 			}
 		}
-		if corpID == "" && agentID == "" && secret == "" && req.Enabled == nil && len(staffMap) == 0 && len(adminMap) == 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
-			return
-		}
-
 		row, err := loadRow(companyID)
 		if err != nil {
-			dbWriteFailed(c, "保存企微定向提醒配置", "保存失败，请稍后重试", err)
+			dbWriteFailed(c, "保存定向提醒配置", "保存失败，请稍后重试", err)
+			return
+		}
+		// 切换厂商必须同时给齐新应用的三件套，防止沿用上一家厂商的凭据误发。
+		if row != nil && provider != row.Provider && (corpID == "" || agentID == "" || secret == "") {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "切换" + directedProviderLabel(provider) + "请同时填写 " + corpLabel + "、" + agentLabel + " 与 " + secretLabel})
+			return
+		}
+		if corpID == "" && agentID == "" && secret == "" && req.Enabled == nil && len(staffMap) == 0 && len(adminMap) == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
 		credentialChanged := false
 		if corpID != "" || agentID != "" || secret != "" {
 			if row == nil {
 				if corpID == "" || agentID == "" || secret == "" {
-					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先填写 CorpID、AgentID 与 Secret"})
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先填写 " + corpLabel + "、" + agentLabel + " 与 " + secretLabel})
 					return
 				}
-				row = &model.CompanyWecomApp{CompanyID: companyID, Enabled: true}
+				row = &model.CompanyWecomApp{CompanyID: companyID, Provider: provider, Enabled: true}
+			}
+			if provider != row.Provider {
+				row.Provider, credentialChanged = provider, true
 			}
 			if corpID != "" && corpID != row.CorpID {
 				row.CorpID, credentialChanged = corpID, true
@@ -236,14 +307,14 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 			if secret != "" {
 				enc, encErr := pii.Encrypt(secret)
 				if encErr != nil {
-					dbWriteFailed(c, "保存企微定向提醒配置", "保存失败，请稍后重试", encErr)
+					dbWriteFailed(c, "保存定向提醒配置", "保存失败，请稍后重试", encErr)
 					return
 				}
 				row.SecretEnc = enc
 				credentialChanged = true
 			}
 		} else if row == nil && (req.Enabled != nil || len(staffMap) > 0 || len(adminMap) > 0) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先配置 CorpID、AgentID 与 Secret"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先配置 " + corpLabel + "、" + agentLabel + " 与 " + secretLabel})
 			return
 		}
 		if req.Enabled != nil {
@@ -261,37 +332,37 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 		if row.ID == 0 {
 			row.CreatedAt = now
 			if err := db.Create(row).Error; err != nil {
-				dbWriteFailed(c, "保存企微定向提醒配置", "保存失败，请稍后重试", err)
+				dbWriteFailed(c, "保存定向提醒配置", "保存失败，请稍后重试", err)
 				return
 			}
 		} else if err := db.Save(row).Error; err != nil {
-			dbWriteFailed(c, "保存企微定向提醒配置", "保存失败，请稍后重试", err)
+			dbWriteFailed(c, "保存定向提醒配置", "保存失败，请稍后重试", err)
 			return
 		}
-		// 成员映射与凭据分开事务写：映射只改 wecom_userid 单列，绝不碰 PII 加密列。
-		mappingChanged, err := saveWecomUserids(db, companyID, staffMap, adminMap)
+		// 成员映射与凭据分开写：只改当前厂商对应的 userid 单列，绝不碰 PII 加密列或另一厂商的映射。
+		mappingChanged, err := saveDirectedUserids(db, companyID, provider, staffMap, adminMap)
 		if err != nil {
-			dbWriteFailed(c, "保存企微成员映射", "保存失败，请稍后重试", err)
+			dbWriteFailed(c, "保存定向提醒成员映射", "保存失败，请稍后重试", err)
 			return
 		}
 		if credentialChanged || req.Enabled != nil {
 			audit.Record(db, c, audit.Entry{
 				Action: audit.ActionWecomAppSave, TargetType: "company",
 				TargetID: strconv.FormatInt(companyID, 10),
-				Detail:   map[string]any{"enabled": row.Enabled, "credentialChanged": credentialChanged},
+				Detail:   map[string]any{"enabled": row.Enabled, "credentialChanged": credentialChanged, "provider": provider},
 			})
 		}
 		if mappingChanged > 0 {
 			audit.Record(db, c, audit.Entry{
 				Action: audit.ActionWecomAppUserids, TargetType: "company",
 				TargetID: strconv.FormatInt(companyID, 10),
-				Detail:   map[string]any{"changed": mappingChanged},
+				Detail:   map[string]any{"changed": mappingChanged, "provider": provider},
 			})
 		}
 		fresh, _ := loadRow(companyID)
 		data, err := wecomAppPayloadOf(db, fresh, companyID)
 		if err != nil {
-			dbWriteFailed(c, "读取企微定向提醒配置", "保存成功但读取失败，请刷新重试", err)
+			dbWriteFailed(c, "读取定向提醒配置", "保存成功但读取失败，请刷新重试", err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": data})
@@ -301,7 +372,7 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 		companyID := targetCompanyID(c)
 		res := db.Where("company_id = ?", companyID).Delete(&model.CompanyWecomApp{})
 		if res.Error != nil {
-			dbWriteFailed(c, "解除企微定向提醒绑定", "解除失败，请稍后重试", res.Error)
+			dbWriteFailed(c, "解除定向提醒绑定", "解除失败，请稍后重试", res.Error)
 			return
 		}
 		wecomAppTokenCache.invalidateCompany(companyID)
@@ -319,16 +390,22 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 		companyID := targetCompanyID(c)
 		row, err := loadRow(companyID)
 		if err != nil {
-			dbWriteFailed(c, "测试企微定向提醒", "测试失败，请稍后重试", err)
+			dbWriteFailed(c, "测试定向提醒", "测试失败，请稍后重试", err)
 			return
 		}
 		if row == nil || !row.Enabled {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先配置并启用企微自建应用"})
+			provider := directedWecom
+			if row != nil {
+				provider, _ = validDirectedProvider(row.Provider)
+			}
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先配置并启用" + directedProviderLabel(provider)})
 			return
 		}
+		provider, _ := validDirectedProvider(row.Provider)
+		_, _, secretLabel := directedFieldLabels(provider)
 		secret, decErr := pii.Decrypt(row.SecretEnc)
 		if decErr != nil || secret == "" {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "Secret 无法读取，请重新填写"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": secretLabel + " 无法读取，请重新填写"})
 			return
 		}
 		var req struct {
@@ -348,20 +425,23 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 			targets = []string{userid}
 		} else {
 			var admins []model.Admin
-			if err := db.Select("wecom_userid").
-				Where("company_id = ? AND wecom_userid <> ''", companyID).Find(&admins).Error; err != nil {
-				dbWriteFailed(c, "测试企微定向提醒", "测试失败，请稍后重试", err)
+			if err := db.Select("id, wecom_userid, dingtalk_userid").
+				Where("company_id = ?", companyID).Find(&admins).Error; err != nil {
+				dbWriteFailed(c, "测试定向提醒", "测试失败，请稍后重试", err)
 				return
 			}
 			for _, a := range admins {
-				targets = append(targets, a.WecomUserid)
+				uid := directedUseridOf(a.WecomUserid, a.DingtalkUserid, provider)
+				if uid != "" {
+					targets = append(targets, uid)
+				}
 			}
 		}
 		if len(targets) == 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先在下方绑定管理员或员工的企微 userid，或填写测试 userid"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先在下方绑定管理员或员工的" + directedProviderLabel(provider) + " userid，或填写测试 userid"})
 			return
 		}
-		content := "【微传名片】企微定向提醒测试：新访客线索、到点跟进与超时提醒将定向发给对应负责人与管理员；消息不含访客姓名与手机号。"
+		content := "【微传名片】" + directedProviderLabel(provider) + "定向提醒测试：新访客线索、到点跟进与超时提醒将定向发给对应负责人与管理员；消息不含访客姓名与手机号。"
 		if err := deliverWecomApp(db, companyID, *row, secret, targets, content); err != nil {
 			audit.Record(db, c, audit.Entry{
 				Action: audit.ActionWecomAppTest, TargetType: "company",
@@ -382,8 +462,15 @@ func RegisterWecomAppAdmin(r *gin.Engine, db *gorm.DB) {
 	})
 }
 
+func directedUseridOf(wecomUserid, dingtalkUserid, provider string) string {
+	if provider == directedDingtalk {
+		return dingtalkUserid
+	}
+	return wecomUserid
+}
+
 // parseWecomUseridMap 校验并拆分成员 userid 映射，返回 map、ID 列表与中文错误。
-func parseWecomUseridMap(raw map[string]string) (map[int64]string, []int64, error) {
+func parseWecomUseridMap(raw map[string]string, provider string) (map[int64]string, []int64, error) {
 	out := map[int64]string{}
 	ids := []int64{}
 	for k, v := range raw {
@@ -393,7 +480,7 @@ func parseWecomUseridMap(raw map[string]string) (map[int64]string, []int64, erro
 		}
 		uid := strings.TrimSpace(v)
 		if uid != "" && !wecomAppUserIDRe.MatchString(uid) {
-			return nil, nil, errors.New("企微 userid 只能包含字母、数字、下划线、点或连字符（1~64 位）")
+			return nil, nil, errors.New(directedProviderLabel(provider) + " userid 只能包含字母、数字、下划线、点或连字符（1~64 位）")
 		}
 		out[id] = uid
 		ids = append(ids, id)
@@ -401,13 +488,14 @@ func parseWecomUseridMap(raw map[string]string) (map[int64]string, []int64, erro
 	return out, ids, nil
 }
 
-// saveWecomUserids 按单列更新 wecom_userid，不触发 Employee 的 PII 加密钩子，
-// 也不碰 name / phone 等密文列。返回实际发生变化的成员数。
-func saveWecomUserids(db *gorm.DB, companyID int64, staffMap, adminMap map[int64]string) (int, error) {
+// saveDirectedUserids 按当前厂商的 userid 单列更新，不触发 Employee 的 PII 加密钩子，
+// 也不碰 name / phone 密文列与另一厂商的映射。返回实际发生变化的成员数。
+func saveDirectedUserids(db *gorm.DB, companyID int64, provider string, staffMap, adminMap map[int64]string) (int, error) {
+	col := directedUseridColumn(provider)
 	changed := 0
 	for staffID, uid := range staffMap {
 		res := db.Model(&model.Employee{}).Where("company_id = ? AND staff_id = ?", companyID, staffID).
-			UpdateColumn("wecom_userid", uid)
+			UpdateColumn(col, uid)
 		if res.Error != nil {
 			return changed, res.Error
 		}
@@ -415,7 +503,7 @@ func saveWecomUserids(db *gorm.DB, companyID int64, staffMap, adminMap map[int64
 	}
 	for adminID, uid := range adminMap {
 		res := db.Model(&model.Admin{}).Where("company_id = ? AND id = ?", companyID, adminID).
-			UpdateColumn("wecom_userid", uid)
+			UpdateColumn(col, uid)
 		if res.Error != nil {
 			return changed, res.Error
 		}
@@ -426,20 +514,21 @@ func saveWecomUserids(db *gorm.DB, companyID int64, staffMap, adminMap map[int64
 
 // ---- 发送侧 ----
 
-// wecomAppAPIError 企业微信自建应用业务错误（HTTP 200 但 errcode != 0）。
+// wecomAppAPIError 自建应用业务错误（HTTP 200 但 errcode != 0），带厂商便于错误文案分流。
 type wecomAppAPIError struct {
-	Code int
-	Msg  string
+	Provider string
+	Code     int
+	Msg      string
 }
 
 func (e wecomAppAPIError) Error() string {
 	return fmt.Sprintf("errcode=%d errmsg=%s", e.Code, e.Msg)
 }
 
-// sendWecomApp 可测替换点（同 sendWecomWebhook）：测试里换成记录器，不依赖外网。
-var sendWecomApp = postWecomAppMessage
+// sendDirectedApp 可测替换点（同 sendWecomWebhook）：测试里换成记录器，不依赖外网。
+var sendDirectedApp = postDirectedAppMessage
 
-// wecomAppTokenCache 按「企业 + corpID + secret」缓存 access_token（企微有效期 7200s）。
+// wecomAppTokenCache 按「企业 + provider + 应用标识 + secret」缓存 access_token（两家有效期均 7200s）。
 // key 含 secret 只存在于进程内，绝不进日志或审计；换凭据 / 解绑时按企业整批失效。
 type wecomAppTokenEntry struct {
 	Token   string
@@ -464,16 +553,19 @@ func (c *wecomAppTokenStore) invalidateCompany(companyID int64) {
 	}
 }
 
-func wecomAppAccessToken(companyID int64, corpID, secret string) (string, error) {
-	key := strconv.FormatInt(companyID, 10) + "|" + corpID + "|" + secret
+func directedAppAccessToken(companyID int64, provider, corpID, secret string) (string, error) {
+	key := strconv.FormatInt(companyID, 10) + "|" + provider + "|" + corpID + "|" + secret
 	wecomAppTokenCache.Lock()
 	hit, ok := wecomAppTokenCache.items[key]
 	wecomAppTokenCache.Unlock()
 	if ok && hit.Expires.After(time.Now().Add(60*time.Second)) {
 		return hit.Token, nil
 	}
-	u := wecomAppTokenEndpoint + "?" + url.Values{"corpid": {corpID}, "corpsecret": {secret}}.Encode()
-	req, err := http.NewRequest(http.MethodGet, u, nil)
+	endpoint, params := wecomAppTokenEndpoint, url.Values{"corpid": {corpID}, "corpsecret": {secret}}
+	if provider == directedDingtalk {
+		endpoint, params = dingtalkAppTokenEndpoint, url.Values{"appkey": {corpID}, "appsecret": {secret}}
+	}
+	req, err := http.NewRequest(http.MethodGet, endpoint+"?"+params.Encode(), nil)
 	if err != nil {
 		return "", err
 	}
@@ -496,7 +588,7 @@ func wecomAppAccessToken(companyID int64, corpID, secret string) (string, error)
 		return "", errors.New("响应无法解析")
 	}
 	if out.Errcode != 0 || out.AccessToken == "" {
-		return "", wecomAppAPIError{Code: out.Errcode, Msg: out.Errmsg}
+		return "", wecomAppAPIError{Provider: provider, Code: out.Errcode, Msg: out.Errmsg}
 	}
 	ttl := out.ExpiresIn
 	if ttl <= 0 || ttl > 7200 {
@@ -510,14 +602,21 @@ func wecomAppAccessToken(companyID int64, corpID, secret string) (string, error)
 	return out.AccessToken, nil
 }
 
-// postWecomAppMessage 用自建应用向一批 userid 发纯文本消息（每批最多 100 人，
-// 对齐企微 touser 上限）。返回错误只落 last_error，不回滚业务。
+// postDirectedAppMessage 按 provider 分派到企微自建应用或钉钉企业内部应用。
+func postDirectedAppMessage(companyID int64, provider, corpID, agentID, secret string, userIDs []string, content string) error {
+	if provider == directedDingtalk {
+		return postDingtalkAppMessage(companyID, corpID, agentID, secret, userIDs, content)
+	}
+	return postWecomAppMessage(companyID, corpID, agentID, secret, userIDs, content)
+}
+
+// postWecomAppMessage 用企微自建应用向一批 userid 发纯文本消息（每批最多 100 人）。
 func postWecomAppMessage(companyID int64, corpID, agentID, secret string, userIDs []string, content string) error {
 	agentNum, err := strconv.ParseInt(agentID, 10, 64)
 	if err != nil {
 		return errors.New("AgentID 必须是数字")
 	}
-	token, err := wecomAppAccessToken(companyID, corpID, secret)
+	token, err := directedAppAccessToken(companyID, directedWecom, corpID, secret)
 	if err != nil {
 		return err
 	}
@@ -562,10 +661,68 @@ func postWecomAppMessage(companyID int64, corpID, agentID, secret string, userID
 			wecomAppTokenCache.invalidateCompany(companyID)
 		}
 		if out.Errcode != 0 {
-			return wecomAppAPIError{Code: out.Errcode, Msg: out.Errmsg}
+			return wecomAppAPIError{Provider: directedWecom, Code: out.Errcode, Msg: out.Errmsg}
 		}
 		if out.InvalidUser != "" {
 			return fmt.Errorf("部分成员 userid 不在应用可见范围：%s", clipRunes(out.InvalidUser, 60))
+		}
+	}
+	return nil
+}
+
+// postDingtalkAppMessage 用钉钉企业内部应用 asyncsend_v2 向一批 userid 发纯文本消息。
+// 端点固定为 oapi.dingtalk.com，userid_list 逗号分隔且每批最多 100 人。
+func postDingtalkAppMessage(companyID int64, appKey, agentID, appSecret string, userIDs []string, content string) error {
+	agentNum, err := strconv.ParseInt(agentID, 10, 64)
+	if err != nil {
+		return errors.New("AgentId 必须是数字")
+	}
+	token, err := directedAppAccessToken(companyID, directedDingtalk, appKey, appSecret)
+	if err != nil {
+		return err
+	}
+	for start := 0; start < len(userIDs); start += 100 {
+		end := start + 100
+		if end > len(userIDs) {
+			end = len(userIDs)
+		}
+		payload, err := json.Marshal(map[string]any{
+			"agent_id":    agentNum,
+			"userid_list": strings.Join(userIDs[start:end], ","),
+			"msg": map[string]any{
+				"msgtype": "text",
+				"text":    map[string]string{"content": clipRunes(content, 2048)},
+			},
+		})
+		if err != nil {
+			return err
+		}
+		req, err := http.NewRequest(http.MethodPost, dingtalkAppSendEndpoint+"?"+url.Values{"access_token": {token}}.Encode(), bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := wecomHTTPClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("网络异常：%v", err)
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		var out struct {
+			Errcode int    `json:"errcode"`
+			Errmsg  string `json:"errmsg"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil {
+			return errors.New("响应无法解析")
+		}
+		if out.Errcode == 40001 || out.Errcode == 42001 {
+			wecomAppTokenCache.invalidateCompany(companyID)
+		}
+		if out.Errcode != 0 {
+			return wecomAppAPIError{Provider: directedDingtalk, Code: out.Errcode, Msg: out.Errmsg}
 		}
 	}
 	return nil
@@ -575,6 +732,21 @@ func postWecomAppMessage(companyID int64, corpID, agentID, secret string, userID
 func wecomAppErrText(err error) string {
 	var apiErr wecomAppAPIError
 	if errors.As(err, &apiErr) {
+		if apiErr.Provider == directedDingtalk {
+			switch apiErr.Code {
+			case 40001, 40014:
+				return "AppKey / AppSecret 无效，请重新填写钉钉企业内部应用凭据"
+			case 41001:
+				return "缺少 access_token，请重新保存应用配置"
+			case 42001:
+				return "access_token 已过期，请重试"
+			case 60011, 60121:
+				return "应用无权限访问该成员，请检查钉钉应用的通讯录可见范围"
+			case 45009:
+				return "发送过于频繁，请稍后重试"
+			}
+			return fmt.Sprintf("钉钉返回错误 %d：%s", apiErr.Code, clipRunes(apiErr.Msg, 40))
+		}
 		switch apiErr.Code {
 		case 40001, 40014:
 			return "Secret 无效，请重新填写自建应用 Secret"
@@ -601,34 +773,39 @@ func wecomAppOf(db *gorm.DB, companyID int64) (model.CompanyWecomApp, string, bo
 	if err := db.Where("company_id = ? AND enabled = ?", companyID, true).First(&row).Error; err != nil {
 		return row, "", false
 	}
+	if _, ok := validDirectedProvider(row.Provider); !ok {
+		return row, "", false
+	}
 	if row.CorpID == "" || row.AgentID == "" {
 		return row, "", false
 	}
 	plain, err := pii.Decrypt(row.SecretEnc)
 	if err != nil || plain == "" {
-		log.Printf("[WECOM-APP] Secret 解密失败 company=%d err=%v", companyID, err)
+		log.Printf("[DIRECTED-APP] Secret 解密失败 company=%d err=%v", companyID, err)
 		return row, "", false
 	}
+	row.Provider, _ = validDirectedProvider(row.Provider)
 	return row, plain, true
 }
 
 // deliverWecomApp 往指定成员发一条消息并回写最近一次发送结果。
-// 与群机器人共用按企业 3 秒节流：短时间连续来线索时顺延，不触发微信限频。
+// 与群机器人共用按企业 3 秒节流：短时间连续来线索时顺延，不触发厂商限频。
 func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, secret string, userIDs []string, content string) error {
 	if len(userIDs) == 0 {
 		return nil
 	}
+	provider, _ := validDirectedProvider(row.Provider)
 	if wait := wecomReserve(companyID, time.Now()); wait > 0 {
 		time.Sleep(wait)
 	}
-	err := sendWecomApp(companyID, row.CorpID, row.AgentID, secret, userIDs, content)
+	err := sendDirectedApp(companyID, provider, row.CorpID, row.AgentID, secret, userIDs, content)
 	now := time.Now()
 	if err != nil {
 		msg := wecomAppErrText(err)
 		if db != nil {
 			if e := db.Model(&model.CompanyWecomApp{}).Where("company_id = ?", companyID).
 				Updates(map[string]any{"last_error": msg, "last_error_at": now}).Error; e != nil {
-				log.Printf("[WECOM-APP] 记录发送失败状态失败 company=%d err=%v", companyID, e)
+				log.Printf("[DIRECTED-APP] 记录发送失败状态失败 company=%d err=%v", companyID, e)
 			}
 		}
 		return errors.New(msg)
@@ -636,7 +813,7 @@ func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, se
 	if db != nil {
 		if e := db.Model(&model.CompanyWecomApp{}).Where("company_id = ?", companyID).
 			Updates(map[string]any{"last_ok_at": now, "last_error": "", "last_error_at": nil}).Error; e != nil {
-			log.Printf("[WECOM-APP] 记录发送成功状态失败 company=%d err=%v", companyID, e)
+			log.Printf("[DIRECTED-APP] 记录发送成功状态失败 company=%d err=%v", companyID, e)
 		}
 	}
 	return nil
@@ -644,7 +821,7 @@ func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, se
 
 // ---- 与统一调度对接 ----
 
-// dispatchWecomAppTodo 异步把管理员待办按 userid 定向发到企微自建应用。
+// dispatchWecomAppTodo 异步把管理员待办按当前厂商的 userid 定向发给对应自建应用。
 // 挂在 dispatchAdminTodo 上，因此新线索 / 开通申请 / 到点跟进 / SLA 超时 /
 // 素材巡检 / 授权临期等所有管理员待办自动全覆盖，无 PII 泄漏面。
 func dispatchWecomAppTodo(db *gorm.DB, n adminTodoNotice) {
@@ -653,15 +830,18 @@ func dispatchWecomAppTodo(db *gorm.DB, n adminTodoNotice) {
 		if !ok {
 			return
 		}
+		provider, _ := validDirectedProvider(row.Provider)
 		var admins []model.Admin
-		if err := db.Select("id, wecom_userid").
-			Where("company_id = ? AND wecom_userid <> ''", n.CompanyID).Find(&admins).Error; err != nil {
-			log.Printf("[WECOM-APP] 查询管理员映射失败 company=%d err=%v", n.CompanyID, err)
+		if err := db.Select("id, wecom_userid, dingtalk_userid").
+			Where("company_id = ?", n.CompanyID).Find(&admins).Error; err != nil {
+			log.Printf("[DIRECTED-APP] 查询管理员映射失败 company=%d err=%v", n.CompanyID, err)
 			return
 		}
 		var targets []string
 		for _, a := range admins {
-			targets = append(targets, a.WecomUserid)
+			if uid := directedUseridOf(a.WecomUserid, a.DingtalkUserid, provider); uid != "" {
+				targets = append(targets, uid)
+			}
 		}
 		if len(targets) == 0 {
 			return
@@ -669,7 +849,8 @@ func dispatchWecomAppTodo(db *gorm.DB, n adminTodoNotice) {
 		content := "【微传名片】" + clipRunes(n.Subject, 20) + "：" + clipRunes(n.Summary, 60) +
 			"。" + clipRunes(n.Remark, 60) + "（请登录管理后台或小程序查看）"
 		if err := deliverWecomApp(db, n.CompanyID, row, secret, targets, content); err != nil {
-			log.Printf("[WECOM-APP] 管理员待办定向提醒发送失败 company=%d err=%v", n.CompanyID, err)
+			log.Printf("[DIRECTED-APP] 管理员待办定向提醒发送失败 company=%d provider=%s err=%v",
+				n.CompanyID, provider, err)
 		}
 	})
 }
@@ -683,23 +864,28 @@ func dispatchWecomAppEmployeeLead(db *gorm.DB, n employeeLeadNotice) {
 		if !ok {
 			return
 		}
+		provider, _ := validDirectedProvider(row.Provider)
 		var emp model.Employee
-		res := db.Select("staff_id, wecom_userid").
-			Where("staff_id = ? AND company_id = ? AND status = ? AND wecom_userid <> ''",
+		res := db.Select("staff_id, wecom_userid, dingtalk_userid").
+			Where("staff_id = ? AND company_id = ? AND status = ?",
 				n.StaffID, n.CompanyID, "enabled").Limit(1).Find(&emp)
 		if res.Error != nil {
-			log.Printf("[WECOM-APP] 查询员工映射失败 company=%d staff=%d err=%v",
+			log.Printf("[DIRECTED-APP] 查询员工映射失败 company=%d staff=%d err=%v",
 				n.CompanyID, n.StaffID, res.Error)
 			return
 		}
 		if res.RowsAffected == 0 {
 			return
 		}
+		uid := directedUseridOf(emp.WecomUserid, emp.DingtalkUserid, provider)
+		if uid == "" {
+			return
+		}
 		content := "【微传名片】" + clipRunes(n.Subject, 20) + "：" + clipRunes(n.Summary, 60) +
 			"。" + clipRunes(n.Remark, 60) + "（请登录小程序「访客线索」查看）"
-		if err := deliverWecomApp(db, n.CompanyID, row, secret, []string{emp.WecomUserid}, content); err != nil {
-			log.Printf("[WECOM-APP] 名片主人定向提醒发送失败 company=%d staff=%d err=%v",
-				n.CompanyID, n.StaffID, err)
+		if err := deliverWecomApp(db, n.CompanyID, row, secret, []string{uid}, content); err != nil {
+			log.Printf("[DIRECTED-APP] 名片主人定向提醒发送失败 company=%d staff=%d provider=%s err=%v",
+				n.CompanyID, n.StaffID, provider, err)
 		}
 	})
 }
