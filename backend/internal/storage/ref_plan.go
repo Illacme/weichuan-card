@@ -60,7 +60,7 @@ func PlanNormalize(raw, baseURL string, scope Scope, companyID int64) (Normalize
 		// 历史形态：NormalizeOrKeep 刚刚成功剥过前缀，这里必然也能剥出来
 		// （剥不出来它会返回 error，走不到这个分支）。重算一次是为了拿到 rel，
 		// 而不是为了重新判定——判定只有一处。
-		rel, rerr := legacyRel(s, baseURL)
+		rel, rerr := relFromURL(s, baseURL)
 		if rerr != nil {
 			return NormalizePlan{}, rerr
 		}

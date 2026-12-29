@@ -29,14 +29,13 @@ func (stubSigner) SignGetURL(key string, _ time.Duration) (string, error) {
 	return "SIGNED:" + key, nil
 }
 
-// TestSignHandlerEmptyBaseFix 钉住 signHandler 改用 ObjectKeyFromURL 后，
-// UploadBaseURL 为空时 "/uploads/x.jpg" 正确反推成 "x.jpg"，
-// 而不是旧实现的 "uploads/x.jpg"（多一层目录，会写到错误位置）。
-func TestSignHandlerEmptyBaseFix(t *testing.T) {
+// TestSignHandlerRejectsLegacyUploadsRelative 钉住存量清零后，signHandler 不再为
+// "/uploads/x.jpg" 这类无归属前缀的历史相对路径签发 URL（必须带 p/ 或 t/<cid>/）。
+func TestSignHandlerRejectsLegacyUploadsRelative(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cfg := config.Config{UploadBaseURL: ""}
 	// signHandler 拿的是 Resolver：桩用 testsupport.StaticResolver 包一层，
-	// 这样本用例仍然只验证「URL → key 反推」这一件事，不被租户分流干扰。
+	// 这样本用例仍然只验证「URL → key 反推 + 归属校验」这一件事，不被租户分流干扰。
 	h := signHandler(testsupport.NewStaticResolver(newStubSigner(), ""), cfg)
 
 	body, _ := json.Marshal(map[string][]string{"urls": {"/uploads/x.jpg"}})
@@ -54,7 +53,6 @@ func TestSignHandlerEmptyBaseFix(t *testing.T) {
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp), "响应应为 JSON")
-	require.Equal(t, 0, resp.Code, "应成功解析")
-	require.Equal(t, "SIGNED:x.jpg", resp.Data.Signed["/uploads/x.jpg"],
-		"空 base 下 /uploads/x.jpg 必须反推成 x.jpg（旧实现会错截成 uploads/x.jpg）")
+	require.Equal(t, 1, resp.Code, "历史 /uploads/ 相对路径必须拒绝，不能再签发")
+	require.Empty(t, resp.Data.Signed)
 }

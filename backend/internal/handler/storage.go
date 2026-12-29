@@ -269,11 +269,9 @@ func capabilityHandler(res storage.Resolver) gin.HandlerFunc {
 
 // signHandler 私有桶场景：把已存的公网 URL 换成限时签名 URL（key 由 BaseURL 前缀反推）
 //
-// 第六十一轮只改「用哪个实例签」，**不动入参契约**：设计稿 §3.3 原写「改为直接按
-// objectKey 签名」，但那条要求已经不必成立——storage.legacyRel 在基址对不上时会
-// 退到「只认 /uploads/ 段」的兜底，而租户对象存库的形态是
-// <平台入口>/uploads/t/<cid>/x.jpg，从里面反推 t/<cid>/x.jpg 是确定性的。
-// 改入参形态等于让前端跟着改，收益为零、回归面却是一整条链路。
+// 不动入参契约：租户对象存库的 URL 形态是 <平台入口>/uploads/t/<cid>/x.jpg，
+// ObjectKeyFromURL 从里面反推 t/<cid>/x.jpg 是确定性的；改入参形态等于让前端跟着改，
+// 收益为零、回归面却是一整条链路。
 //
 // **归属校验（第七十六轮补）**：入参 urls 完全由客户端提供，早先反推出 key 后
 // 直接拿 `res.For(调用者 cid)` 签名，不校验 key 属不属于这个 cid。平台盘为私有桶时，
@@ -296,9 +294,8 @@ func signHandler(res storage.Resolver, cfg config.Config) gin.HandlerFunc {
 		}
 		out := make(map[string]string, len(req.Urls))
 		for _, u := range req.Urls {
-			// 从存库的资源引用反推对象键（云驱动绝对基址 / 本地 /uploads/ 相对路径 /
-			// 裸键都覆盖）。先判 /uploads/ 再判基址，修复了旧实现在 UploadBaseURL
-			// 为空时把 /uploads/x.jpg 错截成 uploads/x.jpg 的旧 bug（多一层目录）。
+			// 从存库的资源 URL 反推对象键（云驱动绝对基址 / 本地 /uploads/ 相对路径）。
+			// 先判 /uploads/ 再判基址，避免 UploadBaseURL 为空时多截一层目录。
 			key, err := storage.ObjectKeyFromURL(u, effectiveBaseURL(cfg))
 			if err != nil || key == "" {
 				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "无法解析对象 key: " + u})
@@ -328,14 +325,12 @@ func signHandler(res storage.Resolver, cfg config.Config) gin.HandlerFunc {
 
 // signerForKey 校验 key 归属并给出**与该对象同源**的签名器。
 //
-// 三种形态分开处理，不能合并成一个 bool：
+// 两种形态分开处理，不能合并成一个 bool：
 //   - t/<cid>/…：租户对象。cid>0 时只许签自己；平台超管（cid=0）可代签任意企业。
 //   - p/…：平台对象（素材 / 小程序码 / 下架占位图），恒用平台实例。
-//   - 历史裸键：无归属信息、对象在平台盘。只放平台超管；租户签它等于能碰平台盘上
-//     别家的老对象，而这类数据本来就归 P3 搬迁处理，不值得为它开这个口子。
 //
-// 用 ErrScopeMismatch 包装拒绝，handler 据此回 403 而非 code:1——
-// 「没权限」和「签不了」的处置动作完全不同。
+// 历史裸键、路径穿越与非法形态一律拒绝。用 ErrScopeMismatch 包装越权拒绝，
+// handler 据此回 403 而非 code:1——「没权限」和「签不了」的处置动作完全不同。
 func signerForKey(cid int64, key string, res storage.Resolver) (storage.Signer, error) {
 	var (
 		up  storage.Uploader
@@ -349,11 +344,6 @@ func signerForKey(cid int64, key string, res storage.Resolver) (storage.Signer, 
 		}
 		up, err = res.For(ref.CompanyID)
 	case perr == nil: // ScopePlatform
-		up = res.Platform()
-	case errors.Is(perr, storage.ErrLegacyRef):
-		if cid > 0 {
-			return nil, fmt.Errorf("%w: 历史形态对象不支持租户签名，请联系平台迁移后再试", storage.ErrScopeMismatch)
-		}
 		up = res.Platform()
 	default:
 		return nil, fmt.Errorf("对象键非法：%w", perr)
@@ -412,8 +402,8 @@ func cdnRefreshHandler(rf storage.CDNRefresher) gin.HandlerFunc {
 //
 // 归属校验与 signerForKey 完全同口径，不能只判空 key 与 ".."：
 //   - t/<cid>/…：租户对象，只能读自己的；平台超管可代读任意企业；
-//   - p/…：平台对象，登录用户都能读（素材 / 小程序码 / 下架占位图）；
-//   - 历史裸键：无归属信息且落在平台盘，只放平台超管。
+//   - p/…：平台对象，登录用户都能读（素材 / 小程序码 / 下架占位图）。
+//   - 历史裸键不再支持，一律按非法键拒绝。
 //
 // 调用方的企业 ID 只取鉴权中间件写进上下文的值，绝不读 query/form 的 companyId——
 // 那是客户端可控的，拿它判归属等于把越权接口原样留着。
@@ -428,32 +418,15 @@ func localFileHandler(l *storage.LocalUploader) gin.HandlerFunc {
 
 		cid := middleware.CurrentCompanyID(c)
 		ref, perr := storage.ParseRef(raw)
-		var rel string
-		switch {
-		case perr == nil && ref.Scope == storage.ScopeTenant:
-			if cid > 0 && ref.CompanyID != cid {
-				c.JSON(http.StatusOK, gin.H{"code": 403, "msg": "无权读取该文件"})
-				return
-			}
-			rel = ref.ObjectKey
-		case perr == nil: // ScopePlatform
-			rel = ref.ObjectKey
-		case errors.Is(perr, storage.ErrLegacyRef):
-			if !middleware.IsPlatformAdmin(c) {
-				c.JSON(http.StatusOK, gin.H{"code": 403, "msg": "无权读取该文件"})
-				return
-			}
-			// 历史裸键在盘上没有 p/ 前缀，校验后剥掉归一化加的平台前缀。
-			legacy, nerr := storage.NormalizeRef(raw, "", storage.ScopePlatform, 0)
-			if nerr != nil {
-				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "对象键非法"})
-				return
-			}
-			rel = strings.TrimPrefix(legacy.ObjectKey, storage.PlatformKeyPrefix)
-		default:
+		if perr != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "对象键非法"})
 			return
 		}
+		if ref.Scope == storage.ScopeTenant && cid > 0 && ref.CompanyID != cid {
+			c.JSON(http.StatusOK, gin.H{"code": 403, "msg": "无权读取该文件"})
+			return
+		}
+		rel := ref.ObjectKey
 
 		fp := filepath.Join(l.Dir, filepath.FromSlash(rel))
 		root, rerr := filepath.Abs(l.Dir)

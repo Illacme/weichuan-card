@@ -6,30 +6,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 现行生产数据（云绝对 URL / 本地 /uploads/ 相对路径 / 空值）在平台零值 origin 下
-// 经 ResolveResourceRef 必须零行为变更。
+// 绝对 URL 与空值在平台零值 origin 下经 ResolveResourceRef 必须零行为变更。
 func TestResolveResourceRefCurrentDataNoOp(t *testing.T) {
 	cases := []struct {
 		name, in, want string
 	}{
 		{"空", "", ""},
 		{"云绝对URL", "https://cdn.example.com/abcd.jpg", "https://cdn.example.com/abcd.jpg"},
-		{"本地相对", "/uploads/abcd.jpg", "/uploads/abcd.jpg"},
-		{"本地相对带缓存戳", "/uploads/abcd.jpg?v=2", "/uploads/abcd.jpg?v=2"},
+		{"带缓存戳外链", "https://cdn.example.com/abcd.jpg?v=2", "https://cdn.example.com/abcd.jpg?v=2"},
 	}
 	for _, c := range cases {
 		require.Equal(t, c.want, ResolveResourceRef(c.in, PlatformOrigin()), c.name)
 	}
 }
 
-// 将来写入侧收敛成裸键 / 前缀键后，ResolveResourceRef 必须自动补回 /uploads/ 前缀。
-func TestResolveResourceRefFutureKeyForms(t *testing.T) {
+// 对象键必须自动补回 /uploads/ 前缀；历史裸键 / /uploads/ 相对路径不再支持。
+func TestResolveResourceRefNormalizedKeyForms(t *testing.T) {
 	cases := []struct {
 		name, in, want string
 	}{
-		{"裸键", "abcd.jpg", "/uploads/abcd.jpg"},
 		{"平台键", "p/library/cat-1.png", "/uploads/p/library/cat-1.png"},
 		{"租户键", "t/5/abcd.jpg", "/uploads/t/5/abcd.jpg"},
+		{"历史裸键保持原样不改写", "abcd.jpg", "abcd.jpg"},
+		{"历史相对路径保持原样不改写", "/uploads/abcd.jpg", "/uploads/abcd.jpg"},
 	}
 	for _, c := range cases {
 		require.Equal(t, c.want, ResolveResourceRef(c.in, PlatformOrigin()), c.name)
@@ -42,15 +41,15 @@ func TestResolveResourceRefUnsafeReturnsRaw(t *testing.T) {
 		ResolveResourceRef("data:image/png;base64,xxx", PlatformOrigin()))
 }
 
-// 六个模型的 ResolveRefs 各自解析其资源字段，零行为变更 / 未来键补前缀。
+// 六个模型的 ResolveRefs 各自解析其资源字段，零行为变更 / 对象键补前缀。
 func TestModelResolveRefs(t *testing.T) {
 	e := Employee{Avatar: "https://cdn.x/av.jpg"}
 	e.ResolveRefs(PlatformOrigin())
 	require.Equal(t, "https://cdn.x/av.jpg", e.Avatar)
 
-	ci := CompanyInfo{Logo: "/uploads/logo.png"}
+	ci := CompanyInfo{Logo: "t/5/logo.png"}
 	ci.ResolveRefs(PlatformOrigin())
-	require.Equal(t, "/uploads/logo.png", ci.Logo)
+	require.Equal(t, "/uploads/t/5/logo.png", ci.Logo)
 
 	cp := CompanyProfile{Cover: "t/5/cover.jpg", VideoURL: "https://cdn.x/v.mp4", VideoBackupURL: ""}
 	cp.ResolveRefs(PlatformOrigin())
@@ -58,9 +57,9 @@ func TestModelResolveRefs(t *testing.T) {
 	require.Equal(t, "https://cdn.x/v.mp4", cp.VideoURL)
 	require.Equal(t, "", cp.VideoBackupURL)
 
-	c := AchievementCategory{Icon: "/uploads/icon.png"}
+	c := AchievementCategory{Icon: "p/icon.png"}
 	c.ResolveRefs(PlatformOrigin())
-	require.Equal(t, "/uploads/icon.png", c.Icon)
+	require.Equal(t, "/uploads/p/icon.png", c.Icon)
 
 	p := ProjectCase{Cover: "p/c.png"}
 	p.ResolveRefs(PlatformOrigin())
@@ -71,29 +70,26 @@ func TestModelResolveRefs(t *testing.T) {
 	require.Equal(t, "/uploads/t/9/i.png", s.Icon)
 }
 
-// 第六十九轮：客户自有域名**只**作用于归属该企业的新形态对象键。
+// 第六十九轮：客户自有域名**只**作用于归属该企业的对象键。
 //
-// 这是本轮最容易写错的一条：客户域名的回源规则只覆盖 /uploads/t/<企业id>/，
-// 而租户字段里真实混着平台对象、历史裸键、外链。无差别拼域名会让它们在切量
-// 当天全部 404，后台预览却因为走平台入口看起来完全正常。
+// 客户域名的回源规则只覆盖 /uploads/t/<企业id>/，租户字段里还混着平台对象与外链；
+// 无差别拼域名会让它们在切量当天全部 404，后台预览却因为走平台入口看起来完全正常。
 func TestResolveResourceRefTenantOriginOnlyForOwnTenantKeys(t *testing.T) {
 	o := Origin{Base: "https://img.cust.com", CompanyID: 5}
 	cases := []struct {
 		name, in, want string
 	}{
-		{"本租户新键", "t/5/photo.jpg", "https://img.cust.com/uploads/t/5/photo.jpg"},
-		{"本租户键带 uploads 前缀", "/uploads/t/5/photo.jpg", "https://img.cust.com/uploads/t/5/photo.jpg"},
+		{"本租户键", "t/5/photo.jpg", "https://img.cust.com/uploads/t/5/photo.jpg"},
 		{"平台对象", "p/library/cat-1.png", "/uploads/p/library/cat-1.png"},
-		{"平台对象带 uploads 前缀", "/uploads/p/library/cat-1.png", "/uploads/p/library/cat-1.png"},
 		{"下架占位图也是平台对象", "p/placeholder.png", "/uploads/p/placeholder.png"},
-		{"历史无前缀裸键", "old.jpg", "/uploads/old.jpg"},
-		{"历史相对路径", "/uploads/old.jpg", "/uploads/old.jpg"},
 		{"别家租户键不指到这家域名", "t/9/photo.jpg", "/uploads/t/9/photo.jpg"},
+		{"历史无前缀裸键不拼客户域名", "old.jpg", "old.jpg"},
+		{"历史相对路径不拼客户域名", "/uploads/old.jpg", "/uploads/old.jpg"},
 		{"存量绝对 URL 原样", "https://cdn.x/photo.jpg", "https://cdn.x/photo.jpg"},
 		{"合法外链原样", "https://other.example.com/v.mp4", "https://other.example.com/v.mp4"},
 		{"空值", "", ""},
 	}
-	require.GreaterOrEqual(t, len(cases), 10, "量尺要有读数：负例集合不能只剩两三条")
+	require.GreaterOrEqual(t, len(cases), 8, "量尺要有读数：负例集合不能只剩两三条")
 	for _, c := range cases {
 		require.Equal(t, c.want, ResolveResourceRef(c.in, o), c.name)
 	}
@@ -116,7 +112,7 @@ func TestResolveResourceRefsTenantOrigin(t *testing.T) {
 	require.Equal(t, []string{
 		"https://img.cust.com/uploads/t/5/a.jpg",
 		"/uploads/p/b.png",
-		"/uploads/old.jpg",
+		"old.jpg",
 	}, got)
 	require.Nil(t, ResolveResourceRefs(nil, o), "nil 必须原样返回，别把 null 变成 []")
 }

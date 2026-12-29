@@ -132,71 +132,7 @@ func TestParseRefRejectsMalformedTenantKey(t *testing.T) {
 	}
 }
 
-func TestNormalizeRefStripsAbsoluteURL(t *testing.T) {
-	// 云驱动返回 <UploadBaseURL>/<key>，baseURL 必须能把前缀剥干净。
-	ref, err := NormalizeRef("https://cdn.example.com/abcd1234.jpg",
-		"https://cdn.example.com", ScopeTenant, 5)
-	require.NoError(t, err)
-	require.Equal(t, "t/5/abcd1234.jpg", ref.String())
-
-	// 带 query 的签名 / 缓存戳 URL，剥前缀后还要把 ? 后面切掉。
-	ref, err = NormalizeRef("https://cdn.example.com/prefix/x.jpg?X-Amz-Signature=abc",
-		"https://cdn.example.com/prefix", ScopeTenant, 5)
-	require.NoError(t, err)
-	require.Equal(t, "t/5/x.jpg", ref.String())
-
-	// 基址对不上但路径里明确有 /uploads/ 段时，按该段定位而不是猜键。
-	ref, err = NormalizeRef("https://other.example.com/uploads/library/cat-1.png",
-		"https://cdn.example.com", ScopePlatform, 0)
-	require.NoError(t, err)
-	require.Equal(t, "p/library/cat-1.png", ref.String())
-
-	// 基址对不上且没有 /uploads/ 段 → 宁可报错也不能猜一个键。
-	_, err = NormalizeRef("https://other.example.com/x.jpg",
-		"https://cdn.example.com", ScopeTenant, 5)
-	require.ErrorIs(t, err, ErrInvalidRef)
-}
-
-func TestNormalizeRefStripsUploadsRelativeFirst(t *testing.T) {
-	// mediachk.go:153-158 记过的事故：先按基址 TrimPrefix 会把
-	// "/uploads/x.jpg" 推成 "uploads/x.jpg"（多一层目录），下架覆盖写错位置。
-	ref, err := NormalizeRef("/uploads/x.jpg", "https://cdn.example.com", ScopeTenant, 5)
-	require.NoError(t, err)
-	require.Equal(t, "t/5/x.jpg", ref.String())
-
-	// 基址为空（本地驱动）时同样不能多出一层 uploads/。
-	ref, err = NormalizeRef("/uploads/x.jpg", "", ScopeTenant, 5)
-	require.NoError(t, err)
-	require.Equal(t, "t/5/x.jpg", ref.String())
-
-	// 历史裸键（media_check.object_key 那一类）也要能套上归属前缀。
-	ref, err = NormalizeRef("library/cat-1.png", "", ScopePlatform, 0)
-	require.NoError(t, err)
-	require.Equal(t, "p/library/cat-1.png", ref.String())
-}
-
-func TestNormalizeRefIsIdempotent(t *testing.T) {
-	first, err := NormalizeRef("/uploads/abcd1234.jpg", "", ScopeTenant, 5)
-	require.NoError(t, err)
-	second, err := NormalizeRef(first.String(), "", ScopeTenant, 5)
-	require.NoError(t, err)
-	require.Equal(t, first, second, "重复归一化绝不能再加一层前缀")
-	require.Equal(t, "t/5/abcd1234.jpg", second.String())
-}
-
-func TestNormalizeRefRejectsCrossTenantRebind(t *testing.T) {
-	_, err := NormalizeRef("t/5/abcd1234.jpg", "", ScopeTenant, 9)
-	require.ErrorIs(t, err, ErrScopeMismatch,
-		"A 租户对象用 B 租户身份再存一次必须报错，不能静默改写成 t/9/...")
-
-	_, err = NormalizeRef("p/library/cat-1.png", "", ScopeTenant, 9)
-	require.ErrorIs(t, err, ErrScopeMismatch, "平台对象不能被租户身份带跑")
-
-	_, err = NormalizeRef("", "", ScopeTenant, 5)
-	require.ErrorIs(t, err, ErrEmptyRef)
-}
-
-func TestResolveRefKeepsLegacyAbsoluteURL(t *testing.T) {
+func TestResolveRefKeepsAbsoluteURL(t *testing.T) {
 	// 设计稿 P0 的第一条验收：存量绝对 URL 必须原样返回。
 	// 哪怕传了平台入口 origin 也不能改写，否则老数据立刻裂图。
 	const old = "https://old-cdn.example.com/abcd1234.jpg"
@@ -212,20 +148,14 @@ func TestResolveRefKeepsLegacyAbsoluteURL(t *testing.T) {
 	require.Equal(t, oldQ, got)
 }
 
-func TestResolveRefLegacyUploadsRelativeURL(t *testing.T) {
-	got, err := ResolveRef("/uploads/abcd1234.jpg", "")
-	require.NoError(t, err)
-	require.Equal(t, "/uploads/abcd1234.jpg", got, "origin 为空时保持现有相对路径形态")
-
-	got, err = ResolveRef("/uploads/abcd1234.jpg", "https://weichuan.ziyuanxingqiu.cn/")
-	require.NoError(t, err)
-	require.Equal(t, "https://weichuan.ziyuanxingqiu.cn/uploads/abcd1234.jpg", got,
-		"尾斜杠必须归一，不能拼出 //uploads/")
-
-	// 无前缀裸键（存量 object_key）按 /uploads/ 拼，与 LocalUploader 一致。
-	got, err = ResolveRef("library/cat-1.png", "https://weichuan.ziyuanxingqiu.cn")
-	require.NoError(t, err)
-	require.Equal(t, "https://weichuan.ziyuanxingqiu.cn/uploads/library/cat-1.png", got)
+func TestResolveRefRejectsLegacyForms(t *testing.T) {
+	// 存量已通过 P3 搬迁全部归一；读取侧不再兼容 /uploads/ 与无前缀裸键。
+	for _, raw := range []string{"/uploads/abcd1234.jpg", "library/cat-1.png"} {
+		for _, origin := range []string{"", "https://weichuan.ziyuanxingqiu.cn"} {
+			_, err := ResolveRef(raw, origin)
+			require.ErrorIs(t, err, ErrLegacyRef, "%q 应拒绝", raw)
+		}
+	}
 }
 
 func TestResolveRefNormalizedKeys(t *testing.T) {
@@ -267,6 +197,8 @@ func TestResolveRefRejectsUnsafeInput(t *testing.T) {
 		"t/abc/x.jpg",
 		"/other/x.jpg",
 		"/uploads/x.jpg?v=1",
+		"/uploads/x.jpg",
+		"library/cat-1.png",
 	} {
 		_, err := ResolveRef(raw, "https://weichuan.ziyuanxingqiu.cn")
 		require.Error(t, err, "%q 必须显式报错，不能静默降级成猜测 URL", raw)
@@ -324,7 +256,7 @@ func deriveThumbForTest(u string) string {
 }
 
 func TestRefErrorsAreComparable(t *testing.T) {
-	// 调用方要用 errors.Is 分流「历史形态」与「真非法」，错误必须可判。
+	// 调用方要用 errors.Is 分流「历史形态」与「真非法」，错误必须可判（搬迁工具仍依赖）。
 	_, err := ParseRef("/uploads/x.jpg")
 	require.True(t, errors.Is(err, ErrLegacyRef))
 

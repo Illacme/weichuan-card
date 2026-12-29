@@ -18,7 +18,7 @@ import (
 // （W1 上传 / W2 素材 / W3 小程序码 / W5 预签名改用带前缀键），第五十七轮把后台出参
 // （R11–R15：content.go 的公司信息/简介/分类/案例/服务、apply.go 的「我的」与导出）也收口。
 // 守门现在守四件事：
-//  1. 写入侧 API（NormalizeRef / ObjectKeyFor / ParseRef / IsNormalizedRef）只允许在
+//  1. 写入侧 API（NormalizeOrKeep / ObjectKeyFor / ParseRef / IsNormalizedRef）只允许在
 //     sanctioned 写侧 / 出参侧文件出现，防止有人把键生成散落到后台接口；
 //  2. storage.ResolveRef 只允许在 model/refs.go 内调用（集中口径，handler 走 model 封装）；
 //  3. model.ResolveResourceRef / .ResolveRefs(...) 只许在出参侧 sanctioned 文件调用，
@@ -78,7 +78,7 @@ func TestRefWiringGate(t *testing.T) {
 		filepath.Join(root, "handler", "staffstyle.go"): true,
 	}
 
-	writeAPI := regexp.MustCompile(`storage\.(NormalizeRef|NormalizeOrKeep|ObjectKeyFor|ParseRef|IsNormalizedRef)\s*\(`)
+	writeAPI := regexp.MustCompile(`storage\.(NormalizeOrKeep|ObjectKeyFor|ParseRef|IsNormalizedRef)\s*\(`)
 	resolveRefAPI := regexp.MustCompile(`storage\.ResolveRef\s*\(`)
 	// 第六十九轮起 ResolveRefs / ResolveResourceRef 都带 origin 参数，
 	// 正则只锚到左括号；否则「一个参数都没抓到 → 全部通过」比报错更坏。
@@ -216,7 +216,7 @@ func TestP0aRefIsPureStdlibOnly(t *testing.T) {
 	for _, want := range []string{
 		"type Scope string", "type Ref struct",
 		"func ObjectKeyFor(", "func ParseRef(", "func IsNormalizedRef(",
-		"func NormalizeRef(", "func ResolveRef(",
+		"func ObjectKeyFromURL(", "func ResolveRef(",
 		// 第六十九轮：按租户选 origin 的出参解析，也必须是纯函数（只读 raw/origin/cid）。
 		"func ResolveRefForTenant(",
 		// 第五十九轮：写入侧宽松归一的闸门。它同样必须是纯函数——

@@ -89,6 +89,8 @@ def check_static_codes(repo):
         ("0181", "H5 内容与展示手机预览浮层", "frontend/src/views/content/HomeLayout.vue", "pv-overlay"),
         ("0182", "迁移目录去旧形态自动切换", "backend/internal/migrate/apply.go", "expectedMigrations"),
         ("0182", "PII 密文严格前缀校验", "backend/internal/pii/pii.go", "密文缺少"),
+        ("0183", "读取侧只认规范对象键", "backend/internal/storage/ref.go", "存量已通过 P3 搬迁全部归一"),
+        ("0183", "业务写入侧拒绝历史形态", "backend/internal/handler/resourceref.go", "ErrLegacyRef"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

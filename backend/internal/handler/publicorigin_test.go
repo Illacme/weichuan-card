@@ -214,9 +214,9 @@ func TestPublicCompanyGetUsesTenantOrigin(t *testing.T) {
 	setCompanyLogo(t, db, "p/library/logo.png")
 	require.Equal(t, "/uploads/p/library/logo.png", getLogo())
 
-	// ③ 历史无前缀裸键同样还在平台盘上。
+	// ③ 无前缀裸键属于已清零的历史形态：出参解析失败时保持原值，不补 /uploads/ 前缀。
 	setCompanyLogo(t, db, "old-logo.png")
-	require.Equal(t, "/uploads/old-logo.png", getLogo())
+	require.Equal(t, "old-logo.png", getLogo())
 
 	// ④ 别家租户的键不能指到这家的域名。
 	setCompanyLogo(t, db, "t/9/logo.png")

@@ -57,6 +57,10 @@ func normalizeResourceRef(cfg config.Config, companyID int64, field, raw string)
 	if err != nil {
 		return "", err
 	}
+	if kind == storage.RefLegacyPath {
+		return "", fmt.Errorf("%w: 字段 %s 仍指向无归属前缀的历史对象，请先完成存量搬迁",
+			storage.ErrLegacyRef, field)
+	}
 	noteRefKept(companyID, field, raw, kind)
 	return key, nil
 }
@@ -80,22 +84,12 @@ func normalizeResourceRefs(cfg config.Config, companyID int64, field string, lis
 	return out, nil
 }
 
-// noteRefKept 记录「这个字段没被归一」的两种情况。
-//
-// 外链用 WARN：它意味着这个字段将来搬存储时带不走（外链的对象不在我们这边）。
-// 历史形态用 WARN 也说得过去，但它是**已知的、待 P3 搬迁处理的债**，量会很大
-// （每个用了第五十四轮之前老文件的企业每次保存都会命中），所以只记 host/数量级信息，
-// 不逐条刷屏也没意义——真正要盯的是外链。
+// noteRefKept 记录「这个字段没被归一」的唯一情况：合法外链。
+// 只记 host，不记完整 URL：外链常带签名 / token（视频 CDN 尤其常见），日志一泄就是别人的凭证。
 func noteRefKept(companyID int64, field, raw string, kind storage.RefKeepKind) {
-	switch kind {
-	case storage.RefForeignURL:
-		// 只记 host，不记完整 URL：外链常带签名 / token（视频 CDN 尤其常见），
-		// 日志一泄就是别人的凭证。
+	if kind == storage.RefForeignURL {
 		log.Printf("[REF][WARN] %s 存的是外链（未归一，搬存储时带不走）company=%d host=%s",
 			field, companyID, urlHost(raw))
-	case storage.RefLegacyPath:
-		log.Printf("[REF][INFO] %s 是无归属前缀的历史对象（待 P3 搬迁）company=%d",
-			field, companyID)
 	}
 }
 

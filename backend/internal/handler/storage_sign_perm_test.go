@@ -73,9 +73,9 @@ func TestSignHandlerChecksObjectOwnership(t *testing.T) {
 		{"签自己的租户对象", 5, "t/5/a.jpg", 0, "tenant5:t/5/a.jpg"},
 		{"签别家租户对象：403", 5, "t/9/b.jpg", 403, ""},
 		{"平台对象用平台实例签", 5, "p/library/c.png", 0, "platform:p/library/c.png"},
-		{"租户不得签历史裸键：403", 5, "old.jpg", 403, ""},
+		{"无归属前缀裸键一律拒绝：1", 5, "old.jpg", 1, ""},
 		{"平台超管可代签租户对象", 0, "t/9/b.jpg", 0, "tenant9:t/9/b.jpg"},
-		{"平台超管可签历史裸键", 0, "old.jpg", 0, "platform:old.jpg"},
+		{"平台超管也不得签无前缀裸键：1", 0, "old.jpg", 1, ""},
 	}
 
 	for _, tc := range cases {
@@ -104,7 +104,7 @@ func TestSignHandlerChecksObjectOwnership(t *testing.T) {
 // TestLocalFileHandlerChecksObjectOwnership 钉住本地私有文件流的越权边界。
 // 接口在 local + 私有模式下是鉴权后直读本地盘；早先只判空 key 与 ".."，
 // 任意登录用户都能按可枚举的 t/<cid>/… 键读到别家企业的对象。
-// 这里把 signerForKey 的三态口径完整钉一遍，并确认 query companyId 不能冒充身份。
+// 这里把 signerForKey 的「t/<cid> / p/」两态口径完整钉一遍，并确认 query companyId 不能冒充身份。
 func TestLocalFileHandlerChecksObjectOwnership(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -134,11 +134,11 @@ func TestLocalFileHandlerChecksObjectOwnership(t *testing.T) {
 		{"读别家租户对象：403", "employee", 5, "t/9/b.jpg", "", 403, ""},
 		{"query 冒充别家企业仍读不到", "employee", 5, "t/9/b.jpg", "9", 403, ""},
 		{"读平台对象", "employee", 5, "p/library/c.png", "", 0, "platform"},
-		{"租户不得读历史裸键", "employee", 5, "old.jpg", "", 403, ""},
+		{"无归属前缀裸键一律拒绝", "employee", 5, "old.jpg", "", 1, ""},
 		{"平台超管可代读租户对象", "admin", 0, "t/9/b.jpg", "", 0, "tenant9"},
-		{"平台超管可读历史裸键", "admin", 0, "old.jpg", "", 0, "legacy"},
+		{"平台超管也不得读无前缀裸键", "admin", 0, "old.jpg", "", 1, ""},
 		{"路径穿越被拒", "employee", 5, "t/5/../9/b.jpg", "", 1, ""},
-		{"租户不得用绝对 URL 猜键", "employee", 5, "https://evil.example/x.jpg", "", 403, ""},
+		{"无归属前缀绝对 URL 一律按非法键拒绝", "employee", 5, "https://evil.example/x.jpg", "", 1, ""},
 		{"平台超管遇到推不出键的绝对 URL：参数错误", "admin", 0, "https://evil.example/x.jpg", "", 1, ""},
 	}
 

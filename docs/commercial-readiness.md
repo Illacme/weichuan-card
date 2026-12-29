@@ -8529,3 +8529,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` **184 文件 / 3247 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 204 文件）全部通过；`preflight_acceptance.py` 新增 `0182` 两项，本地与线上均 **26/26**。线上实测 `mp-style-presets` 仅 `presets`/`variants`（7 预设 / 5 模块），`assets/recommended` 仅 `groups`（3 组）。
 
 线上：正式站后端 pid `262390` → `410596`，前端壳 `index-BIIKLg9H.js` → `index-ClmYWBkV.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。本轮零 OpenAPI / 零迁移 / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。
+
+## 第一百八十三轮：存量资源引用搬迁与读取侧兼容收紧（2026-12-30）
+
+延续第 182 轮「不分包、清兼容债」的主线，本轮先把两站库里的历史形态资源引用清零，再拆除读取侧与签名/私有文件流的老形态兼容分支。
+
+| 阶段 | 动作与结果 |
+|---|---|
+| 线上盘点 | 交叉编译 `storage-backfill` 到正式站只读 `plan`：正式站 20 条待搬迁引用 / 16 个对象，全部属企业 101（含 1 条指向测试站域名的旧图）；测试站 20 条演示引用同形态。两站均为本地盘存储 |
+| 对象与缩略图 | 先把 16 个源对象与对应 `_thumb` 复制到 `t/101/`（正式站）、`t/1/`（测试站），不删原文件，回滚只要改回库字段 |
+| 库引用搬迁 | `storage-backfill apply`（本地→本地，逐企业计划 + `--dry-run` 预检 + `--yes` 执行）后两站 `plan` 均归零；正式站 `/uploads/t/101/...` 主图与缩略图实测 200，测试站 `:8080` 与静态资源均未受影响（进程不重启、旧二进制同时兼容两种形态） |
+| 读取侧收紧 | `backend/internal/storage/ref.go`：删 `legacyRel` / `swapScheme` / `NormalizeRef`，`relFromURL` 只服务写入归一与搬迁工具；`refRel` 与 `ResolveRefForTenant` 只认 `ParseRef` 的 `p/` / `t/<cid>/` 规范键；`ResolveRef` 继续原样透传合法外链绝对 URL、拒绝 `/uploads/` 相对路径与无前缀裸键 |
+| 写入与签名收紧 | `resourceref.go` 拒绝 `RefLegacyPath`（历史形态需先搬迁）；`signerForKey` 与 `localFileHandler` 只接受 `p/` / `t/<cid>/`，裸键与绝对 URL 一律 code=1，归属越权仍 code=403；保留 `http://` 第三方直链例外（线上 `company_profiles.video_url` 的真实值）与 `refmigrate` 盘点/回滚工具能力 |
+
+**验证**：后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` **184 文件 / 3247 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 204 文件）全部通过；`preflight_acceptance.py` 新增 `0183` 两项，本地与线上均 **28/28**。
+
+线上：正式站后端 pid `410596` → `569087`（备份 `.bak-0183`），前端壳 `index-ClmYWBkV.js` → `index-AN9x1pse.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200；实测 `company-info.logo` / `api/company.logo` 均为 `/uploads/t/101/logo.png`，测试站 `:8080`（pid `3682652`）未受影响。本轮零迁移 / 零 OpenAPI / 零小程序源码改动，体验版不重发。

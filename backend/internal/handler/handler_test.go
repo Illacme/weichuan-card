@@ -685,7 +685,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 	// ===== 5. 分类与项目强校验（防止孤立数据 / 锁定保护） =====
 	t.Run("分类与项目强校验", func(t *testing.T) {
 		_, body := c.do("POST", "/api/admin/categories", map[string]interface{}{
-			"name": "测试分类", "icon": "ic", "sort": 10, "isLocked": false,
+			"name": "测试分类", "icon": "p/ic.png", "sort": 10, "isLocked": false,
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		catID := int64(body["data"].(map[string]interface{})["id"].(float64))
@@ -693,7 +693,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		// 在该分类下建项目
 		_, body = c.do("POST", "/api/admin/projects", map[string]interface{}{
 			"categoryId": catID, "name": "案例A", "summary": "s", "detail": "d",
-			"album": []string{"u1"}, "isHomeFeatured": false, "enabled": true, "sort": 1,
+			"album": []string{"p/u1.png"}, "isHomeFeatured": false, "enabled": true, "sort": 1,
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 
@@ -767,7 +767,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 	// 在 MySQL 8.0 与 SQLite 上必须同结果，故进共用流（migrations/0021）。
 	t.Run("内容浏览埋点与TOP榜", func(t *testing.T) {
 		_, body := c.do("POST", "/api/admin/categories", map[string]interface{}{
-			"name": "意向分类", "icon": "ic", "sort": 20, "isLocked": false,
+			"name": "意向分类", "icon": "p/ic.png", "sort": 20, "isLocked": false,
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		catID := int64(body["data"].(map[string]interface{})["id"].(float64))
@@ -931,7 +931,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 	// ===== 7. 企业信息与首页布局 =====
 	t.Run("企业内容与布局", func(t *testing.T) {
 		_, body := c.do("PUT", "/api/admin/company-info", map[string]interface{}{
-			"fullName": "朗汇机电", "address": "上海", "tel": "021-1", "logo": "l.png",
+			"fullName": "朗汇机电", "address": "上海", "tel": "021-1", "logo": "p/logo.png",
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		_, body = c.do("GET", "/api/admin/company-info", nil, adminToken)
@@ -939,7 +939,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 
 		_, body = c.do("PUT", "/api/admin/company-profile", map[string]interface{}{
 			"introText": "简介", "videoSource": "channels", "videoChannelId": "sph_abc",
-			"videoFeedId": "feed123", "videoUrl": "", "videoFallbackUrl": false, "cover": "c.png",
+			"videoFeedId": "feed123", "videoUrl": "", "videoFallbackUrl": false, "cover": "p/cover.png",
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		_, body = c.do("GET", "/api/admin/company-profile", nil, adminToken)
@@ -1033,9 +1033,10 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.EqualValues(t, versionBefore+1, int64(body["configVersion"].(float64)), "被拒请求不得递增版本号")
 
 		// 首页背景：写入 → 后台读回 → 公开接口下发
-		bgURL := "http://127.0.0.1:8080/uploads/library/bg-deepspace.jpg"
+		bgKey := "p/library/bg-deepspace.jpg"
+		bgURL := "/uploads/" + bgKey
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
-			"order": []string{"service", "achievement"}, "bgImage": bgURL, "bgMask": 40,
+			"order": []string{"service", "achievement"}, "bgImage": bgKey, "bgMask": 40,
 			"bgGradientStrength": 75, "categoryLimit": 5, "featuredCount": 2, "featuredEffect": "flip",
 			"featuredRatio": "16:9", "showCategoryName": true, "showFeaturedName": true, "showServiceName": true,
 		}, adminToken)
@@ -2059,12 +2060,12 @@ func TestCompanyProfileVideoBackupURL(t *testing.T) {
 	// 2) 只改备用地址，主源不能跟着变；只改主源，备用也不能被冲掉
 	put(map[string]interface{}{
 		"videoSource":      "upload",
-		"videoUrl":         "/uploads/main.mp4",
+		"videoUrl":         "t/1/main.mp4",
 		"videoFallbackUrl": true,
 		"videoBackupUrl":   "https://cdn-c.example.com/new-backup.mp4",
 	})
 	d = get()
-	require.Equal(t, "/uploads/main.mp4", d["videoUrl"])
+	require.Equal(t, "/uploads/t/1/main.mp4", d["videoUrl"])
 	require.Equal(t, "https://cdn-c.example.com/new-backup.mp4", d["videoBackupUrl"])
 
 	// 3) 升级前的老请求体不带这一列：按空串处理，不报错也不凭空造出地址。
@@ -2192,7 +2193,7 @@ func TestCompanyProfileVideoAutoplay(t *testing.T) {
 	put := func(autoplay bool) map[string]interface{} {
 		payload := map[string]interface{}{
 			"introText": "简介", "videoSource": "tencent", "videoVid": "n0041aa087e",
-			"videoAutoplay": autoplay, "cover": "c.png",
+			"videoAutoplay": autoplay, "cover": "t/1/c.png",
 		}
 		_, b := c.do("PUT", "/api/admin/company-profile", payload, adminToken)
 		require.EqualValues(t, 0, b["code"], "响应：%v", b)
@@ -2586,10 +2587,10 @@ func TestStorageEnhanceSuccess(t *testing.T) {
 
 	// 私有签名成功：返回 signed 映射（key 由 BaseURL 前缀反推）
 	_, body = c.do("POST", "/api/admin/storage/sign",
-		map[string]interface{}{"urls": []string{"http://final/abc.jpg"}}, adminToken)
+		map[string]interface{}{"urls": []string{"http://final/t/1/abc.jpg"}}, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	signed := body["data"].(map[string]interface{})["signed"].(map[string]interface{})
-	require.Equal(t, "http://signed/abc.jpg", signed["http://final/abc.jpg"])
+	require.Equal(t, "http://signed/t/1/abc.jpg", signed["http://final/t/1/abc.jpg"])
 
 	// CDN 刷新成功：refresher 被调用且无错误
 	_, body = c.do("POST", "/api/admin/cdn/refresh",
@@ -3618,16 +3619,12 @@ func TestCompanyShortNameDefault(t *testing.T) {
 	}
 }
 
-// TestCompanyProfileRefSchemeTolerated 钉住「存量 http 地址仍能保存」与「非法时点名到字段」。
+// TestCompanyProfileRefSchemeTolerated 钉住「http 外链照常保存」与「非法时点名到字段」。
 //
-// 真实报障：客户什么都没改，点保存就提示「视频或封面地址不合法，请重新上传」。
-// 他那条兜底地址是 `http://qiniu.../video-langhui.mp4`（2026-11-06 的截图里就是它，
-// 一直这么用），而平台基址是 https 的同一个域名。第五十九轮的写入侧归一按**字符串
-// 前缀**剥基址，scheme 不同就剥不出来，接着又因 host 相同被判「同源异常」——
-// 一次升级把能存的数据变成了不可保存。
-//
-// 所以这里钉的不是「提示更准」，而是**行为本身**：同 host 只差协议必须放行
-// （storage 层做了 scheme 交换后再剥）。顺带钉住「非法时点名到字段」——
+// 客户兜底视频是 `http://qiniu.../video-langhui.mp4`，平台基址是 https 的同一个域名。
+// 本平台对象公开基址均为 https，这类 http 地址只可能是手工填写的第三方直链，
+// 按外链原样保留；而同 host 的 https 地址若剥不出对象键，则是基址配错或历史形态，
+// 必须显式拒绝（不再做 scheme 交换兼容）。顺带钉住「非法时点名到字段」——
 // 三个字段共用一句文案，线上只能靠猜是哪一处。
 func TestCompanyProfileRefSchemeTolerated(t *testing.T) {
 	// 基址用域名根：七牛 / S3 那类部署就是这么配的（带 /uploads 路径的是本地磁盘形态，
@@ -3658,8 +3655,11 @@ func TestCompanyProfileRefSchemeTolerated(t *testing.T) {
 	require.EqualValues(t, "http://cdn.example.com/x.mp4",
 		gb["data"].(map[string]interface{})["videoUrl"])
 
-	// ③ 反向：同 host 的 https 址也照常通过（两种协议都要能存，不能修好一个坏另一个）
-	require.EqualValues(t, 0, put("https://cdn.example.com/x.mp4")["code"])
+	// ③ 同 host 的 https 址若剥不出键必须拒（不再交换 scheme 猜历史对象）
+	require.EqualValues(t, 1, put("https://cdn.example.com/x.mp4")["code"])
+
+	// ③-b 异域 https 外链照常保存
+	require.EqualValues(t, 0, put("https://other.example.com/x.mp4")["code"])
 
 	// ④ 真非法（路径穿越）时点名到「封面图」，而不是「视频或封面」让人猜
 	_, b = c.do("PUT", "/api/admin/company-profile", map[string]interface{}{
