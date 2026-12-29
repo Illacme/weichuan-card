@@ -68,8 +68,15 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
 }))
+vi.mock('@/utils/contactActions', () => ({
+  copyContact: vi.fn(async () => true),
+  telHref: vi.fn((phone: string) => (/^1[3-9]\d{9}$/.test(phone) ? `tel:${phone}` : '')),
+}))
+import { copyContact } from '@/utils/contactActions'
 // 图标仅作为 prop 值传递（:prefix-icon）或模板渲染（UploadField 的「从素材库选择」），桩成普通对象即可
-vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, Plus: {}, Search: {}, Download: {}, Picture: {} }))
+vi.mock('@element-plus/icons-vue', () => ({
+  Refresh: {}, Plus: {}, Search: {}, Download: {}, Picture: {}, CopyDocument: {}, Phone: {},
+}))
 
 import { ElMessageBox } from 'element-plus'
 
@@ -188,6 +195,7 @@ const mountOpts = {
       'el-switch': ElSwitch,
       'el-select': ElSelect,
       'el-option': ElOption,
+      'el-icon': defineComponent({ name: 'ElIcon', template: '<i class="el-icon" />' }),
     },
     // el-table 上的 v-loading 指令在 stub 下无需行为，注册个空指令消除告警
     directives: { loading: {} },
@@ -924,5 +932,34 @@ describe('Employees · 一次性账号信息自动复制', () => {
     await w.findAll('.el-dialog button.el-button').find((b) => b.text() === '保存')!.trigger('click')
     await vi.waitFor(() => expect(w.text()).toContain('init123'))
     expect(w.text()).toContain('首次登录后请修改密码')
+  })
+})
+
+describe('Employees · 联系方式一键操作', () => {
+  beforeEach(() => {
+    isPhoneRef.value = false
+    vi.clearAllMocks()
+  })
+
+  it('表格手机号与备用号都可一键复制，主号复制走统一口径', async () => {
+    const w = mountEmployees()
+    await flushLoad(w)
+    const cells = w.findAllComponents({ name: 'ContactCell' })
+    expect(cells.length).toBeGreaterThan(0)
+    const copy = w.find('button[aria-label="复制手机号"]')
+    expect(copy.exists()).toBe(true)
+    await copy.trigger('click')
+    expect(copyContact).toHaveBeenCalledWith('13800000001', '手机号')
+  })
+
+  it('手机卡片视图露出 tel: 拨号链接，点击复制不冒泡', async () => {
+    isPhoneRef.value = true
+    const w = mountEmployees()
+    await flushLoad(w)
+    const dial = w.find('a.contact-dial')
+    expect(dial.exists()).toBe(true)
+    expect(dial.attributes('href')).toBe('tel:13800000001')
+    await w.find('button[aria-label="复制手机号"]').trigger('click')
+    expect(copyContact).toHaveBeenCalledWith('13800000001', '手机号')
   })
 })

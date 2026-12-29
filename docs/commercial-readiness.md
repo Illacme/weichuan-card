@@ -8545,3 +8545,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` **184 文件 / 3247 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 204 文件）全部通过；`preflight_acceptance.py` 新增 `0183` 两项，本地与线上均 **28/28**。
 
 线上：正式站后端 pid `410596` → `569087`（备份 `.bak-0183`），前端壳 `index-ClmYWBkV.js` → `index-AN9x1pse.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200；实测 `company-info.logo` / `api/company.logo` 均为 `/uploads/t/101/logo.png`，测试站 `:8080`（pid `3682652`）未受影响。本轮零迁移 / 零 OpenAPI / 零小程序源码改动，体验版不重发。
+
+## 第一百八十四轮：联系方式一键复制 / 拨号（产品体验侧，2026-12-30）
+
+兼容债清零后转向产品体验侧。评估三端后选定最高频的剩余摩擦：管理员每天从「访客线索」「员工管理」逐个选中手机号复制，手机浏览器打开后台时也无法直接拨号。
+
+| 面 | 改动 |
+|---|---|
+| 工具 | 新增 `frontend/src/utils/contactActions.ts`：`copyContact` 复用 `copyText`（Clipboard API + execCommand 降级），成功 / 失败只提示结果、绝不把号码回显进提示或日志（PII 不落文案）；`telHref` 只对合法 11 位手机号生成 `tel:` 链接，脏数据不进拨号协议 |
+| 组件 | 新增 `frontend/src/components/ContactCell.vue`：号码 + 一键复制 + 可选拨号，支持备用号单独复制；列表默认弱化按钮、hover / 聚焦加深以不撑宽紧列宽预算，详情 / 卡片 `always` 常显；按钮 `@click.stop` 不触发表格行点击；桌面端不露拨号入口 |
+| 接入 | `Leads.vue` 列表「联系方式」列与详情抽屉手机号行；`Employees.vue` 桌面表格「手机」列（120→140px，总宽 ~1156px 仍小于 1170px 内容区）与手机卡片主号 / 备用号（手机端露拨号） |
+
+**验证**：前端 `vitest` **186 文件 / 3262 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；OpenAPI 193 paths / 192 路由、纯净基线 40 表 / 615 项、审计标签、小程序打包 3 profile / 204 文件全部通过；`preflight_acceptance.py` 新增 `0184` 两项，本地与线上均 **30/30**。反向验证：临时把线索列表改回纯文本手机号后，一键操作用例立即变红，恢复后通过。
+
+线上：正式站前端壳 `index-AN9x1pse.js` → `index-DheHP8CI.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080`（pid `3682652`）未动。本轮纯 PC / H5 前端改动，零后端 / 零迁移 / 零 OpenAPI / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。

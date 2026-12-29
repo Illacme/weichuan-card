@@ -90,18 +90,19 @@
         微信绑定列由原 openid 全文列（210px）改为状态 + 掩码（150px），再省 60px。
         新增「功能授权」按钮后操作列 280px（六项 link 按钮按两行排，实测够用）：
         从最初 320px 收窄 40px，避免它压住「创建时间」列；其余列合计不变，
-        总宽约 1136px，窄屏走卡片布局不展示表格。
+        手机列加一键复制后由 120 加到 140px，总宽约 1156px，仍小于 1170px；
+        窄屏走卡片布局不展示表格。
       -->
       <el-table v-if="!isPhone" :data="rows" v-loading="loading" border stripe>
         <el-table-column prop="staffId" label="编号" width="62" align="center" />
         <el-table-column prop="name" label="姓名" min-width="90" class-name="cell-nowrap" show-overflow-tooltip />
         <el-table-column prop="title" label="职位" width="96" class-name="cell-nowrap" show-overflow-tooltip />
         <!-- 副号直接并在主号下方（muted 小字）：联系表是「姓名/手机」两列布局，
-             再加一列会顶破列宽预算（见上方列宽核算注释），故同行双行展示 -->
-        <el-table-column label="手机" width="120">
+             再加一列会顶破列宽预算（见上方列宽核算注释），故同行双行展示；
+             一键复制按钮 hover 才加深，列宽从 120 加到 140 容纳主号 + 图标。 -->
+        <el-table-column label="手机" width="140">
           <template #default="{ row }">
-            <div>{{ row.phone }}</div>
-            <div v-if="row.phone2" class="sub-phone">{{ row.phone2 }}</div>
+            <ContactCell :phone="row.phone" :secondary="row.phone2" />
           </template>
         </el-table-column>
         <el-table-column label="座机" width="132" v-if="!isPhone" show-overflow-tooltip>
@@ -187,8 +188,8 @@
               {{ row.status === 'enabled' ? '正常' : '已停用' }}
             </el-tag>
           </div>
-          <div class="emp-card-row"><span class="emp-k">手机</span><span class="emp-v">{{ row.phone }}</span></div>
-          <div class="emp-card-row" v-if="row.phone2"><span class="emp-k">手机号2</span><span class="emp-v">{{ row.phone2 }}</span></div>
+          <div class="emp-card-row"><span class="emp-k">手机</span><span class="emp-v"><ContactCell :phone="row.phone" :allow-dial="isPhone" always /></span></div>
+          <div class="emp-card-row" v-if="row.phone2"><span class="emp-k">手机号2</span><span class="emp-v"><ContactCell :phone="row.phone2" :allow-dial="isPhone" always /></span></div>
           <div class="emp-card-row" v-if="row.landline"><span class="emp-k">座机</span><span class="emp-v">{{ row.landline }}</span></div>
           <div class="emp-card-row" v-if="row.email"><span class="emp-k">邮箱</span><span class="emp-v">{{ row.email }}</span></div>
           <div class="emp-card-row">
@@ -423,6 +424,7 @@ import { getHomeLayout, saveHomeLayout, getStaffStyleOverrideCount, resetStaffSt
 import UploadField from '@/components/UploadField.vue'
 import ImageThumb from '@/components/ImageThumb.vue'
 import WechatBindingCell from '@/components/WechatBindingCell.vue'
+import ContactCell from '@/components/ContactCell.vue'
 // 服务端分页：员工数会随运营增长，关键字/页码都交给后端（详见 composables/useServerTable）
 import { useServerTable } from '@/composables/useServerTable'
 import { useBreakpoint } from '@/composables/useBreakpoint'

@@ -68,6 +68,11 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 import { ElMessage } from 'element-plus'
+vi.mock('@/utils/contactActions', () => ({
+  copyContact: vi.fn(async () => true),
+  telHref: vi.fn((phone: string) => (/^1[3-9]\d{9}$/.test(phone) ? `tel:${phone}` : '')),
+}))
+import { copyContact } from '@/utils/contactActions'
 
 const isPhoneRef = vi.hoisted(() => ({ value: false }))
 vi.mock('@/composables/useBreakpoint', async () => {
@@ -187,6 +192,7 @@ const mountOpts = {
       'el-table': ElTable,
       'el-table-column': ElTableColumn,
       'el-drawer': ElDrawer,
+      'el-icon': defineComponent({ name: 'ElIcon', template: '<i class="el-icon" />' }),
     },
     directives: { loading: {} },
   },
@@ -593,5 +599,42 @@ describe('Leads 视图守门', () => {
     expect(d.getHours()).toBe(14)
     expect(d.getMinutes()).toBe(30)
     expect(payload.nextFollowAt).toMatch(/Z$|[+-]\d\d:\d\d$/)
+  })
+})
+
+describe('Leads · 联系方式一键操作', () => {
+  beforeEach(() => {
+    isPhoneRef.value = false
+    vi.clearAllMocks()
+    mocks.adminLeads.mockImplementation(async () => ({
+      list: [LEAD],
+      total: 1,
+      page: 1,
+      size: 20,
+      summary: { new: 1, following: 0, won: 0, lost: 0 },
+    }))
+    mocks.adminLead.mockImplementation(async (id: number) => ({ ...LEAD, id }))
+    mocks.adminLeadFollows.mockImplementation(async () => [])
+    mocks.markLeadsSeen.mockImplementation(async () => undefined)
+  })
+
+  it('列表手机号可一键复制，桌面端不露拨号入口', async () => {
+    const w = await mountPage()
+    expect(w.text()).toContain('13900139000')
+    expect(w.find('button[aria-label="复制手机号"]').exists()).toBe(true)
+    expect(w.find('a.contact-dial').exists()).toBe(false)
+    await w.find('button[aria-label="复制手机号"]').trigger('click')
+    expect(copyContact).toHaveBeenCalledWith('13900139000', '手机号')
+  })
+
+  it('详情抽屉手机号同样可复制；手机端露出 tel: 拨号链接', async () => {
+    isPhoneRef.value = true
+    const w = await mountPage()
+    await openDrawer(w)
+    const cell = w.find('.lead-fields .contact-cell')
+    expect(cell.exists()).toBe(true)
+    expect(cell.find('a.contact-dial').attributes('href')).toBe('tel:13900139000')
+    await cell.find('button[aria-label="复制手机号"]').trigger('click')
+    expect(copyContact).toHaveBeenCalledWith('13900139000', '手机号')
   })
 })

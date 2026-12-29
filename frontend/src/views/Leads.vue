@@ -113,7 +113,11 @@
             <div class="cell-sub">{{ row.company || '—' }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="phone" label="联系方式" min-width="140" />
+        <el-table-column label="联系方式" min-width="150">
+          <template #default="{ row }">
+            <ContactCell :phone="row.phone" :allow-dial="isPhone" />
+          </template>
+        </el-table-column>
         <el-table-column prop="need" label="需求" min-width="180" show-overflow-tooltip />
         <el-table-column label="来源" width="100" v-if="!isPhone">
           <template #default="{ row }">{{ sourceLabel(row.source) }}</template>
@@ -166,7 +170,15 @@
       <dl v-if="current" class="lead-fields">
         <div v-for="f in detailFields" :key="f.label" class="lead-field">
           <dt>{{ f.label }}</dt>
-          <dd>{{ f.value }}</dd>
+          <dd>
+            <ContactCell
+              v-if="f.label === '手机号'"
+              :phone="f.value === '—' ? '' : f.value"
+              :allow-dial="isPhone"
+              always
+            />
+            <template v-else>{{ f.value }}</template>
+          </dd>
         </div>
       </dl>
 
@@ -310,6 +322,7 @@ import { SOURCE_LABELS } from '@/api/stats'
 import { latestOnly, isSuperseded } from '@/api/latest'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { clearLeadUnread } from '@/store/leadUnread'
+import ContactCell from '@/components/ContactCell.vue'
 
 const { isPhone } = useBreakpoint()
 const loading = ref(false)
