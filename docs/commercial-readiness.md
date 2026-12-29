@@ -8453,3 +8453,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **稳定性与完整性验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`TZ=UTC go test ./...` 全绿；`go test -race ./internal/handler -run 'TestDirectedApp|TestWecomApp|TestNotifyPreference|TestNotifyDelivery|TestNotifyTransient' -count=2` 通过（并发 token 缓存与重试无数据竞争）；前端 `vitest` 181 文件 / 3210 例、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_openapi.py`（193 paths / 192 路由）、`check_audit_labels.mjs`、`build_mp_package.py --check`（3 个 profile / 200 代码文件）全部通过。
 线上：后端交叉编译 sha256 `d4be68f3…` 替换并重启 `:8081`（pid `262390`，备份 `server-linux-amd64.bak-0106`），补传 `0001_init.sql` 与 `history/0107_feishu_directed_notify.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0107_feishu_directed_notify.sql`；前端壳 `index-C54P5JyR.js` → `index-DUwePmzu.js`（同步本地 `frontend/dist`）；本地预检 16/16、服务器侧登录态预检 0 失败；线上 `GET /api/admin/wecom-app` 成员绑定已含 `feishuUserid` 字段，前端产物含「飞书自建应用」文案；测试站 `:8080`（pid `3682652`）未受影响。飞书真实 App ID / App Secret、应用可用范围与成员 `user_id` 映射需企业在飞书开放平台配置后填入「消息通知 → 定向提醒」。
 收尾（2026-12-29 14:10）：提交 `6990a723` 已推送，CI run **52459938714 17/17 全绿**；盖章 `76f667ad`（`BUILD_HASH=6990a723`）后重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 已核对为 `6990a723`），后台代传体验版成功：平台版 1.0.78（id=151，wx00db4778d65bc546）、朗汇版 1.0.72（id=152，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=6990a723`。朗汇版首次上传（13:58）同步执行 244s 后返回 200 但未落记录（上传失败不建 draft 属既有设计），重试 28s 成功——上传接口为同步长请求，失败重试即可，勿并发重复提交。
+
+## 第一百七十八轮：管理员线索页记跟进闭环（小程序端，2026-12-29）
+
+上一轮盘点移动端不足后，按「老板在外临时要处理线索」的最高频场景先补管理员手机端的跟进闭环：此前手机只能改状态 / 负责人 / 备注，看不到员工与管理员写过的跟进记录，也不能记一条带下次跟进时间的跟进；到点提醒在手机上无处可筛。
+
+| 面 | 改动 |
+|---|---|
+| 到点筛选 | 线索页顶部新增「已到点待跟进」chip（与 PC / 员工端同一 `due=1` 口径，与状态页签正交、按到期时间升序，再点取消）；开启时空态文案改为「没有已到点的待跟进线索」 |
+| 卡片摘要 | 列表行展示「最近跟进 / 下次跟进」摘要（`lastFollowAt` / `nextFollowAt`），未终结（待联系 / 跟进中）且 `next_follow_at <= now` 标「已到点」，点摘要行直接看时间线；`nextFollowNotifiedAt` 映射为 `nextNotified` |
+| 记跟进 | 新增「记跟进」底部弹层：联系渠道（电话 / 微信 / 到店 / 其他）、跟进后状态（不改 / 跟进中 / 已成交 / 已放弃）、下次跟进日期 + 时间双 picker（默认 09:00、清除回落 09:00，按本地时区转 RFC3339）、内容 0/500；空内容提示不提交；`POST /api/admin/leads/:id/follows` 成功后关闭弹层、就地更新卡片摘要再回源刷新；后端拒绝保留草稿不关弹层；已写内容未保存时离开页面有确认 |
+| 跟进时间线 | 新增只读时间线弹层（叠在记跟进面板之上，关掉后草稿不丢）：`GET /api/admin/leads/:id/follows`，显示跟进人 + 管理员 / 员工角色、联系渠道、跟进后状态、下次跟进、本地时间与内容；加载失败可重试 |
+| 编辑线索 | 原「跟进」弹层更名为「编辑」/「编辑线索」：状态 + 负责人指派 + 备注仍整表回传（先取详情再提交，绝不把备注清成空串）；卡片三键收敛为「拨号 / 记跟进 / 编辑」，去掉与编辑重复的快捷改状态 actionSheet |
+| 样式 | `leads.wxss` 新增 `.ale-due-*`、`.ale-follow-meta` / `.ale-follow-due`、`.ale-sheet-history`、`.ale-date-*`、`.ale-history-*`，与员工端同一视觉语言 |
+
+**守门与验证**：`admin_leads.spec.ts` 11 → **18 例**（新增：due 与状态正交且再点取消、摘要映射与已到点判定、记跟进默认值与空内容拦截、提交 payload 本地分钟转 ISO 且成功后关闭并更新摘要、后端拒绝保留草稿、时间线角色 / 渠道 / 状态 / 下次跟进映射与失败重试、历史叠开草稿不丢；原「改状态」用例改走编辑弹层仍钉住「先取详情再整表提交」）；WXML 守门扩到 12 个绑定并做反向验证（摘掉 `onDueToggle` 立即变红）。前端全量 `vitest` **181 文件 / 3217 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 200 文件）全部通过；`preflight_acceptance.py` 新增 `0178` 两项静态核对，本地预检 **18/18**，服务器侧登录态预检 0 失败。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动。
+线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=07063c77`），后台代传体验版成功：平台版 1.0.79（id=153，wx00db4778d65bc546）、朗汇版 1.0.73（id=154，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=07063c77`；真机验收单新增 T77 待验。
