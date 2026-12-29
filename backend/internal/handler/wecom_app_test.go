@@ -32,7 +32,7 @@ const (
 	testWecomAppCorp  = "wwcorp1234567890"
 	testWecomAppAgent = "1000002"
 	testWecomAppSec   = "app-secret-value-123456"
-	testDingCorp    = "dingapp0000000001"
+	testDingCorp      = "dingapp0000000001"
 	testDingAppAgent  = "3000003"
 	testDingAppSec    = "ding-app-secret-789012"
 )
