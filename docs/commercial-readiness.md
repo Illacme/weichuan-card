@@ -8419,3 +8419,4 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3207 例、`vue-tsc`、`eslint`、`vite build` 全绿；迁移与 OpenAPI 零改动（history 105、基线 40 表 / 611 项、192 paths / 191 路由）。
 线上：后端交叉编译 sha256 `01f02a4e…` 替换并重启 `:8081`（pid `241347`，备份 `server-linux-amd64.bak-20261229124200`），日志 `[MIGRATE] 数据库已是最新`；前端壳 `index-Q1xsXnKO.js` → `index-Csy-2Yqd.js`（同步本地 `frontend/dist`）；服务器侧前置自检 0 失败、`/healthz/ready` 200，测试站 `:8080` 未受影响。
+收尾（2026-12-29 12:47）：提交 `95cf15b4` 已推送 `origin/main`，CI run **52450697962 17/17 全绿**（含 golangci-lint、gitleaks、MySQL/PostgreSQL parity、端到端冒烟）。
