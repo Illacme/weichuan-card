@@ -99,6 +99,12 @@
       <text class="adm-tool-name">绑定管理</text>
       <text class="adm-tool-desc">查看与解绑微信 ›</text>
     </view>
+    <!-- 第一百七十九轮：手机端消息通知（通道状态只读 + 定向提醒成员映射 + 测试发送）。
+         凭据（Webhook / Secret）与启停仍回电脑后台，入口描述不写「去配置」避免误导。 -->
+    <view class="adm-tool" data-url="/pages/admin/notify/notify" bindtap="onCardTap">
+      <text class="adm-tool-name">消息通知</text>
+      <text class="adm-tool-desc">通道状态 · 定向提醒映射 ›</text>
+    </view>
     <!-- 待办提醒是低频配置，下沉到这里。续期并入本行右侧，不再是一条无归属的孤儿。
          模板没配就整块隐藏，不弹一个必然失败的授权窗。 -->
     <view wx:if="{{reminderReady}}" class="adm-tool adm-tool-reminder">

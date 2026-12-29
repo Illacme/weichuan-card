@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""真机验收前置只读自检（T61–T77）。
+"""真机验收前置只读自检（T61–T78）。
 
 用途：真机验收前先跑一遍，把「代码 / 配置 / 契约」层面的问题挡在手机操作之前，
 避免把后端或配置缺陷误判成真机问题。全程只读，不写数据库、不发通知、不改文件。
@@ -62,7 +62,7 @@ def read_env(path):
 
 
 def check_static_codes(repo):
-    """静态核对 T61–T77 对应的代码契约是否仍在（防止真机验到一半发现功能没构建进去）。
+    """静态核对 T61–T78 对应的代码契约是否仍在（防止真机验到一半发现功能没构建进去）。
     仅在源码仓库目录执行；服务器上跑时自动跳过，专注 HTTP 契约核对。"""
     if not (repo / "backend/migrations/0001_init.sql").exists():
         skip("STATIC", "源码静态核对", "非源码目录，跳过（加 --repo 指向仓库可开启）")
@@ -81,6 +81,8 @@ def check_static_codes(repo):
         ("0107", "飞书成员映射列", "backend/internal/model/models.go", "feishu_userid"),
         ("0178", "管理员线索记跟进与时间线", "miniprogram/pages/admin/leads/leads.ts", "onRecordSubmit"),
         ("0178", "管理员线索到点筛选", "miniprogram/pages/admin/leads/leads.wxml", "onDueToggle"),
+        ("0179", "手机端消息通知成员映射", "miniprogram/pages/admin/notify/notify.ts", "onSaveMapping"),
+        ("0179", "手机端消息通知三通道状态", "miniprogram/pages/admin/notify/notify.wxml", "anf-ch-err"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

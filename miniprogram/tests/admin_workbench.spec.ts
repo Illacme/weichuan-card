@@ -1214,6 +1214,8 @@ describe('页面注册守门', () => {
       'pages/admin/company/company', 'pages/admin/content/content', 'pages/admin/style/style',
       // 平台超管注册审核页：工作台「平台管理」区块与待办通知都跳这里
       'pages/admin/company-register/company-register',
+      // 第一百七十九轮：消息通知页（通道状态只读 + 定向提醒成员映射 + 测试发送）
+      'pages/admin/notify/notify',
     ]
     for (const p of pages) {
       expect(app.pages, p).toContain(p)

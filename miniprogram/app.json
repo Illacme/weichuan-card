@@ -32,7 +32,8 @@
     "pages/admin/bindings/bindings",
     "pages/admin/company/company",
     "pages/admin/content/content",
-    "pages/admin/style/style"
+    "pages/admin/style/style",
+    "pages/admin/notify/notify"
   ],
   "entryPagePath": "pages/team/team",
   "window": {

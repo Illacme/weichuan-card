@@ -1,0 +1,135 @@
+<view class="anf" wx:if="{{ready}}">
+  <!-- 三通道投递状态：与 PC「消息通知 → 通道投递状态」同一份数据，只读 -->
+  <view class="anf-sec">通道投递状态</view>
+  <view class="anf-card">
+    <view class="anf-state" wx:if="{{loading && !channels.length}}">加载中…</view>
+    <view class="anf-state anf-error" wx:elif="{{healthError}}">
+      <text>{{healthError}}</text>
+      <text class="anf-retry" bindtap="onRetry">重试</text>
+    </view>
+    <block wx:else>
+      <view class="anf-ch" wx:for="{{channels}}" wx:key="channel">
+        <view class="anf-ch-hd">
+          <text class="anf-ch-name">{{item.label}}</text>
+          <text class="anf-tag anf-tag-{{item.statusClass}}">{{item.statusText}}</text>
+        </view>
+        <view class="anf-ch-err" wx:if="{{item.lastError}}">
+          <text wx:if="{{item.lastSubject}}">【{{item.lastSubject}}】</text>
+          <text>{{item.lastError}}</text>
+          <text wx:if="{{item.failCount > 1}}">（连续 {{item.failCount}} 次）</text>
+        </view>
+        <view class="anf-ch-hint" wx:if="{{item.needSubscribe}}">请在小程序补充授权</view>
+        <view class="anf-ch-meta" wx:if="{{item.lastErrorText || item.lastOkText}}">
+          <text wx:if="{{item.lastErrorText}}">上次失败：{{item.lastErrorText}}</text>
+          <text wx:if="{{item.lastOkText}}">{{item.lastErrorText ? ' · ' : ''}}上次成功：{{item.lastOkText}}</text>
+        </view>
+      </view>
+      <view class="anf-tip">失败原因已脱敏，不含访客姓名与手机号。下拉可刷新。</view>
+    </block>
+  </view>
+
+  <!-- 定向提醒：配置只读（secret 只回掩码），手机端只发测试与管成员映射 -->
+  <view class="anf-sec">定向提醒</view>
+  <view class="anf-card">
+    <view class="anf-state" wx:if="{{loading && !appReady}}">加载中…</view>
+    <view class="anf-state anf-error" wx:elif="{{appError}}">
+      <text>{{appError}}</text>
+      <text class="anf-retry" bindtap="onRetry">重试</text>
+    </view>
+    <block wx:else>
+      <view class="anf-row">
+        <text class="anf-label">厂商</text>
+        <text class="anf-value">{{app.providerLabel}}</text>
+      </view>
+      <view class="anf-row">
+        <text class="anf-label">凭据</text>
+        <text class="anf-value">{{app.configured ? '已配置' : '未配置'}}</text>
+      </view>
+      <view class="anf-row" wx:if="{{app.configured}}">
+        <text class="anf-label">{{app.corpLabel}}</text>
+        <text class="anf-value">{{app.corpId}}</text>
+      </view>
+      <view class="anf-row" wx:if="{{app.configured && app.agentId}}">
+        <text class="anf-label">{{app.agentLabel}}</text>
+        <text class="anf-value">{{app.agentId}}</text>
+      </view>
+      <view class="anf-row" wx:if="{{app.configured}}">
+        <text class="anf-label">{{app.secretLabel}}</text>
+        <text class="anf-value">{{app.secretMasked}}</text>
+      </view>
+      <view class="anf-row">
+        <text class="anf-label">启用状态</text>
+        <text class="anf-value">{{app.enabled ? '已启用' : '未启用'}}</text>
+      </view>
+      <view class="anf-err" wx:if="{{app.lastError}}">上次发送失败：{{app.lastError}}<text wx:if="{{app.lastErrorText}}">（{{app.lastErrorText}}）</text></view>
+      <view class="anf-ok" wx:elif="{{app.lastOkText}}">上次发送成功：{{app.lastOkText}}</view>
+      <view class="anf-tip" wx:if="{{!app.configured}}">请在电脑端管理后台「消息通知 → 定向提醒」填写 {{app.credentialHint}} 并启用；配好后再回这里绑定成员映射。</view>
+      <view class="anf-actions">
+        <button class="anf-btn" disabled="{{!app.configured || !app.enabled || appTesting}}" loading="{{appTesting}}"
+          bindtap="onTestApp">发送测试</button>
+      </view>
+    </block>
+  </view>
+
+  <!-- 成员映射：只改当前厂商对应的 userid 列，只提交变更的成员 -->
+  <view class="anf-sec">成员映射</view>
+  <view class="anf-card">
+    <view class="anf-state" wx:if="{{loading && !appReady}}">加载中…</view>
+    <view class="anf-state anf-error" wx:elif="{{appError}}">配置未加载，映射暂不可编辑</view>
+    <block wx:else>
+      <view class="anf-tip anf-tip-top">{{app.memberIdLabel}} 按{{app.providerShort}}通讯录填写；只有绑定了的成员才会收到定向提醒，清空表示解绑。</view>
+      <view class="anf-group">管理员</view>
+      <view class="anf-state" wx:if="{{!admins.length}}">暂无管理员</view>
+      <view class="anf-map-row" wx:for="{{admins}}" wx:key="id">
+        <text class="anf-map-name">{{item.name}}</text>
+        <input class="anf-map-input" value="{{item.userid}}" placeholder="{{app.memberIdLabel}}" disabled="{{!app.configured}}"
+          data-kind="admin" data-id="{{item.id}}" bindinput="onMappingInput" />
+      </view>
+      <view class="anf-group">员工</view>
+      <view class="anf-state" wx:if="{{!employees.length}}">暂无员工</view>
+      <view class="anf-map-row" wx:for="{{employees}}" wx:key="id">
+        <text class="anf-map-name">{{item.name}}</text>
+        <input class="anf-map-input" value="{{item.userid}}" placeholder="{{app.memberIdLabel}}" disabled="{{!app.configured}}"
+          data-kind="staff" data-id="{{item.id}}" bindinput="onMappingInput" />
+      </view>
+      <view class="anf-tip" wx:if="{{!app.configured}}">凭据未配置，映射暂不可编辑。</view>
+      <view class="anf-actions">
+        <button class="anf-btn anf-btn-primary" disabled="{{!mappingDirty || !app.configured || mappingSaving}}"
+          loading="{{mappingSaving}}" bindtap="onSaveMapping">保存映射</button>
+      </view>
+    </block>
+  </view>
+
+  <!-- 群机器人：只读（Webhook 是敏感凭据，手机端不编辑），可发测试 -->
+  <view class="anf-sec">群机器人</view>
+  <view class="anf-card">
+    <view class="anf-state" wx:if="{{loading && !botReady}}">加载中…</view>
+    <view class="anf-state anf-error" wx:elif="{{botError}}">
+      <text>{{botError}}</text>
+      <text class="anf-retry" bindtap="onRetry">重试</text>
+    </view>
+    <block wx:else>
+      <view class="anf-row">
+        <text class="anf-label">状态</text>
+        <text class="anf-value">{{bot.configured ? (bot.enabled ? '已启用' : '已停用') : '未配置'}}</text>
+      </view>
+      <view class="anf-row" wx:if="{{bot.configured}}">
+        <text class="anf-label">厂商</text>
+        <text class="anf-value">{{bot.providerLabel || '群机器人'}}</text>
+      </view>
+      <view class="anf-row" wx:if="{{bot.configured}}">
+        <text class="anf-label">Webhook</text>
+        <text class="anf-value">{{bot.webhookMasked}}</text>
+      </view>
+      <view class="anf-err" wx:if="{{bot.lastError}}">上次发送失败：{{bot.lastError}}<text wx:if="{{bot.lastErrorText}}">（{{bot.lastErrorText}}）</text></view>
+      <view class="anf-ok" wx:elif="{{bot.lastOkText}}">上次发送成功：{{bot.lastOkText}}</view>
+      <view class="anf-tip">Webhook 地址与启停在电脑端管理后台「消息通知 → 群机器人」修改；新访客留资、线索到点跟进时会往群里发脱敏提醒。</view>
+      <view class="anf-actions">
+        <button class="anf-btn" disabled="{{!bot.configured || botTesting}}" loading="{{botTesting}}" bindtap="onTestBot">发送测试</button>
+      </view>
+    </block>
+  </view>
+
+  <view class="anf-foot">凭据（Webhook / Secret）与启停请到电脑端管理后台修改</view>
+</view>
+<view class="anf-state" wx:else>正在校验管理员身份…</view>

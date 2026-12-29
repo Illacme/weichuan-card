@@ -42,6 +42,9 @@ const RACY_PAGES = [
   'miniprogram/pages/admin/leads/leads.ts',
   'miniprogram/pages/admin/sec/sec.ts',
   'miniprogram/pages/admin/bindings/bindings.ts',
+  // 消息通知页：onShow / 下拉会并发拉三份配置（投递状态 / 群机器人 / 定向提醒），
+  // 旧响应盖回来会让刚改完的成员映射「回弹」成旧值。
+  'miniprogram/pages/admin/notify/notify.ts',
   // 企业信息快改页：onShow / 下拉 / 保存后重拉同一接口，
   // 旧响应盖回来会让刚改的电话或名称「回弹」成旧值。
   'miniprogram/pages/admin/company/company.ts',

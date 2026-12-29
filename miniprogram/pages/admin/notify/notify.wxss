@@ -1,0 +1,241 @@
+/* 小程序端「企业管理 → 消息通知」：与访客线索 / 员工线索同一套卡片视觉语言。 */
+.anf {
+  min-height: 100vh;
+  padding-bottom: 48rpx;
+  background: #f5f6f8;
+}
+
+.anf-sec {
+  padding: 28rpx 32rpx 12rpx;
+  font-size: 26rpx;
+  color: #8a9099;
+}
+
+.anf-card {
+  margin: 0 24rpx;
+  padding: 24rpx;
+  border-radius: 16rpx;
+  background: #fff;
+}
+
+.anf-state {
+  padding: 40rpx 16rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #999;
+}
+
+.anf-error {
+  color: #c0392b;
+}
+
+.anf-retry {
+  margin-left: 20rpx;
+  color: var(--wc-primary);
+  text-decoration: underline;
+}
+
+/* 通道投递状态 */
+.anf-ch {
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #f0f1f4;
+}
+
+.anf-ch:first-child {
+  padding-top: 0;
+}
+
+.anf-ch-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.anf-ch-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+.anf-tag {
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+}
+
+.anf-tag-muted {
+  background: #f2f3f5;
+  color: #8a9099;
+}
+
+.anf-tag-ok {
+  background: #e8f7ee;
+  color: #1a8f4c;
+}
+
+.anf-tag-fail {
+  background: #fdece8;
+  color: #d9480f;
+}
+
+.anf-ch-err {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: #c0392b;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.anf-ch-hint {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8a9099;
+}
+
+.anf-ch-meta {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+/* 配置只读行 */
+.anf-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 12rpx 0;
+  font-size: 26rpx;
+}
+
+.anf-label {
+  flex: 0 0 140rpx;
+  color: #8a9099;
+}
+
+.anf-value {
+  flex: 1;
+  color: #222;
+  word-break: break-all;
+}
+
+.anf-err {
+  margin-top: 8rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 10rpx;
+  background: #fdece8;
+  font-size: 24rpx;
+  color: #c0392b;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.anf-ok {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8a9099;
+}
+
+.anf-tip {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  color: #999;
+  line-height: 1.6;
+}
+
+.anf-tip-top {
+  margin-top: 0;
+  margin-bottom: 8rpx;
+}
+
+/* 成员映射 */
+.anf-group {
+  margin-top: 20rpx;
+  padding: 8rpx 0;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #555;
+}
+
+.anf-map-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 12rpx 0;
+  border-bottom: 1rpx solid #f0f1f4;
+}
+
+.anf-map-row:last-child {
+  border-bottom: none;
+}
+
+.anf-map-name {
+  flex: 0 0 180rpx;
+  font-size: 26rpx;
+  color: #222;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anf-map-input {
+  flex: 1;
+  height: 68rpx;
+  padding: 0 16rpx;
+  border-radius: 10rpx;
+  background: #f7f8fa;
+  font-size: 26rpx;
+  color: #222;
+}
+
+.anf-map-input[disabled] {
+  color: #999;
+}
+
+/* 操作按钮 */
+.anf-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+.anf-btn {
+  flex: 1;
+  height: 76rpx;
+  line-height: 76rpx;
+  margin: 0;
+  padding: 0;
+  border-radius: 12rpx;
+  border: 1rpx solid #e5e7eb;
+  background: #fff;
+  font-size: 26rpx;
+  color: #333;
+}
+
+.anf-btn::after {
+  border: none;
+}
+
+.anf-btn[disabled] {
+  color: #bbb;
+  background: #f7f8fa;
+}
+
+.anf-btn-primary {
+  border-color: var(--wc-primary);
+  background: var(--wc-primary);
+  color: #fff;
+}
+
+.anf-btn-primary[disabled] {
+  border-color: #e5e7eb;
+  background: #f7f8fa;
+  color: #bbb;
+}
+
+.anf-foot {
+  padding: 32rpx 32rpx 0;
+  text-align: center;
+  font-size: 22rpx;
+  color: #b0b4bb;
+}
