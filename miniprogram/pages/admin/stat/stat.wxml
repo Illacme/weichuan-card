@@ -19,6 +19,28 @@
       <view class="ast-cell"><view class="ast-num">{{summary.save}}</view><view class="ast-label">存联系人</view></view>
     </view>
 
+    <!-- 第一百八十轮：按天趋势（纯 view 柱状图，不依赖 canvas；后端只回有事件的日期，这里逐天补零） -->
+    <view class="ast-section-title">按天趋势 · {{metricLabel}}</view>
+    <view class="ast-card">
+      <view class="ast-chips">
+        <view wx:for="{{metrics}}" wx:key="key" class="ast-chip {{metric === item.key ? 'on' : ''}}"
+          data-key="{{item.key}}" bindtap="onMetricChange">{{item.label}}</view>
+      </view>
+      <view class="ast-picked" wx:if="{{trendPickedText}}">{{trendPickedText}}</view>
+      <view class="ast-empty" wx:if="{{trendEmpty}}">所选时段暂无数据</view>
+      <view class="ast-bars" wx:else>
+        <view wx:for="{{trendBars}}" wx:key="date"
+          class="ast-bar-col {{item.peak ? 'peak' : ''}} {{trendPicked === item.date ? 'picked' : ''}}"
+          data-date="{{item.date}}" bindtap="onTrendPick">
+          <view class="ast-bar-track">
+            <view class="ast-bar-fill" style="height: {{item.heightPct}}"></view>
+          </view>
+          <text class="ast-bar-label" wx:if="{{item.showLabel}}">{{item.label}}</text>
+        </view>
+      </view>
+      <view class="ast-note">点柱子看当天转化三项；内容浏览 = 案例 + 服务 + 视频，裂变 = 转发 + 海报保存，两者不相加。</view>
+    </view>
+
     <view class="ast-section-title">访客洞察</view>
     <view class="ast-grid">
       <view class="ast-cell"><view class="ast-num">{{insight.uniqueVisitors}}</view><view class="ast-label">独立访客</view></view>
@@ -38,6 +60,43 @@
         <text class="ast-funnel-value">{{insight.funnel.actionSessions}}</text>
       </view>
       <view class="ast-note">按会话逐级子集统计；人数按匿名盲索引去重，次数按事件量。</view>
+    </view>
+
+    <!-- 按员工：同一套五指标排序，默认前 8 位，点行展开八项拆分 -->
+    <view class="ast-section-title">按员工</view>
+    <view class="ast-card">
+      <view class="ast-chips">
+        <view wx:for="{{metrics}}" wx:key="key" class="ast-chip {{staffSort === item.key ? 'on' : ''}}"
+          data-key="{{item.key}}" bindtap="onStaffSortChange">{{item.label}}</view>
+      </view>
+      <view class="ast-empty" wx:if="{{!staffAll.length}}">还没有员工数据</view>
+      <block wx:else>
+        <view class="ast-staff" wx:for="{{staffList}}" wx:key="staffId">
+          <view class="ast-staff-row" data-id="{{item.staffId}}" bindtap="onStaffToggle">
+            <view class="ast-staff-main">
+              <text class="ast-staff-name">{{item.name}}</text>
+              <text class="ast-staff-title" wx:if="{{item.title}}">{{item.title}}</text>
+            </view>
+            <view class="ast-staff-value">
+              <text class="ast-staff-num">{{item.sortValue}}</text>
+              <text class="ast-staff-unit">{{staffSortLabel}}</text>
+            </view>
+            <text class="ast-staff-arrow">{{expandedStaffId === item.staffId ? '▾' : '▸'}}</text>
+          </view>
+          <view class="ast-staff-detail" wx:if="{{expandedStaffId === item.staffId}}">
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.visit}}</text><text class="ast-detail-label">访问</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.call}}</text><text class="ast-detail-label">电话</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.save}}</text><text class="ast-detail-label">存联系人</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.projectView}}</text><text class="ast-detail-label">案例浏览</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.serviceView}}</text><text class="ast-detail-label">服务浏览</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.videoPlay}}</text><text class="ast-detail-label">视频播放</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.share}}</text><text class="ast-detail-label">转发</text></view>
+            <view class="ast-detail-cell"><text class="ast-detail-num">{{item.posterSave}}</text><text class="ast-detail-label">海报保存</text></view>
+          </view>
+        </view>
+        <view class="ast-more" wx:if="{{staffExpanded || staffHasMore}}" bindtap="onStaffExpand">{{staffExpanded ? '收起' : '查看全部 ' + staffTotal + ' 人'}}</view>
+      </block>
+      <view class="ast-note">按当前指标从高到低排序；点员工看八项拆分。想看某位员工的名片实际效果，可在首页输入其编号预览。</view>
     </view>
 
     <view class="ast-section-title">热门内容</view>

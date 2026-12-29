@@ -137,3 +137,200 @@
   font-size: 24rpx;
   color: #999;
 }
+
+/* 第一百八十轮：按天趋势与按员工两块共用卡片容器 */
+.ast-card {
+  margin: 0 24rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 14rpx;
+  background: #fff;
+}
+
+.ast-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.ast-chip {
+  padding: 8rpx 22rpx;
+  border-radius: 24rpx;
+  border: 1rpx solid #ebeef5;
+  background: #fff;
+  color: #666;
+  font-size: 24rpx;
+}
+
+.ast-chip.on {
+  background: var(--wc-primary);
+  border-color: var(--wc-primary);
+  color: #fff;
+}
+
+/* 按天趋势：纯 view 柱状图（不依赖 canvas），柱子高度按最大值百分比算好下发 */
+.ast-picked {
+  margin-bottom: 12rpx;
+  padding: 10rpx 16rpx;
+  border-radius: 10rpx;
+  background: #f7f8fa;
+  font-size: 24rpx;
+  color: #333;
+}
+
+.ast-bars {
+  display: flex;
+  align-items: flex-end;
+  height: 260rpx;
+  padding: 8rpx 2rpx 0;
+}
+
+.ast-bar-col {
+  flex: 1;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 3rpx 32rpx;
+  box-sizing: border-box;
+}
+
+.ast-bar-track {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.ast-bar-fill {
+  width: 100%;
+  border-radius: 6rpx 6rpx 0 0;
+  background: var(--wc-primary);
+  opacity: 0.85;
+}
+
+.ast-bar-col.peak .ast-bar-fill {
+  opacity: 1;
+}
+
+.ast-bar-col.picked .ast-bar-fill {
+  background: #f59e0b;
+}
+
+.ast-bar-label {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  font-size: 20rpx;
+  color: #999;
+  white-space: nowrap;
+}
+
+.ast-bar-col:first-child .ast-bar-label {
+  left: 0;
+  transform: none;
+}
+
+.ast-bar-col:last-child .ast-bar-label {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+/* 按员工：行内当前排序指标值，点行展开八项拆分 */
+.ast-staff {
+  border-bottom: 1rpx solid #f0f0f0;
+}
+
+.ast-staff:last-child {
+  border-bottom: none;
+}
+
+.ast-staff-row {
+  display: flex;
+  align-items: center;
+  padding: 18rpx 0;
+}
+
+.ast-staff-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ast-staff-name {
+  font-size: 28rpx;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ast-staff-title {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.ast-staff-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-right: 12rpx;
+}
+
+.ast-staff-num {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--wc-primary);
+}
+
+.ast-staff-unit {
+  font-size: 22rpx;
+  color: #999;
+}
+
+.ast-staff-arrow {
+  width: 28rpx;
+  text-align: right;
+  font-size: 24rpx;
+  color: #bbb;
+}
+
+.ast-staff-detail {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 12rpx;
+  padding: 8rpx 0 12rpx;
+  border-radius: 10rpx;
+  background: #fafbfc;
+}
+
+.ast-detail-cell {
+  width: 25%;
+  padding: 10rpx 0;
+  text-align: center;
+}
+
+.ast-detail-num {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #333;
+}
+
+.ast-detail-label {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #999;
+}
+
+.ast-more {
+  padding: 20rpx 0 4rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: var(--wc-primary);
+}
