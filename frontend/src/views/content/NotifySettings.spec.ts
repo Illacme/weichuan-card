@@ -7,8 +7,12 @@ import { resolve } from 'node:path'
 import NotifySettings from './NotifySettings.vue'
 import { routes } from '@/router'
 import { getNotifyHealth } from '@/api/notify'
+import { testWecomBot } from '@/api/wecom'
+import { testWecomApp } from '@/api/wecomApp'
 
 vi.mock('@/api/notify', () => ({ getNotifyHealth: vi.fn() }))
+vi.mock('@/api/wecom', () => ({ testWecomBot: vi.fn() }))
+vi.mock('@/api/wecomApp', () => ({ testWecomApp: vi.fn() }))
 
 // 「消息通知」= 一个菜单项 + 两个页签（群机器人 / 定向提醒）+ 三通道投递状态。
 // 钉住五件事：
@@ -88,7 +92,10 @@ async function pickTab(w: any, name: string) {
 
 describe('NotifySettings 消息通知整合页', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     vi.mocked(getNotifyHealth).mockResolvedValue({ companyId: 1, channels: [] })
+    vi.mocked(testWecomBot).mockResolvedValue({} as any)
+    vi.mocked(testWecomApp).mockResolvedValue({} as any)
   })
 
   it('默认落在群机器人页签，且只激活一个页签（lazy）', async () => {
@@ -158,12 +165,46 @@ describe('NotifySettings 消息通知整合页', () => {
     expect(w.text()).toContain('【线索到点跟进】发送排队过长，请稍后重试（连续 2 次）')
     expect(w.text()).toContain('【线索超时未联系】模板字段配置有误')
     expect(w.text()).toContain('请在小程序补充授权')
-    await w.findAll('.health-link')[1].trigger('click')
+    const configLinks = w.findAll('.health-link').filter((b) => b.text() === '去配置')
+    await configLinks[1].trigger('click')
     expect(w.find('.child-app').exists()).toBe(true)
 
     vi.mocked(getNotifyHealth).mockRejectedValueOnce(new Error('后端暂时不可用'))
     const { w: w2 } = await mountPage()
     expect(w2.text()).toContain('投递状态暂不可用')
     expect(w2.find('.child-bot').exists()).toBe(true)
+  })
+
+  it('已配置的外部通道支持一键重测，复用现有测试接口并刷新状态；未配置不显示重测', async () => {
+    const botConfigured = {
+      companyId: 1,
+      channels: [
+        { channel: 'bot', label: '群机器人', tab: 'bot', configured: true, enabled: true,
+          lastOkAt: null, lastError: '网络异常', lastErrorAt: '2026-12-29T02:00:00Z',
+          failCount: 1, lastSubject: '线索到点跟进' },
+        { channel: 'directed_app', label: '定向提醒', tab: 'app', configured: false, enabled: false,
+          lastOkAt: null, lastError: '', lastErrorAt: null, failCount: 0, lastSubject: '' },
+        { channel: 'wx_subscribe', label: '微信订阅消息', tab: '', configured: true, enabled: true,
+          lastOkAt: null, lastError: '', lastErrorAt: null, failCount: 0, lastSubject: '' },
+      ],
+    }
+    vi.mocked(getNotifyHealth)
+      .mockResolvedValueOnce(botConfigured as any)
+      .mockResolvedValueOnce({ companyId: 1, channels: [] })
+    const { w } = await mountPage()
+    const retestBtns = w.findAll('.health-link').filter((b) => b.text() === '重测')
+    expect(retestBtns).toHaveLength(1)
+    await retestBtns[0].trigger('click')
+    await flushPromises()
+    expect(testWecomBot).toHaveBeenCalledTimes(1)
+    expect(testWecomApp).not.toHaveBeenCalled()
+    expect(getNotifyHealth).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getNotifyHealth).mockResolvedValueOnce(botConfigured as any)
+    vi.mocked(testWecomBot).mockRejectedValueOnce(new Error('发送失败：Webhook 地址无效'))
+    const { w: w2 } = await mountPage()
+    await w2.findAll('.health-link').filter((b) => b.text() === '重测')[0].trigger('click')
+    await flushPromises()
+    expect(w2.text()).toContain('群机器人重测失败：发送失败：Webhook 地址无效')
   })
 })

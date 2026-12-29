@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"weichuan/internal/middleware"
@@ -71,6 +72,25 @@ func recordNotifyDelivery(db *gorm.DB, companyID int64, channel, subject, errTex
 		Where("company_id = ? AND channel = ?", companyID, channel).Updates(vals).Error; e != nil {
 		log.Printf("[NOTIFY-HEALTH] 更新投递状态失败 company=%d channel=%s err=%v", companyID, channel, e)
 	}
+}
+
+// isTransientNotifyErr 判断是否为「重试一次有机会成功」的瞬时故障。
+// 只覆盖网络异常、HTTP 5xx 与厂商限频（45009 / 429）；凭据错、参数错、
+// 成员不在可见范围、订阅 43101 一律不重试，避免放大无效请求。
+func isTransientNotifyErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var botErr wecomAPIError
+	if errors.As(err, &botErr) {
+		return botErr.Code == 45009 || botErr.Code == 429
+	}
+	var appErr wecomAppAPIError
+	if errors.As(err, &appErr) {
+		return appErr.Code == 45009 || appErr.Code == 429
+	}
+	msg := err.Error()
+	return strings.HasPrefix(msg, "网络异常") || strings.HasPrefix(msg, "HTTP 5")
 }
 
 type notifyHealthItem struct {

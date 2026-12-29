@@ -356,6 +356,16 @@ func deliverWecom(db *gorm.DB, companyID int64, webhook, content string) error {
 	if err == nil {
 		err = sendWecomWebhook(webhook, content)
 	}
+	// 瞬时故障（网络抖动 / 5xx / 限频）自动重试一次：重试也走节流预约，
+	// 既顺便退避又不突破厂商限频；只把最终结果落 last_error 与统一状态表。
+	if err != nil && isTransientNotifyErr(err) {
+		log.Printf("[WECOM] 瞬时失败，重试一次 company=%d err=%v", companyID, err)
+		if waitErr := wecomWaitForSlot(companyID, wecomChannelBot); waitErr == nil {
+			err = sendWecomWebhook(webhook, content)
+		} else {
+			err = waitErr
+		}
+	}
 	now := time.Now()
 	if err != nil {
 		msg := wecomErrText(err)

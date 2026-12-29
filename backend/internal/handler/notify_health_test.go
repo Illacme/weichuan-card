@@ -124,3 +124,61 @@ func mustJSON(t *testing.T, v interface{}) string {
 	require.NoError(t, err)
 	return string(b)
 }
+
+// 0105 收口：瞬时故障（网络异常 / 5xx / 限频）自动重试一次，
+// 参数与凭据错误绝不重试，避免放大无效请求。
+func TestNotifyTransientRetry(t *testing.T) {
+	require.True(t, isTransientNotifyErr(errors.New("网络异常：timeout")))
+	require.True(t, isTransientNotifyErr(errors.New("HTTP 502")))
+	require.True(t, isTransientNotifyErr(wecomAPIError{Provider: groupBotWecom, Code: 45009}))
+	require.True(t, isTransientNotifyErr(wecomAppAPIError{Provider: directedDingtalk, Code: 429}))
+	require.False(t, isTransientNotifyErr(wecomAPIError{Provider: groupBotDingtalk, Code: 310000}))
+	require.False(t, isTransientNotifyErr(wecomAppAPIError{Provider: directedWecom, Code: 60011}))
+	require.False(t, isTransientNotifyErr(errors.New("发送排队过长，请稍后重试")))
+
+	_, db := setupSQLiteEngineWithDB(t)
+	oldSend, oldApp, oldInterval := sendWecomWebhook, sendDirectedApp, wecomMinInterval
+	wecomMinInterval = 0
+	t.Cleanup(func() {
+		sendWecomWebhook, sendDirectedApp, wecomMinInterval = oldSend, oldApp, oldInterval
+		wecomGate.Lock()
+		wecomGate.next = map[string]time.Time{}
+		wecomGate.Unlock()
+	})
+	botCalls, appCalls := 0, 0
+	sendWecomWebhook = func(webhook, content string) error {
+		botCalls++
+		if botCalls == 1 {
+			return errors.New("网络异常：timeout")
+		}
+		return nil
+	}
+	sendDirectedApp = func(companyID int64, provider, corpID, agentID, secret string, userIDs []string, content string) error {
+		appCalls++
+		if appCalls == 1 {
+			return wecomAppAPIError{Provider: directedWecom, Code: 45009, Msg: "freq limit"}
+		}
+		return nil
+	}
+	app := model.CompanyWecomApp{CompanyID: 42, Provider: directedWecom, CorpID: testWecomAppCorp, AgentID: testWecomAppAgent}
+	require.NoError(t, deliverWecom(db, 42, testWecomWebhook, "test"))
+	require.NoError(t, deliverWecomApp(db, 42, app, "secret", []string{"u1"}, "test"))
+	require.Equal(t, 2, botCalls, "群机器人瞬时失败应重试一次后成功")
+	require.Equal(t, 2, appCalls, "定向提醒瞬时失败应重试一次后成功")
+	var states []model.NotifyDeliveryState
+	require.NoError(t, db.Where("company_id = ?", 42).Find(&states).Error)
+	require.Len(t, states, 2)
+	for _, s := range states {
+		require.Equal(t, 0, s.FailCount, "重试成功后不应污染管理员视图")
+		require.Equal(t, "", s.LastError)
+		require.NotNil(t, s.LastOKAt)
+	}
+
+	// 权限 / 凭据错误只发一次，直接落失败
+	sendDirectedApp = func(companyID int64, provider, corpID, agentID, secret string, userIDs []string, content string) error {
+		appCalls++
+		return wecomAppAPIError{Provider: directedWecom, Code: 60011, Msg: "no privilege"}
+	}
+	require.Error(t, deliverWecomApp(db, 42, app, "secret", []string{"u1"}, "test"))
+	require.Equal(t, 3, appCalls, "非瞬时错误不应重试")
+}

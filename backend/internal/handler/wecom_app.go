@@ -800,6 +800,15 @@ func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, se
 	if err == nil {
 		err = sendDirectedApp(companyID, provider, row.CorpID, row.AgentID, secret, userIDs, content)
 	}
+	// 瞬时故障自动重试一次（重试同样预约节流槽位）；只把最终结果落状态表。
+	if err != nil && isTransientNotifyErr(err) {
+		log.Printf("[DIRECTED-APP] 瞬时失败，重试一次 company=%d provider=%s err=%v", companyID, provider, err)
+		if waitErr := wecomWaitForSlot(companyID, wecomChannelDirect); waitErr == nil {
+			err = sendDirectedApp(companyID, provider, row.CorpID, row.AgentID, secret, userIDs, content)
+		} else {
+			err = waitErr
+		}
+	}
 	now := time.Now()
 	if err != nil {
 		msg := wecomAppErrText(err)

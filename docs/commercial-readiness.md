@@ -8406,3 +8406,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3206 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（192 paths / 191 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（40 表 / 611 项）全绿。
 线上：后端交叉编译 sha256 `bccc5b59…` 替换并重启 `:8081`（pid `229741`，备份 `server-linux-amd64.bak-20261229120200`），补传 `0001_init.sql` 与 `history/0105_notify_delivery_states.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0105_notify_delivery_states.sql`；前端壳 `index-D0_fJyoY.js` → `index-Q1xsXnKO.js`（同步本地 `frontend/dist`）；服务器侧自检 `GET /api/admin/notify/health` 返回 `companyId=101 / channels=['bot','directed_app','wx_subscribe']`、`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。
 收尾（2026-12-29 12:07）：提交 `50554362` 已推送 `origin/main`，CI run **52445767324 17/17 全绿**（含 golangci-lint、gitleaks、MySQL/PostgreSQL parity、端到端冒烟）。
+
+## 第一百七十五轮：通知瞬时故障自动重试 + 后台一键重测（2026-12-29）
+
+承接第 174 轮「三通道可观测」，把「看到失败 → 恢复验证」闭环补齐，承接上一轮 P2 建议中的「通知投递可观测与重试」：
+
+| 面 | 改动 |
+|---|---|
+| 自动重试 | `internal/handler/notify_health.go` 新增 `isTransientNotifyErr`：只把网络异常、HTTP 5xx 与厂商限频（45009 / 429）判为瞬时故障；凭据 / 参数 / 成员可见范围 / 订阅 43101 一律不重试，避免放大无效请求。`deliverWecom`（群机器人）与 `deliverWecomApp`（定向提醒）首次瞬时失败后自动重试一次，重试同样走按「企业 + 通道」的节流预约（顺带退避且不突破限频），只把最终结果落 `last_error` 与统一状态表，瞬时抖动不污染管理员视图 |
+| 后台一键重测 | `NotifySettings.vue` 通道状态块对「已配置的群机器人 / 定向提醒」显示「重测」按钮，复用既有 `POST /api/admin/wecom-bot/test` 与 `/api/admin/wecom-app/test`（零新接口、零迁移、零契约变更）；成功刷新状态，失败行内展示原因；微信订阅无服务端主动测试入口故不显示重测 |
+| 守门 | `notify_health_test.go` 新增 `TestNotifyTransientRetry`：瞬时失败重试一次后成功且 `failCount=0`、非瞬时错误只发一次并落失败；`NotifySettings.spec.ts` +1 例（共 6 例）钉住一键重测调用正确接口、刷新状态与失败行内提示 |
+
+**验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3207 例、`vue-tsc`、`eslint`、`vite build` 全绿；迁移与 OpenAPI 零改动（history 105、基线 40 表 / 611 项、192 paths / 191 路由）。
+线上：后端交叉编译 sha256 `01f02a4e…` 替换并重启 `:8081`（pid `241347`，备份 `server-linux-amd64.bak-20261229124200`），日志 `[MIGRATE] 数据库已是最新`；前端壳 `index-Q1xsXnKO.js` → `index-Csy-2Yqd.js`（同步本地 `frontend/dist`）；服务器侧前置自检 0 失败、`/healthz/ready` 200，测试站 `:8080` 未受影响。

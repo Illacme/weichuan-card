@@ -13,29 +13,39 @@
         <el-button link type="primary" size="small" :loading="healthLoading" @click="loadHealth">刷新</el-button>
       </div>
       <p v-if="healthError" class="health-error">投递状态暂不可用：{{ healthError }}；下方两个页签仍可正常配置。</p>
-      <div v-else class="health-grid">
-        <div
-          v-for="c in health.channels"
-          :key="c.channel"
-          class="health-item"
-          :class="{ 'has-error': !!c.lastError }"
-        >
-          <div class="health-row">
-            <span class="health-name">{{ c.label }}</span>
-            <span class="health-tag" :class="statusClass(c)">{{ statusText(c) }}</span>
-            <button v-if="c.tab" type="button" class="health-link" @click="switchTab(c.tab as TabName)">去配置</button>
-            <span v-else-if="c.lastError" class="health-hint">请在小程序补充授权</span>
+      <template v-else>
+        <p v-if="retestError" class="health-error">{{ retestError }}</p>
+        <div class="health-grid">
+          <div
+            v-for="c in health.channels"
+            :key="c.channel"
+            class="health-item"
+            :class="{ 'has-error': !!c.lastError }"
+          >
+            <div class="health-row">
+              <span class="health-name">{{ c.label }}</span>
+              <span class="health-tag" :class="statusClass(c)">{{ statusText(c) }}</span>
+              <button
+                v-if="c.tab && c.configured"
+                type="button"
+                class="health-link"
+                :disabled="retesting === c.channel"
+                @click="retest(c)"
+              >{{ retesting === c.channel ? '重测中…' : '重测' }}</button>
+              <button v-if="c.tab" type="button" class="health-link" @click="switchTab(c.tab as TabName)">去配置</button>
+              <span v-else-if="c.lastError" class="health-hint">请在小程序补充授权</span>
+            </div>
+            <p v-if="c.lastError" class="health-err">
+              {{ c.lastSubject ? `【${c.lastSubject}】` : '' }}{{ c.lastError
+              }}<span v-if="c.failCount > 1">（连续 {{ c.failCount }} 次）</span>
+            </p>
+            <p class="health-time">
+              <span v-if="c.lastErrorAt">上次失败：{{ formatTime(c.lastErrorAt) }}</span>
+              <span v-if="c.lastOkAt">{{ c.lastErrorAt ? ' · ' : '' }}上次成功：{{ formatTime(c.lastOkAt) }}</span>
+            </p>
           </div>
-          <p v-if="c.lastError" class="health-err">
-            {{ c.lastSubject ? `【${c.lastSubject}】` : '' }}{{ c.lastError
-            }}<span v-if="c.failCount > 1">（连续 {{ c.failCount }} 次）</span>
-          </p>
-          <p class="health-time">
-            <span v-if="c.lastErrorAt">上次失败：{{ formatTime(c.lastErrorAt) }}</span>
-            <span v-if="c.lastOkAt">{{ c.lastErrorAt ? ' · ' : '' }}上次成功：{{ formatTime(c.lastOkAt) }}</span>
-          </p>
         </div>
-      </div>
+      </template>
     </div>
 
     <!-- 吸顶页签栏：把「群机器人广播」与「企微 / 钉钉自建应用定向提醒」两条外部通道收进
@@ -73,13 +83,18 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { getNotifyHealth, type NotifyHealthChannel, type NotifyHealthData } from '@/api/notify'
+import { testWecomBot } from '@/api/wecom'
+import { testWecomApp } from '@/api/wecomApp'
 import WecomNotify from './WecomNotify.vue'
 import WecomApp from './WecomApp.vue'
 
 const health = ref<NotifyHealthData>({ companyId: 0, channels: [] })
 const healthLoading = ref(false)
 const healthError = ref('')
+const retesting = ref('')
+const retestError = ref('')
 
 function formatTime(iso: string | null): string {
   if (!iso) return '—'
@@ -109,6 +124,24 @@ async function loadHealth() {
     healthError.value = e?.message || '读取失败'
   } finally {
     healthLoading.value = false
+  }
+}
+
+// 一键重测：复用两条通道已有的测试接口，不新增后端契约；
+// 订阅消息没有服务端主动测试入口（需真机触发），故不显示重测按钮。
+async function retest(c: NotifyHealthChannel) {
+  if (retesting.value || !c.configured) return
+  retesting.value = c.channel
+  retestError.value = ''
+  try {
+    if (c.channel === 'bot') await testWecomBot()
+    else if (c.channel === 'directed_app') await testWecomApp()
+    ElMessage.success('测试消息已发送，请查看对应群 / 应用消息')
+    await loadHealth()
+  } catch (e: any) {
+    retestError.value = `${c.label}重测失败：${e?.message || '请稍后重试'}`
+  } finally {
+    retesting.value = ''
   }
 }
 
@@ -221,6 +254,7 @@ onMounted(() => {
   color: #303133;
 }
 .health-tag {
+  margin-right: auto;
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 3px;
@@ -238,7 +272,6 @@ onMounted(() => {
   background: #f4f4f5;
 }
 .health-link {
-  margin-left: auto;
   appearance: none;
   background: none;
   border: none;
@@ -246,8 +279,11 @@ onMounted(() => {
   font-size: 12px;
   color: var(--el-color-primary, #409eff);
 }
+.health-link:disabled {
+  color: #c0c4cc;
+  cursor: not-allowed;
+}
 .health-hint {
-  margin-left: auto;
   font-size: 11px;
   color: #e6a23c;
 }
