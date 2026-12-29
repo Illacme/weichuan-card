@@ -308,8 +308,7 @@ describe('content/CompanyProfile', () => {
   })
 
   // 简介展示档位（大/中/小/关闭）已迁到「小程序设置 → 名片页面样式」页签，
-  // 经 home-layout 端点读写；本页保存不再提交 introFontScale（后端指针部分更新，
-  // 不传即不写），以免用缺省值冲掉样式页里客户选好的档位。相关断言在 HomeLayout.spec。
+  // 经 home-layout 端点读写；本页保存不再提交 introFontScale。相关断言在 HomeLayout.spec。
 
   it('视频号档：展开 channelId / feedId / feed-token 三项', async () => {
     const w = await mountPage()

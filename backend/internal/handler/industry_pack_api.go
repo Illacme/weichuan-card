@@ -168,12 +168,9 @@ type packView struct {
 	Variants      map[string]string  `json:"variants"`
 	Features      []string           `json:"features"`
 	Categories    []packCategoryView `json:"categories"`
-	// AdvancedAppearance 是历史字段：内置 4 风格 + 10 配色全部基础可用后恒为 false。
-	// 保留在下发契约里仅为兼容旧前端，不代表收费或授权要求，端上不再消费。
-	AdvancedAppearance bool             `json:"advancedAppearance"`
-	Content            packContentView  `json:"content"`
-	Workflow           packWorkflowView `json:"workflow"`
-	Assets             packAssetsView   `json:"assets"`
+	Content       packContentView    `json:"content"`
+	Workflow      packWorkflowView   `json:"workflow"`
+	Assets        packAssetsView     `json:"assets"`
 	// RecommendedAssets 按包关键词解析出的三组推荐素材缩略图（平台/企业包详情只读展示）。
 	// 与 Assets 里的关键词同源，但给运营看到的是真实图片，不只是一串标签。
 	RecommendedAssets []packRecommendedGroupView `json:"recommendedAssets"`
@@ -182,10 +179,6 @@ type packView struct {
 	Usage packUsageView `json:"usage"`
 }
 
-// advancedAppearance 外观是否属于「需要授权」的组合。
-//
-// 判据必须与 industrypack 校验、开通准入三处同名同源（同一个 mptemplate 函数）：
-// 任一处自己写一份白名单，就会出现「校验说不需要授权、界面却标红」这种自相矛盾。
 // applyPackRuntime 把运行时覆盖状态填进平台侧包视图。
 // 列表与详情必须都调：只在一处接会让「刷新单个包」和整表显示互相矛盾。
 func applyPackRuntime(v *packView, p *industrypack.Pack, overrides map[string]bool) {
@@ -197,10 +190,6 @@ func applyPackRuntime(v *packView, p *industrypack.Pack, overrides map[string]bo
 	if configured && p.Status != industrypack.StatusStable {
 		v.RuntimeOverride = false
 	}
-}
-
-func advancedAppearance(p *industrypack.Pack) bool {
-	return mptemplate.IsAdvancedCombo(p.Appearance.StyleID, p.Appearance.BrandColorID)
 }
 
 // templateByID 从 mptemplate 清单取一张模板卡；展示名与色块主色都从这里来，
@@ -250,9 +239,6 @@ func toPackView(p *industrypack.Pack) packView {
 	if p.Appearance.BgGradientStrength != nil {
 		v.BgGradientStrength = *p.Appearance.BgGradientStrength
 	}
-	// 与 industrypack 的校验同一判据：一处判「必须声明依赖」，一处判「界面要提示」，
-	// 用的必须是同一个函数，否则会出现「校验说不需要授权、界面却标红」的矛盾。
-	v.AdvancedAppearance = advancedAppearance(p)
 	// 指针字段逐个复制：p 是包级缓存，调用方拿到视图后若解引用改写会污染下一次开通。
 	v.Content = packContentView{
 		IntroTitle:       cloneStrPtr(p.Content.IntroTitle),
@@ -530,22 +516,21 @@ func RegisterIndustryPacks(r *gin.Engine, db *gorm.DB, res storage.Resolver, ref
 // 一个无意义的统计块。这里用一个独立结构显式列出字段，避免两处视图漂移的办法
 // 是内容全部由 toPackView 填好后逐字段拷过来。
 type tenantPackView struct {
-	Code               string                     `json:"code"`
-	Name               string                     `json:"name"`
-	Version            string                     `json:"version"`
-	Description        string                     `json:"description"`
-	StyleID            string                     `json:"styleId"`
-	BrandColor         string                     `json:"brandColorId"`
-	StylePresetID      string                     `json:"stylePresetId"`
-	Variants           map[string]string          `json:"variants"`
-	Features           []string                   `json:"features"`
-	Categories         []packCategoryView         `json:"categories"`
-	AdvancedAppearance bool                       `json:"advancedAppearance"`
-	Content            packContentView            `json:"content"`
-	Workflow           packWorkflowView           `json:"workflow"`
-	Assets             packAssetsView             `json:"assets"`
-	RecommendedAssets  []packRecommendedGroupView `json:"recommendedAssets"`
-	Dashboard          packDashboardView          `json:"dashboard"`
+	Code              string                     `json:"code"`
+	Name              string                     `json:"name"`
+	Version           string                     `json:"version"`
+	Description       string                     `json:"description"`
+	StyleID           string                     `json:"styleId"`
+	BrandColor        string                     `json:"brandColorId"`
+	StylePresetID     string                     `json:"stylePresetId"`
+	Variants          map[string]string          `json:"variants"`
+	Features          []string                   `json:"features"`
+	Categories        []packCategoryView         `json:"categories"`
+	Content           packContentView            `json:"content"`
+	Workflow          packWorkflowView           `json:"workflow"`
+	Assets            packAssetsView             `json:"assets"`
+	RecommendedAssets []packRecommendedGroupView `json:"recommendedAssets"`
+	Dashboard         packDashboardView          `json:"dashboard"`
 }
 
 func toTenantPackView(p *industrypack.Pack) tenantPackView {
@@ -555,8 +540,7 @@ func toTenantPackView(p *industrypack.Pack) tenantPackView {
 		Description: v.Description, StyleID: v.StyleID, BrandColor: v.BrandColor,
 		StylePresetID: v.StylePresetID, Variants: v.Variants,
 		Features: v.Features, Categories: v.Categories,
-		AdvancedAppearance: v.AdvancedAppearance,
-		Content:            v.Content, Workflow: v.Workflow, Assets: v.Assets,
+		Content: v.Content, Workflow: v.Workflow, Assets: v.Assets,
 		RecommendedAssets: v.RecommendedAssets, Dashboard: v.Dashboard,
 	}
 }

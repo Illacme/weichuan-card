@@ -40,9 +40,8 @@ vi.mock('@/api/industryPacks', () => ({
     data: [
       {
         code: 'engineering-electrical', name: '工程机电', version: '1.0.0', status: 'stable',
-        description: '', styleId: 'default', brandColorId: 'brand-indigo', advancedAppearance: true,
+        description: '', styleId: 'default', brandColorId: 'brand-indigo',
         // 后端 mptemplate 清单下发的中文展示名与色块主色；预览必须显示这些而非裸 id。
-        // advancedAppearance 故意留 true：内置全部免费后它是历史字段，前端不该再渲染收费标签。
         styleName: '紧凑信息', brandColorName: '靛蓝', primaryColor: '#38429c', bgGradientStrength: 100,
         features: [],
         categories: [
@@ -58,8 +57,7 @@ vi.mock('@/api/industryPacks', () => ({
       },
       {
         code: 'manufacturing-dealer', name: '制造业经销商', version: '1.0.0', status: 'stable',
-        description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
-        features: [],
+        description: '', styleId: 'default', brandColorId: '',         features: [],
         categories: [
           { name: '经销商', sort: 1 }, { name: '工程项目', sort: 2 },
           { name: '售后网点', sort: 3 }, { name: '设备维保', sort: 4 },
@@ -74,8 +72,7 @@ vi.mock('@/api/industryPacks', () => ({
       },
       {
         code: 'old-pack', name: '已退役包', version: '0.9.0', status: 'deprecated',
-        description: '', styleId: 'default', brandColorId: '', advancedAppearance: false,
-        features: [],
+        description: '', styleId: 'default', brandColorId: '',         features: [],
         categories: [],
         content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
         workflow: { showLeadEntry: null, leadPromiseDays: null },
@@ -2335,8 +2332,6 @@ describe('企业管理 · 开通企业选行业包', () => {
     expect(dlg.text()).not.toContain('0 条分类骨架')
   })
 
-  // 内置 14 款全部基础可用后，advancedAppearance 是恒 false 的历史字段。
-  // fixture 故意设 true：界面只要还渲染收费标签就变红。
   it('选包预览显示中文风格名/配色名/色块/浓度，不再有「需要高级版授权」死标签', async () => {
     const w = await openCreate()
     const dlg = w.find('.el-dialog')

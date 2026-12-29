@@ -20,26 +20,17 @@
     />
 
     <!-- 风格系统 v2 预设清单（只读）：这里给平台运营看合同层有哪些预设，
-         真正套用入口在「内容管理 → 风格模板」第 4 步；旧后端 enabled=false 时保留未开放文案。 -->
+         真正套用入口在「内容管理 → 风格模板」第 4 步。 -->
     <el-collapse v-if="stylePresets" class="style-preset-collapse">
       <el-collapse-item name="presets">
         <template #title>
-          <span>{{ stylePresets.enabled ? '风格预设组合（只读 · 已支持整组套用）' : '风格预设组合（只读 · 整组套用未开放）' }}</span>
-          <el-tag v-if="stylePresets.enabled" type="success" size="small" effect="plain" style="margin-left: 8px">
-            已启用
-          </el-tag>
-          <el-tag v-else type="info" size="small" effect="plain" style="margin-left: 8px">
-            整组套用未开放
-          </el-tag>
+          <span>风格预设组合（只读 · 已支持整组套用）</span>
+          <el-tag type="success" size="small" effect="plain" style="margin-left: 8px">已启用</el-tag>
         </template>
-        <div v-if="stylePresets.enabled" class="preset-note">
+        <div class="preset-note">
           模块变体（如名片卡侧栏、业绩横滑、服务图标网格）与整套预设均已在「内容管理 → 风格模板」第 4 步可选，
           选预设后展开为 layoutVariants 保存，仍可逐模块微调；这里列出的清单仅作只读展示。
           变体最终观感以真机验收 T61–T67 为准。
-        </div>
-        <div v-else class="preset-note">
-          模块变体（如名片卡侧栏、业绩横滑、服务图标网格）已在「内容管理 → 风格模板」第 4 步逐项可选；
-          这里列出的预设组合仅作只读展示，整组一键套用尚未开放。变体最终观感以真机验收 T61–T66 为准。
         </div>
         <div class="preset-modules">
           <div v-for="v in stylePresets.variants" :key="v.module" class="preset-module">
@@ -411,8 +402,7 @@ function openPreview(p: IndustryPack) {
 // 要加包就改 internal/industrypack/packs/ 并随版本发布。
 
 const rows = ref<IndustryPack[]>([])
-// 本地状态筛选：与状态列「可用于开通 / 已停用 / 已退役」一一对齐，
-// 用 runtimeEnabled 而非直接读字段，保证与旧后端降级口径一致。
+// 本地状态筛选：与状态列「可用于开通 / 已停用 / 已退役」一一对齐。
 const statusFilter = ref('')
 const visibleRows = computed(() => {
   const f = statusFilter.value
@@ -428,10 +418,9 @@ const loading = ref(false)
 // 后台启用 / 停用：包内容仍是编译内置的只读资产，这里只切数据库里的覆盖行。
 // 同一时刻只允许一个开关在途，避免连点两次把最后一次的中间态写回界面。
 const statusBusyCode = ref('')
-// 与后端 packRuntimeEnabled 同口径：字段缺失（旧后端二进制 / 接口降级）时跟随 status，
-// 不能把 undefined 当 false——否则后端没重启就会让整页包误报「已停用」。
+// 与后端 packRuntimeEnabled 同口径：清单 status 与覆盖行共同决定运行时可用性。
 function runtimeEnabled(p: IndustryPack): boolean {
-  return p.status === 'stable' && p.runtimeEnabled !== false
+  return p.status === 'stable' && p.runtimeEnabled === true
 }
 async function toggleStatus(p: IndustryPack) {
   if (statusBusyCode.value) return

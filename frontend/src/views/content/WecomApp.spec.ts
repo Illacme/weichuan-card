@@ -125,7 +125,7 @@ describe('WecomApp 企微定向提醒', () => {
     w.vm.secretInput = 'app-secret-value-123456'
     await w.vm.save()
     expect(mocks.saveWecomApp).toHaveBeenCalledWith({
-      enabled: true, corpId: 'wwcorp123456', agentId: '1000002', secret: 'app-secret-value-123456',
+      provider: 'wecom', enabled: true, corpId: 'wwcorp123456', agentId: '1000002', secret: 'app-secret-value-123456',
     })
     expect(w.vm.formError).toBe('')
   })
@@ -140,7 +140,7 @@ describe('WecomApp 企微定向提醒', () => {
 
     w.vm.enabledInput = false
     await w.vm.save()
-    expect(mocks.saveWecomApp).toHaveBeenCalledWith({ enabled: false })
+    expect(mocks.saveWecomApp).toHaveBeenCalledWith({ provider: 'wecom', enabled: false })
     expect(w.vm.cfg.secretMasked).toBe('app-****3456')
     expect(w.vm.secretInput).toBe('')
     expect(w.find('input[placeholder*="app-****3456"]').exists()).toBe(true)
@@ -164,6 +164,7 @@ describe('WecomApp 企微定向提醒', () => {
     w.vm.adminMap['7'] = ''
     await w.vm.saveMappings()
     expect(mocks.saveWecomApp).toHaveBeenCalledWith({
+      provider: 'wecom',
       staffUserids: { '12': 'hr.li' },
       adminUserids: { '7': '' },
     })

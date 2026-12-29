@@ -182,16 +182,7 @@ async function loadRecommended() {
   try {
     const resp = await getRecommendedAssets()
     if (resp.code === 0 && resp.data) {
-      // 优先用 groups（三组）；旧后端只回单组时，用顶层兼容字段兜底成 icon 组。
-      if (resp.data.groups && resp.data.groups.length) {
-        recommended.value = resp.data.groups
-      } else {
-        recommended.value = [{
-          category: resp.data.category || 'icon',
-          keywords: resp.data.keywords || [],
-          items: resp.data.items || [],
-        }]
-      }
+      recommended.value = resp.data.groups || []
     }
   } catch {
     // 拦截器已提示；推荐位缺失不影响选择素材

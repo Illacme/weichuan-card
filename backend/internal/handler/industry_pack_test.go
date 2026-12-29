@@ -364,8 +364,7 @@ func TestListIndustryPacksForPlatform(t *testing.T) {
 			require.Equal(t, "#8a5a08", p["primaryColor"])
 			require.EqualValues(t, 90, p["bgGradientStrength"])
 		}
-		// 首发包是免费组合：界面不该给它标「需要授权」
-		require.Equal(t, false, p["advancedAppearance"])
+		require.NotContains(t, p, "advancedAppearance", "恒 false 的历史字段已移除")
 		// 文案 / 流程 / 素材 / 看板：清单必须全量下发，否则后台看不到包改了什么。
 		// 指针为 nil 的字段应序列化成 null（不是省略），前端才能区分「不设定」。
 		content, ok := p["content"].(map[string]interface{})

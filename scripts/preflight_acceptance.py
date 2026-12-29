@@ -87,6 +87,8 @@ def check_static_codes(repo):
         ("0180", "手机端统计按员工", "miniprogram/pages/admin/stat/stat.wxml", "onStaffSortChange"),
         ("0181", "H5 手机适配 15 页断点", "frontend/src/views/phoneH5Adaptation.spec.ts", "15 页全部接 useBreakpoint"),
         ("0181", "H5 内容与展示手机预览浮层", "frontend/src/views/content/HomeLayout.vue", "pv-overlay"),
+        ("0182", "迁移目录去旧形态自动切换", "backend/internal/migrate/apply.go", "expectedMigrations"),
+        ("0182", "PII 密文严格前缀校验", "backend/internal/pii/pii.go", "密文缺少"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

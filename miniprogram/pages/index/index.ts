@@ -523,9 +523,9 @@ Page({
         const icon = assetUrl(s.icon)
         return { ...s, icon, iconThumb: thumbnailURL(icon) }
       })
-      // 主题两轴同样在响应根级：resolveTheme 优先 styleId/brandColorId，
-      // 旧后端只下发 templateId 时拆成 (style, brand)；缓存到 Storage 并广播给
-      // 已渲染的页面栈，否则从名片墙点进名片时那一页还停在默认蓝（下次冷启动才统一）。
+      // 主题两轴同样在响应根级：resolveTheme 按 styleId/brandColorId 归一；
+      // 缓存到 Storage 并广播给已渲染的页面栈，否则从名片墙点进名片时那一页
+      // 还停在默认蓝（下次冷启动才统一）。
       const sel = resolveTheme(layout)
       // 0096：员工端有限自助的整体风格覆盖（/api/card 根级 cardStyle）。
       // 品牌配色仍跟随企业 VI，只覆盖风格轴；缺省/空串 = 跟随企业当前风格。

@@ -38,9 +38,6 @@ type stylePresetsData struct {
 	Presets []stylePresetView `json:"presets"`
 	// Variants 每个模块的变体白名单。前端据此渲染「风格模板」第 4 步的单模块选择。
 	Variants []variantDefView `json:"variants"`
-	// Enabled 表示「整套预设一键套用」已开放；单模块变体选择不受此项控制。
-	// 旧后端仍返回 false 时，管理端保留只读展示，不把整套预设当成可选。
-	Enabled bool `json:"enabled"`
 }
 
 // RegisterStylePresets 挂载风格预设只读接口。
@@ -62,7 +59,7 @@ func RegisterStylePresets(r *gin.Engine, db *gorm.DB) {
 			vv = append(vv, variantDefView{Module: m, Variants: stylepreset.VariantList(m)})
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": stylePresetsData{
-			Presets: pv, Variants: vv, Enabled: true,
+			Presets: pv, Variants: vv,
 		}})
 	})
 }

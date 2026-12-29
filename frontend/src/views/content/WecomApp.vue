@@ -332,19 +332,12 @@ async function load() {
   }
 }
 
-function providerOfPayload(): Partial<WecomAppSavePayload> {
-  // 企微默认不传 provider，向后兼容 0103 存量契约；钉钉 / 飞书或切回企微时显式带上。
-  return providerInput.value !== 'wecom' || cfg.value.provider !== 'wecom'
-    ? { provider: providerInput.value }
-    : {}
-}
-
 async function save() {
   if (!loadOk.value || saving.value) return
   const corp = corpInput.value.trim()
   const agent = agentInput.value.trim()
   const secret = secretInput.value.trim()
-  const payload: WecomAppSavePayload = { ...providerOfPayload(), enabled: enabledInput.value }
+  const payload: WecomAppSavePayload = { provider: providerInput.value, enabled: enabledInput.value }
   if ((!cfg.value.configured || switchHint.value) && (!corp || !secret || (needsAgent.value && !agent))) {
     formError.value = `请填写 ${credentialHint.value}`
     return
@@ -404,7 +397,7 @@ async function saveMappings() {
   formError.value = ''
   savingMap.value = true
   try {
-    const d = await saveWecomApp({ ...providerOfPayload(), staffUserids, adminUserids })
+    const d = await saveWecomApp({ provider: providerInput.value, staffUserids, adminUserids })
     apply(d)
     ElMessage.success('已保存成员映射')
   } catch (e: any) {

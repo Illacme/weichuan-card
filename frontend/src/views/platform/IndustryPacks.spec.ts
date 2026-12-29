@@ -22,7 +22,6 @@ vi.mock('@/api/industryPacks', () => ({
 vi.mock('@/api/stylePresets', () => ({ getStylePresets: vi.fn() }))
 
 const stylePresetsPayload = {
-  enabled: false,
   presets: [
     { id: 'compat-default', name: '标准均衡（兼容）', description: '', legacyStyleId: 'default', variants: {} },
     { id: 'compat-ink', name: '紧凑信息（兼容）', description: '', legacyStyleId: 'ink', variants: {} },
@@ -146,7 +145,7 @@ const packs = [
     runtimeEnabled: true,
     description: '机电安装、配电施工、设备工程类企业', styleId: 'default', styleName: '标准均衡', brandColorId: 'brand-indigo', brandColorName: '靛蓝', primaryColor: '#38429c', bgGradientStrength: 100,
     stylePresetId: 'compat-default', variants: { hero: 'badge', achievements: 'grid' },
-    advancedAppearance: false, features: [],
+    features: [],
     categories: [
       { name: '居住住宅', sort: 1, iconAssetId: 'icon-building-2', iconThumb: 'icons/icon-building-2.png' },
       { name: '医院、学校', sort: 2, iconAssetId: 'icon-hospital', iconThumb: 'icons/icon-hospital.png' },
@@ -169,7 +168,7 @@ const packs = [
     code: 'old-pack', name: '老包', version: '0.9.0', status: 'deprecated',
     runtimeEnabled: false,
     description: '', styleId: 'ink', styleName: '紧凑信息', brandColorId: 'brand-blue', brandColorName: '宝蓝', primaryColor: '#334155', bgGradientStrength: 80,
-    stylePresetId: 'compat-ink', variants: {}, advancedAppearance: true,
+    stylePresetId: 'compat-ink', variants: {},
     features: ['mp_template_advanced'],
     categories: [{ name: '旧分类', sort: 1 }],
     content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
@@ -316,17 +315,6 @@ describe('行业包页 · 只读清单', () => {
     expect(retired.findAll('button').some((b) => ['启用', '停用'].includes(b.text()))).toBe(false)
   })
 
-  it('旧后端未下发运行时字段时跟随 status，不把整页误报成「已停用」', async () => {
-    // devserver / 生产后端还是旧二进制时，packView 没有 runtimeEnabled；
-    // 此时显示「可用于开通」才与后端 packRuntimeEnabled 的「缺行跟随 status」一致。
-    const legacy = structuredClone(packs).map(({ runtimeEnabled: _enabled, ...rest }: any) => rest)
-    ;(listIndustryPacks as any).mockResolvedValueOnce({ code: 0, data: legacy })
-    const w = await setup()
-    const stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
-    expect(stable.text()).toContain('可用于开通')
-    expect(stable.text()).not.toContain('已停用')
-  })
-
   it('停用 / 启用调用后台覆盖接口并同步行内状态（同一时刻只处理一个包）', async () => {
     const w = await setup()
     let stable = w.findAll('.el-table-row').find((r) => r.text().includes('工程机电'))!
@@ -428,27 +416,27 @@ describe('行业包页 · 只读清单', () => {
     expect(retired!.text()).not.toContain('可用于开通')
   })
 
-  it('风格预设组合只读展示：整组套用标未开放，指向风格模板第 4 步的逐模块选择', async () => {
+  it('风格预设组合只读展示：已支持整组套用，指向风格模板第 4 步', async () => {
     const w = await setup()
     expect(getStylePresets).toHaveBeenCalled()
     const collapse = w.find('.style-preset-collapse')
     expect(collapse.exists()).toBe(true) // 预设区块应渲染
     const text = collapse.text()
-    expect(text).toContain('只读 · 整组套用未开放')
-    expect(text).not.toContain('规划中') // 单模块变体早已可选，不能再让人误以为整套风格系统没做完
-    expect(text).toContain('整组套用未开放') // enabled=false 只挡整组套用，不能让人以为整体不可选
+    expect(text).toContain('只读 · 已支持整组套用')
+    expect(text).toContain('已启用')
+    expect(text).not.toContain('整组套用未开放')
+    expect(text).not.toContain('规划中')
     expect(text).toContain('内容管理 → 风格模板')
     expect(text).toContain('第 4 步')
-    expect(text).toContain('真机验收 T61–T66')
+    expect(text).toContain('真机验收 T61–T67')
     // 第 0 期旧文案不得回潮：变体已可选可存，不再说端上不支持 / 后续版本上线
     expect(text).not.toContain('端上尚未支持')
     expect(text).not.toContain('端上渲染将在后续版本')
-    expect(text).not.toContain('已启用')
     // 模块变体来自接口，不在前端写死
     expect(text).toContain('hero')
     expect(text).toContain('sidebar')
     expect(text).toContain('horizontal')
-    // 4 个兼容预设里至少出现前两个（名字 + 对应旧风格）
+    // 兼容预设里至少出现前两个（名字 + 对应旧风格）
     expect(text).toContain('标准均衡（兼容）')
     expect(text).toContain('兼容现有风格 default')
   })
@@ -536,30 +524,5 @@ describe('行业包页 · 只读清单', () => {
       )
     }
     expect(src.match(/class="resp-dialog"/g)).toHaveLength(2)
-  })
-})
-
-describe('行业包页 · 风格预设 enabled=true 的现行口径', () => {
-  beforeEach(() => {
-    isPhoneRef.value = false
-    vi.clearAllMocks()
-    ;(listIndustryPacks as any).mockResolvedValue({ code: 0, data: structuredClone(packs) })
-    ;(getStylePresets as any).mockResolvedValue({
-      code: 0,
-      data: { ...stylePresetsPayload, enabled: true },
-    })
-    ;(getIndustryPackHistory as any).mockResolvedValue({ code: 0, data: [] })
-  })
-
-  it('enabled=true 时标「已启用」，整组套用入口指向风格模板第 4 步', async () => {
-    const w = await setup()
-    const collapse = w.find('.style-preset-collapse')
-    const text = collapse.text()
-    expect(text).toContain('已支持整组套用')
-    expect(text).toContain('已启用')
-    expect(text).not.toContain('整组套用未开放')
-    expect(text).toContain('内容管理 → 风格模板')
-    expect(text).toContain('第 4 步')
-    expect(text).toContain('T61–T67')
   })
 })

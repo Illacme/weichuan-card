@@ -74,10 +74,10 @@ var (
 	feishuAppSendEndpoint    = "https://open.feishu.cn/open-apis/im/v1/messages"
 )
 
-// validDirectedProvider 归一化 provider：空串（0103 存量行）按 wecom 处理。
+// validDirectedProvider 校验定向提醒厂商，空串不再按企微隐式回落。
 func validDirectedProvider(p string) (string, bool) {
 	switch strings.TrimSpace(p) {
-	case "", directedWecom:
+	case directedWecom:
 		return directedWecom, true
 	case directedDingtalk:
 		return directedDingtalk, true

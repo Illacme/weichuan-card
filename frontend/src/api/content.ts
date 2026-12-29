@@ -7,11 +7,6 @@ export function getCompanyInfo() {
 export function saveCompanyInfo(p: {
   fullName: string
   shortName: string
-  /**
-   * 首页视频下方公司名展示档位已迁到「名片页面样式」页签，走 saveHomeLayout 提交。
-   * 保留为可选仅为兼容旧调用：不传后端即不写这列，不会冲掉样式页的设置。
-   */
-  companyNameScale?: string
   address: string
   tel: string
   logo: string
@@ -29,11 +24,6 @@ export function getCompanyProfile() {
 }
 export function saveCompanyProfile(p: {
   introText: string
-  /**
-   * 简介文字展示档位已迁到「名片页面样式」页签，走 saveHomeLayout 提交。
-   * 保留为可选仅为兼容旧调用：不传后端即不写这列，不会冲掉样式页的设置。
-   */
-  introFontScale?: string
   videoSource: string
   videoChannelId: string
   /**

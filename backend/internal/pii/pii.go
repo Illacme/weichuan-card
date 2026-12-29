@@ -138,15 +138,14 @@ func Encrypt(plain string) (string, error) {
 
 // Decrypt 解密密文（用包级当前密钥）。
 //
-// 兼容语义：不带 "v1:" 前缀的值按「历史明文」原样返回——这样回填前的老数据
-// 也能正常读出来（回填见 storage 层/启动自检 Backfill）。真正的密文解密失败
-// （密钥不对 / 数据被篡改）返回错误，绝不把密文或错误明文交给上层。
+// 只接受 "v1:" 前缀密文：不带前缀的值（历史明文 / 被截断的密文）一律报错，
+// 由调用方留空并记日志，绝不把库里的裸明文当已解密结果透出到界面。
 func Decrypt(enc string) (string, error) {
 	if enc == "" {
 		return "", nil
 	}
 	if !strings.HasPrefix(enc, cipherPrefix) {
-		return enc, nil // 历史明文（尚未回填）
+		return "", fmt.Errorf("密文缺少 %s 前缀（疑似未加密或数据损坏）", cipherPrefix)
 	}
 	if keyErr != nil {
 		return "", keyErr
@@ -175,7 +174,7 @@ func DecryptWithKey(b64Key, enc string) (string, error) {
 		return "", nil
 	}
 	if !strings.HasPrefix(enc, cipherPrefix) {
-		return enc, nil // 历史明文（尚未回填）
+		return "", fmt.Errorf("密文缺少 %s 前缀（疑似未加密或数据损坏）", cipherPrefix)
 	}
 	var k [32]byte
 	if err := loadKeyInto(b64Key, &k); err != nil {

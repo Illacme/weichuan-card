@@ -42,3 +42,12 @@ func decPII(where, s string) string {
 	}
 	return v
 }
+
+// decPIIWithLiteral 处理裸 SQL 的 COALESCE 回落字面量（如「已删除」「企业视频」）：
+// 只有精确等于字面量才原样放行，其余值仍必须走严格解密，不留明文直通口子。
+func decPIIWithLiteral(where, s, literal string) string {
+	if s == literal {
+		return literal
+	}
+	return decPII(where, s)
+}

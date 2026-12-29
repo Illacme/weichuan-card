@@ -51,16 +51,17 @@ func TestDecPIILogsFailureWithoutLeakingValue(t *testing.T) {
 		"日志应带失败原因，便于判断是不是换钥：%q", out)
 }
 
-func TestDecPIIKeepsLegacyPlaintextAndValidCipherQuiet(t *testing.T) {
+func TestDecPIIOnlyAllowsExactCOALESCESentinel(t *testing.T) {
 	enc, err := pii.Encrypt("李四")
 	require.NoError(t, err)
 
 	out := capturePIILog(t, func() {
-		require.Equal(t, "已删除", decPII("admin/stats.source-top", "已删除"),
-			"COALESCE 回落的历史明文不是密文，必须原样返回")
+		require.Equal(t, "已删除", decPIIWithLiteral("admin/stats.source-top", "已删除", "已删除"),
+			"COALESCE 回落的字面量必须原样返回")
 		require.Equal(t, "李四", decPII("admin/stats.detail", enc))
 		require.Equal(t, "", decPII("admin/stats.detail", ""), "空值不解密、不报错")
+		require.Equal(t, "", decPIIWithLiteral("admin/stats.source-top", "13800138000", "已删除"),
+			"任意明文不得透出")
 	})
-	require.NotContains(t, out, "[PII][WARN]",
-		"正常路径不该刷 WARN，否则真出事时会被噪音淹没：%q", out)
+	require.Contains(t, out, "[PII][WARN]", "非法明文必须留痕")
 }

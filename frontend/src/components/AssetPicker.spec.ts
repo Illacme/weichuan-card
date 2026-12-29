@@ -195,7 +195,7 @@ describe('AssetPicker', () => {
     // 缺省「没有推荐」：绝大多数用例不关心推荐条，也不该被它干扰计数
     mocks.getRecommendedAssets.mockResolvedValue({
       code: 0,
-      data: { category: 'icon', keywords: [], items: [] },
+      data: { groups: [{ category: 'icon', keywords: [], items: [] }] },
     })
     mocks.adoptAsset.mockResolvedValue({
       code: 0,
@@ -448,7 +448,7 @@ describe('AssetPicker', () => {
   it('搜索时收起推荐条：搜索结果与「本行业常用」并排会让人分不清哪个是命中的', async () => {
     getRecommendedAssets.mockResolvedValue({
       code: 0,
-      data: { category: 'icon', keywords: ['工程'], items: [item('rec-1', '工程施工', 'icon', ['工程'])] },
+      data: { groups: [{ category: 'icon', keywords: ['工程'], items: [item('rec-1', '工程施工', 'icon', ['工程'])] }] },
     })
     const w = mount(AssetPicker, {
       props: { modelValue: true, defaultCategory: 'icon' },
@@ -466,7 +466,7 @@ describe('AssetPicker', () => {
   it('点推荐卡片与点网格卡片走同一套采用流程（单选即采用并关闭）', async () => {
     getRecommendedAssets.mockResolvedValue({
       code: 0,
-      data: { category: 'icon', keywords: ['工程'], items: [item('rec-9', '配电工程', 'icon', ['工程'])] },
+      data: { groups: [{ category: 'icon', keywords: ['工程'], items: [item('rec-9', '配电工程', 'icon', ['工程'])] }] },
     })
     adoptAsset.mockResolvedValue({ code: 0, data: { url: 'http://cdn/uploads/library/rec-9.png' } })
     const w = mount(AssetPicker, {

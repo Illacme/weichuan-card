@@ -96,24 +96,14 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		var req struct {
 			FullName  string `json:"fullName"`
 			ShortName string `json:"shortName"`
-			// 首页公司名展示档位已挪到「小程序设置 → 名片页面样式」页签，走 home-layout PUT 保存。
-			// 这里保留为**可选**指针仅为兼容旧调用：公司信息页不再渲染该控件，提交时不带本字段，
-			// nil 即不写这列——否则会用本页的缺省档位把样式页的设置静默冲掉（半接线比不通更危险）。
-			CompanyNameScale *string `json:"companyNameScale"`
-			Address          string  `json:"address"`
-			Tel              string  `json:"tel"`
-			Logo             string  `json:"logo"`
+			// 首页公司名展示档位由「小程序设置 → 名片页面样式」页签写入，本页不再碰这列。
+			Address string `json:"address"`
+			Tel     string `json:"tel"`
+			Logo    string `json:"logo"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
-		}
-		// 展示档位归一在写入前做一次：空串/脏值落 large，避免把非法值存进库、
-		// 端上拿到不认识的档位后 class 落空（关不掉也调不小，却查不出原因）。
-		// 仅当本次显式提交时才归一/写入（nil = 保持原值）。
-		if req.CompanyNameScale != nil {
-			v := model.NormalizeCompanyNameScale(*req.CompanyNameScale)
-			req.CompanyNameScale = &v
 		}
 		// 写入侧归一（第五十九轮）：落库前把资源字段收敛成带归属前缀的裸键。
 		// 失败必须放弃写入——收到的值要么属于别家企业（串号），要么是伪协议 / 穿越。
@@ -126,12 +116,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		var ci model.CompanyInfo
 		if db.First(&ci, "company_id = ?", cid).Error != nil {
-			// 新建：档位缺省 large（历史行为），仅当显式提交时用提交值。
-			scale := model.DefaultTextScale
-			if req.CompanyNameScale != nil {
-				scale = *req.CompanyNameScale
-			}
-			ci = model.CompanyInfo{CompanyID: cid, FullName: req.FullName, ShortName: req.ShortName, CompanyNameScale: scale, Address: req.Address, Tel: req.Tel, Logo: req.Logo}
+			// 新建：档位缺省 large，展示档位由样式页维护。
+			ci = model.CompanyInfo{CompanyID: cid, FullName: req.FullName, ShortName: req.ShortName, CompanyNameScale: model.DefaultTextScale, Address: req.Address, Tel: req.Tel, Logo: req.Logo}
 			if err := db.Create(&ci).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（新建）", "保存失败，请稍后重试", err)
 				return
@@ -141,11 +127,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"full_name": req.FullName, "short_name": req.ShortName,
 				"address": req.Address, "tel": req.Tel, "logo": req.Logo,
 			}
-			// 只在显式提交档位时写这列：公司信息页已不渲染该控件，缺省提交会冲掉
-			// 样式页里客户选好的档位。
-			if req.CompanyNameScale != nil {
-				updates["company_name_scale"] = *req.CompanyNameScale
-			}
 			if err := db.Model(&ci).Updates(updates).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（更新）", "保存失败，请稍后重试", err)
 				return
@@ -154,9 +135,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 界面「保存后立刻刷新」看起来像没生效（与 company-profile 同一处理）。
 			ci.FullName = req.FullName
 			ci.ShortName = req.ShortName
-			if req.CompanyNameScale != nil {
-				ci.CompanyNameScale = *req.CompanyNameScale
-			}
 			ci.Address = req.Address
 			ci.Tel = req.Tel
 			ci.Logo = req.Logo
@@ -201,18 +179,15 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		cid := targetCompanyID(c)
 		var req struct {
 			IntroText string `json:"introText"`
-			// 简介展示档位已挪到「小程序设置 → 名片页面样式」页签，走 home-layout PUT 保存。
-			// 可选指针仅为兼容旧调用：公司简介页不再渲染该控件，nil 即不写这列，
-			// 避免缺省值冲掉样式页里客户选好的档位。
-			IntroFontScale       *string `json:"introFontScale"`
-			VideoSource          string  `json:"videoSource"`
-			VideoChannelID       string  `json:"videoChannelId"`
-			VideoChannelPlayMode string  `json:"videoChannelPlayMode"`
-			VideoFeedID          string  `json:"videoFeedId"`
-			VideoFeedToken       string  `json:"videoFeedToken"`
-			VideoVid             string  `json:"videoVid"`
-			VideoURL             string  `json:"videoUrl"`
-			VideoFallbackURL     bool    `json:"videoFallbackUrl"`
+			// 简介展示档位由「小程序设置 → 名片页面样式」页签写入，本页不再碰这列。
+			VideoSource          string `json:"videoSource"`
+			VideoChannelID       string `json:"videoChannelId"`
+			VideoChannelPlayMode string `json:"videoChannelPlayMode"`
+			VideoFeedID          string `json:"videoFeedId"`
+			VideoFeedToken       string `json:"videoFeedToken"`
+			VideoVid             string `json:"videoVid"`
+			VideoURL             string `json:"videoUrl"`
+			VideoFallbackURL     bool   `json:"videoFallbackUrl"`
 			// 自托管 MP4 档的备用地址（主源失败时切换）。channels / tencent 档不用它，
 			// 那两档仍把 videoUrl 当兜底源——存量行为保持不变。
 			VideoBackupURL string `json:"videoBackupUrl"`
@@ -251,13 +226,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				return
 			}
 			*f.ptr = v
-		}
-		// 字号是纯展示偏好：非法/空值归一成 large，不因此拒掉整段简介保存。
-		// 归一在写入前做一次，出参直接回归一后的值，避免「存进去的是脏值、读出来是兜底值」。
-		// 仅当显式提交时才归一/写入（nil = 保持原值，见 req 字段注释）。
-		if req.IntroFontScale != nil {
-			v := model.NormalizeIntroFontScale(*req.IntroFontScale)
-			req.IntroFontScale = &v
 		}
 		if !model.IsValidVideoSource(req.VideoSource) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "视频来源取值非法"})
@@ -302,11 +270,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		exists := db.First(&cp, "company_id = ?", cid).Error == nil
 		cp.CompanyID = cid
 		cp.IntroText = req.IntroText
-		// 档位：显式提交用提交值；未提交时，更新分支保留 First 读到的原值，
+		// 档位由样式页维护：更新分支保留 First 读到的原值，
 		// 新建分支（cp 为零值）落缺省 large——不能写空串让端上 radio 落空。
-		if req.IntroFontScale != nil {
-			cp.IntroFontScale = *req.IntroFontScale
-		} else if !exists {
+		if !exists {
 			cp.IntroFontScale = model.DefaultTextScale
 		}
 		cp.VideoSource = req.VideoSource
@@ -334,11 +300,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"video_backup_url":        req.VideoBackupURL,
 			"video_autoplay":          req.VideoAutoplay,
 			"cover":                   req.Cover,
-		}
-		// 只在显式提交档位时写这列：公司简介页已不渲染该控件，缺省提交会冲掉
-		// 样式页里客户选好的档位。
-		if req.IntroFontScale != nil {
-			fields["intro_font_scale"] = *req.IntroFontScale
 		}
 		if exists {
 			// 不判 RowsAffected==0：重复点保存、值没变时 MySQL 返回 0 行受影响，

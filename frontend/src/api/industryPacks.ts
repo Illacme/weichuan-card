@@ -103,7 +103,6 @@ export interface IndustryPack {
   /** 后台运行时是否允许选用本包；退役包恒 false，未配置覆盖时跟随 status */
   runtimeEnabled: boolean
   /** 该外观组合是否需要 mp_template_advanced 授权 */
-  advancedAppearance: boolean
   /** 本包依赖的授权功能键；空 = 只要基础版就能开通 */
   features: string[]
   /** 分类骨架：数组顺序即小程序 Tab 顺序 */

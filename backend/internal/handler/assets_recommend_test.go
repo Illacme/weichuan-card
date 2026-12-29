@@ -116,7 +116,7 @@ func TestAssetRecommendedForCompanyWithPack(t *testing.T) {
 	_, body = tenant.doWithCookie("GET", "/api/admin/assets/recommended", nil)
 	require.EqualValues(t, 0, body["code"])
 	rec := body["data"].(map[string]interface{})
-	require.Equal(t, "icon", rec["category"], "顶层兼容字段仍指向 icon 组（旧前端只读单组）")
+	require.NotContains(t, rec, "category", "顶层单组兼容字段已移除")
 
 	// groups 恒三组，按分类逐组校验：关键词原样回、素材命中本分类关键词。
 	groupByCat := map[string]map[string]interface{}{}
@@ -162,8 +162,13 @@ func TestAssetRecommendedWithoutPackIsEmpty(t *testing.T) {
 	_, body := plat.doWithCookie("GET", "/api/admin/assets/recommended", nil)
 	require.EqualValues(t, 0, body["code"], "平台超管应正常返回空推荐，而不是报错")
 	data := body["data"].(map[string]interface{})
-	require.Empty(t, data["keywords"])
-	require.Empty(t, data["items"])
+	groups := data["groups"].([]interface{})
+	require.Len(t, groups, 3, "无包时仍回三组空推荐")
+	for _, raw := range groups {
+		g := raw.(map[string]interface{})
+		require.Empty(t, g["keywords"])
+		require.Empty(t, g["items"])
+	}
 
 	// 开通一家不带包的企业：同样空，但仍是正常态
 	opened := openCompany(t, plat, map[string]interface{}{"name": "无包企业"})
@@ -174,8 +179,13 @@ func TestAssetRecommendedWithoutPackIsEmpty(t *testing.T) {
 	_, body = tenant.doWithCookie("GET", "/api/admin/assets/recommended", nil)
 	require.EqualValues(t, 0, body["code"])
 	data = body["data"].(map[string]interface{})
-	require.Empty(t, data["items"])
-	require.Empty(t, data["keywords"])
+	groups = data["groups"].([]interface{})
+	require.Len(t, groups, 3, "包下线时仍回三组空推荐")
+	for _, raw := range groups {
+		g := raw.(map[string]interface{})
+		require.Empty(t, g["items"])
+		require.Empty(t, g["keywords"])
+	}
 }
 
 // TestAllPacksRecommendDistinctStyles 守住「包配风格词 → 推荐区分度真正拉开」。
@@ -253,6 +263,11 @@ func TestAssetRecommendedRetiredPackIsEmpty(t *testing.T) {
 	_, body := tenant.doWithCookie("GET", "/api/admin/assets/recommended", nil)
 	require.EqualValues(t, 0, body["code"], "包已下线不是请求错误")
 	data := body["data"].(map[string]interface{})
-	require.Empty(t, data["items"])
-	require.Empty(t, data["keywords"])
+	groups := data["groups"].([]interface{})
+	require.Len(t, groups, 3, "包下线时仍回三组空推荐")
+	for _, raw := range groups {
+		g := raw.(map[string]interface{})
+		require.Empty(t, g["items"])
+		require.Empty(t, g["keywords"])
+	}
 }

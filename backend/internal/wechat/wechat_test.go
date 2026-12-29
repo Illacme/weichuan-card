@@ -160,6 +160,10 @@ func TestGetAccessTokenErrCode(t *testing.T) {
 
 var jpegBytes = []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F'}
 
+func releaseCodeParams(scene, page string) WXACodeParams {
+	return WXACodeParams{Scene: scene, Page: page, EnvVersion: "release", CheckPath: true}
+}
+
 func TestGetWXACodeUnlimitSuccess(t *testing.T) {
 	f := newFakeWX(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -174,7 +178,7 @@ func TestGetWXACodeUnlimitSuccess(t *testing.T) {
 		}
 	})
 
-	b, err := GetWXACodeUnlimit(testCfg, "staff=42", "pages/index/index")
+	b, err := GetWXACode(testCfg, releaseCodeParams("staff=42", "pages/index/index"))
 	require.NoError(t, err)
 	require.Equal(t, jpegBytes, b)
 	require.Equal(t, 1, f.hits("/wxa/getwxacodeunlimit"))
@@ -203,7 +207,7 @@ func TestGetWXACodeUnlimitSendsSceneUnescaped(t *testing.T) {
 		}
 	})
 
-	_, err := GetWXACodeUnlimit(testCfg, "staffId=3&from=poster", "pages/index/index")
+	_, err := GetWXACode(testCfg, releaseCodeParams("staffId=3&from=poster", "pages/index/index"))
 	require.NoError(t, err)
 	require.Equal(t, 1, f.hits("/wxa/getwxacodeunlimit"))
 	require.Contains(t, raw, `"scene":"staffId=3&from=poster"`)
@@ -237,7 +241,7 @@ func TestGetWXACodeUnlimitRejectsBadSceneBeforeCallingWX(t *testing.T) {
 		t.Fatalf("非法 scene 不应该发起微信请求，却打到了 %s", r.URL.Path)
 	})
 
-	_, err := GetWXACodeUnlimit(testCfg, "员工=3", "pages/index/index")
+	_, err := GetWXACode(testCfg, releaseCodeParams("员工=3", "pages/index/index"))
 	require.ErrorContains(t, err, "非法字符")
 	require.Equal(t, 0, f.hits("/wxa/getwxacodeunlimit"))
 }
@@ -319,7 +323,7 @@ func TestGetWXACodeUnlimitRetriesOnExpiredToken(t *testing.T) {
 		}
 	})
 
-	b, err := GetWXACodeUnlimit(testCfg, "staff=42", "pages/index/index")
+	b, err := GetWXACode(testCfg, releaseCodeParams("staff=42", "pages/index/index"))
 	require.NoError(t, err)
 	require.Equal(t, jpegBytes, b)
 	require.EqualValues(t, 2, f.hits("/wxa/getwxacodeunlimit"), "应重试一次")
@@ -337,7 +341,7 @@ func TestGetWXACodeUnlimitGivesUpAfterOneRetry(t *testing.T) {
 		}
 	})
 
-	_, err := GetWXACodeUnlimit(testCfg, "staff=42", "pages/index/index")
+	_, err := GetWXACode(testCfg, releaseCodeParams("staff=42", "pages/index/index"))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "40001")
 	require.Equal(t, 2, f.hits("/wxa/getwxacodeunlimit"), "最多重试一次")
@@ -355,7 +359,7 @@ func TestGetWXACodeUnlimitNoRetryOnOtherErrCode(t *testing.T) {
 		}
 	})
 
-	_, err := GetWXACodeUnlimit(testCfg, "staff=42", "pages/nope/nope")
+	_, err := GetWXACode(testCfg, releaseCodeParams("staff=42", "pages/nope/nope"))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "41030")
 	require.Equal(t, 1, f.hits("/wxa/getwxacodeunlimit"))
@@ -365,7 +369,7 @@ func TestGetWXACodeUnlimitNoRetryOnOtherErrCode(t *testing.T) {
 // 凭据缺失时不要打外网（与 jscode2session 同一条规矩）
 func TestGetWXACodeUnlimitRejectsUnconfigured(t *testing.T) {
 	f := newFakeWX(t, func(w http.ResponseWriter, r *http.Request) {})
-	_, err := GetWXACodeUnlimit(Config{}, "s", "p")
+	_, err := GetWXACode(Config{}, releaseCodeParams("s", "p"))
 	require.Error(t, err)
 	require.Equal(t, 0, f.hits("/cgi-bin/token"))
 }

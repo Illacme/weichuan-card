@@ -219,7 +219,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterWecomBotAdmin(r, db)       // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	RegisterWecomAppAdmin(r, db)       // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 	RegisterNotifyHealthAdmin(r, db)   // 通知通道投递状态：GET /api/admin/notify/health
-	RegisterNotifyPreference(r, db)   // 本人提醒偏好：GET/PUT /api/me/notify-preference
+	RegisterNotifyPreference(r, db)    // 本人提醒偏好：GET/PUT /api/me/notify-preference
 
 	// 静态托管需要目录存在
 	require.NoError(t, os.MkdirAll(cfg.UploadDir, 0755))
@@ -1359,7 +1359,7 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		_, body = c.do("GET", "/api/admin/mp-style-presets", nil, adminToken)
 		require.EqualValues(t, 0, body["code"], "预设清单应可读：%v", body["msg"])
 		presetsData := body["data"].(map[string]interface{})
-		require.Equal(t, true, presetsData["enabled"], "整套预设一键套用已开放，enabled 必须为 true")
+		require.NotContains(t, presetsData, "enabled", "旧后端 enabled 兼容字段已移除")
 		require.Len(t, presetsData["variants"], 5, "5 个模块变体白名单")
 		applyable := 0
 		for _, raw := range presetsData["presets"].([]interface{}) {
@@ -1744,9 +1744,14 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		require.EqualValues(t, 0, body["code"], "%v", body["msg"])
 		data, ok := body["data"].(map[string]interface{})
 		require.True(t, ok, "应回 data")
-		require.Equal(t, "icon", data["category"])
-		require.Empty(t, data["items"])
-		require.Empty(t, data["keywords"])
+		require.NotContains(t, data, "category", "顶层单组兼容字段已移除")
+		groups := data["groups"].([]interface{})
+		require.Len(t, groups, 3, "无企业身份仍回三组空推荐")
+		for _, raw := range groups {
+			g := raw.(map[string]interface{})
+			require.Empty(t, g["items"])
+			require.Empty(t, g["keywords"])
+		}
 	})
 
 	// 移动端管理员身份通路：放最后，因为它会往 sys_setting 写 wx_appid，

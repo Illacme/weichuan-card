@@ -349,7 +349,7 @@ describe('content/MpSettings', () => {
         pack: {
           code: 'manufacturing-dealer', name: '制造业经销商', version: '1.0.0',
           styleId: 'default', brandColorId: '', description: '', features: [],
-          advancedAppearance: false, categories: [],
+          categories: [],
           content: { introTitle: null, achievementTitle: null, serviceTitle: null, leadEntryTitle: null },
           workflow: { showLeadEntry: null, leadPromiseDays: null },
           assets: { iconKeywords: [] },

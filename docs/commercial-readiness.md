@@ -8514,3 +8514,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **184 文件 / 3249 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --check`（3 profile / 204 文件）全部通过。本轮纯 PC 前端（H5）改动，零后端 / 零迁移 / 零 OpenAPI / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。
 
 线上：正式站前端壳 `index-DUwePmzu.js` → `index-BIIKLg9H.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，线上产物已核对含「左右滑动切换页签」与「收起预览」；后端 pid `262390`、测试站 `:8080`（pid `3682652`）未受影响。
+
+## 第一百八十二轮：历史兼容债清理（不分包，2026-12-29）
+
+用户明确产品路线：线上仅一个平台版本 + 一个独立客户版本、升级容易，**尽可能不分包**，也不再保留无意义的历史版本兼容处理。本轮按「先查线上真值、再拆死兼容路径」的顺序清理三端，不动仍在役的真实能力（Bearer + Cookie 双鉴权、S3 协议名称、按租户回落全局配置、存量对象引用解析与历史库行归一）。
+
+| 面 | 清理内容 |
+|---|---|
+| 迁移目录 | `backend/internal/migrate/apply.go` 删除 `maybeLegacyHistoryDir` 的 flat→history 老库自动切换、顶层残留旧增量守门；线上 `wecard` / `weichuan` 均已是 `0001_init.sql + history/`，保留纯净基线 + `expectedMigrations` + `missingVersions` fail-closed 两道守门；`legacy_switch_test.go` 收敛为 2 例 |
+| 契约字段 | 推荐素材只回 `groups`（删顶层 `category` / `keywords` / `items`）；`mp-style-presets` 删恒 true 的 `enabled`；行业包视图删恒 false 的 `AdvancedAppearance`；`company-info` / `company-profile` 删 `CompanyNameScale` / `IntroFontScale` 旧调用指针（两档位仍由 `home-layout PUT` 维护）；前端 API 类型、`AssetPicker`、行业包页与风格模板页同步 |
+| 安全与凭据 | `backend/internal/pii/pii.go` 的 `Decrypt` / `DecryptWithKey` 不再放行无 `v1:` 前缀的历史明文（线上员工 `phone` 10/10、企微 bot `webhook_enc` 均已密文）；`decPII` 新增 `decPIIWithLiteral` 仅放行精确 COALESCE 字面量「已删除」「企业视频」；定向提醒 `validDirectedProvider` 不再把空 provider 隐式当企微，前端 `WecomApp` 一律显式带 `provider`（0103 存量行 0 条，迁移默认即 `wecom`） |
+| 死入口与旧口径 | 删除仅被自身测试调用的 `wechat.GetWXACodeUnlimit` 兼容包装，测试迁到 `GetWXACode`；行业包前端 `runtimeEnabled` 从 `!== false` 旧二进制缺省回落改为严格 `=== true`；清除 `index.ts` 中已删除 `templateId` 的过期注释与多处测试夹具里的 `advancedAppearance` / `enabled` |
+
+**验证**：后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` **184 文件 / 3247 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 204 文件）全部通过；`preflight_acceptance.py` 新增 `0182` 两项，本地与线上均 **26/26**。线上实测 `mp-style-presets` 仅 `presets`/`variants`（7 预设 / 5 模块），`assets/recommended` 仅 `groups`（3 组）。
+
+线上：正式站后端 pid `262390` → `410596`，前端壳 `index-BIIKLg9H.js` → `index-ClmYWBkV.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。本轮零 OpenAPI / 零迁移 / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。

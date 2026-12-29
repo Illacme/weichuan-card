@@ -7,7 +7,7 @@ import (
 )
 
 // 风格预设只读接口守门：
-//   - 企业管理员能读到预设清单与变体白名单，enabled=true（整套预设一键套用已开放）；
+//   - 企业管理员能读到预设清单与变体白名单（整套预设一键套用已常开，不再有 enabled 开关）；
 //   - 至少三套非空 variants 的可套用预设，compat-* 仍在最前且空组合（零突变基线）；
 //   - 数据与 internal/stylepreset 同源，不在 handler 里另写一份；
 //   - 未登录 401，防止把预设清单暴露到公开面。
@@ -20,7 +20,7 @@ func TestStylePresetsReadOnly(t *testing.T) {
 	require.EqualValues(t, 0, body["code"], "应能读到预设清单：%v", body["msg"])
 	data := body["data"].(map[string]interface{})
 
-	require.Equal(t, true, data["enabled"], "整套预设一键套用已开放，enabled 必须为 true")
+	require.NotContains(t, data, "enabled", "恒 true 的旧后端兼容开关已移除")
 
 	presets := data["presets"].([]interface{})
 	require.NotEmpty(t, presets, "至少要有兼容预设")

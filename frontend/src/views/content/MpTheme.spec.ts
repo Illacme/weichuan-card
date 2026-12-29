@@ -195,7 +195,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
     mocks.getHomeLayout.mockReset()
     mocks.saveHomeLayout.mockClear()
     mocks.getStylePresets.mockReset()
-    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS, enabled: false } })
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS } })
     ;(ElMessage.success as any).mockClear()
   })
 
@@ -685,7 +685,7 @@ describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶�
   it('变体白名单以服务端为准：换一份清单，下拉项与中文名都跟着变', async () => {
     mocks.getStylePresets.mockResolvedValueOnce({
       code: 0,
-      data: { presets: [], variants: [{ module: 'hero', variants: ['default', 'badge'] }], enabled: false },
+      data: { presets: [], variants: [{ module: 'hero', variants: ['default', 'badge'] }] },
     })
     const w = await mountPage()
     await flush()
@@ -911,12 +911,12 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     mocks.getStylePresets.mockReset()
     mocks.getStylePresets.mockResolvedValue({
       code: 0,
-      data: { presets: PRESETS, variants: VARIANT_DEFS, enabled: true },
+      data: { presets: PRESETS, variants: VARIANT_DEFS },
     })
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('enabled=true 时展示可套用预设，兼容预设不混入；点一套即展开为 layoutVariants 并切实时预览', async () => {
+  it('展示可套用预设，兼容预设不混入；点一套即展开为 layoutVariants 并切实时预览', async () => {
     const w = await mountPage()
     const cards = w.findAll('.preset-card')
     expect(cards).toHaveLength(3)
@@ -976,13 +976,9 @@ describe('content/MpTheme（整套预设一键套用）', () => {
     })
   })
 
-  it('旧后端 enabled=false：整套预设区隐藏，第 4 步逐模块选择不受影响', async () => {
-    mocks.getStylePresets.mockResolvedValue({
-      code: 0,
-      data: { presets: PRESETS, variants: VARIANT_DEFS, enabled: false },
-    })
+  it('整套预设区常开，第 4 步逐模块选择独立生效', async () => {
     const w = await mountPage()
-    expect(w.find('.preset-apply').exists()).toBe(false)
+    expect(w.find('.preset-apply').exists()).toBe(true)
     expect(variantSelects(w)).toHaveLength(VARIANT_DEFS.length)
     await variantSelects(w)[0].setValue('badge')
     await (w.vm as any).save()
@@ -1002,7 +998,7 @@ describe('content/MpTheme（页面排版）', () => {
     mocks.getStylePresets.mockReset()
     mocks.getStylePresets.mockResolvedValue({
       code: 0,
-      data: { presets: PRESETS, variants: VARIANT_DEFS, enabled: true },
+      data: { presets: PRESETS, variants: VARIANT_DEFS },
     })
   })
 
@@ -1064,7 +1060,7 @@ describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
     mocks.getHomeLayout.mockReset()
     mocks.saveHomeLayout.mockClear()
     mocks.getStylePresets.mockReset()
-    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS, enabled: false } })
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS } })
     mocks.listLibrary.mockReset()
     mocks.listLibrary.mockResolvedValue({ code: 0, data: { items: BG_ITEMS } })
     ;(ElMessage.success as any).mockClear()
@@ -1311,7 +1307,7 @@ describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
     mocks.getHomeLayout.mockReset()
     mocks.saveHomeLayout.mockClear()
     mocks.getStylePresets.mockReset()
-    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS, enabled: false } })
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS } })
     mocks.listLibrary.mockReset()
     mocks.listLibrary.mockResolvedValue({ code: 0, data: { items: BG_ITEMS } })
     ;(ElMessage.success as any).mockClear()

@@ -47,7 +47,7 @@ const stubs = {
 const pack = {
   code: 'manufacturing-dealer', name: '制造业经销商', version: '1.0.0',
   styleId: 'default', brandColorId: '', description: 'desc',
-  stylePresetId: '', variants: {}, features: [], advancedAppearance: false,
+  stylePresetId: '', variants: {}, features: [],
   categories: [{ name: '经销商', sort: 1 }, { name: '售后网点', sort: 2 }],
   content: {
     introTitle: '企业简介', achievementTitle: '交付案例',

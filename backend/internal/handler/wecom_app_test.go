@@ -110,10 +110,10 @@ func TestWecomAppConfigCRUDAndUseridMappings(t *testing.T) {
 
 	// 凭据校验：CorpID / AgentID / Secret 非法一律拒绝
 	for _, bad := range []map[string]interface{}{
-		{"corpId": "bad corp!", "agentId": testWecomAppAgent, "secret": testWecomAppSec},
-		{"corpId": testWecomAppCorp, "agentId": "abc", "secret": testWecomAppSec},
-		{"corpId": testWecomAppCorp, "agentId": testWecomAppAgent, "secret": "short"},
-		{"corpId": testWecomAppCorp, "agentId": testWecomAppAgent},
+		{"provider": directedWecom, "corpId": "bad corp!", "agentId": testWecomAppAgent, "secret": testWecomAppSec},
+		{"provider": directedWecom, "corpId": testWecomAppCorp, "agentId": "abc", "secret": testWecomAppSec},
+		{"provider": directedWecom, "corpId": testWecomAppCorp, "agentId": testWecomAppAgent, "secret": "short"},
+		{"provider": directedWecom, "corpId": testWecomAppCorp, "agentId": testWecomAppAgent},
 	} {
 		_, body = c.do("PUT", "/api/admin/wecom-app", bad, tok)
 		require.EqualValues(t, 1, body["code"], "应拒绝：%v", bad)
@@ -121,6 +121,7 @@ func TestWecomAppConfigCRUDAndUseridMappings(t *testing.T) {
 
 	// 跨企业成员映射必须拒绝
 	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
+		"provider":     directedWecom,
 		"staffUserids": map[string]string{strconv.FormatInt(otherStaff, 10): "zhangsan"},
 	}, tok)
 	require.EqualValues(t, 1, body["code"])
@@ -128,7 +129,8 @@ func TestWecomAppConfigCRUDAndUseridMappings(t *testing.T) {
 
 	// 保存配置 + 成员映射：响应里绝不出现 secret 原文
 	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
-		"corpId": testWecomAppCorp, "agentId": testWecomAppAgent, "secret": testWecomAppSec,
+		"provider": directedWecom,
+		"corpId":   testWecomAppCorp, "agentId": testWecomAppAgent, "secret": testWecomAppSec,
 		"staffUserids": map[string]string{strconv.FormatInt(staff, 10): "sales.zhang"},
 		"adminUserids": map[string]string{strconv.FormatInt(int64(d["admins"].([]interface{})[0].(map[string]interface{})["id"].(float64)), 10): "boss.wang"},
 	}, tok)
@@ -155,7 +157,7 @@ func TestWecomAppConfigCRUDAndUseridMappings(t *testing.T) {
 	require.Equal(t, testWecomAppSec, plain)
 
 	// 只改开关（secret 留空）：不覆盖已存 secret
-	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{"enabled": false}, tok)
+	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{"provider": directedWecom, "enabled": false}, tok)
 	require.EqualValues(t, 0, body["code"])
 	require.Equal(t, false, body["data"].(map[string]interface{})["enabled"])
 	require.Equal(t, "app-****3456", body["data"].(map[string]interface{})["secretMasked"])
@@ -313,12 +315,14 @@ func TestWecomAppHelpers(t *testing.T) {
 	require.Equal(t, "wecom_userid", directedUseridColumn(directedWecom))
 	require.Equal(t, "dingtalk_userid", directedUseridColumn(directedDingtalk))
 	require.Equal(t, "feishu_userid", directedUseridColumn(directedFeishu))
-	p, ok := validDirectedProvider("")
+	p, ok := validDirectedProvider("wecom")
 	require.True(t, ok)
 	require.Equal(t, directedWecom, p)
 	p, ok = validDirectedProvider("feishu")
 	require.True(t, ok)
 	require.Equal(t, directedFeishu, p)
+	_, ok = validDirectedProvider("")
+	require.False(t, ok)
 	_, ok = validDirectedProvider("slack")
 	require.False(t, ok)
 	require.Contains(t, wecomAppErrText(wecomAppAPIError{Provider: directedFeishu, Code: 10003, Msg: "invalid"}), "App ID / App Secret")

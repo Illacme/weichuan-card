@@ -176,11 +176,6 @@ func GetWXACode(cfg Config, p WXACodeParams) ([]byte, error) {
 	return getWXACode(cfg, p, true)
 }
 
-// GetWXACodeUnlimit 兼容入口：正式版 + 校验 page（历史行为）。
-func GetWXACodeUnlimit(cfg Config, scene, page string) ([]byte, error) {
-	return GetWXACode(cfg, WXACodeParams{Scene: scene, Page: page, EnvVersion: "release", CheckPath: true})
-}
-
 // envVersion 归一化：只认微信的三个值，别的（含空串）一律按 release。
 // 不做「填错就报错」——这一项配错的表现是「扫出来打不开」，比直接回 41030 更难查。
 func envVersion(v string) string {

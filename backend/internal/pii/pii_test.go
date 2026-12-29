@@ -38,11 +38,12 @@ func TestEncryptIsRandomized(t *testing.T) {
 	require.NotEqual(t, a, b, "同一明文每次加密应产生不同密文（随机 nonce）")
 }
 
-func TestDecryptLegacyPlaintextPassthrough(t *testing.T) {
-	// 未回填的历史明文（无 v1: 前缀）应原样返回，保证升级期可读。
-	got, err := Decrypt("13800138000")
-	require.NoError(t, err)
-	require.Equal(t, "13800138000", got)
+func TestDecryptRejectsPlaintext(t *testing.T) {
+	// 线上全量密文后不再保留明文直通：无 v1: 前缀视为损坏/未加密，必须报错。
+	_, err := Decrypt("13800138000")
+	require.Error(t, err)
+	_, err = DecryptWithKey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "13800138000")
+	require.Error(t, err)
 }
 
 func TestDecryptTamperedFails(t *testing.T) {

@@ -83,10 +83,6 @@ export interface RecommendedGroup {
 
 export interface RecommendedAssets {
   groups: RecommendedGroup[] // 三组（icon/cover/poster），恒存在
-  // 顶层三字段是 icon 组，兼容旧后端（只回单组时读取）
-  category?: string
-  keywords?: string[]
-  items?: LibraryItem[]
 }
 
 // 采用素材：返回可直接填入表单的 URL

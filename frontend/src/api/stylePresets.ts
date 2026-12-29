@@ -8,7 +8,7 @@ import http from './request'
 // 本轮开放「整套预设一键套用」：
 //   - variants 白名单用于「风格模板」页签的单模块变体选择（已可选可存）；
 //   - presets 里 legacyStyleId 为空、variants 非空的 preset-* 可一键套用；
-//   - enabled=true 表示整套预设一键套用已开放，旧后端仍返回 false 时前端保持只读。
+//   - 整套预设一键套用已常开，不再有旧后端的 enabled 开关。
 
 export interface StyleVariantDef {
   module: string
@@ -27,8 +27,6 @@ export interface StylePreset {
 export interface StylePresetsData {
   presets: StylePreset[]
   variants: StyleVariantDef[]
-  /** 整套预设一键套用是否已开放（旧后端恒 false；单模块变体选择不受此项控制） */
-  enabled: boolean
 }
 
 /** 只读：风格预设组合清单（企业管理员可读，与风格页同一批用户）。 */

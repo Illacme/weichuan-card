@@ -132,19 +132,14 @@ func packAssetKeywords(code string, field string) []string {
 func assetRecommendedHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// groups 恒为三组（icon/cover/poster），每组即使空也带分类名，前端据此按 tab 取。
-		// 顶层 category/keywords/items 保留为 icon 组，兼容旧版前端（只读单组）。
+		// 顶层单组字段已随旧前端一并移除。
 		groups := []recommendGroup{
 			{Category: "icon", Keywords: []string{}, Items: []assets.Item{}},
 			{Category: "cover", Keywords: []string{}, Items: []assets.Item{}},
 			{Category: "poster", Keywords: []string{}, Items: []assets.Item{}},
 		}
 		respond := func() {
-			c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
-				"groups":   groups,
-				"category": groups[0].Category,
-				"keywords": groups[0].Keywords,
-				"items":    groups[0].Items,
-			}})
+			c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"groups": groups}})
 		}
 		cid := middleware.CurrentCompanyID(c)
 		if cid == 0 {

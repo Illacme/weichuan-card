@@ -301,8 +301,8 @@
           </div>
           <!-- 整套预设一键套用：白名单与预设组合都来自后端合同层，端上不硬编码。
                选中预设只是把它的 variants 展开进 layoutVariants，与逐模块选择完全等价，
-               仍走同一次「保存风格」；旧后端 enabled=false 时整块隐藏，不影响第 4 步逐项选择。 -->
-          <div v-if="presetEnabled && applyablePresets.length" class="preset-apply">
+               仍走同一次「保存风格」。 -->
+          <div v-if="applyablePresets.length" class="preset-apply">
             <div class="preset-apply-head">
               <span class="preset-apply-head-left">
                 <span class="preset-apply-title">整套预设一键套用</span>
@@ -591,7 +591,6 @@ const guideOpen = ref(false)
 const variantDefs = ref<{ module: string; variants: string[] }[]>([])
 const hasVariants = computed(() => Object.keys(layoutVariants.value).length > 0)
 const presets = ref<StylePreset[]>([])
-const presetEnabled = ref(false)
 // 可一键套用的成套预设：兼容预设（legacyStyleId 非空、variants 空）不是新组合，
 // 它的语义是「清空覆盖、沿用旧版式」，由下面的「跟随整体风格」按钮承接。
 const applyablePresets = computed(() =>
@@ -1031,7 +1030,6 @@ async function load() {
       .then((res) => {
         variantDefs.value = res.data?.variants || []
         presets.value = Array.isArray(res.data?.presets) ? res.data.presets : []
-        presetEnabled.value = res.data?.enabled === true
       })
       .catch(() => {
         /* 拦截器已提示：白名单拉不到时选择区留空，不影响两轴保存 */
