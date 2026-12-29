@@ -115,7 +115,7 @@ Page({
     this.setData({
       directedVisible: true,
       directedNotify: p.directedNotify,
-      directedProviderLabel: p.directedProvider === 'dingtalk' ? '钉钉' : '企业微信',
+      directedProviderLabel: p.directedProvider === 'feishu' ? '飞书' : p.directedProvider === 'dingtalk' ? '钉钉' : '企业微信',
     })
   },
 

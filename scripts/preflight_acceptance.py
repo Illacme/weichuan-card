@@ -77,6 +77,8 @@ def check_static_codes(repo):
         ("T76", "已到点筛选接口口径", "backend/internal/handler/lead_due_filter_test.go", "next_follow_at <="),
         ("T69", "小程序海报恢复跟随", "miniprogram/pages/poster/poster.ts", "恢复跟随"),
         ("T72/T76", "员工端跟进面板", "miniprogram/pages/employee/leads/leads.ts", "follow"),
+        ("0107", "飞书定向提醒三厂商分派", "backend/internal/handler/wecom_app.go", "directedFeishu"),
+        ("0107", "飞书成员映射列", "backend/internal/model/models.go", "feishu_userid"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

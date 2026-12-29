@@ -71,10 +71,10 @@ const CONFIGURED = {
   ...EMPTY,
   configured: true, enabled: true, corpId: 'wwcorp123456', agentId: '1000002',
   secretMasked: 'app-****3456',
-  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang', dingtalkUserid: 'ding.boss', directedNotify: true }],
+  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang', dingtalkUserid: 'ding.boss', feishuUserid: 'fs.boss', directedNotify: true }],
   employees: [
-    { id: 11, name: '张三', wecomUserid: 'sales.zhang', dingtalkUserid: 'ding.zhang', directedNotify: true },
-    { id: 12, name: '李四', wecomUserid: '', dingtalkUserid: '', directedNotify: false },
+    { id: 11, name: '张三', wecomUserid: 'sales.zhang', dingtalkUserid: 'ding.zhang', feishuUserid: 'fs.zhang', directedNotify: true },
+    { id: 12, name: '李四', wecomUserid: '', dingtalkUserid: '', feishuUserid: '', directedNotify: false },
   ],
 }
 
@@ -237,5 +237,63 @@ describe('WecomApp 企微定向提醒', () => {
     expect(mocks.saveWecomApp).toHaveBeenLastCalledWith({
       provider: 'dingtalk', staffUserids: { '12': 'ding.li' }, adminUserids: {},
     })
+  })
+
+  it('切换飞书：只有 App ID / App Secret 两件套，隐藏 AgentId，映射走 feishuUserid', async () => {
+    mocks.getWecomApp.mockResolvedValue({ ...CONFIGURED })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+
+    w.vm.switchProvider('feishu')
+    await nextTick()
+    expect(w.text()).toContain('App ID')
+    expect(w.text()).toContain('App Secret')
+    expect(w.text()).not.toContain('AgentID')
+    expect(w.vm.staffMap['11']).toBe('fs.zhang')
+    expect(w.vm.adminMap['7']).toBe('fs.boss')
+    expect(w.vm.switchHint).toContain('切换为飞书自建应用')
+    expect(w.vm.switchHint).toContain('App ID 与 App Secret')
+
+    await w.vm.test()
+    expect(mocks.testWecomApp).not.toHaveBeenCalled()
+    await w.vm.save()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+    expect(w.vm.formError).toContain('App ID 与 App Secret')
+
+    w.vm.corpInput = 'cli_a1b2c3d4e5f6g7h8'
+    w.vm.secretInput = 'feishu-app-secret-123456'
+    await w.vm.save()
+    expect(mocks.saveWecomApp).toHaveBeenCalledWith({
+      provider: 'feishu', enabled: true,
+      corpId: 'cli_a1b2c3d4e5f6g7h8', secret: 'feishu-app-secret-123456',
+    })
+
+    w.vm.staffMap['12'] = 'fs.li'
+    await w.vm.saveMappings()
+    expect(mocks.saveWecomApp).toHaveBeenLastCalledWith({
+      provider: 'feishu', staffUserids: { '12': 'fs.li' }, adminUserids: {},
+    })
+  })
+
+  it('飞书已配置时显示 App ID 且不拼接 AgentId；测试成功文案指向飞书', async () => {
+    mocks.getWecomApp.mockResolvedValue({
+      ...CONFIGURED,
+      provider: 'feishu', corpId: 'cli_a1b2c3d4e5f6g7h8', agentId: '',
+      secretMasked: 'feis****3456',
+    })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(w.text()).toContain('cli_a1b2c3d4e5f6g7h8')
+    expect(w.text()).not.toContain('cli_a1b2c3d4e5f6g7h8 /')
+
+    w.vm.testUserid = 'fs.tester'
+    mocks.testWecomApp.mockResolvedValueOnce({
+      ...CONFIGURED,
+      provider: 'feishu', corpId: 'cli_a1b2c3d4e5f6g7h8', agentId: '',
+      secretMasked: 'feis****3456',
+    })
+    await w.vm.test()
+    expect(mocks.testWecomApp).toHaveBeenCalledWith('fs.tester')
+    expect(ElMessage.success).toHaveBeenCalledWith('测试消息已发送，请查看飞书消息')
   })
 })

@@ -110,3 +110,72 @@ func TestNotifyPreferenceEmployeeAndAdmin(t *testing.T) {
 	require.Len(t, *sent, 1)
 	require.Equal(t, []string{"ding.pref.admin"}, (*sent)[0].userIDs)
 }
+
+// 0107：飞书自建应用下本人偏好与绑定判断走 feishu_userid，配置完整性不要求 AgentId。
+func TestNotifyPreferenceFeishuProvider(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	adminName := leadCompanyAdmin(t, db, 1, "feishu-pref-boss")
+	var adminRow model.Admin
+	require.NoError(t, db.Where("username = ?", adminName).First(&adminRow).Error)
+	adminTok := leadLogin(t, c, adminName)
+	staff := mkStatEmployee(t, db, 1, "飞书偏好员工", "经理", "13800009999")
+	var emp model.Employee
+	require.NoError(t, db.First(&emp, "staff_id = ?", staff).Error)
+	hash, err := auth.HashPassword("pass123456")
+	require.NoError(t, err)
+	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", staff).Update("password_hash", hash).Error)
+	_, body := c.do("POST", "/api/employee/login", map[string]interface{}{
+		"phone": emp.Phone, "password": "pass123456",
+	}, "")
+	require.EqualValues(t, 0, body["code"], "员工登录：%v", body)
+	empTok := body["token"].(string)
+
+	enc, err := pii.Encrypt("feishu-pref-secret-1234")
+	require.NoError(t, err)
+	require.NoError(t, db.Create(&model.CompanyWecomApp{
+		CompanyID: 1, Provider: directedFeishu, CorpID: "cli_a1b2c3d4e5f6g7h8",
+		SecretEnc: enc, Enabled: true, // 飞书无 AgentId
+	}).Error)
+	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", staff).
+		UpdateColumn("feishu_userid", "fs.pref.staff").Error)
+	require.NoError(t, db.Model(&model.Admin{}).Where("id = ?", adminRow.ID).
+		UpdateColumn("feishu_userid", "fs.pref.admin").Error)
+
+	// 飞书配置不需要 AgentId 也视为已配置；本人绑定看 feishu_userid
+	_, body = c.do("GET", "/api/me/notify-preference", nil, empTok)
+	require.EqualValues(t, 0, body["code"])
+	d := body["data"].(map[string]interface{})
+	require.Equal(t, directedFeishu, d["directedProvider"])
+	require.Equal(t, true, d["directedConfigured"])
+	require.Equal(t, true, d["directedBound"])
+	require.Equal(t, true, d["directedNotify"])
+
+	// 关闭后不再投递，且只改 directed_notify 单列
+	_, body = c.do("PUT", "/api/me/notify-preference", map[string]interface{}{"directedNotify": false}, empTok)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	stubSubscribe(t, nil)
+	sent := stubWecomAppSend(t, nil)
+	dispatchEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: staff, Subject: "收到新访客线索", Summary: "1条新线索",
+	})
+	require.Empty(t, *sent)
+	require.NoError(t, db.First(&emp, "staff_id = ?", staff).Error)
+	require.Equal(t, "fs.pref.staff", emp.FeishuUserid, "关闭偏好不能清空飞书 user_id")
+	require.Equal(t, "飞书偏好员工", emp.Name)
+
+	// 恢复后按飞书 user_id 投递；管理员同理
+	_, body = c.do("PUT", "/api/me/notify-preference", map[string]interface{}{"directedNotify": true}, empTok)
+	require.EqualValues(t, 0, body["code"])
+	dispatchEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: staff, Subject: "收到新访客线索", Summary: "1条新线索",
+	})
+	require.Len(t, *sent, 1)
+	require.Equal(t, directedFeishu, (*sent)[0].provider)
+	require.Equal(t, []string{"fs.pref.staff"}, (*sent)[0].userIDs)
+
+	_, body = c.do("GET", "/api/me/notify-preference", nil, adminTok)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, directedFeishu, body["data"].(map[string]interface{})["directedProvider"])
+	require.Equal(t, true, body["data"].(map[string]interface{})["directedBound"])
+}

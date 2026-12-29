@@ -75,8 +75,8 @@ func recordNotifyDelivery(db *gorm.DB, companyID int64, channel, subject, errTex
 }
 
 // isTransientNotifyErr 判断是否为「重试一次有机会成功」的瞬时故障。
-// 只覆盖网络异常、HTTP 5xx 与厂商限频（45009 / 429）；凭据错、参数错、
-// 成员不在可见范围、订阅 43101 一律不重试，避免放大无效请求。
+// 只覆盖网络异常、HTTP 5xx 与厂商限频（企微 / 钉钉 45009 / 429，飞书 11232 / 99991400）；
+// 凭据错、参数错、成员不在可见范围、订阅 43101 一律不重试，避免放大无效请求。
 func isTransientNotifyErr(err error) bool {
 	if err == nil {
 		return false
@@ -87,7 +87,10 @@ func isTransientNotifyErr(err error) bool {
 	}
 	var appErr wecomAppAPIError
 	if errors.As(err, &appErr) {
-		return appErr.Code == 45009 || appErr.Code == 429
+		if appErr.Code == 45009 || appErr.Code == 429 {
+			return true
+		}
+		return appErr.Provider == directedFeishu && (appErr.Code == 11232 || appErr.Code == 99991400)
 	}
 	msg := err.Error()
 	return strings.HasPrefix(msg, "网络异常") || strings.HasPrefix(msg, "HTTP 5")
@@ -142,7 +145,7 @@ func RegisterNotifyHealthAdmin(r *gin.Engine, db *gorm.DB) {
 		}
 		var app model.CompanyWecomApp
 		if err := db.Where("company_id = ?", companyID).First(&app).Error; err == nil {
-			items[1].Configured = app.CorpID != "" && app.AgentID != "" && app.SecretEnc != ""
+			items[1].Configured = directedCredentialComplete(&app)
 			items[1].Enabled = app.Enabled
 		}
 		items[2].Configured = setting.GetString("wx_tmpl_admin_todo", "") != "" ||

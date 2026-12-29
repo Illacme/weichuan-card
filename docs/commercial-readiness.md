@@ -14,7 +14,7 @@
 
 > **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **193 paths**，最后同步 2026-12-29。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
-> 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉定向提醒）。
+> 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉 / 飞书定向提醒；0107 飞书复用既有 `/api/admin/wecom-app` 四条接口，只扩展 `provider` 与 `feishuUserid`，paths 数不变）。
 > 192 paths 含通知通道投递状态 `/api/admin/notify/health`（get，0105：群机器人 / 定向提醒 / 微信订阅三通道失败统一可见）。
 > 191 paths 含企微自建应用定向提醒 `/api/admin/wecom-app`（get / put / delete）与 `/api/admin/wecom-app/test`（post，0103：按 userid 定向触达负责人与管理员）。
 > 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。
@@ -8437,3 +8437,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3208 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（193 paths / 192 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（40 表 / 613 项）全绿。
 线上：后端交叉编译 sha256 `732e1e58…` 替换并重启 `:8081`（pid `249507`，备份 `server-linux-amd64.bak-0105`），补传 `0001_init.sql` 与 `history/0106_notify_preferences.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0106_notify_preferences.sql`；前端壳 `index-Csy-2Yqd.js` → `index-C54P5JyR.js`（同步本地 `frontend/dist`）；本地预检 14/14、服务器侧登录态预检（`0106` 偏好接口实测 `role=admin directedNotify=True provider=wecom configured=False bound=False`）0 失败，`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。
 收尾（2026-12-29 13:18）：提交 `83089676` 已推送，功能 run 52454470232 因并发组被盖章提交取代（GitHub 自动取消，非失败）；盖章 `16b8be53`（`BUILD_HASH=83089676`）后重新打包同步 `platform` / `langhui`，后台代传体验版成功：平台版 1.0.77（id=149，wx00db4778d65bc546）、朗汇版 1.0.71（id=150，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=83089676`；最终 CI run **52454763792 17/17 全绿**。
+
+## 第一百七十七轮：飞书自建应用定向提醒（0107，2026-12-29）
+
+在企微、钉钉两家之后补齐第三家自建应用定向提醒：飞书自建应用按通讯录 `user_id` 发应用消息，凭据只需 App ID + App Secret 两件套（没有 AgentId），成员标识与另两家分列存储、绝不混发。
+
+| 面 | 改动 |
+|---|---|
+| 迁移 / 模型 | 新增 `history/0107_feishu_directed_notify.sql`：`employees.feishu_userid`、`admins.feishu_userid`（`VARCHAR(64) NOT NULL DEFAULT ''`）；`Employee` / `Admin` 加 `FeishuUserid`（`json:"-"`）；重生成 `0001_init.sql`（40 表 / 615 列/索引项）、清单与 `baseline_fidelity_test`（history 107） |
+| 后端配置 | `wecom_app.go` 扩展 `directedFeishu`：`validDirectedProvider` 支持 `feishu`；`corp_id` 存 App ID、`secret_enc` 存 App Secret、飞书无需 AgentId（传入会被拒绝，切到飞书时清空旧 AgentId）；新增 `directedCredentialComplete` / `directedCredentialsFilled` 按厂商判断凭据完整性（飞书两件套，企微 / 钉钉三件套），`notify_health` 与 `notify_preference` 的 `configured` 判断统一复用它；`wecomAppBinding` 增 `feishuUserid`，成员映射按当前 provider 只写对应单列 |
+| 飞书协议 | 新增 `feishuAppTokenEndpoint` / `feishuAppSendEndpoint`（固定 `open.feishu.cn`）：`POST /open-apis/auth/v3/tenant_access_token/internal` 换 `tenant_access_token`（按企业 + provider 缓存 7200s）；`POST /open-apis/im/v1/messages?receive_id_type=user_id` 逐人单发，`content` 为 JSON 字符串；token 失效码（99991661/99991663/99991664/99991668）清缓存重取一次再发当前成员；错误文案覆盖凭据无效（10003/10014）、可见范围（230001/230002/230013）、限频（11232/99991400），限频纳入 `isTransientNotifyErr` 自动重试一次 |
+| PC / 小程序 | `api/wecomApp.ts` 与 `WecomApp.vue` 增飞书页签：字段联动为 App ID / App Secret（隐藏 AgentId）、映射走 `feishuUserid`、切换提示与测试成功文案按厂商区分；`WecomApp.spec.ts` +2 例（共 8 例）；小程序偏好类型与两页 `directedProviderLabel` 支持「飞书」 |
+| 守门与自检 | `wecom_app_test.go` +2 例（飞书 CRUD / 映射隔离 / 投递 / 切换清 AgentId；httptest 校验 token POST JSON、Bearer 头、`receive_id_type=user_id`、逐人单发、token 失效自动重取、限频瞬时重试判定）；`notify_preference_test.go` +1 例（飞书偏好与绑定判断）；`preflight_acceptance.py` 新增 `0107` 静态核对；OpenAPI 扩展 provider 枚举与 `feishuUserid`，paths 仍 **193** |
+
+**稳定性与完整性验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`TZ=UTC go test ./...` 全绿；`go test -race ./internal/handler -run 'TestDirectedApp|TestWecomApp|TestNotifyPreference|TestNotifyDelivery|TestNotifyTransient' -count=2` 通过（并发 token 缓存与重试无数据竞争）；前端 `vitest` 181 文件 / 3210 例、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_openapi.py`（193 paths / 192 路由）、`check_audit_labels.mjs`、`build_mp_package.py --check`（3 个 profile / 200 代码文件）全部通过。
+线上：后端交叉编译 sha256 `d4be68f3…` 替换并重启 `:8081`（pid `262390`，备份 `server-linux-amd64.bak-0106`），补传 `0001_init.sql` 与 `history/0107_feishu_directed_notify.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0107_feishu_directed_notify.sql`；前端壳 `index-C54P5JyR.js` → `index-DUwePmzu.js`（同步本地 `frontend/dist`）；本地预检 16/16、服务器侧登录态预检 0 失败；线上 `GET /api/admin/wecom-app` 成员绑定已含 `feishuUserid` 字段，前端产物含「飞书自建应用」文案；测试站 `:8080`（pid `3682652`）未受影响。飞书真实 App ID / App Secret、应用可用范围与成员 `user_id` 映射需企业在飞书开放平台配置后填入「消息通知 → 定向提醒」。

@@ -42,10 +42,10 @@ func notifyPreferenceOf(db *gorm.DB, c *gin.Context) (notifyPreferencePayload, e
 	if role != "employee" && role != "admin" {
 		return out, nil
 	}
-	var wxUserid, dingUserid string
+	var wxUserid, dingUserid, feishuUserid string
 	if role == "employee" {
 		var emp model.Employee
-		err := db.Select("lead_notify, directed_notify, wecom_userid, dingtalk_userid").
+		err := db.Select("lead_notify, directed_notify, wecom_userid, dingtalk_userid, feishu_userid").
 			Where("staff_id = ? AND company_id = ? AND status = ?", id, companyID, "enabled").
 			Limit(1).Find(&emp).Error
 		if err != nil {
@@ -54,10 +54,10 @@ func notifyPreferenceOf(db *gorm.DB, c *gin.Context) (notifyPreferencePayload, e
 		out.WxSubscribed = emp.LeadNotify
 		out.WxLabel = "新线索提醒"
 		out.DirectedNotify = emp.DirectedNotify
-		wxUserid, dingUserid = emp.WecomUserid, emp.DingtalkUserid
+		wxUserid, dingUserid, feishuUserid = emp.WecomUserid, emp.DingtalkUserid, emp.FeishuUserid
 	} else {
 		var admin model.Admin
-		err := db.Select("todo_subscribe, directed_notify, wecom_userid, dingtalk_userid").
+		err := db.Select("todo_subscribe, directed_notify, wecom_userid, dingtalk_userid, feishu_userid").
 			Where("id = ? AND company_id = ?", id, companyID).Limit(1).Find(&admin).Error
 		if err != nil {
 			return out, err
@@ -65,15 +65,15 @@ func notifyPreferenceOf(db *gorm.DB, c *gin.Context) (notifyPreferencePayload, e
 		out.WxSubscribed = admin.TodoSubscribe
 		out.WxLabel = "待办提醒"
 		out.DirectedNotify = admin.DirectedNotify
-		wxUserid, dingUserid = admin.WecomUserid, admin.DingtalkUserid
+		wxUserid, dingUserid, feishuUserid = admin.WecomUserid, admin.DingtalkUserid, admin.FeishuUserid
 	}
 	if companyID > 0 {
 		var row model.CompanyWecomApp
 		err := db.Where("company_id = ?", companyID).First(&row).Error
 		if err == nil {
 			out.DirectedProvider, _ = validDirectedProvider(row.Provider)
-			out.DirectedConfigured = row.Enabled && row.CorpID != "" && row.AgentID != "" && row.SecretEnc != ""
-			out.DirectedBound = directedUseridOf(wxUserid, dingUserid, out.DirectedProvider) != ""
+			out.DirectedConfigured = row.Enabled && directedCredentialComplete(&row)
+			out.DirectedBound = directedUseridOf(wxUserid, dingUserid, feishuUserid, out.DirectedProvider) != ""
 		}
 	}
 	return out, nil

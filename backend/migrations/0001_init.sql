@@ -51,7 +51,9 @@ CREATE TABLE IF NOT EXISTS employees (
   dingtalk_userid VARCHAR(64) NOT NULL DEFAULT ''
   COMMENT '钉钉通讯录成员 userid（定向提醒用，与 wecom_userid 独立，0104）',
   directed_notify TINYINT(1) NOT NULL DEFAULT 1
-  COMMENT '是否接收企微 / 钉钉定向提醒（本人可关闭，0106）'
+  COMMENT '是否接收企微 / 钉钉定向提醒（本人可关闭，0106）',
+  feishu_userid VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '飞书通讯录成员 user_id（定向提醒用，与 wecom_userid / dingtalk_userid 独立，0107）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_infos (
@@ -284,7 +286,9 @@ CREATE TABLE IF NOT EXISTS admins (
   dingtalk_userid VARCHAR(64) NOT NULL DEFAULT ''
   COMMENT '钉钉通讯录成员 userid（定向提醒用，与 wecom_userid 独立，0104）',
   directed_notify TINYINT(1) NOT NULL DEFAULT 1
-  COMMENT '是否接收企微 / 钉钉定向提醒（本人可关闭，0106）'
+  COMMENT '是否接收企微 / 钉钉定向提醒（本人可关闭，0106）',
+  feishu_userid VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '飞书通讯录成员 user_id（定向提醒用，与 wecom_userid / dingtalk_userid 独立，0107）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (

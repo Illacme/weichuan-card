@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ const (
 	testDingCorp      = "dingapp0000000001"
 	testDingAppAgent  = "3000003"
 	testDingAppSec    = "ding-app-secret-789012"
+	testFeishuAppID   = "cli_a1b2c3d4e5f6g7h8"
+	testFeishuAppSec  = "feishu-app-secret-123456"
 )
 
 // stubWecomAppSend 把真实 HTTP 发送替换成记录器（与 stubWecomSend 同口径）。
@@ -309,11 +312,24 @@ func TestWecomAppHelpers(t *testing.T) {
 
 	require.Equal(t, "wecom_userid", directedUseridColumn(directedWecom))
 	require.Equal(t, "dingtalk_userid", directedUseridColumn(directedDingtalk))
+	require.Equal(t, "feishu_userid", directedUseridColumn(directedFeishu))
 	p, ok := validDirectedProvider("")
 	require.True(t, ok)
 	require.Equal(t, directedWecom, p)
-	_, ok = validDirectedProvider("feishu")
+	p, ok = validDirectedProvider("feishu")
+	require.True(t, ok)
+	require.Equal(t, directedFeishu, p)
+	_, ok = validDirectedProvider("slack")
 	require.False(t, ok)
+	require.Contains(t, wecomAppErrText(wecomAppAPIError{Provider: directedFeishu, Code: 10003, Msg: "invalid"}), "App ID / App Secret")
+	require.Contains(t, wecomAppErrText(wecomAppAPIError{Provider: directedFeishu, Code: 99991663, Msg: "token"}), "access_token")
+	require.Contains(t, wecomAppErrText(wecomAppAPIError{Provider: directedFeishu, Code: 230013, Msg: "denied"}), "可用范围")
+	require.Contains(t, wecomAppErrText(wecomAppAPIError{Provider: directedFeishu, Code: 99999, Msg: "other"}), "飞书返回错误 99999")
+	// 飞书凭据两件套即可完整，企微 / 钉钉仍需 AgentId
+	require.True(t, directedCredentialComplete(&model.CompanyWecomApp{Provider: directedFeishu, CorpID: "cli_app", SecretEnc: "x"}))
+	require.False(t, directedCredentialComplete(&model.CompanyWecomApp{Provider: directedFeishu, CorpID: "cli_app"}))
+	require.False(t, directedCredentialComplete(&model.CompanyWecomApp{Provider: directedDingtalk, CorpID: "k", SecretEnc: "x"}))
+	require.True(t, directedCredentialComplete(&model.CompanyWecomApp{Provider: directedWecom, CorpID: "c", AgentID: "1", SecretEnc: "x"}))
 
 	// 缓存按企业失效：换凭据 / 解绑不能继续复用旧 token
 	wecomAppTokenCache.invalidateCompany(98765)
@@ -343,7 +359,7 @@ func TestDirectedAppDingtalkCRUDAndDispatch(t *testing.T) {
 
 	// 非法厂商拒绝
 	_, body := c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
-		"provider": "feishu", "corpId": testDingCorp, "agentId": testDingAppAgent, "secret": testDingAppSec,
+		"provider": "slack", "corpId": testDingCorp, "agentId": testDingAppAgent, "secret": testDingAppSec,
 	}, tok)
 	require.EqualValues(t, 1, body["code"])
 	require.Contains(t, body["msg"], "厂商不支持")
@@ -483,4 +499,201 @@ func TestDirectedAppProtocolPayloads(t *testing.T) {
 	require.EqualValues(t, 3000003, gotDingBody["agent_id"])
 	require.Equal(t, "d1,d2", gotDingBody["userid_list"])
 	require.Equal(t, "钉钉消息", gotDingBody["msg"].(map[string]any)["text"].(map[string]any)["content"])
+}
+
+// 0107：飞书自建应用定向提醒（两件套凭据、feishu_userid 独立映射、逐人单发协议）。
+func TestDirectedAppFeishuCRUDAndDispatch(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	username := leadCompanyAdmin(t, db, 1, "feishu-boss")
+	c := newTestClient(r, t)
+	tok := leadLogin(t, c, username)
+	staff := mkStatEmployee(t, db, 1, "飞书员工", "经理", "13800007777")
+	decoy := mkStatEmployee(t, db, 1, "未绑定员工", "经理", "13800008888")
+	adminRow := model.Admin{}
+	require.NoError(t, db.Where("username = ?", username).First(&adminRow).Error)
+
+	// 首次配置飞书：缺 Secret 或带 AgentId 一律拒绝
+	_, body := c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
+		"provider": directedFeishu, "corpId": testFeishuAppID, "secret": testFeishuAppSec, "agentId": "3000003",
+	}, tok)
+	require.EqualValues(t, 1, body["code"])
+	require.Contains(t, body["msg"], "无需填写 AgentId")
+
+	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
+		"provider": directedFeishu, "corpId": testFeishuAppID,
+	}, tok)
+	require.EqualValues(t, 1, body["code"])
+	require.Contains(t, body["msg"], "App ID 与 App Secret")
+
+	// 两件套齐全：保存成功，映射只写 feishu_userid，响应不含 secret 原文
+	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
+		"provider": directedFeishu, "corpId": testFeishuAppID, "secret": testFeishuAppSec,
+		"staffUserids": map[string]string{strconv.FormatInt(staff, 10): "fs.staff"},
+		"adminUserids": map[string]string{strconv.FormatInt(adminRow.ID, 10): "fs.admin"},
+	}, tok)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	d := body["data"].(map[string]interface{})
+	require.Equal(t, directedFeishu, d["provider"])
+	require.Equal(t, testFeishuAppID, d["corpId"])
+	require.Equal(t, "", d["agentId"], "飞书没有 AgentId")
+	require.Equal(t, "feis****3456", d["secretMasked"])
+	emp := d["employees"].([]interface{})[0].(map[string]interface{})
+	require.Equal(t, "fs.staff", emp["feishuUserid"])
+	require.Equal(t, "", emp["wecomUserid"])
+	require.Equal(t, "", emp["dingtalkUserid"])
+	require.Equal(t, "飞书员工", emp["name"], "员工姓名密文列不能被破坏")
+	require.Equal(t, "fs.admin", d["admins"].([]interface{})[0].(map[string]interface{})["feishuUserid"])
+	raw, _ := json.Marshal(body)
+	require.NotContains(t, string(raw), testFeishuAppSec)
+
+	var row model.CompanyWecomApp
+	require.NoError(t, db.Where("company_id = ?", 1).First(&row).Error)
+	require.Equal(t, directedFeishu, row.Provider)
+	require.Equal(t, "", row.AgentID)
+	require.True(t, pii.IsEncrypted(row.SecretEnc))
+	plain, err := pii.Decrypt(row.SecretEnc)
+	require.NoError(t, err)
+	require.Equal(t, testFeishuAppSec, plain)
+
+	// 另两家映射共存且绝不串用
+	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", staff).
+		Updates(map[string]any{"wecom_userid": "wecom.staff", "dingtalk_userid": "ding.staff"}).Error)
+	require.NoError(t, db.Model(&model.Admin{}).Where("id = ?", adminRow.ID).
+		Updates(map[string]any{"wecom_userid": "wecom.admin", "dingtalk_userid": "ding.admin"}).Error)
+
+	sent := stubWecomAppSend(t, nil)
+	stubSubscribe(t, nil)
+	dispatchAdminTodo(db, config.Config{}, adminTodoNotice{
+		CompanyID: 1, Subject: "到点跟进", Summary: "2 条线索待跟进", Remark: "点开查看",
+	})
+	dispatchEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: staff, Subject: "收到新访客线索", Summary: "1条新线索", Remark: "点开查看",
+	})
+	require.Len(t, *sent, 2)
+	require.Equal(t, directedFeishu, (*sent)[0].provider)
+	require.Equal(t, []string{"fs.admin"}, (*sent)[0].userIDs)
+	require.Equal(t, directedFeishu, (*sent)[1].provider)
+	require.Equal(t, []string{"fs.staff"}, (*sent)[1].userIDs)
+	require.Equal(t, testFeishuAppID, (*sent)[0].corpID)
+	require.Equal(t, "", (*sent)[1].agentID)
+	require.Contains(t, (*sent)[1].content, "线索")
+	require.NotContains(t, (*sent)[1].content, "13800007777")
+
+	// 未绑定 feishu_userid 的员工不收（即使绑了企微 / 钉钉 userid）
+	*sent = (*sent)[:0]
+	dispatchEmployeeLead(db, config.Config{}, employeeLeadNotice{
+		CompanyID: 1, StaffID: decoy, Subject: "收到新访客线索", Summary: "1条新线索", Remark: "点开查看",
+	})
+	require.Empty(t, *sent)
+
+	// 测试接口默认发给已绑定管理员，文案标明飞书；提示里使用 user_id 称呼
+	*sent = (*sent)[:0]
+	_, body = c.do("POST", "/api/admin/wecom-app/test", map[string]interface{}{}, tok)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	require.Equal(t, []string{"fs.admin"}, (*sent)[0].userIDs)
+	require.Contains(t, (*sent)[0].content, "飞书自建应用")
+	require.Contains(t, body["data"].(map[string]interface{})["provider"], "feishu")
+
+	// 切到钉钉但不给齐三件套：拒绝
+	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{"provider": directedDingtalk}, tok)
+	require.EqualValues(t, 1, body["code"])
+	require.Contains(t, body["msg"], "AppKey、AgentId 与 AppSecret")
+
+	// 给齐钉钉凭据切换成功；飞书映射保留
+	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
+		"provider": directedDingtalk, "corpId": testDingCorp, "agentId": testDingAppAgent, "secret": testDingAppSec,
+	}, tok)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	require.Equal(t, directedDingtalk, body["data"].(map[string]interface{})["provider"])
+	require.Equal(t, "fs.staff", body["data"].(map[string]interface{})["employees"].([]interface{})[0].(map[string]interface{})["feishuUserid"])
+	require.NoError(t, db.Where("company_id = ?", 1).First(&row).Error)
+	require.Equal(t, testDingAppAgent, row.AgentID)
+	require.Nil(t, row.LastOKAt)
+
+	// 切回飞书：两件套即可，旧 AgentId 必须被清空，不残留钉钉值
+	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
+		"provider": directedFeishu, "corpId": testFeishuAppID, "secret": testFeishuAppSec,
+	}, tok)
+	require.EqualValues(t, 0, body["code"], "回包：%v", body)
+	require.Equal(t, "", body["data"].(map[string]interface{})["agentId"])
+	require.NoError(t, db.Where("company_id = ?", 1).First(&row).Error)
+	require.Equal(t, directedFeishu, row.Provider)
+	require.Equal(t, "", row.AgentID, "切到飞书不能残留上一家厂商的 AgentId")
+}
+
+func TestDirectedAppFeishuProtocolPayloads(t *testing.T) {
+	oldTok, oldSend := feishuAppTokenEndpoint, feishuAppSendEndpoint
+	wecomAppTokenCache.invalidateCompany(778)
+	t.Cleanup(func() {
+		feishuAppTokenEndpoint, feishuAppSendEndpoint = oldTok, oldSend
+		wecomAppTokenCache.invalidateCompany(778)
+	})
+
+	var mu sync.Mutex
+	tokenCalls := 0
+	var gotTokenBody map[string]any
+	var gotTokenMethod string
+	var sendAuths []string
+	var sendQueries []url.Values
+	var sendBodies []map[string]any
+	invalidOnce := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			mu.Lock()
+			tokenCalls++
+			gotTokenMethod = r.Method
+			body, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(body, &gotTokenBody)
+			mu.Unlock()
+			_, _ = io.WriteString(w, `{"code":0,"msg":"ok","tenant_access_token":"tok-feishu","expire":7200}`)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		sendAuths = append(sendAuths, r.Header.Get("Authorization"))
+		sendQueries = append(sendQueries, r.URL.Query())
+		body, _ := io.ReadAll(r.Body)
+		var parsed map[string]any
+		_ = json.Unmarshal(body, &parsed)
+		sendBodies = append(sendBodies, parsed)
+		if invalidOnce {
+			invalidOnce = false
+			_, _ = io.WriteString(w, `{"code":99991663,"msg":"invalid token"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"code":0,"msg":"success","data":{"message_id":"om_1"}}`)
+	}))
+	defer srv.Close()
+	feishuAppTokenEndpoint, feishuAppSendEndpoint = srv.URL+"/token", srv.URL+"/messages"
+
+	require.NoError(t, postDirectedAppMessage(778, directedFeishu, testFeishuAppID, "",
+		testFeishuAppSec, []string{"fs.u1", "fs.u2"}, "飞书消息"))
+
+	mu.Lock()
+	defer mu.Unlock()
+	// token 失效自动清缓存重取一次：初始 1 次 + 重取 1 次
+	require.Equal(t, 2, tokenCalls)
+	require.Equal(t, http.MethodPost, gotTokenMethod)
+	require.Equal(t, testFeishuAppID, gotTokenBody["app_id"])
+	require.Equal(t, testFeishuAppSec, gotTokenBody["app_secret"])
+
+	// 第一次发送遇 token 失效，重取后重发同一条，再发第二条：共 3 次请求
+	require.Len(t, sendBodies, 3)
+	require.Equal(t, "user_id", sendQueries[0].Get("receive_id_type"))
+	require.Equal(t, "Bearer tok-feishu", sendAuths[0])
+	require.Equal(t, "fs.u1", sendBodies[0]["receive_id"])
+	require.Equal(t, "fs.u1", sendBodies[1]["receive_id"])
+	require.Equal(t, "fs.u2", sendBodies[2]["receive_id"])
+	require.Equal(t, "text", sendBodies[0]["msg_type"])
+	contentStr, ok := sendBodies[0]["content"].(string)
+	require.True(t, ok, "飞书 content 必须是 JSON 字符串")
+	var contentObj map[string]string
+	require.NoError(t, json.Unmarshal([]byte(contentStr), &contentObj))
+	require.Equal(t, "飞书消息", contentObj["text"])
+
+	require.True(t, isFeishuTokenErr(wecomAppAPIError{Provider: directedFeishu, Code: 99991663}))
+	require.False(t, isFeishuTokenErr(wecomAppAPIError{Provider: directedFeishu, Code: 230013}))
+	require.True(t, isTransientNotifyErr(wecomAppAPIError{Provider: directedFeishu, Code: 11232}))
+	require.True(t, isTransientNotifyErr(wecomAppAPIError{Provider: directedFeishu, Code: 99991400}))
+	require.False(t, isTransientNotifyErr(wecomAppAPIError{Provider: directedFeishu, Code: 99991663}))
 }

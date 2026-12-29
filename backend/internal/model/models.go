@@ -25,7 +25,9 @@ type Employee struct {
 	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
 	// DingtalkUserid 钉钉通讯录成员 userid（0104），与 WecomUserid 独立，绝不混发。
 	DingtalkUserid string `gorm:"column:dingtalk_userid;size:64;not null;default:''" json:"-"`
-	// DirectedNotify 本人是否接收企微 / 钉钉定向提醒（0106）。
+	// FeishuUserid 飞书通讯录成员 user_id（0107），与另两家独立，绝不混发。
+	FeishuUserid string `gorm:"column:feishu_userid;size:64;not null;default:''" json:"-"`
+	// DirectedNotify 本人是否接收企微 / 钉钉 / 飞书定向提醒（0106）。
 	// 缺省 true 保证存量行为不变；关闭只影响这一人的定向提醒，不清 userid 映射。
 	DirectedNotify bool   `gorm:"column:directed_notify;not null;default:true" json:"-"`
 	PasswordHash   string `gorm:"column:password_hash" json:"-"`
@@ -1042,7 +1044,9 @@ type Admin struct {
 	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
 	// DingtalkUserid 钉钉通讯录成员 userid（0104），与 WecomUserid 独立。
 	DingtalkUserid string `gorm:"column:dingtalk_userid;size:64;not null;default:''" json:"-"`
-	// DirectedNotify 本人是否接收企微 / 钉钉定向提醒（0106），缺省 true 兼容存量。
+	// FeishuUserid 飞书通讯录成员 user_id（0107），与另两家独立。
+	FeishuUserid string `gorm:"column:feishu_userid;size:64;not null;default:''" json:"-"`
+	// DirectedNotify 本人是否接收企微 / 钉钉 / 飞书定向提醒（0106），缺省 true 兼容存量。
 	DirectedNotify bool `gorm:"column:directed_notify;not null;default:true" json:"-"`
 	// TodoSubscribe 是否在小程序里同意过「管理员待办提醒」。
 	//
@@ -1279,17 +1283,17 @@ type CompanyWecomBot struct {
 	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updatedAt"`
 }
 
-// CompanyWecomApp 企业自建应用定向提醒配置（0103 企微 → 0104 扩展钉钉）。
+// CompanyWecomApp 企业自建应用定向提醒配置（0103 企微 → 0104 扩展钉钉 → 0107 扩展飞书）。
 //
 // 与 CompanyWecomBot（群机器人广播）并列的外部通道：按厂商通讯录 userid
 // 定向发消息给线索负责人 / 本企业管理员，不刷群、不占小程序一次性订阅配额；
 // 不替代站内红点与订阅消息。
 //
-// Provider 取 wecom（企业微信自建应用）或 dingtalk（钉钉企业内部应用）：
-//   - corp_id：企微 CorpID / 钉钉 AppKey；
-//   - agent_id：企微自建应用 AgentId / 钉钉企业内部应用 AgentId（均为数字串）；
+// Provider 取 wecom（企业微信自建应用）、dingtalk（钉钉企业内部应用）或 feishu（飞书自建应用）：
+//   - corp_id：企微 CorpID / 钉钉 AppKey / 飞书 App ID（cli_xxx）；
+//   - agent_id：企微自建应用 AgentId / 钉钉企业内部应用 AgentId（均为数字串），飞书留空；
 //   - secret_enc：对应 Secret / AppSecret 的 pii.Encrypt 密文；
-//   - 成员映射按平台分列（wecom_userid / dingtalk_userid），绝不混发。
+//   - 成员映射按平台分列（wecom_userid / dingtalk_userid / feishu_userid），绝不混发。
 //
 // 安全边界：发送端点固定为官方域名，不接收用户传入 URL；失败只记 last_error，
 // 绝不影响留资与跟进业务。

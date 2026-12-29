@@ -35,14 +35,12 @@
         >{{ p.label }}</button>
       </div>
       <span class="wa-tip wa-provider-tip">
-        企微 / 钉钉成员 userid 属两套通讯录，分别存储、绝不混发；切换厂商需填齐新应用的凭据。
+        企微 / 钉钉 / 飞书的成员标识分属三套通讯录，分别存储、绝不混发；切换厂商需填齐新应用的凭据。
       </span>
     </div>
 
     <p class="wa-intro">
-      {{ providerInput === 'dingtalk'
-        ? '钉钉企业内部应用可按通讯录 userid 把提醒精准发给对应的人：新访客线索与到点跟进只推给名片主人本人，管理员待办（开通申请、线索超时、素材巡检等）只推给已绑定的管理员，不刷群、不占小程序一次性订阅配额。消息只含事项与条数，不含访客姓名与手机号；发送失败不影响留资与跟进。需要先在钉钉开放平台创建企业内部应用（开通「发送企业会话消息」权限）并记下 AppKey / AgentId / AppSecret，再把服务器出口 IP 加入出口 IP 白名单。'
-        : '企业微信自建应用可按通讯录 userid 把提醒精准发给对应的人：新访客线索与到点跟进只推给名片主人本人，管理员待办（开通申请、线索超时、素材巡检等）只推给已绑定的管理员，不刷群、不占小程序一次性订阅配额。消息只含事项与条数，不含访客姓名与手机号；发送失败不影响留资与跟进。需要先在企微管理后台创建自建应用并记下 CorpID / AgentID / Secret，再把服务器出口 IP 加入应用的「企业可信 IP」。' }}
+      {{ providerIntro }}
     </p>
 
     <el-alert
@@ -79,7 +77,7 @@
       <el-form-item :label="corpLabel">
         <el-input v-model="corpInput" class="wa-input" autocomplete="off" :placeholder="cfg.configured && !switchHint ? `已配置：${cfg.corpId}（留空表示不修改）` : corpPlaceholder" />
       </el-form-item>
-      <el-form-item :label="agentLabel">
+      <el-form-item v-if="needsAgent" :label="agentLabel">
         <el-input v-model="agentInput" class="wa-input" autocomplete="off" :placeholder="cfg.configured && !switchHint ? `已配置：${cfg.agentId}（留空表示不修改）` : '企业内部应用 → AgentId（数字）'" />
       </el-form-item>
       <el-form-item :label="secretLabel">
@@ -110,18 +108,18 @@
         :disabled="!loadOk || !cfg.configured || loading"
         @click="remove"
       >解除绑定</el-button>
-      <el-input v-model="testUserid" class="wa-test-input" clearable placeholder="测试 userid（选填，留空发给已绑定管理员）" />
+      <el-input v-model="testUserid" class="wa-test-input" clearable :placeholder="`测试 ${memberIdLabel}（选填，留空发给已绑定管理员）`" />
       <span class="wa-foot-tip">
         {{ cfg.configured
-          ? `当前已绑定${providerLabel} ${cfg.corpId} / ${cfg.agentId}，${cfg.enabled ? '按下方成员映射定向发送' : '当前已停用'}`
+          ? `当前已绑定${providerLabel} ${boundSummary}，${cfg.enabled ? '按下方成员映射定向发送' : '当前已停用'}`
           : '当前未配置：线索提醒只走站内红点、微信订阅与群机器人' }}
       </span>
     </div>
 
     <div class="wa-mapping">
-      <h4>{{ providerLabel }}成员 userid 映射</h4>
+      <h4>{{ providerLabel }}成员 {{ memberIdLabel }} 映射</h4>
       <p class="wa-tip">
-        填{{ providerLabel }}通讯录里对应成员的 userid（留空表示不通过该通道收提醒）。管理员收待办，员工只收自己名下线索的提醒；只改本列，不影响员工姓名、手机等资料，也不改另一厂商的映射。
+        填{{ providerLabel }}通讯录里对应成员的 {{ memberIdLabel }}（留空表示不通过该通道收提醒）。管理员收待办，员工只收自己名下线索的提醒；只改本列，不影响员工姓名、手机等资料，也不改其它厂商的映射。
       </p>
       <div class="wa-map-grid">
         <div class="wa-map-col">
@@ -172,7 +170,13 @@ const props = defineProps<{ embedded?: boolean }>()
 const PROVIDERS: { value: DirectedProvider; label: string }[] = [
   { value: 'wecom', label: '企业微信自建应用' },
   { value: 'dingtalk', label: '钉钉企业内部应用' },
+  { value: 'feishu', label: '飞书自建应用' },
 ]
+
+function labelOfProvider(p: DirectedProvider): string {
+  if (p === 'feishu') return '飞书自建应用'
+  return p === 'dingtalk' ? '钉钉企业内部应用' : '企业微信自建应用'
+}
 
 const EMPTY: WecomAppConfig = {
   configured: false,
@@ -207,21 +211,56 @@ const loadOk = ref(false)
 const formError = ref('')
 
 const isDingtalk = computed(() => providerInput.value === 'dingtalk')
-const providerLabel = computed(() => (isDingtalk.value ? '钉钉企业内部应用' : '企业微信自建应用'))
-const providerShort = computed(() => (isDingtalk.value ? '钉钉' : '企微'))
-const corpLabel = computed(() => (isDingtalk.value ? 'AppKey' : 'CorpID'))
+const isFeishu = computed(() => providerInput.value === 'feishu')
+// 飞书自建应用只有 App ID + App Secret 两件套，没有 AgentId。
+const needsAgent = computed(() => !isFeishu.value)
+const providerLabel = computed(() => labelOfProvider(providerInput.value))
+const providerShort = computed(() => (isFeishu.value ? '飞书' : isDingtalk.value ? '钉钉' : '企微'))
+const corpLabel = computed(() => (isFeishu.value ? 'App ID' : isDingtalk.value ? 'AppKey' : 'CorpID'))
 const agentLabel = computed(() => (isDingtalk.value ? 'AgentId' : 'AgentID'))
-const secretLabel = computed(() => (isDingtalk.value ? 'AppSecret' : 'Secret'))
-const corpPlaceholder = computed(() =>
-  isDingtalk.value ? '钉钉开放平台 → 企业内部应用 → AppKey' : '企业微信管理后台 → 我的企业 → 企业信息'
+const secretLabel = computed(() => (isFeishu.value ? 'App Secret' : isDingtalk.value ? 'AppSecret' : 'Secret'))
+const memberIdLabel = computed(() => (isFeishu.value ? 'user_id' : 'userid'))
+const credentialHint = computed(() =>
+  needsAgent.value ? `${corpLabel.value}、${agentLabel.value} 与 ${secretLabel.value}` : `${corpLabel.value} 与 ${secretLabel.value}`
 )
-const secretPlaceholder = computed(() =>
-  isDingtalk.value ? '企业内部应用 → AppSecret（只保存不显示）' : '自建应用 → Secret（只保存不显示）'
+const boundSummary = computed(() =>
+  cfg.value.agentId ? `${cfg.value.corpId} / ${cfg.value.agentId}` : cfg.value.corpId
 )
-// 已配置但当前选中厂商与服务端不一致：必须填齐新应用三件套，禁测旧凭据。
+const providerIntro = computed(() => {
+  const common =
+    '可按通讯录成员标识把提醒精准发给对应的人：新访客线索与到点跟进只推给名片主人本人，管理员待办（开通申请、线索超时、素材巡检等）只推给已绑定的管理员，不刷群、不占小程序一次性订阅配额。消息只含事项与条数，不含访客姓名与手机号；发送失败不影响留资与跟进。'
+  if (isFeishu.value) {
+    return (
+      '飞书自建应用' +
+      common +
+      '需要先在飞书开放平台创建企业自建应用（启用机器人能力、开通「以应用身份发消息」权限）并记下 App ID / App Secret，再把应用可用范围覆盖到接收提醒的成员；成员标识填飞书通讯录里的 user_id。'
+    )
+  }
+  if (isDingtalk.value) {
+    return (
+      '钉钉企业内部应用' +
+      common +
+      '需要先在钉钉开放平台创建企业内部应用（开通「发送企业会话消息」权限）并记下 AppKey / AgentId / AppSecret，再把服务器出口 IP 加入出口 IP 白名单。'
+    )
+  }
+  return (
+    '企业微信自建应用' +
+    common +
+    '需要先在企微管理后台创建自建应用并记下 CorpID / AgentID / Secret，再把服务器出口 IP 加入应用的「企业可信 IP」。'
+  )
+})
+const corpPlaceholder = computed(() => {
+  if (isFeishu.value) return '飞书开放平台 → 企业自建应用 → 凭证与基础信息 → App ID'
+  return isDingtalk.value ? '钉钉开放平台 → 企业内部应用 → AppKey' : '企业微信管理后台 → 我的企业 → 企业信息'
+})
+const secretPlaceholder = computed(() => {
+  if (isFeishu.value) return '企业自建应用 → App Secret（只保存不显示）'
+  return isDingtalk.value ? '企业内部应用 → AppSecret（只保存不显示）' : '自建应用 → Secret（只保存不显示）'
+})
+// 已配置但当前选中厂商与服务端不一致：必须填齐新应用凭据，禁测旧凭据。
 const switchHint = computed(() =>
   cfg.value.configured && cfg.value.provider !== providerInput.value
-    ? `当前已配置的是${cfg.value.provider === 'dingtalk' ? '钉钉企业内部应用' : '企业微信自建应用'}；切换为${providerLabel.value}需重新填写 ${corpLabel.value}、${agentLabel.value} 与 ${secretLabel.value}。`
+    ? `当前已配置的是${labelOfProvider(cfg.value.provider)}；切换为${providerLabel.value}需重新填写 ${credentialHint.value}。`
     : ''
 )
 
@@ -243,7 +282,8 @@ function formatTime(iso: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function useridOf(b: { wecomUserid?: string; dingtalkUserid?: string }): string {
+function useridOf(b: { wecomUserid?: string; dingtalkUserid?: string; feishuUserid?: string }): string {
+  if (isFeishu.value) return b.feishuUserid || ''
   return isDingtalk.value ? b.dingtalkUserid || '' : b.wecomUserid || ''
 }
 
@@ -289,8 +329,10 @@ async function load() {
 }
 
 function providerOfPayload(): Partial<WecomAppSavePayload> {
-  // 企微默认不传 provider，向后兼容 0103 存量契约；钉钉或切回企微时显式带上。
-  return isDingtalk.value || cfg.value.provider === 'dingtalk' ? { provider: providerInput.value } : {}
+  // 企微默认不传 provider，向后兼容 0103 存量契约；钉钉 / 飞书或切回企微时显式带上。
+  return providerInput.value !== 'wecom' || cfg.value.provider !== 'wecom'
+    ? { provider: providerInput.value }
+    : {}
 }
 
 async function save() {
@@ -299,15 +341,15 @@ async function save() {
   const agent = agentInput.value.trim()
   const secret = secretInput.value.trim()
   const payload: WecomAppSavePayload = { ...providerOfPayload(), enabled: enabledInput.value }
-  if ((!cfg.value.configured || switchHint.value) && (!corp || !agent || !secret)) {
-    formError.value = `请填写 ${corpLabel.value}、${agentLabel.value} 与 ${secretLabel.value}`
+  if ((!cfg.value.configured || switchHint.value) && (!corp || !secret || (needsAgent.value && !agent))) {
+    formError.value = `请填写 ${credentialHint.value}`
     return
   }
   if (corp && !CORP_RE.test(corp)) {
     formError.value = corpLabel.value + ' 格式不正确'
     return
   }
-  if (agent && !AGENT_RE.test(agent)) {
+  if (needsAgent.value && agent && !AGENT_RE.test(agent)) {
     formError.value = agentLabel.value + ' 必须是数字'
     return
   }
@@ -316,7 +358,7 @@ async function save() {
     return
   }
   if (corp) payload.corpId = corp
-  if (agent) payload.agentId = agent
+  if (needsAgent.value && agent) payload.agentId = agent
   if (secret) payload.secret = secret
   formError.value = ''
   saving.value = true
@@ -347,7 +389,7 @@ async function saveMappings() {
   }
   for (const val of [...Object.values(staffUserids), ...Object.values(adminUserids)]) {
     if (val && !USERID_RE.test(val)) {
-      formError.value = `${providerLabel.value} userid 只能包含字母、数字、下划线、点或连字符（1~64 位）`
+      formError.value = `${providerLabel.value} ${memberIdLabel.value} 只能包含字母、数字、下划线、点或连字符（1~64 位）`
       return
     }
   }
@@ -372,7 +414,7 @@ async function test() {
   if (!loadOk.value || !cfg.value.configured || !!switchHint.value || testing.value) return
   const uid = testUserid.value.trim()
   if (uid && !USERID_RE.test(uid)) {
-    formError.value = '测试 userid 格式不正确'
+    formError.value = `测试 ${memberIdLabel.value} 格式不正确`
     return
   }
   formError.value = ''
@@ -380,7 +422,7 @@ async function test() {
   try {
     const d = await testWecomApp(uid)
     apply(d)
-    ElMessage.success(`测试消息已发送，请查看${providerShort.value}应用消息`)
+    ElMessage.success(isFeishu.value ? '测试消息已发送，请查看飞书消息' : `测试消息已发送，请查看${providerShort.value}应用消息`)
   } catch (e: any) {
     formError.value = e?.message || '发送失败，请稍后重试'
   } finally {

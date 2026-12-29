@@ -13,7 +13,7 @@ export interface NotifyPreference {
   wxSubscribed: boolean
   wxLabel: string
   directedNotify: boolean
-  directedProvider: 'wecom' | 'dingtalk'
+  directedProvider: 'wecom' | 'dingtalk' | 'feishu'
   directedConfigured: boolean
   directedBound: boolean
 }
