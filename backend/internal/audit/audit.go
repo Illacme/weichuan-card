@@ -197,6 +197,16 @@ const (
 	ActionWecomBotDelete = "wecom.bot.delete"
 	// ActionWecomBotTest 企业管理员点「发送测试」，验证群机器人是否接通。
 	ActionWecomBotTest = "wecom.bot.test"
+	// ActionWecomAppSave 企业管理员保存 / 启停企业微信自建应用定向提醒（0103）。
+	// Detail 只记是否改了凭据与开关，绝不写 secret 原文。
+	ActionWecomAppSave = "wecom.app.save"
+	// ActionWecomAppDelete 企业管理员解除企业微信自建应用绑定（删掉配置行，保留成员映射）。
+	ActionWecomAppDelete = "wecom.app.delete"
+	// ActionWecomAppTest 企业管理员点「发送测试」，验证自建应用定向消息是否接通。
+	ActionWecomAppTest = "wecom.app.test"
+	// ActionWecomAppUserids 企业管理员批量维护管理员 / 员工的企微 userid 定向映射。
+	// Detail 只记变更条数，不记 userid 原文。
+	ActionWecomAppUserids = "wecom.app.userids"
 
 	ActionApplyApprove = "apply.approve"
 	ActionApplyReject  = "apply.reject"

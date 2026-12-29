@@ -391,6 +391,9 @@ func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
 // 这样「不阻断主流程」与「可同步测试」由同一处保证。
 func dispatchAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) {
 	dispatch(notifyAdminTodo(db, cfg, n))
+	// 企微自建应用定向提醒（0103）：与订阅消息并列的第四条通道，
+	// 按企业配置与管理员 userid 映射决定是否发；未配置时静默跳过。
+	dispatchWecomAppTodo(db, n)
 }
 
 // notifyPlatformAdminTodo 给平台超管（company_id = 0）里「显式开启待办提醒」的
@@ -549,6 +552,8 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 // 两条链路互不依赖：管理员那条失败不影响员工这条，反之亦然。
 func dispatchEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) {
 	dispatch(notifyEmployeeLead(db, cfg, n))
+	// 企微自建应用定向提醒（0103）：只发给 n.StaffID 一位（不是全企业）。
+	dispatchWecomAppEmployeeLead(db, n)
 }
 
 // LicenseReminderNotifier 把授权临期扫描接到管理员待办提醒。

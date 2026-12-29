@@ -18,7 +18,11 @@ type Employee struct {
 	Landline  string `gorm:"column:landline" json:"landline"` // 座机（办公号，按业务电话处理，不加密）
 	OpenID    string `gorm:"column:openid" json:"openid"`     // 微信 openid（登录时采集，供后台核实身份）
 	// OpenAppID：openid 所属小程序的 AppID（与 Admin.WXAppID 同口径，下发新线索提醒用）。
-	OpenAppID    string `gorm:"column:open_app_id;index" json:"-"`
+	OpenAppID string `gorm:"column:open_app_id;index" json:"-"`
+	// WecomUserid 企业微信自建应用通讯录里的成员 userid（0103）。
+	// 只在本企业后台「企微定向提醒」页维护，供按 staff_id 定向派单；
+	// json:"-" 不进公开 /api/team 等任何契约；空串=不通过企微应用收提醒。
+	WecomUserid  string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
 	PasswordHash string `gorm:"column:password_hash" json:"-"`
 	Status       string `gorm:"column:status;default:enabled" json:"status"` // enabled / disabled
 	TokenVersion int    `gorm:"column:token_version;default:0" json:"-"`     // 安全戳：改密/禁用自增，令旧令牌失效
@@ -730,10 +734,10 @@ func ClampLeadPromiseDays(v int) int {
 
 // 0092：小程序码入口标识样式与弹层背景枚举。
 const (
-	CardCodeBadgeCorner = "corner" // 主题色圆形扫码角标（缺省，存量零突变）
-	CardCodeBadgeDot    = "dot"    // 右下角极简圆点
-	CardCodeBadgePill   = "pill"   // 右下角「码」小药丸
-	CardCodeBadgeNone   = "none"   // 不显示任何标识，头像与 LOGO 仍可点击弹码
+	CardCodeBadgeCorner  = "corner" // 主题色圆形扫码角标（缺省，存量零突变）
+	CardCodeBadgeDot     = "dot"    // 右下角极简圆点
+	CardCodeBadgePill    = "pill"   // 右下角「码」小药丸
+	CardCodeBadgeNone    = "none"   // 不显示任何标识，头像与 LOGO 仍可点击弹码
 	DefaultCardCodeBadge = CardCodeBadgeCorner
 
 	CodeModalClassic = "classic" // 纯白卡片 + 浅主题码衬底（缺省）
@@ -1028,6 +1032,9 @@ type Admin struct {
 	// WXAppID：wx_openid 所属小程序的 AppID（两套凭据自动匹配时记录命中哪套）。
 	// 下发订阅消息时必须用同一个 AppID 的凭据与模板，否则 openid 跨小程序对不上。
 	WXAppID string `gorm:"column:wx_app_id;index" json:"-"`
+	// WecomUserid 企业微信自建应用通讯录里的成员 userid（0103），与 Employee.WecomUserid 同口径。
+	// 供管理员待办定向触达；json:"-" 不进任何对外契约。
+	WecomUserid string `gorm:"column:wecom_userid;size:64;not null;default:''" json:"-"`
 	// TodoSubscribe 是否在小程序里同意过「管理员待办提醒」。
 	//
 	// 为什么不能只看 WXOpenID：绑定微信是为了免密登录，那是被动能力；
@@ -1262,6 +1269,32 @@ type CompanyWecomBot struct {
 	CreatedAt   time.Time  `gorm:"column:created_at" json:"createdAt"`
 	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updatedAt"`
 }
+
+// CompanyWecomApp 企业微信自建应用定向提醒配置（0103）。
+//
+// 与 CompanyWecomBot（群机器人广播）并列的两条外部通道之一：
+// 自建应用按企微通讯录 userid 定向发消息给线索负责人 / 本企业管理员，
+// 不刷群、不占小程序一次性订阅配额；两者都不替代站内红点与订阅消息。
+//
+// 安全边界：corp_id / agent_id 为公开标识，secret 用 pii.Encrypt 加密落到
+// secret_enc，接口只回掩码；发送端点固定为 qyapi.weixin.qq.com，不接收
+// 用户传入 URL；失败只记 last_error，绝不影响留资与跟进业务。
+type CompanyWecomApp struct {
+	ID          int64      `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
+	CompanyID   int64      `gorm:"column:company_id;uniqueIndex" json:"companyId"`
+	CorpID      string     `gorm:"column:corp_id;size:64;not null;default:''" json:"corpId"`
+	AgentID     string     `gorm:"column:agent_id;size:32;not null;default:''" json:"agentId"`
+	SecretEnc   string     `gorm:"column:secret_enc;type:text;not null" json:"-"`
+	Enabled     bool       `gorm:"column:enabled;not null;default:true" json:"enabled"`
+	LastOKAt    *time.Time `gorm:"column:last_ok_at" json:"lastOkAt"`
+	LastError   string     `gorm:"column:last_error;type:varchar(255);not null;default:''" json:"lastError"`
+	LastErrorAt *time.Time `gorm:"column:last_error_at" json:"lastErrorAt"`
+	CreatedAt   time.Time  `gorm:"column:created_at" json:"createdAt"`
+	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updatedAt"`
+}
+
+// TableName 显式指定表名，与 migrations/history/0103 对齐。
+func (CompanyWecomApp) TableName() string { return "company_wecom_apps" }
 
 // CompanyWXApp 租户的小程序凭据（一个企业一个小程序）。
 //

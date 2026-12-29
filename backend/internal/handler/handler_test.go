@@ -217,6 +217,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterStaffStyleAdmin(r, db)     // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
 	RegisterPosterTemplateAdmin(r, db) // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
 	RegisterWecomBotAdmin(r, db)       // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
+	RegisterWecomAppAdmin(r, db)       // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 
 	// 静态托管需要目录存在
 	require.NoError(t, os.MkdirAll(cfg.UploadDir, 0755))

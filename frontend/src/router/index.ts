@@ -119,6 +119,14 @@ export const routes = [
         meta: { title: '群机器人通知', group: '企业内容' },
       },
       {
+        // 企微自建应用定向提醒（0103）：按通讯录 userid 定向推给负责人与管理员。
+        // 与群机器人广播并列，独立接口与独立页，不占页签。
+        path: 'content/wecom-app',
+        name: 'wecom-app',
+        component: () => import('@/views/content/WecomApp.vue'),
+        meta: { title: '企微定向提醒', group: '企业内容' },
+      },
+      {
         // 旧路径「我的行业包」已并入小程序设置第四页签：独立菜单去掉后，文档、
         // 收藏、聊天记录里的旧链接仍要能落到对应页签。不带 meta.group —— 它不再是菜单项。
         path: 'content/my-industry-pack',

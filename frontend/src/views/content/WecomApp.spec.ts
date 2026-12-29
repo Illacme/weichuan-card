@@ -1,0 +1,203 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { defineComponent, nextTick } from 'vue'
+import WecomApp from './WecomApp.vue'
+
+// 「企微定向提醒」页（0103）：企业微信自建应用按 userid 定向触达。
+// 钉住的关键约束：
+//  1. 未配置时首次保存必须填全 CorpID / AgentID / Secret，格式错客户端先拦；
+//  2. 已配置后凭据留空只提交 enabled，绝不把 secretMasked 当原文回填；
+//  3. 成员映射只提交相对服务端发生变化的那几项，不整表覆盖；
+//  4. 测试发送带指定 userid，失败行内展示后端原因；解除绑定保留成员映射；
+//  5. 首次拉取失败禁用保存，避免用空配置覆盖已有设置。
+const mocks = vi.hoisted(() => ({
+  getWecomApp: vi.fn(),
+  saveWecomApp: vi.fn(),
+  deleteWecomApp: vi.fn(),
+  testWecomApp: vi.fn(),
+}))
+
+vi.mock('@/api/wecomApp', () => mocks)
+vi.mock('element-plus', () => ({
+  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+  ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
+}))
+vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+
+import { ElMessage } from 'element-plus'
+
+const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
+const ElButton = defineComponent({
+  name: 'ElButton',
+  props: ['type', 'loading', 'icon', 'link', 'disabled', 'plain'],
+  template: `<button class="el-button" :disabled="disabled" @click="$emit('click')"><slot /></button>`,
+  emits: ['click'],
+})
+const ElTag = defineComponent({
+  name: 'ElTag',
+  props: ['type', 'effect', 'size'],
+  template: `<span class="el-tag" :data-type="type"><slot /></span>`,
+})
+const ElAlert = defineComponent({
+  name: 'ElAlert',
+  props: ['type', 'title', 'closable', 'showIcon'],
+  template: `<div class="el-alert" :data-type="type"><div class="alert-title">{{ title }}</div><slot /></div>`,
+})
+const ElForm = defineComponent({ name: 'ElForm', template: `<form class="el-form"><slot /></form>` })
+const ElFormItem = defineComponent({
+  name: 'ElFormItem',
+  props: ['label'],
+  template: `<div class="el-form-item"><label>{{ label }}</label><slot /></div>`,
+})
+const ElInput = defineComponent({
+  name: 'ElInput',
+  props: ['modelValue', 'placeholder', 'clearable', 'autocomplete'],
+  emits: ['update:modelValue'],
+  template: `<input class="el-input" :value="modelValue" :placeholder="placeholder" @input="$emit('update:modelValue', $event.target.value)" />`,
+})
+const ElSwitch = defineComponent({
+  name: 'ElSwitch',
+  props: ['modelValue', 'disabled'],
+  emits: ['update:modelValue'],
+  template: `<button class="el-switch" :data-on="String(modelValue)" :disabled="disabled" @click="$emit('update:modelValue', !modelValue)"></button>`,
+})
+
+const EMPTY = {
+  configured: false, enabled: false, corpId: '', agentId: '', secretMasked: '',
+  lastOkAt: null, lastError: '', lastErrorAt: null, companyId: 1, admins: [], employees: [],
+}
+const CONFIGURED = {
+  ...EMPTY,
+  configured: true, enabled: true, corpId: 'wwcorp123456', agentId: '1000002',
+  secretMasked: 'app-****3456',
+  admins: [{ id: 7, name: '王经理', wecomUserid: 'boss.wang' }],
+  employees: [
+    { id: 11, name: '张三', wecomUserid: 'sales.zhang' },
+    { id: 12, name: '李四', wecomUserid: '' },
+  ],
+}
+
+function mountPage() {
+  return mount(WecomApp, {
+    global: {
+      stubs: { ElCard, ElButton, ElTag, ElAlert, ElForm, ElFormItem, ElInput, ElSwitch },
+    },
+  })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.getWecomApp.mockResolvedValue({ ...EMPTY })
+  mocks.saveWecomApp.mockImplementation(async (p: any) => ({ ...CONFIGURED, ...p }))
+  mocks.deleteWecomApp.mockResolvedValue({ ...EMPTY, admins: CONFIGURED.admins, employees: CONFIGURED.employees })
+  mocks.testWecomApp.mockResolvedValue({ ...CONFIGURED })
+})
+
+describe('WecomApp 企微定向提醒', () => {
+  it('未配置时首次保存必须填全凭据并校验格式', async () => {
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(w.text()).toContain('企微定向提醒')
+    expect(w.text()).toContain('未配置')
+
+    await w.vm.save()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+    expect(w.vm.formError).toContain('CorpID、AgentID 与 Secret')
+
+    w.vm.corpInput = 'bad corp!'
+    w.vm.agentInput = '1000002'
+    w.vm.secretInput = 'app-secret-value-123456'
+    await w.vm.save()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+    expect(w.vm.formError).toContain('CorpID 格式不正确')
+
+    w.vm.corpInput = 'wwcorp123456'
+    w.vm.agentInput = 'abc'
+    await w.vm.save()
+    expect(w.vm.formError).toContain('AgentID 必须是数字')
+
+    w.vm.agentInput = '1000002'
+    w.vm.secretInput = 'short'
+    await w.vm.save()
+    expect(w.vm.formError).toContain('Secret 长度')
+
+    w.vm.secretInput = 'app-secret-value-123456'
+    await w.vm.save()
+    expect(mocks.saveWecomApp).toHaveBeenCalledWith({
+      enabled: true, corpId: 'wwcorp123456', agentId: '1000002', secret: 'app-secret-value-123456',
+    })
+    expect(w.vm.formError).toBe('')
+  })
+
+  it('已配置后凭据留空只提交 enabled，不把掩码回填成 secret', async () => {
+    mocks.getWecomApp.mockResolvedValue({ ...CONFIGURED })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(w.vm.secretInput).toBe('')
+    expect(w.vm.corpInput).toBe('')
+    expect(w.vm.agentInput).toBe('')
+
+    w.vm.enabledInput = false
+    await w.vm.save()
+    expect(mocks.saveWecomApp).toHaveBeenCalledWith({ enabled: false })
+    expect(w.vm.cfg.secretMasked).toBe('app-****3456')
+    expect(w.vm.secretInput).toBe('')
+    expect(w.find('input[placeholder*="app-****3456"]').exists()).toBe(true)
+  })
+
+  it('成员映射只提交变更项，非法 userid 先被拦下', async () => {
+    mocks.getWecomApp.mockResolvedValue({ ...CONFIGURED })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+
+    await w.vm.saveMappings()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+    expect(ElMessage.info).toHaveBeenCalled()
+
+    w.vm.staffMap['12'] = 'bad userid'
+    await w.vm.saveMappings()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+    expect(w.vm.formError).toContain('userid 只能包含')
+
+    w.vm.staffMap['12'] = 'hr.li'
+    w.vm.adminMap['7'] = ''
+    await w.vm.saveMappings()
+    expect(mocks.saveWecomApp).toHaveBeenCalledWith({
+      staffUserids: { '12': 'hr.li' },
+      adminUserids: { '7': '' },
+    })
+  })
+
+  it('测试发送带指定 userid；失败展示后端原因', async () => {
+    mocks.getWecomApp.mockResolvedValue({ ...CONFIGURED })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+
+    w.vm.testUserid = 'tester.wecom'
+    await w.vm.test()
+    expect(mocks.testWecomApp).toHaveBeenCalledWith('tester.wecom')
+    expect(ElMessage.success).toHaveBeenCalledWith('测试消息已发送，请查看企微应用消息')
+
+    mocks.testWecomApp.mockRejectedValueOnce(new Error('通讯录可见范围'))
+    await w.vm.test()
+    expect(w.vm.formError).toContain('通讯录可见范围')
+  })
+
+  it('解除绑定保留映射；首次拉取失败禁用保存', async () => {
+    mocks.getWecomApp.mockResolvedValue({ ...CONFIGURED })
+    const w = mountPage()
+    await new Promise((r) => setTimeout(r, 0))
+    await w.vm.remove()
+    expect(mocks.deleteWecomApp).toHaveBeenCalled()
+    expect(w.vm.cfg.configured).toBe(false)
+    expect(w.vm.cfg.employees.map((e: any) => e.wecomUserid)).toEqual(['sales.zhang', ''])
+
+    mocks.getWecomApp.mockRejectedValueOnce(new Error('网络异常'))
+    await w.vm.load()
+    await nextTick()
+    expect(w.vm.loadOk).toBe(false)
+    expect(w.text()).toContain('未加载成功')
+    await w.vm.save()
+    expect(mocks.saveWecomApp).not.toHaveBeenCalled()
+  })
+})

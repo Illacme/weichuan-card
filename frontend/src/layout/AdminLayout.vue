@@ -523,6 +523,8 @@ const allMenuGroups = [
       { path: '/content/mp-settings', title: '小程序设置' },
       // 群机器人通知：企微 / 钉钉 / 飞书 webhook，新访客线索发到销售群（0100）
       { path: '/content/wecom', title: '群机器人通知' },
+      // 企微自建应用定向提醒：按 userid 精准触达线索负责人与管理员（0103）
+      { path: '/content/wecom-app', title: '企微定向提醒' },
     ],
   },
   {

@@ -45,7 +45,9 @@ CREATE TABLE IF NOT EXISTS employees (
   open_app_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'openid 所属小程序 AppID，空=老数据按企业口径处理',
   INDEX idx_emp_open_app_id (open_app_id),
   lead_notify_failed_at DATETIME NULL
-  COMMENT '新线索提醒最近一次未送达（43101）的时间（0099，补充授权后清除）'
+  COMMENT '新线索提醒最近一次未送达（43101）的时间（0099，补充授权后清除）',
+  wecom_userid VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '企业微信自建应用成员 userid（定向提醒用，0103）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_infos (
@@ -272,7 +274,9 @@ CREATE TABLE IF NOT EXISTS admins (
   lead_seen_at DATETIME NULL
   COMMENT '上次查看访客线索的时间水位（0098，未读红点口径）',
   todo_notify_failed_at DATETIME NULL
-  COMMENT '待办提醒最近一次未送达（43101）的时间（0099，补充授权后清除）'
+  COMMENT '待办提醒最近一次未送达（43101）的时间（0099，补充授权后清除）',
+  wecom_userid VARCHAR(64) NOT NULL DEFAULT ''
+  COMMENT '企业微信自建应用成员 userid（定向提醒用，0103）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS open_applies (
@@ -775,3 +779,19 @@ CREATE TABLE IF NOT EXISTS lead_follows (
   KEY idx_lead_follows_lead (company_id, lead_id),
   KEY idx_lead_follows_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='线索跟进记录时间线（0101）';
+
+CREATE TABLE IF NOT EXISTS company_wecom_apps (
+  id             BIGINT       NOT NULL AUTO_INCREMENT,
+  company_id     BIGINT       NOT NULL DEFAULT 0 COMMENT '企业 id（一家企业一行）',
+  corp_id        VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '企业微信 CorpID',
+  agent_id       VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '自建应用 AgentID（数字串）',
+  secret_enc     TEXT         NOT NULL COMMENT '自建应用 Secret（pii.Encrypt 密文）',
+  enabled        TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '是否启用：1=启用，0=停用（保留配置不发消息）',
+  last_ok_at     DATETIME     NULL COMMENT '最近一次发送成功时间',
+  last_error     VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次发送失败的友好提示（不含 secret）',
+  last_error_at  DATETIME     NULL COMMENT '最近一次发送失败时间',
+  created_at     DATETIME     NULL,
+  updated_at     DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_company_wecom_app (company_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业微信自建应用定向提醒配置（0103）';

@@ -1964,6 +1964,135 @@ paths:
                   data:
                     $ref: "#/components/schemas/WecomBotConfig"
 
+  # ───────────────────────── 企微自建应用定向提醒（0103）─────────────────────────
+  /api/admin/wecom-app:
+    get:
+      tags: [管理端]
+      summary: 读取本企业企微自建应用定向提醒配置与成员映射
+      description: |
+        企业微信自建应用定向提醒（0103）：与群机器人广播并列，按通讯录 userid
+        把管理员待办定向发给已绑定管理员、把线索 / 到点跟进提醒定向发给名片主人本人。
+        不占小程序一次性订阅配额；secret 加密落库，接口只回掩码 `secretMasked`；
+        `admins` / `employees` 只含本企业成员及其 `wecomUserid`（空串=未绑定）。
+        按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomAppConfig"
+    put:
+      tags: [管理端]
+      summary: 保存企微自建应用凭据或维护成员 userid 映射
+      description: |
+        `corpId`（2~64 位字母数字下划线连字符）、`agentId`（数字串）、`secret`（8~256 位）
+        用于首次配置或换凭据；已配置时留空表示不改。`enabled` 为指针语义，不传不改，
+        新建默认启用。`staffUserids` / `adminUserids` 为「成员 ID 字符串 → 企微 userid」
+        映射，传空串解绑；只允许改本企业成员，跨企业 ID 一律拒绝。凭据或成员变更
+        分别记审计 `wecom.app.save` / `wecom.app.userids`（不记 secret 与 userid 原文）。
+        按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                corpId: { type: string }
+                agentId: { type: string }
+                secret: { type: string, description: 留空表示不修改已保存 Secret }
+                enabled: { type: boolean, description: 不传不改；新配置默认 true }
+                staffUserids:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: "员工 staffId → 企微 userid（空串解绑）"
+                adminUserids:
+                  type: object
+                  additionalProperties: { type: string }
+                  description: "管理员 id → 企微 userid（空串解绑）"
+      responses:
+        "200":
+          description: code=0 成功（data 同 GET）；code=1 参数或成员归属校验失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomAppConfig"
+    delete:
+      tags: [管理端]
+      summary: 解除企微自建应用绑定
+      description: |
+        删除本企业应用配置行并使 access_token 缓存失效，保留成员 userid 映射以便重新启用；
+        幂等，实际删除时记审计 `wecom.app.delete`。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 成功（data 同 GET）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomAppConfig"
+
+  /api/admin/wecom-app/test:
+    post:
+      tags: [管理端]
+      summary: 发送企微自建应用定向提醒测试消息
+      description: |
+        用当前已保存的应用凭据向 `userid` 发一条测试文本；`userid` 留空时发给本企业
+        所有已绑定 userid 的管理员。发送端点固定为 `qyapi.weixin.qq.com`，access_token
+        按企业缓存；失败回 `code=1` 与中文原因并落 `lastError` / `lastErrorAt`，成功刷新
+        `lastOkAt` 并清失败标记。审计 `wecom.app.test`（失败记失败结果）。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userid: { type: string, description: 指定测试成员企微 userid；留空=已绑定管理员 }
+      responses:
+        "200":
+          description: code=0 已发送（data 同 GET）；code=1 未配置 / 发送失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/WecomAppConfig"
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:
@@ -10370,6 +10499,42 @@ components:
           type: integer
           format: int64
           description: 所属企业 ID
+    WecomAppBinding:
+      type: object
+      description: 企微自建应用成员映射（管理员或员工）
+      properties:
+        id: { type: integer, format: int64, description: 管理员 id 或员工 staffId }
+        name: { type: string, description: 管理员用户名或员工姓名 }
+        wecomUserid: { type: string, description: 企微通讯录 userid；空串=未绑定 }
+    WecomAppConfig:
+      type: object
+      description: 企微自建应用定向提醒配置（出参只含 secret 掩码，不回原文）
+      properties:
+        configured: { type: boolean, description: 是否已配置 Secret 等凭据 }
+        enabled: { type: boolean, description: 是否启用 }
+        corpId: { type: string, description: 企业微信 CorpID }
+        agentId: { type: string, description: 自建应用 AgentID（数字串） }
+        secretMasked: { type: string, description: Secret 掩码（前 4 后 4）；未配置为空串 }
+        lastOkAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 上次发送成功时间
+        lastError: { type: string, description: 上次发送失败的中文原因（成功后清空） }
+        lastErrorAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 上次发送失败时间
+        companyId: { type: integer, format: int64, description: 所属企业 ID }
+        admins:
+          type: array
+          items: { $ref: "#/components/schemas/WecomAppBinding" }
+          description: 本企业管理员及其企微 userid 映射
+        employees:
+          type: array
+          items: { $ref: "#/components/schemas/WecomAppBinding" }
+          description: 本企业员工及其企微 userid 映射
     LeadFollow:
       type: object
       description: 线索跟进记录（0101，只增不改的时间线；内容按 PII 加密存储，出参按权限解密）

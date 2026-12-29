@@ -221,6 +221,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '把新访客线索发到企业微信群',
     detail: '在企业微信群添加群机器人，把 Webhook 地址贴进来保存；有新线索时往群里发一条脱敏提醒（姓名与手机号打码，完整信息回「访客线索」看）。可发送测试消息验证是否接通，发送失败会在本页提示。',
   },
+  '/content/wecom-app': {
+    desc: '按企微 userid 定向提醒负责人',
+    detail: '在企业微信管理后台建自建应用，填 CorpID / AgentID / Secret 与可信 IP，再给管理员和员工绑定通讯录 userid。新访客线索与到点跟进只推给名片主人本人，管理员待办只推给已绑定管理员；不占小程序订阅配额，消息不含访客姓名与手机号。',
+  },
   // 平台管理
   '/companies': {
     desc: '开通停用企业、管企业管理员',

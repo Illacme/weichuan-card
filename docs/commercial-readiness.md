@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **189 paths**，最后同步 2026-12-28。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **191 paths**，最后同步 2026-12-29。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 191 paths 含企微自建应用定向提醒 `/api/admin/wecom-app`（get / put / delete）与 `/api/admin/wecom-app/test`（post，0103：按 userid 定向触达负责人与管理员）。
 > 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。
 > 187 paths 含企业微信群机器人通知 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post，0100：访客留资往群里发脱敏提醒）。
 > 185 paths 含线索未读红点 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post，0098：站内未读红点与已读水位）。
@@ -8342,3 +8343,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 契约 | `docs/openapi.yaml` 更新 `/api/admin/wecom-bot{,/test}` 描述与 `WecomBotConfig.provider`（paths 数量不变） |
 
 **验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 179 文件 / 3195 例全过、`vue-tsc` 与 `eslint` 干净；`vite build --outDir /tmp/wc-p170-dist` 部署正式站（壳 `index-BGxpabFw.js` → `index-B6o-eEVn.js`，同步本地 `frontend/dist`）；后端交叉编译 sha256 `db64980a…` 替换并重启 `:8081`（pid 151587，备份 `server-linux-amd64.bak-20261229073746`，日志 `[MIGRATE] 数据库已是最新`、`listen :8081`），`/healthz/ready` 200，测试站 `:8080` 未受影响。线上 `GET /api/admin/wecom-bot?companyId=101` 返回 `provider='wecom'`、掩码 `58c2****7c9a` 不变，既有企微群机器人继续生效；钉钉/飞书完整链路由单测覆盖（不改动线上真实绑定）。
+收尾（2026-12-29 07:50）：首次 CI（run 52410049627）仅 `golangci-lint` 报 `var wecomWebhookRe is unused`，删除该冗余变量（提交 `7a3377b5`）后重新交叉编译覆盖线上（sha256 `a5e766e3…`，pid 153676，备份 `server-linux-amd64.bak-20261229074402`），最终 CI run 52410714530 **17/17 全绿**；线上 `GET /api/admin/wecom-bot?companyId=101` 返回 `provider='wecom'`、掩码 `58c2****7c9a` 不变。
+
+## 第一百七十一轮：企微自建应用定向提醒（0103，2026-12-29）
+
+按「企微自建应用消息定向提醒负责人」落地，补齐群机器人广播之外的按人派单通道。
+
+| 面 | 改动 |
+|---|---|
+| 迁移 / 模型 | 新增 `history/0103_company_wecom_app.sql`：`company_wecom_apps`（每企业一行，`secret_enc` 加密、`enabled` 默认 1、`last_ok_at`/`last_error`/`last_error_at`）+ `employees.wecom_userid` / `admins.wecom_userid`（`json:"-"`）；`model.All()` 登记，重生成 `0001_init.sql`（39 表 / 596 列/索引项）、清单与 `baseline_fidelity_test` 计数（history 103） |
+| 后端发送 | 新增 `internal/handler/wecom_app.go`：固定端点 `qyapi.weixin.qq.com` 的 gettoken + message/send（无用户传入 URL，无 SSRF 面）、access_token 按企业缓存与失效、按企业 3 秒节流、每批 100 人、中文错误码映射、只回掩码、审计 `wecom.app.save/delete/test/userids`（不记 secret 与 userid 原文）；`dispatchAdminTodo` / `dispatchEmployeeLead` 挂接定向投递：管理员待办只发已绑定管理员，线索与到点跟进提醒只发 `n.StaffID` 一位，消息只有事项与条数、无访客 PII，未配置 / 停用 / 未映射静默跳过 |
+| 接口 | `GET/PUT/DELETE /api/admin/wecom-app` + `POST /api/admin/wecom-app/test`，按 `targetCompanyID` 隔离；凭据与成员映射可独立保存，跨企业成员 ID 拒绝，单列 `UpdateColumn("wecom_userid")` 不碰 PII 密文列；两处 main + `handler_test.buildEngine` 注册 |
+| 守门测试 | 新增 `internal/handler/wecom_app_test.go`（4 例）：配置 CRUD / 加密落库 / 掩码 / 跨租户拒绝 / 员工姓名密文不被破坏、定向投递只发对应人且无 PII、测试接口成功失败与 last_error 清理、缓存按企业失效与辅助函数 |
+| PC 后台 | 新增 `api/wecomApp.ts`、`views/content/WecomApp.vue`（凭据表单 + 成员映射双栏 + 测试 userid）与 `WecomApp.spec.ts`（5 例）；路由 `content/wecom-app`、菜单、`storageGuides.ts` 悬停说明、`AdminLayout.spec.ts` 菜单数 22→23、审计中文标签同步 |
+| 契约 / 文档 | `docs/openapi.yaml` 增 2 paths / 4 操作 + `WecomAppConfig` / `WecomAppBinding` schema，基线 189→**191 paths**；`docs/real-device-acceptance.md` 执行单第 0 步体验版号订正为 `1.0.76` / `1.0.70` |
