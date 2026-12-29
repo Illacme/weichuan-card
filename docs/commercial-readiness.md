@@ -8405,3 +8405,4 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3206 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（192 paths / 191 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（40 表 / 611 项）全绿。
 线上：后端交叉编译 sha256 `bccc5b59…` 替换并重启 `:8081`（pid `229741`，备份 `server-linux-amd64.bak-20261229120200`），补传 `0001_init.sql` 与 `history/0105_notify_delivery_states.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0105_notify_delivery_states.sql`；前端壳 `index-D0_fJyoY.js` → `index-Q1xsXnKO.js`（同步本地 `frontend/dist`）；服务器侧自检 `GET /api/admin/notify/health` 返回 `companyId=101 / channels=['bot','directed_app','wx_subscribe']`、`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。
+收尾（2026-12-29 12:07）：提交 `50554362` 已推送 `origin/main`，CI run **52445767324 17/17 全绿**（含 golangci-lint、gitleaks、MySQL/PostgreSQL parity、端到端冒烟）。
