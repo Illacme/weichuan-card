@@ -484,6 +484,7 @@ func main() {
 	handler.RegisterPosterTemplateAdmin(r, db)               // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
 	handler.RegisterWecomBotAdmin(r, db)                     // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	handler.RegisterWecomAppAdmin(r, db)                     // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
+	handler.RegisterNotifyHealthAdmin(r, db)                 // 通知通道投递状态：GET /api/admin/notify/health
 	// 首次配置状态查询（只读）：已配置时返回 configured=true；未配置时进程根本进不到这里
 	// （见开头 setup.Unconfigured 分支）。前端据此决定是否显示配置引导。
 	// /setup 别名：安装完成后还有人手动敲 /setup 时 302 回首页，不给裸 404。

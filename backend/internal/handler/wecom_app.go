@@ -789,16 +789,17 @@ func wecomAppOf(db *gorm.DB, companyID int64) (model.CompanyWecomApp, string, bo
 }
 
 // deliverWecomApp 往指定成员发一条消息并回写最近一次发送结果。
-// 与群机器人共用按企业 3 秒节流：短时间连续来线索时顺延，不触发厂商限频。
+// 与群机器人各自独立按「企业 + 通道」3 秒节流：短时间连续来线索时顺延，
+// 顺延超过上限则直接落失败，不触发厂商限频也不堆积协程。
 func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, secret string, userIDs []string, content string) error {
 	if len(userIDs) == 0 {
 		return nil
 	}
 	provider, _ := validDirectedProvider(row.Provider)
-	if wait := wecomReserve(companyID, time.Now()); wait > 0 {
-		time.Sleep(wait)
+	err := wecomWaitForSlot(companyID, wecomChannelDirect)
+	if err == nil {
+		err = sendDirectedApp(companyID, provider, row.CorpID, row.AgentID, secret, userIDs, content)
 	}
-	err := sendDirectedApp(companyID, provider, row.CorpID, row.AgentID, secret, userIDs, content)
 	now := time.Now()
 	if err != nil {
 		msg := wecomAppErrText(err)
@@ -808,6 +809,7 @@ func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, se
 				log.Printf("[DIRECTED-APP] 记录发送失败状态失败 company=%d err=%v", companyID, e)
 			}
 		}
+		recordNotifyDelivery(db, companyID, notifyChannelDirected, "", msg, now)
 		return errors.New(msg)
 	}
 	if db != nil {
@@ -816,6 +818,7 @@ func deliverWecomApp(db *gorm.DB, companyID int64, row model.CompanyWecomApp, se
 			log.Printf("[DIRECTED-APP] 记录发送成功状态失败 company=%d err=%v", companyID, e)
 		}
 	}
+	recordNotifyDelivery(db, companyID, notifyChannelDirected, "", "", now)
 	return nil
 }
 

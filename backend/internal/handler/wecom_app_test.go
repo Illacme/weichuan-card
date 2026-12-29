@@ -62,7 +62,7 @@ func stubWecomAppSend(t *testing.T, err error) *[]wecomAppSent {
 	t.Cleanup(func() {
 		sendDirectedApp, wecomMinInterval = oldSend, oldInterval
 		wecomGate.Lock()
-		wecomGate.next = map[int64]time.Time{}
+		wecomGate.next = map[string]time.Time{}
 		wecomGate.Unlock()
 	})
 	return &got

@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""真机验收前置只读自检（T61–T76）。
+
+用途：真机验收前先跑一遍，把「代码 / 配置 / 契约」层面的问题挡在手机操作之前，
+避免把后端或配置缺陷误判成真机问题。全程只读，不写数据库、不发通知、不改文件。
+
+用法：
+    python3 scripts/preflight_acceptance.py                         # 本地静态 + 默认正式站公开接口
+    python3 scripts/preflight_acceptance.py --base http://127.0.0.1:8081 \
+        --env-file /www/wwwroot/wecard.ziyuanxingqiu.cn/backend/data/runtime.env
+
+--env-file 仅在服务器本机使用，用于读取 ADMIN_USER / ADMIN_PASS 做登录态契约核对；
+脚本不会回显任何口令、密钥或访客 PII。
+"""
+
+import argparse
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = "https://wecard.ziyuanxingqiu.cn"
+
+RESULTS = []
+
+
+def record(code, name, ok, detail):
+    RESULTS.append((code, name, ok, detail))
+
+
+def skip(code, name, detail):
+    RESULTS.append((code, name, None, detail))
+
+
+def http_get(base, path, timeout=8):
+    req = urllib.request.Request(base + path, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8", "replace")
+            try:
+                return r.status, json.loads(raw)
+            except ValueError:
+                return r.status, raw
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+
+
+def read_env(path):
+    env = {}
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            env[k.strip()] = v.strip().strip('"').strip("'")
+    return env
+
+
+def check_static_codes(repo):
+    """静态核对 T61–T76 对应的代码契约是否仍在（防止真机验到一半发现功能没构建进去）。
+    仅在源码仓库目录执行；服务器上跑时自动跳过，专注 HTTP 契约核对。"""
+    if not (repo / "backend/migrations/0001_init.sql").exists():
+        skip("STATIC", "源码静态核对", "非源码目录，跳过（加 --repo 指向仓库可开启）")
+        return
+    checks = [
+        ("T61-T67", "外观风格模块变体", "backend/internal/model/models.go", "layout_variants"),
+        ("T69", "企业海报模板", "backend/internal/model/models.go", "type PosterTemplate struct"),
+        ("T70", "管理员线索已读水位", "backend/internal/model/models.go", "lead_seen_at"),
+        ("T71", "提醒未送达标记", "backend/internal/model/models.go", "todo_notify_failed_at"),
+        ("T72/T74/T76", "线索跟进时间线", "backend/internal/model/lead_follow.go", "type LeadFollow struct"),
+        ("T73/T76", "到点跟进提醒去重", "backend/internal/model/lead.go", "next_follow_notified_at"),
+        ("T76", "已到点筛选接口口径", "backend/internal/handler/lead_due_filter_test.go", "next_follow_at <="),
+        ("T69", "小程序海报恢复跟随", "miniprogram/pages/poster/poster.ts", "恢复跟随"),
+        ("T72/T76", "员工端跟进面板", "miniprogram/pages/employee/leads/leads.ts", "follow"),
+    ]
+    for code, name, rel, needle in checks:
+        p = repo / rel
+        if not p.exists():
+            record(code, name, False, f"缺少文件 {rel}")
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        record(code, name, needle in text, f"{rel} 含 {needle!r}")
+
+    # 迁移与基线一致性
+    history = sorted((repo / "backend/migrations/history").glob("*.sql"))
+    baseline = (repo / "backend/migrations/0001_init.sql").read_text(encoding="utf-8")
+    tables = re.findall(r"(?i)CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([a-z_][a-z0-9_]*)", baseline)
+    record("MIG", "history 与纯净基线", len(history) == 105 and len(tables) == 40,
+           f"history={len(history)} 个（末位 {history[-1].name}），基线 {len(tables)} 张表")
+
+
+def check_http(base, env_file):
+    try:
+        status, _ = http_get(base, "/healthz/ready")
+        record("READY", "正式站就绪", status == 200, f"HTTP {status}")
+    except Exception as e:
+        record("READY", "正式站就绪", False, str(e))
+        return
+
+    try:
+        status, cfg = http_get(base, "/api/subscribe/config")
+        ok = status == 200 and isinstance(cfg, dict) and cfg.get("code") == 0
+        record("T71/T73", "订阅模板配置接口", ok,
+               "code=0 可读" if ok else f"HTTP {status} {str(cfg)[:100]}")
+    except Exception as e:
+        record("T71/T73", "订阅模板配置接口", False, str(e))
+
+    try:
+        status, html = http_get(base, "/")
+        ok = status == 200 and isinstance(html, str) and "index-" in html
+        # 后端直连端口（127.0.0.1:8081）由 nginx 在 443 提供前端，根路径 404 属正常
+        if not ok and status == 404 and ("127.0.0.1" in base or "localhost" in base):
+            skip("BUILD", "前端壳已上线", "后端直连端口无前端，请用公网站地址核对")
+        else:
+            record("BUILD", "前端壳已上线", ok,
+                   "入口含 index-*.js" if ok else f"HTTP {status}（未取到前端壳）")
+    except Exception as e:
+        record("BUILD", "前端壳已上线", False, str(e))
+
+    if not env_file:
+        record("AUTH", "登录态契约（三通道状态）", True, "未提供 --env-file，跳过（只读公开项）")
+        return
+
+    env = read_env(env_file)
+    user, password = env.get("ADMIN_USER", ""), env.get("ADMIN_PASS", "")
+    if not user or not password:
+        record("AUTH", "登录态契约（三通道状态）", False, "env-file 缺少 ADMIN_USER / ADMIN_PASS")
+        return
+    try:
+        req = urllib.request.Request(
+            base + "/api/admin/login",
+            data=json.dumps({"username": user, "password": password}).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=8) as r:
+            login = json.loads(r.read().decode("utf-8"))
+            # Cookie 可能带 Secure / Domain，本地直连 127.0.0.1 时 CookieJar 不会回传；
+            # 直接取 Set-Cookie 里的 access_token 作 Bearer 头，对任意 base 都成立。
+            token = ""
+            for raw in r.headers.get_all("Set-Cookie") or []:
+                if raw.startswith("access_token="):
+                    token = raw.split(";", 1)[0].split("=", 1)[1]
+                    break
+        if login.get("code") != 0:
+            record("AUTH", "管理员登录", False, login.get("msg", "未知失败"))
+            return
+        if not token:
+            record("AUTH", "管理员登录", False, "响应缺少 access_token Cookie")
+            return
+
+        def authed_get(path):
+            req2 = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + token})
+            with urllib.request.urlopen(req2, timeout=8) as r2:
+                return json.loads(r2.read().decode("utf-8"))
+
+        health = authed_get("/api/admin/notify/health")
+        d = health.get("data", {})
+        channels = [c.get("channel") for c in d.get("channels", [])]
+        ok = health.get("code") == 0 and set(channels) == {"bot", "directed_app", "wx_subscribe"}
+        record("0105", "三通道投递状态接口", ok,
+               f"companyId={d.get('companyId')} channels={channels}")
+        fails = [f"{c['label']}:{c['lastError']}" for c in d.get("channels", []) if c.get("lastError")]
+        record("0105", "通道投递失败提示", True,
+               "；".join(fails) if fails else "当前无未恢复的通道失败")
+    except Exception as e:
+        record("AUTH", "登录态契约（三通道状态）", False, str(e))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="真机验收前置只读自检")
+    ap.add_argument("--base", default=BASE, help=f"站点根地址（默认 {BASE}）")
+    ap.add_argument("--env-file", default="", help="服务器本机 runtime.env 路径（可选，启用登录态检查）")
+    ap.add_argument("--repo", default=str(ROOT), help="源码仓库路径（可选，用于静态核对）")
+    args = ap.parse_args()
+
+    check_static_codes(Path(args.repo))
+    check_http(args.base.rstrip("/"), args.env_file)
+
+    print(f"真机验收前置自检 · {args.base}")
+    print("-" * 92)
+    bad = 0
+    for code, name, ok, detail in RESULTS:
+        mark = "SKIP" if ok is None else ("PASS" if ok else "FAIL")
+        if ok is False:
+            bad += 1
+        print(f"[{mark}] {code:<12} {name:<24} {detail}")
+    print("-" * 92)
+    passed = sum(1 for _, _, ok, _ in RESULTS if ok is True)
+    skipped = sum(1 for _, _, ok, _ in RESULTS if ok is None)
+    print(f"共 {len(RESULTS)} 项，通过 {passed} 项，跳过 {skipped} 项，失败 {bad} 项")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

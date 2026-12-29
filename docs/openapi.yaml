@@ -2105,6 +2105,34 @@ paths:
                   data:
                     $ref: "#/components/schemas/WecomAppConfig"
 
+  # ───────────────────────── 通知通道投递状态（0105）─────────────────────────
+  /api/admin/notify/health:
+    get:
+      tags: [管理端]
+      summary: 读取本企业三条外部通知通道的投递状态
+      description: |
+        汇总群机器人（`bot`）、企微 / 钉钉定向提醒（`directed_app`）与微信一次性订阅
+        （`wx_subscribe`）三通道的最近成功时间、最近失败原因、连续失败次数与事项标题，
+        供「消息通知」页统一展示「配好了却收不到」的排查信息（0105）。
+        失败文案为受控中文提示，不含 webhook / Secret / openid / 访客姓名与手机号；
+        只读接口，不记审计，也不参与任何业务发送决策。按 `targetCompanyID` 隔离。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      responses:
+        "200":
+          description: code=0 返回三通道状态；code=1 读取失败
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    $ref: "#/components/schemas/NotifyHealthData"
+
   # ───────────────────────── 鉴权 ─────────────────────────
   /api/employee/login:
     post:
@@ -10553,6 +10581,40 @@ components:
           type: array
           items: { $ref: "#/components/schemas/WecomAppBinding" }
           description: 本企业员工及其双平台 userid 映射
+    NotifyHealthChannel:
+      type: object
+      description: 单条外部通知通道的投递状态（0105；失败文案不含 PII 与凭据）
+      properties:
+        channel:
+          type: string
+          enum: [bot, directed_app, wx_subscribe]
+          description: 通道标识（群机器人 / 企微钉钉定向提醒 / 微信一次性订阅）
+        label: { type: string, description: 中文通道名 }
+        tab: { type: string, description: 对应配置页签（bot / app；订阅消息为空串） }
+        configured: { type: boolean, description: 该通道是否已配置 }
+        enabled: { type: boolean, description: 该通道是否启用 }
+        lastOkAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 最近一次发送成功时间
+        lastError: { type: string, description: 最近一次发送失败的受控中文提示；成功时清空 }
+        lastErrorAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 最近一次发送失败时间
+        failCount: { type: integer, description: 连续失败次数（成功时清零） }
+        lastSubject: { type: string, description: 最近一次失败的事项标题（固定文案，不含访客 PII） }
+    NotifyHealthData:
+      type: object
+      description: 本企业三通道投递状态
+      properties:
+        companyId: { type: integer, format: int64, description: 所属企业 ID }
+        channels:
+          type: array
+          items: { $ref: "#/components/schemas/NotifyHealthChannel" }
+          description: 群机器人 / 定向提醒 / 微信订阅消息三条通道状态
     LeadFollow:
       type: object
       description: 线索跟进记录（0101，只增不改的时间线；内容按 PII 加密存储，出参按权限解密）

@@ -294,39 +294,68 @@ func wecomErrText(err error) string {
 	return groupBotErrorText(err)
 }
 
-// wecomMinInterval 同一企业两次发送的最小间隔。
+// wecomMinInterval 同一企业同一通道两次发送的最小间隔。
 // 群机器人限 20 条/分钟，3 秒一条刚好压在限频内；短时间内连续来线索时
 // 后续消息顺延发送（不丢、不触发 45009）。测试里可改为 0 免等待。
 var wecomMinInterval = 3 * time.Second
 
-// wecomGate 按企业预约下一次可发送时刻。
+const (
+	wecomChannelBot    = "bot"
+	wecomChannelDirect = "directed_app"
+
+	// wecomMaxQueueDelay 单条消息在节流队列里最多顺延 15s。
+	// 再长就立即落一次失败而不挂住 goroutine：突发几百条线索时，无限顺延会让
+	// 异步通知协程堆积数十分钟，重启后又集中补发触发厂商限频。
+	wecomMaxQueueDelay = 15 * time.Second
+)
+
+// wecomGate 按「企业 + 通道」预约下一次可发送时刻。
+// 群机器人与自建应用定向提醒各有独立的厂商限频，绝不共用一把锁互相拖慢。
 // 单独抽 wecomReserve 返回「还要等多久」：测试能确定性地断言间隔，不用真 sleep。
 var wecomGate = struct {
 	sync.Mutex
-	next map[int64]time.Time
-}{next: map[int64]time.Time{}}
+	next map[string]time.Time
+}{next: map[string]time.Time{}}
 
-func wecomReserve(companyID int64, now time.Time) time.Duration {
+// wecomReserve 预约下一次可发送时刻；队列已满（顺延超过上限）返回 -1。
+func wecomReserve(companyID int64, channel string, now time.Time) time.Duration {
+	key := strconv.FormatInt(companyID, 10) + "|" + channel
 	wecomGate.Lock()
 	defer wecomGate.Unlock()
-	at := wecomGate.next[companyID]
+	at := wecomGate.next[key]
 	if at.Before(now) {
 		at = now
 	}
-	wecomGate.next[companyID] = at.Add(wecomMinInterval)
-	if d := at.Sub(now); d > 0 {
+	d := at.Sub(now)
+	if d > wecomMaxQueueDelay {
+		return -1
+	}
+	wecomGate.next[key] = at.Add(wecomMinInterval)
+	if d > 0 {
 		return d
 	}
 	return 0
 }
 
+// wecomWaitForSlot 按预约等待可发送时刻；排队过长时直接返回错误，不堆积协程。
+func wecomWaitForSlot(companyID int64, channel string) error {
+	wait := wecomReserve(companyID, channel, time.Now())
+	if wait < 0 {
+		return errors.New("发送排队过长，请稍后重试")
+	}
+	if wait > 0 {
+		time.Sleep(wait)
+	}
+	return nil
+}
+
 // deliverWecom 往指定 webhook 发一条消息并回写最近一次发送结果。
 // 发送失败只落 last_error（供后台页提示），返回错误给调用方决定日志或接口回包。
 func deliverWecom(db *gorm.DB, companyID int64, webhook, content string) error {
-	if wait := wecomReserve(companyID, time.Now()); wait > 0 {
-		time.Sleep(wait)
+	err := wecomWaitForSlot(companyID, wecomChannelBot)
+	if err == nil {
+		err = sendWecomWebhook(webhook, content)
 	}
-	err := sendWecomWebhook(webhook, content)
 	now := time.Now()
 	if err != nil {
 		msg := wecomErrText(err)
@@ -336,6 +365,7 @@ func deliverWecom(db *gorm.DB, companyID int64, webhook, content string) error {
 				log.Printf("[WECOM] 记录发送失败状态失败 company=%d err=%v", companyID, e)
 			}
 		}
+		recordNotifyDelivery(db, companyID, notifyChannelBot, "", msg, now)
 		return errors.New(msg)
 	}
 	if db != nil {
@@ -344,6 +374,7 @@ func deliverWecom(db *gorm.DB, companyID int64, webhook, content string) error {
 			log.Printf("[WECOM] 记录发送成功状态失败 company=%d err=%v", companyID, e)
 		}
 	}
+	recordNotifyDelivery(db, companyID, notifyChannelBot, "", "", now)
 	return nil
 }
 

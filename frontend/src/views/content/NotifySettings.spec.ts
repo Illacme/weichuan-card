@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, provide, inject, computed } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -6,14 +6,23 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import NotifySettings from './NotifySettings.vue'
 import { routes } from '@/router'
+import { getNotifyHealth } from '@/api/notify'
 
-// 「消息通知」= 一个菜单项 + 两个页签（群机器人 / 定向提醒）。
-// 钉住四件事：
+vi.mock('@/api/notify', () => ({ getNotifyHealth: vi.fn() }))
+
+// 「消息通知」= 一个菜单项 + 两个页签（群机器人 / 定向提醒）+ 三通道投递状态。
+// 钉住五件事：
 //  1. 内容区只有一个 h3「消息通知」，两个内嵌子组件在 embedded 时隐藏自身标题栏；
 //  2. 未激活页签 lazy，不额外打接口；
 //  3. 旧链接 /content/wecom 与 /content/wecom-app 重定向到对应 ?tab=；
-//  4. 切换页签同步 ?tab=，刷新后仍落在同一页。
+//  4. 切换页签同步 ?tab=，刷新后仍落在同一页；
+//  5. 三通道投递状态可见失败原因与次数，加载失败只降级状态块、不阻断页签。
 const ElCard = defineComponent({ name: 'ElCard', template: `<div class="el-card"><slot /></div>` })
+const ElButton = defineComponent({
+  name: 'ElButton',
+  props: { link: Boolean, type: String, size: String, loading: Boolean },
+  template: `<button class="el-button"><slot /></button>`,
+})
 
 // 与 MpSettings.spec 同口径：桩严格按 lazy = 「首次激活才渲染，之后保留」实现，
 // 且把 lazy 声明成 Boolean，避免裸写属性变空串让桩退化成全渲染。
@@ -61,7 +70,7 @@ async function mountPage(query = '') {
   const w = mount(NotifySettings, {
     global: {
       plugins: [router],
-      stubs: { ElCard, ElTabs, ElTabPane, WecomNotify: WecomNotifyStub, WecomApp: WecomAppStub },
+      stubs: { ElCard, ElButton, ElTabs, ElTabPane, WecomNotify: WecomNotifyStub, WecomApp: WecomAppStub },
     },
   })
   await flushPromises()
@@ -78,6 +87,10 @@ async function pickTab(w: any, name: string) {
 }
 
 describe('NotifySettings 消息通知整合页', () => {
+  beforeEach(() => {
+    vi.mocked(getNotifyHealth).mockResolvedValue({ companyId: 1, channels: [] })
+  })
+
   it('默认落在群机器人页签，且只激活一个页签（lazy）', async () => {
     const { w } = await mountPage()
     expect(w.findAll('h3')).toHaveLength(1)
@@ -124,5 +137,33 @@ describe('NotifySettings 消息通知整合页', () => {
     expect(block).toContain("path: '/content/notify'")
     expect(block).not.toContain("path: '/content/wecom'")
     expect(block).not.toContain("path: '/content/wecom-app'")
+  })
+
+  it('三通道投递状态展示失败原因与次数，点「去配置」直达对应页签；加载失败不阻断页签', async () => {
+    vi.mocked(getNotifyHealth).mockResolvedValueOnce({
+      companyId: 1,
+      channels: [
+        { channel: 'bot', label: '群机器人', tab: 'bot', configured: true, enabled: true,
+          lastOkAt: null, lastError: '发送排队过长，请稍后重试', lastErrorAt: '2026-12-29T02:00:00Z',
+          failCount: 2, lastSubject: '线索到点跟进' },
+        { channel: 'directed_app', label: '定向提醒', tab: 'app', configured: false, enabled: false,
+          lastOkAt: null, lastError: '', lastErrorAt: null, failCount: 0, lastSubject: '' },
+        { channel: 'wx_subscribe', label: '微信订阅消息', tab: '', configured: true, enabled: true,
+          lastOkAt: null, lastError: '模板字段配置有误', lastErrorAt: '2026-12-29T02:01:00Z',
+          failCount: 1, lastSubject: '线索超时未联系' },
+      ],
+    })
+    const { w } = await mountPage()
+    expect(w.findAll('.health-item')).toHaveLength(3)
+    expect(w.text()).toContain('【线索到点跟进】发送排队过长，请稍后重试（连续 2 次）')
+    expect(w.text()).toContain('【线索超时未联系】模板字段配置有误')
+    expect(w.text()).toContain('请在小程序补充授权')
+    await w.findAll('.health-link')[1].trigger('click')
+    expect(w.find('.child-app').exists()).toBe(true)
+
+    vi.mocked(getNotifyHealth).mockRejectedValueOnce(new Error('后端暂时不可用'))
+    const { w: w2 } = await mountPage()
+    expect(w2.text()).toContain('投递状态暂不可用')
+    expect(w2.find('.child-bot').exists()).toBe(true)
   })
 })

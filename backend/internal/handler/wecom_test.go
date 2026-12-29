@@ -47,7 +47,7 @@ func stubWecomSend(t *testing.T, err error) *[]wecomSent {
 	t.Cleanup(func() {
 		sendWecomWebhook, wecomMinInterval = oldSend, oldInterval
 		wecomGate.Lock()
-		wecomGate.next = map[int64]time.Time{}
+		wecomGate.next = map[string]time.Time{}
 		wecomGate.Unlock()
 	})
 	return &got
@@ -288,22 +288,34 @@ func TestLeadDoesNotTriggerWecomWhenUnconfigured(t *testing.T) {
 	require.Empty(t, *sent, "没配群机器人就静默跳过")
 }
 
-// 群机器人限 20 条/分钟：同一企业两次发送至少间隔 3 秒，不同企业互不影响。
+// 群机器人限 20 条/分钟：同一企业同一通道两次发送至少间隔 3 秒，
+// 不同企业、不同通道互不影响；排队超过上限立即返回 -1 而不无限顺延。
 func TestWecomThrottleReserve(t *testing.T) {
 	old := wecomMinInterval
 	wecomMinInterval = 3 * time.Second
 	t.Cleanup(func() {
 		wecomMinInterval = old
 		wecomGate.Lock()
-		delete(wecomGate.next, 990001)
-		delete(wecomGate.next, 990002)
+		wecomGate.next = map[string]time.Time{}
 		wecomGate.Unlock()
 	})
 	now := time.Now()
-	require.Equal(t, time.Duration(0), wecomReserve(990001, now), "第一条不等待")
-	require.InDelta(t, float64(3*time.Second), float64(wecomReserve(990001, now)), float64(50*time.Millisecond), "第二条要等一个间隔")
-	require.InDelta(t, float64(6*time.Second), float64(wecomReserve(990001, now)), float64(50*time.Millisecond), "第三条继续顺延")
-	require.Equal(t, time.Duration(0), wecomReserve(990002, now), "别的企业不受影响")
+	require.Equal(t, time.Duration(0), wecomReserve(990001, wecomChannelBot, now), "第一条不等待")
+	require.InDelta(t, float64(3*time.Second), float64(wecomReserve(990001, wecomChannelBot, now)), float64(50*time.Millisecond), "第二条要等一个间隔")
+	require.InDelta(t, float64(6*time.Second), float64(wecomReserve(990001, wecomChannelBot, now)), float64(50*time.Millisecond), "第三条继续顺延")
+	require.Equal(t, time.Duration(0), wecomReserve(990002, wecomChannelBot, now), "别的企业不受影响")
+	require.Equal(t, time.Duration(0), wecomReserve(990001, wecomChannelDirect, now), "定向提醒通道不排群机器人的队")
+	// 连续预约直到超过 wecomMaxQueueDelay：应返回 -1，且不再把 next 往后推。
+	gateKey := "990001|" + wecomChannelBot
+	var wait time.Duration
+	for i := 0; i < 20 && wait >= 0; i++ {
+		wait = wecomReserve(990001, wecomChannelBot, now)
+	}
+	require.Equal(t, time.Duration(-1), wait, "排队过长应立刻拒绝而不是无限顺延")
+	wecomGate.Lock()
+	next := wecomGate.next[gateKey]
+	wecomGate.Unlock()
+	require.True(t, next.Sub(now) <= wecomMaxQueueDelay+wecomMinInterval, "拒绝后不应继续推后预约时间")
 }
 
 func TestWecomMaskHelpers(t *testing.T) {

@@ -1306,6 +1306,27 @@ type CompanyWecomApp struct {
 // TableName 显式指定表名，与 migrations/history/0103 对齐。
 func (CompanyWecomApp) TableName() string { return "company_wecom_apps" }
 
+// NotifyDeliveryState 按「企业 + 通道」聚合的通知投递状态（0105）。
+//
+// 只存受控中文失败提示与固定事项标题，绝不写 webhook / Secret / openid /
+// 访客姓名与手机号；成功时清零失败计数与错误。仅用于后台可见性，
+// 不参与业务决策，写失败只记日志。
+type NotifyDeliveryState struct {
+	ID          int64      `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
+	CompanyID   int64      `gorm:"column:company_id;uniqueIndex:uniq_notify_delivery_company_channel;not null;default:0" json:"companyId"`
+	Channel     string     `gorm:"column:channel;uniqueIndex:uniq_notify_delivery_company_channel;size:24;not null;default:''" json:"channel"`
+	LastOKAt    *time.Time `gorm:"column:last_ok_at" json:"lastOkAt"`
+	LastError   string     `gorm:"column:last_error;type:varchar(255);not null;default:''" json:"lastError"`
+	LastErrorAt *time.Time `gorm:"column:last_error_at" json:"lastErrorAt"`
+	FailCount   int        `gorm:"column:fail_count;not null;default:0" json:"failCount"`
+	LastSubject string     `gorm:"column:last_subject;type:varchar(64);not null;default:''" json:"lastSubject"`
+	CreatedAt   time.Time  `gorm:"column:created_at" json:"createdAt"`
+	UpdatedAt   time.Time  `gorm:"column:updated_at" json:"updatedAt"`
+}
+
+// TableName 显式指定表名，与 migrations/history/0105 对齐。
+func (NotifyDeliveryState) TableName() string { return "notify_delivery_states" }
+
 // CompanyWXApp 租户的小程序凭据（一个企业一个小程序）。
 //
 // 为什么单独一张表而不是塞进 company / sys_setting：

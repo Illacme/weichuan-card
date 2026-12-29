@@ -801,3 +801,18 @@ CREATE TABLE IF NOT EXISTS company_wecom_apps (
   provider VARCHAR(16) NOT NULL DEFAULT 'wecom'
   COMMENT '定向提醒厂商：wecom=企业微信自建应用，dingtalk=钉钉企业内部应用（0104）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业微信自建应用定向提醒配置（0103）';
+
+CREATE TABLE IF NOT EXISTS notify_delivery_states (
+  id             BIGINT       NOT NULL AUTO_INCREMENT,
+  company_id     BIGINT       NOT NULL DEFAULT 0 COMMENT '企业 id（0=平台超管通道）',
+  channel        VARCHAR(24)  NOT NULL DEFAULT '' COMMENT '通道：bot=群机器人，directed_app=企微/钉钉定向提醒，wx_subscribe=微信一次性订阅',
+  last_ok_at     DATETIME     NULL COMMENT '最近一次发送成功时间',
+  last_error     VARCHAR(255) NOT NULL DEFAULT '' COMMENT '最近一次发送失败原因（不含 PII 与凭据）',
+  last_error_at  DATETIME     NULL COMMENT '最近一次发送失败时间',
+  fail_count     INT          NOT NULL DEFAULT 0 COMMENT '连续失败次数（成功时清零）',
+  last_subject   VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '最近一次失败的事项标题（固定文案，不含访客 PII）',
+  created_at     DATETIME     NULL,
+  updated_at     DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_notify_delivery_company_channel (company_id, channel)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知通道投递状态（统一失败可见性，0105）';

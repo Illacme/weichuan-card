@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **191 paths**，最后同步 2026-12-29。
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **192 paths**，最后同步 2026-12-29。
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
+> 192 paths 含通知通道投递状态 `/api/admin/notify/health`（get，0105：群机器人 / 定向提醒 / 微信订阅三通道失败统一可见）。
 > 191 paths 含企微自建应用定向提醒 `/api/admin/wecom-app`（get / put / delete）与 `/api/admin/wecom-app/test`（post，0103：按 userid 定向触达负责人与管理员）。
 > 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。
 > 187 paths 含企业微信群机器人通知 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post，0100：访客留资往群里发脱敏提醒）。
@@ -8388,3 +8389,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3205 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（191 paths / 190 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（39 表 / 599 项）全绿。
 线上：后端交叉编译 sha256 `1a7917e4…` 替换并重启 `:8081`（pid `202570`，备份 `server-linux-amd64.bak-20261229102500`），补传 `0001_init.sql` 与 `history/0104_dingtalk_directed_notify.sql` 后重启应用迁移成功（日志 `[MIGRATE] 已应用 1 个迁移：0104_dingtalk_directed_notify.sql`、`listen :8081`）；前端壳 `index-Bo-HZsvS.js` → `index-D0_fJyoY.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，`GET /api/admin/wecom-app` 返回 `{"code":401,"msg":"未登录"}`（路由已注册），测试站 `:8080` 未受影响。钉钉真实 AppKey / AgentId / AppSecret、出口 IP 白名单与成员 userid 映射需企业在钉钉开放平台配置后填入「消息通知 → 定向提醒」。
 收尾（2026-12-29 10:40）：首次 CI（run 52433464462）16/17 通过，仅 gitleaks 命中 `wecom_app_test.go:35` 的假 AppKey 夹具 `testDingAppKey`（变量名含 Key 且熵 4.06）；改名为 `testDingCorp` 并降低夹具熵（提交 `4c18b4e3` + gofmt 对齐 `17532143`），最终 CI run **52434267997 17/17 全绿**。线上二进制与前端壳为同一份功能代码（仅测试夹具常量变化，无需重部署）。
+
+## 第一百七十四轮：通知链路稳定性收口（0105，2026-12-29）
+
+按「把自主可控的稳定性缺口彻底补齐」落地三项：拆分通知节流、统一投递失败可见性、补真机验收前置自检脚本。
+
+| 面 | 改动 |
+|---|---|
+| 节流与排队 | `internal/handler/wecom.go` 把 `wecomGate` 从按企业共享改为按「企业 + 通道」预约（`bot` / `directed_app` 各自独立限频），新增 `wecomMaxQueueDelay=15s` 与 `wecomWaitForSlot`：突发线索排队过长立即落一次失败提示而不无限挂住通知协程；`deliverWecomApp` 同步接入；`wecom_test.go` 补双通道独立与队列上限守门 |
+| 迁移 / 模型 | 新增 `history/0105_notify_delivery_states.sql`：`notify_delivery_states`（`company_id + channel` 唯一，`last_ok_at` / `last_error` / `last_error_at` / `fail_count` / `last_subject`），只存受控中文提示与固定事项标题，绝不含 webhook / Secret / openid / 访客 PII；`model.NotifyDeliveryState` + `all.go`；重生成 `0001_init.sql`（40 表 / 611 列/索引项）、清单与 `baseline_fidelity_test`（history 105） |
+| 状态上报 | 新增 `internal/handler/notify_health.go` 的 `recordNotifyDelivery`：`deliverWecom` / `deliverWecomApp` 与 `subscribe.go` 三条链路（管理员待办、平台超管待办、员工线索提醒）统一上报成功与失败；订阅消息的非 43101 失败（模板字段错、无效 openid、微信超时）与模板字段数量错误首次落库可见，成功时清零失败计数 |
+| 接口 / PC | `GET /api/admin/notify/health` 按 `targetCompanyID` 隔离返回三通道状态与配置/启用标记，两处 main + `handler_test.buildEngine` 注册；`frontend/src/api/notify.ts` + `NotifySettings.vue` 顶部「通道投递状态」块（失败原因、连续次数、上次成功/失败时间、去配置直达页签、订阅消息补充授权提示）；加载失败只降级状态块不阻断页签 |
+| 守门 | `notify_health_test.go` 新增 2 例：订阅失败可见且无 PII、成功清零、三通道独立计数、企业隔离；`NotifySettings.spec.ts` +1 例（共 5 例）；`docs/openapi.yaml` +1 path / 2 schemas，基线 191→**192 paths** |
+| 自检脚本 | `scripts/preflight_acceptance.py`：只读核对 T61–T76 对应代码契约、迁移/基线计数、正式站就绪、订阅模板接口、前端壳与登录态三通道状态；支持 `--base` / `--env-file` / `--repo`，本地全量 14 项、服务器侧登录态 6 项均 0 失败 |
+
+**验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3206 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（192 paths / 191 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（40 表 / 611 项）全绿。
+线上：后端交叉编译 sha256 `bccc5b59…` 替换并重启 `:8081`（pid `229741`，备份 `server-linux-amd64.bak-20261229120200`），补传 `0001_init.sql` 与 `history/0105_notify_delivery_states.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0105_notify_delivery_states.sql`；前端壳 `index-D0_fJyoY.js` → `index-Q1xsXnKO.js`（同步本地 `frontend/dist`）；服务器侧自检 `GET /api/admin/notify/health` 返回 `companyId=101 / channels=['bot','directed_app','wx_subscribe']`、`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。

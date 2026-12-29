@@ -286,6 +286,18 @@ func wxSourceOf(db *gorm.DB, cfg config.Config, companyID int64, boundAppID stri
 	return 0
 }
 
+// subscribeDeliveryError 把订阅消息发送错误翻成一句不含 PII 的中文提示，
+// 落 notify_delivery_states 供「消息通知」页展示（0105）。
+func subscribeDeliveryError(err error) string {
+	if wechat.IsSubscribeNotGranted(err) {
+		return "微信一次性订阅额度已用尽或未授权，请在小程序补充授权"
+	}
+	if hint := wechat.SubscribeErrHint(err); hint != "" {
+		return clipRunes(hint, 120)
+	}
+	return clipRunes(err.Error(), 120)
+}
+
 // markAdminTodoNotifyFailed 记录 / 清除管理员待办提醒的「未送达」标记（0099）。
 //
 // 只服务 43101（未授权或一次性订阅额度用尽）——这是补充授权能解决的那一类。
@@ -348,6 +360,7 @@ func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
 		if len(admins) == 0 {
 			return
 		}
+		var deliveryErr string
 		for _, a := range admins {
 			// 同一个企业的两位管理员可能分别从企业版/平台版小程序绑定：
 			// openid 与模板都按 AppID 隔离，必须逐个按绑定来源选同源模板与凭据。
@@ -357,6 +370,7 @@ func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
 				continue // 该来源未配模板 = 这一路不启用
 			}
 			if len(fields) != 3 {
+				deliveryErr = "待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），请检查模板字段名"
 				log.Printf("[SUBSCRIBE] 待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
 				continue
 			}
@@ -378,12 +392,15 @@ func notifyAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) func() {
 			case wechat.IsSubscribeNotGranted(err):
 				// 43101：配额用尽 / 未授权。落标记让工作台提示「补充授权」，不再静默失败
 				markAdminTodoNotifyFailed(db, a.ID, true)
+				deliveryErr = subscribeDeliveryError(err)
 				log.Printf("[SUBSCRIBE] 待办提醒未送达（用户未订阅或配额已用尽）company=%d admin=%d", n.CompanyID, a.ID)
 			default:
+				deliveryErr = subscribeDeliveryError(err)
 				log.Printf("[SUBSCRIBE] 待办提醒发送失败 company=%d admin=%d err=%v；%s",
 					n.CompanyID, a.ID, err, wechat.SubscribeErrHint(err))
 			}
 		}
+		recordNotifyDelivery(db, n.CompanyID, notifyChannelSubscribe, n.Subject, deliveryErr, time.Now())
 	}
 }
 
@@ -420,6 +437,7 @@ func notifyPlatformAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) 
 		if len(admins) == 0 {
 			return
 		}
+		var deliveryErr string
 		for _, a := range admins {
 			source := wxSourceOf(db, cfg, 0, a.WXAppID)
 			tplID, fields := adminTodoTemplate(db, source)
@@ -427,6 +445,7 @@ func notifyPlatformAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) 
 				continue // 未配平台待办模板 = 这一路不启用
 			}
 			if len(fields) != 3 {
+				deliveryErr = "平台待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），请检查模板字段名"
 				log.Printf("[SUBSCRIBE] 平台待办提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
 				continue
 			}
@@ -446,12 +465,15 @@ func notifyPlatformAdminTodo(db *gorm.DB, cfg config.Config, n adminTodoNotice) 
 				markAdminTodoNotifyFailed(db, a.ID, false)
 			case wechat.IsSubscribeNotGranted(err):
 				markAdminTodoNotifyFailed(db, a.ID, true)
+				deliveryErr = subscribeDeliveryError(err)
 				log.Printf("[SUBSCRIBE] 平台待办提醒未送达（用户未订阅或配额已用尽）admin=%d", a.ID)
 			default:
+				deliveryErr = subscribeDeliveryError(err)
 				log.Printf("[SUBSCRIBE] 平台待办提醒发送失败 admin=%d err=%v；%s",
 					a.ID, err, wechat.SubscribeErrHint(err))
 			}
 		}
+		recordNotifyDelivery(db, 0, notifyChannelSubscribe, n.Subject, deliveryErr, time.Now())
 	}
 }
 
@@ -516,7 +538,9 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 			return // 未配置模板 = 功能未启用
 		}
 		if len(fields) != 3 {
-			log.Printf("[SUBSCRIBE] 新线索提醒模板字段配置有误：需要 3 项（事项/摘要/备注），实际 %d 项 %v", len(fields), fields)
+			msg := "新线索提醒模板字段配置有误：需要 3 项（事项/摘要/备注），请检查模板字段名"
+			log.Printf("[SUBSCRIBE] %s，实际 %d 项 %v", msg, len(fields), fields)
+			recordNotifyDelivery(db, n.CompanyID, notifyChannelSubscribe, n.Subject, msg, time.Now())
 			return
 		}
 		data := map[string]string{
@@ -532,6 +556,7 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 			Page:       n.Page,
 			Data:       data,
 		})
+		var deliveryErr string
 		switch {
 		case sendErr == nil:
 			// 送达成功：清掉之前可能记过的「未送达」标记
@@ -539,12 +564,15 @@ func notifyEmployeeLead(db *gorm.DB, cfg config.Config, n employeeLeadNotice) fu
 		case wechat.IsSubscribeNotGranted(sendErr):
 			// 43101：配额用尽 / 未授权。落标记让员工线索页提示「补充授权」
 			markEmployeeLeadNotifyFailed(db, n.StaffID, true)
+			deliveryErr = subscribeDeliveryError(sendErr)
 			log.Printf("[SUBSCRIBE] 新线索提醒未送达（用户未订阅或配额已用尽）company=%d staff=%d",
 				n.CompanyID, n.StaffID)
 		default:
+			deliveryErr = subscribeDeliveryError(sendErr)
 			log.Printf("[SUBSCRIBE] 新线索提醒发送失败 company=%d staff=%d err=%v；%s",
 				n.CompanyID, n.StaffID, sendErr, wechat.SubscribeErrHint(sendErr))
 		}
+		recordNotifyDelivery(db, n.CompanyID, notifyChannelSubscribe, n.Subject, deliveryErr, time.Now())
 	}
 }
 
