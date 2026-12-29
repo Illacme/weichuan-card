@@ -1,5 +1,5 @@
 <template>
-    <el-card>
+    <el-card :class="{ 'phone-mode': isPhone }">
     <!-- 内嵌在「小程序设置」页签里时，重新加载由父组件切换栏右侧的按钮统一提供，
          本页不再重复渲染自己的页签栏（避免一套按钮出现两处）。独立访问时才需要它。 -->
     <div v-if="!props.embedded" class="page-bar">
@@ -86,6 +86,10 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getMpEntry, saveMpEntry, searchEntryStaff, type MpEntryMode } from '@/api/mpEntry'
 import { isSuperseded, latestOnly } from '@/api/latest'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：单选组改竖排，长选项说明不再与输入框争抢横向空间。
+const { isPhone } = useBreakpoint()
 
 // embedded=true：被「小程序设置」内嵌在页签里时，不再重复自己的页面标题
 // （页签名已经是「访客先看到谁」）。独立访问（旧链接 /content/mp-entry 重定向前）仍用它。
@@ -249,5 +253,13 @@ defineExpose({ load, save, loading, saving, canSave })
 }
 .field-tip.inline {
   margin-left: 12px;
+}
+.phone-mode .el-radio-group {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.phone-mode .field-tip.inline {
+  display: block;
+  margin: 6px 0 0;
 }
 </style>

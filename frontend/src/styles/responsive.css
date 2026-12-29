@@ -136,3 +136,44 @@
     min-width: 92px;
   }
 }
+
+/* ===== 手机模式（isPhone）：根节点挂 .phone-mode 后按页面精确生效 =====
+   与 @media 规则互补：@media 负责全局通用兜底，.phone-mode 负责「同一组件在
+   手机断点下改为单列 / 横滑页签 / 加大点按区」等结构性适配，由 useBreakpoint
+   的 isPhone 显式驱动，便于单测按断点切换验证。 */
+@media (max-width: 767px) {
+  /* 「小程序设置」有 6 个页签，375px 一行放不下；改为横向滑动，不折行、不裁切。 */
+  .phone-mode .tabs-bar .tabs {
+    overflow-x: auto;
+    gap: 18px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .phone-mode .tabs-bar .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .phone-mode .tabs-bar .tab {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* 单选组默认横排，手机改为可换行 + 加大间距，避免长选项挤出屏幕。 */
+  .phone-mode .el-radio-group {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+  .phone-mode .el-radio {
+    margin-right: 0;
+  }
+  /* 告警块内边距与字号微收，长错误原因在窄屏少占高度。 */
+  .phone-mode .el-alert {
+    padding: 8px 10px;
+  }
+  .phone-mode .el-alert__title {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .phone-mode .el-alert__description {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}

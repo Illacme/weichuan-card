@@ -1,5 +1,5 @@
 <template>
-  <div class="industry-hub">
+  <div class="industry-hub" :class="{ 'phone-mode': isPhone }">
     <!-- 与「小程序设置」同一套页签模式：一个菜单入口「行业运营」，里面两个页签。
          行业包是配置视角（开通时套用的默认值），行业看板是数据视角（跨企业分布），
          合到一个菜单只是导航聚合，两个页仍是独立组件、各自刷新，互不侵入。 -->
@@ -36,6 +36,10 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IndustryPacks from './IndustryPacks.vue'
 import IndustryDashboard from './IndustryDashboard.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：页签横滑、加大点按区，与「小程序设置」同一口径。
+const { isPhone } = useBreakpoint()
 
 // 页签写进 URL（?tab=dashboard）：
 // ① 旧路由 /platform/industry-packs、/platform/industry-dashboard 重定向进来时落到对应页签；
@@ -116,9 +120,15 @@ function syncQuery() {
   height: 2px;
   background: #1a8cff;
 }
-@media (max-width: 767px) {
-  .tabs {
-    gap: 20px;
-  }
+.phone-mode .tabs-bar .tabs {
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.phone-mode .tab {
+  flex: none;
+  white-space: nowrap;
+  padding: 10px 4px;
+  font-size: 13px;
 }
 </style>

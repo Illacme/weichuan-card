@@ -1,5 +1,5 @@
 <template>
-  <el-card class="mp-theme-card">
+  <el-card class="mp-theme-card" :class="{ 'phone-mode': isPhone }">
     <!-- 使用说明默认收起：第一屏直接留给预览与六步配置，避免大段文字把页面压乱 -->
     <div class="guide-toggle">
       <button
@@ -50,14 +50,22 @@
       已选中的款式仍可继续使用或切回标准均衡。如需开通请联系服务商升级授权。
     </el-alert>
 
+    <!-- 手机端预览改全屏浮层：44 张风格卡很长，预览落到页尾等于看不见。 -->
+    <div v-if="isPhone" class="phone-preview-bar">
+      <el-button type="primary" plain @click="previewOpen = !previewOpen">
+        {{ previewOpen ? '收起预览' : '实时预览' }}
+      </el-button>
+    </div>
+
     <div class="theme-workbench">
       <!-- ===== 固定预览区：整页只有这一个，随 (styleId, brandColorId) 组合切换 =====
            放在 sticky 栏里，右侧选项再多、页面再长，预览始终停在同一位置，
            客户不用把十几张卡片的缩略图横向比来比去。 -->
-      <aside class="preview-pane">
+      <aside v-if="!isPhone || previewOpen" class="preview-pane" :class="{ 'pv-overlay': isPhone }">
         <div class="pane-head">
           <span class="pane-title">首页预览</span>
           <span class="pane-combo">{{ styleName }}</span>
+          <el-button v-if="isPhone" link type="primary" size="small" @click="previewOpen = false">关闭预览</el-button>
         </div>
         <!-- 封面 / 实时切换：静态 PNG 逐像素复刻风格×色系，作封面最稳；模块变体
              静态图画不出来，选了变体走实时渲染。两种都保留，方便客户切着对比。 -->
@@ -548,6 +556,11 @@ import { listLibrary, libraryFileUrl, type LibraryItem } from '@/api/assets'
 import previewManifest from '@/assets/theme-previews/manifest.json'
 import UploadField from '@/components/UploadField.vue'
 import ImageViewer from '@/components/ImageViewer.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：实时预览默认收起，点「实时预览」以全屏浮层打开，边选边看。
+const { isPhone } = useBreakpoint()
+const previewOpen = ref(false)
 
 // embedded=true：被「小程序设置」页签内嵌时不再重复自己的标题（当前仅用于约定，
 // 标题行与操作按钮已上移到父组件「小程序设置」的页签切换栏，本组件不再自行渲染）。
@@ -2114,6 +2127,28 @@ onMounted(load)
     width: 100%;
     max-width: 320px;
   }
+}
+/* 手机端预览浮层：与「内容与展示」页同一交互口径，点「实时预览」全屏打开。 */
+.phone-preview-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.phone-mode .preview-pane.pv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-y: auto;
+}
+.phone-mode .pane-head .el-button {
+  margin-left: auto;
 }
 
 /* 0096：分享封面（第 6 步，转发缩略图） */

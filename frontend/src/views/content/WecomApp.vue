@@ -1,5 +1,5 @@
 <template>
-  <el-card class="wa-card">
+  <el-card class="wa-card" :class="{ 'phone-mode': isPhone }">
     <div v-if="!props.embedded" class="page-bar">
       <h3>定向提醒</h3>
       <div class="page-bar-actions">
@@ -162,6 +162,10 @@ import {
   type WecomAppConfig,
   type WecomAppSavePayload,
 } from '@/api/wecomApp'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：成员映射两列改单列、每行改「姓名在上 + 输入框全宽」，避免 110px 姓名把输入框挤没。
+const { isPhone } = useBreakpoint()
 
 // embedded=true：被「消息通知」页签内嵌时隐藏自己的 h3 与重新加载标题栏，
 // 标题由外层唯一渲染；独立访问旧链接时仍显示完整标题栏。
@@ -627,5 +631,52 @@ defineExpose({
 .wa-map-empty {
   font-size: 12px;
   color: #909399;
+}
+/* 手机端：厂商切换、操作按钮与成员映射全部改为单列 / 全宽，点按区不低于 34px。 */
+.phone-mode .wa-provider {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.phone-mode .wa-provider-group {
+  display: flex;
+  width: 100%;
+}
+.phone-mode .wa-provider-btn {
+  flex: 1;
+  padding: 8px 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.phone-mode .wa-switch-tip {
+  display: block;
+  margin: 6px 0 0;
+}
+.phone-mode .wa-foot .el-button {
+  flex: 1 1 110px;
+  margin-left: 0;
+  min-height: 34px;
+}
+.phone-mode .wa-test-input {
+  width: 100%;
+}
+.phone-mode .wa-map-grid {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.phone-mode .wa-map-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid #f2f4f7;
+}
+.phone-mode .wa-map-name {
+  width: auto;
+  flex: none;
+  font-weight: 600;
+}
+.phone-mode .wa-map-off {
+  align-self: flex-start;
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <el-card>
+  <el-card :class="{ 'phone-mode': isPhone }">
     <div v-if="!compact" class="page-bar">
       <h3>CDN 缓存刷新</h3>
       <!-- 当前生效厂商：值来自「CDN 分发 → 平台自身 CDN」（迁移 0060 之前是系统设置的
@@ -61,6 +61,10 @@ import {
   cdnResourceHint,
 } from '@/utils/cdn'
 import { cdnGuide } from '@/utils/storageGuides'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：提交按钮全宽、官方入口链接加大点按区。
+const { isPhone } = useBreakpoint()
 
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ (e: 'goto-settings'): void }>()
@@ -180,4 +184,16 @@ async function refresh() {
 .refresh-links a { color: #409eff; font-size: 12px; text-decoration: none; }
 .refresh-links a:hover { text-decoration: underline; }
 .refresh-guide p { margin: 9px 0 0; color: #606266; font-size: 12px; line-height: 1.7; }
+.phone-mode .actions {
+  flex-wrap: wrap;
+}
+.phone-mode .actions .el-button {
+  flex: 1 1 100%;
+  margin-left: 0;
+  min-height: 36px;
+}
+.phone-mode .refresh-links a {
+  display: inline-block;
+  padding: 4px 0;
+}
 </style>

@@ -86,6 +86,13 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+// 手机断点开关：默认 false，手机用例翻 true 验证全屏预览浮层。
+const bp = vi.hoisted(() => ({ isPhone: null as any }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  bp.isPhone = ref(false)
+  return { useBreakpoint: () => ({ isPhone: bp.isPhone }) }
+})
 // 0096：分享封面用 UploadField（上传 / 素材库）；测试里换成只暴露 v-model 的输入桩，
 // 不拉起真实上传组件（那会连带请求素材库 / 预签名接口）。
 vi.mock('@/components/UploadField.vue', () => ({
@@ -184,6 +191,7 @@ const previewSrc = (w: any) => previewShot(w).attributes('src') || ''
 
 describe('content/MpTheme（P5 固定预览区 + 两轴组合四步选择 + 顶部浓度即时预览 + 模块变体）', () => {
   beforeEach(() => {
+    bp.isPhone.value = false
     mocks.getHomeLayout.mockReset()
     mocks.saveHomeLayout.mockClear()
     mocks.getStylePresets.mockReset()
@@ -1362,5 +1370,29 @@ describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
     const w = await mountPage()
     await flush()
     expect((w.vm as any).refreshShowFields).toBeUndefined()
+  })
+
+  it('手机端实时预览改全屏浮层：默认收起，点按钮打开、点关闭回到风格卡', async () => {
+    const desktop = await mountPage()
+    expect(desktop.find('.preview-pane').exists()).toBe(true)
+    expect(desktop.find('.phone-preview-bar').exists()).toBe(false)
+    desktop.unmount()
+
+    bp.isPhone.value = true
+    const w = await mountPage()
+    await flush()
+    expect(w.find('.mp-theme-card').classes()).toContain('phone-mode')
+    expect(w.find('.phone-preview-bar').exists()).toBe(true)
+    expect(w.find('.preview-pane').exists()).toBe(false)
+    const open = w.findAll('.phone-preview-bar .el-button').find((b: any) => b.text() === '实时预览')
+    expect(open).toBeDefined()
+    await open!.trigger('click')
+    await flush()
+    expect(w.find('.preview-pane.pv-overlay').exists()).toBe(true)
+    const close = w.findAll('.preview-pane .el-button').find((b: any) => b.text() === '关闭预览')
+    expect(close).toBeDefined()
+    await close!.trigger('click')
+    await flush()
+    expect(w.find('.preview-pane').exists()).toBe(false)
   })
 })

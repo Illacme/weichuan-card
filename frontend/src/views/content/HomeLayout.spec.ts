@@ -37,6 +37,13 @@ vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {} }))
+// 手机断点开关：默认 false（桌面/平板仍走两栏吸顶预览），手机用例翻 true。
+const bp = vi.hoisted(() => ({ isPhone: null as any }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  const { ref } = await import('vue')
+  bp.isPhone = ref(false)
+  return { useBreakpoint: () => ({ isPhone: bp.isPhone }) }
+})
 
 import { ElMessage } from 'element-plus'
 
@@ -230,6 +237,7 @@ async function pickRadio(w: any, label: string, optionText: string) {
 
 describe('content/HomeLayout', () => {
   beforeEach(() => {
+    bp.isPhone.value = false
     mocks.getHomeLayout.mockClear()
     mocks.saveHomeLayout.mockClear()
     ;(ElMessage.success as any).mockClear()
@@ -1640,7 +1648,7 @@ describe('content/HomeLayout', () => {
   it('实时预览吸顶：卡片外壳放开 overflow，预览栏 sticky 停在吸顶页签栏下方', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     // 模板：卡片必须带可被样式命中的 class（裸 el-card 没有稳定钩子）
-    expect(src).toMatch(/<el-card class="home-layout-card">/)
+    expect(src).toMatch(/<el-card class="home-layout-card"[^>]*>/)
     // 外壳 + 卡片 body 都要放开 overflow，否则 sticky 被夹在卡片内
     expect(src).toMatch(/\.home-layout-card\s*\{[^}]*overflow:\s*visible;/)
     expect(src).toMatch(/\.home-layout-card :deep\(\.el-card__body\)\s*\{[^}]*overflow:\s*visible;/)
@@ -1661,5 +1669,28 @@ describe('content/HomeLayout', () => {
     expect(settings).toMatch(/\.mp-settings :deep\(\.el-tabs__content\)\s*\{[^}]*overflow:\s*visible;/)
     // 预览栏的 top 依赖 --tabs-bar-h 变量，变量必须在父级定义
     expect(settings).toMatch(/--tabs-bar-h:\s*45px;/)
+  })
+
+  it('手机端实时预览改全屏浮层：默认收起，点按钮打开、点关闭回到表单', async () => {
+    const desktop = await mountPage()
+    expect(desktop.find('.pv-pane').exists()).toBe(true)
+    expect(desktop.find('.pv-phone-bar').exists()).toBe(false)
+    desktop.unmount()
+
+    bp.isPhone.value = true
+    const w = await mountPage()
+    expect(w.find('.home-layout-card').classes()).toContain('phone-mode')
+    expect(w.find('.pv-phone-bar').exists()).toBe(true)
+    expect(w.find('.pv-pane').exists()).toBe(false)
+    const open = w.findAll('.pv-phone-bar .el-button').find((b: any) => b.text() === '实时预览')
+    expect(open).toBeDefined()
+    await open!.trigger('click')
+    await flush()
+    expect(w.find('.pv-pane.pv-overlay').exists()).toBe(true)
+    const close = w.findAll('.pv-pane .el-button').find((b: any) => b.text() === '关闭预览')
+    expect(close).toBeDefined()
+    await close!.trigger('click')
+    await flush()
+    expect(w.find('.pv-pane').exists()).toBe(false)
   })
 })

@@ -85,6 +85,8 @@ def check_static_codes(repo):
         ("0179", "手机端消息通知三通道状态", "miniprogram/pages/admin/notify/notify.wxml", "anf-ch-err"),
         ("0180", "手机端统计按天趋势", "miniprogram/pages/admin/stat/stat.ts", "refreshTrend"),
         ("0180", "手机端统计按员工", "miniprogram/pages/admin/stat/stat.wxml", "onStaffSortChange"),
+        ("0181", "H5 手机适配 15 页断点", "frontend/src/views/phoneH5Adaptation.spec.ts", "15 页全部接 useBreakpoint"),
+        ("0181", "H5 内容与展示手机预览浮层", "frontend/src/views/content/HomeLayout.vue", "pv-overlay"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

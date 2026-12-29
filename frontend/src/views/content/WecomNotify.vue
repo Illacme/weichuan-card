@@ -1,5 +1,5 @@
 <template>
-  <el-card class="wecom-card">
+  <el-card class="wecom-card" :class="{ 'phone-mode': isPhone }">
     <div v-if="!props.embedded" class="page-bar">
       <h3>群机器人通知</h3>
       <div class="page-bar-actions">
@@ -96,6 +96,10 @@ import {
   testWecomBot,
   type WecomBotConfig,
 } from '@/api/wecom'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：开关提示另起一行、底部三按钮等宽均分，Webhook 输入框全宽。
+const { isPhone } = useBreakpoint()
 
 // embedded=true：被「消息通知」页签内嵌时隐藏自己的 h3 与重新加载标题栏，
 // 标题由外层唯一渲染；独立访问旧链接时仍显示完整标题栏。
@@ -321,5 +325,17 @@ defineExpose({ load, save, test, remove, loading, saving, testing, deleting, loa
 }
 .wecom-status {
   margin-right: 4px;
+}
+.phone-mode .wecom-webhook {
+  max-width: 100%;
+}
+.phone-mode .wecom-switch-tip {
+  display: block;
+  margin: 6px 0 0;
+}
+.phone-mode .wecom-foot .el-button {
+  flex: 1 1 110px;
+  margin-left: 0;
+  min-height: 34px;
 }
 </style>

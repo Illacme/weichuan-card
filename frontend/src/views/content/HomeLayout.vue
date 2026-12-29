@@ -1,5 +1,5 @@
 <template>
-    <el-card class="home-layout-card">
+    <el-card class="home-layout-card" :class="{ 'phone-mode': isPhone }">
     <!-- 内嵌在「小程序设置」页签里时，重新加载由父组件切换栏右侧的按钮统一提供，
          本页不再重复渲染自己的页签栏。独立访问时才需要它。 -->
     <div v-if="!props.embedded" class="page-bar">
@@ -9,6 +9,12 @@
         <span v-if="dirty" class="dirty-tag">有未保存的修改</span>
         <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
       </div>
+    </div>
+    <!-- 手机端预览改全屏浮层：表单很长，不能让用户滚到页尾才能看效果。 -->
+    <div v-if="isPhone" class="pv-phone-bar">
+      <el-button type="primary" plain @click="previewOpen = !previewOpen">
+        {{ previewOpen ? '收起预览' : '实时预览' }}
+      </el-button>
     </div>
 
     <!-- 拉取失败时表单停在各字段的初始默认值上，而本页「保存」是全量提交（所见即所存）。
@@ -555,10 +561,11 @@
       </el-form-item>
     </el-form>
     </div>
-    <aside class="pv-pane">
+    <aside v-if="!isPhone || previewOpen" class="pv-pane" :class="{ 'pv-overlay': isPhone }">
       <div class="pv-head">
         <span class="pv-title">首页预览</span>
         <span class="pv-style">{{ logoStyleLabel }}</span>
+        <el-button v-if="isPhone" link type="primary" size="small" @click="previewOpen = false">关闭预览</el-button>
       </div>
       <div class="pv-stage">
         <iframe
@@ -609,8 +616,12 @@ import {
   type CardCodeBadgeStyle,
   type CodeModalStyle,
 } from '@/api/content'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 // embedded=true：被「小程序设置」内嵌在「内容与展示」页签里时，不再重复自己的标题。
 const props = defineProps<{ embedded?: boolean }>()
+// 手机端（<768）：实时预览默认收起，点「实时预览」以全屏浮层打开，边改边看。
+const { isPhone } = useBreakpoint()
+const previewOpen = ref(false)
 
 const BLOCKS = ['achievement', 'service']
 const loading = ref(false)
@@ -1441,6 +1452,33 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave, dirty
     max-height: none;
     overflow: visible;
   }
+}
+/* 手机端预览浮层：表单很长，预览落到页尾等于看不见；点「实时预览」全屏打开，
+   关闭后回到表单原位，桌面/平板仍走上面的两栏与吸顶逻辑。 */
+.pv-phone-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.phone-mode .pv-pane.pv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-y: auto;
+}
+.phone-mode .pv-head .el-button {
+  margin-left: auto;
+}
+.phone-mode .pv-stage {
+  max-width: 100%;
+  overflow-x: auto;
 }
 /* 高级设置折叠区：原生 details，默认收起；标题用浅底条，展开后内部各分区照常排版 */
 .adv-settings {

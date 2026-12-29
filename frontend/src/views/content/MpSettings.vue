@@ -1,5 +1,5 @@
 <template>
-  <div class="mp-settings">
+  <div class="mp-settings" :class="{ 'phone-mode': isPhone }">
     <!-- 自有的标签页切换栏：① 复用 el-tabs 的页签切换 / lazy 挂载能力，但隐藏其原生
          header（hidden-header），改用这里的 .tabs-bar 渲染页签，方便把「保存 / 重新加载 /
          刷新缓存」按钮放在同一行最右侧；
@@ -45,6 +45,9 @@
         >刷新缓存</el-button>
       </div>
     </div>
+
+    <!-- 手机端 6 个页签横滑，给一条明确提示，避免右侧页签被误以为不存在。 -->
+    <p v-if="isPhone" class="phone-tabs-hint">左右滑动切换页签</p>
 
     <el-tabs v-model="tab" class="hidden-header" @tab-change="syncQuery">
       <el-tab-pane label="访客先看到谁" name="entry" lazy>
@@ -94,6 +97,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { refreshPublicCache } from '@/api/settings'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
 import MpTheme from './MpTheme.vue'
@@ -127,6 +131,8 @@ const TABS_META: { name: TabName; label: string }[] = [
 
 const route = useRoute()
 const router = useRouter()
+// 手机端（<768）：页签栏横滑、操作按钮另起一行均分，避免 6 个页签 + 3 个按钮挤出屏幕。
+const { isPhone } = useBreakpoint()
 
 // 页签写进 URL（?tab=appearance）：
 // ① 旧路由 /content/home-layout、/content/mp-entry、/content/my-industry-pack 与
@@ -378,23 +384,35 @@ async function onRefreshCache() {
   line-height: 1.6;
   white-space: nowrap;
 }
-/* 手机端页签栏改两行：三个页签 + 「保存/重新加载」两个按钮同排时，
-   375px 屏上按钮会被挤出可视区。页签独占一行、按钮另起一行右对齐，
+/* 手机端页签栏改两行：6 个页签 + 3 个操作按钮同排时，375px 屏上按钮会被挤出可视区。
+   页签独占一行横向滑动（.phone-mode .tabs 见 responsive.css），按钮另起一行等宽均分，
    两行都完整可点，吸顶行为不变。 */
-@media (max-width: 767px) {
-  .tabs-bar {
-    flex-wrap: wrap;
-    gap: 8px 0;
-  }
-  .tabs {
-    gap: 20px;
-    width: 100%;
-  }
-  .tab-actions {
-    width: 100%;
-    justify-content: flex-end;
-    margin-left: 0;
-    padding-left: 0;
-  }
+.phone-mode .tabs-bar {
+  flex-wrap: wrap;
+  gap: 8px 0;
+}
+.phone-mode .tabs {
+  gap: 20px;
+  width: 100%;
+}
+.phone-mode .tab-actions {
+  width: 100%;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-left: 0;
+  padding-left: 0;
+}
+.phone-mode .tab-actions .el-button {
+  flex: 1 1 96px;
+  margin-left: 0;
+  min-height: 34px;
+}
+.phone-mode .save-dirty {
+  width: 100%;
+}
+.phone-tabs-hint {
+  margin: -4px 0 10px;
+  font-size: 11px;
+  color: #909399;
 }
 </style>

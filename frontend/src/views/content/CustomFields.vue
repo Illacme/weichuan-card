@@ -1,5 +1,5 @@
 <template>
-  <div class="custom-fields-page">
+  <div class="custom-fields-page" :class="{ 'phone-mode': isPhone }">
     <el-card>
       <div class="page-bar">
         <h3 v-if="!props.embedded">自定义字段</h3>
@@ -146,6 +146,10 @@ import {
   type FieldValues,
 } from '@/api/fields'
 import { listEmployees } from '@/api/employees'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：字段行上下排布、操作按钮加大点按区，填写表单不设最大宽度。
+const { isPhone } = useBreakpoint()
 
 // 并入「小程序设置」第五页签时：自有标题、刷新与「保存字段值」按钮由父切换栏接管，
 // 只保留页内的「新增字段 / 编辑 / 删除」（它们是字段定义，不是页签保存动作）。
@@ -403,5 +407,16 @@ defineExpose({
   .values-form {
     max-width: 100%;
   }
+}
+.phone-mode .field-row {
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 12px 0;
+}
+.phone-mode .field-ops .el-button {
+  min-height: 34px;
+}
+.phone-mode .values-form {
+  max-width: 100%;
 }
 </style>

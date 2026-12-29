@@ -866,15 +866,20 @@ describe('content/MpSettings', () => {
     expect(src).toContain('ref="fieldsRef"')
   })
 
-  // 手机端三个页签 + 两个按钮同排会溢出 375px 屏：改为两行，按钮另起一行右对齐。
+  // 手机端 6 个页签 + 3 个按钮同排会溢出 375px 屏：改为两行、页签横滑、按钮等宽均分。
   it('手机端页签栏换两行，保存/重新加载不被挤出屏幕', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/content/MpSettings.vue'), 'utf-8')
+    expect(src, '根节点未接 isPhone 断点').toContain(":class=\"{ 'phone-mode': isPhone }\"")
     expect(src, '页签栏缺窄屏换行规则').toMatch(
-      /@media \(max-width: 767px\)\s*\{[^}]*\.tabs-bar\s*\{[^}]*flex-wrap:\s*wrap/s,
+      /\.phone-mode \.tabs-bar\s*\{[^}]*flex-wrap:\s*wrap/s,
     )
     expect(src, '操作按钮没有另起一行').toMatch(
-      /@media \(max-width: 767px\)\s*\{[\s\S]*?\.tab-actions\s*\{[^}]*width:\s*100%[^}]*justify-content:\s*flex-end/s,
+      /\.phone-mode \.tab-actions\s*\{[^}]*width:\s*100%[^}]*justify-content:\s*flex-start/s,
     )
+    expect(src, '缺页签横滑提示').toContain('左右滑动切换页签')
+    // 全局 .phone-mode .tabs 负责横滑，不能退化成折行
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/responsive.css'), 'utf-8')
+    expect(css).toMatch(/\.phone-mode \.tabs-bar \.tabs\s*\{[^}]*overflow-x:\s*auto/s)
   })
 
   it('「内容与展示」有未保存修改：保存按钮旁提示，切页签先确认（取消留下 / 确认丢弃）', async () => {

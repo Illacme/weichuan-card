@@ -1,5 +1,5 @@
 <template>
-  <el-card class="settings-shell" :style="{ '--toolbar-h': toolbarH + 'px' }">
+  <el-card class="settings-shell" :class="{ 'phone-mode': isPhone }" :style="{ '--toolbar-h': toolbarH + 'px' }">
     <!-- 吸顶头：标题 + 搜索 + 操作按钮 + 模块锚点整块常驻。搜索框放标题栏
          （配置向导左侧）是常规后台布局；整块吸顶后，搜不搜索、滚不滚动，
          标题与操作都可见，行为一致 -->
@@ -387,6 +387,10 @@ import { getMediaCheckConfig } from '@/api/mediaCheck'
 import { useSettingsStore } from '@/store/settings'
 import SettingRow from '@/components/SettingRow.vue'
 import { clearWizardDraft, loadWizardDraft, saveWizardDraft } from '@/utils/wizardDraft'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：操作按钮等宽换行、分组标题取消二次吸顶（避免与顶部工具条叠加吃掉半屏）。
+const { isPhone } = useBreakpoint()
 
 // 图片内容安全的推送地址（由后端按主存储访问基址推导，动态变化）。
 // 放在「系统设置 → 微信」直接展示，让配 Token 的人当场就能拿到要抄到微信后台的地址，
@@ -2067,4 +2071,21 @@ onMounted(loadMsgPushUrl)
 .storage-module-link { display: inline-block; margin-top: 6px; color: #409eff; font-weight: 600; }
 .storage-module-secondary-link { display: inline-block; margin: 6px 0 0 18px; color: #606266; font-size: 12px; }
 .storage-module-secondary-link:hover { color: #409eff; }
+/* 手机端：顶部工具条操作按钮等宽换行；分组标题不再二次吸顶，避免与顶部工具条叠加。 */
+.phone-mode .bar-actions {
+  justify-content: flex-start;
+}
+.phone-mode .bar-actions .el-button {
+  flex: 1 1 100px;
+  margin-left: 0;
+  min-height: 34px;
+}
+.phone-mode .module-pill {
+  min-height: 32px;
+  font-size: 12px;
+}
+.phone-mode .group-card :deep(.el-card__header) {
+  position: static;
+  top: auto;
+}
 </style>

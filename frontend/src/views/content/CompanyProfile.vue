@@ -1,5 +1,5 @@
 <template>
-  <el-card>
+  <el-card :class="{ 'phone-mode': isPhone }">
     <div class="page-bar">
       <h3>公司简介</h3>
       <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
@@ -267,6 +267,10 @@ import {
 import UploadField from '@/components/UploadField.vue'
 import FieldHelp from '@/components/FieldHelp.vue'
 import InlineNotice from '@/components/InlineNotice.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：表单铺满、视频号接入指引取消 140px 左缩进并改竖排，避免窄屏被挤成细条。
+const { isPhone } = useBreakpoint()
 
 // 每个配置项的「功能 / 值来源 / 规则限制」集中在这里，模板只挂一个 FieldHelp 徽标。
 // 早先这些说明是常驻的大段 .hint，页面一进来像说明书；现在默认只留一个 ?，
@@ -885,5 +889,25 @@ onMounted(() => {
 .probe-result.is-bad {
   color: #d03050;
   background: #fef0f0;
+}
+.phone-mode .page-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.phone-mode .el-form {
+  max-width: 100%;
+}
+.phone-mode .channels-guide {
+  margin-left: 0;
+}
+.phone-mode .channels-guide-row {
+  flex-direction: column;
+  gap: 4px;
+}
+.phone-mode .channels-guide-tag {
+  flex: none;
+}
+.phone-mode .probe-row .el-button {
+  min-height: 34px;
 }
 </style>

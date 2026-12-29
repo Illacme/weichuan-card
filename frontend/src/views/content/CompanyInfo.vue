@@ -1,5 +1,5 @@
 <template>
-  <el-card>
+  <el-card :class="{ 'phone-mode': isPhone }">
     <div class="page-bar">
       <h3>公司信息</h3>
       <el-button :icon="Refresh" :loading="loading" @click="load">重新加载</el-button>
@@ -38,6 +38,10 @@ import { Refresh } from '@element-plus/icons-vue'
 import { getCompanyInfo, saveCompanyInfo } from '@/api/content'
 import { useTenantStore } from '@/store/tenant'
 import UploadField from '@/components/UploadField.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：表单铺满内容区，标题与重新加载按钮不互相挤压。
+const { isPhone } = useBreakpoint()
 
 const tenant = useTenantStore()
 
@@ -103,5 +107,16 @@ onMounted(load)
   font-size: 12px;
   color: #909399;
   line-height: 1.6;
+}
+.phone-mode .page-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.phone-mode .el-form {
+  max-width: 100%;
+}
+.phone-mode .field-tip {
+  display: block;
+  margin-top: 4px;
 }
 </style>

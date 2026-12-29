@@ -1,5 +1,5 @@
 <template>
-  <el-card class="poster-template-card">
+  <el-card class="poster-template-card" :class="{ 'phone-mode': isPhone }">
     <!-- 内嵌在「小程序设置」页签里时，重新加载由父组件切换栏右侧的按钮统一提供；
          独立访问时才渲染自己的页签栏。 -->
     <div v-if="!props.embedded" class="page-bar">
@@ -85,6 +85,10 @@ import {
   resetPosterTemplate,
   type PosterLayoutData,
 } from '@/api/content'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：单选组改竖排、提示语另起一行，避免选项与说明挤在一起。
+const { isPhone } = useBreakpoint()
 
 const props = defineProps<{ embedded?: boolean }>()
 
@@ -336,5 +340,15 @@ defineExpose({ load, save, loading, saving, loadOk, canSave, dirty, configured }
   font-size: 12px;
   color: #909399;
   line-height: 1.6;
+}
+.phone-mode .pt-radios {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.phone-mode .pt-tip {
+  display: block;
+  margin: 6px 0 0;
+  line-height: 1.5;
 }
 </style>

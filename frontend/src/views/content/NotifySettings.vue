@@ -1,5 +1,5 @@
 <template>
-  <div class="notify-settings">
+  <div class="notify-settings" :class="{ 'phone-mode': isPhone }">
     <div class="page-bar">
       <h3>消息通知</h3>
     </div>
@@ -87,8 +87,12 @@ import { ElMessage } from 'element-plus'
 import { getNotifyHealth, type NotifyHealthChannel, type NotifyHealthData } from '@/api/notify'
 import { testWecomBot } from '@/api/wecom'
 import { testWecomApp } from '@/api/wecomApp'
+import { useBreakpoint } from '@/composables/useBreakpoint'
 import WecomNotify from './WecomNotify.vue'
 import WecomApp from './WecomApp.vue'
+
+// 手机端（<768）：投递状态三块改单列，行内状态与「重测 / 去配置」允许换行，避免挤出屏幕。
+const { isPhone } = useBreakpoint()
 
 const health = ref<NotifyHealthData>({ companyId: 0, channels: [] })
 const healthLoading = ref(false)
@@ -341,5 +345,20 @@ onMounted(() => {
   font-size: 13px;
   line-height: 1.6;
   color: #606266;
+}
+.phone-mode .health-grid {
+  grid-template-columns: 1fr;
+}
+.phone-mode .health-row {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.phone-mode .health-link {
+  padding: 4px 6px;
+  min-height: 30px;
+}
+.phone-mode .tab {
+  padding: 10px 6px;
+  font-size: 13px;
 }
 </style>

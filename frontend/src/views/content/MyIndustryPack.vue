@@ -1,5 +1,5 @@
 <template>
-  <el-card>
+  <el-card :class="{ 'phone-mode': isPhone }">
     <div v-if="!props.embedded" class="page-bar">
       <h3>我的行业包</h3>
       <div class="bar-right">
@@ -104,6 +104,10 @@ import {
   type IndustryPackHistoryEntry,
 } from '@/api/industryPacks'
 import { ACTION_LABELS } from '@/api/audit'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+// 手机端（<768）：只读信息行由「90px 标签 + 内容」改为上下两行，标签不再吃掉窄屏宽度。
+const { isPhone } = useBreakpoint()
 
 const props = defineProps<{ embedded?: boolean }>()
 
@@ -236,4 +240,11 @@ onMounted(load)
 .history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
 .history-detail { font-family: var(--el-font-family-mono, monospace); }
 .history-more { margin-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+.phone-mode .info-row {
+  flex-direction: column;
+  gap: 6px;
+}
+.phone-mode .info-label {
+  flex: none;
+}
 </style>
