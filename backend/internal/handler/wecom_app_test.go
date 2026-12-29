@@ -32,7 +32,7 @@ const (
 	testWecomAppCorp  = "wwcorp1234567890"
 	testWecomAppAgent = "1000002"
 	testWecomAppSec   = "app-secret-value-123456"
-	testDingAppKey    = "dingappkey12345678"
+	testDingCorp    = "dingapp0000000001"
 	testDingAppAgent  = "3000003"
 	testDingAppSec    = "ding-app-secret-789012"
 )
@@ -343,7 +343,7 @@ func TestDirectedAppDingtalkCRUDAndDispatch(t *testing.T) {
 
 	// 非法厂商拒绝
 	_, body := c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
-		"provider": "feishu", "corpId": testDingAppKey, "agentId": testDingAppAgent, "secret": testDingAppSec,
+		"provider": "feishu", "corpId": testDingCorp, "agentId": testDingAppAgent, "secret": testDingAppSec,
 	}, tok)
 	require.EqualValues(t, 1, body["code"])
 	require.Contains(t, body["msg"], "厂商不支持")
@@ -351,14 +351,14 @@ func TestDirectedAppDingtalkCRUDAndDispatch(t *testing.T) {
 	// 首次配置钉钉：文案按 AppKey / AgentId / AppSecret，映射只写 dingtalk_userid
 	_, body = c.do("PUT", "/api/admin/wecom-app", map[string]interface{}{
 		"provider": directedDingtalk,
-		"corpId":   testDingAppKey, "agentId": testDingAppAgent, "secret": testDingAppSec,
+		"corpId":   testDingCorp, "agentId": testDingAppAgent, "secret": testDingAppSec,
 		"staffUserids": map[string]string{strconv.FormatInt(staff, 10): "ding.staff"},
 		"adminUserids": map[string]string{strconv.FormatInt(adminRow.ID, 10): "ding.admin"},
 	}, tok)
 	require.EqualValues(t, 0, body["code"], "回包：%v", body)
 	d := body["data"].(map[string]interface{})
 	require.Equal(t, directedDingtalk, d["provider"])
-	require.Equal(t, testDingAppKey, d["corpId"])
+	require.Equal(t, testDingCorp, d["corpId"])
 	require.Equal(t, "ding****9012", d["secretMasked"])
 	emp := d["employees"].([]interface{})[0].(map[string]interface{})
 	require.Equal(t, "ding.staff", emp["dingtalkUserid"])
@@ -395,7 +395,7 @@ func TestDirectedAppDingtalkCRUDAndDispatch(t *testing.T) {
 	require.Equal(t, []string{"ding.admin"}, (*sent)[0].userIDs)
 	require.Equal(t, directedDingtalk, (*sent)[1].provider)
 	require.Equal(t, []string{"ding.staff"}, (*sent)[1].userIDs)
-	require.Equal(t, testDingAppKey, (*sent)[0].corpID)
+	require.Equal(t, testDingCorp, (*sent)[0].corpID)
 	require.Equal(t, testDingAppAgent, (*sent)[1].agentID)
 	require.Contains(t, (*sent)[1].content, "线索")
 	require.NotContains(t, (*sent)[1].content, "13800003333")
@@ -476,9 +476,9 @@ func TestDirectedAppProtocolPayloads(t *testing.T) {
 	require.EqualValues(t, 1000002, gotWecomBody["agentid"])
 	require.Equal(t, "企微消息", gotWecomBody["text"].(map[string]any)["content"])
 
-	require.NoError(t, postDirectedAppMessage(777, directedDingtalk, testDingAppKey, testDingAppAgent,
+	require.NoError(t, postDirectedAppMessage(777, directedDingtalk, testDingCorp, testDingAppAgent,
 		testDingAppSec, []string{"d1", "d2"}, "钉钉消息"))
-	require.Equal(t, testDingAppKey, gotDingQuery.Get("appkey"))
+	require.Equal(t, testDingCorp, gotDingQuery.Get("appkey"))
 	require.Equal(t, testDingAppSec, gotDingQuery.Get("appsecret"))
 	require.EqualValues(t, 3000003, gotDingBody["agent_id"])
 	require.Equal(t, "d1,d2", gotDingBody["userid_list"])
