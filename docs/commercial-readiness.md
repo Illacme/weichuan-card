@@ -8371,3 +8371,4 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 守门测试 | 新增 `NotifySettings.spec.ts`（4 例）：唯一 h3 与 lazy 不额外挂载、`?tab=app` 直达与切换同步 URL、旧路由重定向、embedded 与单菜单静态守门 |
 
 **其他平台定向提醒可行性**（按推荐顺序）：钉钉企业内部应用（`appKey/appSecret` + `agentId` + `userid_list`，与企微同构，首选下一家）→ 飞书自建应用（`tenant_access_token` + `open_id`，`im/v1/messages` 一次只能发一人需循环，且 open_id 需通讯录反查）→ 邮件 SMTP 汇总（低频合适）；短信/语音因手机号出域与「锁屏脱敏、不落 PII」口径冲突，不建议。三套平台的成员标识互不通用，扩展需按平台分列或改为 `(company_id, staff_id, platform, external_id)` 映射表。
+收尾（2026-12-29 09:58）：提交 `6736ecc9` 已推送 `origin/main`，CI run `52428774406` **17/17 全绿**。后端与迁移零改动（线上 pid `184257`、history 103、OpenAPI 191 paths 不变）；前端壳 `index-r5E8D_WN.js` → `index-Bo-HZsvS.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，测试站 `:8080` 正常。前端 `vitest` 181 文件 / 3204 例、`vue-tsc`、`eslint` 全绿；线上入口收敛为「企业内容 → 消息通知」，旧链接自动重定向到对应页签。
