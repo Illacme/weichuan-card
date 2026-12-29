@@ -149,7 +149,7 @@ describe('访客线索页', () => {
 
   // 核心守门：列表 DTO 不带备注原文，直接拿列表行提交会把管理员在 PC 上写的
   // 跟进备注清成空串——这种丢数据不报错，最难被发现。
-  it('改状态先取详情再整表提交，备注与负责人原样回传', async () => {
+  it('编辑线索先取详情再整表提交，备注与负责人原样回传', async () => {
     // 服务端保存后再回源：真实环境列表会带新状态，这里用标志模拟同一件事。
     let saved = false
     mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
@@ -162,15 +162,20 @@ describe('访客线索页', () => {
       if (m === 'GET' && path === '/api/admin/leads/7') {
         return { code: 0, data: { ...ROW, note: '已加微信，等报价', ownerAdminId: 2 } }
       }
+      if (m === 'GET' && path === '/api/admin/lead-owners') {
+        return { code: 0, data: [{ id: 2, username: '王管理' }] }
+      }
       if (m === 'PUT') saved = true
       return { code: 0 }
     })
-    wxStub.showActionSheet = vi.fn((o: any) => o.success({ tapIndex: 0 }))
 
     const p = await load()
     p.onShow()
     await flush()
-    p.onFollow({ currentTarget: { dataset: { id: 7 } } })
+    p.onFollowEdit({ currentTarget: { dataset: { id: 7 } } })
+    await flush()
+    p.onFollowStatus({ currentTarget: { dataset: { status: 'following' } } })
+    await p.onFollowSave()
     await flush()
 
     const put = mocks.adminRequest.mock.calls.filter((c: any[]) => c[0] === 'PUT')
@@ -180,6 +185,7 @@ describe('访客线索页', () => {
       status: 'following', ownerAdminId: 2, note: '已加微信，等报价',
     })
     // 回源后列表与计数同步到服务端口径。
+    expect(p.data.follow).toBeNull()
     expect(p.data.list[0].status).toBe('following')
     expect(p.data.statuses[1].count).toBe(0)
   })
@@ -286,18 +292,257 @@ describe('访客线索跟进弹层（备注 + 负责人指派）', () => {
     expect(wxStub.disableAlertBeforeUnload).toHaveBeenCalled()
   })
 
-  it('WXML 提供跟进弹层与卡片负责人/备注展示，不再让用户回电脑后台', () => {
+  it('WXML 提供编辑弹层、记跟进与时间线入口，不再让用户回电脑后台', () => {
     const wxml = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), '../pages/admin/leads/leads.wxml'), 'utf8'
     )
-    expect(wxml).toContain('bindtap="onFollowEdit"')
-    expect(wxml).toContain('bindtap="onFollowStatus"')
-    expect(wxml).toContain('bindtap="onFollowOwner"')
-    expect(wxml).toContain('bindinput="onFollowNote"')
-    expect(wxml).toContain('bindtap="onFollowSave"')
-    expect(wxml).toContain('bindtap="onFollowCancel"')
+    for (const binding of [
+      'bindtap="onFollowEdit"', 'bindtap="onFollowStatus"', 'bindtap="onFollowOwner"',
+      'bindinput="onFollowNote"', 'bindtap="onFollowSave"', 'bindtap="onFollowCancel"',
+      'bindtap="onDueToggle"', 'bindtap="onFollowOpen"', 'bindtap="onRecordSubmit"',
+      'bindtap="onRecordHistory"', 'bindtap="onFollowHistoryOpen"', 'bindtap="onHistoryClose"',
+    ]) {
+      expect(wxml, `缺少 ${binding}`).toContain(binding)
+    }
     expect(wxml).toContain('item.ownerName')
     expect(wxml).toContain('item.note')
+    expect(wxml).toContain('item.lastFollowText')
+    expect(wxml).toContain('item.nextFollowText')
+    expect(wxml).toContain('item.dueNow')
     expect(wxml).not.toContain('请在电脑后台')
+  })
+})
+
+// 第一百七十八轮：管理员手机端补齐「记跟进 → 看时间线 → 到点筛选」闭环，
+// 与 PC 的「记一条跟进」和员工端同一口径；记跟进只追加时间线，不覆盖备注与负责人。
+describe('管理员线索页：到点筛选、记跟进与时间线', () => {
+  function mockList(rows: any[]) {
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: rows, total: rows.length, summary: { new: 1, following: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: [] }
+      return { code: 0 }
+    })
+  }
+
+  it('「已到点待跟进」带 due=1 且与状态筛选正交，再点取消', async () => {
+    mockList([ROW])
+    const p = await load()
+    p.onShow()
+    await flush()
+
+    mocks.adminRequest.mockClear()
+    p.onDueToggle()
+    await flush()
+    expect(p.data.due).toBe(1)
+    let call = mocks.adminRequest.mock.calls.find((c: any[]) => c[1] === '/api/admin/leads')
+    expect(call[2]).toEqual(expect.objectContaining({ page: 1, due: 1 }))
+    expect(call[2].status).toBeUndefined()
+
+    mocks.adminRequest.mockClear()
+    p.onStatusChange({ currentTarget: { dataset: { status: 'following' } } })
+    await flush()
+    call = mocks.adminRequest.mock.calls.find((c: any[]) => c[1] === '/api/admin/leads')
+    expect(call[2]).toEqual(expect.objectContaining({ status: 'following', due: 1 }))
+
+    mocks.adminRequest.mockClear()
+    p.onDueToggle()
+    await flush()
+    expect(p.data.due).toBe(0)
+    call = mocks.adminRequest.mock.calls.find((c: any[]) => c[1] === '/api/admin/leads')
+    expect(call[2].due).toBeUndefined()
+  })
+
+  it('卡片摘要映射最近/下次跟进；未终结且已到点才标已到点，已成交不标', async () => {
+    const past = '2020-01-01T09:00:00'
+    const future = '2099-01-01T09:00:00'
+    mockList([
+      { ...ROW, id: 1, status: 'following', lastFollowAt: '2026-12-01T10:00:00', nextFollowAt: past },
+      { ...ROW, id: 2, status: 'won', lastFollowAt: '2026-12-01T10:00:00', nextFollowAt: past },
+      { ...ROW, id: 3, status: 'new', nextFollowAt: future, nextFollowNotifiedAt: '2026-12-28T09:00:00' },
+    ])
+    const p = await load()
+    p.onShow()
+    await flush()
+    expect(p.data.list[0].lastFollowText).toBe('2026-12-01 10:00')
+    expect(p.data.list[0].nextFollowText).toBe('2020-01-01 09:00')
+    expect(p.data.list[0].dueNow).toBe(true)
+    expect(p.data.list[1].dueNow).toBe(false)
+    expect(p.data.list[2].dueNow).toBe(false)
+    expect(p.data.list[2].nextNotified).toBe(true)
+    expect(p.data.list[2].lastFollowText).toBe('')
+  })
+
+  it('记跟进弹层默认渠道电话、不改状态；空内容不提交', async () => {
+    mockList([ROW])
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 7 } } })
+    expect(p.data.recordOpen).toBe(true)
+    expect(p.data.recordChannel).toBe('phone')
+    expect(p.data.recordStatus).toBe('')
+    expect(p.data.recordNextDate).toBe('')
+    expect(p.data.recordNextTime).toBe('09:00')
+
+    mocks.adminRequest.mockClear()
+    await p.onRecordSubmit()
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '请填写跟进内容' }))
+    expect(mocks.adminRequest.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/admin/leads/7/follows')).toHaveLength(0)
+  })
+
+  it('记跟进提交渠道/状态/下次跟进（本地分钟转 ISO），成功后关闭并就地更新摘要', async () => {
+    mockList([ROW])
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: [ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: [] }
+      if (m === 'POST' && path === '/api/admin/leads/7/follows') {
+        return {
+          code: 0,
+          data: {
+            id: 99, actorName: '王管理', actorType: 'admin', channel: 'wechat',
+            statusAfter: 'following', content: '已加微信', createdAt: '2026-12-29T15:20:00',
+            nextFollowAt: '2026-12-30T14:30:00',
+          },
+        }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 7 } } })
+    p.onRecordChannel({ currentTarget: { dataset: { channel: 'wechat' } } })
+    p.onRecordStatusPick({ currentTarget: { dataset: { status: 'following' } } })
+    p.onRecordNextDate({ detail: { value: '2026-12-30' } })
+    p.onRecordNextTime({ detail: { value: '14:30' } })
+    p.onRecordContent({ detail: { value: '  已加微信，约明天下午再聊  ' } })
+    expect(wxStub.enableAlertBeforeUnload).toHaveBeenCalled()
+
+    await p.onRecordSubmit()
+    await flush()
+
+    const post = mocks.adminRequest.mock.calls.filter(
+      (c: any[]) => c[0] === 'POST' && c[1] === '/api/admin/leads/7/follows')
+    expect(post).toHaveLength(1)
+    expect(post[0][2]).toEqual({
+      content: '已加微信，约明天下午再聊',
+      channel: 'wechat',
+      status: 'following',
+      nextFollowAt: new Date(2026, 11, 30, 14, 30).toISOString(),
+    })
+    expect(p.data.recordOpen).toBe(false)
+    expect(wxStub.disableAlertBeforeUnload).toHaveBeenCalled()
+    expect(wxStub.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已记录跟进' }))
+  })
+
+  it('记跟进被后端拒绝时提示原因、不关弹层且保留已填内容', async () => {
+    mockList([ROW])
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: [ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: [] }
+      if (m === 'POST' && path === '/api/admin/leads/7/follows') {
+        return { code: 1, msg: '请填写跟进内容（最多 500 字）' }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 7 } } })
+    p.onRecordContent({ detail: { value: '补记一条' } })
+    await p.onRecordSubmit()
+    expect(p.data.recordOpen).toBe(true)
+    expect(p.data.recordContent).toBe('补记一条')
+    expect(wxStub.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '请填写跟进内容（最多 500 字）' })
+    )
+  })
+
+  it('跟进时间线按管理员/员工、渠道、状态、下次跟进映射；失败可重试', async () => {
+    mockList([ROW])
+    let failOnce = true
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: [ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: [] }
+      if (m === 'GET' && path === '/api/admin/leads/7/follows') {
+        if (failOnce) {
+          failOnce = false
+          return { code: 1, msg: '查询失败' }
+        }
+        return {
+          code: 0,
+          data: [
+            {
+              id: 2, actorType: 'admin', actorName: '王管理', channel: 'phone',
+              statusAfter: 'following', content: '电话沟通，明天到店', createdAt: '2026-12-29T11:05:00',
+              nextFollowAt: '2026-12-30T09:00:00',
+            },
+            {
+              id: 1, actorType: 'employee', actorName: '张三', channel: 'wechat',
+              statusAfter: 'new', content: '微信已加', createdAt: '2026-12-28T08:00:00',
+              nextFollowAt: null,
+            },
+          ],
+        }
+      }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowHistoryOpen({ currentTarget: { dataset: { id: 7, name: '李四' } } })
+    await flush()
+    expect(p.data.historyOpen).toBe(true)
+    expect(p.data.historyError).toBe('查询失败')
+    expect(p.data.historyList).toEqual([])
+
+    p.onHistoryRetry()
+    await flush()
+    expect(p.data.historyError).toBe('')
+    expect(p.data.historyList).toHaveLength(2)
+    expect(p.data.historyList[0]).toEqual(expect.objectContaining({
+      actorName: '王管理', actorLabel: '管理员', channelLabel: '电话',
+      statusLabel: '跟进中', content: '电话沟通，明天到店',
+      timeText: '2026-12-29 11:05', nextText: '2026-12-30 09:00',
+    }))
+    expect(p.data.historyList[1]).toEqual(expect.objectContaining({
+      actorName: '张三', actorLabel: '员工', channelLabel: '微信', nextText: '',
+    }))
+    p.onHistoryClose()
+    expect(p.data.historyOpen).toBe(false)
+  })
+
+  it('记跟进面板点「历史」叠开时间线，关掉历史后草稿仍在', async () => {
+    mockList([ROW])
+    mocks.adminRequest.mockImplementation(async (m: string, path: string) => {
+      if (m === 'GET' && path === '/api/admin/leads') {
+        return { code: 0, data: [ROW], total: 1, summary: { new: 1 } }
+      }
+      if (m === 'GET' && path === '/api/admin/lead-owners') return { code: 0, data: [] }
+      if (m === 'GET' && path === '/api/admin/leads/7/follows') return { code: 0, data: [] }
+      return { code: 0 }
+    })
+    const p = await load()
+    p.onShow()
+    await flush()
+    p.onFollowOpen({ currentTarget: { dataset: { id: 7 } } })
+    p.onRecordContent({ detail: { value: '写到一半' } })
+    p.onRecordHistory()
+    await flush()
+    expect(p.data.historyOpen).toBe(true)
+    expect(p.data.historyList).toEqual([])
+    p.onHistoryClose()
+    expect(p.data.historyOpen).toBe(false)
+    expect(p.data.recordOpen).toBe(true)
+    expect(p.data.recordContent).toBe('写到一半')
   })
 })

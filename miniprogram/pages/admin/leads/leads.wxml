@@ -7,12 +7,18 @@
     </view>
   </scroll-view>
 
+  <!-- 第一百七十八轮：已到点待跟进，与状态筛选正交；按到期时间升序（与 PC / 员工端同口径） -->
+  <view class="ale-due-bar">
+    <view class="ale-due-chip {{due === 1 ? 'on' : ''}}" bindtap="onDueToggle">已到点待跟进</view>
+    <text class="ale-due-tip" wx:if="{{due === 1}}">按到期时间升序，最久没跟的排最前</text>
+  </view>
+
   <view class="ale-state" wx:if="{{loading && !list.length}}">加载中…</view>
   <view class="ale-state ale-error" wx:elif="{{error}}">
     <text>{{error}}</text>
     <text class="ale-retry" bindtap="onRetry">重试</text>
   </view>
-  <view class="ale-state" wx:elif="{{!list.length}}">还没有访客留资</view>
+  <view class="ale-state" wx:elif="{{!list.length}}">{{due === 1 ? '没有已到点的待跟进线索' : '还没有访客留资'}}</view>
 
   <block wx:else>
     <block wx:for="{{list}}" wx:key="id">
@@ -32,13 +38,18 @@
           <text class="ale-owner" wx:if="{{item.ownerName}}">负责人：{{item.ownerName}}</text>
           <text class="ale-note-view" wx:if="{{item.note}}">备注：{{item.note}}</text>
         </view>
+        <!-- 最近一次跟进 / 约定的下次跟进：列表上直接可见，点整行看时间线 -->
+        <view class="ale-follow-meta" wx:if="{{item.lastFollowText || item.nextFollowText}}"
+          data-id="{{item.id}}" data-name="{{item.name}}" bindtap="onFollowHistoryOpen">
+          <text class="ale-follow-last" wx:if="{{item.lastFollowText}}">最近跟进 {{item.lastFollowText}}</text>
+          <text class="ale-follow-next" wx:if="{{item.nextFollowText}}">下次跟进 {{item.nextFollowText}}</text>
+          <text class="ale-follow-due" wx:if="{{item.dueNow}}">已到点</text>
+          <text class="ale-follow-more">查看记录 ›</text>
+        </view>
         <view class="ale-actions">
           <button class="ale-btn" data-phone="{{item.phone}}" bindtap="onCall">拨号</button>
-          <button class="ale-btn" data-id="{{item.id}}"
-            disabled="{{acting === item.id}}" bindtap="onFollow">
-            {{acting === item.id ? '处理中' : '改状态'}}
-          </button>
-          <button class="ale-btn ale-btn-primary" data-id="{{item.id}}" bindtap="onFollowEdit">跟进</button>
+          <button class="ale-btn ale-btn-primary" data-id="{{item.id}}" bindtap="onFollowOpen">记跟进</button>
+          <button class="ale-btn" data-id="{{item.id}}" bindtap="onFollowEdit">编辑</button>
         </view>
       </view>
     </block>
@@ -48,11 +59,91 @@
   </block>
 </view>
 
-<!-- 跟进弹层：状态 + 负责人指派 + 备注一次提交，全字段回传避免冲掉旧备注 -->
+<!-- 记跟进弹层：追加一条跟进记录（渠道 / 状态 / 下次跟进时间 / 内容）。
+     与「编辑线索」分工：这里只追加时间线，不覆盖备注与负责人。 -->
+<view class="ale-mask" wx:if="{{recordOpen}}" bindtap="onRecordClose"></view>
+<view class="ale-sheet" wx:if="{{recordOpen}}">
+  <view class="ale-sheet-hd">
+    <text class="ale-sheet-title">记跟进{{recordLeadName ? ' · ' + recordLeadName : ''}}</text>
+    <view class="ale-sheet-hd-right">
+      <text class="ale-sheet-history" bindtap="onRecordHistory">历史</text>
+      <text class="ale-sheet-close" bindtap="onRecordClose">×</text>
+    </view>
+  </view>
+  <view class="ale-sheet-body">
+    <view class="ale-field-label">联系渠道</view>
+    <view class="ale-chip-row">
+      <view wx:for="{{recordChannels}}" wx:key="key"
+        class="ale-chip {{recordChannel === item.key ? 'on' : ''}}"
+        data-channel="{{item.key}}" bindtap="onRecordChannel">{{item.label}}</view>
+    </view>
+    <view class="ale-field-label">跟进后状态</view>
+    <view class="ale-chip-row">
+      <view wx:for="{{recordStatusOptions}}" wx:key="key"
+        class="ale-chip {{recordStatus === item.key ? 'on' : ''}}"
+        data-status="{{item.key}}" bindtap="onRecordStatusPick">{{item.label}}</view>
+    </view>
+    <view class="ale-field-label">下次跟进时间（可选，精确到分钟）</view>
+    <view class="ale-date-row">
+      <picker class="ale-date-picker" mode="date" value="{{recordNextDate}}" start="{{recordToday}}" bindchange="onRecordNextDate">
+        <view class="ale-date-pick">{{recordNextDate || '选择日期'}}</view>
+      </picker>
+      <picker class="ale-time-picker" mode="time" value="{{recordNextTime}}" bindchange="onRecordNextTime">
+        <view class="ale-date-pick">{{recordNextTime}}</view>
+      </picker>
+      <text class="ale-date-clear" wx:if="{{recordNextDate}}" bindtap="onRecordNextDateClear">清除</text>
+    </view>
+    <view class="ale-field-label">跟进内容<text class="ale-count">{{recordContent.length}}/500</text></view>
+    <textarea class="ale-note-input" value="{{recordContent}}" maxlength="500"
+      placeholder="记录沟通结果与下一步安排" bindinput="onRecordContent" />
+  </view>
+  <view class="ale-sheet-ft">
+    <button class="ale-btn" bindtap="onRecordClose">取消</button>
+    <button class="ale-btn ale-btn-primary" disabled="{{recordSaving}}" bindtap="onRecordSubmit">
+      {{recordSaving ? '保存中' : '保存跟进'}}
+    </button>
+  </view>
+</view>
+
+<!-- 跟进记录只读弹层：叠在记跟进面板之上，关掉后草稿不丢 -->
+<view class="ale-mask ale-history-mask" wx:if="{{historyOpen}}" bindtap="onHistoryClose"></view>
+<view class="ale-sheet ale-history-sheet" wx:if="{{historyOpen}}">
+  <view class="ale-sheet-hd">
+    <text class="ale-sheet-title">跟进记录{{historyLeadName ? ' · ' + historyLeadName : ''}}</text>
+    <text class="ale-sheet-close" bindtap="onHistoryClose">×</text>
+  </view>
+  <view class="ale-sheet-body ale-history-body">
+    <view class="ale-state" wx:if="{{historyLoading}}">加载中…</view>
+    <view class="ale-state ale-error" wx:elif="{{historyError}}">
+      <text>{{historyError}}</text>
+      <text class="ale-retry" bindtap="onHistoryRetry">重试</text>
+    </view>
+    <view class="ale-state" wx:elif="{{!historyList.length}}">还没有跟进记录</view>
+    <block wx:else>
+      <view class="ale-history-item" wx:for="{{historyList}}" wx:key="id">
+        <view class="ale-history-hd">
+          <text class="ale-history-who">{{item.actorName}} · {{item.actorLabel}}</text>
+          <text class="ale-history-time">{{item.timeText}}</text>
+        </view>
+        <view class="ale-history-content">{{item.content}}</view>
+        <view class="ale-history-meta">
+          <text>{{item.channelLabel}}</text>
+          <text wx:if="{{item.statusLabel}}"> · 状态：{{item.statusLabel}}</text>
+          <text wx:if="{{item.nextText}}"> · 下次跟进 {{item.nextText}}</text>
+        </view>
+      </view>
+    </block>
+  </view>
+  <view class="ale-sheet-ft">
+    <button class="ale-btn" bindtap="onHistoryClose">返回</button>
+  </view>
+</view>
+
+<!-- 编辑线索弹层：状态 + 负责人指派 + 备注一次提交，全字段回传避免冲掉旧备注 -->
 <view class="ale-mask" wx:if="{{follow}}" bindtap="onFollowCancel"></view>
 <view class="ale-sheet" wx:if="{{follow}}">
   <view class="ale-sheet-hd">
-    <text class="ale-sheet-title">跟进「{{follow.name}}」</text>
+    <text class="ale-sheet-title">编辑「{{follow.name}}」</text>
     <text class="ale-sheet-close" bindtap="onFollowCancel">×</text>
   </view>
   <view class="ale-sheet-body">

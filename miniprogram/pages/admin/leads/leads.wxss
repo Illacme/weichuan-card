@@ -296,3 +296,164 @@
   flex: 1;
   margin: 0;
 }
+
+/* 第一百七十八轮：已到点待跟进筛选条（与员工端同一视觉语言） */
+.ale-due-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  padding: 0 24rpx 8rpx;
+}
+
+.ale-due-chip {
+  padding: 10rpx 26rpx;
+  border-radius: 28rpx;
+  border: 1rpx solid #ebeef5;
+  background: #fff;
+  color: #666;
+  font-size: 24rpx;
+}
+
+.ale-due-chip.on {
+  background: var(--wc-primary);
+  border-color: var(--wc-primary);
+  color: #fff;
+}
+
+.ale-due-tip {
+  font-size: 22rpx;
+  color: #909399;
+}
+
+/* 跟进摘要：最近跟进 / 下次跟进 / 已到点 / 查看记录 */
+.ale-follow-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8rpx 16rpx;
+  margin-top: 12rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 10rpx;
+  background: #f7f8fa;
+  font-size: 22rpx;
+  color: #888;
+}
+
+.ale-follow-next {
+  color: var(--wc-primary);
+}
+
+.ale-follow-due {
+  padding: 2rpx 12rpx;
+  border-radius: 16rpx;
+  background: #fdece8;
+  color: #d9480f;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.ale-follow-more {
+  margin-left: auto;
+  color: var(--wc-primary);
+}
+
+/* 记跟进弹层：标题右侧「历史」入口 + 日期时间双 picker */
+.ale-sheet-hd-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.ale-sheet-history {
+  padding: 8rpx 12rpx;
+  font-size: 26rpx;
+  color: var(--wc-primary);
+}
+
+.ale-date-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.ale-date-picker {
+  flex: 1.4;
+}
+
+.ale-time-picker {
+  flex: 1;
+}
+
+.ale-date-pick {
+  height: 76rpx;
+  line-height: 76rpx;
+  padding: 0 16rpx;
+  border-radius: 12rpx;
+  background: #f7f8fa;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.ale-date-clear {
+  padding: 0 8rpx;
+  font-size: 24rpx;
+  color: var(--wc-primary);
+}
+
+/* 跟进记录只读弹层：叠在记跟进面板之上 */
+.ale-history-mask {
+  z-index: 50;
+}
+
+.ale-history-sheet {
+  z-index: 51;
+}
+
+.ale-history-body {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-top: 12rpx;
+  padding-bottom: 12rpx;
+}
+
+.ale-history-item {
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #eef0f4;
+}
+
+.ale-history-item:last-child {
+  border-bottom: none;
+}
+
+.ale-history-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.ale-history-who {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+.ale-history-time {
+  font-size: 22rpx;
+  color: #999;
+}
+
+.ale-history-content {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.ale-history-meta {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #888;
+}

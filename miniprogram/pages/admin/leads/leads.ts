@@ -1,11 +1,14 @@
 // 小程序端「企业管理 → 访客线索」。
 //
-// 手机端闭环：一键拨号、快捷改状态，以及完整跟进弹层（状态 + 负责人指派 + 备注）。
-// 不再要求管理员回电脑后台写备注或派单——线索跟进慢一拍就会丢单。
+// 手机端闭环：一键拨号、记一条跟进（渠道 / 状态 / 下次跟进时间 / 内容）、
+// 看跟进时间线，以及编辑线索（状态 + 负责人指派 + 备注）。
+// 不再要求管理员回电脑后台写备注、派单或补记跟进——线索跟进慢一拍就会丢单。
 //
-// 改状态与跟进保存都必须「先取详情再整表提交」：PUT /api/admin/leads/:id/follow
-// 是全字段覆盖，任何一次提交都要带齐 status / ownerAdminId / note，
-// 缺字段会把别人在电脑端写的备注静默清空。
+// 两个弹层分工与 PC 同口径：
+//   - 「记跟进」POST /api/admin/leads/:id/follows：追加一条时间线记录，
+//     后端同事务推进状态、刷新最近跟进时间与下次跟进约定；
+//   - 「编辑线索」PUT /api/admin/leads/:id/follow：全字段覆盖（状态 / 负责人 / 备注），
+//     必须先 GET 详情再整表提交，缺字段会把别人写的备注静默清空。
 import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { LOGIN_PAGE } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded } from '../../../utils/latest'
@@ -20,11 +23,33 @@ const STATUS_LABELS: { [k: string]: string } = {
   lost: '已放弃',
 }
 
-// 只列「往前推」的三档：已成交 / 已放弃 仍可改回，但要走完整 actionSheet，
-// 不让误触把一条已成交线索一键打回待联系。
-const FOLLOW_ACTIONS = ['following', 'won', 'lost']
+// 与前端 api/leads.ts 的 LEAD_CHANNEL_LABELS 同口径。
+const CHANNEL_LABELS: { [k: string]: string } = {
+  phone: '电话',
+  wechat: '微信',
+  visit: '到店',
+  other: '其他',
+}
+
+const RECORD_CHANNELS = [
+  { key: 'phone', label: '电话' },
+  { key: 'wechat', label: '微信' },
+  { key: 'visit', label: '到店' },
+  { key: 'other', label: '其他' },
+]
+
+// 「记一条跟进」里的跟进后状态：不提供「待联系」——刚联系过又标回待联系
+// 是自相矛盾的动作；要回退状态走「编辑线索」。
+const RECORD_STATUS_OPTIONS = [
+  { key: '', label: '不改状态' },
+  { key: 'following', label: '跟进中' },
+  { key: 'won', label: '已成交' },
+  { key: 'lost', label: '已放弃' },
+]
+
 const STATUS_KEYS = ['new', 'following', 'won', 'lost']
 const NOTE_MAX = 500
+const CONTENT_MAX = 500
 
 function followSnapshot(f: any): string {
   if (!f) return ''
@@ -46,6 +71,22 @@ function timeText(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+// 日期 + 时间（本地）→ RFC3339 UTC：后端 parseLeadNextFollow 按 RFC3339 解析，
+// 若只发 YYYY-MM-DD 会静默回落 09:00，约定几点就丢几点。
+function nextFollowISO(date: string, time: string): string {
+  const ymd = date.split('-').map(Number)
+  const hm = (time || '09:00').split(':').map(Number)
+  if (ymd.length !== 3 || hm.length < 2 || ymd.some(isNaN) || hm.some(isNaN)) return date
+  const d = new Date(ymd[0], ymd[1] - 1, ymd[2], hm[0], hm[1])
+  if (isNaN(d.getTime())) return date
+  return d.toISOString()
+}
+
+function todayStr(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 const guard = latestGuard()
 let followInitial = ''
 // 0098：本次进入页面是否已上报「已读」。首次成功加载后推一次水位就够，
@@ -59,6 +100,8 @@ Page({
     error: '',
     moreError: '',
     status: 'all',
+    // 第一百七十八轮：已到点待跟进（与 PC / 员工端 due=1 同口径，与状态筛选正交）
+    due: 0,
     // 计数由后端 summary 填：切筛选时数字不变，否则「待联系 0」会让人误以为处理完了。
     statuses: [
       { key: 'all', label: '全部', count: 0 },
@@ -72,11 +115,31 @@ Page({
     size: 20,
     total: 0,
     hasMore: false,
-    acting: 0,
     owners: [] as any[],
+    // 编辑线索（状态 + 负责人 + 备注）：整表覆盖，先取详情再提交。
     follow: null as any,
     followOwnerName: '',
     followSaving: false,
+    // 记一条跟进（追加时间线）：与「编辑线索」分工见文件头注释。
+    recordOpen: false,
+    recordLeadId: 0,
+    recordLeadName: '',
+    recordContent: '',
+    recordChannel: 'phone',
+    recordStatus: '',
+    recordNextDate: '',
+    recordNextTime: '09:00',
+    recordToday: '',
+    recordSaving: false,
+    recordChannels: RECORD_CHANNELS,
+    recordStatusOptions: RECORD_STATUS_OPTIONS,
+    // 跟进记录时间线（只读弹层，叠在记跟进面板之上，关掉后草稿不丢）。
+    historyOpen: false,
+    historyLeadId: 0,
+    historyLeadName: '',
+    historyList: [] as any[],
+    historyLoading: false,
+    historyError: '',
   },
 
   onShow() {
@@ -85,7 +148,7 @@ Page({
       return
     }
     seenMarked = false
-    this.setData({ ready: true })
+    this.setData({ ready: true, recordToday: todayStr() })
     void this.load(1, true)
     void this.loadOwners()
   },
@@ -112,6 +175,13 @@ Page({
     void this.load(1, true)
   },
 
+  // 已到点待跟进：与状态筛选正交（后端按 due=1 过滤并按到期时间升序）。
+  onDueToggle() {
+    const due = this.data.due === 1 ? 0 : 1
+    this.setData({ due, list: [], total: 0, moreError: '' })
+    void this.load(1, true)
+  },
+
   onRetry() {
     void this.load(1, true)
   },
@@ -127,58 +197,191 @@ Page({
     wx.makePhoneCall({ phoneNumber: phone, fail: () => {} })
   },
 
-  // 改状态：actionSheet 选档 → 取详情补齐 note / ownerAdminId → 整表提交。
-  onFollow(e: any) {
-    const id = Number(e.currentTarget.dataset.id)
-    if (!id || this.data.acting) return
-    const row = this.data.list.filter((r: any) => r.id === id)[0]
+  // ---- 记一条跟进（追加时间线，POST /api/admin/leads/:id/follows） ----
+
+  onFollowOpen(e: any) {
+    const id = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
+    if (!id || this.data.followSaving || this.data.recordSaving) return
+    const row = this.data.list.find((r: any) => Number(r.id) === id)
     if (!row) return
-    wx.showActionSheet({
-      itemList: FOLLOW_ACTIONS.map((s) => STATUS_LABELS[s]),
-      success: (res: any) => {
-        const status = FOLLOW_ACTIONS[res.tapIndex]
-        if (!status || status === row.status) return
-        void this.submitFollow(id, status)
-      },
-      fail: () => {},
+    this.openRecordPanel(row)
+  },
+
+  openRecordPanel(row: any) {
+    clearUnsavedAlert()
+    this.setData({
+      recordOpen: true,
+      historyOpen: false,
+      recordLeadId: Number(row.id),
+      recordLeadName: String(row.name || ''),
+      recordContent: '',
+      recordChannel: 'phone',
+      recordStatus: '',
+      recordNextDate: '',
+      recordNextTime: '09:00',
+      recordToday: todayStr(),
     })
   },
 
-  async submitFollow(id: number, status: string) {
-    this.setData({ acting: id })
+  onRecordClose() {
+    if (this.data.recordSaving) return
+    clearUnsavedAlert()
+    this.setData({ recordOpen: false, historyOpen: false })
+  },
+
+  onRecordContent(e: any) {
+    const content = String((e && e.detail && e.detail.value) || '').slice(0, CONTENT_MAX)
+    this.setData({ recordContent: content })
+    // 已写内容未保存时拦住返回，避免误触丢稿。
+    syncUnsavedAlert(content.trim() !== '')
+  },
+
+  onRecordChannel(e: any) {
+    const channel = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.channel
+    if (channel) this.setData({ recordChannel: String(channel) })
+  },
+
+  onRecordStatusPick(e: any) {
+    const status = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.status
+    this.setData({ recordStatus: typeof status === 'string' ? status : '' })
+  },
+
+  onRecordNextDate(e: any) {
+    this.setData({ recordNextDate: String((e && e.detail && e.detail.value) || '') })
+  },
+
+  onRecordNextTime(e: any) {
+    const value = String((e && e.detail && e.detail.value) || '')
+    if (value) this.setData({ recordNextTime: value })
+  },
+
+  onRecordNextDateClear() {
+    this.setData({ recordNextDate: '', recordNextTime: '09:00' })
+  },
+
+  // 提交跟进：POST /api/admin/leads/:id/follows。
+  // 后端只认 content / channel / status / nextFollowAt（status 缺省时待联系自动推进
+  // 到跟进中），不碰管理员备注与负责人；成功后先就地更新卡片摘要，再回源刷新计数。
+  async onRecordSubmit() {
+    if (this.data.recordSaving) return
+    const content = String(this.data.recordContent || '').trim()
+    if (!content) {
+      wx.showToast({ title: '请填写跟进内容', icon: 'none' })
+      return
+    }
+    const id = this.data.recordLeadId
+    if (!id) return
+    const payload: any = { content, channel: this.data.recordChannel || 'phone' }
+    if (this.data.recordStatus) payload.status = this.data.recordStatus
+    if (this.data.recordNextDate) {
+      payload.nextFollowAt = nextFollowISO(this.data.recordNextDate, this.data.recordNextTime)
+    }
+    this.setData({ recordSaving: true })
     try {
-      // 详情里才有备注原文与负责人；列表行提交会清空备注。
-      const d = await adminRequest('GET', `/api/admin/leads/${id}`)
-      if (d.code === 401) {
+      const r = await adminRequest('POST', `/api/admin/leads/${id}/follows`, payload)
+      if (r.code === 401) {
+        clearUnsavedAlert()
         wx.redirectTo({ url: LOGIN_PAGE })
         return
       }
-      if (d.code !== 0 || !(d as any).data) {
-        wx.showToast({ title: (d as any).msg || '读取线索失败', icon: 'none' })
-        return
-      }
-      const detail = (d as any).data
-      const r = await adminRequest('PUT', `/api/admin/leads/${id}/follow`, {
-        status,
-        ownerAdminId: Number(detail.ownerAdminId) || 0,
-        note: String(detail.note || ''),
-      })
       if (r.code !== 0) {
-        wx.showToast({ title: r.msg || '操作失败', icon: 'none' })
+        wx.showToast({ title: (r as any).msg || '保存失败', icon: 'none' })
         return
       }
-      wx.showToast({ title: `已标记${STATUS_LABELS[status]}`, icon: 'success' })
-      // 本地先改状态再回源刷新：列表滚动位置不跳，计数仍以服务端为准。
-      const list = this.data.list.map((it: any) =>
-        it.id === id ? { ...it, status, statusLabel: STATUS_LABELS[status] } : it
-      )
-      this.setData({ list })
+      const d = (r as any).data || {}
+      const list = this.data.list.map((it: any) => {
+        if (it.id !== id) return it
+        const status = d.statusAfter || it.status
+        const lastFollowAt = d.createdAt || it.lastFollowAt || ''
+        const nextFollowAt = d.nextFollowAt || null
+        const nextTs = nextFollowAt ? new Date(nextFollowAt).getTime() : NaN
+        const active = status === 'new' || status === 'following'
+        return {
+          ...it,
+          status,
+          statusLabel: STATUS_LABELS[status] || it.statusLabel || status,
+          lastFollowAt,
+          lastFollowText: timeText(lastFollowAt),
+          nextFollowAt,
+          nextFollowText: nextFollowAt ? timeText(nextFollowAt) : '',
+          nextNotified: false,
+          dueNow: active && !isNaN(nextTs) && nextTs <= Date.now(),
+        }
+      })
+      clearUnsavedAlert()
+      this.setData({ list, recordOpen: false, historyOpen: false })
+      wx.showToast({ title: '已记录跟进', icon: 'success' })
       void this.load(1, true)
     } catch {
-      wx.showToast({ title: '操作失败，请重试', icon: 'none' })
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' })
     } finally {
-      this.setData({ acting: 0 })
+      this.setData({ recordSaving: false })
     }
+  },
+
+  // ---- 跟进记录时间线（只读弹层，GET /api/admin/leads/:id/follows） ----
+
+  onFollowHistoryOpen(e: any) {
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const id = Number(ds.id)
+    if (!id) return
+    this.openHistory(id, String(ds.name || ''))
+  },
+
+  // 记跟进面板里点「历史」：保留已填草稿，历史弹层关掉后继续写。
+  onRecordHistory() {
+    if (!this.data.recordLeadId) return
+    this.openHistory(this.data.recordLeadId, this.data.recordLeadName)
+  },
+
+  openHistory(leadId: number, leadName: string) {
+    this.setData({
+      historyOpen: true,
+      historyLeadId: leadId,
+      historyLeadName: leadName,
+      historyList: [],
+      historyLoading: true,
+      historyError: '',
+    })
+    void this.loadHistory(leadId)
+  },
+
+  async loadHistory(leadId: number) {
+    try {
+      const r = await adminRequest('GET', `/api/admin/leads/${leadId}/follows`)
+      // 快速切换线索时丢弃过期响应。
+      if (this.data.historyLeadId !== leadId || !this.data.historyOpen) return
+      if (r.code === 401) {
+        wx.redirectTo({ url: LOGIN_PAGE })
+        return
+      }
+      if (r.code !== 0) {
+        this.setData({ historyLoading: false, historyError: (r as any).msg || '加载失败，请重试' })
+        return
+      }
+      const list = (Array.isArray((r as any).data) ? (r as any).data : []).map((it: any) => ({
+        id: it.id,
+        actorName: it.actorName || (it.actorType === 'employee' ? '员工' : '管理员'),
+        actorLabel: it.actorType === 'employee' ? '员工' : '管理员',
+        channelLabel: CHANNEL_LABELS[it.channel] || '电话',
+        statusLabel: it.statusAfter ? (STATUS_LABELS[it.statusAfter] || '') : '',
+        content: it.content || '',
+        nextText: it.nextFollowAt ? timeText(it.nextFollowAt) : '',
+        timeText: timeText(it.createdAt),
+      }))
+      this.setData({ historyList: list, historyLoading: false, historyError: '' })
+    } catch {
+      if (this.data.historyLeadId !== leadId || !this.data.historyOpen) return
+      this.setData({ historyLoading: false, historyError: '加载失败，请重试' })
+    }
+  },
+
+  onHistoryRetry() {
+    this.openHistory(this.data.historyLeadId, this.data.historyLeadName)
+  },
+
+  onHistoryClose() {
+    this.setData({ historyOpen: false })
   },
 
   async loadOwners() {
@@ -320,6 +523,7 @@ Page({
     this.setData(reset ? { loading: true, error: '', moreError: '' } : { moreError: '' })
     const query: any = { page, size: this.data.size }
     if (this.data.status !== 'all') query.status = this.data.status
+    if (this.data.due === 1) query.due = 1
     try {
       const r = await adminRequest('GET', '/api/admin/leads', query, sig)
       if (!guard.isCurrent(sig)) return
@@ -332,12 +536,22 @@ Page({
         this.setData(reset ? { error: msg, list: [], total: 0 } : { moreError: msg })
         return
       }
-      const rows = (Array.isArray((r as any).data) ? (r as any).data : []).map((it: any) => ({
-        ...it,
-        statusLabel: STATUS_LABELS[it.status] || it.status,
-        sourceLabel: sourceLabel(it.source),
-        timeText: timeText(it.createdAt),
-      }))
+      const now = Date.now()
+      const rows = (Array.isArray((r as any).data) ? (r as any).data : []).map((it: any) => {
+        const nextTs = it.nextFollowAt ? new Date(it.nextFollowAt).getTime() : NaN
+        const active = it.status === 'new' || it.status === 'following'
+        return {
+          ...it,
+          statusLabel: STATUS_LABELS[it.status] || it.status,
+          sourceLabel: sourceLabel(it.source),
+          timeText: timeText(it.createdAt),
+          lastFollowText: timeText(it.lastFollowAt),
+          nextFollowText: it.nextFollowAt ? timeText(it.nextFollowAt) : '',
+          // 已到点未跟进：与后端 due=1 同口径（next_follow_at <= now 且未终结）。
+          dueNow: active && !isNaN(nextTs) && nextTs <= now,
+          nextNotified: !!it.nextFollowNotifiedAt,
+        }
+      })
       const merged = reset ? rows : this.data.list.concat(rows)
       const total = Number((r as any).total) || 0
       const s = (r as any).summary || {}
