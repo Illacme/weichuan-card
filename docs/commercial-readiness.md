@@ -8485,3 +8485,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **守门与验证**：`admin_notify.spec.ts` **14 例**（状态口径三档、飞书字段与映射列、三块各自降级、401 跳转、只提交变更且 payload 键仅 provider / adminUserids / staffUserids、改回原值自动解脏、清空提交空串、非法 userid 拦截、后端拒绝保留输入、未配置拦截保存与测试、测试按厂商文案且不重置正在编辑的映射、测试失败透出原因、群机器人未配置不发请求 / 已配置刷新状态、WXML / JSON / app.json / 工作台入口守门）；WXML 守门做反向验证（摘掉 `onSaveMapping` 立即变红）；`admin_workbench.spec.ts` 页面注册清单补通知页。前端全量 `vitest` **182 文件 / 3232 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / **204** 文件）全部通过；`preflight_acceptance.py` 新增 `0179` 两项静态核对，本地预检 **20/20**。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动（全部复用既有六个接口）。
 线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=a3c60734`，远端两 profile `notify.wxml` 已含 `onSaveMapping`），后台代传体验版成功：平台版 1.0.80（id=155，wx00db4778d65bc546）、朗汇版 1.0.74（id=156，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=a3c60734`。朗汇版接口上传前两次各跑 245s 被 node 4 分钟硬超时打断（`上传等待超时（4 分钟）`，不建 draft 属既有设计）；手动用同密钥跑 `wc_upload.js` 26s 成功证明链路正常，第三次接口上传 28s 成功——属微信侧偶发慢，失败直接重试即可。真机验收单新增 T78 待验。
+
+## 第一百八十轮：管理员统计页按天趋势与按员工（小程序端，2026-12-29）
+
+按移动端盘点 P1 第三项，把管理员手机上「看数据」从只能看区间合计补成能看走势、能看每个人：此前小程序统计页只有区间汇总与榜单，看不到某一天发生了什么，也看不到每个员工的明细与排序，老板在外只能凭感觉判断「这周比上周好还是差」「谁在干活」。
+
+| 面 | 改动 |
+|---|---|
+| 按天趋势 | 新增「按天趋势 · {{metricLabel}}」卡片：五指标切换（访问 / 电话 / 存联系人 / 内容浏览 / 裂变），内容浏览 = 案例浏览 + 服务浏览 + 视频播放、裂变 = 转发 + 海报保存（两者口径不相加，与 PC 一致）；`buildDays` 按本地日历把 `trend` 逐天补零（后端只返回有事件的日期），上限 366 天；纯 CSS 柱状图（`.ast-bar-fill` 按 `heightPct` 伸缩，不引入 `<canvas>`，包体积零增量），峰值柱高亮、首尾与中点显示 `MM-DD` 轴标（≤3 天全显）；点柱子切换选中并显示当天访问 / 电话 / 存联系人三项（`ast-picked`），再点取消，切区间清选中；全 0 或空数据显示「所选时段暂无数据」 |
+| 按员工 | 新增「按员工」卡片：可切换排序指标（访问 / 电话 / 存联系人 / 内容浏览 / 裂变，默认访问，降序、同值按 `staffId` 升序稳定），默认只显示前 8 人（`STAFF_PREVIEW`）、「查看全部 N 人 / 收起」切换；点行展开该员工八项明细（访问 / 电话 / 存联系人 / 案例浏览 / 服务浏览 / 视频播放 / 转发 / 海报保存，四列两行），同一时间只展开一人；缺名兜底「未命名」；零事件员工仍在 `staffAll` 中，展开后可见；切指标、切排序只重算不重查，切区间保留当前排序与指标 |
+| 交互与降级 | 切指标只 `refreshTrend`、切排序只 `refreshStaff`，不重复请求 `/api/admin/stats`；`load()` 对缺 `trend` / `byStaff` 字段容错不炸；切区间后原选中日期不在新区间则自动清掉；401 统一跳管理员登录；业务失败保留旧数据并透出错误文案 |
+
+**守门与验证**：新增 `admin_stat.spec.ts` **10 例**（近 7 天逐天补零 7 根 / 升序 / 值 `[5,0,0,0,0,0,3]` / peak / 高度 100%·60%·0% / 轴标位置 / `label=MM-DD`；内容浏览与裂变与电话合计口径且切指标不重查；点柱子显示当天三项、再点取消、切区间清选中；全 0 空态与缺字段不炸；401 跳转与业务失败文案；按员工默认前 8 截断、同值 `staffId` 升序稳定、缺名兜底「未命名」、零事件员工展开后可见；点行展开 / 收起且同一时间一人；切排序按合计口径重排且不重查、切区间保留排序与指标；WXML 守门 16 个绑定 + 不含 `<canvas>` + JSON 标题；WXSS 守门）。WXML 守门做反向验证（改坏 `onMetricChange` 立即变红后恢复）。前端全量 `vitest` **183 文件 / 3242 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / **204** 文件）全部通过；`preflight_acceptance.py` 新增 `0180` 两项静态核对，本地预检 **22/22**。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动（复用既有 `GET /api/admin/stats`）。
+线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=59291fbf`，远端两 profile `pages/admin/stat/stat.wxml` 已含 `onStaffSortChange`），后台代传体验版成功：平台版 1.0.81（id=157，wx00db4778d65bc546）、朗汇版 1.0.75（id=158，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=59291fbf`。真机验收单新增 T79 待验。
