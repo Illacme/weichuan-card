@@ -1129,3 +1129,53 @@ describe('layout/AdminLayout 企业作用域', () => {
     auth.todoNotifyFailed = false
   })
 })
+
+describe('layout/AdminLayout 全局快捷跳转（⌘/Ctrl+K）', () => {
+  beforeEach(() => {
+    auth.isPlatform = false
+    mocks.contentSecEnabled = true
+    mocks.isPhone = false
+  })
+
+  async function openByShortcut() {
+    const e = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })
+    window.dispatchEvent(e)
+    await nextTick()
+    return e
+  }
+
+  it('顶栏按钮与 Ctrl+K 都能打开面板；企业管理员看不到平台管理项', async () => {
+    const { w } = await mountLayout('/stats')
+    expect(w.find('.cmd-trigger').exists()).toBe(true)
+    await w.find('.cmd-trigger').trigger('click')
+    expect(w.find('.cmd-dialog').exists()).toBe(true)
+    expect(w.findAll('.cmd-group').map((g) => g.text())).not.toContain('平台管理')
+    await openByShortcut() // 再按一次收起
+    expect(w.find('.cmd-dialog').exists()).toBe(false)
+    await openByShortcut()
+    expect(w.find('.cmd-dialog').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('平台超管能搜到平台管理项，选中后真的跳转路由', async () => {
+    auth.isPlatform = true
+    const { w, router } = await mountLayout('/stats')
+    await openByShortcut()
+    await w.find('input.cmd-input').setValue('CDN')
+    expect(w.findAll('.cmd-item').map((i) => i.text()).join('|')).toContain('存储与分发')
+    await w.findAll('.cmd-item')[0].trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/platform/storage-profiles')
+    expect(w.find('.cmd-dialog').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('内容安全总闸关闭时，快捷跳转与侧栏同步隐藏该入口', async () => {
+    mocks.contentSecEnabled = false
+    const { w } = await mountLayout('/stats')
+    await w.find('.cmd-trigger').trigger('click')
+    await w.find('input.cmd-input').setValue('内容安全')
+    expect(w.find('.cmd-empty').exists()).toBe(true)
+    w.unmount()
+  })
+})

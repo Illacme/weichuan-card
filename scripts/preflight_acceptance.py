@@ -93,6 +93,8 @@ def check_static_codes(repo):
         ("0183", "业务写入侧拒绝历史形态", "backend/internal/handler/resourceref.go", "ErrLegacyRef"),
         ("0184", "联系方式一键复制与拨号组件", "frontend/src/components/ContactCell.vue", "copyContact"),
         ("0184", "线索页接入一键联系", "frontend/src/views/Leads.vue", "ContactCell"),
+        ("0185", "全局快捷跳转面板", "frontend/src/components/CommandPalette.vue", "ALIASES"),
+        ("0185", "外壳接入菜单投影与快捷键", "frontend/src/layout/AdminLayout.vue", "onPaletteNavigate"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

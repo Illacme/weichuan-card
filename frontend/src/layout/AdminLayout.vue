@@ -58,6 +58,12 @@
         />
         <div class="header-right">
           <template v-if="!isPhone">
+            <!-- 全局快捷跳转：菜单多了以后不必逐组展开找入口；⌘/Ctrl+K 同源 -->
+            <el-button class="cmd-trigger" text :aria-label="cmdLabel" :title="cmdLabel" @click="openPalette">
+              <el-icon><Search /></el-icon>
+              <span class="cmd-trigger-text">快捷跳转</span>
+              <kbd class="cmd-kbd">{{ cmdShortcut }}</kbd>
+            </el-button>
             <!-- 平台超管：切换当前管理的企业（企业管理员没有这个选择器） -->
             <CompanyPicker v-if="auth.isPlatform" :model-value="tenant.currentId" />
             <span v-if="auth.companyName" class="header-company">
@@ -215,13 +221,20 @@
         <span class="pick-tip">切换后当前页面会按所选企业重新加载。</span>
       </template>
     </el-dialog>
+    <!-- 全局快捷跳转面板：与侧栏共用 menuGroups，权限 / 内容安全总闸自动同步 -->
+    <CommandPalette
+      ref="paletteRef"
+      :groups="menuGroups"
+      :active-path="route.path"
+      @navigate="onPaletteNavigate"
+    />
   </el-container>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { UserFilled, Key, SwitchButton, Document, Van, DataLine, OfficeBuilding, School, Menu, Fold, Expand } from '@element-plus/icons-vue'
+import { UserFilled, Key, SwitchButton, Document, Van, DataLine, OfficeBuilding, School, Menu, Fold, Expand, Search } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/store/auth'
 import { useSettingsStore } from '@/store/settings'
 import { useTenantStore } from '@/store/tenant'
@@ -231,6 +244,7 @@ import { getLicense, type LicenseView } from '@/api/license'
 import { buildLicenseBanner } from '@/utils/licenseBanner'
 import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import CompanyPicker from '@/components/CompanyPicker.vue'
+import CommandPalette from '@/components/CommandPalette.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { MENU_GUIDES } from '@/utils/storageGuides'
 import { leadUnread, refreshLeadUnread, clearLeadUnread } from '@/store/leadUnread'
@@ -624,6 +638,19 @@ function onCommand(cmd: string) {
   else if (cmd === 'company') pickerOpen.value = true
   else if (cmd === 'logout') onLogout()
 }
+
+// 全局快捷跳转：快捷键与搜索在组件内自管，这里只负责顶栏触发与跳转落地。
+const paletteRef = ref<InstanceType<typeof CommandPalette> | null>(null)
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+const cmdShortcut = isMac ? '⌘K' : 'Ctrl K'
+const cmdLabel = `快捷跳转（${cmdShortcut}）`
+function openPalette() {
+  paletteRef.value?.open()
+}
+function onPaletteNavigate(path: string) {
+  router.push(path)
+  asideOpen.value = false
+}
 </script>
 
 <style scoped>
@@ -860,6 +887,26 @@ function onCommand(cmd: string) {
 .menu-toggle {
   display: inline-flex;
   margin-right: 8px;
+}
+/* 顶栏快捷跳转按钮：不抢主色，用浅底 + 快捷键提示让它一眼可辨 */
+.cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  color: #606266;
+}
+.cmd-trigger-text {
+  font-size: 13px;
+}
+.cmd-kbd {
+  font-size: 11px;
+  font-family: inherit;
+  color: #909399;
+  background: #f5f7fa;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  padding: 1px 5px;
 }
 @media (max-width: 1199px) {
 

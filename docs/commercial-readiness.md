@@ -8559,3 +8559,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **186 文件 / 3262 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；OpenAPI 193 paths / 192 路由、纯净基线 40 表 / 615 项、审计标签、小程序打包 3 profile / 204 文件全部通过；`preflight_acceptance.py` 新增 `0184` 两项，本地与线上均 **30/30**。反向验证：临时把线索列表改回纯文本手机号后，一键操作用例立即变红，恢复后通过。
 
 线上：正式站前端壳 `index-AN9x1pse.js` → `index-DheHP8CI.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080`（pid `3682652`）未动。本轮纯 PC / H5 前端改动，零后端 / 零迁移 / 零 OpenAPI / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。
+
+## 第一百八十五轮：PC 后台全局快捷跳转（⌘/Ctrl+K，2026-12-30）
+
+菜单已累计 25+ 项且平台超管常在 101 家企业间切换，逐组展开找入口的成本越来越高。本轮把侧栏菜单Projection成可搜索的命令面板，纯前端、零新接口、零新路由。
+
+| 面 | 改动 |
+|---|---|
+| 组件 | 新增 `frontend/src/components/CommandPalette.vue`：⌘/Ctrl+K 全局唤起（再按收起），Esc 关闭并清空关键词，↑↓ 选择、Enter 跳转、点遮罩关闭；空关键词按原菜单分组展示并带 `MENU_GUIDES` 说明与「当前页」标记；输入匹配标题 / 分组 / 说明 / 路径 / 业务别名（「留资」→访客线索、「CDN」→存储与分发、「企微」→消息通知）；快捷键统一挂 window，焦点落在任意位置行为一致 |
+| 外壳 | `AdminLayout.vue` 顶栏新增「快捷跳转」按钮（自动显示 ⌘K / Ctrl K），面板直接接 `:groups="menuGroups"`——沿用侧栏同一份权限与内容安全总闸过滤，企业管理员搜不到「平台管理」项，总闸关掉也搜不到「内容安全」；选择后 `router.push` 并收起窄屏抽屉 |
+| 测试 | 新增 `CommandPalette.spec.ts` 7 例 + `AdminLayout.spec.ts` 3 例；反向验证：把 `:groups` 改成 `[]` 后权限用例立即变红 |
+
+**验证**：前端 `vitest` **187 文件 / 3272 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；OpenAPI 193 paths / 192 路由、纯净基线 40 表 / 615 项、审计标签、小程序打包 3 profile / 204 文件全部通过；`preflight_acceptance.py` 新增 `0185` 两项，本地与线上均 **32/32**。
+
+线上：正式站前端壳 `index-DheHP8CI.js` → `index-vuO4zvSg.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080`（pid `3682652`）未动。本轮纯 PC / H5 前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。
