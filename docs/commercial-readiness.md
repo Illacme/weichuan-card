@@ -8469,3 +8469,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **守门与验证**：`admin_leads.spec.ts` 11 → **18 例**（新增：due 与状态正交且再点取消、摘要映射与已到点判定、记跟进默认值与空内容拦截、提交 payload 本地分钟转 ISO 且成功后关闭并更新摘要、后端拒绝保留草稿、时间线角色 / 渠道 / 状态 / 下次跟进映射与失败重试、历史叠开草稿不丢；原「改状态」用例改走编辑弹层仍钉住「先取详情再整表提交」）；WXML 守门扩到 12 个绑定并做反向验证（摘掉 `onDueToggle` 立即变红）。前端全量 `vitest` **181 文件 / 3217 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 200 文件）全部通过；`preflight_acceptance.py` 新增 `0178` 两项静态核对，本地预检 **18/18**，服务器侧登录态预检 0 失败。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动。
 线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=07063c77`），后台代传体验版成功：平台版 1.0.79（id=153，wx00db4778d65bc546）、朗汇版 1.0.73（id=154，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=07063c77`；真机验收单新增 T77 待验。
+
+## 第一百七十九轮：管理员端消息通知页（小程序端，2026-12-29）
+
+按移动端盘点 P1 第二项，把管理员在手机上最常被问的「通知到底通没通」补成一个页面：此前通道投递状态、定向提醒凭据掩码、成员映射、群机器人掩码全在电脑后台，手机只能在工作台开关本人的两条偏好；一旦出现「配好了却收不到」或新员工入职要绑 userid，管理员在外只能等回电脑。
+
+| 面 | 改动 |
+|---|---|
+| 页面 | 新增 `pages/admin/notify/notify`（四件套），工作台「工具与设置」加入口「消息通知」（描述「通道状态 · 定向提醒映射」，不写「去配置」避免误导）；`app.json` 注册 |
+| 通道投递状态 | 只读展示 `GET /api/admin/notify/health` 三行（群机器人 / 定向提醒 / 微信订阅消息）：状态口径与 PC 逐字一致（未配置 → 已停用 → 上次失败 → 正常 → 待发送），失败显示主题 + 原因 + 连续次数 + 本地时间，订阅消息失败提示「请在小程序补充授权」 |
+| 定向提醒 | 只读展示 `GET /api/admin/wecom-app`：厂商（企微 / 钉钉 / 飞书）、凭据掩码（CorpID / AppKey / App ID，AgentID 仅非飞书，Secret 掩码）、启用状态、最近成功 / 失败；「发送测试」走 `POST /api/admin/wecom-app/test`（空 userid 发给已绑定管理员），成功文案按厂商（「请查看飞书消息」） |
+| 成员映射 | 管理员 / 员工两组，按当前厂商列取 userid（`wecomUserid` / `dingtalkUserid` / `feishuUserid`，飞书标签 `user_id`）；可编辑并「保存映射」：只提交变更成员（key 为成员 id，空串 = 解绑）、只带 `provider` + `staffUserids` + `adminUserids`，绝不传凭据字段；前端按后端同款正则校验（字母数字下划线点连字符 1~64），非法直接拦下；未配置凭据时输入框禁用、保存与测试被拦并引导去电脑端；未保存离开有系统确认 |
+| 群机器人 | 只读展示 `GET /api/admin/wecom-bot`：状态 / 厂商 / 掩码 Webhook / 最近成功失败；「发送测试」走 `POST /api/admin/wecom-bot/test`；Webhook 与启停仍回电脑后台 |
+| 降级 | 三块各自降级：投递状态失败不阻断配置查看，反之亦然；401 统一跳管理员登录；页面接 `latestGuard` 并登记 `RACY_PAGES` |
+
+**守门与验证**：`admin_notify.spec.ts` **14 例**（状态口径三档、飞书字段与映射列、三块各自降级、401 跳转、只提交变更且 payload 键仅 provider / adminUserids / staffUserids、改回原值自动解脏、清空提交空串、非法 userid 拦截、后端拒绝保留输入、未配置拦截保存与测试、测试按厂商文案且不重置正在编辑的映射、测试失败透出原因、群机器人未配置不发请求 / 已配置刷新状态、WXML / JSON / app.json / 工作台入口守门）；WXML 守门做反向验证（摘掉 `onSaveMapping` 立即变红）；`admin_workbench.spec.ts` 页面注册清单补通知页。前端全量 `vitest` **182 文件 / 3232 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / **204** 文件）全部通过；`preflight_acceptance.py` 新增 `0179` 两项静态核对，本地预检 **20/20**。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动（全部复用既有六个接口）。
+线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=a3c60734`，远端两 profile `notify.wxml` 已含 `onSaveMapping`），后台代传体验版成功：平台版 1.0.80（id=155，wx00db4778d65bc546）、朗汇版 1.0.74（id=156，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=a3c60734`。朗汇版接口上传前两次各跑 245s 被 node 4 分钟硬超时打断（`上传等待超时（4 分钟）`，不建 draft 属既有设计）；手动用同密钥跑 `wc_upload.js` 26s 成功证明链路正常，第三次接口上传 28s 成功——属微信侧偶发慢，失败直接重试即可。真机验收单新增 T78 待验。
