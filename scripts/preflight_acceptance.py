@@ -97,6 +97,9 @@ def check_static_codes(repo):
         ("0185", "外壳接入菜单投影与快捷键", "frontend/src/layout/AdminLayout.vue", "onPaletteNavigate"),
         ("0186", "转化卡日期联动与口径说明", "frontend/src/views/Leads.vue", "conv-tip"),
         ("0186", "导出参数不污染调用方", "frontend/src/api/csv.ts", "reqParams"),
+        ("0187", "存储回滚与恢复继承确认闸门", "frontend/src/views/platform/StorageProfiles.vue", "confirmDanger"),
+        ("0187", "企业存储恢复继承确认", "frontend/src/views/Companies.vue", "回滚游标会被删除"),
+        ("0187", "字段删除统一 ElMessageBox 确认", "frontend/src/views/content/CustomFields.vue", "ElMessageBox.confirm"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

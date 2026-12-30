@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, provide, inject } from 'vue'
+import { ElMessageBox } from 'element-plus'
 import CustomFields from './CustomFields.vue'
 
 // 自定义字段页守的是「半接线」：接口通了但表单不按类型渲染、值保存时漏掉范围，
@@ -20,6 +21,7 @@ vi.mock('@/api/fields', () => api)
 vi.mock('@/api/employees', () => empApi)
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+  ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
 }))
 vi.mock('@element-plus/icons-vue', () => ({ Plus: {}, Refresh: {} }))
 
@@ -108,7 +110,7 @@ beforeEach(() => {
   api.listFields.mockResolvedValue(defs as any)
   api.getFieldValues.mockResolvedValue({ level: '一级', tags: ['安装'], due: '2027-01-01' })
   empApi.listEmployees.mockResolvedValue({ list: [{ staffId: 9, name: '张员工' }] } as any)
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  vi.mocked(ElMessageBox.confirm).mockResolvedValue('confirm' as any)
 })
 
 describe('自定义字段管理页', () => {
@@ -209,7 +211,21 @@ describe('自定义字段管理页', () => {
     await delBtn.trigger('click')
     await flushPromises()
     expect(api.deleteField).toHaveBeenCalledWith(1)
-    expect(window.confirm).toHaveBeenCalled()
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('不可恢复'), '确认删除字段',
+      expect.objectContaining({ type: 'warning' }),
+    )
+  })
+
+  it('删除字段取消确认时不发删除请求（不依赖原生 window.confirm）', async () => {
+    const w = mountPage()
+    await flushPromises()
+    vi.mocked(ElMessageBox.confirm).mockRejectedValueOnce(new Error('cancel'))
+    const delBtn = w.findAll('button').find((b) => b.text() === '删除')!
+    await delBtn.trigger('click')
+    await flushPromises()
+    expect(ElMessageBox.confirm).toHaveBeenCalled()
+    expect(api.deleteField).not.toHaveBeenCalled()
   })
 
   it('内嵌到小程序设置时只保留页内字段定义入口，标题/刷新/重复保存按钮收起', async () => {

@@ -42,7 +42,7 @@ vi.mock('@/composables/useBreakpoint', async () => {
   return { useBreakpoint: () => ({ isPhone: ref(isPhoneRef.value) }) }
 })
 
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import * as api from '@/api/storageProfiles'
 import { listCompanies } from '@/api/tenants'
 import { getSettings, getStorageOriginDiagnosis } from '@/api/settings'
@@ -1042,5 +1042,97 @@ describe('存储与分发模块', () => {
     await pane('迁移任务').find('select.status-filter').setValue('running')
     expect(pane('迁移任务').findAll('.el-table-row')).toHaveLength(1)
     expect(pane('迁移任务').text()).toContain('进行中')
+  })
+})
+
+describe('存储切换的可恢复性与二次确认', () => {
+  const bindingFixture = () => ({
+    global: { storageProfileId: 1, deliveryProfileId: 3, previousStorageProfileId: 2, previousDeliveryProfileId: 0, source: 'profile' },
+    companies: [{
+      tenantId: 9, storageProfileId: 1, deliveryProfileId: 3,
+      previousStorageProfileId: 2, previousDeliveryProfileId: 0,
+      source: 'company', version: 2, updatedBy: 'x', updatedAt: '',
+    }], storageProfiles: {}, deliveryProfiles: {},
+  })
+
+  it('全局 / 企业回滚与恢复继承必须先确认，取消不发任何切换请求', async () => {
+    vi.mocked(api.listStorageBindings).mockResolvedValue(bindingFixture() as any)
+    vi.mocked(ElMessageBox.confirm).mockRejectedValue(new Error('cancel'))
+    const w = mountPage()
+    await flush()
+
+    await w.findAll('button').find((b) => b.text().includes('回滚到上一套'))!.trigger('click')
+    await flush()
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('切换前的文件存储'), '确认回滚全局存储',
+      expect.objectContaining({ type: 'warning' }),
+    )
+    expect(api.rollbackGlobalBinding).not.toHaveBeenCalled()
+
+    await w.findAll('button').find((b) => b.text() === '回滚')!.trigger('click')
+    await flush()
+    expect(api.rollbackCompanyBinding).not.toHaveBeenCalled()
+
+    await w.findAll('button').find((b) => b.text() === '恢复继承')!.trigger('click')
+    await flush()
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('回滚游标会被删除'), '确认恢复继承',
+      expect.objectContaining({ type: 'warning' }),
+    )
+    expect(api.resetCompanyBinding).not.toHaveBeenCalled()
+  })
+
+  it('确认后才执行回滚与恢复继承，且动作锁在 finally 复位可重试', async () => {
+    vi.mocked(api.listStorageBindings).mockResolvedValue(bindingFixture() as any)
+    vi.mocked(ElMessageBox.confirm).mockResolvedValue('confirm' as any)
+    vi.mocked(api.rollbackCompanyBinding).mockRejectedValueOnce(new Error('切换前存储已停用'))
+    const w = mountPage()
+    await flush()
+    const vm: any = w.vm
+
+    await w.findAll('button').find((b) => b.text() === '回滚')!.trigger('click')
+    await flush()
+    expect(api.rollbackCompanyBinding).toHaveBeenCalledWith(9)
+    expect(vm.bindingActing).toBe('')
+
+    await w.findAll('button').find((b) => b.text() === '恢复继承')!.trigger('click')
+    await flush()
+    expect(api.resetCompanyBinding).toHaveBeenCalledWith(9)
+    expect(vm.bindingActing).toBe('')
+  })
+
+  it('强制切换（跳过对象核对）需单独确认，取消不提交也不清空勾选', async () => {
+    vi.mocked(api.listStorageBindings).mockResolvedValue(bindingFixture() as any)
+    vi.mocked(ElMessageBox.confirm).mockRejectedValue(new Error('cancel'))
+    const w = mountPage()
+    await flush()
+    const vm: any = w.vm
+    vm.forceGlobal = true
+    await w.findAll('button').find((b) => b.text() === '保存全局默认')!.trigger('click')
+    await flush()
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('访客取图可能 404'), '确认强制切换',
+      expect.objectContaining({ type: 'warning' }),
+    )
+    expect(api.saveGlobalBinding).not.toHaveBeenCalled()
+    expect(vm.forceGlobal).toBe(true)
+
+    vm.forceCompany = true
+    await w.findAll('button').find((b) => b.text() === '保存')!.trigger('click')
+    await flush()
+    expect(api.saveCompanyBinding).not.toHaveBeenCalled()
+    expect(vm.forceCompany).toBe(true)
+  })
+
+  it('删除档案取消确认不产生未处理 rejection，也不调用删除接口', async () => {
+    vi.mocked(ElMessageBox.confirm).mockRejectedValue(new Error('cancel'))
+    const w = mountPage()
+    await flush()
+    await w.findAll('button').find((b) => b.text() === '删除')!.trigger('click')
+    await w.findAll('button').filter((b) => b.text() === '删除')[1].trigger('click')
+    await flush()
+    expect(ElMessageBox.confirm).toHaveBeenCalledTimes(2)
+    expect(api.deleteStorageProfile).not.toHaveBeenCalled()
+    expect(api.deleteDeliveryProfile).not.toHaveBeenCalled()
   })
 })

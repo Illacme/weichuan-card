@@ -1634,7 +1634,16 @@ async function saveProfiles() {
 }
 
 async function resetProfiles() {
-  if (!profileCompany.value) return
+  if (!profileCompany.value || profileSaving.value) return
+  try {
+    await ElMessageBox.confirm(
+      `确定让「${profileCompany.value.name || profileCompany.value.shortName || profileCompany.value.id}」恢复继承全局文件存储吗？该企业的单独绑定与回滚游标会被删除，新上传立即按全局默认落盘。`,
+      '确认恢复继承',
+      { type: 'warning', confirmButtonText: '恢复继承' },
+    )
+  } catch {
+    return // 用户取消
+  }
   profileSaving.value = true
   try {
     await resetCompanyBinding(profileCompany.value.id)

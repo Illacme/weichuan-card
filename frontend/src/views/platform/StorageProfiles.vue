@@ -242,7 +242,8 @@
             <el-button type="primary" :loading="saving" @click="saveGlobal">保存全局默认</el-button>
             <el-button
               v-if="globalBinding && globalBinding.previousStorageProfileId"
-              :loading="saving"
+              :loading="bindingActing === 'global:rollback'"
+              :disabled="!!bindingActing"
               @click="rollbackGlobal"
             >回滚到上一套（{{ profileName(globalBinding.previousStorageProfileId) }}）</el-button>
           </div>
@@ -288,14 +289,22 @@
           </el-table-column>
           <el-table-column label="操作" width="220">
             <template #default="{ row }">
-              <el-button link type="primary" @click="saveCompany(row)">保存</el-button>
+              <el-button link type="primary" :disabled="!!bindingActing" @click="saveCompany(row)">保存</el-button>
               <el-button
                 v-if="row.previousStorageProfileId"
                 link
                 type="warning"
+                :loading="bindingActing === 'company:' + row.tenantId + ':rollback'"
+                :disabled="!!bindingActing"
                 @click="rollbackCompany(row)"
               >回滚</el-button>
-              <el-button link type="danger" @click="resetCompany(row)">恢复继承</el-button>
+              <el-button
+                link
+                type="danger"
+                :loading="bindingActing === 'company:' + row.tenantId + ':reset'"
+                :disabled="!!bindingActing"
+                @click="resetCompany(row)"
+              >恢复继承</el-button>
             </template>
           </el-table-column>
           <template #empty>
@@ -543,6 +552,9 @@ const initialTab = typeof window !== 'undefined'
 const tab = ref(VALID_TABS.includes(initialTab) ? initialTab : 'overview')
 const loading = ref(false)
 const saving = ref(false)
+// 绑定切换 / 回滚 / 恢复继承的动作锁：防止连点发两次切换，
+// 也让失败后按钮立刻恢复可重试（finally 必然复位）。
+const bindingActing = ref('')
 // 弹窗里的厂商小抄（VendorGuide）自己管展开状态：两个弹窗不再共用一个 ref，
 // 也就不会出现「打开存储弹窗顺带展开了 CDN 弹窗」的串扰。
 // AK 掩码与版本号是排障用的技术列，默认收起，别让管理员第一眼先看到它们
@@ -926,11 +938,25 @@ async function checkStorage(row: any) {
   ElMessage[r.ok ? 'success' : 'warning'](r.ok ? r.detail : r.error)
   await load()
 }
+// 危险操作统一确认闸门：取消返回 false，绝不把 ElMessageBox 的 reject 漏成未处理异常。
+async function confirmDanger(message: string, title: string, confirmText = '确定继续'): Promise<boolean> {
+  try {
+    await ElMessageBox.confirm(message, title, { type: 'warning', confirmButtonText: confirmText })
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function removeStorage(row: any) {
-  await ElMessageBox.confirm(`删除「${row.name}」？仍被绑定时会被拒绝。`, '确认删除', { type: 'warning' })
-  await deleteStorageProfile(row.id)
-  ElMessage.success('已删除')
-  await load()
+  if (!await confirmDanger(`删除「${row.name}」？仍被绑定时会被拒绝，删除后不可恢复。`, '确认删除', '确认删除')) return
+  try {
+    await deleteStorageProfile(row.id)
+    ElMessage.success('已删除')
+    await load()
+  } catch {
+    // 拦截器已提示（仍被绑定等）；取消与失败都不再产生未处理 rejection
+  }
 }
 
 function openDeliveryDialog(row: any | null) {
@@ -962,14 +988,22 @@ async function checkDelivery(row: any) {
   await load()
 }
 async function removeDelivery(row: any) {
-  await ElMessageBox.confirm(`删除「${row.name}」？仍被绑定时会被拒绝。`, '确认删除', { type: 'warning' })
-  await deleteDeliveryProfile(row.id)
-  ElMessage.success('已删除')
-  await load()
+  if (!await confirmDanger(`删除「${row.name}」？仍被绑定时会被拒绝，删除后不可恢复。`, '确认删除', '确认删除')) return
+  try {
+    await deleteDeliveryProfile(row.id)
+    ElMessage.success('已删除')
+    await load()
+  } catch {
+    // 拦截器已提示
+  }
 }
 
 async function saveGlobal() {
   if (!globalStorageId.value) return ElMessage.warning('请选择文件存储')
+  if (forceGlobal.value && !await confirmDanger(
+    '已勾选「强制切换（跳过对象核对）」，目标存储若缺存量对象，切换后访客取图可能 404。确定仍要切换全局默认吗？',
+    '确认强制切换', '仍要切换',
+  )) return
   saving.value = true
   try {
     // force 与后端一致地作用于下一次保存；错误（含缺失对象 key）由请求层原样弹出，
@@ -982,37 +1016,82 @@ async function saveGlobal() {
       duration: 6000,
     })
     await load()
+  } catch {
+    // 拦截器已提示；forceGlobal 保持勾选，改完可重试
   } finally {
     saving.value = false
   }
 }
 async function rollbackGlobal() {
-  saving.value = true
+  if (bindingActing.value) return
+  const prev = globalBinding.value?.previousStorageProfileId
+  if (!prev) return ElMessage.warning('没有可回滚的上一套存储')
+  if (!await confirmDanger(
+    `将全局默认切回切换前的文件存储「${profileName(prev)}」，新上传下一个请求即生效。确定回滚吗？`,
+    '确认回滚全局存储', '确定回滚',
+  )) return
+  bindingActing.value = 'global:rollback'
   try {
     await rollbackGlobalBinding()
     ElMessage.success('已回滚到切换前的文件存储')
     await load()
+  } catch {
+    // 拦截器已提示；动作锁复位后可重试
   } finally {
-    saving.value = false
+    bindingActing.value = ''
   }
 }
 async function saveCompany(row: any) {
   if (!row.storageProfileId) return ElMessage.warning('请选择文件存储')
-  await saveCompanyBinding(row.tenantId, row.storageProfileId, row.deliveryProfileId || 0, forceCompany.value)
-  // 与全局默认一致：一次性放行，不许残留成「以后都不核对」。
-  forceCompany.value = false
-  ElMessage.success('已保存')
-  await load()
+  if (forceCompany.value && !await confirmDanger(
+    `已勾选「强制切换（跳过对象核对）」，企业 ${row.tenantId} 的目标存储若缺存量对象，切换后访客取图可能 404。确定仍要保存吗？`,
+    '确认强制切换', '仍要切换',
+  )) return
+  try {
+    await saveCompanyBinding(row.tenantId, row.storageProfileId, row.deliveryProfileId || 0, forceCompany.value)
+    // 与全局默认一致：一次性放行，不许残留成「以后都不核对」。
+    forceCompany.value = false
+    ElMessage.success('已保存')
+    await load()
+  } catch {
+    // 拦截器已提示
+  }
 }
 async function rollbackCompany(row: any) {
-  await rollbackCompanyBinding(row.tenantId)
-  ElMessage.success('已回滚到切换前的文件存储')
-  await load()
+  if (bindingActing.value || !row.previousStorageProfileId) return
+  if (!await confirmDanger(
+    `将企业 ${row.tenantId} 切回切换前的文件存储「${profileName(row.previousStorageProfileId)}」，新上传下一个请求即生效。确定回滚吗？`,
+    '确认回滚企业存储', '确定回滚',
+  )) return
+  const key = 'company:' + row.tenantId + ':rollback'
+  bindingActing.value = key
+  try {
+    await rollbackCompanyBinding(row.tenantId)
+    ElMessage.success('已回滚到切换前的文件存储')
+    await load()
+  } catch {
+    // 拦截器已提示（如切换前存储已停用）；动作锁复位后可重试
+  } finally {
+    bindingActing.value = ''
+  }
 }
 async function resetCompany(row: any) {
-  await resetCompanyBinding(row.tenantId)
-  ElMessage.success('已恢复继承全局')
-  await load()
+  if (bindingActing.value) return
+  if (!await confirmDanger(
+    `将企业 ${row.tenantId} 从单独绑定恢复为继承全局默认。该企业的绑定行与回滚游标会被删除，新上传立即按全局默认落盘。确定继续吗？`,
+    '确认恢复继承', '恢复继承',
+  )) return
+  const key = 'company:' + row.tenantId + ':reset'
+  bindingActing.value = key
+  try {
+    await resetCompanyBinding(row.tenantId)
+    ElMessage.success('已恢复继承全局')
+    await load()
+  } catch {
+    // 拦截器已提示
+  } finally {
+    bindingActing.value = ''
+  }
 }
 
 async function createJob() {

@@ -31,6 +31,13 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/tenants', () => mocks)
+vi.mock('@/api/storageProfiles', () => ({
+  listStorageProfiles: vi.fn(async () => []),
+  listDeliveryProfiles: vi.fn(async () => []),
+  listStorageBindings: vi.fn(async () => ({ global: {}, companies: [] })),
+  saveCompanyBinding: vi.fn(async () => ({})),
+  resetCompanyBinding: vi.fn(async () => ({})),
+}))
 // 开通弹窗的「行业包」选择器要读包清单。不 mock 就会拉起真实 request.ts
 // （axios + router + element-plus 整条依赖链），本机内存跑 vitest 会直接被杀。
 // 清单内容刻意含一个退役包：那条不能选，是「退役包不许再开通」在界面上的唯一体现。
@@ -102,6 +109,7 @@ vi.mock('@/composables/useBreakpoint', async () => {
 })
 
 import { ElMessage, ElMessageBox } from 'element-plus'
+import * as bindingApi from '@/api/storageProfiles'
 import {
   bindCompanyIndustryPack,
   previewCompanyIndustryPack,
@@ -2617,5 +2625,35 @@ describe('企业管理 · 复合筛选（服务端分页）', () => {
     expect(labels(2)).toEqual(['未配置', '已过期', '试用中', '有效授权'])
     expect(labels(3)).toEqual(['已配齐', '未配齐'])
     expect(labels(4)).toEqual(['已绑定', '未绑定', '可升级'])
+  })
+})
+
+describe('企业管理 · 文件存储恢复继承', () => {
+  beforeEach(resetAll)
+
+  it('恢复继承须先确认（说清会删绑定与回滚游标），取消不发请求，确认才调用接口', async () => {
+    vi.mocked(bindingApi.listStorageBindings).mockResolvedValue({
+      global: {}, companies: [{ tenantId: 1, storageProfileId: 5, deliveryProfileId: 0 }],
+    } as any)
+    const w = await setup()
+    await vi.waitFor(() => expect(rowOf(w, 1)).toBeTruthy())
+    await btnIn(rowOf(w, 1), '文件存储')!.trigger('click')
+    await flush()
+    const dlg = dialogByTitle(w, '文件存储')!
+    const resetBtn = dlg.findAll('button').find((b: any) => b.text() === '恢复继承')!
+
+    vi.mocked(ElMessageBox.confirm).mockRejectedValueOnce(new Error('cancel'))
+    await resetBtn.trigger('click')
+    await flush()
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('回滚游标会被删除'), '确认恢复继承',
+      expect.objectContaining({ type: 'warning' }),
+    )
+    expect(bindingApi.resetCompanyBinding).not.toHaveBeenCalled()
+
+    vi.mocked(ElMessageBox.confirm).mockResolvedValueOnce('confirm' as any)
+    await resetBtn.trigger('click')
+    await flush()
+    expect(bindingApi.resetCompanyBinding).toHaveBeenCalledWith(1)
   })
 })

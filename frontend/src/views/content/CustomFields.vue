@@ -131,7 +131,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import {
   createField,
@@ -251,7 +251,16 @@ async function saveField() {
 
 async function remove(f: FieldDef) {
   // 删除会同时清掉这个字段所有已填的值，属于不可逆操作，必须二次确认。
-  if (!window.confirm(`删除「${f.label}」会同时清掉已填写的值，确定继续吗？`)) return
+  // 与全站一致用 ElMessageBox.confirm：原生 window.confirm 在部分内嵌 WebView 会被拦。
+  try {
+    await ElMessageBox.confirm(
+      `删除「${f.label}」会同时清掉所有已填写的值，且不可恢复。确定继续吗？`,
+      '确认删除字段',
+      { type: 'warning', confirmButtonText: '确认删除' },
+    )
+  } catch {
+    return // 用户取消
+  }
   try {
     await deleteField(f.id)
     await load()

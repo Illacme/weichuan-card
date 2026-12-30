@@ -8587,3 +8587,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **188 文件 / 3279 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表 / 615 项、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 204 文件全通过；`preflight_acceptance.py` 新增 `0186` 两项，本地与线上均 **34/34**。反向验证：临时移除 `watch(range)` 后「日期范围一变就刷新转化分析」用例变红，恢复后通过；`csv.spec.ts` 新增 3 例覆盖参数不污染、JSON 错误信封与 RFC 5987 文件名。
 
 线上：正式站前端壳 `index-vuO4zvSg.js` → `index-Cal6PCmu.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080` 未动。本轮纯前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。
+
+## 第一百八十七轮：关键操作的可恢复性与二次确认体检（2026-12-30）
+
+对三端删除、撤回、状态变更、存储切换与导出做了一次「误点后能不能拦住、失败后能不能重试」的交叉审计。小程序侧已较严谨（留资撤回明确告知不可恢复且失败保留 token 可重试、内容删除收进更多菜单再二次确认），PC 后台则发现 4 类真实缺口：
+
+| 面 | 改动 |
+|---|---|
+| 存储回滚 / 恢复继承 | `StorageProfiles.vue` 的全局回滚、企业回滚、企业恢复继承与 `Companies.vue` 的企业「恢复继承」此前一键即生效，现统一走 `confirmDanger` / `ElMessageBox.confirm` 危险确认：说清目标存储名、新上传立即生效、以及「绑定行与回滚游标会被删除」；取消不发请求 |
+| 强制切换 | `saveGlobal` / `saveCompany` 勾选「强制切换（跳过对象核对）」时单独确认「目标缺存量对象可能导致访客取图 404」；取消不提交也不清空勾选，便于改选档案 |
+| 失败可恢复 | 绑定切换四条路径补 `try/catch/finally` + `bindingActing` 动作锁：接口失败不产生未处理 Promise Rejection，锁复位后可直接重试，连点不会发两次切换；`removeStorage` / `removeDelivery` 取消确认同样不再抛未处理异常 |
+| 确认口径一致 | `CustomFields.vue` 删除字段从全站唯一的原生 `window.confirm` 改为 `ElMessageBox.confirm`（`type: 'warning'` + 「确认删除」+ 不可恢复说明），避免内嵌 WebView 拦原生弹窗 |
+
+**验证**：在干净 HEAD 副本上跑前端 `vitest` **188 文件 / 3285 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表 / 615 项、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 204 文件全通过；`preflight_acceptance.py` 新增 `0187` 三项，本地与线上均 **37/37**。反向验证：临时短路全局回滚的确认闸门后「取消不发任何切换请求」用例立即变红，恢复后通过。
+
+线上：正式站前端壳 `index-Cal6PCmu.js` → `index-DrOuYvn4.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，测试站 `:8080` 未受影响。本轮纯前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。
