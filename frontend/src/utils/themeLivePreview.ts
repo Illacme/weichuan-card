@@ -118,6 +118,8 @@ export interface LivePreviewLayout {
   showProfileBlock?: boolean
   /** 业务服务整块显隐 */
   showServiceBlock?: boolean
+  /** 0108 名片卡下方「生成名片海报」卡片显隐；缺省/true = 显示，false = 隐藏 */
+  showPosterCard?: boolean
   /** 业绩板块标题右侧「更多案例」入口显隐 */
   showMoreCases?: boolean
   /** 三个板块标题：显示开关 + 自定义名（空串 = 默认名） */
@@ -278,6 +280,7 @@ function layoutCss(layout: LivePreviewLayout, styleId: string): string {
   // 板块整块显隐
   if (layout.showProfileBlock === false) out.push('.phone .mp-profile{display:none;}')
   if (layout.showServiceBlock === false) out.push('.phone .mp-services{display:none;}')
+  if (layout.showPosterCard === false) out.push('.phone .mp-poster-entry{display:none;}')
   if (layout.showMoreCases === false) out.push('.phone .mp-achievements .sec-more{display:none;}')
   // 板块标题隐藏（只收标题与装饰线，内容照常显示；「更多案例」单独由 showMoreCases 管）
   if (layout.showAchievementTitle === false) {

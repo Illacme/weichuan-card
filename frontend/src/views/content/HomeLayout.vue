@@ -207,7 +207,7 @@
 
       <!-- 0108：名片首页「生成名片海报」卡片。与员工「我的」页入口权限（showPosterEntry）不同，
            这里管的是访客在名片首页是否看到这张带小程序码的海报卡片。 -->
-      <el-form-item label="生成名片海报卡片">
+      <el-form-item label="生成名片海报">
         <el-switch v-model="showPosterCard" active-text="显示" inactive-text="不显示" />
         <div class="bg-hint">名片卡下方的「生成名片海报」卡片；关掉后员工「我的」页的「生成海报」入口不受影响。</div>
       </el-form-item>
@@ -1018,6 +1018,7 @@ const liveHtml = computed(() =>
           introClamp: introClamp.value,
           showProfileBlock: showProfileBlock.value,
           showServiceBlock: showServiceBlock.value,
+          showPosterCard: showPosterCard.value,
           showMoreCases: showMoreCases.value,
           showIntroTitle: showIntroTitle.value,
           showAchievementTitle: showAchievementTitle.value,

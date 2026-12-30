@@ -158,6 +158,30 @@ describe('themeLivePreview（模块变体实时预览纯函数）', () => {
     expect(html).not.toContain('.phone .mp-profile')
   })
 
+  it('0108 海报入口卡片：模板含节点（紧跟名片卡、在公司简介前），showPosterCard=false 时才隐藏', () => {
+    const html = buildLivePreviewHtml({ styleId: 'default', brandColorId: null, baseUrl: '/' })
+    const card = html.indexOf('<div class="card emp-card"')
+    const poster = html.indexOf('<div class="section mp-poster-entry"')
+    const profile = html.indexOf('<div class="section mp-profile"')
+    expect(card).toBeGreaterThan(-1)
+    expect(poster).toBeGreaterThan(card)
+    expect(profile).toBeGreaterThan(poster)
+    expect(html).toContain('生成名片海报')
+    expect(html).toContain('去生成')
+    expect(html).not.toContain('.phone .mp-poster-entry{display:none;}')
+
+    const off = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { showPosterCard: false },
+    })
+    expect(off).toContain('.phone .mp-poster-entry{display:none;}')
+    const on = buildLivePreviewHtml({
+      styleId: 'default', brandColorId: null,
+      layout: { showPosterCard: true },
+    })
+    expect(on).not.toContain('.phone .mp-poster-entry{display:none;}')
+  })
+
   it('LOGO 档位：hidden 整块隐藏；其余按大小给 slot 尺寸并在 slot 内对齐', () => {
     const hidden = buildLivePreviewHtml({
       styleId: 'default', brandColorId: null,

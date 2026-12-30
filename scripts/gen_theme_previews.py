@@ -145,7 +145,7 @@ PLACEHOLDER_TEXT = {
 
 # 只回查**不含身份信息**的区块标题 / 按钮文案 / 组件注释，防止首页改了而图没跟上。
 DEMO_SOURCES = {
-    INDEX_WXML: ["经典业绩", "更多案例", "业务服务"],
+    INDEX_WXML: ["经典业绩", "更多案例", "业务服务", "生成名片海报", "去生成"],
     ACTION_WXML: ["一键拨号", "存入通讯录"],
     # 首页组件把标题画进图片里，这两处注释必须还在，否则预览可能退回占位块
     ROOT / "miniprogram/components/achievement-grid/index.wxml": ["标题已绘制在图内"],
@@ -697,6 +697,18 @@ ${tokens}
   .ec-label { width: 28px; flex: none; color: #98a6b5; font-size: 10px; }
   .ec-val { white-space: nowrap; }
 
+  /* 0108：名片卡下方的「生成名片海报」入口。与 pages/index/index.wxss 的
+     .mp-poster-entry / .mp-poster-txt / .mp-poster-title / .mp-poster-sub /
+     .mp-poster-chip 同构（1rpx = 0.5px），按钮底色由 --wc-primary 驱动，
+     这样 44 组风格 × 色系的示意图都会跟着换色，不会出现第二套版式。 */
+  .mp-poster-entry { display: flex; align-items: center; justify-content: space-between; }
+  .mp-poster-txt { flex: 1; min-width: 0; }
+  .mp-poster-title { font-size: 15px; font-weight: 600; color: #1a1a1a; }
+  .mp-poster-sub { margin-top: 4px; font-size: 12px; color: #8a8f99; line-height: 1.5; }
+  .mp-poster-chip { flex: none; margin-left: 10px; padding: 6px 13px;
+                    border-radius: 999px; font-size: 13px; color: #fff;
+                    background: var(--wc-primary); }
+
   /* 左蓝右灰分段线：与 pages/index/index.wxss 的 .line-split 同源。
      企业名牌下那条是通栏且紧贴名称（margin 0），板块标题下那条只有短一截（.sec-line）。
      高度同 .ec-rows-line 一样刻意取 2px，理由见上。 */
@@ -828,6 +840,14 @@ ${tokens}
         </div>
       </div>
     </div>
+  </div>
+
+  <div class="section mp-poster-entry" data-sec="poster">
+    <div class="mp-poster-txt">
+      <div class="mp-poster-title">生成名片海报</div>
+      <div class="mp-poster-sub">带二维码的海报图，方便转发或打印</div>
+    </div>
+    <div class="mp-poster-chip">去生成</div>
   </div>
 
   <div class="section mp-profile" data-sec="company">

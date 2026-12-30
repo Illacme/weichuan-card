@@ -1154,17 +1154,25 @@ describe('content/HomeLayout', () => {
     }
   })
 
-  it('0108 生成名片海报卡片开关：缺省显示、回显 false 不写死、关掉后随保存提交 false', async () => {
+  it('0108 生成名片海报卡片开关：缺省显示、回显 false 不写死、关掉后随保存提交 false，预览同步显隐', async () => {
     const w = await mountPage()
-    expect(switchOn(w, '生成名片海报卡片')).toBe('true')
-    await turnOff(w, '生成名片海报卡片')
-    expect(switchOn(w, '生成名片海报卡片')).toBe('false')
+    const frame = () => w.find('iframe.pv-frame').attributes('srcdoc') || ''
+    expect(switchOn(w, '生成名片海报')).toBe('true')
+    // 预览里必须有海报卡片节点，且默认不注入隐藏 CSS
+    expect(frame()).toContain('<div class="section mp-poster-entry"')
+    expect(frame()).not.toContain('.phone .mp-poster-entry{display:none;}')
+    await turnOff(w, '生成名片海报')
+    expect(switchOn(w, '生成名片海报')).toBe('false')
+    expect(frame()).toContain('.phone .mp-poster-entry{display:none;}')
     await saveButton(w).trigger('click')
     await flush()
     expect(mocks.saveHomeLayout.mock.calls.at(-1)![0].showPosterCard).toBe(false)
 
     const off = await mountPage({ showPosterCard: false })
-    expect(switchOn(off, '生成名片海报卡片')).toBe('false')
+    expect(switchOn(off, '生成名片海报')).toBe('false')
+    expect(off.find('iframe.pv-frame').attributes('srcdoc') || '').toContain(
+      '.phone .mp-poster-entry{display:none;}'
+    )
   })
 
   it('九个开关：后端下发 false 时要反过来显示成已关闭（回显不能写死 true）', async () => {

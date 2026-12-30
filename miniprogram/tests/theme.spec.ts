@@ -1350,6 +1350,7 @@ describe('P5 44 组合预览图与后台三步选择', () => {
 const HOME_SECTION_ANCHORS = [
   { sec: 'nav', pattern: 'class="custom-nav"' },
   { sec: 'card', pattern: '<employee-card' },
+  { sec: 'poster', pattern: 'wx:if="{{showPosterCard !== false}}" class="section mp-poster-entry"' },
   { sec: 'company', pattern: '<company-video' },
   { sec: 'achievement', pattern: "item === 'achievement'" },
   { sec: 'service', pattern: "item === 'service'" },
@@ -1377,7 +1378,7 @@ describe('小程序风格模板 完整首页示意', () => {
     // status 是真机系统状态栏的占位，真实 WXML 里由系统绘制、没有对应节点
     expect(secs.filter((s) => s !== 'status')).toEqual(HOME_SECTION_ANCHORS.map((a) => a.sec))
     expect(html, '不该再用菱形占位代替真实案例卡').not.toContain('◈')
-    for (const label of ['公司简介', '经典业绩', '业务服务', '一键拨号', '存入通讯录']) {
+    for (const label of ['生成名片海报', '公司简介', '经典业绩', '业务服务', '一键拨号', '存入通讯录']) {
       expect(html, `预览缺「${label}」`).toContain(label)
     }
     // 底部按钮的实心 / 描边左右顺序也和 action-bar 组件一致，别再写反
