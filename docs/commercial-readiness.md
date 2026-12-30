@@ -1,119 +1,121 @@
 # 商用发布就绪度评估
 
-> 本文回答的是「**能不能作为商品交付、能不能合规上架、出事能不能兜住**」，
-> 与 `docs/launch-checklist.md`（部署配置逐项核对）不是同一张表：
+> 本文回答的是「**能不能作为商品交付、能不能合规上架、出事能不能兜住**」，  
+> 与 `docs/launch-checklist.md`（部署配置逐项核对）不是同一张表：  
 > 那份管「装上去跑不跑得起来」，这份管「跑起来之后能不能卖、会不会被下架、赔不赔得起」。
 >
-> **评估基准**：2026-10-26 第二次复扫 + **同日修复实施**（29 个迁移 / 后端 22 个包 / 小程序 19 个 spec）。
-> 本轮在首版（`A1` 内容安全、`B1` 授权、`B2` 许可、`C2` 备份恢复已落地）基础上，
-> 由三个只读扫描 agent + 主代理逐文件核实，**修正了一处误判（默认凭据已被启动硬门槛拦截），并新增两处 P0、两处 P1**。
+> **评估基准**：2026-10-26 第二次复扫 + **同日修复实施**（29 个迁移 / 后端 22 个包 / 小程序 19 个 spec）。  
+> 本轮在首版（`A1` 内容安全、`B1` 授权、`B2` 许可、`C2` 备份恢复已落地）基础上，  
+> 由三个只读扫描 agent + 主代理逐文件核实，**修正了一处误判（默认凭据已被启动硬门槛拦截），并新增两处 P0、两处 P1**。  
 > 首版说"缺什么"的，本轮逐条回到代码确认"到底落地没有"。
 >
-> **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。
+> **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。  
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **193 paths**，最后同步 2026-12-29。
-> 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。
-> 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉 / 飞书定向提醒；0107 飞书复用既有 `/api/admin/wecom-app` 四条接口，只扩展 `provider` 与 `feishuUserid`，paths 数不变）。
-> 192 paths 含通知通道投递状态 `/api/admin/notify/health`（get，0105：群机器人 / 定向提醒 / 微信订阅三通道失败统一可见）。
-> 191 paths 含企微自建应用定向提醒 `/api/admin/wecom-app`（get / put / delete）与 `/api/admin/wecom-app/test`（post，0103：按 userid 定向触达负责人与管理员）。
-> 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。
-> 187 paths 含企业微信群机器人通知 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post，0100：访客留资往群里发脱敏提醒）。
-> 185 paths 含线索未读红点 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post，0098：站内未读红点与已读水位）。
-> 183 paths 含企业海报模板 `/api/admin/poster-template`（get / put / delete，0097：员工默认跟随企业模板）。
-> 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），
-> 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。
-> 178 paths 含企业自助注册链路的 6 条路径（`/api/company-register/config`、`/api/company-register/apply`、
-> `/api/company-register/progress`、`/api/admin/company-registers`、
-> `/api/admin/company-registers/{id}/approve`、`/api/admin/company-registers/{id}/reject`），
-> 以及企业下拉选项 `/api/admin/companies/options`、接入方式切换 `/api/admin/companies/{id}/mp-mode`；
-> 历史上这几条路由早已在后端注册，但长期未进契约，2026-12-21 一次性补齐并对齐基线。
-> 178 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、
-> `/api/admin/fields/values`），平台跨企业行业看板 `/api/admin/stats/industry`，行业包缺口
-> 收尾新增的 `/api/admin/my-industry-pack`（企业管理员只读）与
-> `/api/admin/companies/{id}/industry-pack/switch-preview`（换包预览），风格系统 v2
-> 第 0 期合同层的 `/api/admin/mp-style-presets`（只读，端上未渲染），以及企业包应用历史
-> `/api/admin/my-industry-pack/history`（只读，审计四类动作），以及包维度版本历史
-> `/api/admin/industry-packs/{code}/history`（只读，读归档快照算 diff，与企业应用历史分开），
-> 以及行业包运行时启停 `/api/admin/industry-packs/{code}/status`（唯一包级写接口，只写覆盖行）；
-> 换包写路径新增 `adoptFields` 请求字段不增加路径数。公开名片 `/api/card` 新增根级 `fields` 数组同样不增加路径数。
-> 下文各历史轮次里的「106 paths」「108 paths」是**当时**的实测值，属留档事实，不参与当前契约对账。
-> 2026-11-20 起守门还做**代码注册路由 ⊆ 契约 paths** 的正向对账：
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **193 paths**，最后同步 2026-12-29。  
+> 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。  
+> 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉 / 飞书定向提醒；0107 飞书复用既有 `/api/admin/wecom-app` 四条接口，只扩展 `provider` 与 `feishuUserid`，paths 数不变）。  
+> 192 paths 含通知通道投递状态 `/api/admin/notify/health`（get，0105：群机器人 / 定向提醒 / 微信订阅三通道失败统一可见）。  
+> 191 paths 含企微自建应用定向提醒 `/api/admin/wecom-app`（get / put / delete）与 `/api/admin/wecom-app/test`（post，0103：按 userid 定向触达负责人与管理员）。  
+> 189 paths 含线索跟进记录 `/api/admin/leads/{id}/follows` 与 `/api/employee/leads/{id}/follows`（get / post，0101：移动跟进闭环期 A）。  
+> 187 paths 含企业微信群机器人通知 `/api/admin/wecom-bot`（get / put / delete）与 `/api/admin/wecom-bot/test`（post，0100：访客留资往群里发脱敏提醒）。  
+> 185 paths 含线索未读红点 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post，0098：站内未读红点与已读水位）。  
+> 183 paths 含企业海报模板 `/api/admin/poster-template`（get / put / delete，0097：员工默认跟随企业模板）。  
+> 179 paths 含平台小程序门户白名单 `/api/public/portal-companies`（门户首页只列后台勾选且启用的企业），  
+> 该接口 2026-12-21 随「平台包裸启动不再直接落缺省租户」一起补进契约。  
+> 178 paths 含企业自助注册链路的 6 条路径（`/api/company-register/config`、`/api/company-register/apply`、  
+> `/api/company-register/progress`、`/api/admin/company-registers`、  
+> `/api/admin/company-registers/{id}/approve`、`/api/admin/company-registers/{id}/reject`），  
+> 以及企业下拉选项 `/api/admin/companies/options`、接入方式切换 `/api/admin/companies/{id}/mp-mode`；  
+> 历史上这几条路由早已在后端注册，但长期未进契约，2026-12-21 一次性补齐并对齐基线。  
+> 178 paths 含 P2 自定义字段的 3 条新路径（`/api/admin/fields`、`/api/admin/fields/{id}`、  
+> `/api/admin/fields/values`），平台跨企业行业看板 `/api/admin/stats/industry`，行业包缺口  
+> 收尾新增的 `/api/admin/my-industry-pack`（企业管理员只读）与  
+> `/api/admin/companies/{id}/industry-pack/switch-preview`（换包预览），风格系统 v2  
+> 第 0 期合同层的 `/api/admin/mp-style-presets`（只读，端上未渲染），以及企业包应用历史  
+> `/api/admin/my-industry-pack/history`（只读，审计四类动作），以及包维度版本历史  
+> `/api/admin/industry-packs/{code}/history`（只读，读归档快照算 diff，与企业应用历史分开），  
+> 以及行业包运行时启停 `/api/admin/industry-packs/{code}/status`（唯一包级写接口，只写覆盖行）；  
+> 换包写路径新增 `adoptFields` 请求字段不增加路径数。公开名片 `/api/card` 新增根级 `fields` 数组同样不增加路径数。  
+> 下文各历史轮次里的「106 paths」「108 paths」是**当时**的实测值，属留档事实，不参与当前契约对账。  
+> 2026-11-20 起守门还做**代码注册路由 ⊆ 契约 paths** 的正向对账：  
 > 后端新增接口却没写文档会直接红，不再只靠路径数下限（当时 12 条路由缺失而 CI 全绿）。
 
-> **历史轮次留档说明（2026-11-20 / 第七十五轮）**：下文按轮次记录工程过程，
-> 其中提到 `tenant_storage_configs`、`TENANT_STORAGE_ROUTE`、`uploadroute`、
-> `DynamicResolver`、`server tenant-storage-rekey`、`--source=auto|legacy|profiles`
-> 的段落，**都是当时的事实留档，相关代码已在第七十五轮全部删除**。
-> 现行口径只有一处：「存储 / CDN 多档案（迁移 0054，已落地）」一节。
+> **历史轮次留档说明（2026-11-20 / 第七十五轮）**：下文按轮次记录工程过程，  
+> 其中提到 `tenant_storage_configs`、`TENANT_STORAGE_ROUTE`、`uploadroute`、  
+> `DynamicResolver`、`server tenant-storage-rekey`、`--source=auto|legacy|profiles`  
+> 的段落，**都是当时的事实留档，相关代码已在第七十五轮全部删除**。  
+> 现行口径只有一处：「存储 / CDN 多档案（迁移 0054，已落地）」一节。  
 > 保留历史轮次是为了「为什么这么改」可追溯，不要照它们写新代码或新配置。
 >
-> **界面术语对照（2026-11-22）**：后台已把「存储档案」改称 **「文件存储」**、
-> 「分发档案」改称 **「CDN 分发」**。下文历史轮次里的「档案」是当时用词；
-> 现行口径与界面一律按上面对照理解。代码标识（`storage_profiles`、
+> **界面术语对照（2026-11-22）**：后台已把「存储档案」改称 **「文件存储」**、  
+> 「分发档案」改称 **「CDN 分发」**。下文历史轮次里的「档案」是当时用词；  
+> 现行口径与界面一律按上面对照理解。代码标识（`storage_profiles`、  
 > `/api/admin/storage-profiles`、`storageProfileId`）未变。
 >
-> **2026-11-22 存储模块收口（当前事实）**：五项审查缺口已修——
-> ① 本地私有文件流按对象归属校验，堵住跨租户 IDOR；
-> ② 迁移任务查状态失败写 failed 终态，不再静默卡 running；
-> ③ 绑定保存 / 回滚 / 迁移自动切换统一进事务，previous 不再被并发覆盖；
-> ④ 僵尸字段 `delivery_profiles.path_prefix` 从模型、接口、表单、契约下线，
-> 迁移 0061 删列，迁移清单现为 **62 个**（0062 是内置存储改名的数据修正）；
-> ⑤ OpenAPI 的 `provider` 枚举删掉后端不认的 `custom`，并由守门脚本直接对账
+> **2026-11-22 存储模块收口（当前事实）**：五项审查缺口已修——  
+> ① 本地私有文件流按对象归属校验，堵住跨租户 IDOR；  
+> ② 迁移任务查状态失败写 failed 终态，不再静默卡 running；  
+> ③ 绑定保存 / 回滚 / 迁移自动切换统一进事务，previous 不再被并发覆盖；  
+> ④ 僵尸字段 `delivery_profiles.path_prefix` 从模型、接口、表单、契约下线，  
+> 迁移 0061 删列，迁移清单现为 **62 个**（0062 是内置存储改名的数据修正）；  
+> ⑤ OpenAPI 的 `provider` 枚举删掉后端不认的 `custom`，并由守门脚本直接对账  
 > `storage.CDNProviders`。下文历史轮次里的「60 个」是当时事实，不参与当前口径。
 >
-> **2026-11-23 三条内置存储改按职责命名（当前事实）**：原名
-> 「平台自身存储 / 平台本地存储 / 平台本地镜像」两个带「平台」、两个带「本地」，
-> 管理员在列表里无法区分，现为 **主存储 / 应急存储 / 备份存储**，设置项同名
-> （`备份存储目录` / `备份存储开关`）。三条的拆分保留（主存储=写与读的落点、
-> 应急存储=云不可用时的上传退路、备份存储=上传成功后的本地副本），因为三者
-> 对应三种不同失效模式。
-> **改名怎么落到已有库**：一次性数据迁移 `0062_builtin_storage_names.sql`，把仍叫
-> 旧默认名的三行改成新名。跑一次就被 `schema_migrations` 记账、此后不再执行；
-> 撞名（库里已有同名行）或管理员自定义过的名字一律不动——`name` 有唯一索引，
-> 硬改会让迁移失败、服务起不来。MySQL 部署下次启动（`AUTO_MIGRATE` 未关）或执行
-> `./server migrate` 时自动应用；SQLite 走 AutoMigrate、不读 migrations，其内置行
-> 由启动 ensure 直接按新名创建。
-> **不在启动代码里留常驻改名逻辑**：改名只对「装过更早版本的环境」有意义，
-> 该做的是一次性数据修正，不是每次开机都跑一遍的分支。同一轮顺手删掉了
-> 0059/0060 遗留的兼容层——`sys_setting` 里那批已退役的 `storage_*` / `cdn_*`
-> 键不再被 `OverlayFromSettings` 读取、也不再需要启动期清理，回填工具同样只认
+> **2026-11-23 三条内置存储改按职责命名（当前事实）**：原名  
+> 「平台自身存储 / 平台本地存储 / 平台本地镜像」两个带「平台」、两个带「本地」，  
+> 管理员在列表里无法区分，现为 **主存储 / 应急存储 / 备份存储**，设置项同名  
+> （`备份存储目录` / `备份存储开关`）。三条的拆分保留（主存储=写与读的落点、  
+> 应急存储=云不可用时的上传退路、备份存储=上传成功后的本地副本），因为三者  
+> 对应三种不同失效模式。  
+> **改名怎么落到已有库**：一次性数据迁移 `0062_builtin_storage_names.sql`，把仍叫  
+> 旧默认名的三行改成新名。跑一次就被 `schema_migrations` 记账、此后不再执行；  
+> 撞名（库里已有同名行）或管理员自定义过的名字一律不动——`name` 有唯一索引，  
+> 硬改会让迁移失败、服务起不来。MySQL 部署下次启动（`AUTO_MIGRATE` 未关）或执行  
+> `./server migrate` 时自动应用；SQLite 走 AutoMigrate、不读 migrations，其内置行  
+> 由启动 ensure 直接按新名创建。  
+> **不在启动代码里留常驻改名逻辑**：改名只对「装过更早版本的环境」有意义，  
+> 该做的是一次性数据修正，不是每次开机都跑一遍的分支。同一轮顺手删掉了  
+> 0059/0060 遗留的兼容层——`sys_setting` 里那批已退役的 `storage_*` / `cdn_*`  
+> 键不再被 `OverlayFromSettings` 读取、也不再需要启动期清理，回填工具同样只认  
 > 「内置存储那一行 > 环境变量」两条来源。
 >
-> **2026-11-25 固化为产品初始版：全新安装 / 升级安装两条路径（当前事实）**：用户明确线上无存量，
-> 把当前版本作为产品初始版，数据库脚本按商业软件惯例分两条路径：
-> ① **全新初始化安装**：`backend/migrations/0001_init.sql` 是**纯净终态 schema**——
-> 只有 29 张表的 `CREATE TABLE IF NOT EXISTS`，不含任何历史 `ALTER` / 数据搬迁 `UPDATE` / `DROP`；
-> 由 `scripts/gen_migrations_clean_schema.py` 从 history 推演生成（真值源是 history 全部增量，截至 0072 为 72 个），
-> `baseline_fidelity_test.go` 静态守门纯净性。建表后由**安装向导**写 sys_setting / 初始超管 /
-> 签发 JWT·PII 密钥，内置文件存储由 `storageprofile/builtin.go` ensure——
-> **数据初始化不提供静态 SQL**：bcrypt 口令、密钥签发、凭据交互生成，静态 SQL 既不安全也不自洽。
-> ② **升级安装**：72 个历史增量保留在 `migrations/history/`，按 `schema_migrations` 记账逐次应用；
-> 执行器与编译期清单只扫顶层，归档不进全新部署包，`deploy_frontend.sh` 修复命令显式排除它。
-> 两条路径的结构等价由 `clean_schema_parity_test.go` 在 CI 的真实 MySQL 里对账（建两个库分别跑，
-> 逐表逐列逐索引比对），生成器推演错了立刻红，不靠人肉维护。
-> 上文「迁移清单现为 62 个」是 2026-11-22 当时事实，不再参与当前口径。
-> **万一遇到已按 0001..0062 记过账的库**：启动时**自动识别并切换到 `migrations/history/`**
-> 按原 62 步继续升级（只要记账里的老版本在 history/ 里齐备就切，**顶层残留旧增量也照切**；
-> 2026-11-25 线上事故即旧增量残留却没切 history，漏跑 0054 的 `storage_profiles`）
-> 日志打 `[MIGRATE] … 自动切换到历史增量目录`）；history 补不齐已记账版本仍 fail-closed。
+> **2026-11-25 固化为产品初始版：全新安装 / 升级安装两条路径（当前事实）**：用户明确线上无存量，  
+> 把当前版本作为产品初始版，数据库脚本按商业软件惯例分两条路径：  
+> ① **全新初始化安装**：`backend/migrations/0001_init.sql` 是**纯净终态 schema**——  
+> 只有 29 张表的 `CREATE TABLE IF NOT EXISTS`，不含任何历史 `ALTER` / 数据搬迁 `UPDATE` / `DROP`；  
+> 由 `scripts/gen_migrations_clean_schema.py` 从 history 推演生成（真值源是 history 全部增量，截至 0072 为 72 个），  
+> `baseline_fidelity_test.go` 静态守门纯净性。建表后由**安装向导**写 sys_setting / 初始超管 /  
+> 签发 JWT·PII 密钥，内置文件存储由 `storageprofile/builtin.go` ensure——  
+> **数据初始化不提供静态 SQL**：bcrypt 口令、密钥签发、凭据交互生成，静态 SQL 既不安全也不自洽。  
+> ② **升级安装**：72 个历史增量保留在 `migrations/history/`，按 `schema_migrations` 记账逐次应用；  
+> 执行器与编译期清单只扫顶层，归档不进全新部署包，`deploy_frontend.sh` 修复命令显式排除它。  
+> 两条路径的结构等价由 `clean_schema_parity_test.go` 在 CI 的真实 MySQL 里对账（建两个库分别跑，  
+> 逐表逐列逐索引比对），生成器推演错了立刻红，不靠人肉维护。  
+> 上文「迁移清单现为 62 个」是 2026-11-22 当时事实，不再参与当前口径。  
+> **万一遇到已按 0001..0062 记过账的库**：启动时**自动识别并切换到 `migrations/history/`**  
+> 按原 62 步继续升级（只要记账里的老版本在 history/ 里齐备就切，**顶层残留旧增量也照切**；  
+> 2026-11-25 线上事故即旧增量残留却没切 history，漏跑 0054 的 `storage_profiles`）  
+> 日志打 `[MIGRATE] … 自动切换到历史增量目录`）；history 补不齐已记账版本仍 fail-closed。  
 > 显式设 `WEICHUAN_MIGRATIONS_DIR` 最高优先，按运维指定的目录原样执行。
+
 
 ## 结论摘要
 
-**代码完成度不构成瓶颈。** 鉴权、多租户、审计、上传魔数嗅探、限流跨副本、迁移幂等、
-备份/恢复/演练、最小告警、前端报错上报、内容安全（文本+图片）、授权地基+强制层、
+**代码完成度不构成瓶颈。** 鉴权、多租户、审计、上传魔数嗅探、限流跨副本、迁移幂等、  
+备份/恢复/演练、最小告警、前端报错上报、内容安全（文本+图片）、授权地基+强制层、  
 商业专有许可——都已落地，且大部分有对应测试。**这些不再讨论**（见文末「已就位」）。
 
 真正的缺口集中在三层，且**都不在「功能有没有」这一层**：
 
-| 层 | 性质 | 不解决会怎样 |
-|---|---|---|
-| 合规 | 微信隐私授权 + PIPL 权利入口 + 小程序隐私政策页 | **提审被驳回**，或上架后被举报封能力 |
-| 授权 | 占位公钥未换 / 席位上限被绕过 | 私有部署无法激活，或客户超额不付费 |
-| 运维 | 可观测 / 可恢复 / 密钥治理 | 出事时「不知道出事了」或「知道也救不回来」 |
+| 层  | 性质                            | 不解决会怎样                |
+| -- | ----------------------------- | --------------------- |
+| 合规 | 微信隐私授权 + PIPL 权利入口 + 小程序隐私政策页 | **提审被驳回**，或上架后被举报封能力  |
+| 授权 | 占位公钥未换 / 席位上限被绕过              | 私有部署无法激活，或客户超额不付费     |
+| 运维 | 可观测 / 可恢复 / 密钥治理              | 出事时「不知道出事了」或「知道也救不回来」 |
 
 **本轮新增的发布阻断级（P0）两条，均已修复**：
+
 1. **微信隐私授权完全未实现**（代码级）—— 已落地：新增 `miniprogram/utils/privacy.ts`（授权状态查询与编排）+ `components/privacy-consent`（自绘授权弹窗，同意按钮用官方 `open-type="agreePrivacyAuthorization"`），三个调隐私接口的页面接入，`app.json` 补 `__usePrivacyCheck__: true`，另加隐私政策页与 apply 表单明示同意勾选。
 2. **授权验签公钥仍是占位演示密钥**（`backend/internal/license/embed.go` 的 `embeddedPublicKeyB64`）—— 已落地：公钥改为**环境变量 `LICENSE_PUB` 可覆盖**（不必改代码重编译），并新增 `IsPlaceholderPublicKey()` 自检——私有部署仍用占位密钥时**拒绝启动**并给出换钥指引（集中/平台模式不受影响，保证开源仓库「clone 就能跑」）。
 
@@ -121,69 +123,74 @@
 
 ---
 
+
 ## 一、合规阻断（P0：不做就上不了架 / 激活不了）
 
-| # | 缺口 | 现状（证据） | 为什么卡 | 建议动作 |
-|---|---|---|---|---|
-| A1 | **UGC 内容安全检测（已落地）** | 文本：`/wxa/msg_sec_check` v2 接在 `POST /api/apply/open` 与 `PUT /api/employee/me`；图片：`/wxa/media_check_async` 异步送检 → 消息推送回调落库 `media_check`（迁移 `0028`）→ 后台「内容安全」页一键下架。`internal/handler/upload.go` 仍保留扩展名白名单 + 魔数嗅探（防木马，已不再是唯一防线） | 员工头像、名片修改（文字+图片）都是 UGC；微信强制要求内容安全能力 | **已落地**。图片检测需运营在微信公众平台配置「消息推送」URL+Token+AESKey（系统设置→微信已加这两项并展示推送地址）；未配置则图片自动跳过检测（fail-open，不阻断上传）——这不是无人知晓的静默降级：后台「内容安全」页会显示「推送 Token 未配」「没有推送 Token 时不会送检」并给出推送地址与配置指引（`ContentSec.vue`） |
-| A1-b | **匿名上传端点绕过图片内容安全（✅ 已修复）** | **修复前**：`upload.go:30` 注册 `POST /api/apply/open/avatar`（访客申请头像，**无鉴权、无限流**）；`media_check.go` 对匿名端点 `openid` 为空，`mediachk.Plan` 以 `no_openid` 跳过送检。**修复后**：① 该端点叠按 IP 固定窗口限流（`uploadLimiter`，默认 20/分，桶键 `upload:` 前缀避免与登录/刷新/埋点挤进同一行计数，跨副本走 `rate_limit_hits` 共享计数）；② 客户端上传时随请求带上 `openid`（`wx.login` 静默换取，无需授权），服务端 `formValue(c,"openid")` 取到后**照常送检**（`source=apply`），端到端测试验证「真的发起送检并落 pending 记录」 | 修复前：攻击者可在公开端点无限传图，且完全不进内容安全筛查——更关键的是**这张图上传成功即返回永久 URL（立刻公开可访问）**，而它最终会写进员工头像，等于「违规图在人工审核之前就已挂在网上」 | 限流阈值可在后台「系统设置 → 登录与令牌 → 匿名上传频率限制」调整；**仍需 MP 后台配好《小程序用户隐私保护指引》并声明相册/照片类型**，否则平台侧仍会拦 |
-| A2 | **个人信息权利无自助入口（✅ 已修复）** | **修复前**：小程序只有「退出登录」（`pages/employee/me/me.wxml` 无「我的数据/注销」），无对应页面；后台只有统计埋点 CSV 导出，无按员工导出个人信息。**修复后**：① 小程序新增 `pages/mydata/mydata`——调 `GET /api/employee/me` 把系统持有的本人 PII 带标签列出（空值过滤、status 转中文、头像拼绝对）+「复制全部」走 `ensurePrivacy` 授权后写剪贴板（PIPL 查阅复制权）；② 「我的」页加「我的数据」入口（`goMydata`）+「注销账号」入口（`cancelAccount`，两次强确认红字按钮，不可逆）；③ 后端新增 `POST /api/employee/me/cancel`（员工本人注销，事务删除 `Employee`+`CardModifyApply`+`StatEvent` 三表，仅删本人；删除后 `TokenVersion` 查不到员工 → 会话立即被中间件锁死）；④ 后端新增 `GET /api/admin/employees/:id/export`（按员工导出 PII，受 `scopeCond` 租户隔离，审计留痕 `employee.export`）；⑤ 后台 `Employees.vue` 加「导出」按钮（`responseType:blob` 下载 `employee-<id>.json`，不含 `json:"-"` 的密码哈希等） | PIPL 查阅复制权、删除权、注销权此前靠人工找 DBA 执行 | 已落地。配套测试：后端 `pipl_rights_test.go`（注销删本人且不动别人/连带清统计/审计留痕/未登录被拒/后台导出含 PII 且跨租户被拒）+ 小程序 `mydata.spec.ts`（渲染过滤/授权复制/被拒不复制）+ `employee_me.spec.ts` 注销分支（两次确认才发请求/首次取消不发/失败不清本地态） |
-| A3 | **小程序备案（已进清单）** | `docs/deploy-runbook.md` §0 前置条件已加「小程序备案」行；`docs/launch-checklist.md` 阻断级已列入 | 2024 年起小程序本身需完成备案（与域名 ICP 备案相互独立），未备案不能发布 | **已落地**：runbook §0 + launch-checklist 阻断级（preflight 不覆盖，需人工确认备案号） |
-| **A4** | **微信隐私授权接口完全未实现（✅ 已修复）** | **修复前**：`app.json` 无 `__usePrivacyCheck__`、全仓零命中隐私授权接口。**修复后**：① `app.json` 补 `"__usePrivacyCheck__": true`；② 新增 `miniprogram/utils/privacy.ts`——`queryPrivacy()` 查 `wx.getPrivacySetting`、`needConsent()` 判定是否需授权、`requestConsent()/settle()` 编排等待、`ensurePrivacy(page)` 供页面统一调用；③ 新增 `components/privacy-consent` 自绘授权弹窗，**同意按钮用官方 `open-type="agreePrivacyAuthorization"`**（基础库会校验按钮确被点击过，普通按钮无效）；④ 三个调隐私接口的页面接入：`apply/open`（`chooseMedia`/`getUserProfile`）、`employee/edit`（`chooseMedia`）、`poster`（`chooseMedia` + `saveImageToPhotosAlbum`） | 未实现时：真机隐私接口直接 `fail: require privacy authorize`（昵称采集与头像上传不可用）、提审驳回 | 官方要求「注册监听后**必须**调 resolve，否则原接口永久挂起」——本实现走 `getPrivacySetting` **主动查询**路线且**不注册**监听，漏网调用由微信官方弹窗兜底，不会出现「点了没反应」；`openid` 虽不在隐私接口表内，但属需在 MP 后台声明的「用户标识信息」 |
-| **A5** | **小程序内无隐私政策页 / 协议入口（✅ 已修复）** | **修复前**：全小程序无任何隐私政策页面。**修复后**：新增 `pages/privacy/privacy`（六节完整正文：收集哪些信息 / 如何使用 / 如何保护 / 你的权利 / 联系我们 / 微信平台隐私指引），`app.json` 注册路由；「我的」页**未登录与已登录两态都放了入口**（访客也要能查阅）；页内可一键打开微信侧配置的《小程序用户隐私保护指引》原文 | 微信审核要求用户可在应用内查阅隐私保护指引，缺此即不通过 | 已落地。政策正文口径与产品真实行为一致（收集 openid / 填写的联系方式 / 上传图片 / 访问埋点；存储在部署方自有服务器；权利含查阅复制更正删除注销撤回同意） |
-| **A6** | **apply/open 采集个人信息无告知同意（✅ 已修复）** | **修复前**：`open.ts` 收集 `name/phone/phone2/title/landline/email/avatar/nickname` + 静默 `openid`，`onSubmit` 仅校验姓名手机即提交，无任何告知与同意。**修复后**：表单末尾加**自定义勾选框 + 告知文案**（「我已阅读并同意《隐私政策》，同意本小程序收集上述信息用于生成与展示我的电子名片」，其中《隐私政策》可点跳隐私政策页）；`onSubmit` 前校验 `agreed`，**未勾选直接拒绝提交并提示**（该校验必须在端上做——后端拿不到「用户是否真的看过并勾了」这个事实） | PIPL「告知—同意」原则的直接违反点，也是微信审核高频驳回项（与 A4 弹窗互补：弹窗是平台级前置，此处是表单级明示同意） | 已落地。勾选状态独立于 `form`（不进提交载荷），配 5 条守护用例（未勾选拒提交 / 勾选可提交 / 可来回切换 / 跳隐私政策页） |
-| **A7** | **授权验签公钥仍为占位演示密钥（✅ 已修复）** | **修复前**：`internal/license/embed.go` 的 `embeddedPublicKeyB64` 是编译期常量，无任何覆盖途径。**修复后**：① 公钥支持**环境变量 `LICENSE_PUB` 覆盖**（base64，优先于内嵌值）——发布时注入真公钥**不必改代码重新编译**；② 新增 `license.IsPlaceholderPublicKey()` 自检；③ `cmd/server/main.go` 启动时**私有部署仍用占位密钥即拒绝启动**并打印换钥指引（含 `license keygen` 用法与「私钥绝不入仓」提醒）；④ 环境变量写错（非法 base64 / 长度不对）时**不静默退回内嵌公钥**，而是让自检发现（否则「以为用的是环境变量那把、实际是内嵌那把」是最难查的一类错） | 占位密钥的配对私钥写在签发工具注释里 → 任何拿到二进制的人都能伪造「永久 / 无限席位」的许可证 | 已落地。**只在私有部署模式拦**：集中/平台模式不验本地许可证文件，而开源仓库需要「clone 就能跑」，一刀切拦会让本地开发无从下手。自检排在 `license.Verify` **之前**——否则用户只会看到「授权校验失败」而不知道真正原因是「公钥没换」 |
+| #      | 缺口                                | 现状（证据）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 为什么卡                                                                                               | 建议动作                                                                                                                                                                                      |
+| ------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1     | **UGC 内容安全检测（已落地）**               | 文本：`/wxa/msg_sec_check` v2 接在 `POST /api/apply/open` 与 `PUT /api/employee/me`；图片：`/wxa/media_check_async` 异步送检 → 消息推送回调落库 `media_check`（迁移 `0028`）→ 后台「内容安全」页一键下架。`internal/handler/upload.go` 仍保留扩展名白名单 + 魔数嗅探（防木马，已不再是唯一防线）                                                                                                                                                                                                                                                                                                                                                                                                                                      | 员工头像、名片修改（文字+图片）都是 UGC；微信强制要求内容安全能力                                                                | **已落地**。图片检测需运营在微信公众平台配置「消息推送」URL+Token+AESKey（系统设置→微信已加这两项并展示推送地址）；未配置则图片自动跳过检测（fail-open，不阻断上传）——这不是无人知晓的静默降级：后台「内容安全」页会显示「推送 Token 未配」「没有推送 Token 时不会送检」并给出推送地址与配置指引（`ContentSec.vue`） |
+| A1-b   | **匿名上传端点绕过图片内容安全（✅ 已修复）**         | **修复前**：`upload.go:30` 注册 `POST /api/apply/open/avatar`（访客申请头像，**无鉴权、无限流**）；`media_check.go` 对匿名端点 `openid` 为空，`mediachk.Plan` 以 `no_openid` 跳过送检。**修复后**：① 该端点叠按 IP 固定窗口限流（`uploadLimiter`，默认 20/分，桶键 `upload:` 前缀避免与登录/刷新/埋点挤进同一行计数，跨副本走 `rate_limit_hits` 共享计数）；② 客户端上传时随请求带上 `openid`（`wx.login` 静默换取，无需授权），服务端 `formValue(c,"openid")` 取到后**照常送检**（`source=apply`），端到端测试验证「真的发起送检并落 pending 记录」                                                                                                                                                                                                                                                               | 修复前：攻击者可在公开端点无限传图，且完全不进内容安全筛查——更关键的是**这张图上传成功即返回永久 URL（立刻公开可访问）**，而它最终会写进员工头像，等于「违规图在人工审核之前就已挂在网上」 | 限流阈值可在后台「系统设置 → 登录与令牌 → 匿名上传频率限制」调整；**仍需 MP 后台配好《小程序用户隐私保护指引》并声明相册/照片类型**，否则平台侧仍会拦                                                                                                        |
+| A2     | **个人信息权利无自助入口（✅ 已修复）**            | **修复前**：小程序只有「退出登录」（`pages/employee/me/me.wxml` 无「我的数据/注销」），无对应页面；后台只有统计埋点 CSV 导出，无按员工导出个人信息。**修复后**：① 小程序新增 `pages/mydata/mydata`——调 `GET /api/employee/me` 把系统持有的本人 PII 带标签列出（空值过滤、status 转中文、头像拼绝对）+「复制全部」走 `ensurePrivacy` 授权后写剪贴板（PIPL 查阅复制权）；② 「我的」页加「我的数据」入口（`goMydata`）+「注销账号」入口（`cancelAccount`，两次强确认红字按钮，不可逆）；③ 后端新增 `POST /api/employee/me/cancel`（员工本人注销，事务删除 `Employee`+`CardModifyApply`+`StatEvent` 三表，仅删本人；删除后 `TokenVersion` 查不到员工 → 会话立即被中间件锁死）；④ 后端新增 `GET /api/admin/employees/:id/export`（按员工导出 PII，受 `scopeCond` 租户隔离，审计留痕 `employee.export`）；⑤ 后台 `Employees.vue` 加「导出」按钮（`responseType:blob` 下载 `employee-<id>.json`，不含 `json:"-"` 的密码哈希等） | PIPL 查阅复制权、删除权、注销权此前靠人工找 DBA 执行                                                                    | 已落地。配套测试：后端 `pipl_rights_test.go`（注销删本人且不动别人/连带清统计/审计留痕/未登录被拒/后台导出含 PII 且跨租户被拒）+ 小程序 `mydata.spec.ts`（渲染过滤/授权复制/被拒不复制）+ `employee_me.spec.ts` 注销分支（两次确认才发请求/首次取消不发/失败不清本地态）               |
+| A3     | **小程序备案（已进清单）**                   | `docs/deploy-runbook.md` §0 前置条件已加「小程序备案」行；`docs/launch-checklist.md` 阻断级已列入                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 2024 年起小程序本身需完成备案（与域名 ICP 备案相互独立），未备案不能发布                                                          | **已落地**：runbook §0 + launch-checklist 阻断级（preflight 不覆盖，需人工确认备案号）                                                                                                                         |
+| **A4** | **微信隐私授权接口完全未实现（✅ 已修复）**          | **修复前**：`app.json` 无 `__usePrivacyCheck__`、全仓零命中隐私授权接口。**修复后**：① `app.json` 补 `"__usePrivacyCheck__": true`；② 新增 `miniprogram/utils/privacy.ts`——`queryPrivacy()` 查 `wx.getPrivacySetting`、`needConsent()` 判定是否需授权、`requestConsent()/settle()` 编排等待、`ensurePrivacy(page)` 供页面统一调用；③ 新增 `components/privacy-consent` 自绘授权弹窗，**同意按钮用官方 `open-type="agreePrivacyAuthorization"`**（基础库会校验按钮确被点击过，普通按钮无效）；④ 三个调隐私接口的页面接入：`apply/open`（`chooseMedia`/`getUserProfile`）、`employee/edit`（`chooseMedia`）、`poster`（`chooseMedia` + `saveImageToPhotosAlbum`）                                                                                                                 | 未实现时：真机隐私接口直接 `fail: require privacy authorize`（昵称采集与头像上传不可用）、提审驳回                                 | 官方要求「注册监听后**必须**调 resolve，否则原接口永久挂起」——本实现走 `getPrivacySetting` **主动查询**路线且**不注册**监听，漏网调用由微信官方弹窗兜底，不会出现「点了没反应」；`openid` 虽不在隐私接口表内，但属需在 MP 后台声明的「用户标识信息」                                    |
+| **A5** | **小程序内无隐私政策页 / 协议入口（✅ 已修复）**      | **修复前**：全小程序无任何隐私政策页面。**修复后**：新增 `pages/privacy/privacy`（六节完整正文：收集哪些信息 / 如何使用 / 如何保护 / 你的权利 / 联系我们 / 微信平台隐私指引），`app.json` 注册路由；「我的」页**未登录与已登录两态都放了入口**（访客也要能查阅）；页内可一键打开微信侧配置的《小程序用户隐私保护指引》原文                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 微信审核要求用户可在应用内查阅隐私保护指引，缺此即不通过                                                                       | 已落地。政策正文口径与产品真实行为一致（收集 openid / 填写的联系方式 / 上传图片 / 访问埋点；存储在部署方自有服务器；权利含查阅复制更正删除注销撤回同意）                                                                                                      |
+| **A6** | **apply/open 采集个人信息无告知同意（✅ 已修复）** | **修复前**：`open.ts` 收集 `name/phone/phone2/title/landline/email/avatar/nickname` + 静默 `openid`，`onSubmit` 仅校验姓名手机即提交，无任何告知与同意。**修复后**：表单末尾加**自定义勾选框 + 告知文案**（「我已阅读并同意《隐私政策》，同意本小程序收集上述信息用于生成与展示我的电子名片」，其中《隐私政策》可点跳隐私政策页）；`onSubmit` 前校验 `agreed`，**未勾选直接拒绝提交并提示**（该校验必须在端上做——后端拿不到「用户是否真的看过并勾了」这个事实）                                                                                                                                                                                                                                                                                                                                                                  | PIPL「告知—同意」原则的直接违反点，也是微信审核高频驳回项（与 A4 弹窗互补：弹窗是平台级前置，此处是表单级明示同意）                                     | 已落地。勾选状态独立于 `form`（不进提交载荷），配 5 条守护用例（未勾选拒提交 / 勾选可提交 / 可来回切换 / 跳隐私政策页）                                                                                                                     |
+| **A7** | **授权验签公钥仍为占位演示密钥（✅ 已修复）**         | **修复前**：`internal/license/embed.go` 的 `embeddedPublicKeyB64` 是编译期常量，无任何覆盖途径。**修复后**：① 公钥支持**环境变量 `LICENSE_PUB` 覆盖**（base64，优先于内嵌值）——发布时注入真公钥**不必改代码重新编译**；② 新增 `license.IsPlaceholderPublicKey()` 自检；③ `cmd/server/main.go` 启动时**私有部署仍用占位密钥即拒绝启动**并打印换钥指引（含 `license keygen` 用法与「私钥绝不入仓」提醒）；④ 环境变量写错（非法 base64 / 长度不对）时**不静默退回内嵌公钥**，而是让自检发现（否则「以为用的是环境变量那把、实际是内嵌那把」是最难查的一类错）                                                                                                                                                                                                                                                                                      | 占位密钥的配对私钥写在签发工具注释里 → 任何拿到二进制的人都能伪造「永久 / 无限席位」的许可证                                                  | 已落地。**只在私有部署模式拦**：集中/平台模式不验本地许可证文件，而开源仓库需要「clone 就能跑」，一刀切拦会让本地开发无从下手。自检排在 `license.Verify` **之前**——否则用户只会看到「授权校验失败」而不知道真正原因是「公钥没换」                                                        |
 
 > A1 是三者中唯一"写代码能解决"的，已做完。A2/A4/A5/A6 一半流程一半产品功能；A7 是构建期一道换钥工序。
 
 ---
 
+
 ## 二、经营闭环（P1：不影响上架，影响能不能收钱）
 
-| # | 缺口 | 现状（证据） | 影响 | 建议动作 |
-|---|---|---|---|---|
-| B1 | **授权与强制层 + 租户解析 + 多租户授权已落地（Phase 1+2+3+4）** | 统一 `Entitlement` + `LicenseResolver`（FileResolver 验 Ed25519 签名 / DBResolver 读系统设置）+ 启动校验（私有验签失败/过期 `log.Fatalf` 拒绝启动）；运行时强制经 `handler.EnforceLicense`（`handler.New` 统一注册）：过期只读（`{code:2}`）、席位上限（`{code:403}`）、功能开关 `RequireFeature`（`{code:403}`）；`tenant_license` 表 + `ResolveFor` 按租户解析。**到期提醒（2026-11-02 补齐，见第十三轮）**：`GET /api/admin/license` + 后台顶部横幅 + `[LICENSE][EXPIRING]` 日志 → `alert_check.sh` R5 | 私有化一单一签可绕过（合同约束）；SaaS 售卖仍缺"到期自动停服"与自助续订入口 | **已落地**。待办：见 B1-a（席位上限被绕过）、Phase 5 B2 许可决策（已落地）。**「自动降权但没人知道」这个洞已补**：三层提醒（客户横幅 / 平台汇总 / 运维告警），详见第十三轮 |
-| **B1-a** | **席位上限被「申请审批」路径绕过（✅ 已修复）** | **修复前**：`EnforceLicense` 仅拦截 `c.FullPath() == "/api/admin/employees"`；但 `POST /api/admin/apply/open/:id/approve` 经 `db.Create(&emp)` 直接建员工，**不经过席位检查**——两条建号路径只卡了一条。**修复后**：① 席位判定抽成共享函数 `seatExceeded(db, ent, cid)`；② 中间件与审批路径**都调用**它（审批路径按**申请所属租户** `a.CompanyID` 判，不是操作者所在租户）；③ 顺带修掉两处**未判 error 的 `db.Create`/`db.Save`**（此前建号失败仍返回 `code:0` + 一个不存在的 staffId + 永远登不进去的初始密码，且申请单被标成 approved） | 修复前：租户管理员可反复审批开通申请，绕过授权席位上限 → 客户超额不付费 | 已落地。配套测试：席位已满时审批被拒（且**库里不能留下员工记录**）、席位未满时审批正常通过 |
-| B2 | **许可已改为商业专有（Phase 5 已落地）** | `LICENSE` 由 MIT 改为**专有许可 + 客户端有限权利**（版权 Illacme）：禁部署/修改/逆向/转售/对外 SaaS/移除声明/**规避内置授权校验**；第九条保留历史 MIT 版本不可撤销权利。第三方组件清单见 `NOTICES.md` + `docs/third-party-licenses.md`（Go 44 / npm 128，无 GPL 类）。许可签发私钥**未进仓库**（已核实） | 原 MIT 风险已消除 | **已落地**，收尾完成 |
-| B3 | **按租户存储用量 + 配额（✅ 已落地）** | **修复前**：无 quota 相关代码，上传只受单文件上限 `upload_max_mb`。**修复后**：① 新表 `storage_usage`（`company_id` 主键 + `bytes`/`files`/`quota_mb`，迁移 `0032`），上传时 `clause.OnConflict` 原子累加；② 上传前 `checkStorageQuota` 拦截（三个入口：后台/员工上传、匿名申请头像、对象存储直传 presign）；③ 取值链**租户覆盖 → 全局 `storage_quota_mb` → 0 不限**；④ `GET /api/admin/storage`（本租户用量）+ `PUT /api/admin/storage/quota`（平台超管改覆盖）；⑤ 企业管理列表带 `storageBytes`、新增「授权与配额」弹窗 | 单租户可无限上传；按量计费/成本封顶无从谈起 | **已落地**。口径：**自功能启用起累计**，历史文件不回溯（对象存储无租户元数据、本地 `/uploads` 是扁平目录）；覆盖写不扣减；直传签名成功即记（否则完全统计不到）；查询失败**不拦上传**（宁可少算一次） |
-| B4 | **平台模式默认试用授权（✅ 已落地）** | **修复前**：`tenant_license` 表为空时 `ResolveFor` 回落全局设置（不限席位/不过期）→ SaaS 新租户**零约束**。**修复后**：① 设置新增 `license_trial_enabled/days/seats`（缺省 14 天 / 5 席）；② 新增 `license.TrialSpec` + `CreateTrialLicense`/`SetTenantLicense`；③ **开通企业时事务内落一条试用授权行**；④ `GET/PUT /api/admin/companies/:id/license` 供运营转正/延期/改席位；⑤ 企业列表带授权状态，「授权与配额」弹窗四档提示（未配置/已过期/试用中/正式） | "SaaS 收不回钱"在机制层未闭合 | **已落地**。存量企业**刻意不补行**（升级不能让已付费客户突然变只读）；试用天数改动只影响「以后新开的」（不按 `company.created_at` 现算，否则改天数会让所有在用租户的到期日一起漂移）；到期日按 `YYYY-MM-DD → 当天 23:59:59` 落库 |
+| #        | 缺口                                          | 现状（证据）                                                                                                                                                                                                                                                                                                                                                                                                     | 影响                                        | 建议动作                                                                                                                                         |
+| -------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1       | **授权与强制层 + 租户解析 + 多租户授权已落地（Phase 1+2+3+4）** | 统一 `Entitlement` + `LicenseResolver`（FileResolver 验 Ed25519 签名 / DBResolver 读系统设置）+ 启动校验（私有验签失败/过期 `log.Fatalf` 拒绝启动）；运行时强制经 `handler.EnforceLicense`（`handler.New` 统一注册）：过期只读（`{code:2}`）、席位上限（`{code:403}`）、功能开关 `RequireFeature`（`{code:403}`）；`tenant_license` 表 + `ResolveFor` 按租户解析。**到期提醒（2026-11-02 补齐，见第十三轮）**：`GET /api/admin/license` + 后台顶部横幅 + `[LICENSE][EXPIRING]` 日志 → `alert_check.sh` R5 | 私有化一单一签可绕过（合同约束）；SaaS 售卖仍缺"到期自动停服"与自助续订入口 | **已落地**。待办：见 B1-a（席位上限被绕过）、Phase 5 B2 许可决策（已落地）。**「自动降权但没人知道」这个洞已补**：三层提醒（客户横幅 / 平台汇总 / 运维告警），详见第十三轮                                         |
+| **B1-a** | **席位上限被「申请审批」路径绕过（✅ 已修复）**                  | **修复前**：`EnforceLicense` 仅拦截 `c.FullPath() == "/api/admin/employees"`；但 `POST /api/admin/apply/open/:id/approve` 经 `db.Create(&emp)` 直接建员工，**不经过席位检查**——两条建号路径只卡了一条。**修复后**：① 席位判定抽成共享函数 `seatExceeded(db, ent, cid)`；② 中间件与审批路径**都调用**它（审批路径按**申请所属租户** `a.CompanyID` 判，不是操作者所在租户）；③ 顺带修掉两处**未判 error 的 `db.Create`/`db.Save`**（此前建号失败仍返回 `code:0` + 一个不存在的 staffId + 永远登不进去的初始密码，且申请单被标成 approved）       | 修复前：租户管理员可反复审批开通申请，绕过授权席位上限 → 客户超额不付费     | 已落地。配套测试：席位已满时审批被拒（且**库里不能留下员工记录**）、席位未满时审批正常通过                                                                                              |
+| B2       | **许可已改为商业专有（Phase 5 已落地）**                  | `LICENSE` 由 MIT 改为**专有许可 + 客户端有限权利**（版权 Illacme）：禁部署/修改/逆向/转售/对外 SaaS/移除声明/**规避内置授权校验**；第九条保留历史 MIT 版本不可撤销权利。第三方组件清单见 `NOTICES.md` + `docs/third-party-licenses.md`（Go 44 / npm 128，无 GPL 类）。许可签发私钥**未进仓库**（已核实）                                                                                                                                                                                           | 原 MIT 风险已消除                               | **已落地**，收尾完成                                                                                                                                 |
+| B3       | **按租户存储用量 + 配额（✅ 已落地）**                     | **修复前**：无 quota 相关代码，上传只受单文件上限 `upload_max_mb`。**修复后**：① 新表 `storage_usage`（`company_id` 主键 + `bytes`/`files`/`quota_mb`，迁移 `0032`），上传时 `clause.OnConflict` 原子累加；② 上传前 `checkStorageQuota` 拦截（三个入口：后台/员工上传、匿名申请头像、对象存储直传 presign）；③ 取值链**租户覆盖 → 全局 `storage_quota_mb` → 0 不限**；④ `GET /api/admin/storage`（本租户用量）+ `PUT /api/admin/storage/quota`（平台超管改覆盖）；⑤ 企业管理列表带 `storageBytes`、新增「授权与配额」弹窗             | 单租户可无限上传；按量计费/成本封顶无从谈起                    | **已落地**。口径：**自功能启用起累计**，历史文件不回溯（对象存储无租户元数据、本地 `/uploads` 是扁平目录）；覆盖写不扣减；直传签名成功即记（否则完全统计不到）；查询失败**不拦上传**（宁可少算一次）                               |
+| B4       | **平台模式默认试用授权（✅ 已落地）**                       | **修复前**：`tenant_license` 表为空时 `ResolveFor` 回落全局设置（不限席位/不过期）→ SaaS 新租户**零约束**。**修复后**：① 设置新增 `license_trial_enabled/days/seats`（缺省 14 天 / 5 席）；② 新增 `license.TrialSpec` + `CreateTrialLicense`/`SetTenantLicense`；③ **开通企业时事务内落一条试用授权行**；④ `GET/PUT /api/admin/companies/:id/license` 供运营转正/延期/改席位；⑤ 企业列表带授权状态，「授权与配额」弹窗四档提示（未配置/已过期/试用中/正式）                                                                | "SaaS 收不回钱"在机制层未闭合                        | **已落地**。存量企业**刻意不补行**（升级不能让已付费客户突然变只读）；试用天数改动只影响「以后新开的」（不按 `company.created_at` 现算，否则改天数会让所有在用租户的到期日一起漂移）；到期日按 `YYYY-MM-DD → 当天 23:59:59` 落库 |
 
 ---
+
 
 ## 三、运维兜底（P2：出事那天才发现）
 
-| # | 缺口 | 现状（证据） | 影响 | 建议动作 |
-|---|---|---|---|---|
-| C1 | **前端报错已上报（已落地）** | `frontend/src/main.ts` 三处捕获 → 自建 `POST /api/client-error`（无鉴权公开端点，每 IP 限流 60/分 + 64KB + DEV 不落库 + `X-Request-Id` 关联） | 用户白屏/失灵时服务端此前收不到信号 | **已落地**：代码与单测就位 |
-| C2 | **备份/恢复/演练脚本已落地 + 演练已实跑留档（✅ 已闭环，2026-11-02 补全为「三件套」）** | `backup.sh`（SQLite `VACUUM INTO` 在线快照 + MySQL `mysqldump --single-transaction` + 轮转 + 体检）**→ 追加调用 `backup_files.sh`**：`uploads-*.tar.gz`（图片）+ `secrets-*.tar.gz.enc`（`runtime.env` 含 `PII_ENC_KEY` + `license.key`，AES-256 + PBKDF2 20 万轮，口令 `BACKUP_ENC_KEY` 单独保管，落盘即自检可解）；`restore.sh`（恢复前自动备份 + WAL 清理 + 回滚指引）+ `restore_files.sh`（图片/密钥恢复，覆盖前另存安全网）；`restore_drill.sh`（不碰生产的演练，未真正校验不得报 PASS，**第 5 项验图片与密钥包**，结尾打印可粘贴留档正文）。**已实跑**：2026-10-27 SQLite/MySQL 各一次；2026-11-02 容器与宿主两种形态各跑通「备份→恢复→逐字节比对」，并验证「缺口令整次失败且不留产物」。记录存档在 `docs/drill-records/`。**同日后台补了「备份与恢复」面板**（`handler/backup.go` + `views/platform/Backup.vue`）：三件套各自最新一份的文件名/大小/新鲜度（缺失也占一行并明说）、SQLite 形态可「立即备份」、库与图片可流式下载；**密钥包不提供下载**（后端直接拒，否则等于把钥匙和数据放回同一故障域）、**恢复不在后台做**（必须走 `restore.sh` 的确认流程）。面板补的是「看不见」这个洞，不替代 crontab——按钮不会自己按，失败也不告警 | 没演练过的备份不算备份；**只备库 = 恢复出来缺图 + PII 解不开** | **已闭环**。剩余是节奏问题：每季度一次（升级迁移 / 改备份脚本 / 换部署形态后补跑），记录继续存 `docs/drill-records/YYYY-MM-DD-<形态>.md`。**`alert_check.sh` R3 已扩展到图片/密钥包新鲜度**（各自独立告警键，避免共用冷却窗口互相吞掉） |
-| C3 | **审计日志保留期（✅ 已落地）** | **修复前**：`auditlog.go` 只 `Record`，无归档/清理。**修复后**：① 设置新增 `audit_retention_days`（Group stats，**默认 0 = 永不自动清理**）；② 新增 `internal/audit/purge.go`——`PurgeAuditLogs` 分批删除（每批 2000、单 tick 上限 10 万，避免大事务长时间持锁）、`StartAuditLogPurge` 定期跑（间隔 `AUDIT_PURGE_MINUTES`，默认 12h，启动时先清一次）；③ 保留天数**每次重新读设置**（界面改完即时生效），界面是唯一真值源；④ 清理动作本身记一条 `audit.purge` 审计（新增 `ActorSystem` 操作者类型，前端显示「系统」），失败也留痕但**不落错误文本**（DB 错误可能带连接串） | 两三年后单表拖慢查询，且长期留存 PII 本身是合规负担 | **已落地**。默认 0 是刻意的：删审计不可逆，升级当天清掉存量＝把本来就有的证据变成再也拿不回来（与 B3/B4 同一条「升级不得突变存量」纪律）。要合规留存策略由运维显式填 180/365 |
-| C4 | **不能水平扩展** | 小程序码/access_token 进程内存缓存（`wechat.go:50-53`）；`license.Current()` 亦为进程内存 | 多副本各算各的 token/授权态，限流按实例分桶 | 商用多副本前必须先上 Redis（token + 限流桶 + 授权态 + 缓存） |
-| C5 | **数据静态加密（✅ 已落地）** | **修复前**：PII 明文落库。**修复后**：新增 `internal/pii` 包（AES-256-GCM + `v1:` 版本前缀 + 随机 nonce；盲索引 `HMAC-SHA256` 密钥由主密钥域分离派生）。范围**全量**：`employees`（姓名/手机/手机2/邮箱/昵称）、`open_applies`（同五列）、`card_modify_applies.snapshot` 整段。模型三段式（明文 `gorm:"-"` + 密文列沿用原列名 + `*_bidx`），配 `BeforeCreate` 加密 / `AfterFind` 解密钩子；`BackfillPII` 幂等回填（空跳过 / 明文加密 / 密文补索引）；迁移 `0030`/`0031`（含 `snapshot` 改 LONGTEXT——密文是 base64 不是合法 JSON）。登录按 `phone_bidx` 等值；后台搜索对加密列改盲索引等值（`title/landline/openid` 仍 LIKE） | 备份盘/数据库文件泄露 = 大规模个人信息泄露 | **已落地**。生产必须设 `PII_ENC_KEY`（base64 32 字节）；**现行口径：未设或格式非法时 `cmd/server` 的 `piiKeyGate()` 拒绝启动**（早期版本只打 `[SECURITY][WARN]` 不拒启，现已改为硬门槛）；本地联调确需放行加 `ALLOW_INSECURE=1`，启动日志会打 `[SECURITY][ALLOW_INSECURE]` 留痕。已知取舍：加密字段的后台搜索由模糊收窄为精确。**备份件加密（2026-11-02 部分补上）**：`runtime.env` 等密钥单独打成 `secrets-*.tar.gz.enc`（口令 `BACKUP_ENC_KEY` 与备份分离保管），库备份本身仍是 gzip 明文——但 PII 列在库里就是密文，没有那把钥匙不可读；客户若要求「整包加密」，需再叠一层（备份目录 / 对象存储 SSE） |
-| C6 | **CI 密钥扫描（✅ 已落地）** | **修复前**：五 job 无任何密钥扫描。**修复后**：新增 `.gitleaks.toml`（`[extend] useDefault = true` + `[allowlist].regexes` 精确抑制测试假值，**单表不是 `[[allowlist]]`**）+ `ci.yml` 新增 `secrets-scan` job（`fetch-depth: 0` 才能扫历史提交）。本地 8.30.1 实测：无白名单时 6 处命中全为 `generic-api-key` 假值（`middleware-test-key-*`、伪 AppSecret、`from-env-key-*`、文档占位 JWT），加白名单后 **0 leaks** | 密钥一旦进 git 历史极难彻底清除 | **已落地**。仍须遵守「PR 禁止提交真实密钥」；测试内嵌微信上传私钥为假 fixture（`mp_release_upload_test.go:39` `MII-fake-global-key`） |
-| C7 | **EXIF/GPS 剥离（✅ 已落地；缩略图见 E4，也已落地）** | **修复前**：`upload.go` 全文无 `exif`/`Strip`（Grep 零命中），用户上传原样落盘。**修复后**：`internal/storage/image.go` 新增 `ProcessImage(ext, data)`——jpg/jpeg/png **解码再编码**即剥离全部元数据（含 GPS）；gif/webp/mp4 透传；解码失败 fail-open（不因坏图阻断上传）。缩略图由 E4 的 `storage.ProcessUpload` 生成（三驱动均写 `<hash>_thumb.<ext>`，**不是**「仍未做」） | 用户照片带 GPS = PIPL「行踪轨迹/精确定位」敏感个人信息 | **EXIF 与缩略图均已落地**；细节见 E4 |
-| C8 | **集中日志 + PITR（✅ 已落地）** | **修复前**：日志仅后端本地文件、纯文本；`backup.sh` 不含 binlog（RPO=日备）；`/metrics` 无来源限制。**修复后**：① 新增 `internal/logx`——`LOG_FORMAT=json` 时**包装标准 log 的输出目标**，既有 `log.Printf` 一行不用改就变成 JSONL（级别从既有的 `[WARN]` 等方括号标签推断，认不出按 info、绝不丢行；连续标签取最严重的一个，避免 `[MIGRATE][FATAL]` 被当成 info）；访问日志字段化（`method/path/status/latency_ms/request_id`），文本模式下格式一字不改；② compose 三个服务都配了 `json-file` 日志轮转（10m×7，防止容器日志撑爆磁盘），另附 `deploy/promtail/config.yml`（Loki）与 `deploy/logrotate/weichuan.conf`（非容器部署）；③ **PITR**：compose 的 mysqld 默认带 `--log-bin --server-id=1 --binlog-format=ROW`，新增 `scripts/backup_binlog.sh`（FLUSH 滚动 → 逐个复制并 `gzip -t` 校验 → 校验全过才 `PURGE`，顺序不能换；`log_bin=OFF` 时报错退出而不是空跑成功）；④ `/metrics` 加第二道门 `METRICS_ALLOW_CIDR`（**写错即整体拒绝**，fail-closed） | 多副本/跨机排障受限；误删只能回到日备点 | **已落地**。已知取舍：SQLite 形态无 PITR（没有 binlog 这类增量日志），对数据零丢失有要求的客户应走 MySQL；binlog 回放（PITR 的后半段）已于 2026-11-23 用 `scripts/restore_pitr_drill.sh` **实跑留档**（正例找回备份后写入、负例证明定点拦截有效，见 `docs/drill-records/2026-11-23-pitr.md`）；2026-12-27 用户确认正式站用阿里云 RDS，PITR 由 RDS 自动备份 + binlog 保障、无问题，隔离容器演练不再作为生产待办；换非 RDS 部署形态时仍需按 `docs/launch-checklist.md` 第 9 项重验 |
+| #  | 缺口                                                     | 现状（证据）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | 影响                                     | 建议动作                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| C1 | **前端报错已上报（已落地）**                                       | `frontend/src/main.ts` 三处捕获 → 自建 `POST /api/client-error`（无鉴权公开端点，每 IP 限流 60/分 + 64KB + DEV 不落库 + `X-Request-Id` 关联）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | 用户白屏/失灵时服务端此前收不到信号                     | **已落地**：代码与单测就位                                                                                                                                                                                                                                                                                                                                                                                                    |
+| C2 | **备份/恢复/演练脚本已落地 + 演练已实跑留档（✅ 已闭环，2026-11-02 补全为「三件套」）** | `backup.sh`（SQLite `VACUUM INTO` 在线快照 + MySQL `mysqldump --single-transaction` + 轮转 + 体检）**→ 追加调用 `backup_files.sh`**：`uploads-*.tar.gz`（图片）+ `secrets-*.tar.gz.enc`（`runtime.env` 含 `PII_ENC_KEY` + `license.key`，AES-256 + PBKDF2 20 万轮，口令 `BACKUP_ENC_KEY` 单独保管，落盘即自检可解）；`restore.sh`（恢复前自动备份 + WAL 清理 + 回滚指引）+ `restore_files.sh`（图片/密钥恢复，覆盖前另存安全网）；`restore_drill.sh`（不碰生产的演练，未真正校验不得报 PASS，**第 5 项验图片与密钥包**，结尾打印可粘贴留档正文）。**已实跑**：2026-10-27 SQLite/MySQL 各一次；2026-11-02 容器与宿主两种形态各跑通「备份→恢复→逐字节比对」，并验证「缺口令整次失败且不留产物」。记录存档在 `docs/drill-records/`。**同日后台补了「备份与恢复」面板**（`handler/backup.go` + `views/platform/Backup.vue`）：三件套各自最新一份的文件名/大小/新鲜度（缺失也占一行并明说）、SQLite 形态可「立即备份」、库与图片可流式下载；**密钥包不提供下载**（后端直接拒，否则等于把钥匙和数据放回同一故障域）、**恢复不在后台做**（必须走 `restore.sh` 的确认流程）。面板补的是「看不见」这个洞，不替代 crontab——按钮不会自己按，失败也不告警 | 没演练过的备份不算备份；**只备库 = 恢复出来缺图 + PII 解不开** | **已闭环**。剩余是节奏问题：每季度一次（升级迁移 / 改备份脚本 / 换部署形态后补跑），记录继续存 `docs/drill-records/YYYY-MM-DD-<形态>.md`。**`alert_check.sh` R3 已扩展到图片/密钥包新鲜度**（各自独立告警键，避免共用冷却窗口互相吞掉）                                                                                                                                                                                                                                                           |
+| C3 | **审计日志保留期（✅ 已落地）**                                     | **修复前**：`auditlog.go` 只 `Record`，无归档/清理。**修复后**：① 设置新增 `audit_retention_days`（Group stats，**默认 0 = 永不自动清理**）；② 新增 `internal/audit/purge.go`——`PurgeAuditLogs` 分批删除（每批 2000、单 tick 上限 10 万，避免大事务长时间持锁）、`StartAuditLogPurge` 定期跑（间隔 `AUDIT_PURGE_MINUTES`，默认 12h，启动时先清一次）；③ 保留天数**每次重新读设置**（界面改完即时生效），界面是唯一真值源；④ 清理动作本身记一条 `audit.purge` 审计（新增 `ActorSystem` 操作者类型，前端显示「系统」），失败也留痕但**不落错误文本**（DB 错误可能带连接串）                                                                                                                                                                                                                                                                                                                                                                                                    | 两三年后单表拖慢查询，且长期留存 PII 本身是合规负担           | **已落地**。默认 0 是刻意的：删审计不可逆，升级当天清掉存量＝把本来就有的证据变成再也拿不回来（与 B3/B4 同一条「升级不得突变存量」纪律）。要合规留存策略由运维显式填 180/365                                                                                                                                                                                                                                                                                                                  |
+| C4 | **不能水平扩展**                                             | 小程序码/access_token 进程内存缓存（`wechat.go:50-53`）；`license.Current()` 亦为进程内存                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | 多副本各算各的 token/授权态，限流按实例分桶              | 商用多副本前必须先上 Redis（token + 限流桶 + 授权态 + 缓存）                                                                                                                                                                                                                                                                                                                                                                           |
+| C5 | **数据静态加密（✅ 已落地）**                                      | **修复前**：PII 明文落库。**修复后**：新增 `internal/pii` 包（AES-256-GCM + `v1:` 版本前缀 + 随机 nonce；盲索引 `HMAC-SHA256` 密钥由主密钥域分离派生）。范围**全量**：`employees`（姓名/手机/手机2/邮箱/昵称）、`open_applies`（同五列）、`card_modify_applies.snapshot` 整段。模型三段式（明文 `gorm:"-"` + 密文列沿用原列名 + `*_bidx`），配 `BeforeCreate` 加密 / `AfterFind` 解密钩子；`BackfillPII` 幂等回填（空跳过 / 明文加密 / 密文补索引）；迁移 `0030`/`0031`（含 `snapshot` 改 LONGTEXT——密文是 base64 不是合法 JSON）。登录按 `phone_bidx` 等值；后台搜索对加密列改盲索引等值（`title/landline/openid` 仍 LIKE）                                                                                                                                                                                                                                                                                                                                     | 备份盘/数据库文件泄露 = 大规模个人信息泄露                | **已落地**。生产必须设 `PII_ENC_KEY`（base64 32 字节）；**现行口径：未设或格式非法时 `cmd/server` 的 `piiKeyGate()` 拒绝启动**（早期版本只打 `[SECURITY][WARN]` 不拒启，现已改为硬门槛）；本地联调确需放行加 `ALLOW_INSECURE=1`，启动日志会打 `[SECURITY][ALLOW_INSECURE]` 留痕。已知取舍：加密字段的后台搜索由模糊收窄为精确。**备份件加密（2026-11-02 部分补上）**：`runtime.env` 等密钥单独打成 `secrets-*.tar.gz.enc`（口令 `BACKUP_ENC_KEY` 与备份分离保管），库备份本身仍是 gzip 明文——但 PII 列在库里就是密文，没有那把钥匙不可读；客户若要求「整包加密」，需再叠一层（备份目录 / 对象存储 SSE） |
+| C6 | **CI 密钥扫描（✅ 已落地）**                                     | **修复前**：五 job 无任何密钥扫描。**修复后**：新增 `.gitleaks.toml`（`[extend] useDefault = true` + `[allowlist].regexes` 精确抑制测试假值，**单表不是 `[[allowlist]]`**）+ `ci.yml` 新增 `secrets-scan` job（`fetch-depth: 0` 才能扫历史提交）。本地 8.30.1 实测：无白名单时 6 处命中全为 `generic-api-key` 假值（`middleware-test-key-*`、伪 AppSecret、`from-env-key-*`、文档占位 JWT），加白名单后 **0 leaks**                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | 密钥一旦进 git 历史极难彻底清除                     | **已落地**。仍须遵守「PR 禁止提交真实密钥」；测试内嵌微信上传私钥为假 fixture（`mp_release_upload_test.go:39` `MII-fake-global-key`）                                                                                                                                                                                                                                                                                                               |
+| C7 | **EXIF/GPS 剥离（✅ 已落地；缩略图见 E4，也已落地）**                    | **修复前**：`upload.go` 全文无 `exif`/`Strip`（Grep 零命中），用户上传原样落盘。**修复后**：`internal/storage/image.go` 新增 `ProcessImage(ext, data)`——jpg/jpeg/png **解码再编码**即剥离全部元数据（含 GPS）；gif/webp/mp4 透传；解码失败 fail-open（不因坏图阻断上传）。缩略图由 E4 的 `storage.ProcessUpload` 生成（三驱动均写 `<hash>_thumb.<ext>`，**不是**「仍未做」）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 用户照片带 GPS = PIPL「行踪轨迹/精确定位」敏感个人信息      | **EXIF 与缩略图均已落地**；细节见 E4                                                                                                                                                                                                                                                                                                                                                                                           |
+| C8 | **集中日志 + PITR（✅ 已落地）**                                 | **修复前**：日志仅后端本地文件、纯文本；`backup.sh` 不含 binlog（RPO=日备）；`/metrics` 无来源限制。**修复后**：① 新增 `internal/logx`——`LOG_FORMAT=json` 时**包装标准 log 的输出目标**，既有 `log.Printf` 一行不用改就变成 JSONL（级别从既有的 `[WARN]` 等方括号标签推断，认不出按 info、绝不丢行；连续标签取最严重的一个，避免 `[MIGRATE][FATAL]` 被当成 info）；访问日志字段化（`method/path/status/latency_ms/request_id`），文本模式下格式一字不改；② compose 三个服务都配了 `json-file` 日志轮转（10m×7，防止容器日志撑爆磁盘），另附 `deploy/promtail/config.yml`（Loki）与 `deploy/logrotate/weichuan.conf`（非容器部署）；③ **PITR**：compose 的 mysqld 默认带 `--log-bin --server-id=1 --binlog-format=ROW`，新增 `scripts/backup_binlog.sh`（FLUSH 滚动 → 逐个复制并 `gzip -t` 校验 → 校验全过才 `PURGE`，顺序不能换；`log_bin=OFF` 时报错退出而不是空跑成功）；④ `/metrics` 加第二道门 `METRICS_ALLOW_CIDR`（**写错即整体拒绝**，fail-closed）                                                                                | 多副本/跨机排障受限；误删只能回到日备点                   | **已落地**。已知取舍：SQLite 形态无 PITR（没有 binlog 这类增量日志），对数据零丢失有要求的客户应走 MySQL；binlog 回放（PITR 的后半段）已于 2026-11-23 用 `scripts/restore_pitr_drill.sh` **实跑留档**（正例找回备份后写入、负例证明定点拦截有效，见 `docs/drill-records/2026-11-23-pitr.md`）；2026-12-27 用户确认正式站用阿里云 RDS，PITR 由 RDS 自动备份 + binlog 保障、无问题，隔离容器演练不再作为生产待办；换非 RDS 部署形态时仍需按 `docs/launch-checklist.md` 第 9 项重验                                                                      |
 
 ---
+
 
 ## 四、工程门禁（P3：不是缺陷，是「以后不欠债」的保障）
 
-| # | 缺口 | 现状（证据） | 建议动作 |
-|---|---|---|---|
-| D1 | **lint 门禁（✅ 已落地）** | 后端新增 `backend/.golangci.yml`（v2 配置，跟着 Go module 走）：`errcheck / govet / ineffassign / staticcheck / unused` 五个——**只留「报出来一定是问题」的静默失败类，不留风格类**；CI 按官方安装脚本取固定版本 v2.15.0（不用 action：action 大版本与 linter 大版本是两套编号）。前端新增 `eslint.config.mjs`（ESLint 9 flat）：未使用变量/导入 + Vue 模板硬错误 + 少数 JS 陷阱；`vue-tsc` 仍是类型门禁，lint 不重复做类型检查。**存量已清零**：29 处后端（20 处 `defer Close()` / 清理路径的显式 `_ =` + 说明、2 处 ShouldBindJSON 按「理由可选」显式丢弃、1 处 ineffassign、1 处未使用的测试 helper）+ 25 处前端（真未使用的导入/变量）全部修掉，现在两边都是 0 issue | 静默失败没人发现（`errcheck` 最典型：丢弃的 error 编译过、vet 也过） | **已落地**。刻意不启用：gofmt（存量文件有 Go 版本导致的注释排版差异，一开就是上百处噪音）、`no-explicit-any`（测试桩里大量 any，逼着加 disable 反而淹没有效信号）、`vue/multi-word-component-names`（组件名与路由一一对应） |
-| D2 | **依赖漏洞扫描（✅ 已落地，2026-11-03 起转正式门禁）** | CI 新增 `vuln` job：`govulncheck ./...`（按**实际调用到的函数**判定，比单纯比对版本准）+ `npm audit --omit=dev`（只看运行时依赖，构建链告警量极大且不进产物）。~~job 级 `continue-on-error: true`~~ **已摘除**：2026-11-03 运行时基线清零（follow-redirects GHSA-mrwp-f3q8-3g9p 升 1.16.2，`npm audit --omit=dev` = 0），按本行原定计划转阻塞 | 依赖链上有 CVE 没人知道 | **已落地并转门禁**。口径注意：门禁只看**运行时依赖**；`npm ci` 装包时打印的全量树摘要（含 dev 工具链，如 vitest 的 tinypool critical）只是提示行、不影响退出码——dev 依赖不进产物，修它要升 vitest@5 大版本，噪音不应阻塞合并。之前 CI 上「26 vulnerabilities」红的全貌：那行其实是 `npm ci` 的摘要，真正让 job 失败的只有 follow-redirects 这 1 条 high |
-| D3 | **CI 构建镜像（✅ 已落地）** | CI 新增 `images` job：用 buildx 分别 build `backend/` 与 `frontend/` 两个 Dockerfile（`push: false`，带 gha 缓存） | `go build` / `npm run build` 绿只代表代码能编译，Dockerfile 里的 COPY 路径、多阶段产物名、运行镜像缺 tzdata/wget 这类问题只有真 build 才暴露——全是「本地能跑、客户装不上」 | **已落地** |
-| D4 | **端到端冒烟（✅ 已落地，2026-11-09 起转正式门禁）** | 新增 `scripts/e2e_smoke.sh`：真起一个进程（临时目录 + 临时端口，不碰现有数据），走完 **安装向导建库 → 登录拿 httpOnly Cookie → 建企业 → 配企业信息 → 建员工 → 小程序侧 `/api/card` 读回刚写的数据**，逐步 PASS/FAIL 并带退出码。CI 新增 `e2e-smoke` job；~~job 级 `continue-on-error: true`~~ **已摘除** | 单测与接口测试**结构上覆盖不到**「真进程 + 自重启 + 两端衔接」这一层 | **已落地并转门禁**。当初按「先非阻塞积累稳定性数据」执行：最近 12 次 CI 该 job 全部 success（含 2 次其它 job 失败的 run），脚本已有动态端口 / `--noproxy '*'` / 探活重试 / 临时目录清理，担心的环境抖动未出现；2026-11-09 本地再跑一次 14 步全 PASS 后摘掉 `continue-on-error` |
+| #  | 缺口                                  | 现状（证据）                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | 建议动作                                                                                                                    |                                                                                                                                                                                                                                             |
+| -- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1 | **lint 门禁（✅ 已落地）**                  | 后端新增 `backend/.golangci.yml`（v2 配置，跟着 Go module 走）：`errcheck / govet / ineffassign / staticcheck / unused` 五个——**只留「报出来一定是问题」的静默失败类，不留风格类**；CI 按官方安装脚本取固定版本 v2.15.0（不用 action：action 大版本与 linter 大版本是两套编号）。前端新增 `eslint.config.mjs`（ESLint 9 flat）：未使用变量/导入 + Vue 模板硬错误 + 少数 JS 陷阱；`vue-tsc` 仍是类型门禁，lint 不重复做类型检查。**存量已清零**：29 处后端（20 处 `defer Close()` / 清理路径的显式 `_ =` + 说明、2 处 ShouldBindJSON 按「理由可选」显式丢弃、1 处 ineffassign、1 处未使用的测试 helper）+ 25 处前端（真未使用的导入/变量）全部修掉，现在两边都是 0 issue | 静默失败没人发现（`errcheck` 最典型：丢弃的 error 编译过、vet 也过）                                                                           | **已落地**。刻意不启用：gofmt（存量文件有 Go 版本导致的注释排版差异，一开就是上百处噪音）、`no-explicit-any`（测试桩里大量 any，逼着加 disable 反而淹没有效信号）、`vue/multi-word-component-names`（组件名与路由一一对应）                                                                                         |
+| D2 | **依赖漏洞扫描（✅ 已落地，2026-11-03 起转正式门禁）** | CI 新增 `vuln` job：`govulncheck ./...`（按**实际调用到的函数**判定，比单纯比对版本准）+ `npm audit --omit=dev`（只看运行时依赖，构建链告警量极大且不进产物）。~~job 级 `continue-on-error: true`~~ **已摘除**：2026-11-03 运行时基线清零（follow-redirects GHSA-mrwp-f3q8-3g9p 升 1.16.2，`npm audit --omit=dev` = 0），按本行原定计划转阻塞                                                                                                                                                                                                                    | 依赖链上有 CVE 没人知道                                                                                                          | **已落地并转门禁**。口径注意：门禁只看**运行时依赖**；`npm ci` 装包时打印的全量树摘要（含 dev 工具链，如 vitest 的 tinypool critical）只是提示行、不影响退出码——dev 依赖不进产物，修它要升 vitest@5 大版本，噪音不应阻塞合并。之前 CI 上「26 vulnerabilities」红的全貌：那行其实是 `npm ci` 的摘要，真正让 job 失败的只有 follow-redirects 这 1 条 high |
+| D3 | **CI 构建镜像（✅ 已落地）**                  | CI 新增 `images` job：用 buildx 分别 build `backend/` 与 `frontend/` 两个 Dockerfile（`push: false`，带 gha 缓存）                                                                                                                                                                                                                                                                                                                                                                                  | `go build` / `npm run build` 绿只代表代码能编译，Dockerfile 里的 COPY 路径、多阶段产物名、运行镜像缺 tzdata/wget 这类问题只有真 build 才暴露——全是「本地能跑、客户装不上」 | **已落地**                                                                                                                                                                                                                                     |
+| D4 | **端到端冒烟（✅ 已落地，2026-11-09 起转正式门禁）**  | 新增 `scripts/e2e_smoke.sh`：真起一个进程（临时目录 + 临时端口，不碰现有数据），走完 **安装向导建库 → 登录拿 httpOnly Cookie → 建企业 → 配企业信息 → 建员工 → 小程序侧 `/api/card` 读回刚写的数据**，逐步 PASS/FAIL 并带退出码。CI 新增 `e2e-smoke` job；~~job 级 `continue-on-error: true`~~ **已摘除**                                                                                                                                                                                                                                                         | 单测与接口测试**结构上覆盖不到**「真进程 + 自重启 + 两端衔接」这一层                                                                                 | **已落地并转门禁**。当初按「先非阻塞积累稳定性数据」执行：最近 12 次 CI 该 job 全部 success（含 2 次其它 job 失败的 run），脚本已有动态端口 / `--noproxy '*'` / 探活重试 / 临时目录清理，担心的环境抖动未出现；2026-11-09 本地再跑一次 14 步全 PASS 后摘掉 `continue-on-error`                                                  |
 
 ---
 
+
 ## 五、体验细节（P4：成本低、感知强）
 
-| # | 缺口 | 现状（证据） | 建议动作 |
-|---|---|---|---|
-| E1 | **导航栏标题写死客户名（✅ 已落地）** | **修复前**：`app.json` 全局 `navigationBarTitleText` 写死演示租户名；`pages/index/index.wxml` 自绘顶栏、`index.ts` 分享标题的兜底文案也是同一个客户名；`brand_name` 已缓存但无人用于标题。**修复后**：① 全局标题改产品名「微传名片」；② 新增 `utils/brand.ts`——`resolveBrandTitle` 按「当前企业 → `brand_name` → 产品名」解析，`applyBrandTitle` 设导航栏；③ 海报页拿到 `card.company` 后按企业设标题；④ 顺手给 4 个继承全局标题的页面补功能性标题（编辑名片 / 登录 / 案例详情 / 服务详情）；⑤ 顶栏与分享标题兜底改为留白 / 产品名 | **多租户下客户看到别人家公司名**——提审截图里一眼可见的「没改干净」 | **已落地**。守门：`tests/brand.spec.ts` 扫全目录断言不含演示租户名，并比对 `app.json` 全局标题 === `FALLBACK_BRAND` |
-| E2 | **源码残留开发者局域网 IP（✅ 已落地）** | **修复前**：`utils/config.ts` `DEFAULT_BASE_URL = 'http://192.168.31.224:8080'`（明文 http + 私有网段），而种子基址是拉取后台配置的**唯一入口**。**修复后**：① 常量**默认为空**，源码不含任何地址；② 新增 `hasBaseUrl()`，`fetchPublicSettings` 与 `app.ts onLaunch` 在基址为空时**不发请求**（否则拼出非法 URL 白等 5s 超时）；③ `fetchPublicSettings` 归一末尾斜杠（避免 `//api/` 被 nginx 前缀匹配漏掉）；④ `preflight.sh` 第 3 节把「空值」也判 FAIL（原先空值只 `skip`，等于没拦），保留 `PREFLIGHT_ALLOW_PRIVATE=1` 放行本机联调 | 别人部署后拿**别人家的内网地址**当首连地址，必然超时且后台配基址也救不回来，只能重新打包提审 | **已落地**。守门：`tests/config.spec.ts`（默认必须空 / 若填只允许 https 或回环 / 空基址不发请求），反向验证时「空基址仍发请求」那条实测耗时 5.0s——正好是白等的那个超时 |
-| E3 | **nginx 未开压缩、静态资源无强缓存（✅ 已落地）** | **修复前**：`frontend/nginx.conf` 只有安全头与反代，无 `gzip on` / `expires`。**修复后**：① `gzip on` + `gzip_types` 仅列文本与可压缩字体（ttf/otf），媒体/已压缩二进制（png/jpg/webp/woff2/mp4）不烧 CPU；② `/assets/`（Vite 内容哈希产物）加 `Cache-Control: public, max-age=31536000, immutable`；③ SPA 壳 `index.html` 加 `Cache-Control: no-cache` 确保发版即失效；④ 因 nginx `add_header` 继承陷阱，两个新 location 重新声明了三个安全头，静态资源不丢 nosniff/frame/referrer | 首屏 JS/CSS 传输体积偏大、二次访问命中率低 | **已落地** |
-| E4 | 用户上传图片无压缩/无缩略图（✅ 已落地） | 内置素材缩略图离线生成，用户上传没有；EXIF 已由 C7 剥离 | 上传时按长边限制重编码（同时完成压缩与缩略图），列表页改用缩略图 URL | **已落地**。修复后：① `storage.ProcessUpload` 对 jpg/png 按长边 2000 重编码（压缩）+ 额外生成 480 长边缩略图；三后端（Local/MinIO/OSS）的 `Save` 均写入 `<hash>_thumb.<ext>` 兄弟对象（best-effort，失败仅 WARN 不阻断主图）；② 小程序首页三宫格（分类图标/精选案例/服务）、案例列表、名片墙头像，以及后台 `ImageThumb` 统一组件，均改用缩略图 URL；③ 缩略图缺失（存量上传 / 外链 / SaveBytes 生成的二维码素材）由 `binderror`（`@error`）回退原图，零裂图风险；④ 全端不改 `Save` 签名与数据库契约；⑤ **存量图回填工具** `cmd/thumbbackfill`（幂等、原图只读、可反复执行，`-dry-run`/`-force`/`-dir`，见 `docs/deploy-runbook.md` §4.5）——升级后不跑等于「每张图多打一次 404」，比不用缩略图更慢；⑥ 修复缩放插值 `uint8` 回绕缺陷（`float64(v1-v0)` 在 v1<v0 时按 256 回绕成噪声，输出体积膨胀 2.3 倍且肉眼可见噪点），此前**所有**新上传图都受影响。守门：`backend/internal/storage/image_test.go`（`TestProcessUpload*` + `TestResizeContainKeepsGradient` 递增/递减两个方向）、`backfill_test.go`（幂等/dry-run/force/原样存/小写扩展名，8 条）、MinIO/OSS `Save` 断言「两次 PUT 且缩略图更小」+ 小程序 `tests/thumb.spec.ts` + 前端 `src/utils/thumb.spec.ts` |
+| #  | 缺口                             | 现状（证据）                                                                                                                                                                                                                                                                                                                                                                                                   | 建议动作                                             |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1 | **导航栏标题写死客户名（✅ 已落地）**          | **修复前**：`app.json` 全局 `navigationBarTitleText` 写死演示租户名；`pages/index/index.wxml` 自绘顶栏、`index.ts` 分享标题的兜底文案也是同一个客户名；`brand_name` 已缓存但无人用于标题。**修复后**：① 全局标题改产品名「微传名片」；② 新增 `utils/brand.ts`——`resolveBrandTitle` 按「当前企业 → `brand_name` → 产品名」解析，`applyBrandTitle` 设导航栏；③ 海报页拿到 `card.company` 后按企业设标题；④ 顺手给 4 个继承全局标题的页面补功能性标题（编辑名片 / 登录 / 案例详情 / 服务详情）；⑤ 顶栏与分享标题兜底改为留白 / 产品名                               | **多租户下客户看到别人家公司名**——提审截图里一眼可见的「没改干净」             | **已落地**。守门：`tests/brand.spec.ts` 扫全目录断言不含演示租户名，并比对 `app.json` 全局标题 === `FALLBACK_BRAND`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| E2 | **源码残留开发者局域网 IP（✅ 已落地）**       | **修复前**：`utils/config.ts` `DEFAULT_BASE_URL = 'http://192.168.31.224:8080'`（明文 http + 私有网段），而种子基址是拉取后台配置的**唯一入口**。**修复后**：① 常量**默认为空**，源码不含任何地址；② 新增 `hasBaseUrl()`，`fetchPublicSettings` 与 `app.ts onLaunch` 在基址为空时**不发请求**（否则拼出非法 URL 白等 5s 超时）；③ `fetchPublicSettings` 归一末尾斜杠（避免 `//api/` 被 nginx 前缀匹配漏掉）；④ `preflight.sh` 第 3 节把「空值」也判 FAIL（原先空值只 `skip`，等于没拦），保留 `PREFLIGHT_ALLOW_PRIVATE=1` 放行本机联调 | 别人部署后拿**别人家的内网地址**当首连地址，必然超时且后台配基址也救不回来，只能重新打包提审 | **已落地**。守门：`tests/config.spec.ts`（默认必须空 / 若填只允许 https 或回环 / 空基址不发请求），反向验证时「空基址仍发请求」那条实测耗时 5.0s——正好是白等的那个超时                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| E3 | **nginx 未开压缩、静态资源无强缓存（✅ 已落地）** | **修复前**：`frontend/nginx.conf` 只有安全头与反代，无 `gzip on` / `expires`。**修复后**：① `gzip on` + `gzip_types` 仅列文本与可压缩字体（ttf/otf），媒体/已压缩二进制（png/jpg/webp/woff2/mp4）不烧 CPU；② `/assets/`（Vite 内容哈希产物）加 `Cache-Control: public, max-age=31536000, immutable`；③ SPA 壳 `index.html` 加 `Cache-Control: no-cache` 确保发版即失效；④ 因 nginx `add_header` 继承陷阱，两个新 location 重新声明了三个安全头，静态资源不丢 nosniff/frame/referrer                 | 首屏 JS/CSS 传输体积偏大、二次访问命中率低                        | **已落地**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| E4 | 用户上传图片无压缩/无缩略图（✅ 已落地）          | 内置素材缩略图离线生成，用户上传没有；EXIF 已由 C7 剥离                                                                                                                                                                                                                                                                                                                                                                         | 上传时按长边限制重编码（同时完成压缩与缩略图），列表页改用缩略图 URL             | **已落地**。修复后：① `storage.ProcessUpload` 对 jpg/png 按长边 2000 重编码（压缩）+ 额外生成 480 长边缩略图；三后端（Local/MinIO/OSS）的 `Save` 均写入 `<hash>_thumb.<ext>` 兄弟对象（best-effort，失败仅 WARN 不阻断主图）；② 小程序首页三宫格（分类图标/精选案例/服务）、案例列表、名片墙头像，以及后台 `ImageThumb` 统一组件，均改用缩略图 URL；③ 缩略图缺失（存量上传 / 外链 / SaveBytes 生成的二维码素材）由 `binderror`（`@error`）回退原图，零裂图风险；④ 全端不改 `Save` 签名与数据库契约；⑤ **存量图回填工具** `cmd/thumbbackfill`（幂等、原图只读、可反复执行，`-dry-run`/`-force`/`-dir`，见 `docs/deploy-runbook.md` §4.5）——升级后不跑等于「每张图多打一次 404」，比不用缩略图更慢；⑥ 修复缩放插值 `uint8` 回绕缺陷（`float64(v1-v0)` 在 v1<v0 时按 256 回绕成噪声，输出体积膨胀 2.3 倍且肉眼可见噪点），此前**所有**新上传图都受影响。守门：`backend/internal/storage/image_test.go`（`TestProcessUpload*` + `TestResizeContainKeepsGradient` 递增/递减两个方向）、`backfill_test.go`（幂等/dry-run/force/原样存/小写扩展名，8 条）、MinIO/OSS `Save` 断言「两次 PUT 且缩略图更小」+ 小程序 `tests/thumb.spec.ts` + 前端 `src/utils/thumb.spec.ts` |
 
 ---
 
@@ -197,11 +204,13 @@
 - `cmd/server/main.go` 中 `license.Verify` 失败分支：`license.Verify` 失败同样 `log.Fatalf` 拒绝启动。
 
 **剩余风险（请知悉，非 P0）**：
+
 1. `ALLOW_INSECURE=1` 是逃生门（注释"仅本地联调用"），若生产误设即绕过全部门槛——发布 runbook 应明确禁止生产设此值。
 2. `InsecureWarnings()`（如口令长度<8）只提示不拦，依赖运维判断。
 3. `setup.Unconfigured()` 分支（`main.go:69-76`）在未配 `DB_DSN` 时只起只读引导页，不加载业务——这是预期行为，不是漏洞。
 
 ---
+
 
 ## 建议的推进顺序（本轮修订）
 
@@ -218,6 +227,7 @@
 > 已落地的 A1、B1、B2、C1、C2（代码侧）不在推进顺序内，见文末「已就位」。
 
 ---
+
 
 ## 已就位、不需要重复讨论的项
 
@@ -240,110 +250,112 @@
 
 ## 实施记录与事实订正（2026-10-26 修复实施）
 
-本轮末尾按本报告实施了 A4 / A5 / A6 / A7 / A1-b / B1-a 六项修复。
-实施前**回到微信官方文档逐条核实**接口契约——这一步纠正了本报告初稿的三处事实错误，
+本轮末尾按本报告实施了 A4 / A5 / A6 / A7 / A1-b / B1-a 六项修复。  
+实施前**回到微信官方文档逐条核实**接口契约——这一步纠正了本报告初稿的三处事实错误，  
 也直接决定了实现路线。此处如实记录，避免后人按错误的前提重复判断。
 
 ### 订正一：接口名是 `wx.onNeedPrivacyAuthorization`（本报告初稿写错）
 
-初稿写的是 `wx.onNeedPrivacyAuthorize`（少一个 `ion`）。官方文档实际为
+初稿写的是 `wx.onNeedPrivacyAuthorize`（少一个 `ion`）。官方文档实际为  
 `wx.onNeedPrivacyAuthorization`，基础库 **2.32.3** 起支持。
 
 ### 订正二：注册监听后**必须**调用 `resolve`，否则原接口永久挂起
 
-官方原文：「如果注册了 `wx.onNeedPrivacyAuthorization` 监听，则一定要调用 resolve 接口」，
-且该监听是**覆盖式注册**（重复注册只有最后一次生效）。
+官方原文：「如果注册了 `wx.onNeedPrivacyAuthorization` 监听，则一定要调用 resolve 接口」，  
+且该监听是**覆盖式注册**（重复注册只有最后一次生效）。  
 漏调 resolve 的后果是触发事件的隐私接口**永远停在 pending**——用户看到的是「点了没反应」。
 
-**因此本实现刻意不注册监听**，改走官方 demo1 的「主动查询」路线：
-`wx.getPrivacySetting()` 查 `needAuthorization` → 未同意则弹自绘窗 →
-用户点「同意」（`open-type="agreePrivacyAuthorization"`，基础库会校验该按钮确被点击过）→
-微信侧同步同意状态 → 后续隐私接口直接可调。
-**漏网之处由微信官方弹窗兜底**（官方文档：开发者未响应时微信会主动弹出官方弹窗），
+**因此本实现刻意不注册监听**，改走官方 demo1 的「主动查询」路线：  
+`wx.getPrivacySetting()` 查 `needAuthorization` → 未同意则弹自绘窗 →  
+用户点「同意」（`open-type="agreePrivacyAuthorization"`，基础库会校验该按钮确被点击过）→  
+微信侧同步同意状态 → 后续隐私接口直接可调。  
+**漏网之处由微信官方弹窗兜底**（官方文档：开发者未响应时微信会主动弹出官方弹窗），  
 不会出现「点了没反应」这种最难排查的故障。
 
 ### 订正三：隐私接口范围比初稿列的更广，且 `wx.login` 不在其中
 
 官方《小程序用户隐私保护指引内容介绍》的接口对照表确认：
 
-| 隐私类型 | 接口 / 组件 |
-|---|---|
-| 收集你的昵称、头像 | `<button open-type="chooseAvatar">`、`<input type="nickname">`、`wx.getUserProfile`（已回收） |
-| 收集你选中的照片或视频信息 | `wx.chooseImage`、`wx.chooseMedia`、`wx.chooseVideo` |
-| 使用你的相册（仅写入）权限 | `wx.saveImageToPhotosAlbum`、`wx.saveVideoToPhotosAlbum` |
-| 读取你的剪切板 | `wx.setClipboardData`、`wx.getClipboardData` |
-| 使用你的通讯录（仅写入）权限 | `wx.addPhoneContact` |
+| 隐私类型           | 接口 / 组件                                                                                |
+| -------------- | -------------------------------------------------------------------------------------- |
+| 收集你的昵称、头像      | `<button open-type="chooseAvatar">`、`<input type="nickname">`、`wx.getUserProfile`（已回收） |
+| 收集你选中的照片或视频信息  | `wx.chooseImage`、`wx.chooseMedia`、`wx.chooseVideo`                                     |
+| 使用你的相册（仅写入）权限  | `wx.saveImageToPhotosAlbum`、`wx.saveVideoToPhotosAlbum`                                |
+| 读取你的剪切板        | `wx.setClipboardData`、`wx.getClipboardData`                                            |
+| 使用你的通讯录（仅写入）权限 | `wx.addPhoneContact`                                                                   |
 
-- **初稿漏了** `saveImageToPhotosAlbum`（海报存相册）与 `setClipboardData`（复制手机号）——
+- **初稿漏了** `saveImageToPhotosAlbum`（海报存相册）与 `setClipboardData`（复制手机号）——  
   本轮已一并接入授权检查（前者；后者发生在访客复制名片公开信息时，走官方兜底并补了 fail 分支）。
-- **初稿错把 `wx.login` 列为隐私接口**——它不在表内（openid 属需在 MP 后台声明的「用户标识信息」，
+- **初稿错把 `wx.login` 列为隐私接口**——它不在表内（openid 属需在 MP 后台声明的「用户标识信息」，  
   但 `wx.login` 本身不被隐私接口拦截）。
 
 ### 顺带发现并修复的数据质量 bug
 
-`wx.getUserProfile` **自 2022-10-25 起被平台收回**：新发布的小程序版本调用它统一返回
-「默认灰色头像 + 昵称『微信用户』」，拿不到真实微信昵称。
-原先 `utils/wechat.ts` 的 `getWechatNickname()` 会把「微信用户」当成真昵称写进表单并提交入库
+`wx.getUserProfile` **自 2022-10-25 起被平台收回**：新发布的小程序版本调用它统一返回  
+「默认灰色头像 + 昵称『微信用户』」，拿不到真实微信昵称。  
+原先 `utils/wechat.ts` 的 `getWechatNickname()` 会把「微信用户」当成真昵称写进表单并提交入库  
 （假数据）。现已识别该占位值并视为「没拿到」。
 
-> 想要**真实**昵称需改用官方「头像昵称填写能力」（`<input type="nickname">`）——
+> 想要**真实**昵称需改用官方「头像昵称填写能力」（`<input type="nickname">`）——  
 > 那会改动 apply 表单布局，属产品决策，未在本轮实施。
+
 
 ### 本轮改动清单
 
-| 层 | 文件 | 改动 |
-|---|---|---|
-| 小程序 | `utils/privacy.ts`（新） | 授权状态查询 / 需否判定 / 等待与结算 / `ensurePrivacy(page)` 编排 |
-| 小程序 | `components/privacy-consent/`（新） | 自绘授权弹窗（同意按钮用官方 open-type） |
-| 小程序 | `pages/privacy/privacy/`（新） | 隐私政策页（六节正文） |
-| 小程序 | `app.json` | `__usePrivacyCheck__` + 注册 privacy 路由 |
-| 小程序 | `pages/apply/open/` | 表单明示同意勾选 + 授权检查 + 上传带 openid |
-| 小程序 | `pages/employee/edit/` · `pages/poster/` | 隐私接口调用前授权检查 |
-| 小程序 | `pages/employee/me/` | 隐私政策入口（登录前后两态） |
-| 小程序 | `utils/wechat.ts` | 删除失效的 `getWechatNickname`（getUserProfile 已收回，见第七轮改用原生填写能力） |
-| 小程序 | `utils/contact.ts` · `components/employee-card/` | 隐私被拒的失败分支（原来会静默失效） |
-| 后端 | `internal/license/embed.go` | 公钥支持 `LICENSE_PUB` 覆盖 + 占位密钥自检 |
-| 后端 | `cmd/server/main.go` | 私有部署用占位公钥即拒绝启动（排在验签之前） |
-| 后端 | `internal/handler/upload.go` | 匿名上传端点限流（`upload:` 桶键） |
-| 后端 | `internal/handler/media_check.go` | 匿名上传带 openid 时照常送检 |
-| 后端 | `internal/handler/license_enforce.go` | 席位判定抽成共享函数 `seatExceeded` |
-| 后端 | `internal/handler/apply.go` | 审批路径补席位检查 + 补 `db.Create`/`db.Save` 错误处理 |
-| 后端 | `internal/setting/setting.go` | 新增「匿名上传频率限制」设置项 |
+| 层   | 文件                                               | 改动                                                         |
+| --- | ------------------------------------------------ | ---------------------------------------------------------- |
+| 小程序 | `utils/privacy.ts`（新）                            | 授权状态查询 / 需否判定 / 等待与结算 / `ensurePrivacy(page)` 编排           |
+| 小程序 | `components/privacy-consent/`（新）                 | 自绘授权弹窗（同意按钮用官方 open-type）                                  |
+| 小程序 | `pages/privacy/privacy/`（新）                      | 隐私政策页（六节正文）                                                |
+| 小程序 | `app.json`                                       | `__usePrivacyCheck__` + 注册 privacy 路由                      |
+| 小程序 | `pages/apply/open/`                              | 表单明示同意勾选 + 授权检查 + 上传带 openid                               |
+| 小程序 | `pages/employee/edit/` · `pages/poster/`         | 隐私接口调用前授权检查                                                |
+| 小程序 | `pages/employee/me/`                             | 隐私政策入口（登录前后两态）                                             |
+| 小程序 | `utils/wechat.ts`                                | 删除失效的 `getWechatNickname`（getUserProfile 已收回，见第七轮改用原生填写能力） |
+| 小程序 | `utils/contact.ts` · `components/employee-card/` | 隐私被拒的失败分支（原来会静默失效）                                         |
+| 后端  | `internal/license/embed.go`                      | 公钥支持 `LICENSE_PUB` 覆盖 + 占位密钥自检                             |
+| 后端  | `cmd/server/main.go`                             | 私有部署用占位公钥即拒绝启动（排在验签之前）                                     |
+| 后端  | `internal/handler/upload.go`                     | 匿名上传端点限流（`upload:` 桶键）                                     |
+| 后端  | `internal/handler/media_check.go`                | 匿名上传带 openid 时照常送检                                         |
+| 后端  | `internal/handler/license_enforce.go`            | 席位判定抽成共享函数 `seatExceeded`                                  |
+| 后端  | `internal/handler/apply.go`                      | 审批路径补席位检查 + 补 `db.Create`/`db.Save` 错误处理                   |
+| 后端  | `internal/setting/setting.go`                    | 新增「匿名上传频率限制」设置项                                            |
 
 ### 验证
 
-- **小程序全量：19 个 spec / 356 例全绿**（含新增 `tests/privacy.spec.ts` 15 例；
+- **小程序全量：19 个 spec / 356 例全绿**（含新增 `tests/privacy.spec.ts` 15 例；  
   `apply_open` 22 / `employee_edit` 13 / `poster` 105 / `employee_me` 14 / `index_home` 33 无回归）。
 - **后端全量：`go test ./...` 22 个包全绿**（含新增 `internal/handler/commercial_readiness_test.go` 6 例
   + `internal/license/embed_test.go` 5 例）。
-- 前端 `vue-tsc --noEmit` 与 `vite build` 均通过（本轮未改前端源码；首次构建失败是沙箱文件写入代理
+- 前端 `vue-tsc --noEmit` 与 `vite build` 均通过（本轮未改前端源码；首次构建失败是沙箱文件写入代理  
   的 `EPIPE` 故障，沙箱外重跑正常）。
 - **反向验证**（确认测试在守护真实行为、不是假通过）：
   - 小程序侧破坏 `settle` 与 `ensurePrivacy` 两处实现 → **6 例 FAIL**；
   - 后端侧破坏席位检查与 openid 送检 → **2 例 FAIL**；
-  - 后端侧破坏公钥覆盖与占位密钥识别 → **4 例 FAIL**。
-  三次破坏均命中**恰好对应**的用例，还原后全绿。
+  - 后端侧破坏公钥覆盖与占位密钥识别 → **4 例 FAIL**。  
+    三次破坏均命中**恰好对应**的用例，还原后全绿。
 - `python3 miniprogram/tests/audit_class_collision.py` 无冲突（新增组件类名统一 `pc-` 前缀）。
 
 ### 仍需人工完成（代码侧无法代劳）
 
-1. **MP 后台配置《小程序用户隐私保护指引》**并声明用到的隐私类型
-   （昵称/头像、选中的照片或视频、相册写入、通讯录写入、剪切板；以及 openid 所属的「用户标识信息」）。
+1. **MP 后台配置《小程序用户隐私保护指引》**并声明用到的隐私类型  
+   （昵称/头像、选中的照片或视频、相册写入、通讯录写入、剪切板；以及 openid 所属的「用户标识信息」）。  
    **未声明对应类型时平台会直接禁用该接口**（`errno: 112`），代码再对也调不通。
 2. **发行方生成自有密钥对**（仅私有 / 独立部署需要；集中 / 平台模式不验本地许可证）：在**签发环境**跑 `scripts/license_setup.sh` 一键完成（或 `license keygen` 后自行填 `LICENSE_PUB`），**私钥只留在签发环境**。
 3. 真实微信昵称：**已在第七轮落地**——申请页改用 `<input type="nickname">`（原 `wx.getUserProfile` 已被平台收回，永远返回占位值「微信用户」）。
 
 ---
 
+
 ## 第三轮实施记录（C5 / C6 / C7 收口，2026-10-26）
 
 本轮把「数据泄露后赔不赔得起」相关三项补齐，P2 段只剩 **C2 流程闭环 / C3 保留期 / C4 Redis / C8 日志与 PITR**。
 
-| 项 | 落地内容 | 验证 |
-|---|---|---|
-| **C7** EXIF/GPS 剥离 | `internal/storage/image.go` `ProcessImage`：jpg/png 解码→重编码剥离全部元数据；gif/webp/mp4 透传；坏图 fail-open | `go test ./internal/storage/...` ok |
-| **C6** CI 密钥扫描 | `.gitleaks.toml` + `ci.yml` `secrets-scan` job | 本地 gitleaks 8.30.1 扫 199 commits：无白名单 6 处假值 → 加白名单 0 leaks |
-| **C5** PII 静态加密 | 见上方 C5 行；新增 `internal/pii`、`model/employee_pii.go`、`model/apply_pii.go`、`handler/pii_fields.go`、迁移 `0030`/`0031` | `go build ./...` / `go vet ./...` 干净；`go test ./...` **23 包全绿** |
+| 项                  | 落地内容                                                                                                             | 验证                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| **C7** EXIF/GPS 剥离 | `internal/storage/image.go` `ProcessImage`：jpg/png 解码→重编码剥离全部元数据；gif/webp/mp4 透传；坏图 fail-open                    | `go test ./internal/storage/...` ok                             |
+| **C6** CI 密钥扫描     | `.gitleaks.toml` + `ci.yml` `secrets-scan` job                                                                   | 本地 gitleaks 8.30.1 扫 199 commits：无白名单 6 处假值 → 加白名单 0 leaks      |
+| **C5** PII 静态加密    | 见上方 C5 行；新增 `internal/pii`、`model/employee_pii.go`、`model/apply_pii.go`、`handler/pii_fields.go`、迁移 `0030`/`0031` | `go build ./...` / `go vet ./...` 干净；`go test ./...` **23 包全绿** |
 
 **实施中踩到并已钉住的坑**（后人不要重犯）：
 
@@ -364,91 +376,93 @@
 
 ---
 
+
 ## 第四轮实施记录（E1 / E2 收口，2026-10-26）
 
 两项「低成本高感知」的体验缺陷。共同点是**不会报错、只会默默错**，因此都配了静态守门用例。
 
-| 项 | 改动 | 守门 |
-|---|---|---|
+| 项                 | 改动                                                                                                                                                            | 守门                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | **E1** 导航栏标题写死客户名 | `app.json` 全局标题 → 产品名；新增 `utils/brand.ts`（企业 → `brand_name` → 产品名的解析顺序）；海报页按 `card.company` 设标题；补 4 个页面功能性标题（编辑名片 / 登录 / 案例详情 / 服务详情）；首页自绘顶栏与分享标题兜底改为留白 / 产品名 | `tests/brand.spec.ts`：扫 `miniprogram/`（除 tests）断言不含演示租户名 + `app.json` 全局标题 === `FALLBACK_BRAND` |
-| **E2** 源码残留局域网 IP | `DEFAULT_BASE_URL` 默认空；`hasBaseUrl()` 守卫；基址为空时 `fetchPublicSettings` 与 `app.ts onLaunch` 不发请求；末尾斜杠归一；`preflight.sh` 空值由 `skip` 改为 `FAIL` | `tests/config.spec.ts`：默认必须空 / 若填只允许 https 或回环 / 空基址不发请求（反向验证时该用例实测 5.0s，正是被白等的那个超时） |
+| **E2** 源码残留局域网 IP | `DEFAULT_BASE_URL` 默认空；`hasBaseUrl()` 守卫；基址为空时 `fetchPublicSettings` 与 `app.ts onLaunch` 不发请求；末尾斜杠归一；`preflight.sh` 空值由 `skip` 改为 `FAIL`                      | `tests/config.spec.ts`：默认必须空 / 若填只允许 https 或回环 / 空基址不发请求（反向验证时该用例实测 5.0s，正是被白等的那个超时）            |
 
-**为什么 E2 不是「随便填个占位域名」**：种子基址是拉取后台配置的**唯一入口**。
-空着 / 填错 → 首连失败 → 永远拿不到后台下发的 `miniprogram_base_url` → 只能重新打包提审。
+**为什么 E2 不是「随便填个占位域名」**：种子基址是拉取后台配置的**唯一入口**。  
+空着 / 填错 → 首连失败 → 永远拿不到后台下发的 `miniprogram_base_url` → 只能重新打包提审。  
 所以默认值的正确形态是**空**（源码零地址），由部署方填，由 preflight 在发布前拦。
 
-**E1 的顺序不能反**：`brand_name` 是**部署方**品牌（平台模式下 = 平台名），
+**E1 的顺序不能反**：`brand_name` 是**部署方**品牌（平台模式下 = 平台名），  
 而名片/海报是员工替**自己企业**做的物料——企业名必须优先，否则客户的海报上顶着平台名。
 
 ---
 
+
 ## 第五轮实施记录（B3 存储配额 / B4 试用授权，2026-10-26）
 
-上一轮结束时，经营闭环只剩这两项：**B3 完全没做，B4 是「机制在那儿但默认可绕过」**。
+上一轮结束时，经营闭环只剩这两项：**B3 完全没做，B4 是「机制在那儿但默认可绕过」**。  
 两者的共同原则是**升级不能让存量部署突变**——这也是本轮的每一个取舍背后的判据。
 
-| 项 | 后端 | 前端 | 守门 |
-|---|---|---|---|
+| 项           | 后端                                                                                                                                                                                                                             | 前端                                                       | 守门                                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **B4** 试用授权 | `setting` 注册 `license_trial_enabled/days/seats`；`license/trial.go`（`TrialSpec` / `CreateTrialLicense` / `SetTenantLicense` / `TenantLicenseOf`）；开通企业改事务并落试用行；`handler/license_admin.go` 的 GET/PUT；`audit.ActionCompanyLicense` | 列表「授权」列（四态标签 + tooltip）；「授权与配额」弹窗（版本标识/席位/到期日/功能开关/存储上限） | `trial_test.go` 7 例；`commercial_license_storage_test.go` 的 `TestCompanyCreateGrantsTrialLicense` / `TestCompanyLicensePut`；`Companies.spec.ts` 的四态标签、回填、保存、过去日期二次确认 |
-| **B3** 存储配额 | `model/storage_usage.go` + 迁移 `0032`；`handler/storage_quota.go`（`checkStorageQuota` / `addStorageUsage` / `storageQuotaBytesFor` / `uploadCompanyID`）；`upload.go`、`storage.go`（presign）接入；`audit.ActionCompanyStorageQuota` | 列表「存储」列（`fmtBytes`）；弹窗内配额覆盖 + 已用量与全局兜底说明 | `TestUploadStorageQuota`（1MB 配额：600KB 放行 → 再 600KB 拒 → 被拒**不计**用量 → percent 58）；`TestStorageQuotaOverride`（租户覆盖压过全局、改配额不清用量、非法配额拒绝）；前端存储列与配额回填用例 |
+| **B3** 存储配额 | `model/storage_usage.go` + 迁移 `0032`；`handler/storage_quota.go`（`checkStorageQuota` / `addStorageUsage` / `storageQuotaBytesFor` / `uploadCompanyID`）；`upload.go`、`storage.go`（presign）接入；`audit.ActionCompanyStorageQuota`    | 列表「存储」列（`fmtBytes`）；弹窗内配额覆盖 + 已用量与全局兜底说明                 | `TestUploadStorageQuota`（1MB 配额：600KB 放行 → 再 600KB 拒 → 被拒**不计**用量 → percent 58）；`TestStorageQuotaOverride`（租户覆盖压过全局、改配额不清用量、非法配额拒绝）；前端存储列与配额回填用例                    |
 
 **四条不可反的取舍（都写进了代码注释）**：
 
-1. **存量企业不补授权行**。升级即给所有老客户套上「14 天 / 5 席」= 升级当天把人停服。
+1. **存量企业不补授权行**。升级即给所有老客户套上「14 天 / 5 席」= 升级当天把人停服。  
    所以只对「新开通的企业」落行；存量维持「无行 = 不限制」，要约束就由运营显式填写。
-2. **试用天数不按 `company.created_at` 现算**。现算的结果是：运营把试用期从 14 天改成 30 天，
+2. **试用天数不按 `company.created_at` 现算**。现算的结果是：运营把试用期从 14 天改成 30 天，  
    **所有在用租户的到期日一起往后漂**。落行是快照，改配置只影响以后新开的。
-3. **配额默认 0 = 不限**。与上一条同一原则；默认给个 500MB 会让升级后的第一次上传就报
+3. **配额默认 0 = 不限**。与上一条同一原则；默认给个 500MB 会让升级后的第一次上传就报  
    「存储空间已用尽」，而那时用户完全不知道有这回事。
-4. **配额/用量查库失败不拦上传**。宁可少算一次，也不要因为一次数据库抖动让整个企业传不了东西——
+4. **配额/用量查库失败不拦上传**。宁可少算一次，也不要因为一次数据库抖动让整个企业传不了东西——  
    那种情况下用户看到的是「空间已用尽」，而实际根本没满，支持成本极高。代价是日志会 WARN，需监控。
 
-**为什么到期日要按当天 23:59:59 落库**：客户理解的「到 12-31 到期」是这一天整天才算完；
+**为什么到期日要按当天 23:59:59 落库**：客户理解的「到 12-31 到期」是这一天整天才算完；  
 存成当天 `00:00` 会让客户在最后一天上午就被停服——这类「说不清是谁的错」的投诉最伤口碑。
 
-**为什么 `SetTenantLicense` 用 map 写库**：`expires_at` 要能写成 `NULL`。结构体零值会被 GORM
+**为什么 `SetTenantLicense` 用 map 写库**：`expires_at` 要能写成 `NULL`。结构体零值会被 GORM  
 序列化成 `'0000-00-00 00:00:00'`，MySQL 严格模式下直接报错，「清空到期 = 不过期」这条路就走不通。
 
-**反向验证**：摘掉 `license.CreateTrialLicense` 调用 → `TestCompanyCreateGrantsTrialLicense` 报
-`Received unexpected error`；摘掉 `checkStorageQuota` → `TestUploadStorageQuota` 报
-`expected int(1) actual float64(0)`；前端把「过去日期确认」短路成 `false` + 把过期标签改成 info →
-对应的两条 `Companies.spec.ts` 用例变红。全部还原后：后端 `go test ./...` **23 包全绿**，
+**反向验证**：摘掉 `license.CreateTrialLicense` 调用 → `TestCompanyCreateGrantsTrialLicense` 报  
+`Received unexpected error`；摘掉 `checkStorageQuota` → `TestUploadStorageQuota` 报  
+`expected int(1) actual float64(0)`；前端把「过去日期确认」短路成 `false` + 把过期标签改成 info →  
+对应的两条 `Companies.spec.ts` 用例变红。全部还原后：后端 `go test ./...` **23 包全绿**，  
 前端 `Companies.spec.ts` **29 例全绿**。
 
-**仍留的口子（已在代码注释与界面文案里写明）**：用量统计自功能启用起累计、不含历史文件；
-覆盖写（`SaveBytes` 的固定名对象）不扣减；直传按客户端上报的 `size` 记（宁可多记不可不记）；
+**仍留的口子（已在代码注释与界面文案里写明）**：用量统计自功能启用起累计、不含历史文件；  
+覆盖写（`SaveBytes` 的固定名对象）不扣减；直传按客户端上报的 `size` 记（宁可多记不可不记）；  
 **用量接口拉取失败时不提交配额**（否则会把客户已设的上限悄悄改回「跟随全局」），并明确提示只保存了授权。
 
 **顺带修掉的两个既有缺口**（跑全量测试时暴露，都不是本轮引入的）：
 
-1. **审计中文名表缺 4 个动作**（`employee.cancel` / `employee.export` / `company.license` /
-   `company.storage_quota`）。`audit.spec.ts` 的跨端守门（读 `audit.go` 比对）一直红着——
-   界面上会把 `employee.cancel` 这样的原始键直接摊给运营看。前两个是 A2 轮次遗漏的，
+1. **审计中文名表缺 4 个动作**（`employee.cancel` / `employee.export` / `company.license` /  
+   `company.storage_quota`）。`audit.spec.ts` 的跨端守门（读 `audit.go` 比对）一直红着——  
+   界面上会把 `employee.cancel` 这样的原始键直接摊给运营看。前两个是 A2 轮次遗漏的，  
    后两个是本轮新增。**这就是守门用例的价值：漏了就红，不靠人记。**
-2. **`request.ts` 取 `resp.headers['x-request-id']` 没用可选链**：测试替身/自定义 adapter
-   返回的响应没有 `headers` 时，整个响应拦截器直接抛 TypeError，所有业务错误都变成
-   `Cannot read properties of undefined (reading 'x-request-id')`，真实原因全部丢失
+2. **`request.ts` 取 `resp.headers['x-request-id']` 没用可选链**：测试替身/自定义 adapter  
+   返回的响应没有 `headers` 时，整个响应拦截器直接抛 TypeError，所有业务错误都变成  
+   `Cannot read properties of undefined (reading 'x-request-id')`，真实原因全部丢失  
    （`request.spec.ts` 6 条全红）。改为可选链 + 补一条「没有 headers 也不崩」的用例。
-
 
 ## 第六轮实施记录（C2 / C3 / C8 / D1–D4，2026-10-27）
 
-本轮把**运维兜底**与**工程门禁**两层收口。七项全部落地，其中四条是不可反的取舍，
+本轮把**运维兜底**与**工程门禁**两层收口。七项全部落地，其中四条是不可反的取舍，  
 先写在这里，免得以后有人「顺手优化」掉：
 
 ### 1. C3 审计保留期：**默认 0 = 永不自动清理**
 
-删除审计日志是**不可逆**的，而审计的价值恰恰在「出事之后能翻到很久以前」。
-若缺省就清理，升级当天会把客户的存量证据清空——这与 B3（配额默认不限）、
+删除审计日志是**不可逆**的，而审计的价值恰恰在「出事之后能翻到很久以前」。  
+若缺省就清理，升级当天会把客户的存量证据清空——这与 B3（配额默认不限）、  
 B4（存量不补授权）是同一条纪律：**升级不得突变存量**。所以必须由运维显式填天数才生效。
 
 配套的三个细节都不是装饰：
-- **分批删除**（每批 2000、单 tick 上限 10 万）。一次 DELETE 清掉几十万行会在 MySQL 上
-  长时间持锁，而这张表还在被业务持续写入；分批把单次持锁压到毫秒级。
-  分批写法是「先按主键查 id、再按 id 删」——MySQL 不允许 `IN` 子查询里写 `LIMIT`，
+
+- **分批删除**（每批 2000、单 tick 上限 10 万）。一次 DELETE 清掉几十万行会在 MySQL 上  
+  长时间持锁，而这张表还在被业务持续写入；分批把单次持锁压到毫秒级。  
+  分批写法是「先按主键查 id、再按 id 删」——MySQL 不允许 `IN` 子查询里写 `LIMIT`，  
   SQLite 不支持 `DELETE ... LIMIT`，这是两种库都能跑的唯一写法。
-- **清理动作本身记一条 `audit.purge`**（新增 `ActorSystem` 操作者类型）。能删日志的人
-  同时也能抹掉自己的痕迹，所以「什么时候、按多少天、清了多少条」必须留痕。
+- **清理动作本身记一条 `audit.purge`**（新增 `ActorSystem` 操作者类型）。能删日志的人  
+  同时也能抹掉自己的痕迹，所以「什么时候、按多少天、清了多少条」必须留痕。  
   错误文本**不进 detail**——数据库错误可能携带连接串（含密码），审计表不能变成新的泄密面。
 - **没删到东西时不留痕**。否则每个 tick 都往审计表里塞一条空跑记录，很快淹没真正有用的行。
 
@@ -456,44 +470,46 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 
 ### 2. C8 结构化日志：**包装标准 log 的输出目标，而不是换日志库**
 
-全站已有上百处 `log.Printf`，换日志库要改所有调用点，还会把 `[WARN]` 这类已被运维
-写进告警规则的前缀一起改掉。这里改成包装 `log.SetOutput`——JSON 模式下把已打出的每一行
+全站已有上百处 `log.Printf`，换日志库要改所有调用点，还会把 `[WARN]` 这类已被运维  
+写进告警规则的前缀一起改掉。这里改成包装 `log.SetOutput`——JSON 模式下把已打出的每一行  
 包成 JSONL，既有代码一行都不用改，级别从既有的方括号标签推断：
+
 - 认不出的标签按 `info`，**绝不丢行**（排障时最需要的往往正是那一行）；
-- 连续标签取**最严重**的一个——`[MIGRATE][FATAL]` 若只认第一个标签，数据库迁移失败
+- 连续标签取**最严重**的一个——`[MIGRATE][FATAL]` 若只认第一个标签，数据库迁移失败  
   这种致命错误会被记成普通 info，告警规则直接漏掉；
-- gin 自己的两个 writer 也接进来（`DefaultWriter` / `DefaultErrorWriter`），
+- gin 自己的两个 writer 也接进来（`DefaultWriter` / `DefaultErrorWriter`），  
   否则 gin 的启动日志与 panic 栈会以纯文本混进 JSONL，让采集器那几行解析失败。
 
-访问日志是真的字段化（`method/path/status/latency_ms/request_id`）——「按路径聚合 5xx」
+访问日志是真的字段化（`method/path/status/latency_ms/request_id`）——「按路径聚合 5xx」  
 这条最常用，自由文本只能靠正则捞。**文本模式下格式一字不改**，运维既有的 grep 规则不因升级失效。
 
 ### 3. C8 `/metrics` 白名单：**配错即整体拒绝（fail-closed）**
 
-`METRICS_ALLOW_CIDR` 是第二道门（第一道是 `metrics_enabled` 默认关）。任一条 CIDR 解析
-失败时**全部拒绝**而不是放行：配了白名单却没生效，是最难发现的一类暴露——
-「以为限制了」比「知道没限制」危险得多。启动日志会点名哪一条解析失败。
-另一侧保持宽松：列表为空时不额外限制（没配第二道门不该顺手把第一道门也堵死，
+`METRICS_ALLOW_CIDR` 是第二道门（第一道是 `metrics_enabled` 默认关）。任一条 CIDR 解析  
+失败时**全部拒绝**而不是放行：配了白名单却没生效，是最难发现的一类暴露——  
+「以为限制了」比「知道没限制」危险得多。启动日志会点名哪一条解析失败。  
+另一侧保持宽松：列表为空时不额外限制（没配第二道门不该顺手把第一道门也堵死，  
 否则配了 `METRICS_ENABLED=1` 的人会得到一个永远 404 的监控端点且不知道为什么）。
 
 反向验证：把 fail-closed 改成放行 → `TestNewIPAllowlistRules` 变红。
 
 ### 4. D1 lint：**只留「报出来一定是问题」的规则**
 
-后端 `errcheck / govet / ineffassign / staticcheck / unused`，前端「未使用变量/导入 + Vue 模板硬错误 + 少数 JS 陷阱」。
-**刻意不启用**：gofmt（存量文件有 Go 版本导致的注释排版差异，一开就是上百处噪音）、
-`no-explicit-any`、命名/复杂度/排版类规则。理由是：风格类规则一开就是几十上百条，
+后端 `errcheck / govet / ineffassign / staticcheck / unused`，前端「未使用变量/导入 + Vue 模板硬错误 + 少数 JS 陷阱」。  
+**刻意不启用**：gofmt（存量文件有 Go 版本导致的注释排版差异，一开就是上百处噪音）、  
+`no-explicit-any`、命名/复杂度/排版类规则。理由是：风格类规则一开就是几十上百条，  
 结局只有两种——花几天改代码，或者加一堆 `nolint` / `eslint-disable` 把它变成摆设，两头都不划算。
 
-存量已清零（后端 29 → 0，前端 25 → 0）。修的时候有一条纪律：**每个 `_ =` 都必须带一句
-「为什么不判这个错」**，只在真正无后果的清理路径上用；写路径的 Close 一律照常判错
-（`config/file.go` 写配置、`mpupload.go` 写私钥——这两个的 Close 失败意味着数据没落盘，
+存量已清零（后端 29 → 0，前端 25 → 0）。修的时候有一条纪律：**每个 `_ =` 都必须带一句  
+「为什么不判这个错」**，只在真正无后果的清理路径上用；写路径的 Close 一律照常判错  
+（`config/file.go` 写配置、`mpupload.go` 写私钥——这两个的 Close 失败意味着数据没落盘，  
 后面报错会更晚、更难定位）。
 
 ### 5. D2 / D4：**先非阻塞**
 
 依赖漏洞扫描与端到端冒烟都设了 `continue-on-error`。理由一致：
-- 漏洞扫描报的相当一部分 CVE 在本项目里根本调不到那条路径，修它往往要升大版本，
+
+- 漏洞扫描报的相当一部分 CVE 在本项目里根本调不到那条路径，修它往往要升大版本，  
   一上来就当门禁＝红灯常态化＝没人看；
 - 端到端冒烟依赖「起真实进程 + 自重启 + 端口可用」，runner 上偶发环境性抖动。
 
@@ -502,91 +518,94 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 > **✅ 后续订正（2026-11-09 复核：两条都已转正式门禁）**
 >
 > - D2 于 2026-11-03 清零运行时基线后摘掉 `continue-on-error`（见第十六轮 §2）。
-> - D4 于 2026-11-09 摘掉：最近 12 次 CI 该 job 全部 success，脚本的动态端口 /
+> - D4 于 2026-11-09 摘掉：最近 12 次 CI 该 job 全部 success，脚本的动态端口 /  
 >   `--noproxy '*'` / 探活重试已消掉起先担心的 runner 抖动；本地复跑亦全绿。
-> - 同日还把 `backend-mysql` 从「需配 `TEST_MYSQL_DSN` 才触发」改成 service 容器
->   自供给的必跑门禁。**现在 12 个 job 全部阻塞合并**，本节「先非阻塞」是当时的
+> - 同日还把 `backend-mysql` 从「需配 `TEST_MYSQL_DSN` 才触发」改成 service 容器  
+>   自供给的必跑门禁。**现在 12 个 job 全部阻塞合并**，本节「先非阻塞」是当时的  
 >   阶段性结论，保留作追溯，不再是现状描述。
 
 ### 6. 本轮踩到并记下的两个坑
 
-1. **bash 全角标点吞变量名**：`$PORT（未配置）` 里的全角括号被 bash 当成变量名的一部分
-   （`PORT（` 未绑定 → `unbound variable`）。本项目脚本里凡是「变量名紧跟中文标点」的地方
+1. **bash 全角标点吞变量名**：`$PORT（未配置）` 里的全角括号被 bash 当成变量名的一部分  
+   （`PORT（` 未绑定 → `unbound variable`）。本项目脚本里凡是「变量名紧跟中文标点」的地方  
    一律写成 `${VAR}`，已用脚本扫一遍修掉（`e2e_smoke.sh` 10 处、`backup_binlog.sh` 4 处）。
-2. **改 `defer os.Remove(tmpName)` 成同步调用**：为了让 errcheck 闭嘴，我第一次改成了
-   `_ = os.Remove(tmpName)`，结果临时文件在 rename 之前就被删掉——6 个测试立刻变红。
-   正确写法是 `defer func() { _ = os.Remove(tmpName) }()`。**lint 驱动的修改同样会引入行为变化，
+2. **改 `defer os.Remove(tmpName)` 成同步调用**：为了让 errcheck 闭嘴，我第一次改成了  
+   `_ = os.Remove(tmpName)`，结果临时文件在 rename 之前就被删掉——6 个测试立刻变红。  
+   正确写法是 `defer func() { _ = os.Remove(tmpName) }()`。**lint 驱动的修改同样会引入行为变化，  
    改完必须跑测试。**
+
+
 
 ### 7. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go build` / `go vet` / `golangci-lint run`（v2.15.0） | 干净 / 干净 / **0 issue** |
-| 后端 `go test ./...` | 全绿（新增 `internal/audit` 12 例、`internal/logx` 10 例、中间件 3 例） |
-| 前端 `vue-tsc --noEmit` / `eslint .` | 干净 / **0 error 0 warning** |
-| 前端受影响的 11 个 spec 逐个复跑 | 全绿 |
-| 恢复演练（SQLite / MySQL 各一次） | 均通过，记录存 `docs/drill-records/2026-10-27-{sqlite,mysql}.md` |
-| 端到端冒烟 `scripts/e2e_smoke.sh` | 七步全 PASS |
-| 第三方许可清单 `--check`（新增 116 个 dev 依赖后） | 仍一致（清单只统计运行时依赖） |
+| 项                                                       | 结果                                                        |
+| ------------------------------------------------------- | --------------------------------------------------------- |
+| 后端 `go build` / `go vet` / `golangci-lint run`（v2.15.0） | 干净 / 干净 / **0 issue**                                     |
+| 后端 `go test ./...`                                      | 全绿（新增 `internal/audit` 12 例、`internal/logx` 10 例、中间件 3 例） |
+| 前端 `vue-tsc --noEmit` / `eslint .`                      | 干净 / **0 error 0 warning**                                |
+| 前端受影响的 11 个 spec 逐个复跑                                   | 全绿                                                        |
+| 恢复演练（SQLite / MySQL 各一次）                                | 均通过，记录存 `docs/drill-records/2026-10-27-{sqlite,mysql}.md` |
+| 端到端冒烟 `scripts/e2e_smoke.sh`                            | 七步全 PASS                                                  |
+| 第三方许可清单 `--check`（新增 116 个 dev 依赖后）                     | 仍一致（清单只统计运行时依赖）                                           |
 
 ---
 
 ## 第七轮实施记录（两项「人工事项」收口，2026-10-27）
 
-第六轮结束时还剩两条被标为「人工」的项：`PII_ENC_KEY` 生产必设、真实昵称要改
+第六轮结束时还剩两条被标为「人工」的项：`PII_ENC_KEY` 生产必设、真实昵称要改  
 `<input type="nickname">`。复盘后两者的「不可代码化」程度并不一样，本轮分别处理。
+
 
 ### 1. PII_ENC_KEY：从「只告警」收紧为「启动硬门槛」，并让安装向导自动签发
 
-**原来为什么不敢拦**：怕拒启把「clone 即跑 / 首次安装 / 测试」全搞挂。
-**解法是先把「首次安装」这条堵上**——让安装向导自己签发密钥，于是被拦的就只剩
+**原来为什么不敢拦**：怕拒启把「clone 即跑 / 首次安装 / 测试」全搞挂。  
+**解法是先把「首次安装」这条堵上**——让安装向导自己签发密钥，于是被拦的就只剩  
 「手工部署漏设」这一真正需要有人喊一声的场景。
 
 - `setup.Install`：安装时若 `PII_ENC_KEY` 尚未配置，随机生成 32 字节并写入 `data/runtime.env`。
-  - **必须用 `base64.StdEncoding`，不能复用同文件的 `secret()`（RawURLEncoding）**：
-    `pii` 包按 StdEncoding 解码，`-` / `_` 会被判为非法字符；拿 `secret(32)` 当密钥会
-    「密钥格式错误」，且只在随机值里恰好出现这两个字符时才暴露——本地跑十次都正常、
+  - **必须用 `base64.StdEncoding`，不能复用同文件的 `secret()`（RawURLEncoding）**：  
+    `pii` 包按 StdEncoding 解码，`-` / `_` 会被判为非法字符；拿 `secret(32)` 当密钥会  
+    「密钥格式错误」，且只在随机值里恰好出现这两个字符时才暴露——本地跑十次都正常、  
     上线某次就起不来。`TestGeneratedPIIKeyAcceptedByPIIPackage` 钉死这条。
-- `cmd/server`：新增 `piiKeyGate()`——未设置 → 拒绝启动；格式错误 → 拒绝启动且
+- `cmd/server`：新增 `piiKeyGate()`——未设置 → 拒绝启动；格式错误 → 拒绝启动且  
   **不受 `ALLOW_INSECURE` 影响**（放行会让此后每次加解密都失败）；`ALLOW_INSECURE=1` → 放行并留痕。
-- **打通配置文件形态**：`pii` 包在包级 `init` 里读环境变量，而 `init` 早于 `config.Load()`——
-  写进配置文件的密钥此前**根本读不到**。新增 `pii.Reload()`，由 `syncPIIKeyFromConfig()`
+- **打通配置文件形态**：`pii` 包在包级 `init` 里读环境变量，而 `init` 早于 `config.Load()`——  
+  写进配置文件的密钥此前**根本读不到**。新增 `pii.Reload()`，由 `syncPIIKeyFromConfig()`  
   把配置值补进环境变量后重新装载，两种部署形态才一致。
 
-真跑验证（编译出 `/tmp/wc-server`）：① 配置文件无密钥 → 打印 FATAL 并退出；
-② 追加 `openssl rand -base64 32` → 正常起（`database driver=sqlite` … `listen`）；
+真跑验证（编译出 `/tmp/wc-server`）：① 配置文件无密钥 → 打印 FATAL 并退出；  
+② 追加 `openssl rand -base64 32` → 正常起（`database driver=sqlite` … `listen`）；  
 ③ `ALLOW_INSECURE=1` → 起并打 `[SECURITY][ALLOW_INSECURE]` 留痕。
 
 ### 2. 昵称：改用官方「头像昵称填写能力」
 
-`wx.getUserProfile` 自 2022-10-25 被平台收回，此后永远返回占位值「微信用户」，
-原来的「授权获取」按钮点了等于白点。头像此前已是 `open-type="chooseAvatar"`，
+`wx.getUserProfile` 自 2022-10-25 被平台收回，此后永远返回占位值「微信用户」，  
+原来的「授权获取」按钮点了等于白点。头像此前已是 `open-type="chooseAvatar"`，  
 本轮把昵称补齐为同一套能力：
 
-- `pages/apply/open/open.wxml`：昵称行由「文本 + 授权获取按钮」改为
+- `pages/apply/open/open.wxml`：昵称行由「文本 + 授权获取按钮」改为  
   `<input type="nickname">`，值经既有 `bindinput` 写入 `form.nickname`。
 - `pages/apply/open/open.ts`：删除 `authorizeNickname` 与 `getWechatNickname` 导入。
-- `utils/wechat.ts`：**删除** `getWechatNickname`——它是「调它就能拿到昵称」的错觉来源，
+- `utils/wechat.ts`：**删除** `getWechatNickname`——它是「调它就能拿到昵称」的错觉来源，  
   留着只会让人再踩一次；删除处留注释说明改用原生填写能力。
-- 授权弹窗交给微信自兜（与既有 `chooseAvatar` 处理一致），代码不额外拦；
+- 授权弹窗交给微信自兜（与既有 `chooseAvatar` 处理一致），代码不额外拦；  
   前提是 MP 后台已声明「收集你的昵称、头像」（未声明平台直接禁用，`errno 112`）。
 
-**踩到的坑**：源码守门用例最初写 `expect(wxml).toMatch(/type="nickname"/)`，
-被**自己写的注释**命中——注释里也提到了 `type="nickname"` 这个写法，
-于是「把控件改回普通 input」这种真回退也不会变红。修法是匹配前先剥掉 `<!-- -->`。
+**踩到的坑**：源码守门用例最初写 `expect(wxml).toMatch(/type="nickname"/)`，  
+被**自己写的注释**命中——注释里也提到了 `type="nickname"` 这个写法，  
+于是「把控件改回普通 input」这种真回退也不会变红。修法是匹配前先剥掉 `<!-- -->`。  
 反向验证：改成 `type="text"` → 红；还原 → 绿。
 
 ### 3. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go build` / `go vet` / `golangci-lint run` | 干净 / 干净 / **0 issue** |
-| `go test`（pii / setup / cmd/server） | 全绿（新增 `TestReloadPicksUpNewKey`、`TestGeneratedPIIKeyAcceptedByPIIPackage`、`TestPIIKeyGate` 四个子例） |
-| 真二进制三种形态（漏设 / 已设 / ALLOW_INSECURE） | 拒绝启动 / 正常起 / 放行并留痕 |
-| `scripts/e2e_smoke.sh` | 七步全 PASS（走向导的新装不被新门槛拦住） |
-| 小程序 `apply_open.spec.ts` / `employee_login.spec.ts` | 23 + 9 全绿 |
-| 反向验证 ×2 | 门槛置空 → `TestPIIKeyGate` 红；`type="nickname"` 改 `text` → 守门红；均还原后转绿 |
+| 项                                                   | 结果                                                                                               |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 后端 `go build` / `go vet` / `golangci-lint run`      | 干净 / 干净 / **0 issue**                                                                            |
+| `go test`（pii / setup / cmd/server）                 | 全绿（新增 `TestReloadPicksUpNewKey`、`TestGeneratedPIIKeyAcceptedByPIIPackage`、`TestPIIKeyGate` 四个子例） |
+| 真二进制三种形态（漏设 / 已设 / ALLOW_INSECURE）                  | 拒绝启动 / 正常起 / 放行并留痕                                                                               |
+| `scripts/e2e_smoke.sh`                              | 七步全 PASS（走向导的新装不被新门槛拦住）                                                                          |
+| 小程序 `apply_open.spec.ts` / `employee_login.spec.ts` | 23 + 9 全绿                                                                                        |
+| 反向验证 ×2                                             | 门槛置空 → `TestPIIKeyGate` 红；`type="nickname"` 改 `text` → 守门红；均还原后转绿                                |
 
 ---
 
@@ -594,64 +613,64 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 
 ### 1. 问题：装完就带着「别人的东西」
 
-用户装完全新版后台第一眼看到的是：一家叫「廊坊市朗汇机电设备有限公司」的企业，
+用户装完全新版后台第一眼看到的是：一家叫「廊坊市朗汇机电设备有限公司」的企业，  
 外加 7 条业绩分类。根因不在安装向导，而在**迁移脚本里混进了业务种子数据**：
 
-| 来源 | 内容 | 影响面 |
-|---|---|---|
-| `migrations/0001_init.sql` | 7 条 `achievement_categories`（居住住宅/政务办公/…） | 只在 MySQL 新建库出现（SQLite 走 AutoMigrate，本来就没有） |
-| `migrations/0011_company_tenant.sql` | `INSERT company (1, '廊坊市朗汇…')` | 两种引擎都会出现 |
+| 来源                                   | 内容                                        | 影响面                                        |
+| ------------------------------------ | ----------------------------------------- | ------------------------------------------ |
+| `migrations/0001_init.sql`           | 7 条 `achievement_categories`（居住住宅/政务办公/…） | 只在 MySQL 新建库出现（SQLite 走 AutoMigrate，本来就没有） |
+| `migrations/0011_company_tenant.sql` | `INSERT company (1, '廊坊市朗汇…')`            | 两种引擎都会出现                                   |
 
-演示数据的真实来源是 `cmd/devserver` 的 `seedDemoData()`（企业信息/8 分类/10 案例/4 服务/
+演示数据的真实来源是 `cmd/devserver` 的 `seedDemoData()`（企业信息/8 分类/10 案例/4 服务/  
 1 员工/1 管理员 + 27 张占位图），那套东西是给本地联调用的，不该出现在客户库里。
 
 ### 2. 做法：零数据为默认 + 演示包改为「安装时可选」
 
-1. **迁移只放表结构**。摘掉上面两处 INSERT。已上线库不受影响——迁移按文件名记账
+1. **迁移只放表结构**。摘掉上面两处 INSERT。已上线库不受影响——迁移按文件名记账  
    （`schema_migrations`），不会重放；新装库从此是干净的空库。
-2. **演示数据下沉到 `internal/demoseed`**。原来在 `cmd/devserver`（package main），
-   安装向导在生产二进制里、且 `main` 之间不能互相 import，必须下沉。
+2. **演示数据下沉到 `internal/demoseed`**。原来在 `cmd/devserver`（package main），  
+   安装向导在生产二进制里、且 `main` 之间不能互相 import，必须下沉。  
    `demoseed.Load(db, Options{})` 一套代码被两个使用方复用：
    - `cmd/devserver`：每次启动都写，口令固定（联调要反复登录）；
-   - `internal/setup`：只在勾选时写一次，**口令随机生成**并在安装结果里回显一次。
-   商用库里绝不能出现「文档里写明的已知口令」——那是后门，不是演示。
-3. **安装向导加第四个表单块「初始数据」**（默认不勾）。勾选时写入整套样板，
+   - `internal/setup`：只在勾选时写一次，**口令随机生成**并在安装结果里回显一次。  
+     商用库里绝不能出现「文档里写明的已知口令」——那是后门，不是演示。
+3. **安装向导加第四个表单块「初始数据」**（默认不勾）。勾选时写入整套样板，  
    安装完成页列出两个演示账号与随机口令（库里只有哈希，离页即失）。
-4. **`InstallResult` 增加 `demo` / `warnings`**。演示数据写失败只降级为 warning，
-   不让整个安装报错：此时库与超管已就绪，报错重试会被「新鲜库守卫」挡住，
+4. **`InstallResult` 增加 `demo` / `warnings`**。演示数据写失败只降级为 warning，  
+   不让整个安装报错：此时库与超管已就绪，报错重试会被「新鲜库守卫」挡住，  
    运维会被卡死在半路（一个已存在的设计陷阱，不再给它加新的触发点）。
 
 ### 3. 顺带修掉的一个顺序陷阱（最贵的一条）
 
-演示员工的手机号**盲索引**是用「写入那一刻的 PII 密钥」算出来的。原安装流程里
-`PII_ENC_KEY` 是**最后一步写配置文件时**才签发的，若照原顺序插入演示数据，
-员工行会用内置 dev 密钥算盲索引；重启换成真密钥后，这个员工永远查不到
+演示员工的手机号**盲索引**是用「写入那一刻的 PII 密钥」算出来的。原安装流程里  
+`PII_ENC_KEY` 是**最后一步写配置文件时**才签发的，若照原顺序插入演示数据，  
+员工行会用内置 dev 密钥算盲索引；重启换成真密钥后，这个员工永远查不到  
 （小程序登录报「账号不存在」），而报错信息与密钥毫无关联，且没有 re-key 机制。
 
-修法：把密钥签发提到「写任何 PII 之前」，并新增 `pii.SetKey()` **在内存中**装钥
-（不改环境变量——env 有「已设置」语义，安装中途失败重试时会让人误判密钥已就绪、
+修法：把密钥签发提到「写任何 PII 之前」，并新增 `pii.SetKey()` **在内存中**装钥  
+（不改环境变量——env 有「已设置」语义，安装中途失败重试时会让人误判密钥已就绪、  
 漏写进配置文件）。配置文件仍在最后一步原子写。
 
 ### 4. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go build ./...` / `go vet` / `golangci-lint run ./...` | 干净 / 干净 / **0 issue** |
-| `go test ./...`（26 个包） | 全绿 |
-| 新增 `internal/demoseed` 6 例 | 整套落齐 / 账号可登录 / 指定口令 / 幂等 / 盲索引跟随当前密钥 / 空目录不报错 |
-| 新增 `setup` 2 例 | `TestInstallLeavesNoBusinessData`（零数据 + 平台超管 company_id=0 + 素材零落盘）、`TestInstallWithDemoData`（9 张表行数 + 素材落盘 + 按配置文件密钥能查到员工 + 口令与哈希配对） |
-| 新增 `migrate` 1 例 | `TestMigrationsCarryNoBusinessData`（剥注释后禁止任何 `INSERT INTO`） |
-| 反向验证 ×3 | 0011 塞回 INSERT → 迁移守卫红；去掉提前的 `pii.SetKey` → 「查不到演示员工」红；强制 `LoadDemoData` → 零数据用例红。均还原后转绿 |
+| 项                                                          | 结果                                                                                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 后端 `go build ./...` / `go vet` / `golangci-lint run ./...` | 干净 / 干净 / **0 issue**                                                                                                                |
+| `go test ./...`（26 个包）                                     | 全绿                                                                                                                                   |
+| 新增 `internal/demoseed` 6 例                                 | 整套落齐 / 账号可登录 / 指定口令 / 幂等 / 盲索引跟随当前密钥 / 空目录不报错                                                                                        |
+| 新增 `setup` 2 例                                             | `TestInstallLeavesNoBusinessData`（零数据 + 平台超管 company_id=0 + 素材零落盘）、`TestInstallWithDemoData`（9 张表行数 + 素材落盘 + 按配置文件密钥能查到员工 + 口令与哈希配对） |
+| 新增 `migrate` 1 例                                           | `TestMigrationsCarryNoBusinessData`（剥注释后禁止任何 `INSERT INTO`）                                                                          |
+| 反向验证 ×3                                                    | 0011 塞回 INSERT → 迁移守卫红；去掉提前的 `pii.SetKey` → 「查不到演示员工」红；强制 `LoadDemoData` → 零数据用例红。均还原后转绿                                             |
 
-> 迁移守卫的**注释剥离**是必须的：这两个文件现在正写着「原先是 INSERT …」的说明，
+> 迁移守卫的**注释剥离**是必须的：这两个文件现在正写着「原先是 INSERT …」的说明，  
 > 不剥注释会被自己的注释命中，真回退反而不红（第七轮同款坑，已内建）。
 
 ### 5. 仍未落地（下一批）
 
-- **平台超管「切换当前企业」**：后端 `?companyId=` 三处（企业内容 / 审核 / 统计）都已支持，
+- **平台超管「切换当前企业」**：后端 `?companyId=` 三处（企业内容 / 审核 / 统计）都已支持，  
   是纯前端活——顶栏加切换器并把参数透传下去，未选时给空态。
-- **新建企业自动复制分类模板**：零数据后新企业一个业绩分类都没有。分类属于客户业务内容，
-  不该在迁移里预置；正确做法是「开通企业时复制一份模板」（当前开通企业只种子了
+- **新建企业自动复制分类模板**：零数据后新企业一个业绩分类都没有。分类属于客户业务内容，  
+  不该在迁移里预置；正确做法是「开通企业时复制一份模板」（当前开通企业只种子了  
   公司信息/简介/首页布局三件套）。
 
 ---
@@ -660,113 +679,116 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 
 ### 1. 缺口：平台超管的「全部企业」视角没法收窄
 
-零数据基线之后，平台超管要做的第一件事是「新建企业 → 给这家企业录内容」。
+零数据基线之后，平台超管要做的第一件事是「新建企业 → 给这家企业录内容」。  
 但在此之前，后台**没有任何地方能指定「我现在管的是哪家」**：
 
-| 后端行为 | 后果 |
-|---|---|
-| 企业内容接口 `targetCompanyID`：平台超管不传 `?companyId=` → **回落 1 号企业** | 改着 B 家的公司信息，实际写进 1 号企业 |
-| 统计 / 审核 / 员工接口 `scopeCond`：平台超管不传 → **不按企业过滤** | 几家企业的数据混在一张表里，看着像「汇总」，其实是串数据 |
+| 后端行为                                                         | 后果                           |
+| ------------------------------------------------------------ | ---------------------------- |
+| 企业内容接口 `targetCompanyID`：平台超管不传 `?companyId=` → **回落 1 号企业** | 改着 B 家的公司信息，实际写进 1 号企业       |
+| 统计 / 审核 / 员工接口 `scopeCond`：平台超管不传 → **不按企业过滤**               | 几家企业的数据混在一张表里，看着像「汇总」，其实是串数据 |
 
 两种都不会报错，也都不弹提示——属于最难排查的一类。
 
+
 ### 2. 做法：一个注入点 + 一处硬拦截
 
-- **请求作用域收在一处**（`store/companyScope.ts` + `api/request.ts` 的请求拦截器）：
-  平台超管选了企业后，所有 `/admin/**` 请求自动带 `?companyId=`，调用方已显式传的不覆盖。
-  为什么不做「每个 api 函数加个参数」：企业内容 6 页、审核 2 页、统计 3 个端点、员工 5 个操作，
-  逐个传必漏，漏了不报错、只静默串数据——把遗漏面从「N 个调用点」收敛成「1 个拦截器」。
+- **请求作用域收在一处**（`store/companyScope.ts` + `api/request.ts` 的请求拦截器）：  
+  平台超管选了企业后，所有 `/admin/**` 请求自动带 `?companyId=`，调用方已显式传的不覆盖。  
+  为什么不做「每个 api 函数加个参数」：企业内容 6 页、审核 2 页、统计 3 个端点、员工 5 个操作，  
+  逐个传必漏，漏了不报错、只静默串数据——把遗漏面从「N 个调用点」收敛成「1 个拦截器」。  
   用叶子模块而不是让 request 直接读 Pinia store，是为了避开 store → api → request → store 的循环依赖。
-- **未选企业 = 硬拦截**（`AdminLayout` 的 `needPickCompany`）：企业内容 / 统计 / 审核 / 员工页
-  渲染「请先选择要管理的企业」空态，**不发请求**；平台级页面（企业管理 / 系统设置 / 账号 /
+- **未选企业 = 硬拦截**（`AdminLayout` 的 `needPickCompany`）：企业内容 / 统计 / 审核 / 员工页  
+  渲染「请先选择要管理的企业」空态，**不发请求**；平台级页面（企业管理 / 系统设置 / 账号 /  
   操作日志 / CDN / 内容安全）不受影响。宁可挡住，也不要让后端那两种缺省行为在界面上出现。
-- **切换企业 = 重建页面**：`<component :key="route.path + '#' + tenant.currentId">`。
+- **切换企业 = 重建页面**：`<component :key="route.path + '#' + tenant.currentId">`。  
   不重建的话页面还是上一家的数据，而「保存」按钮是活的——那是最坏的一种错。
-- 顶栏选择器（桌面内联 / 手机端收进头像下拉 → 弹窗）共用 `components/CompanyPicker.vue`；
+- 顶栏选择器（桌面内联 / 手机端收进头像下拉 → 弹窗）共用 `components/CompanyPicker.vue`；  
   企业停用仍可选中查看历史内容，但列表里标「已停用」。
-- 顺带补齐 `GET /api/admin/media-checks` 的 `?companyId=`（原先是手写 `CurrentCompanyID != 0`
+- 顺带补齐 `GET /api/admin/media-checks` 的 `?companyId=`（原先是手写 `CurrentCompanyID != 0`  
   判断，平台超管无法收窄）。不收窄的话顶栏选了 A 家、内容安全页却列着所有家。
+
 
 ### 3. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 前端全量 `vitest`（单 fork） | **60 文件 / 878 例全绿**（本批 +26） |
-| `vue-tsc --noEmit` / `eslint` | 0 错 / 0 报错 |
-| 后端 `go test ./...` | 26 包全绿；`golangci-lint`（连同上一批）0 issue |
-| 新增 `store/tenant.spec.ts`（10 例） | 企业管理员固定本企业且不注入 / needPick / 持久化 / 取消 / 刷新恢复 / 只拉一次 / 失败不清空 / 存下的企业已不存在则自动清 / 搜索不清选择 / clear |
-| 新增 `request.spec.ts`（+5 例） | 自动带 companyId / 补 params / 未激活不加 / 非 `/admin` 不加 / 显式传的不覆盖 |
+| 项                               | 结果                                                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 前端全量 `vitest`（单 fork）           | **60 文件 / 878 例全绿**（本批 +26）                                                                     |
+| `vue-tsc --noEmit` / `eslint`   | 0 错 / 0 报错                                                                                      |
+| 后端 `go test ./...`              | 26 包全绿；`golangci-lint`（连同上一批）0 issue                                                            |
+| 新增 `store/tenant.spec.ts`（10 例） | 企业管理员固定本企业且不注入 / needPick / 持久化 / 取消 / 刷新恢复 / 只拉一次 / 失败不清空 / 存下的企业已不存在则自动清 / 搜索不清选择 / clear     |
+| 新增 `request.spec.ts`（+5 例）      | 自动带 companyId / 补 params / 未激活不加 / 非 `/admin` 不加 / 显式传的不覆盖                                      |
 | 扩展 `AdminLayout.spec.ts`（+11 例） | 身份同步 / 空态拦截（内容·审核·统计·员工）/ 平台级页面不拦 / 已选正常 / 企业管理员不进空态 / 选择器只在平台超管出现 / 空态按钮开弹窗 / 手机端下拉开弹窗 / 登出清视角 |
-| 后端 `media_check_test.go` +1 断言 | 平台超管带 `companyId=2` 只看该企业 |
-| 反向验证 ×3 | 关掉请求注入 → 2 例红；把 `needPickCompany` 置 false → 3 例红；还原后全绿 |
+| 后端 `media_check_test.go` +1 断言  | 平台超管带 `companyId=2` 只看该企业                                                                       |
+| 反向验证 ×3                         | 关掉请求注入 → 2 例红；把 `needPickCompany` 置 false → 3 例红；还原后全绿                                          |
 
-> 踩到的坑（已记入测试注释）：`AdminLayout.spec.ts` 的第二个 `describe` 忘了写 `beforeEach`，
-> 模块级的 `mocks.isPhone` / `tenant.*` 从上一条用例漏到下一条，导致「登出」用例
+> 踩到的坑（已记入测试注释）：`AdminLayout.spec.ts` 的第二个 `describe` 忘了写 `beforeEach`，  
+> 模块级的 `mocks.isPhone` / `tenant.*` 从上一条用例漏到下一条，导致「登出」用例  
 > 继承了手机端布局、找不到顶栏按钮。逐例重置是这类模块级单例的必需品。
 
 ### 4. 仍未落地
 
 - ~~**新建企业自动复制业绩分类模板**~~ → **第十轮已落地**。
-- **平台超管的「全部企业」汇总视图**：本轮刻意不做（写页面必须选定一家）。
+- **平台超管的「全部企业」汇总视图**：本轮刻意不做（写页面必须选定一家）。  
   若要「跨企业对比」，应另开一个只读的汇总页，而不是让内容页在「全部」态下可写。
 
 ## 第十轮实施记录（开通企业自带业绩分类模板，2026-10-28）
 
-第八轮把业务种子从迁移里摘干净之后，留下一个空洞：**新开通的企业一个分类都没有**。
-企业管理员登录后「经典业绩」页是空的、小程序业绩 Tab 连一组都渲染不出来，必须先自己
-建分类才录得了案例。分类属于客户业务内容，不该回迁移里预置；正确落点是「开通企业时
+第八轮把业务种子从迁移里摘干净之后，留下一个空洞：**新开通的企业一个分类都没有**。  
+企业管理员登录后「经典业绩」页是空的、小程序业绩 Tab 连一组都渲染不出来，必须先自己  
+建分类才录得了案例。分类属于客户业务内容，不该回迁移里预置；正确落点是「开通企业时  
 复制一份模板」。
 
 ### 1. 为什么单独有个包
 
-`internal/cattemplate` 放一份跨行业通用的八分类名单（名称 + 排序 + 默认封面素材 ID）。
-演示数据包（`internal/demoseed`）用的正是同一批分类名——两处各写一份迟早漂移，某天演示里叫
-「医院、学校」、新企业模板叫「医疗」，而客户在这两处看到的本该是同一套东西。
-模板包是叶子（零 import），handler 与 demoseed 都引它，`Default()` 返回副本，
+`internal/cattemplate` 放一份跨行业通用的八分类名单（名称 + 排序 + 默认封面素材 ID）。  
+演示数据包（`internal/demoseed`）用的正是同一批分类名——两处各写一份迟早漂移，某天演示里叫  
+「医院、学校」、新企业模板叫「医疗」，而客户在这两处看到的本该是同一套东西。  
+模板包是叶子（零 import），handler 与 demoseed 都引它，`Default()` 返回副本，  
 避免调用方就地改排序污染下一次开通。
 
-> 2026-12-17：8 类改为跨行业通用名（代表案例/核心业务/…），每类声明了内嵌素材库的
+> 2026-12-17：8 类改为跨行业通用名（代表案例/核心业务/…），每类声明了内嵌素材库的  
 > clean 档 icon 作为默认封面；工程机电行业包保留自己的建筑 8 类，与模板解绑。
 
 ### 2. 三个刻意的选择
 
-- **默认封面走内嵌素材库**：每类声明的 `IconAssetID` 引用内嵌 icon，开通时复制成企业
-  自己的图（与后台「素材采用」同键同 URL），干净库也有图不会裂。某类复制失败只记 WARN、
-  该类留空图，不中断开通（宽容策略，区别于行业包的 fail-closed）。客户仍可在「业绩分类」
+- **默认封面走内嵌素材库**：每类声明的 `IconAssetID` 引用内嵌 icon，开通时复制成企业  
+  自己的图（与后台「素材采用」同键同 URL），干净库也有图不会裂。某类复制失败只记 WARN、  
+  该类留空图，不中断开通（宽容策略，区别于行业包的 fail-closed）。客户仍可在「业绩分类」  
   页自行改图。
-- **is_locked=false**：锁定是给演示租户保设计稿用的（分类不可删）。客户要按自己行业
+- **is_locked=false**：锁定是给演示租户保设计稿用的（分类不可删）。客户要按自己行业  
   改名或删掉用不上的分类，锁死等于逼他们另建一家企业。模板的意义是「有骨架可以改」。
-- **失败不中断事务**：分类是骨架数据，缺了大不了业绩页空着；而为它回滚会把企业行一起
-  撤掉，运营重试还得重新起名起号。错误单独接出 `catErr`，**提交之后**才打 WARN——
+- **失败不中断事务**：分类是骨架数据，缺了大不了业绩页空着；而为它回滚会把企业行一起  
+  撤掉，运营重试还得重新起名起号。错误单独接出 `catErr`，**提交之后**才打 WARN——  
   在事务里打日志的话，事务一回滚那条 WARN 就是假警报（分类其实没留下，企业也没留下）。
 
 ### 3. 可取消，且默认要
 
-`POST /api/admin/companies` 新增 `seedCategories`，**用指针**（`*bool`）而不是 `bool`：
-`nil` = 没表态 = 按 true 处理，`false` = 明确不要。用裸 bool 的话老客户端不带该字段会
-被当成「明确不要」，静默少掉分类。前端「开通企业」弹窗对应一个默认勾选的复选框，
+`POST /api/admin/companies` 新增 `seedCategories`，**用指针**（`*bool`）而不是 `bool`：  
+`nil` = 没表态 = 按 true 处理，`false` = 明确不要。用裸 bool 的话老客户端不带该字段会  
+被当成「明确不要」，静默少掉分类。前端「开通企业」弹窗对应一个默认勾选的复选框，  
 取消勾选时**显式提交 `false`**（不是 `undefined`——后者等于没表态，用户取消了个寂寞）。
+
 
 ### 4. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go test ./...` | 27 包全绿（新增 `internal/cattemplate`）；`golangci-lint` 0 issue |
-| 新增 `cattemplate_test.go`（2 例） | `Default()` 返回副本（改过的不外泄）/ 排序 1..N 且无重复 |
-| 新增 `TestCreateCompanySeedsCategoryTemplate` | 默认 8 类且落在新企业名下 / 排序 1..8 / icon 为空 / isLocked=false / 名单与设计稿一致 / 显式 false 建 0 条 / 1 号企业不受影响 |
-| 前端全量 `vitest`（单 fork） | **60 文件 / 881 例全绿**（本批 +3） |
-| `vue-tsc --noEmit` / `eslint` | 0 错 / 0 报错 |
-| 新增 `Companies.spec.ts` 3 例 | 默认勾选并提交 true / 取消后提交 false / 关面板再开回到默认 |
-| `openapi.yaml` | 补 `seedCategories`（顺带补上一直漏写的 `loginCode`）；`yaml.safe_load` + 悬空 `$ref` 校验通过 |
-| 反向验证 ×6 | ①模板循环置空 → 后端红；②忽略显式 false → 后端红；③模板写进 1 号企业 → 后端红；④`Default()` 直接返回共享切片 → 模板包 2 例红；⑤去掉 payload 字段 → 前端 2 例红；⑥去掉 `resetCreate` 里的复位 → 前端 1 例红。均还原后全绿 |
+| 项                                           | 结果                                                                                                                                                  |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端 `go test ./...`                          | 27 包全绿（新增 `internal/cattemplate`）；`golangci-lint` 0 issue                                                                                           |
+| 新增 `cattemplate_test.go`（2 例）               | `Default()` 返回副本（改过的不外泄）/ 排序 1..N 且无重复                                                                                                              |
+| 新增 `TestCreateCompanySeedsCategoryTemplate` | 默认 8 类且落在新企业名下 / 排序 1..8 / icon 为空 / isLocked=false / 名单与设计稿一致 / 显式 false 建 0 条 / 1 号企业不受影响                                                         |
+| 前端全量 `vitest`（单 fork）                       | **60 文件 / 881 例全绿**（本批 +3）                                                                                                                          |
+| `vue-tsc --noEmit` / `eslint`               | 0 错 / 0 报错                                                                                                                                          |
+| 新增 `Companies.spec.ts` 3 例                  | 默认勾选并提交 true / 取消后提交 false / 关面板再开回到默认                                                                                                              |
+| `openapi.yaml`                              | 补 `seedCategories`（顺带补上一直漏写的 `loginCode`）；`yaml.safe_load` + 悬空 `$ref` 校验通过                                                                         |
+| 反向验证 ×6                                     | ①模板循环置空 → 后端红；②忽略显式 false → 后端红；③模板写进 1 号企业 → 后端红；④`Default()` 直接返回共享切片 → 模板包 2 例红；⑤去掉 payload 字段 → 前端 2 例红；⑥去掉 `resetCreate` 里的复位 → 前端 1 例红。均还原后全绿 |
 
-> 顺带修的既有测试：`TestMultiTenantIsolation` 原先拿「乙公司分类数为 0」当隔离证据。
-> 模板落地后这句话不再成立（乙公司合法拥有 8 条自己的分类），改为在建企业时显式
-> `seedCategories: false`——那条用例验的是租户隔离，让模板进来会把所有计数改成「8 + n」，
+> 顺带修的既有测试：`TestMultiTenantIsolation` 原先拿「乙公司分类数为 0」当隔离证据。  
+> 模板落地后这句话不再成立（乙公司合法拥有 8 条自己的分类），改为在建企业时显式  
+> `seedCategories: false`——那条用例验的是租户隔离，让模板进来会把所有计数改成「8 + n」，  
 > 隔离意图被淹掉；模板本身另有专项用例（含「必须落在新企业名下」）。
 >
-> 测试桩也补了一处：`Companies.spec.ts` 的 `ElDialog` 桩原先声明了 `emits: ['closed']`
-> 却从不触发，于是「关掉弹窗再打开，勾选态是否复位」这类用例在桩上永远测不到。
+> 测试桩也补了一处：`Companies.spec.ts` 的 `ElDialog` 桩原先声明了 `emits: ['closed']`  
+> 却从不触发，于是「关掉弹窗再打开，勾选态是否复位」这类用例在桩上永远测不到。  
 > 加上 `watch(modelValue)` 后桩才和真组件行为一致。
 
 ## 第十一轮实施记录（裸启动落地页改为名片墙，2026-10-28）
@@ -777,225 +799,232 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 
 要分成两层看，混在一起会得出错误结论：
 
-- **微信机制（不是缺陷）**：体验版二维码是**裸启动**，微信不会带任何参数——既没有
-  `staffId` 也没有 `scene`。能带参数的只有员工小程序码（`scene=staffId=`）与分享卡片。
+- **微信机制（不是缺陷）**：体验版二维码是**裸启动**，微信不会带任何参数——既没有  
+  `staffId` 也没有 `scene`。能带参数的只有员工小程序码（`scene=staffId=`）与分享卡片。  
   所以「扫体验版码看到某个员工的名片」这件事在微信层面就做不到。
-- **产品缺陷（是）**：拿不到 `staffId` 时首页走了 `promptStaffId()`——一个
-  `wx.showModal({ editable: true, title: '输入员工编号' })`。代码注释自己写着
-  「联调取数 / 演示用」「缺省兜底」，但它实际成了**裸启动时唯一会出现的界面**：
+- **产品缺陷（是）**：拿不到 `staffId` 时首页走了 `promptStaffId()`——一个  
+  `wx.showModal({ editable: true, title: '输入员工编号' })`。代码注释自己写着  
+  「联调取数 / 演示用」「缺省兜底」，但它实际成了**裸启动时唯一会出现的界面**：  
   客户第一次打开自家小程序，看到的就是一个要求输入数字的弹窗。
+
 
 ### 2. 做法
 
-- **新增名片墙** `pages/team/team`：公司抬头（LOGO + 企业名）+ 全员宫格（头像 / 姓名 /
-  职位），点谁看谁。作为 `app.json` 的 `entryPagePath`——**不**动 `pages` 数组第一项：
+- **新增名片墙** `pages/team/team`：公司抬头（LOGO + 企业名）+ 全员宫格（头像 / 姓名 /  
+  职位），点谁看谁。作为 `app.json` 的 `entryPagePath`——**不**动 `pages` 数组第一项：  
   分享链接写死了 `pages/index/index?staffId=`，把首页换成名片墙会让所有历史分享失效。
-- **新增公开接口** `GET /api/team`：只列 `status=enabled` 员工，只回
-  `staffId/name/title/avatar` 四个字段。`model.Employee` 上挂着 Phone / Phone2 / Email /
-  Landline / OpenID，直接序列化等于把全员手机号交给任何扫过码的人——白名单是硬要求。
+- **新增公开接口** `GET /api/team`：只列 `status=enabled` 员工，只回  
+  `staffId/name/title/avatar` 四个字段。`model.Employee` 上挂着 Phone / Phone2 / Email /  
+  Landline / OpenID，直接序列化等于把全员手机号交给任何扫过码的人——白名单是硬要求。  
   同时回 `total`，人数超上限（`MaxTeamList=300`）时端上要能说清「只显示了前 N 位」。
-- **删掉 `promptStaffId`**：无 staffId 且无登录态时 `wx.reLaunch` 到名片墙。
+- **删掉 `promptStaffId`**：无 staffId 且无登录态时 `wx.reLaunch` 到名片墙。  
   保留 `app.globalData.myStaffId` 兜底（员工从「我的」返回自己名片时靠它，那条路径无参数）。
-- **列裁剪踩到的坑**：员工姓名是 PII 密文列，`AfterFind` 钩子靠 `name` 列解密。
-  `Select` 里漏掉 `name` 不会报错，只会让宫格上每个人都没有名字——`teamBriefCols`
+- **列裁剪踩到的坑**：员工姓名是 PII 密文列，`AfterFind` 钩子靠 `name` 列解密。  
+  `Select` 里漏掉 `name` 不会报错，只会让宫格上每个人都没有名字——`teamBriefCols`  
   的注释里写明了这一点。
-- **`/api/team` 进 `tenantAwarePath` 白名单**：漏了它，平台模式下访客会看到「平台缺省
+- **`/api/team` 进 `tenantAwarePath` 白名单**：漏了它，平台模式下访客会看到「平台缺省  
   企业（1 号）」的全员名单，一头雾水且看不出错在哪。
-- 名片墙四种状态分开画：加载失败（可重试）/ 企业不可用（不存在或停用）/ 公司还没人
+- 名片墙四种状态分开画：加载失败（可重试）/ 企业不可用（不存在或停用）/ 公司还没人  
   （不是坏了，是还没人开通）/ 正常列表。混在一起访客只会以为系统坏了。
+
 
 ### 3. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go test ./...` | 27 包全绿；`golangci-lint` 0 issue |
-| 新增 `TestPublicTeamWall` | 停用员工不上墙 / `total` 只数启用 / 字段白名单（phone·email·landline·openid 一律不出现）/ 姓名解出明文 / 按 staff_id 升序 / 租户隔离 / 企业不存在 code=1 |
-| 前端全量 `vitest` | **61 文件 / 889 例全绿**（新增 `team.spec.ts` 10 例；`index_home.spec.ts` 3 例改 1 例） |
-| `vue-tsc --noEmit` / `eslint` | 0 错 / 0 报错 |
-| `audit_class_collision.py` | 无跨模块全局类冲突（新类一律 `team-` 前缀） |
-| `openapi.yaml` | 新增 `/api/team`（含 `CompanyScope` 参数）；`yaml.safe_load` + 悬空 `$ref` 校验通过 |
-| 真机数据核对（devserver 实测） | `code=0`、`company.id=1`、`total=1`、字段恰为 `avatar/name/staffId/title`；`companyId=999` → `code=1`；`Cache-Control: public, max-age=60`；响应体里**搜不到**演示员工手机号 |
-| 反向验证 ×4 | ①多输出 `phone` → 白名单用例红；②去掉 `status=enabled` → 「停用员工不该上墙」红；③跳名片页去掉 `companyId` → 2 例红；④去掉 `reLaunch` → 「跳名片墙」红。均还原后全绿 |
+| 项                             | 结果                                                                                                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端 `go test ./...`            | 27 包全绿；`golangci-lint` 0 issue                                                                                                                       |
+| 新增 `TestPublicTeamWall`       | 停用员工不上墙 / `total` 只数启用 / 字段白名单（phone·email·landline·openid 一律不出现）/ 姓名解出明文 / 按 staff_id 升序 / 租户隔离 / 企业不存在 code=1                                      |
+| 前端全量 `vitest`                 | **61 文件 / 889 例全绿**（新增 `team.spec.ts` 10 例；`index_home.spec.ts` 3 例改 1 例）                                                                            |
+| `vue-tsc --noEmit` / `eslint` | 0 错 / 0 报错                                                                                                                                           |
+| `audit_class_collision.py`    | 无跨模块全局类冲突（新类一律 `team-` 前缀）                                                                                                                           |
+| `openapi.yaml`                | 新增 `/api/team`（含 `CompanyScope` 参数）；`yaml.safe_load` + 悬空 `$ref` 校验通过                                                                                |
+| 真机数据核对（devserver 实测）          | `code=0`、`company.id=1`、`total=1`、字段恰为 `avatar/name/staffId/title`；`companyId=999` → `code=1`；`Cache-Control: public, max-age=60`；响应体里**搜不到**演示员工手机号 |
+| 反向验证 ×4                       | ①多输出 `phone` → 白名单用例红；②去掉 `status=enabled` → 「停用员工不该上墙」红；③跳名片页去掉 `companyId` → 2 例红；④去掉 `reLaunch` → 「跳名片墙」红。均还原后全绿                                  |
 
-> 测试里踩到的坑（已记入注释）：`team.spec.ts` 的 `vi.mock` 路径写成 `'../../utils/request'`，
-> 从 `tests/` 出发那指向仓库根而不是 `miniprogram/`，mock 静默不生效、真实 request 被调用，
-> 表现是「spy 零次调用 + 页面走 error 态」——与「代码有 bug」长得一模一样。
+> 测试里踩到的坑（已记入注释）：`team.spec.ts` 的 `vi.mock` 路径写成 `'../../utils/request'`，  
+> 从 `tests/` 出发那指向仓库根而不是 `miniprogram/`，mock 静默不生效、真实 request 被调用，  
+> 表现是「spy 零次调用 + 页面走 error 态」——与「代码有 bug」长得一模一样。  
 > 同级目录的 spec 一律用 `'../utils/…'`。
 
 ### 4. 仍然存在的边界
 
-- **平台模式 + 本机未粘滞企业**：裸启动不知道是哪家企业，会落到后端缺省租户
+- **平台模式 + 本机未粘滞企业**：裸启动不知道是哪家企业，会落到后端缺省租户  
   （后台「系统设置 → 小程序 → 缺省租户」可配）。独立版（`SOURCE_COMPANY_ID` 非 0）没有这个问题。
-- 平台版门户首页与「我的」企业切换已走服务端分页搜索（`/api/public/portal-companies?q=&page=&size=`），
+- 平台版门户首页与「我的」企业切换已走服务端分页搜索（`/api/public/portal-companies?q=&page=&size=`），  
   名片墙仍按单企业宫格 + 上限 300 展示，企业人数上千时需要虚拟列表或分页。
 
 ## 第十二轮实施记录（小程序默认入口可由企业管理员配置，2026-10-28）
 
 ### 1. 需求
 
-上一轮把裸启动的落点定成了名片墙，但这个落点是**写死在客户端**的：所有企业一样。
-而「一张名片打天下」的企业（老板本人 / 只有一位销售就是公司门面）希望扫码直接进
+上一轮把裸启动的落点定成了名片墙，但这个落点是**写死在客户端**的：所有企业一样。  
+而「一张名片打天下」的企业（老板本人 / 只有一位销售就是公司门面）希望扫码直接进  
 那位员工的名片，省掉一层宫格。要求**企业管理员自己就能改**，不必找平台。
+
 
 ### 2. 做法
 
-- **迁移 0034** 给 `company_infos` 加 `mp_entry_mode`（缺省 `wall`）与 `mp_entry_staff_id`。
+- **迁移 0034** 给 `company_infos` 加 `mp_entry_mode`（缺省 `wall`）与 `mp_entry_staff_id`。  
   缺省取 `wall` 是为了**存量企业升级后行为不变**——升级不得突变存量是硬约束。
-- **「配置原值」与「生效值」都回传**：`mode` 是管理员设的，`effectiveMode` 是访客实际
-  看到的。指定员工被停用/删除时服务端回落 `wall`，两者不一致本身就是要提示管理员的信息；
+- **「配置原值」与「生效值」都回传**：`mode` 是管理员设的，`effectiveMode` 是访客实际  
+  看到的。指定员工被停用/删除时服务端回落 `wall`，两者不一致本身就是要提示管理员的信息；  
   只回生效值等于把管理员的设置悄悄改掉，只回原值则等于撒谎。
 - **回落不改配置原值**：员工重新启用后设置自动恢复生效，不需要管理员再点一次保存。
-- **写库用 `map`**：`staff_id` 归零是常态（切回名片墙）。GORM 结构体 `Updates` 会
+- **写库用 `map`**：`staff_id` 归零是常态（切回名片墙）。GORM 结构体 `Updates` 会  
   **跳过零值**，旧 `staff_id` 永远清不掉，表现为「切回名片墙了，但访客还进那个人」。
-- **PUT 严格校验，不静默兜底**：非法 `mode` 直接拒绝（不是 `NormalizeMpEntryMode` 兜成
-  `wall`——那会让前端写错值时表现为「保存成功但没变」）；`staffId` 必须是**本企业**员工
-  （否则能把别家销售挂到自己小程序首页）且 `status=enabled`（入口指向停用员工，
+- **PUT 严格校验，不静默兜底**：非法 `mode` 直接拒绝（不是 `NormalizeMpEntryMode` 兜成  
+  `wall`——那会让前端写错值时表现为「保存成功但没变」）；`staffId` 必须是**本企业**员工  
+  （否则能把别家销售挂到自己小程序首页）且 `status=enabled`（入口指向停用员工，  
   访客点进去只看到「该员工名片已停用」，首页直接报废）。
-- **`/api/team` 随列表下发 `entry` 并去掉 `cdnCache`**：入口设置改完，管理员会立刻扫码
+- **`/api/team` 随列表下发 `entry` 并去掉 `cdnCache`**：入口设置改完，管理员会立刻扫码  
   验证，缓存 60 秒会被当成「没保存成功」。
-- **小程序端**：名片墙页拿到 `entry.mode==='staff'` 时 `wx.reLaunch` 到该员工名片再
+- **小程序端**：名片墙页拿到 `entry.mode==='staff'` 时 `wx.reLaunch` 到该员工名片再  
   `return`，不渲染宫格。
-- **管理端页面**放在「企业内容 → 小程序入口」（不是 `platformOnly` 的系统设置）：
-  这是企业自己的内容决策，平台超管可 `?companyId=` 代改。员工选择用远程搜索 +
+- **管理端页面**放在「企业内容 → 小程序入口」（不是 `platformOnly` 的系统设置）：  
+  这是企业自己的内容决策，平台超管可 `?companyId=` 代改。员工选择用远程搜索 +  
   250ms 防抖 + 只取 20 条（员工可能上千人，本地过滤既慢又漏）。
+
 
 ### 3. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go test ./...` | 28 包全绿（含 `cmd/devserver`）；`golangci-lint` 0 issue |
-| 新增 `TestMPEntry` | 缺省 wall / 设 staff 后生效 / 员工停用后**公开接口回落但管理端仍显示原值** / 跨租户拒绝 / 员工不存在拒绝 / staffId=0 拒绝 / 非法 mode 拒绝 / 切回 wall 时 staff_id 归零 |
-| 新增 `TestMPEntryTenantAdmin` | 企业管理员能改本企业 / 改别家不生效 / 乙公司管理员不能指向甲公司员工 |
-| 前端全量 `vitest` | **62 文件 / 902 例全绿**（新增 `MpEntry.spec.ts` 10 例） |
-| `vue-tsc --noEmit` / `eslint` | 0 错 / 0 报错 |
-| `openapi.yaml` | 新增 `/api/admin/mp-entry`（GET/PUT）与 `MpEntry` schema；`/api/team` 补 `entry`。`yaml.safe_load` + 悬空 `$ref` 校验通过（41 个 $ref 全部可解析） |
-| 守门（本轮补） | `AdminLayout.spec.ts` 新增两条：①**每个带 `meta.group` 的路由都必须在侧边栏有菜单项**；②**每个菜单项都必须指向真实路由**。前者正是本轮漏掉的：路由和页面都加了，菜单数组是手写的，忘了加 → 功能做完用户永远找不到入口 |
-| 反向验证 ×7 | 前端 3 条：①名片墙分支不传 `staffId` → 「显式提交 0」红；②去掉 mismatch 判断 → 停用/删除两例红；③去掉 250ms 防抖 → 防抖用例红。后端 4 条：去掉回落 / 裸结构体写库 / 去掉租户校验 → 各自对应用例红。均还原后全绿 |
+| 项                             | 结果                                                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 后端 `go test ./...`            | 28 包全绿（含 `cmd/devserver`）；`golangci-lint` 0 issue                                                                                    |
+| 新增 `TestMPEntry`              | 缺省 wall / 设 staff 后生效 / 员工停用后**公开接口回落但管理端仍显示原值** / 跨租户拒绝 / 员工不存在拒绝 / staffId=0 拒绝 / 非法 mode 拒绝 / 切回 wall 时 staff_id 归零               |
+| 新增 `TestMPEntryTenantAdmin`   | 企业管理员能改本企业 / 改别家不生效 / 乙公司管理员不能指向甲公司员工                                                                                                |
+| 前端全量 `vitest`                 | **62 文件 / 902 例全绿**（新增 `MpEntry.spec.ts` 10 例）                                                                                       |
+| `vue-tsc --noEmit` / `eslint` | 0 错 / 0 报错                                                                                                                           |
+| `openapi.yaml`                | 新增 `/api/admin/mp-entry`（GET/PUT）与 `MpEntry` schema；`/api/team` 补 `entry`。`yaml.safe_load` + 悬空 `$ref` 校验通过（41 个 $ref 全部可解析）         |
+| 守门（本轮补）                       | `AdminLayout.spec.ts` 新增两条：①**每个带 `meta.group` 的路由都必须在侧边栏有菜单项**；②**每个菜单项都必须指向真实路由**。前者正是本轮漏掉的：路由和页面都加了，菜单数组是手写的，忘了加 → 功能做完用户永远找不到入口  |
+| 反向验证 ×7                       | 前端 3 条：①名片墙分支不传 `staffId` → 「显式提交 0」红；②去掉 mismatch 判断 → 停用/删除两例红；③去掉 250ms 防抖 → 防抖用例红。后端 4 条：去掉回落 / 裸结构体写库 / 去掉租户校验 → 各自对应用例红。均还原后全绿 |
 
-> 守门测试抓到一个真问题：本轮加完 `handler.RegisterMPEntry` 后忘了注册到 `cmd/devserver`，
-> `TestDevRoutesMatchProduction` 直接报「devserver 缺少路由注册——联调点开该功能会静默 404」。
+> 守门测试抓到一个真问题：本轮加完 `handler.RegisterMPEntry` 后忘了注册到 `cmd/devserver`，  
+> `TestDevRoutesMatchProduction` 直接报「devserver 缺少路由注册——联调点开该功能会静默 404」。  
 > 生产 `cmd/server` 有、devserver 没有的偏差，靠人眼是看不出来的。
 
 ### 4. 仍然存在的边界
 
-- 名片墙页先挂载、拿到 `entry` 后才 `reLaunch`，配置成「指定员工」时访客会看到宫格
+- 名片墙页先挂载、拿到 `entry` 后才 `reLaunch`，配置成「指定员工」时访客会看到宫格  
   **闪一下**。改动面最小的做法（`entry` 与列表同包下发，不额外加一次请求），接受。
-- 入口设置只影响裸启动；员工小程序码、转发卡片、海报码一律不受影响（这是刻意的，
+- 入口设置只影响裸启动；员工小程序码、转发卡片、海报码一律不受影响（这是刻意的，  
   否则员工发出去的名片会集体指向别人）。
-- 平台模式下裸启动仍落到后端缺省企业（未粘滞时=1 号企业），与本设置无关，
+- 平台模式下裸启动仍落到后端缺省企业（未粘滞时=1 号企业），与本设置无关，  
   属于上一轮记录的同一类边界。
 - 入口设置不校验席位/授权到期：指向的员工超出席位时，名片页自己会按授权状态拦。
+
 
 ### 5. 菜单调整：两项合并为「小程序设置」（同日）
 
 反馈：**「小程序入口」与「首页布局」都是小程序端的界面设置项，合并更易理解**。
 
-合并的依据不是「听起来像一类」，而是它们回答同一个问题——**客户打开小程序看到什么**：
-入口决定访客先落在哪一页，首页样式决定那一页长什么样。其余「企业内容」菜单
+合并的依据不是「听起来像一类」，而是它们回答同一个问题——**客户打开小程序看到什么**：  
+入口决定访客先落在哪一页，首页样式决定那一页长什么样。其余「企业内容」菜单  
 （分类 / 案例 / 服务）配的是「往小程序里填什么」，性质不同。
 
 做法与取舍：
 
-- **一个菜单项 + 两个页签**（`content/mp-settings`：「访客先看到谁」/「名片首页样式」），
-  而不是同屏上下两块。两页是**两个接口、两次保存**，同屏会有「改完上一段点了下一段的
-  保存」；页签把两次保存分到两屏。`el-tab-pane` 用 `lazy`——不写这个属性，进页面就会
-  同时打 `/admin/mp-entry` 与 `/admin/home-layout` 两个请求（页面照样能用，只是白打
+- **一个菜单项 + 两个页签**（`content/mp-settings`：「访客先看到谁」/「名片首页样式」），  
+  而不是同屏上下两块。两页是**两个接口、两次保存**，同屏会有「改完上一段点了下一段的  
+  保存」；页签把两次保存分到两屏。`el-tab-pane` 用 `lazy`——不写这个属性，进页面就会  
+  同时打 `/admin/mp-entry` 与 `/admin/home-layout` 两个请求（页面照样能用，只是白打  
   一次、两个 loading，光看界面看不出来）。
-- **组件不动结构，只加一层壳**：`MpEntry.vue` 与 `HomeLayout.vue` 各自保留（含已有测试），
-  新增 `MpSettings.vue` 用页签内嵌，两个组件加 `embedded` prop 隐藏自己的页面标题
+- **组件不动结构，只加一层壳**：`MpEntry.vue` 与 `HomeLayout.vue` 各自保留（含已有测试），  
+  新增 `MpSettings.vue` 用页签内嵌，两个组件加 `embedded` prop 隐藏自己的页面标题  
   （否则页签名与卡片标题重复）。
-- **旧路径保留重定向**：`/content/home-layout` → `?tab=appearance`，
-  `/content/mp-entry` → `?tab=entry`。文档、收藏、群聊天记录里的链接不能变成空白页。
+- **旧路径保留重定向**：`/content/home-layout` → `?tab=appearance`，  
+  `/content/mp-entry` → `?tab=entry`。文档、收藏、群聊天记录里的链接不能变成空白页。  
   页签状态写进 URL，照着文档发链接给同事，打开就是那一页。
 
-验证：`MpSettings.spec.ts` 8 例（默认只拉入口配置 / 切页签才挂载首页样式 / 切走再切回
-不重复请求 / `?tab=` 定位与脏参数回落 / 页签写回 URL / 旧路由重定向 / `embedded` 透传）；
-反向验证 ×3：去掉 `lazy` → 3 例红；断开 `@tab-change` → URL 用例红；`fromQuery` 忽略
+验证：`MpSettings.spec.ts` 8 例（默认只拉入口配置 / 切页签才挂载首页样式 / 切走再切回  
+不重复请求 / `?tab=` 定位与脏参数回落 / 页签写回 URL / 旧路由重定向 / `embedded` 透传）；  
+反向验证 ×3：去掉 `lazy` → 3 例红；断开 `@tab-change` → URL 用例红；`fromQuery` 忽略  
 参数 → `?tab=appearance` 用例红。
 
 ## 第十三轮实施记录（授权到期三层提醒，2026-11-02）
 
 ### 1. 缺口
 
-授权到期是这套系统里**唯一会静默发生的降级**：`EnforceLicense` 到点自动把写操作拦成
-`{code:2}`，私有部署更是 `license.Verify` 失败、**直接拒绝启动**。机制本身早就在跑
-（Phase 2 起），但**没有任何东西会主动告诉任何人**——客户是某天上午突然改不了内容
+授权到期是这套系统里**唯一会静默发生的降级**：`EnforceLicense` 到点自动把写操作拦成  
+`{code:2}`，私有部署更是 `license.Verify` 失败、**直接拒绝启动**。机制本身早就在跑  
+（Phase 2 起），但**没有任何东西会主动告诉任何人**——客户是某天上午突然改不了内容  
 才知道，运营是客户打电话来问才知道。自动降权 + 无人知晓 = 客户以为系统坏了。
 
 一句话：**这不是「缺功能」，是「缺通知」**。而通知要能穿过「没人登录」这道墙。
 
+
 ### 2. 做法：三层，各对一个不同的人
 
-| 层 | 谁看到 | 依赖 |
-|---|---|---|
-| 客户 | 登录后台即见顶部横幅（`GET /api/admin/license` 的 `self`） | 需要有人登录 |
-| 运营 | 同一接口的 `alerts` + `expiring`（平台超管视角，过期优先、最多 10 家） | 需要有人登录 |
+| 层  | 谁看到                                                          | 依赖           |
+| -- | ------------------------------------------------------------ | ------------ |
+| 客户 | 登录后台即见顶部横幅（`GET /api/admin/license` 的 `self`）                | 需要有人登录       |
+| 运营 | 同一接口的 `alerts` + `expiring`（平台超管视角，过期优先、最多 10 家）             | 需要有人登录       |
 | 运维 | 每天扫一次写 `[LICENSE][EXPIRING]` → `alert_check.sh` R5 → webhook | **不需要任何人登录** |
 
-第 ③ 层是重点：它是私有部署（没有平台后台）**唯一**的指望。只做 ①② 的部署，
+第 ③ 层是重点：它是私有部署（没有平台后台）**唯一**的指望。只做 ①② 的部署，  
 等于把「发现」寄托在客户先发现。
 
-- **档位 30 / 7 天**：30 天是「联系客户 → 走付款流程 → 钱到账」的现实耗时，再短来不及；
-  7 天是「提醒还起作用」的最后窗口（客户还没被停服，还有动力续）。
+- **档位 30 / 7 天**：30 天是「联系客户 → 走付款流程 → 钱到账」的现实耗时，再短来不及；  
+  7 天是「提醒还起作用」的最后窗口（客户还没被停服，还有动力续）。  
   档位 `none / ok / warn / urgent / expired`，阈值与判定集中在 `license/expiry.go` 一处。
-- **「还剩几天」按日历天算**：到期落库是当天 23:59:59，若用 `Hours()/24`，早上 9 点看
-  「明天到期」会算出 0.6 → 显示 1 天，而客户心里的答案是「明天」。两边对不上，
-  就会有人来找你对账。`DaysBetween` 先把两边归到本地零点再 `Round`，顺带吸收
+- **「还剩几天」按日历天算**：到期落库是当天 23:59:59，若用 `Hours()/24`，早上 9 点看  
+  「明天到期」会算出 0.6 → 显示 1 天，而客户心里的答案是「明天」。两边对不上，  
+  就会有人来找你对账。`DaysBetween` 先把两边归到本地零点再 `Round`，顺带吸收  
   23/25 小时的夏令时天。
-- **审计只记跳档，不记天**：`license.expiring` 只在 `warn → urgent → expired` 时写一条。
+- **审计只记跳档，不记天**：`license.expiring` 只在 `warn → urgent → expired` 时写一条。  
   同一档位连续 20 天写 20 条，只会把真正的变更淹掉——**审计是证据链，不是闹钟**。
-- **续费后要忘记档位**：某项不再属于「临期集合」时删掉内存里的档位记录，否则这个
+- **续费后要忘记档位**：某项不再属于「临期集合」时删掉内存里的档位记录，否则这个  
   客户续过一次之后就**永远**收不到下一次提醒。
 - **停用企业不提醒**：不服务流量的企业混进名单，只会让名单越来越长，直到没人看。
-- **两种形态文案必须分开**：平台 / SaaS 续费即时生效、无需重启；私有部署必须换
-  `data/license.key` **并重启**（到期即拒绝启动）。给私有部署客户看「无需重启」，
-  等于让他们一直等到过期才动手——那不是文案瑕疵，是一次可预防的停机。
+- **两种形态文案必须分开**：平台 / SaaS 续费即时生效、无需重启；私有部署必须换  
+  `data/license.key` **并重启**（到期即拒绝启动）。给私有部署客户看「无需重启」，  
+  等于让他们一直等到过期才动手——那不是文案瑕疵，是一次可预防的停机。  
   顺带修掉一处**既有错误文案**：原只读提示统一写「请续费后重启」，对 SaaS 是错的。
 
 ### 3. 验证记录
 
-| 项 | 结果 |
-|---|---|
-| `go test ./internal/license/` | 全绿（`expiry_test.go` 10 例边界：31 vs 30 天、8 vs 7 天、当天、过期 1 天；`remind_test.go` 5 例：过滤 / 平台全局 / 跳档才记审计 / 续费后忘记 / 坏库不 panic） |
-| `go test ./internal/handler/` | 全绿（`license_view_test.go` 3 例：租户只拿自己的 / 平台汇总含包含关系与排序 / 无授权行回落 `none`） |
-| `alert_check.sh` R5 | 临时目录实测：首次跑触发 `license_expiring` → 再跑静默（偏移已推进）→ 追加 `level=expired` 行触发**另一个键** `license_expired` |
+| 项                                 | 结果                                                                                                                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `go test ./internal/license/`     | 全绿（`expiry_test.go` 10 例边界：31 vs 30 天、8 vs 7 天、当天、过期 1 天；`remind_test.go` 5 例：过滤 / 平台全局 / 跳档才记审计 / 续费后忘记 / 坏库不 panic）                                                                              |
+| `go test ./internal/handler/`     | 全绿（`license_view_test.go` 3 例：租户只拿自己的 / 平台汇总含包含关系与排序 / 无授权行回落 `none`）                                                                                                                              |
+| `alert_check.sh` R5               | 临时目录实测：首次跑触发 `license_expiring` → 再跑静默（偏移已推进）→ 追加 `level=expired` 行触发**另一个键** `license_expired`                                                                                                    |
 | `alert_check.sh` R6（2026-11-30 补） | `scripts/selftest_alert_check.sh` 当时 16 例全绿（现 26 例，R4 阶段分解 / 本机对照 / TCP 归因用例已加入）：首次 FATAL 即报 → 无新增静默 → 再追加又报 → 普通 `[MIGRATE]` 不误报 → 与 R2/R5 偏移、冷却键互不踩；反向验证四种坏实现（删调用 / 错匹配词 / 共用偏移 / 撞冷却键）分别红 5–7 例 |
-| 前端 | `licenseBanner.spec.ts` 10 例 + `AdminLayout.spec.ts` 38 例（含 5 例横幅）全绿；`vue-tsc` / `eslint` 干净 |
-| 反向验证 | 去掉「续费后忘记」→ 对应用例红；告警键合并成一个 → 过期告警被冷却吞掉（R5 实测复现） |
+| 前端                                | `licenseBanner.spec.ts` 10 例 + `AdminLayout.spec.ts` 38 例（含 5 例横幅）全绿；`vue-tsc` / `eslint` 干净                                                                                                       |
+| 反向验证                              | 去掉「续费后忘记」→ 对应用例红；告警键合并成一个 → 过期告警被冷却吞掉（R5 实测复现）                                                                                                                                                     |
 
 ### 4. 仍然存在的边界
 
-- **私有部署的提醒再早也救不了「没人看 webhook」**：R5 推出去之后要有值班的人。
+- **私有部署的提醒再早也救不了「没人看 webhook」**：R5 推出去之后要有值班的人。  
   真无人值守的私有部署，仍建议客户自己在日历上记到期日——这一点写进了 runbook §8.6。
-- **不主动发邮件 / 短信给客户**：现有通知渠道只有后台横幅与 webhook 两条，
+- **不主动发邮件 / 短信给客户**：现有通知渠道只有后台横幅与 webhook 两条，  
   给终端客户发信要接短信/邮件服务商，属新增外部依赖，本轮不做。
-- **扫描是进程内的**：多副本部署下每个副本各扫一次（日志会重复，审计有跳档去重兜底）。
+- **扫描是进程内的**：多副本部署下每个副本各扫一次（日志会重复，审计有跳档去重兜底）。  
   C4 上 Redis 之后一并收敛。
 
 ## 第十四轮复检记录（全面复扫，2026-11-03）
 
 ### 1. 这次复检的方式变了
 
-前十三轮是「按清单逐项核对文档与代码」，这一轮是**实跑验证**：后端全量测试 +
-前端 vitest + 小程序 spec + 对线上站点逐路径探测。目的是让结论**不带历史的惯性**——
+前十三轮是「按清单逐项核对文档与代码」，这一轮是**实跑验证**：后端全量测试 +  
+前端 vitest + 小程序 spec + 对线上站点逐路径探测。目的是让结论**不带历史的惯性**——  
 上一轮说「已落地」，这一轮要重新跑一遍确认它今天还成立。
 
-| 项 | 结果 |
-|---|---|
-| 后端 `go test ./...` | 27 个包 —— **修复前 `internal/license` 1 条 FAIL**，其余 26 个 ok |
-| 前端 vitest | 76 文件 / **1118 用例全绿** |
-| 小程序 spec（32 个） | **571 用例全绿** |
-| 线上路由 | `/` `/login` `/companies` `/employees` `/admin` `/settings` 均 200（带 `Accept: text/html`） |
-| 线上 `/healthz` | 200（此前那个 301 重定向死循环**已修复**，本轮实测确认） |
-| 线上敏感文件 | `/.env` `/auth.json` `/package.json` `/go.mod` 全 404 |
-| 线上安全头 | nosniff / X-Frame / Referrer-Policy / X-Robots-Tag 四项齐全 |
-| 线上缩略图 | 抽查 avatar / album / cat / logo 的 `_thumb` 均 200 —— **回填已执行完毕** |
+| 项                  | 结果                                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| 后端 `go test ./...` | 27 个包 —— **修复前 `internal/license` 1 条 FAIL**，其余 26 个 ok                                  |
+| 前端 vitest          | 76 文件 / **1118 用例全绿**                                                                    |
+| 小程序 spec（32 个）     | **571 用例全绿**                                                                             |
+| 线上路由               | `/` `/login` `/companies` `/employees` `/admin` `/settings` 均 200（带 `Accept: text/html`） |
+| 线上 `/healthz`      | 200（此前那个 301 重定向死循环**已修复**，本轮实测确认）                                                       |
+| 线上敏感文件             | `/.env` `/auth.json` `/package.json` `/go.mod` 全 404                                     |
+| 线上安全头              | nosniff / X-Frame / Referrer-Policy / X-Robots-Tag 四项齐全                                  |
+| 线上缩略图              | 抽查 avatar / album / cat / logo 的 `_thumb` 均 200 —— **回填已执行完毕**                           |
+
 
 ### 2. 发现并修复：一条会随日历自己爆炸的用例
 
 **这不是「昨天写坏的测试」，是「每天都会重新爆一次」的测试。**
 
-`license.StatusOf(e, now)` 里，`DaysLeft` 按传入的 `now` 算，`Expired` 却绕开它去调
+`license.StatusOf(e, now)` 里，`DaysLeft` 按传入的 `now` 算，`Expired` 却绕开它去调  
 `e.IsExpired()`（内部 `time.Now()`）——同一个函数里**两套时间基准**。
 
 测试 `TestStatusOfLevels` 把 `now` 固定在 2026-11-02 09:00，于是：
@@ -1003,221 +1032,227 @@ B4（存量不补授权）是同一条纪律：**升级不得突变存量**。�
 - **2026-11-02 当天**：真实时钟还没越过当天 23:59:59 → level 判 `urgent` → **绿的**
 - **2026-11-03 起**：真实时钟越过到期点 → level 判 `expired` → **必红**
 
-已用确定性推演确认时间窗（11-02 20:40 PASS / 11-03 09:52 FAIL），并核对 CI 记录：
+已用确定性推演确认时间窗（11-02 20:40 PASS / 11-03 09:52 FAIL），并核对 CI 记录：  
 最后一次绿是 2026-11-02 12:40 UTC（= 20:40 CST），**确实卡在当天**——下一次 CI 推送必红。
 
-**为什么这比「少一条测试」严重**：一条会随日历走红的用例，会让人以为边界已被钉住，
+**为什么这比「少一条测试」严重**：一条会随日历走红的用例，会让人以为边界已被钉住，  
 而实际上它证明的只是「在我写它的那天没问题」。它比没有用例更危险，因为它提供**虚假的安全感**。
 
-**修复**：新增 `Entitlement.IsExpiredAt(now)`，`StatusOf` 改用它，`Expired` 与 `DaysLeft`
-共用同一基准。`IsExpired()` 保留（内部即 `IsExpiredAt(time.Now())`），三处
+**修复**：新增 `Entitlement.IsExpiredAt(now)`，`StatusOf` 改用它，`Expired` 与 `DaysLeft`  
+共用同一基准。`IsExpired()` 保留（内部即 `IsExpiredAt(time.Now())`），三处  
 「此刻的真实判断」（强制层降级 / 降级判定 / 许可证文件校验）语义不变。
 
-**回归用例改为日期无关**：`now` 取 2001 年（真实时钟下必然已过期一万年），
+**回归用例改为日期无关**：`now` 取 2001 年（真实时钟下必然已过期一万年），  
 于是任何时候跑都成立。已做反向验证：摘掉修复 → 新用例立即 FAIL → 还原 → 全绿。
 
 提交 `eab5d1c`。
 
-> 推广成一条纪律：**固定 `now` 参数的测试，必须确保被测函数完全由 `now` 驱动。**
+> 推广成一条纪律：**固定 `now` 参数的测试，必须确保被测函数完全由 `now` 驱动。**  
 > 被测函数内部一旦偷用 `time.Now()`，测试就只在「写它那天」成立。
 
 ### 3. 验证后排除的三个误报（不写进问题清单）
 
 复检的价值一半在于**不误报**。以下三条都曾像是缺陷，实测后确认不是：
 
-| 曾怀疑 | 实测结论 |
-|---|---|
-| MySQL DSN 无 `loc=Local`，驱动按 UTC 读写 → 日期差一天 | **不成立**。写读保持同一瞬间，`DaysBetween` 的 8 小时偏移被 `Round` 吸收，`ExpiresAtDate()` 日期不差 |
-| 线上 `/login` 返回 404 → SPA 兜底没上线 | **不成立**。是 curl 没带 `Accept: text/html`，命中 `@spa` 的 404 分支；线上兜底用的是「按 Accept 区分导航与扫描器」的更严格写法，行为正确 |
-| 小尺寸图也生成 `_thumb` 兄弟对象 → 浪费存储 | **不是缺陷**。种子素材 16 张 PNG 里 11 张 ≤480 边，缩略图边长 480 > 原图 200，本就不该缩；走「原样存」兜底是正确行为 |
+| 曾怀疑                                        | 实测结论                                                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| MySQL DSN 无 `loc=Local`，驱动按 UTC 读写 → 日期差一天 | **不成立**。写读保持同一瞬间，`DaysBetween` 的 8 小时偏移被 `Round` 吸收，`ExpiresAtDate()` 日期不差                     |
+| 线上 `/login` 返回 404 → SPA 兜底没上线             | **不成立**。是 curl 没带 `Accept: text/html`，命中 `@spa` 的 404 分支；线上兜底用的是「按 Accept 区分导航与扫描器」的更严格写法，行为正确 |
+| 小尺寸图也生成 `_thumb` 兄弟对象 → 浪费存储               | **不是缺陷**。种子素材 16 张 PNG 里 11 张 ≤480 边，缩略图边长 480 > 原图 200，本就不该缩；走「原样存」兜底是正确行为                    |
+
 
 ### 4. 当时开放的项（本轮新增 1 条；该条已闭环，见下方订正）
 
 **`/uploads/` 的 404 被 Cloudflare 永久缓存**（实测 `cf-cache-status` MISS → HIT）。
 
-`Cache-Control: public, max-age=31536000, immutable` 对 404 同样生效——
-`add_header ... always` 无法按状态码区分，于是「文件不存在」这个**应该短命**的响应
+`Cache-Control: public, max-age=31536000, immutable` 对 404 同样生效——  
+`add_header ... always` 无法按状态码区分，于是「文件不存在」这个**应该短命**的响应  
 被 CF 锁死一年。
 
-- **当前无实际伤害**：线上回填已执行完毕（所有图都有 `_thumb`），不再产生 404；
+- **当前无实际伤害**：线上回填已执行完毕（所有图都有 `_thumb`），不再产生 404；  
   新上传的图 `Save` 同时写原图 + `_thumb`，也不会缺。
-- **但仍是未引爆的雷**：任何在回填**之前**被访问过的存量图，其 404 会被 CF 锁死，
+- **但仍是未引爆的雷**：任何在回填**之前**被访问过的存量图，其 404 会被 CF 锁死，  
   之后再回填也取不到——回填工具变得无效，且没有任何报错。
-- **修法方向**：`/uploads/` 的 404 需要单独降级缓存。`add_header` 做不到按状态码区分，
-  要用 `map $status $cache_control` 或让后端在 404 时返回正确的 `Cache-Control`。
+- **修法方向**：`/uploads/` 的 404 需要单独降级缓存。`add_header` 做不到按状态码区分，  
+  要用 `map $status $cache_control` 或让后端在 404 时返回正确的 `Cache-Control`。  
   属于 nginx 侧改动，等确认要动线上配置时一并处理。
 
 > **✅ 后续订正（2026-11-07 复核：此条已闭环，不再是开放项）**
 >
 > 本条已于 2026-11-03 当日修复并上线，三处证据：
-> 1. `deploy/baota/nginx-site.live.conf` 头部新增 `map $status $uploads_cache`——
->    200/206/304 仍是 `immutable` 一年，404/410/5xx 降为 `no-store`，其余 `no-cache`；
+>
+> 1. `deploy/baota/nginx-site.live.conf` 头部新增 `map $status $uploads_cache`——  
+>    200/206/304 仍是 `immutable` 一年，404/410/5xx 降为 `no-store`，其余 `no-cache`；  
 >    `/uploads/` 改用 `add_header Cache-Control $uploads_cache always` 按状态码分流。
-> 2. 行为守门在 `tools/nginx-check/verify.sh`（两条断言：404 不带 `immutable`、
->    200 仍是 `immutable`）；事故与修法全文见 `docs/deploy-runbook.md` §5.2.5
+> 2. 行为守门在 `tools/nginx-check/verify.sh`（两条断言：404 不带 `immutable`、  
+>    200 仍是 `immutable`）；事故与修法全文见 `docs/deploy-runbook.md` §5.2.5  
 >    「✅ 已修复：404 也曾被缓存一年」及 `tools/nginx-check` §3.6。
-> 3. 线上实测（2026-11-07，只读 HEAD 一个不存在的对象名）：`HTTP/2 404` +
->    `cache-control: no-store` + `cf-cache-status: BYPASS`——404 已不再进 CF 边缘缓存，
+> 3. 线上实测（2026-11-07，只读 HEAD 一个不存在的对象名）：`HTTP/2 404` +  
+>    `cache-control: no-store` + `cf-cache-status: BYPASS`——404 已不再进 CF 边缘缓存，  
 >    回填补上文件后客户端可立即取到。
 >
-> 另核实：`frontend/nginx.conf`（Docker 形态）与 `deploy/baota/nginx-site.conf`
-> （粘贴用简版参考模板）的 `/uploads/` **本就没有** `Cache-Control` 头，
+> 另核实：`frontend/nginx.conf`（Docker 形态）与 `deploy/baota/nginx-site.conf`  
+> （粘贴用简版参考模板）的 `/uploads/` **本就没有** `Cache-Control` 头，  
 > 不存在同类雷，无需同步改动。**本轮真正待办的只有下面「其余开放项」列出的几条。**
 
-其余开放项沿用前几轮结论，本轮未变化：C4 水平扩展（需 Redis）、binlog 回放未演练、
-真机验收、备份演练的季度节奏、以及**代码外必须人工完成**的三项
+其余开放项沿用前几轮结论，本轮未变化：C4 水平扩展（需 Redis）、binlog 回放未演练、  
+真机验收、备份演练的季度节奏、以及**代码外必须人工完成**的三项  
 （MP 后台配《用户隐私保护指引》、私有部署换真 `LICENSE_PUB`、手工部署设 `PII_ENC_KEY`）。
 
-> **✅ 后续订正（2026-11-09 复核）**：本段是 2026-11-03 当时的快照，其中两条已闭环——
-> ① 《用户隐私保护指引》于 2026-11-07 在 MP 后台审核通过（5 类权限 + 用户标识信息），
-> 原串行阻塞解除；② 用户 2026-11-08 确认 **#163 真机验收全部通过**，
-> `docs/real-device-acceptance.md` 已留档并把勾选表标为通过；
-> ③ 用户 2026-11-10 确认**小程序工信部备案早已通过**（A3 条目与下方 :144 的
-> 「需人工确认备案号」是当时口径），`launch-checklist.md` 阻断级与 §四 已改为 ✅，
-> 上线窗口执行表也把它从「最长串行前置」里移除。
-> **现在仍开放的**只有：C4 水平扩展（Redis，架构演进、暂缓）、binlog 回放演练、
-> 备份演练的季度节奏、私有部署换真 `LICENSE_PUB`、手工部署设 `PII_ENC_KEY`、
+> **✅ 后续订正（2026-11-09 复核）**：本段是 2026-11-03 当时的快照，其中两条已闭环——  
+> ① 《用户隐私保护指引》于 2026-11-07 在 MP 后台审核通过（5 类权限 + 用户标识信息），  
+> 原串行阻塞解除；② 用户 2026-11-08 确认 **#163 真机验收全部通过**，  
+> `docs/real-device-acceptance.md` 已留档并把勾选表标为通过；  
+> ③ 用户 2026-11-10 确认**小程序工信部备案早已通过**（A3 条目与下方 :144 的  
+> 「需人工确认备案号」是当时口径），`launch-checklist.md` 阻断级与 §四 已改为 ✅，  
+> 上线窗口执行表也把它从「最长串行前置」里移除。  
+> **现在仍开放的**只有：C4 水平扩展（Redis，架构演进、暂缓）、binlog 回放演练、  
+> 备份演练的季度节奏、私有部署换真 `LICENSE_PUB`、手工部署设 `PII_ENC_KEY`、  
 > 以及 E3 的 CF 面板手工配置——后四类都必须在外部系统由人操作，仓库代码无法代劳。
 
 ## 第十五轮实施记录（PII 密钥接入系统设置页，2026-11-03）
 
 ### 1. 缺口
 
-`PII_ENC_KEY` 是 C5 全部承诺的支点（员工手机号/姓名在库里只存密文），但它的状态
-**只能登服务器看**：设没设、设的是不是自己签发的那把，界面上没有任何呈现。
-运维核对一次要 SSH + cat runtime.env；而「忘了设（ALLOW_INSECURE 放行后裸奔）」
+`PII_ENC_KEY` 是 C5 全部承诺的支点（员工手机号/姓名在库里只存密文），但它的状态  
+**只能登服务器看**：设没设、设的是不是自己签发的那把，界面上没有任何呈现。  
+运维核对一次要 SSH + cat runtime.env；而「忘了设（ALLOW_INSECURE 放行后裸奔）」  
 这种最危险的静默状态，在产品里完全不可见。
 
 ### 2. 做法：归入只读档的第 5 项，而不是可写项
 
-PII 密钥**刻意不做**成可在界面修改的配置，与 db_dsn/jwt_key 同档只读展示。原因比
+PII 密钥**刻意不做**成可在界面修改的配置，与 db_dsn/jwt_key 同档只读展示。原因比  
 「改错锁死」更硬：
 
-1. **落库即击穿 C5**。可写项存 sys_setting——密钥若也在库里，库备份就自带解密钥匙，
-   「数据库泄露也读不出明文」当场作废；`secrets-*.tar.gz.enc` 与库备份分开保管的整个
+1. **落库即击穿 C5**。可写项存 sys_setting——密钥若也在库里，库备份就自带解密钥匙，  
+   「数据库泄露也读不出明文」当场作废；`secrets-*.tar.gz.enc` 与库备份分开保管的整个  
    设计就是为了把钥匙挡在库外。
-2. **无重加密能力**。换钥不会重加密存量密文，界面上「顺手换个新钥」等于把全部已写入
+2. **无重加密能力**。换钥不会重加密存量密文，界面上「顺手换个新钥」等于把全部已写入  
    的 PII 变成解不开的死数据，且没有任何报错。
 
-落地形态：`setting.registry` 追加 `pii_enc_key`（`Secret + ReadOnly + EnvVar: pii.KeyEnvVar`，
-环境变量名引用 pii 包常量防两处漂移）。复用既有机制，零新增接口：
-只读项不落库（seedDefaults 跳过 / Set 拒绝并点名两条改法路径）、值走 `preview()`
-首尾各 4 位的可辨认预览、`SettingRow` 按 `readOnly` 自动渲染为只读框 +
-「已配置 / 未配置·用缺省值」徽标——「未配置」在这里的真实语义是
-**「PII 正用源码内置开发密钥加密，形同明文」**，是页面上一眼该看到的红色项。
-上线就绪检查同步加入该条（未配置时给可复制的 `PII_ENC_KEY=<openssl rand -base64 32>`
+落地形态：`setting.registry` 追加 `pii_enc_key`（`Secret + ReadOnly + EnvVar: pii.KeyEnvVar`，  
+环境变量名引用 pii 包常量防两处漂移）。复用既有机制，零新增接口：  
+只读项不落库（seedDefaults 跳过 / Set 拒绝并点名两条改法路径）、值走 `preview()`  
+首尾各 4 位的可辨认预览、`SettingRow` 按 `readOnly` 自动渲染为只读框 +  
+「已配置 / 未配置·用缺省值」徽标——「未配置」在这里的真实语义是  
+**「PII 正用源码内置开发密钥加密，形同明文」**，是页面上一眼该看到的红色项。  
+上线就绪检查同步加入该条（未配置时给可复制的 `PII_ENC_KEY=<openssl rand -base64 32>`  
 写法 + 形同明文的后果说明）。
 
 ### 3. 验证记录
 
-| 项 | 结果 |
-|---|---|
+| 项                             | 结果                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `go test ./internal/handler/` | 全绿：只读五项元数据断言（readOnly/envVar）、PII 预览 = `AAEC****Hh8=`、PUT 拒绝且文案含 `PII_ENC_KEY` 与 `data/runtime.env`、不落库（`sys_setting` 无行）、未设置时 `configured=false` 且无预览值 |
-| `go test ./...` | 26 包全绿 |
-| 前端 Settings.spec | 56 例全绿：就绪数 4/7、PII 行进「环境变量 / 配置文件」组、未配置态给可复制写法与后果提示 |
-| `vue-tsc --noEmit` | 干净 |
-| 反向验证 | registry 摘掉 `ReadOnly` → 只读断言与「不落库」断言立即 FAIL，还原后全绿 |
+| `go test ./...`               | 26 包全绿                                                                                                                                                  |
+| 前端 Settings.spec              | 56 例全绿：就绪数 4/7、PII 行进「环境变量 / 配置文件」组、未配置态给可复制写法与后果提示                                                                                                     |
+| `vue-tsc --noEmit`            | 干净                                                                                                                                                      |
+| 反向验证                          | registry 摘掉 `ReadOnly` → 只读断言与「不落库」断言立即 FAIL，还原后全绿                                                                                                      |
 
 ### 4. 仍然存在的边界
 
-- **展示不改变改法**：密钥仍只能经环境变量 / `data/runtime.env` + 重启修改，
+- **展示不改变改法**：密钥仍只能经环境变量 / `data/runtime.env` + 重启修改，  
   界面只负责「看得见状态」——这是刻意的，见上。
-- **换钥风险只靠文案拦**：Desc 写明「已写入的数据换钥后无法解密」，但若运维真换了钥，
-  系统不会（也无法）阻止启动——旧密文在读取时报「解密失败」，属显式失败而非静默。
+- **换钥风险只靠文案拦**：Desc 写明「已写入的数据换钥后无法解密」，但若运维真换了钥，  
+  系统不会（也无法）阻止启动——旧密文在读取时报「解密失败」，属显式失败而非静默。  
   真正的密钥轮换（re-key）是独立特性，未排期。
-
 
 ## 第十六轮实施记录（E3 gzip 兜底 + D2 基线清零转门禁，2026-11-03）
 
+
 ### 1. E3 收尾：站点级 gzip 兜底（live.conf 补齐与参考版的差距）
 
-**缺口**：E3 主体（frontend/nginx.conf 的 gzip + /assets 强缓存）早已落地，但**线上用的
-是宝塔站点配置**（`nginx-site.live.conf`），其中没有 gzip 段——压缩全靠宝塔面板
-「性能调整 → gzip」的全局开关。全局依赖意味着：换机器 / 重装面板 / 有人关掉开关，
-本站立刻裸奔，且没人会想到「站点配置里本来就没写」。参考版 `nginx-site.conf` 有兜底段，
+**缺口**：E3 主体（frontend/nginx.conf 的 gzip + /assets 强缓存）早已落地，但**线上用的  
+是宝塔站点配置**（`nginx-site.live.conf`），其中没有 gzip 段——压缩全靠宝塔面板  
+「性能调整 → gzip」的全局开关。全局依赖意味着：换机器 / 重装面板 / 有人关掉开关，  
+本站立刻裸奔，且没人会想到「站点配置里本来就没写」。参考版 `nginx-site.conf` 有兜底段，  
 live 版漏了——两边本该一致。
 
-**做法**：live.conf 补上与参考版相同的 gzip 段（`gzip on` / `gzip_vary` /
-`gzip_min_length 1024` / `gzip_proxied any` / `comp_level 6` / `gzip_types` 只列文本与
-ttf/otf——png/jpg/webp/mp4/woff2 不进，白烧 CPU）。同名指令「重新定义即覆盖」，
+**做法**：live.conf 补上与参考版相同的 gzip 段（`gzip on` / `gzip_vary` /  
+`gzip_min_length 1024` / `gzip_proxied any` / `comp_level 6` / `gzip_types` 只列文本与  
+ttf/otf——png/jpg/webp/mp4/woff2 不进，白烧 CPU）。同名指令「重新定义即覆盖」，  
 全局开着时行为一致，全局消失时本站不裸奔。文件头改动清单加第 13 条。
 
 **验证**：`tools/nginx-check` 断言 83 → **87 项全绿**，新增 §6.5 四条：
->1024B 文本资产压缩、Vary 头、小响应不压缩（min_length 生效反证）、png 不压缩
-（gzip_types 语义）。线上实测压缩本就生效（HTML/JSON/assets 均 `content-encoding: gzip`），
-本改动是把「生效」从面板全局收编为站点自持。
 
-**E3 剩余为纯 CF 面板手工项**（runbook §5.2/§5.3 已有完整规则表与验证命令，代码侧无剩余）：
-① Browser Cache TTL 改 Respect Existing Headers（否则 /uploads immutable 被覆盖成 4h）；
+> 1024B 文本资产压缩、Vary 头、小响应不压缩（min_length 生效反证）、png 不压缩  
+> （gzip_types 语义）。线上实测压缩本就生效（HTML/JSON/assets 均 `content-encoding: gzip`），  
+> 本改动是把「生效」从面板全局收编为站点自持。
+
+**E3 剩余为纯 CF 面板手工项**（runbook §5.2/§5.3 已有完整规则表与验证命令，代码侧无剩余）：  
+① Browser Cache TTL 改 Respect Existing Headers（否则 /uploads immutable 被覆盖成 4h）；  
 ② HTML 边缘短缓存 60s 规则（TTFB 1.1s → 0.2-0.3s，前置：发版不清空 assets/）。
+
 
 ### 2. D2 收尾：运行时基线清零，vuln job 转正式门禁
 
-**真相反驳了表象**：CI 上一直显示的「26 vulnerabilities (22 moderate, 2 high, 2 critical)」
-是 **`npm ci` 装包时顺带打印的全量树审计摘要（含 dev 工具链）**——它不决定退出码。
-真正让 job 失败的是 `npm audit --omit=dev` 的 **1 条 high**：
-follow-redirects GHSA-mrwp-f3q8-3g9p（跨域重定向丢弃 sensitiveHeaders）。
+**真相反驳了表象**：CI 上一直显示的「26 vulnerabilities (22 moderate, 2 high, 2 critical)」  
+是 **`npm ci` 装包时顺带打印的全量树审计摘要（含 dev 工具链）**——它不决定退出码。  
+真正让 job 失败的是 `npm audit --omit=dev` 的 **1 条 high**：  
+follow-redirects GHSA-mrwp-f3q8-3g9p（跨域重定向丢弃 sensitiveHeaders）。  
 「26 个」与「1 个」在 CI 日志里上下相邻，极容易误读成同一件事。
 
 **做法**：
-1. `npm audit fix`（官方源）→ follow-redirects 1.16.1 → 1.16.2，lockfile 仅 9+/21-，
+
+1. `npm audit fix`（官方源）→ follow-redirects 1.16.1 → 1.16.2，lockfile 仅 9+/21-，  
    package.json 零改动。`npm audit --omit=dev` = **0 vulnerabilities**。
-2. 摘掉 vuln job 的 `continue-on-error: true`，job 名去「（非阻塞）」——按本表原定
-   「基线清干净再摘」的计划执行。门禁口径写在注释里：只看运行时依赖；
-   `npm ci` 的全量摘要（dev 侧 tinypool critical 要升 vitest@5、minimatch/editorconfig
+2. 摘掉 vuln job 的 `continue-on-error: true`，job 名去「（非阻塞）」——按本表原定  
+   「基线清干净再摘」的计划执行。门禁口径写在注释里：只看运行时依赖；  
+   `npm ci` 的全量摘要（dev 侧 tinypool critical 要升 vitest@5、minimatch/editorconfig  
    链等 25 条）是提示行不算红，dev 依赖不进产物，不为它阻塞合并。
 
 **验证**：
 
-| 项 | 结果 |
-|---|---|
-| `npm audit --omit=dev`（官方源） | 0 vulnerabilities |
-| eslint | 0 issue |
-| `vue-tsc --noEmit` | 干净 |
-| vitest 全量 | 76 文件 / 1119 例全绿 |
-| `vite build --outDir dist-check` | 成功 |
+| 项                                | 结果                |
+| -------------------------------- | ----------------- |
+| `npm audit --omit=dev`（官方源）      | 0 vulnerabilities |
+| eslint                           | 0 issue           |
+| `vue-tsc --noEmit`               | 干净                |
+| vitest 全量                        | 76 文件 / 1119 例全绿  |
+| `vite build --outDir dist-check` | 成功                |
 
 ### 3. 当时开放的项（本轮划掉后；现状见下方订正）
 
-- C4 水平扩展（需 Redis）、binlog 回放未演练、#163 真机验收（清单已备）、
+- C4 水平扩展（需 Redis）、binlog 回放未演练、#163 真机验收（清单已备）、  
   #231 向导测试与文档、E3 的两项 CF 面板手工配置。
 
-> **✅ 后续订正（2026-11-09 复核）**：这里列的是 2026-11-03 当时的开放项，
-> 其中 `#231 向导测试与文档` 已被**紧随其后的第十七轮**收口（标题就写着「第十七轮
-> 实施记录（#231 …收口）」），列在同一份清单里是自相矛盾的历史残留；
-> `#163 真机验收` 由用户 2026-11-08 确认全部通过并留档。
+> **✅ 后续订正（2026-11-09 复核）**：这里列的是 2026-11-03 当时的开放项，  
+> 其中 `#231 向导测试与文档` 已被**紧随其后的第十七轮**收口（标题就写着「第十七轮  
+> 实施记录（#231 …收口）」），列在同一份清单里是自相矛盾的历史残留；  
+> `#163 真机验收` 由用户 2026-11-08 确认全部通过并留档。  
 > 现存开放项以本报告末尾「第十八轮」的清单为准。
 
 ## 第十七轮实施记录（#231 安装向导测试与文档收口，2026-11-03）
 
 ### 1. 结论先行
 
-向导的**安全与主流程**测试面本已很厚（同源/反代伪造/信封/双引擎 E2E/零数据/PII 顺序），
-本轮补的是**失败路径与半配置语义**——「装到一半坏了，运维面对什么」此前零覆盖，
+向导的**安全与主流程**测试面本已很厚（同源/反代伪造/信封/双引擎 E2E/零数据/PII 顺序），  
+本轮补的是**失败路径与半配置语义**——「装到一半坏了，运维面对什么」此前零覆盖，  
 而文档声称「任何一步失败都不会留下半配置」与「安装中途失败不可重试」恰恰落在这些分支上。
+
 
 ### 2. 新增测试（backend/internal/setup/install_test.go）
 
-| 用例 | 钉住的行为 | 反向验证 |
-| --- | --- | --- |
-| `TestInstallConfigFileWriteFailureNotRetryable` | 配置目录不可写 → 报错含自救办法（手动创建配置文件）、不留残缺文件、**库已初始化且重试被新鲜库守卫拦**（守卫改「清空重装」= 重放安装页成重置漏洞，此断言第一个红） | 逻辑推演（守卫删则第二条 Install 走到重复 SeedAdmin，报错文案变化必红） |
-| `TestInstallDemoDataFailureDegradesToWarning` | 演示数据写失败（UPLOAD_DIR 是文件 → MkdirAll 必败）→ **安装仍成功** + warnings 含「演示数据未完全写入」+ 企业照常写入。这是「不可重试」的直接推论：此刻报错重试只会把运维卡死在半路 | ✅ 临时把降级改为报错 → FAIL；还原 → 绿 |
-| `TestInstallKeepsExistingPIIKey` | 环境已提供 PII 密钥时**不写进配置文件**（install.go 刻意只在现场签发时落盘；重装覆盖 = 存量密文变天书） | ✅ 临时改成无条件写入 → FAIL；还原 → 绿 |
-| `TestInstallValidationErrors` +3 例 | 用户名含空格 / 超 64 字符、JWT 密钥含换行。**顺带发现**：validateAdmin 先 TrimSpace，尾部换行被静默剥掉（宽容），只有内部换行触发拒绝——用例必须打内部，打尾部会假绿 | — |
-| `TestInstallEndpointEnvelope` 增强 | `cookieSecure:true` 必须落盘 `COOKIE_SECURE=true`（HTTPS 部署漏勾的表现是「能登录但换浏览器丢登录态」，极难关联到安装页） | — |
+| 用例                                              | 钉住的行为                                                                                                           | 反向验证                                          |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `TestInstallConfigFileWriteFailureNotRetryable` | 配置目录不可写 → 报错含自救办法（手动创建配置文件）、不留残缺文件、**库已初始化且重试被新鲜库守卫拦**（守卫改「清空重装」= 重放安装页成重置漏洞，此断言第一个红）                           | 逻辑推演（守卫删则第二条 Install 走到重复 SeedAdmin，报错文案变化必红） |
+| `TestInstallDemoDataFailureDegradesToWarning`   | 演示数据写失败（UPLOAD_DIR 是文件 → MkdirAll 必败）→ **安装仍成功** + warnings 含「演示数据未完全写入」+ 企业照常写入。这是「不可重试」的直接推论：此刻报错重试只会把运维卡死在半路 | ✅ 临时把降级改为报错 → FAIL；还原 → 绿                     |
+| `TestInstallKeepsExistingPIIKey`                | 环境已提供 PII 密钥时**不写进配置文件**（install.go 刻意只在现场签发时落盘；重装覆盖 = 存量密文变天书）                                                 | ✅ 临时改成无条件写入 → FAIL；还原 → 绿                     |
+| `TestInstallValidationErrors` +3 例              | 用户名含空格 / 超 64 字符、JWT 密钥含换行。**顺带发现**：validateAdmin 先 TrimSpace，尾部换行被静默剥掉（宽容），只有内部换行触发拒绝——用例必须打内部，打尾部会假绿          | —                                             |
+| `TestInstallEndpointEnvelope` 增强                | `cookieSecure:true` 必须落盘 `COOKIE_SECURE=true`（HTTPS 部署漏勾的表现是「能登录但换浏览器丢登录态」，极难关联到安装页）                            | —                                             |
 
 ### 3. 文档收口（deploy-runbook 新增 §2.2）
 
-§2.1 只写了 Docker 路径；二进制/宝塔部署的向导行为（实际线上就是这么装的）此前
-散落在记忆里而非文档里。新增 §2.2：触发条件（DB_DSN 三处皆空）、四个前置
-（CONFIG_FILE 相对 WorkingDirectory、目录可写、UPLOAD_DIR 可写、unit 必设
-WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runtime.env
-（三把密钥，PII 丢 = 敏感数据永远解不开且无报错）、半配置的正确处理与「不可重试」
+§2.1 只写了 Docker 路径；二进制/宝塔部署的向导行为（实际线上就是这么装的）此前  
+散落在记忆里而非文档里。新增 §2.2：触发条件（DB_DSN 三处皆空）、四个前置  
+（CONFIG_FILE 相对 WorkingDirectory、目录可写、UPLOAD_DIR 可写、unit 必设  
+WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runtime.env  
+（三把密钥，PII 丢 = 敏感数据永远解不开且无报错）、半配置的正确处理与「不可重试」  
 的原因。§C 第 2 步补「更省事的替代：留空走 §2.2」。
 
 ### 4. 验证
 
-`go test ./internal/setup/ -count=1` 全绿（TestInstall* 10 函数 + 子测试）；
+`go test ./internal/setup/ -count=1` 全绿（TestInstall* 10 函数 + 子测试）；  
 `go test ./...` 后端全量全绿。
 
 ---
@@ -1226,19 +1261,19 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 
 ### 1. 结论先行
 
-用户 2026-11-08 确认 **#163 真机验收全部通过**，代码完成度与验收都不再是瓶颈。
-本轮把「仓库里能自己解决、却因为没人报错而一直挂着」的几件事一次收掉：
-**两条失效的 CI 门禁实化**、**文档与源码注释的口径漂移订正**、**验收结论留档**。
+用户 2026-11-08 确认 **#163 真机验收全部通过**，代码完成度与验收都不再是瓶颈。  
+本轮把「仓库里能自己解决、却因为没人报错而一直挂着」的几件事一次收掉：  
+**两条失效的 CI 门禁实化**、**文档与源码注释的口径漂移订正**、**验收结论留档**。  
 外部系统必须人本人操作的事项单列清单，不假装做完。
 
 ### 2. 两条 CI 门禁此前其实是「绿着没跑」
 
-| 门禁 | 改造前的事实 | 证据 |
-| --- | --- | --- |
-| `backend-mysql` | `if: ${{ vars.TEST_MYSQL_DSN != '' }}` + `env: ${{ vars.TEST_MYSQL_DSN }}`，仓库没配这个变量 | 最近 12 次 CI **全部 skipped**，从没真跑过 MySQL parity |
-| `e2e-smoke` | job 级 `continue-on-error: true`，挂了也不阻塞 | 最近 12 次 CI **全部 success**（含 2 次其它 job 失败的 run），脚本已有动态端口 / `--noproxy '*'` / 探活重试 / 临时目录清理 |
+| 门禁              | 改造前的事实                                                                              | 证据                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `backend-mysql` | `if: ${{ vars.TEST_MYSQL_DSN != '' }}` + `env: ${{ vars.TEST_MYSQL_DSN }}`，仓库没配这个变量 | 最近 12 次 CI **全部 skipped**，从没真跑过 MySQL parity                                              |
+| `e2e-smoke`     | job 级 `continue-on-error: true`，挂了也不阻塞                                              | 最近 12 次 CI **全部 success**（含 2 次其它 job 失败的 run），脚本已有动态端口 / `--noproxy '*'` / 探活重试 / 临时目录清理 |
 
-改造：`backend-mysql` 去掉变量门控，DSN 写死在 job 的 `env`，由 `mysql:8.0` service
+改造：`backend-mysql` 去掉变量门控，DSN 写死在 job 的 `env`，由 `mysql:8.0` service  
 容器自供给；`e2e-smoke` 摘掉 `continue-on-error`。现在 **12 个 job 全部阻塞合并**。
 
 ### 3. 真跑一次立刻抓出一个从未被发现的 parity 缺陷
@@ -1249,16 +1284,16 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 - `TestAPIFlowMySQL`：**7 个子测试集体 FAIL**，全是 `company id=1 record not found`；
 - `TestInstallMySQLEndToEnd`：PASS。
 
-根因：`setupSQLiteEngine` 会建 1 号默认租户，而 `TestAPIFlowMySQL` 只
-`TRUNCATE` + 应用迁移，**漏了这一步**；迁移按硬规则只建表结构、不含 `INSERT`。
+根因：`setupSQLiteEngine` 会建 1 号默认租户，而 `TestAPIFlowMySQL` 只  
+`TRUNCATE` + 应用迁移，**漏了这一步**；迁移按硬规则只建表结构、不含 `INSERT`。  
 多租户改造之后这条 parity 就一直是坏的，但因为 CI 从没跑过它，没人知道。
 
-修法：抽出 `seedDefaultCompany(t, db)`，SQLite 与 MySQL 两条链路**共用**同一个函数；
-`TestAPIFlowMySQL` 在 `applyMigrations` 之后补齐种子。
+修法：抽出 `seedDefaultCompany(t, db)`，SQLite 与 MySQL 两条链路**共用**同一个函数；  
+`TestAPIFlowMySQL` 在 `applyMigrations` 之后补齐种子。  
 反向验证：临时去掉该调用 → `exit=1`、7 个子测试 FAIL；还原 → 全绿且文件字节一致。
 
-> 三条 `grep '^--- PASS: ...'` 断言也随之加进 CI：`go test` 遇到 `t.Skip` 退出码
-> 仍是 0，不钉住「用例真的 PASS 了」，下次 DSN 丢失或用例改名又会「绿着跳过」。
+> 三条 `grep '^--- PASS: ...'` 断言也随之加进 CI：`go test` 遇到 `t.Skip` 退出码  
+> 仍是 0，不钉住「用例真的 PASS 了」，下次 DSN 丢失或用例改名又会「绿着跳过」。  
 > 同 job 还补上 `TestInstallMySQLEndToEnd`（安装向导 MySQL 分支，含 CREATE DATABASE）。
 
 ### 4. 文档 / 注释口径订正
@@ -1267,21 +1302,21 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 
 - D4 表格行、§5「先非阻塞」、第十六轮 §3「仍然开放的项」、第十四轮「其余开放项」；
 - `docs/branch-protection.md` 还停留在「五个 job，其中四个必跑」，改为 12 个全必跑；
-- `backend/README.md` / `docs/deploy-runbook.md` §6 / `docs/launch-checklist.md` /
+- `backend/README.md` / `docs/deploy-runbook.md` §6 / `docs/launch-checklist.md` /  
   `部署与联调.md` 里「配 `TEST_MYSQL_DSN`」「四个必跑 job」「先非阻塞」等旧口径；
-- `backend/internal/wechat/sec.go` 包注释仍写图片异步回调「尚未接入」，
-  实际 `internal/handler/media_check.go` 的三段式链路早已落地，改为指向实现并说明
+- `backend/internal/wechat/sec.go` 包注释仍写图片异步回调「尚未接入」，  
+  实际 `internal/handler/media_check.go` 的三段式链路早已落地，改为指向实现并说明  
   仍需运营在 MP 后台配推送 URL/Token/AESKey；
 - `docs/real-device-acceptance.md` 勾选表标为通过并补验收记录（用户口述确认，无逐项截图存档）。
 
 ### 5. 验证
 
-| 项 | 结果 |
-| --- | --- |
-| 本地 MySQL 8.0 容器真跑三条用例 | 全绿（parity 14 个子测试全 PASS） |
-| 反向验证 + 自动还原 | 去掉种子 exit=1 / 7 FAIL，还原后 exit=0 |
-| `scripts/e2e_smoke.sh` 本地真跑 | 14 步全 PASS，exit=0 |
-| CI YAML 解析 | 12 job，无 `continue-on-error`、无 `vars.TEST_MYSQL_DSN` |
+| 项                           | 结果                                                   |
+| --------------------------- | ---------------------------------------------------- |
+| 本地 MySQL 8.0 容器真跑三条用例       | 全绿（parity 14 个子测试全 PASS）                             |
+| 反向验证 + 自动还原                 | 去掉种子 exit=1 / 7 FAIL，还原后 exit=0                      |
+| `scripts/e2e_smoke.sh` 本地真跑 | 14 步全 PASS，exit=0                                    |
+| CI YAML 解析                  | 12 job，无 `continue-on-error`、无 `vars.TEST_MYSQL_DSN` |
 
 ### 6. 仍然开放的项（均在外部系统，代码无法代劳）
 
@@ -1295,27 +1330,28 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 
 ### 1. 背景：上一轮的「已无可写」说早了
 
-用户确认小程序备案早已通过（三份文档的备案事实已订正，见 `a8c2f40`），
-随后追问「还能做哪些优化」。此前「仓库侧没有可写代码」只是**发布流程 / CI /
-文档 / 开放项层面**的结论，未做代码级审查。本轮派两支只读审查（后端 Go、
-前端 Vue3 + 小程序）系统扫描，逐条亲自核实后，把确认属真问题、改动局部、
+用户确认小程序备案早已通过（三份文档的备案事实已订正，见 `a8c2f40`），  
+随后追问「还能做哪些优化」。此前「仓库侧没有可写代码」只是**发布流程 / CI /  
+文档 / 开放项层面**的结论，未做代码级审查。本轮派两支只读审查（后端 Go、  
+前端 Vue3 + 小程序）系统扫描，逐条亲自核实后，把确认属真问题、改动局部、  
 可反向验证的部分收口。
 
 判据沿用项目自定口径：**没人报错时，用户是否无从察觉？**
 
+
 ### 2. 已修
 
-| 类别 | 问题与证据 | 处理 |
-| --- | --- | --- |
-| P0 数据正确性 | `content.go` 内容写接口成片丢 GORM `Error`（`company-info` / 分类 / 项目 / 服务 / 首页布局的 Create、Update、Delete），失败仍回 `code:0`；同文件 `company-profile` 早已就同一缺陷修好，属漏网 | 新增 `dbWriteFailed` 统一出口：服务端日志带真实 SQL 错误（最常见是漏同步 `migrations/` 导致的 `Unknown column`），客户端只给固定文案；全部写接口判 `.Error` |
-| P0 幂等误判 | 分类 / 服务的 `PUT` 用 `RowsAffected == 0` 判「未找到」，MySQL 原样 UPDATE 会返回 0 → 重复保存被报成「未找到」 | 改为先按租户 `First` 查存在性，再判 `.Error`；`DELETE` 保留 `RowsAffected`（删除不受幂等影响）但补 `.Error` |
-| P0 假成功 | `apply.go` 两处改密、`admins.go` 重置平台超管密码丢 `Error`，其中改密在写库**之前**就记了「成功」审计 | 判错并返回；`HashPassword` 也判错；审计移到写库成功之后 |
-| P0 错误回显 | 注销 / 审批建号 / 登出等 6 处把 `err.Error()` 拼进客户端 `msg`，会带出表名、列名、约束名 | 固定文案 + `log.Printf` 落服务端；外部厂商 API 的业务错误文案（微信 / 存储 / 发布）**刻意保留回显**，那些是运维排障必需的信息，不属同一类 |
-| P0 PII 旁路 | `auth.go` 登录失败审计写 `TargetID: req.Phone` 且 `ActorName: e.Name`：员工表 phone/name 是静态加密列，审计表却只追加明文 | 改为 `TargetID = staffId` 字符串、不写姓名；仍能按「同一编号连续失败」还原爆破序列。管理员侧 `TargetID: req.Username` 是账号名、非 PII，按审计包既有约定保留 |
-| P0 进程存活 | 全仓 `recover(` 零命中，`gin.Recovery()` 只管请求协程；10 处 `go fn()`（备份 / 订阅 / CDN 刷新 / 媒体送检 / 5 个 ticker / 安装自重启）任一 panic 直接带崩进程 | 新增 `internal/safego.Run(name, fn)` 统一兜住 + 任务名 + `debug.Stack()`；刻意不自动重试（各任务幂等性不同，统一重试会制造重复副作用）；`backup.go` 用闭包 `defer` 保证 `bkState.finish` 一定执行，否则 `running` 永久卡死、备份按钮再也点不动 |
-| P1 弱网体验 | 小程序 `employee/stat` 与 `mydata` 的 `load()` 无 try/catch，`loading:false` 写在 `await` 之后 → 网络失败永久转圈且无任何出口 | try/catch/finally + `error` 态 + 可见重试按钮；复用 `app.wxss` 既有 `.error-box/.retry-btn`，不新增全局类 |
-| P1 请求竞态 | `useServerTable.load()` 无序号，旧响应会盖掉新页数据并把 `currentPage` 拨回旧值；`store/tenant.ts` 的全量预取后回来会盖掉关键字搜索结果，用户点中的企业已不在候选里而 `companyId` 已写进请求作用域 | 两者各加请求序号，只认最后一次发出的请求；`finally` 按序号决定要不要清 `loading`；组件卸载 / 登出时主动作废在飞请求 |
-| P1 资源泄漏 | `CompanyPicker.vue` / `MpEntry.vue` 的防抖 timer 卸载未清理（同类组件都清了） | 补 `onUnmounted` 清理 |
+| 类别        | 问题与证据                                                                                                                                            | 处理                                                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0 数据正确性  | `content.go` 内容写接口成片丢 GORM `Error`（`company-info` / 分类 / 项目 / 服务 / 首页布局的 Create、Update、Delete），失败仍回 `code:0`；同文件 `company-profile` 早已就同一缺陷修好，属漏网 | 新增 `dbWriteFailed` 统一出口：服务端日志带真实 SQL 错误（最常见是漏同步 `migrations/` 导致的 `Unknown column`），客户端只给固定文案；全部写接口判 `.Error`                                                               |
+| P0 幂等误判   | 分类 / 服务的 `PUT` 用 `RowsAffected == 0` 判「未找到」，MySQL 原样 UPDATE 会返回 0 → 重复保存被报成「未找到」                                                                 | 改为先按租户 `First` 查存在性，再判 `.Error`；`DELETE` 保留 `RowsAffected`（删除不受幂等影响）但补 `.Error`                                                                                             |
+| P0 假成功    | `apply.go` 两处改密、`admins.go` 重置平台超管密码丢 `Error`，其中改密在写库**之前**就记了「成功」审计                                                                             | 判错并返回；`HashPassword` 也判错；审计移到写库成功之后                                                                                                                                         |
+| P0 错误回显   | 注销 / 审批建号 / 登出等 6 处把 `err.Error()` 拼进客户端 `msg`，会带出表名、列名、约束名                                                                                      | 固定文案 + `log.Printf` 落服务端；外部厂商 API 的业务错误文案（微信 / 存储 / 发布）**刻意保留回显**，那些是运维排障必需的信息，不属同一类                                                                                        |
+| P0 PII 旁路 | `auth.go` 登录失败审计写 `TargetID: req.Phone` 且 `ActorName: e.Name`：员工表 phone/name 是静态加密列，审计表却只追加明文                                                    | 改为 `TargetID = staffId` 字符串、不写姓名；仍能按「同一编号连续失败」还原爆破序列。管理员侧 `TargetID: req.Username` 是账号名、非 PII，按审计包既有约定保留                                                                    |
+| P0 进程存活   | 全仓 `recover(` 零命中，`gin.Recovery()` 只管请求协程；10 处 `go fn()`（备份 / 订阅 / CDN 刷新 / 媒体送检 / 5 个 ticker / 安装自重启）任一 panic 直接带崩进程                            | 新增 `internal/safego.Run(name, fn)` 统一兜住 + 任务名 + `debug.Stack()`；刻意不自动重试（各任务幂等性不同，统一重试会制造重复副作用）；`backup.go` 用闭包 `defer` 保证 `bkState.finish` 一定执行，否则 `running` 永久卡死、备份按钮再也点不动 |
+| P1 弱网体验   | 小程序 `employee/stat` 与 `mydata` 的 `load()` 无 try/catch，`loading:false` 写在 `await` 之后 → 网络失败永久转圈且无任何出口                                             | try/catch/finally + `error` 态 + 可见重试按钮；复用 `app.wxss` 既有 `.error-box/.retry-btn`，不新增全局类                                                                                      |
+| P1 请求竞态   | `useServerTable.load()` 无序号，旧响应会盖掉新页数据并把 `currentPage` 拨回旧值；`store/tenant.ts` 的全量预取后回来会盖掉关键字搜索结果，用户点中的企业已不在候选里而 `companyId` 已写进请求作用域             | 两者各加请求序号，只认最后一次发出的请求；`finally` 按序号决定要不要清 `loading`；组件卸载 / 登出时主动作废在飞请求                                                                                                       |
+| P1 资源泄漏   | `CompanyPicker.vue` / `MpEntry.vue` 的防抖 timer 卸载未清理（同类组件都清了）                                                                                     | 补 `onUnmounted` 清理                                                                                                                                                          |
 
 ### 3. 核实后**刻意不改**（别当遗漏再修一遍）
 
@@ -1323,10 +1359,10 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 - `content.go` 项目 `PUT` 的二次查库不是多余：GORM 的 map 更新不回写结构体，回包要给出新值与数据库刚刷新的 `updated_at`，必须重读。已补注释与 `.Error` 判断。
 - 外部 API 的 `err.Error()` 回显：`mp_release` / `wechat` / `storage` 等返回的是厂商业务错误，管理员需要「为什么发布失败」；一刀切改成固定文案会让排障失去线索。
 - `miniprogram/utils/types.ts` 12 个类型零引用：属类型化重构，不是缺陷；当前 `request<T>` 泛型通道空转，另立一轮做。
-  > **✅ 后续订正（2026-11-10 第二十轮）**：已重写。复核时发现那 12 个 interface 不只是「暂时没用」，
-  > 而是**字段全部过时的错误契约**（`Employee` 缺 `phone2`、`CompanyInfo` 缺 `mpEntryMode`/`mpEntryStaffId`、
-  > `HomeLayoutResp` 缺 `bgImage`/`bgMask`），留着会把错误写法当成正确示范。现收敛为首页真正消费的
-  > 4 个信封，并被 `pages/index/index.ts` 引用；`request<R>` 泛型改为「整个响应信封」后通道真正生效。
+  > **✅ 后续订正（2026-11-10 第二十轮）**：已重写。复核时发现那 12 个 interface 不只是「暂时没用」，  
+  > 而是**字段全部过时的错误契约**（`Employee` 缺 `phone2`、`CompanyInfo` 缺 `mpEntryMode`/`mpEntryStaffId`、  
+  > `HomeLayoutResp` 缺 `bgImage`/`bgMask`），留着会把错误写法当成正确示范。现收敛为首页真正消费的  
+  > 4 个信封，并被 `pages/index/index.ts` 引用；`request<R>` 泛型改为「整个响应信封」后通道真正生效。  
   > 详见下方「第二十轮」§7。
 
 ### 4. 已识别但**当时**未改（1 / 2 已在第二十轮闭环，见下方订正）
@@ -1335,30 +1371,30 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 2. 请求层统一 `AbortSignal` / 取消能力：这才是竞态的根因层修法；本轮用序号守住了最高频的两个载体，改请求封装会牵动所有调用点，需单独一轮 + 全量回归。
 3. `C4` Redis 水平扩展、PII 密钥轮换、binlog 回放演练：沿用既有「明确暂缓」结论。
 
-> **✅ 后续订正（2026-11-10 第二十轮）**：第 **1**、**2** 项均已闭环，
-> 不再是开放项。两端请求层新增**可选** `signal`（不传则行为完全不变，
-> 现有几十个调用点零改动），并抽出 `latestOnly` / `latestGuard` 守门；
-> 上述 6 个页面全部接入，含乱序用例与 8 项反向验证。
+> **✅ 后续订正（2026-11-10 第二十轮）**：第 **1**、**2** 项均已闭环，  
+> 不再是开放项。两端请求层新增**可选** `signal`（不传则行为完全不变，  
+> 现有几十个调用点零改动），并抽出 `latestOnly` / `latestGuard` 守门；  
+> 上述 6 个页面全部接入，含乱序用例与 8 项反向验证。  
 > 第 **3** 项仍按既有结论暂缓，属架构演进而非缺陷。
+
 
 ### 5. 验证
 
-| 项 | 结果 |
-| --- | --- |
-| 后端 `go build` / `go vet` / `go test ./... -count=1` | 28 个包全绿 |
-| `golangci-lint v2.15.0 run --timeout=5m` | 0 issues |
-| 本地 MySQL 8.0 容器 parity | `TestAPIFlowMySQL` 14 个子测试 + `TestMySQLMigrations` 全 PASS |
-| 前端 eslint / `vue-tsc --noEmit` / Vitest 全量 | 0 错误；88 文件 / 1456 例全绿 |
-| `vite build`（`--outDir dist-check-*`） | 成功 |
-| 小程序类名冲突守门 / 第三方许可清单 / 发版脚本自检 | 无冲突 / 一致 / 50 PASS 0 FAIL |
-| `scripts/e2e_smoke.sh` | 全链路 PASS |
-| `git diff --check` | OK |
-| **反向验证 6 项**（PII 审计、写库失败、panic 屏障、两个序号、弱网错误态） | 逐项改回旧实现 `exit=1`，脚本 `try/finally` 还原后复跑 6 项全 `exit=0`，工作区无残留 |
+| 项                                                   | 结果                                                           |
+| --------------------------------------------------- | ------------------------------------------------------------ |
+| 后端 `go build` / `go vet` / `go test ./... -count=1` | 28 个包全绿                                                      |
+| `golangci-lint v2.15.0 run --timeout=5m`            | 0 issues                                                     |
+| 本地 MySQL 8.0 容器 parity                              | `TestAPIFlowMySQL` 14 个子测试 + `TestMySQLMigrations` 全 PASS    |
+| 前端 eslint / `vue-tsc --noEmit` / Vitest 全量          | 0 错误；88 文件 / 1456 例全绿                                        |
+| `vite build`（`--outDir dist-check-*`）               | 成功                                                           |
+| 小程序类名冲突守门 / 第三方许可清单 / 发版脚本自检                        | 无冲突 / 一致 / 50 PASS 0 FAIL                                    |
+| `scripts/e2e_smoke.sh`                              | 全链路 PASS                                                     |
+| `git diff --check`                                  | OK                                                           |
+| **反向验证 6 项**（PII 审计、写库失败、panic 屏障、两个序号、弱网错误态）       | 逐项改回旧实现 `exit=1`，脚本 `try/finally` 还原后复跑 6 项全 `exit=0`，工作区无残留 |
 
-新增守门：`backend/internal/handler/db_write_test.go`（DROP TABLE 与 GORM Update 回调注入真实 SQL 失败 + 源码级「裸写库」扫描）、
-`backend/internal/safego/safego_test.go`（panic 兜住 + 全仓裸 goroutine 扫描）、
+新增守门：`backend/internal/handler/db_write_test.go`（DROP TABLE 与 GORM Update 回调注入真实 SQL 失败 + 源码级「裸写库」扫描）、  
+`backend/internal/safego/safego_test.go`（panic 兜住 + 全仓裸 goroutine 扫描）、  
 前端 `useServerTable.spec.ts` / `tenant.spec.ts` 乱序用例、小程序两页弱网与 WXML 错误态用例。
-
 
 ---
 
@@ -1366,100 +1402,102 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 
 ### 1. 背景
 
-第十九轮把「页面级 `load()` 竞态」和「请求层统一取消能力」如实留成开放项。
-本轮把这两项一起收掉：不再让每个页面各写一套序号，而是让请求层具备**可选**的
+第十九轮把「页面级 `load()` 竞态」和「请求层统一取消能力」如实留成开放项。  
+本轮把这两项一起收掉：不再让每个页面各写一套序号，而是让请求层具备**可选**的  
 取消能力，再抽一个守门工具给页面复用。后端零改动，不影响任何接口契约。
 
-判据仍是项目自定口径：**没人报错时，用户是否无从察觉？** 旧响应盖掉新结果
+判据仍是项目自定口径：**没人报错时，用户是否无从察觉？** 旧响应盖掉新结果  
 不会抛错、不会打日志，只会让运营看到「切了筛选数据没变 / 提交成功却像没生效」。
+
 
 ### 2. 已修
 
-| 类别 | 问题与证据 | 处理 |
-| --- | --- | --- |
-| 根因层（前端） | `frontend/src/api/request.ts` 没有取消路径；`axios` 原生支持 `signal`，但三个会连查的 api 函数没把 config 透出去 | `adminStats` / `adminStatsDetail` / `listMPReleases` 各加**可选** `AxiosRequestConfig`；新增 `api/latest.ts` 的 `latestOnly()`（`next` / `isCurrent` / `cancel`）；error 拦截器对 `isCancel` / `ERR_CANCELED` 静默，否则连点两次筛选会弹一条莫名的「网络异常」 |
-| 根因层（小程序） | `miniprogram/utils/request.ts` 的 `wx.request` 返回 `RequestTask` 却丢弃，无法中断在途请求 | 新增 `utils/latest.ts`（`latestGuard` / `SupersededError` / `isSuperseded`）；`request` 加**可选第四参数** `signal`，把 `RequestTask` 挂上去；`success` / `fail` / 401 刷新链各挡一道 `aborted`；取消以 `SupersededError` **reject** 而非让 Promise 悬挂——悬挂会让 `onPullDownRefresh` 的 `finally` 永不执行，下拉指示器卡在屏幕上 |
-| 前端 3 页 | `Stats.vue` 连切日期、`StatDetail.vue` 翻页 / 换筛选 / 下钻、`MPReleaseDialog.vue` 打开 / 翻页 / 提交后刷新，旧响应都会盖掉新结果 | 各持一个 `latestOnly()`；`onUnmounted` 取消在飞请求；响应写回与 `finally` 清 loading 都判 `isCurrent`；`MPReleaseDialog` 的 `@closed="reset"` 也作废在飞请求 |
-| 小程序 3 页 | `project/list` 连点分类、`team/all` 搜索与加载更多并发、`employee/stat` 连切时间范围 | 各持 `latestGuard()`，`onUnload` 取消；`project/list` 的**列表与分类条各用一个 guard**（下拉刷新并发发两个请求，共用一个会互相取消）；`team/all` 新轮开始时复位 `loadingMore` 锁并加 `mainInFlight`，否则被取消的追加请求会让「加载更多」永久点不动，或追加请求反过来取消主查询 |
-| 测试桩耦合（本轮踩到） | 两端共 25 处 `toHaveBeenCalledWith` / `toHaveBeenLastCalledWith` 精确断言，新增可选参数后集体假红；先前两轮 grep 都漏了 `toHaveBeenLastCalledWith` 这个变体 | 全部补上第 N 个参数的 **正向守门**（`expect.objectContaining({ signal: expect.anything() })` / `expect.anything()`），既适配新签名，也钉死「这些页面必须传 signal」 |
+| 类别          | 问题与证据                                                                                                                       | 处理                                                                                                                                                                                                                                                                           |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 根因层（前端）     | `frontend/src/api/request.ts` 没有取消路径；`axios` 原生支持 `signal`，但三个会连查的 api 函数没把 config 透出去                                      | `adminStats` / `adminStatsDetail` / `listMPReleases` 各加**可选** `AxiosRequestConfig`；新增 `api/latest.ts` 的 `latestOnly()`（`next` / `isCurrent` / `cancel`）；error 拦截器对 `isCancel` / `ERR_CANCELED` 静默，否则连点两次筛选会弹一条莫名的「网络异常」                                                      |
+| 根因层（小程序）    | `miniprogram/utils/request.ts` 的 `wx.request` 返回 `RequestTask` 却丢弃，无法中断在途请求                                                 | 新增 `utils/latest.ts`（`latestGuard` / `SupersededError` / `isSuperseded`）；`request` 加**可选第四参数** `signal`，把 `RequestTask` 挂上去；`success` / `fail` / 401 刷新链各挡一道 `aborted`；取消以 `SupersededError` **reject** 而非让 Promise 悬挂——悬挂会让 `onPullDownRefresh` 的 `finally` 永不执行，下拉指示器卡在屏幕上 |
+| 前端 3 页      | `Stats.vue` 连切日期、`StatDetail.vue` 翻页 / 换筛选 / 下钻、`MPReleaseDialog.vue` 打开 / 翻页 / 提交后刷新，旧响应都会盖掉新结果                            | 各持一个 `latestOnly()`；`onUnmounted` 取消在飞请求；响应写回与 `finally` 清 loading 都判 `isCurrent`；`MPReleaseDialog` 的 `@closed="reset"` 也作废在飞请求                                                                                                                                              |
+| 小程序 3 页     | `project/list` 连点分类、`team/all` 搜索与加载更多并发、`employee/stat` 连切时间范围                                                             | 各持 `latestGuard()`，`onUnload` 取消；`project/list` 的**列表与分类条各用一个 guard**（下拉刷新并发发两个请求，共用一个会互相取消）；`team/all` 新轮开始时复位 `loadingMore` 锁并加 `mainInFlight`，否则被取消的追加请求会让「加载更多」永久点不动，或追加请求反过来取消主查询                                                                                       |
+| 测试桩耦合（本轮踩到） | 两端共 25 处 `toHaveBeenCalledWith` / `toHaveBeenLastCalledWith` 精确断言，新增可选参数后集体假红；先前两轮 grep 都漏了 `toHaveBeenLastCalledWith` 这个变体 | 全部补上第 N 个参数的 **正向守门**（`expect.objectContaining({ signal: expect.anything() })` / `expect.anything()`），既适配新签名，也钉死「这些页面必须传 signal」                                                                                                                                             |
 
-**向后兼容**：两端的 `signal` 都是可选参数。全站几十个调用点一个都不用改，
-不传时请求行为与改动前逐字一致；`{ ...config, params }` 的展开顺序保证
+**向后兼容**：两端的 `signal` 都是可选参数。全站几十个调用点一个都不用改，  
+不传时请求行为与改动前逐字一致；`{ ...config, params }` 的展开顺序保证  
 调用方无法误传 `params` 改掉日期 / 分页口径。
 
 ### 3. 刻意不改（别当遗漏再修一遍）
 
-- **不给 `rawRefresh` / 登录端点加 signal**：刷新是全局单飞，一个页面切走就 abort
-  掉刷新，会把同时 401 的其它页面一起拖下水。被取消的查询在
+- **不给 `rawRefresh` / 登录端点加 signal**：刷新是全局单飞，一个页面切走就 abort  
+  掉刷新，会把同时 401 的其它页面一起拖下水。被取消的查询在  
   `refreshing.then` 里自行退场即可。
-- **不用 `instanceof SupersededError`**：小程序测试会 `resetModules`，跨模块实例
+- **不用 `instanceof SupersededError`**：小程序测试会 `resetModules`，跨模块实例  
   的 `instanceof` 会失效（`-target es2018` 下 Error 继承链也脆），统一按 `name` 判定。
-- **不做全站请求取消**：只有「同一页面会连续重查」的 6 个页面接入。表单提交、
+- **不做全站请求取消**：只有「同一页面会连续重查」的 6 个页面接入。表单提交、  
   写操作接取消会造成「用户以为没提交、其实后端已经成功」的更坏歧义。
-- **`team/all` 的 `mainInFlight` 不是多余**：它挡的是「主查询在途时触底追加」，
+- **`team/all` 的 `mainInFlight` 不是多余**：它挡的是「主查询在途时触底追加」，  
   否则追加请求的 `next()` 会取消主查询，第 1 页永远回不来。
 
 ### 4. 测试与反向验证
 
-6 个页面各补 1 个**乱序用例**：让第一次请求挂起，第二次先返回，再放旧响应回来，
-断言最终数据 / 页码 / 标题栏 / 错误态都不被旧响应改写。
-两端请求层共补 11 个用例（守门工具语义、取消后不交付旧数据、abort 的 fail 不误报
-网络错误、`RequestTask.abort()` 真被调用、401 刷新链中不发重试、axios 取消不弹提示）。
-另加源码级静态守门：`frontend/src/api/latest.spec.ts` 扫这 6 个页面，
+6 个页面各补 1 个**乱序用例**：让第一次请求挂起，第二次先返回，再放旧响应回来，  
+断言最终数据 / 页码 / 标题栏 / 错误态都不被旧响应改写。  
+两端请求层共补 11 个用例（守门工具语义、取消后不交付旧数据、abort 的 fail 不误报  
+网络错误、`RequestTask.abort()` 真被调用、401 刷新链中不发重试、axios 取消不弹提示）。  
+另加源码级静态守门：`frontend/src/api/latest.spec.ts` 扫这 6 个页面，  
 新增同类页面漏接守门即 CI 红。
 
-**反向验证 8 项**：6 个页面的 `isCurrent` 判定、小程序请求层的 3 处 `aborted` 拦截、
-前端 axios 取消静默分支，逐项改回旧实现并跑对应 spec 全部 `exit=1`；
+**反向验证 8 项**：6 个页面的 `isCurrent` 判定、小程序请求层的 3 处 `aborted` 拦截、  
+前端 axios 取消静默分支，逐项改回旧实现并跑对应 spec 全部 `exit=1`；  
 `try/finally` 自动还原后复跑 8 个 spec 全 `exit=0`，工作区无临时残留。
 
 ### 5. 全量门禁（2026-11-10）
 
-| 项 | 结果 |
-| --- | --- |
-| 后端 `go build` / `go vet` / `go test ./... -count=1` | 28 个包全绿 |
-| `golangci-lint v2.15.0 run --timeout=5m` | 0 issues |
-| 本地 MySQL 8.0 parity | `TestAPIFlowMySQL` 14 个子测试 + `TestMySQLMigrations` + `TestInstallMySQLEndToEnd` 全 PASS |
-| 前端 eslint / `vue-tsc --noEmit` | 0 错误 |
-| Vitest 全量（含小程序 spec） | **90 文件 / 1484 例全绿** |
-| `vite build`（`--outDir dist-check-*`） | 成功，临时目录已清理 |
-| `scripts/e2e_smoke.sh` | 全链路 PASS |
-| `tools/nginx-check/run.sh` | 95 通过 / 0 失败 |
-| `scripts/selftest_backup.sh` / `scripts/selftest_deploy_frontend.sh` | 12/0；50 PASS 0 FAIL |
-| 小程序类名冲突 / 第三方许可清单 / `git diff --check` | 无冲突 / 一致 / OK |
+| 项                                                                    | 结果                                                                                     |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 后端 `go build` / `go vet` / `go test ./... -count=1`                  | 28 个包全绿                                                                                |
+| `golangci-lint v2.15.0 run --timeout=5m`                             | 0 issues                                                                               |
+| 本地 MySQL 8.0 parity                                                  | `TestAPIFlowMySQL` 14 个子测试 + `TestMySQLMigrations` + `TestInstallMySQLEndToEnd` 全 PASS |
+| 前端 eslint / `vue-tsc --noEmit`                                       | 0 错误                                                                                   |
+| Vitest 全量（含小程序 spec）                                                 | **90 文件 / 1484 例全绿**                                                                   |
+| `vite build`（`--outDir dist-check-*`）                                | 成功，临时目录已清理                                                                             |
+| `scripts/e2e_smoke.sh`                                               | 全链路 PASS                                                                               |
+| `tools/nginx-check/run.sh`                                           | 95 通过 / 0 失败                                                                           |
+| `scripts/selftest_backup.sh` / `scripts/selftest_deploy_frontend.sh` | 12/0；50 PASS 0 FAIL                                                                    |
+| 小程序类名冲突 / 第三方许可清单 / `git diff --check`                               | 无冲突 / 一致 / OK                                                                          |
 
 ### 6. 仍未改（如实留档）
 
-只剩第十九轮 §4 第 3 项：`C4` Redis 水平扩展、PII 密钥轮换、binlog 回放演练——
+只剩第十九轮 §4 第 3 项：`C4` Redis 水平扩展、PII 密钥轮换、binlog 回放演练——  
 架构演进与演练事项，不是缺陷，沿用既有「明确暂缓」结论。
 
 第十九轮 §3 的 `utils/types.ts` 类型化重构**已在本轮闭环**（见 §7），不再是开放项。
 
+
 ### 7. 追加：小程序类型契约不再腐烂（同日续做）
 
-**为什么做**：前一节收口后，仓库里唯一还剩的「有证据、能改、有收益」的代码项就是
-`miniprogram/utils/types.ts`。原判断是「12 个 interface 暂时没人引用」，复核后升级了：
-它们与真实回包**已经对不上**——`Employee` 缺第 219 轮刚加的手机 2 字段 `phone2`，
-`CompanyInfo` 缺 0034 迁移引入的 `mpEntryMode`/`mpEntryStaffId`，`HomeLayoutResp`
+**为什么做**：前一节收口后，仓库里唯一还剩的「有证据、能改、有收益」的代码项就是  
+`miniprogram/utils/types.ts`。原判断是「12 个 interface 暂时没人引用」，复核后升级了：  
+它们与真实回包**已经对不上**——`Employee` 缺第 219 轮刚加的手机 2 字段 `phone2`，  
+`CompanyInfo` 缺 0034 迁移引入的 `mpEntryMode`/`mpEntryStaffId`，`HomeLayoutResp`  
 缺 `bgImage`/`bgMask`。这不是「暂未使用」，而是**一份不存在的契约**，谁照着写谁错。
 
-**为什么能腐烂这么久**：`miniprogram/tsconfig.json` 是 `strict: false` + `allowJs: true`
-且没有 wx typings，`tsc --noEmit` 本来就有一批基线错误（`Cannot find name 'wx'` 等），
+**为什么能腐烂这么久**：`miniprogram/tsconfig.json` 是 `strict: false` + `allowJs: true`  
+且没有 wx typings，`tsc --noEmit` 本来就有一批基线错误（`Cannot find name 'wx'` 等），  
 **不是门禁**；零引用的类型文件既没人用、也没人报错。
 
 **处理**：
 
-| 项 | 处理 |
-| --- | --- |
-| `utils/types.ts` | 12 个零引用 interface → 首页 `loadAll` 真正消费的 4 个信封 + 元素类型；字段全部由脚本从 `backend/internal/model/models.go` 的 json tag 抽出（不凭印象） |
-| `request` 泛型 | 从 `T = data 类型` 改为 `R = 整个响应信封`，默认 `ApiResult<any>`——不传泛型时与改动前逐字等价。原语义撑不住「字段在根级」的 `/api/card`、`/api/achievements`、`/api/home-layout`，这正是全站零使用、通道空转的原因 |
-| `pages/index/index.ts` | 4 个请求改成 `request<CardResp>` / `<AchievementsResp>` / `<ServicesResp>` / `<HomeLayoutResp>`，顺带删掉 3 处 `as any` |
-| 防再次腐烂 | 新增 `miniprogram/tests/types_contract.spec.ts`（9 例）：TS 字段与 Go json tag 逐项对账；`FeaturedProject`/`ServiceBrief` 是裁剪投影、必须分别不含 `detail`/`album`、`content`；`types.ts` 必须被业务文件 import；每个导出类型至少被引用一次 |
+| 项                      | 处理                                                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `utils/types.ts`       | 12 个零引用 interface → 首页 `loadAll` 真正消费的 4 个信封 + 元素类型；字段全部由脚本从 `backend/internal/model/models.go` 的 json tag 抽出（不凭印象）                                                                         |
+| `request` 泛型           | 从 `T = data 类型` 改为 `R = 整个响应信封`，默认 `ApiResult<any>`——不传泛型时与改动前逐字等价。原语义撑不住「字段在根级」的 `/api/card`、`/api/achievements`、`/api/home-layout`，这正是全站零使用、通道空转的原因                                       |
+| `pages/index/index.ts` | 4 个请求改成 `request<CardResp>` / `<AchievementsResp>` / `<ServicesResp>` / `<HomeLayoutResp>`，顺带删掉 3 处 `as any`                                                                                |
+| 防再次腐烂                  | 新增 `miniprogram/tests/types_contract.spec.ts`（9 例）：TS 字段与 Go json tag 逐项对账；`FeaturedProject`/`ServiceBrief` 是裁剪投影、必须分别不含 `detail`/`album`、`content`；`types.ts` 必须被业务文件 import；每个导出类型至少被引用一次 |
 
-**反向验证 3 项**（`try/finally` 自动还原）：把 `phone2` 写成 `phoneTwo`、删掉 `mpEntryMode`、
-去掉 `index.ts` 的 import，三次跑 `types_contract.spec.ts` 全部 `exit=1` 且失败用例精确命中
+**反向验证 3 项**（`try/finally` 自动还原）：把 `phone2` 写成 `phoneTwo`、删掉 `mpEntryMode`、  
+去掉 `index.ts` 的 import，三次跑 `types_contract.spec.ts` 全部 `exit=1` 且失败用例精确命中  
 对应断言；还原后 9 例全绿。
 
-**门禁**：`index_home` / `types_contract` / `request` / `latest` 四个 spec 共 73 例全绿；
+**门禁**：`index_home` / `types_contract` / `request` / `latest` 四个 spec 共 73 例全绿；  
 后端零改动。
 
 ## 第二十一轮实施记录（小程序详情页「更新于」可配置，2026-11-10）
@@ -1468,431 +1506,437 @@ WorkingDirectory）、HTTPS 站点必勾 Cookie Secure、装完立即备份 runt
 
 项目案例与业务服务详情页原先把 `updated_at` 硬编码渲染成「更新于 + 精确到秒」：
 
-| 位置 | 原实现 |
-| --- | --- |
-| `miniprogram/pages/project/detail/detail.wxml` | `分类名 · 更新于 {{updatedAtText}}` |
-| `miniprogram/pages/service/detail/detail.wxml` | `更新于 {{updatedAtText}}` |
-| 取数 | `formatDateTime(r.data.updatedAt)`，固定到秒 |
-| 后台可调性 | **无**。运营在后台看不到这个字段，但访客能精确到秒地看到它 |
+| 位置                                             | 原实现                                     |
+| ---------------------------------------------- | --------------------------------------- |
+| `miniprogram/pages/project/detail/detail.wxml` | `分类名 · 更新于 {{updatedAtText}}`           |
+| `miniprogram/pages/service/detail/detail.wxml` | `更新于 {{updatedAtText}}`                 |
+| 取数                                             | `formatDateTime(r.data.updatedAt)`，固定到秒 |
+| 后台可调性                                          | **无**。运营在后台看不到这个字段，但访客能精确到秒地看到它         |
 
 三个问题（按重要性）：
 
-1. **它没有信息量**：`updated_at` 是「运营最后一次保存的时间」，不是「案例交付时间」。访客
+1. **它没有信息量**：`updated_at` 是「运营最后一次保存的时间」，不是「案例交付时间」。访客  
    想知道的是「这个项目哪一年做的」，不是「你们昨天 14:34 改了错别字」。
-2. **它会失真**：批量整理内容会让全站案例在同一天集体显示「更新于」，看起来像批量灌水；
+2. **它会失真**：批量整理内容会让全站案例在同一天集体显示「更新于」，看起来像批量灌水；  
    反过来长期不动又显得公司停更。
 3. **秒级精度是纯噪音**：工业品名片里出现 `14:34:30` 很出戏。
 
 ### 2. 方案取舍（三个候选，选了 A）
 
-| 方案 | 做法 | 结论 |
-| --- | --- | --- |
-| **A. 档位可配** | 三档 `hidden` / `date` / `minute`，案例与服务**分开控制** | **本轮实施**：纯展示、零业务风险、不改访客看到的内容本身 |
-| B. 换业务日期 | 加「发布/交付日期」可选字段，运营自己填 | 更彻底，但需要客户逐条录入，留待内容运营有诉求时再做 |
-| C. 自动当前年份 | 每年自动刷新 | **明确拒绝**：对访客是误导，与本项目「内容必须真实」的底线冲突 |
+| 方案          | 做法                                            | 结论                                |
+| ----------- | --------------------------------------------- | --------------------------------- |
+| **A. 档位可配** | 三档 `hidden` / `date` / `minute`，案例与服务**分开控制** | **本轮实施**：纯展示、零业务风险、不改访客看到的内容本身    |
+| B. 换业务日期    | 加「发布/交付日期」可选字段，运营自己填                          | 更彻底，但需要客户逐条录入，留待内容运营有诉求时再做        |
+| C. 自动当前年份   | 每年自动刷新                                        | **明确拒绝**：对访客是误导，与本项目「内容必须真实」的底线冲突 |
 
-默认档位选 `date` 而不是 `hidden`：升级后存量租户的时间显示**不消失**，只是不再暴露秒级，
+默认档位选 `date` 而不是 `hidden`：升级后存量租户的时间显示**不消失**，只是不再暴露秒级，  
 属于「变干净」而非「东西不见了」；要彻底隐藏可在后台一键关掉。
+
 
 ### 3. 实现
 
-| 层 | 改动 |
-| --- | --- |
-| 迁移 | `migrations/0040_detail_time_display.sql`：`home_layouts` 加 `project_time_mode` / `service_time_mode`，`DEFAULT 'date'`，只加列不搬迁；SQLite 由 AutoMigrate 按模型 tag 补齐；已重跑 `gen_migrations_manifest.py` |
-| 模型 | `model.HomeLayout` 两列 + `TimeMode*` 常量 + `DefaultTimeMode` + `NormalizeTimeMode`（非法值返回空串，由调用方决定报错） |
-| 后台接口 | `GET /api/admin/home-layout` 回两个档位（无配置行时回缺省，不回空串）；`PUT` 用 `*string` 指针语义，只改一栏不会刷掉另一栏；枚举外的值 `code=1` 拒绝，不静默兜底 |
-| 公开接口 | `/api/projects/:id` 与 `/api/services/:id` 各回一个 `timeMode`（服务用内嵌结构体保留全部原字段，不改成显式 `gin.H` 免得写丢字段）；`detailTimeMode()` 查不到配置行或查询出错都回缺省——纯展示开关不该让详情页整体失败 |
-| 后台页面 | `content/HomeLayout.vue` 加「详情页时间显示」分区，案例与服务各一组 radio，下方实时给出「小程序效果：更新于 2026-11-10」；页签名 `名片首页样式` → `名片页面样式` |
-| 小程序 | `utils/datetime.ts` 拆出 `formatDate` / `formatMinute`，新增 `detailTimeText(mode, at)`；两个详情页改为按 `timeMode` 渲染，`hidden` 返回空串让 wxml 整行隐藏（不是显示「—」） |
+| 层    | 改动                                                                                                                                                                                            |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 迁移   | `migrations/0040_detail_time_display.sql`：`home_layouts` 加 `project_time_mode` / `service_time_mode`，`DEFAULT 'date'`，只加列不搬迁；SQLite 由 AutoMigrate 按模型 tag 补齐；已重跑 `gen_migrations_manifest.py` |
+| 模型   | `model.HomeLayout` 两列 + `TimeMode*` 常量 + `DefaultTimeMode` + `NormalizeTimeMode`（非法值返回空串，由调用方决定报错）                                                                                            |
+| 后台接口 | `GET /api/admin/home-layout` 回两个档位（无配置行时回缺省，不回空串）；`PUT` 用 `*string` 指针语义，只改一栏不会刷掉另一栏；枚举外的值 `code=1` 拒绝，不静默兜底                                                                                  |
+| 公开接口 | `/api/projects/:id` 与 `/api/services/:id` 各回一个 `timeMode`（服务用内嵌结构体保留全部原字段，不改成显式 `gin.H` 免得写丢字段）；`detailTimeMode()` 查不到配置行或查询出错都回缺省——纯展示开关不该让详情页整体失败                                           |
+| 后台页面 | `content/HomeLayout.vue` 加「详情页时间显示」分区，案例与服务各一组 radio，下方实时给出「小程序效果：更新于 2026-11-10」；页签名 `名片首页样式` → `名片页面样式`                                                                                     |
+| 小程序  | `utils/datetime.ts` 拆出 `formatDate` / `formatMinute`，新增 `detailTimeText(mode, at)`；两个详情页改为按 `timeMode` 渲染，`hidden` 返回空串让 wxml 整行隐藏（不是显示「—」）                                                   |
 
-**时区口径刻意保持不变**：格式化仍在端上做（按设备本地时间），后端只下发档位。改成后端
+**时区口径刻意保持不变**：格式化仍在端上做（按设备本地时间），后端只下发档位。改成后端  
 格式化会在「服务器 TZ 未设」时把时间整体偏 8 小时，属于真实回归风险，收益只是省三行代码。
 
 ### 4. 测试与反向验证
 
-| 层 | 覆盖 |
-| --- | --- |
-| 后端 | `runAPIFlow` 新增子测试「详情页时间档位」：缺省值 → 两列分别设为 `hidden` / `minute` → 两个详情接口各按自己的列下发 → 只提交一栏时另一栏保持 → 非法值被拒绝且不落库 |
-| 后台 | `HomeLayout.spec.ts` 新增 4 例：两档位分别回填并原样提交、只改案例不影响服务、只改服务不影响案例、档位下方效果文案 |
+| 层   | 覆盖                                                                                                         |
+| --- | ---------------------------------------------------------------------------------------------------------- |
+| 后端  | `runAPIFlow` 新增子测试「详情页时间档位」：缺省值 → 两列分别设为 `hidden` / `minute` → 两个详情接口各按自己的列下发 → 只提交一栏时另一栏保持 → 非法值被拒绝且不落库   |
+| 后台  | `HomeLayout.spec.ts` 新增 4 例：两档位分别回填并原样提交、只改案例不影响服务、只改服务不影响案例、档位下方效果文案                                      |
 | 小程序 | 新增 `tests/datetime.spec.ts`（10 例）；`project_detail` / `service_detail` 各补 `date` / `minute` / `hidden` 三档断言 |
 
-**反向验证 4 项**（脚本 `try/finally` 自动还原）：详情接口忽略列值（恒回缺省）、非法档位静默
-兜底、端上忽略 `timeMode`、后台保存不提交档位——四项全部 `exit=1` 且失败用例精确命中对应
+**反向验证 4 项**（脚本 `try/finally` 自动还原）：详情接口忽略列值（恒回缺省）、非法档位静默  
+兜底、端上忽略 `timeMode`、后台保存不提交档位——四项全部 `exit=1` 且失败用例精确命中对应  
 断言；还原后全绿。
 
-**新踩的坑**：后台 `HomeLayout.spec.ts` 有 2 处 `toHaveBeenCalledWith` 是**全量参数比对**，
+**新踩的坑**：后台 `HomeLayout.spec.ts` 有 2 处 `toHaveBeenCalledWith` 是**全量参数比对**，  
 保存负载多两个字段后集体假红；这是项目第三次踩同一类坑（前两次在第二十轮）。
 
 ### 5. 全量门禁（2026-11-10）
 
-| 项 | 结果 |
-| --- | --- |
-| 后端 `go build` / `go vet` / `go test ./... -count=1` | 28 个包全绿 |
-| `golangci-lint v2.15.0 run --timeout=5m` | 0 issues |
-| 本地 MySQL 8.0 parity | `TestAPIFlowMySQL`（含新子测试）+ `TestMySQLMigrations`（实际应用 0040）全 PASS |
-| 前端 eslint / `vue-tsc --noEmit` | 0 错误 |
-| Vitest 全量（含小程序 spec） | **92 文件 / 1511 例全绿** |
-| `vite build`（`--outDir dist-check-*`） | 成功，临时目录已清理 |
-| 类名冲突 / 第三方许可清单 / `git diff --check` | 无危险项 / 一致 / OK |
-| `docs/openapi.yaml` | YAML 可解析、单 components 块、45 个 `$ref` 全部可解析；后台 home-layout 的读写契约已补两个档位 |
+| 项                                                   | 结果                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------- |
+| 后端 `go build` / `go vet` / `go test ./... -count=1` | 28 个包全绿                                                              |
+| `golangci-lint v2.15.0 run --timeout=5m`            | 0 issues                                                             |
+| 本地 MySQL 8.0 parity                                 | `TestAPIFlowMySQL`（含新子测试）+ `TestMySQLMigrations`（实际应用 0040）全 PASS    |
+| 前端 eslint / `vue-tsc --noEmit`                      | 0 错误                                                                 |
+| Vitest 全量（含小程序 spec）                                | **92 文件 / 1511 例全绿**                                                 |
+| `vite build`（`--outDir dist-check-*`）               | 成功，临时目录已清理                                                           |
+| 类名冲突 / 第三方许可清单 / `git diff --check`                 | 无危险项 / 一致 / OK                                                       |
+| `docs/openapi.yaml`                                 | YAML 可解析、单 components 块、45 个 `$ref` 全部可解析；后台 home-layout 的读写契约已补两个档位 |
 
 ## 第二十一轮补充：后台案例列表补「创建时间」列（2026-11-10 同日）
 
-用户指出后台「项目案例」列表没有时间列（业务服务列表有「创建时间」，案例没有）。
-核查：后端 `/api/admin/projects` 的 `projectToMap` **一直都返回 `createdAt`**，
+用户指出后台「项目案例」列表没有时间列（业务服务列表有「创建时间」，案例没有）。  
+核查：后端 `/api/admin/projects` 的 `projectToMap` **一直都返回 `createdAt`**，  
 纯粹是 `Projects.vue` 没渲染——前端一行接口改动都不需要。
 
-- `Projects.vue` 在「上架」之后加「创建时间」列（width 180、`v-if="!isPhone"`、
+- `Projects.vue` 在「上架」之后加「创建时间」列（width 180、`v-if="!isPhone"`、  
   `formatDateTime`），与 `Services.vue` 完全同口径；空值显示「—」。
-- `Projects.spec.ts` 补 1 例：格式化断言 + 缺值占位；桩里的时间**不带时区后缀**，
+- `Projects.spec.ts` 补 1 例：格式化断言 + 缺值占位；桩里的时间**不带时区后缀**，  
   本地解析在任何 TZ 的 runner 上断言都成立。
 - 反向验证：删掉该列 → 新用例 `exit=1` 精确命中；还原后 13 例全绿。
-- 门禁：eslint / `vue-tsc` / Vitest 全量 **92 文件 1512 例** / `vite build` 全绿；
-  后端零改动。既有测试输出里的 `[Vue warn]: Component is missing template` 是
+- 门禁：eslint / `vue-tsc` / Vitest 全量 **92 文件 1512 例** / `vite build` 全绿；  
+  后端零改动。既有测试输出里的 `[Vue warn]: Component is missing template` 是  
   基线噪音（改动前后均 99 处），与本次无关。
 
 ## 第二十一轮订正：两个列表页统一显示「更新时间」（2026-11-10 同日）
 
-用户确认：案例与服务列表都应显示**更新时间**，创建时间回答不了运营真正的问题
+用户确认：案例与服务列表都应显示**更新时间**，创建时间回答不了运营真正的问题  
 ——「哪些内容旧了该翻新」（一年前建的上周刚改过，内容并不旧）。
 
-- `Projects.vue` / `Services.vue` 两列均改为「更新时间」，绑定 `row.updatedAt`；
+- `Projects.vue` / `Services.vue` 两列均改为「更新时间」，绑定 `row.updatedAt`；  
   口径不变（width 180 / 手机端隐藏 / `formatDateTime` / 空值「—」）。
-- 后端：`projectToMap` 补发 `updatedAt`（此前只回 `createdAt`，列表列会全显「—」）；
+- 后端：`projectToMap` 补发 `updatedAt`（此前只回 `createdAt`，列表列会全显「—」）；  
   服务列表直接序列化整个模型、天然带 `updatedAt`，零改动。
-- **静默失败守门**：后端漏发该字段时列表只是显示「—」，不报错、不打日志——
-  `runAPIFlow` 的「详情页时间档位」子测试补两条断言（案例 / 服务列表都必须携带
+- **静默失败守门**：后端漏发该字段时列表只是显示「—」，不报错、不打日志——  
+  `runAPIFlow` 的「详情页时间档位」子测试补两条断言（案例 / 服务列表都必须携带  
   非空 `updatedAt`）。
-- 测试桩里 `createdAt`（2026-01-01）与 `updatedAt`（2026-10-16）**故意不同**，
+- 测试桩里 `createdAt`（2026-01-01）与 `updatedAt`（2026-10-16）**故意不同**，  
   绑错字段断言立即红——这本身就是内建的反向验证。
-- 反向验证 2 项：`projectToMap` 删掉 `updatedAt` → API flow 红；`Projects.vue`
+- 反向验证 2 项：`projectToMap` 删掉 `updatedAt` → API flow 红；`Projects.vue`  
   绑回 `createdAt` → 前端 spec 红。还原后全绿。
-- 门禁：后端 28 包 / vet / lint 0 / MySQL parity PASS；eslint / vue-tsc 0 错误；
+- 门禁：后端 28 包 / vet / lint 0 / MySQL parity PASS；eslint / vue-tsc 0 错误；  
   Vitest 全量 **92 文件 1513 例**；`vite build` 成功。
+
 
 ## 第二十一轮核查：小程序端支持是否到位（2026-11-10 同日）
 
 用户追问「小程序端都一并做好支持了吧」，按证据逐项核查，结论如下：
 
-| 链路 | 状态 | 证据 |
-| --- | --- | --- |
-| 两个详情页按后台档位渲染 | 已支持 | `project/detail/detail.ts:53`、`service/detail/detail.ts:41` 均走 `detailTimeText(r.data.timeMode, r.data.updatedAt)`；三档各有 spec 断言 |
-| 数据源是更新时间 | 从来就是 | 两个详情页读的一直是 `updatedAt`（非 `createdAt`），与后台列表订正后的口径一致 |
-| 后端下发档位 | 已支持 | `/api/projects/:id` 与 `/api/services/:id` 各回 `timeMode`，读 `home_layouts` 的对应列 |
-| 后台改档位后端上生效 | 实时 | 两个详情接口**都未挂** `cdnCache`（只有 `/api/services` 列表挂了），每次请求现查 |
-| 老后端兼容 | 已支持 | 端上收不到 `timeMode`（未知档位）按 `date` 兜底，不让这一行凭空消失 |
-| 「不显示」档位不留残影 | **本轮修复** | 见下 |
+| 链路           | 状态       | 证据                                                                                                                              |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 两个详情页按后台档位渲染 | 已支持      | `project/detail/detail.ts:53`、`service/detail/detail.ts:41` 均走 `detailTimeText(r.data.timeMode, r.data.updatedAt)`；三档各有 spec 断言 |
+| 数据源是更新时间     | 从来就是     | 两个详情页读的一直是 `updatedAt`（非 `createdAt`），与后台列表订正后的口径一致                                                                             |
+| 后端下发档位       | 已支持      | `/api/projects/:id` 与 `/api/services/:id` 各回 `timeMode`，读 `home_layouts` 的对应列                                                   |
+| 后台改档位后端上生效   | 实时       | 两个详情接口**都未挂** `cdnCache`（只有 `/api/services` 列表挂了），每次请求现查                                                                        |
+| 老后端兼容        | 已支持      | 端上收不到 `timeMode`（未知档位）按 `date` 兜底，不让这一行凭空消失                                                                                     |
+| 「不显示」档位不留残影  | **本轮修复** | 见下                                                                                                                              |
 
-**发现并修掉的一处遗漏**：业务服务详情页在 `hidden` 档位时，`updatedAtText` 为空串，
-但 `<view class="meta">` 仍渲染——`.detail .meta` 带 `padding-bottom: 16rpx`，
-标题与正文之间会留下一段莫名其妙的空白。项目详情页在「无分类名 + hidden」时同理。
+**发现并修掉的一处遗漏**：业务服务详情页在 `hidden` 档位时，`updatedAtText` 为空串，  
+但 `<view class="meta">` 仍渲染——`.detail .meta` 带 `padding-bottom: 16rpx`，  
+标题与正文之间会留下一段莫名其妙的空白。项目详情页在「无分类名 + hidden」时同理。  
 现给两处 meta 行加条件：服务页 `wx:if="{{updatedAtText}}"`、
-案例页 `wx:if="{{project.categoryName || updatedAtText}}"`。
 
-WXML 不进 Vitest 编译范围，因此补了 2 条**源码级守门**（两个 detail spec 各一条），
-钉死「meta 行在两种都为空时不得渲染」；反向验证 2 项（去掉 `wx:if`）均 `exit=1`，
+案例页 `wx:if="{{project.categoryName || updatedAtText}}"`。  
+
+WXML 不进 Vitest 编译范围，因此补了 2 条**源码级守门**（两个 detail spec 各一条），  
+钉死「meta 行在两种都为空时不得渲染」；反向验证 2 项（去掉 `wx:if`）均 `exit=1`，  
 还原后全绿。后端零改动。
 
-**核查边界（刻意没动）**：小程序端只有两个详情页展示时间——案例列表、首页精选/服务卡、
-名片墙本来就不显示时间，不存在「列表时间要跟着改」的问题。管理员审核页的
-`createdAt`（申请提交时间）与「我的资料」的 `createdAt`（注册时间）是各自业务语义，
+**核查边界（刻意没动）**：小程序端只有两个详情页展示时间——案例列表、首页精选/服务卡、  
+名片墙本来就不显示时间，不存在「列表时间要跟着改」的问题。管理员审核页的  
+`createdAt`（申请提交时间）与「我的资料」的 `createdAt`（注册时间）是各自业务语义，  
 不该换成更新时间。
 
-门禁：Vitest 全量 **92 文件 1515 例**全绿；eslint / `vue-tsc` 0 错误；
+门禁：Vitest 全量 **92 文件 1515 例**全绿；eslint / `vue-tsc` 0 错误；  
 类名冲突无危险项；`git diff --check` OK。
 
 ## 第二十一轮补充：小程序页面样式的模块顺序（2026-11-10 同日）
 
-用户指定的配置模块顺序：**首页背景 → 板块顺序 → 详情页时间显示**。
+用户指定的配置模块顺序：**首页背景 → 板块顺序 → 详情页时间显示**。  
 原页面是「板块顺序 → 首页背景 → 详情页时间显示」，且首块没有标题、后两块才有。
 
-- `HomeLayout.vue` 把「首页背景」整块（背景图 / 遮罩浓度 / 效果预览）挪到最前，
-  「板块顺序」次之，详情页时间显示保持最后；三块统一带 `el-divider` 标题，
+- `HomeLayout.vue` 把「首页背景」整块（背景图 / 遮罩浓度 / 效果预览）挪到最前，  
+  「板块顺序」次之，详情页时间显示保持最后；三块统一带 `el-divider` 标题，  
   避免「只挪表单项、标题留在原地」的错位。
-- 板块顺序表单项的 label 由「板块顺序」改为「谁在前」，与模块标题不再重复；
+- 板块顺序表单项的 label 由「板块顺序」改为「谁在前」，与模块标题不再重复；  
   页面顶部说明文案与 `embedded` 注释同步订正为「名片页面样式」。
 - **纯展示重排**：脚本逻辑、保存负载、接口契约零改动（16 个原有用例全部照旧通过）。
-- 新增 1 条源码级守门：读 `HomeLayout.vue` 源码，断言三个模块标题的
+- 新增 1 条源码级守门：读 `HomeLayout.vue` 源码，断言三个模块标题的  
   `indexOf` 严格递增。模板顺序是视觉约定，挂载测试看不出来，只能钉源码。
 - 反向验证：把首尾两个模块标题对调 → 守门 `exit=1` 精确命中；还原后全绿。
-- 门禁：eslint / `vue-tsc` 0 错误；Vitest 全量 **92 文件 1516 例**；
+- 门禁：eslint / `vue-tsc` 0 错误；Vitest 全量 **92 文件 1516 例**；  
   `vite build` 成功；`git diff --check` OK。后端零改动。
 
 ## 第二十二轮：小程序配色模板（增值能力，2026-11-10 同日）
 
-**需求**：为便于给客户提供更高级的增值服务，管理后台要能提供「小程序模板支持」。
+**需求**：为便于给客户提供更高级的增值服务，管理后台要能提供「小程序模板支持」。  
 用户确认第一期范围：**只做配色模板，不动版式**。
 
 ### 方案：内置白名单模板包 + theme tokens + license feature gate
 
-刻意**不做**「后台上传自由 WXML/CSS」：小程序代码是编译后上传审核的，端上不能
-动态加载 WXSS；自由样式会把内部类名变成对客户的长期承诺（以后改版就是破坏定制），
-还附带注入与「深底 + 深字」对比度失控的风险。模板必须随小程序版本内置，后台只记
+刻意**不做**「后台上传自由 WXML/CSS」：小程序代码是编译后上传审核的，端上不能  
+动态加载 WXSS；自由样式会把内部类名变成对客户的长期承诺（以后改版就是破坏定制），  
+还附带注入与「深底 + 深字」对比度失控的风险。模板必须随小程序版本内置，后台只记  
 「选了哪一款」。加一款 = 改代码 + 发版，这是刻意保留的成本。
 
 ### 复用的三套既有底座（没有另起炉灶）
 
-1. **按租户展示配置链路**：`model.HomeLayout` 注释里本就写明「新增展示类配置可以
-   继续放这里」，后台 `GET/PUT /api/admin/home-layout` 与公开 `GET /api/home-layout`
+1. **按租户展示配置链路**：`model.HomeLayout` 注释里本就写明「新增展示类配置可以  
+   继续放这里」，后台 `GET/PUT /api/admin/home-layout` 与公开 `GET /api/home-layout`  
    现成可用 → 只加 `template_id` 一列（`0041`），不新建表 / 新接口路径。
-2. **商业授权**：`tenant_license.features` + `license.ResolveFor().HasFeature()`，
-   后台 `Companies.vue` 早已能按企业填 `mp_release` 这类开关 → 新增
+2. **商业授权**：`tenant_license.features` + `license.ResolveFor().HasFeature()`，  
+   后台 `Companies.vue` 早已能按企业填 `mp_release` 这类开关 → 新增  
    `mp_template_advanced`，无需新授权体系。
-3. **代码内白名单包**：`internal/cattemplate`（`Default()` 返回副本）与
-   `internal/assets/library`（`go:embed`）都是已验证的模式 → 新包
+3. **代码内白名单包**：`internal/cattemplate`（`Default()` 返回副本）与  
+   `internal/assets/library`（`go:embed`）都是已验证的模式 → 新包  
    `internal/mptemplate` 作为 id 唯一真值来源。
+
 
 ### 改动清单
 
-- 后端：`internal/mptemplate`（3 款：`default` 免费 / `ink` / `warm` 高级）、
-  `HomeLayout.TemplateID`、迁移 `0041_miniprogram_theme.sql`（缺省 `default`、
-  不搬存量）+ manifest 重生成；admin GET 下发 `templateId` / `templates` /
+- 后端：`internal/mptemplate`（3 款：`default` 免费 / `ink` / `warm` 高级）、  
+  `HomeLayout.TemplateID`、迁移 `0041_miniprogram_theme.sql`（缺省 `default`、  
+  不搬存量）+ manifest 重生成；admin GET 下发 `templateId` / `templates` /  
   `templateEntitled`，PUT 校验白名单；公开 GET 在响应**根级**下发 `templateId`。
-- 后台：`MpSettings.vue` 新增第三个 lazy 页签「整体风格」（不插进已钉死顺序的
-  「名片页面样式」三块），`MpTheme.vue` 用预览色块 + 授权提示；保存**只提交
+- 后台：`MpSettings.vue` 新增第三个 lazy 页签「整体风格」（不插进已钉死顺序的  
+  「名片页面样式」三块），`MpTheme.vue` 用预览色块 + 授权提示；保存**只提交  
   `{ templateId }`**。
-- 小程序：12 份 WXSS 共 **83 处**主色硬编码抽成 11 个 `--wc-*` 变量；默认 token
-  写在 `page` 上（没挂主题 class 的页面取值与上线前逐字一致）；
-  `.wc-theme-ink` / `.wc-theme-warm` 覆盖同名变量；6 个访客页的 **25 个顶层状态
-  节点**只加 `wc-theme {{themeClass}}` 类、**不改 DOM 结构**；`utils/theme.ts`
+- 小程序：12 份 WXSS 共 **83 处**主色硬编码抽成 11 个 `--wc-*` 变量；默认 token  
+  写在 `page` 上（没挂主题 class 的页面取值与上线前逐字一致）；  
+  `.wc-theme-ink` / `.wc-theme-warm` 覆盖同名变量；6 个访客页的 **25 个顶层状态  
+  节点**只加 `wc-theme {{themeClass}}` 类、**不改 DOM 结构**；`utils/theme.ts`  
   负责 id → class、Storage 缓存与 `getCurrentPages()` 广播。
-- 契约：`types.ts` 的 `HomeLayoutResp` 补 `templateId` 并与 Go json tag 对账；
-  新增 `tests/theme.spec.ts` 对账 Go 白名单 / CSS 变量齐全 / WXSS 无残留 /
+- 契约：`types.ts` 的 `HomeLayoutResp` 补 `templateId` 并与 Go json tag 对账；  
+  新增 `tests/theme.spec.ts` 对账 Go 白名单 / CSS 变量齐全 / WXSS 无残留 /  
   6 页顶层节点与 `applyTheme` 调用点。
 
 ### 关键决策（都不是「顺手实现」）
 
-- **授权 gate 不能挂路由**：`RequireFeature` 挂在整个 PUT 上会连首页背景、板块
-  顺序、时间档位一起拦掉——没买高级模板的客户连基础展示设置都存不了。改为在
-  PUT 内部只校验「切到高级款」这一步；已选中的高级款带着同一个 id 保存其它设置、
+- **授权 gate 不能挂路由**：`RequireFeature` 挂在整个 PUT 上会连首页背景、板块  
+  顺序、时间档位一起拦掉——没买高级模板的客户连基础展示设置都存不了。改为在  
+  PUT 内部只校验「切到高级款」这一步；已选中的高级款带着同一个 id 保存其它设置、  
   或切回 `default`，都放行。
-- **读路径不抹库**：授权到期时公开接口回落 `default`，但 `template_id` 保留，
-  续费后 `ResolveFor` 每次请求重新查库、自动恢复，客户无需重选。与
+- **读路径不抹库**：授权到期时公开接口回落 `default`，但 `template_id` 保留，  
+  续费后 `ResolveFor` 每次请求重新查库、自动恢复，客户无需重选。与  
   `detailTimeMode()` 的「纯展示配置不让页面失败」同一原则。
-- **`order` 也改成指针**：三个页签各存各的，模板页只提交 `templateId` 时，
-  原实现会无条件把 `order_col` 写成 `"null"`，静默冲掉客户配的板块顺序。
+- **`order` 也改成指针**：三个页签各存各的，模板页只提交 `templateId` 时，  
+  原实现会无条件把 `order_col` 写成 `"null"`，静默冲掉客户配的板块顺序。  
   这是本次顺带修掉的真实数据丢失路径，不是重构洁癖。
-- **默认外观逐字不变**：变量默认值就是原硬编码值；一期不动页面底色 / 卡片白 /
+- **默认外观逐字不变**：变量默认值就是原硬编码值；一期不动页面底色 / 卡片白 /  
   正文灰度，避免深色主色压低文字对比度。
 
 ### 一期边界（写清楚，避免被当成 bug）
 
-模板只覆盖访客主链路 6 页（名片首页、名片墙、全员、案例列表、两个详情页）；
-员工 / 管理页沿用 `page` 默认 token。一期提交（`afb5705`）只有配色、只有 3 款，
-且首次冷启动若没进过名片首页只能用上次缓存——这三条限制已在**第二十三轮**逐条解除
-（版式差异、第 4 款、冷启动预热）。「真实预览图」已在**第二十四轮**落地（见文末）；
-二期只剩「客户自定义主色」，而白名单模板包是有意的产品边界，理由是端上不能
+模板只覆盖访客主链路 6 页（名片首页、名片墙、全员、案例列表、两个详情页）；  
+员工 / 管理页沿用 `page` 默认 token。一期提交（`afb5705`）只有配色、只有 3 款，  
+且首次冷启动若没进过名片首页只能用上次缓存——这三条限制已在**第二十三轮**逐条解除  
+（版式差异、第 4 款、冷启动预热）。「真实预览图」已在**第二十四轮**落地（见文末）；  
+二期只剩「客户自定义主色」，而白名单模板包是有意的产品边界，理由是端上不能  
 热加载 WXSS，见下节。
 
 ### 门禁与反向验证
 
-- 后端：`go build` / `go vet` / `go test ./...`（28 包）全绿；`golangci-lint v2.15.0`
-  **0 issues**；本地 MySQL parity `TestAPIFlowMySQL` 17 个子测试全 PASS，含新增
+- 后端：`go build` / `go vet` / `go test ./...`（28 包）全绿；`golangci-lint v2.15.0`  
+  **0 issues**；本地 MySQL parity `TestAPIFlowMySQL` 17 个子测试全 PASS，含新增  
   「小程序配色模板」——`0041` 迁移在真实 MySQL 上确实跑通。
-- 前端：`eslint .` / `vue-tsc --noEmit` 0 错误；全量 Vitest **94 文件 1535 例**全绿；
-  `vite build --outDir dist-check-theme` 成功；WXSS 类名冲突自检无危险项；
+- 前端：`eslint .` / `vue-tsc --noEmit` 0 错误；全量 Vitest **94 文件 1535 例**全绿；  
+  `vite build --outDir dist-check-theme` 成功；WXSS 类名冲突自检无危险项；  
   `git diff --check` OK。
-- **反向验证 6 项**（改回旧实现必红、还原后全绿）：①去掉授权 gate ②恢复 `order`
-  无条件写 ③去掉读路径授权回落 ④模板页整表单回传 ⑤首页删掉 `applyTheme`
-  ⑥端上类型删掉 `templateId`。六项全部 `exit=1` 精确命中；还原后
+- **反向验证 6 项**（改回旧实现必红、还原后全绿）：①去掉授权 gate ②恢复 `order`  
+  无条件写 ③去掉读路径授权回落 ④模板页整表单回传 ⑤首页删掉 `applyTheme`  
+  ⑥端上类型删掉 `templateId`。六项全部 `exit=1` 精确命中；还原后  
   `TestAPIFlow` 与全量 Vitest 均 `exit=0`。
 
 ### 上线注意
 
-- **必须同步整个 `migrations/`**（含 `0041`）：只换二进制会在运行期炸
+- **必须同步整个 `migrations/`**（含 `0041`）：只换二进制会在运行期炸  
   `Unknown column: template_id`；补齐后 `./server migrate`，不必重启。
 - 高级款要按租户在企业授权里填 `mp_template_advanced`（逗号分隔，留空 = 全部开通）。
-- 新增模板需同步改 `internal/mptemplate`、`app.wxss` 变量块、`utils/theme.ts` 的 id
-  清单，并随小程序**重新提审发版**——端上不能热加载样式。
+- 新增模板需同步改 `internal/mptemplate`、`app.wxss` 变量块、`utils/theme.ts` 的 id  
+  清单，并随小程序**重新提审发版**——端上不能热加载样式。  
   （第二十三轮起还要补 `MpTheme.vue` 的 `.layout-<id>` 示意，`theme.spec.ts` 会拦。）
 
 ---
 
 ## 第二十三轮：整体风格模板从「能选」打磨到「能卖」（2026-11-10 同日）
 
-一期只换了配色：高级款与默认版式一模一样，后台预览卡也只看得出换色，
-增值能力讲不清；此外暖金棕有多处对比度不达标、首次冷启动直达二级页会停在默认蓝。
+一期只换了配色：高级款与默认版式一模一样，后台预览卡也只看得出换色，  
+增值能力讲不清；此外暖金棕有多处对比度不达标、首次冷启动直达二级页会停在默认蓝。  
 本轮四件事：按实测修可读性、让高级款有真实版式差异、补第 4 款、修冷启动一致性。
 
 ### 1. 可读性：先算再调，不凭感觉
 
-用 WCAG 相对亮度公式实测 12 组真实搭配（白字按钮、浅底主色字、深主色字等，
+用 WCAG 相对亮度公式实测 12 组真实搭配（白字按钮、浅底主色字、深主色字等，  
 组合来自 `app.wxss` 的真实选择器，不是挑好看的凑数）：
 
-| 主题 | 白字/主色 | 白字/alt | 主色/tint（最低项） | 结论 |
-| --- | --- | --- | --- | --- |
-| `default` | 3.37 | 4.50 | 2.95 | **上线前既有基线，不能动**（升级零突变） |
-| `ink` | 8.90 | 6.97 | 7.56 | 达标 |
-| `warm`（旧 `#a5742a`） | 4.09 | 3.27 | 3.58 | **不达标** |
-| `warm`（新 `#8f6320`） | 5.28 | 4.73 | 4.62 | 达标 |
-| `teal`（新 `#0f766e`） | 5.47 | 5.19 | 4.71 | 达标 |
+| 主题                  | 白字/主色 | 白字/alt | 主色/tint（最低项） | 结论                     |
+| ------------------- | ----- | ------ | ------------ | ---------------------- |
+| `default`           | 3.37  | 4.50   | 2.95         | **上线前既有基线，不能动**（升级零突变） |
+| `ink`               | 8.90  | 6.97   | 7.56         | 达标                     |
+| `warm`（旧 `#a5742a`） | 4.09  | 3.27   | 3.58         | **不达标**                |
+| `warm`（新 `#8f6320`） | 5.28  | 4.73   | 4.62         | 达标                     |
+| `teal`（新 `#0f766e`） | 5.47  | 5.19   | 4.71         | 达标                     |
 
-`warm` 主色按实测调深一档，浅色系保留暖调；`--wc-primary-rgb` 同步改成
-`143, 99, 32`，否则 `rgba(var(--wc-primary-rgb), …)` 的阴影会和按钮错色。
+`warm` 主色按实测调深一档，浅色系保留暖调；`--wc-primary-rgb` 同步改成  
+`143, 99, 32`，否则 `rgba(var(--wc-primary-rgb), …)` 的阴影会和按钮错色。  
 后台 `PreviewPrimary` 同步调深，前端 `MpTheme.vue` 预览卡不会还显示旧色。
 
-守门策略刻意区分基线：新增款一律 ≥4.5（正文级 AA），`default` 用 12 个实测基线值
-锁「不许变差」——既不放水，也不逼着改存量客户已经看惯的默认外观。
-`tests/theme.spec.ts` 里 `srgbLuminance` 遇到非 `#rrggbb` 直接抛错，
+守门策略刻意区分基线：新增款一律 ≥4.5（正文级 AA），`default` 用 12 个实测基线值  
+锁「不许变差」——既不放水，也不逼着改存量客户已经看惯的默认外观。  
+`tests/theme.spec.ts` 里 `srgbLuminance` 遇到非 `#rrggbb` 直接抛错，  
 防止 `var()` / 渐变让计算返回 `NaN` 而断言假绿。
 
 ### 2. 版式 token：真实差异，且不动布局
 
-新增 7 个版式 token：`--wc-r-card` / `--wc-r-card-bg` / `--wc-r-control` /
-`--wc-r-chip` + 3 个 `--wc-card-shadow-*`。只改**圆角与阴影**（都不占盒模型尺寸），
-`padding` / `width` / `flex` 一律不进 token。默认值逐字等于上线前原值，
+新增 7 个版式 token：`--wc-r-card` / `--wc-r-card-bg` / `--wc-r-control` /  
+`--wc-r-chip` + 3 个 `--wc-card-shadow-*`。只改**圆角与阴影**（都不占盒模型尺寸），  
+`padding` / `width` / `flex` 一律不进 token。默认值逐字等于上线前原值，  
 `theme.spec.ts` 用 `DEFAULT_LAYOUT_BASELINE` 钉死。
 
-| 款 | 卡片 | 按钮 | 阴影 | 气质 |
-| --- | --- | --- | --- | --- |
-| 经典蓝 | 20rpx | 40rpx | 蓝灰柔光 | 通用 |
-| 沉稳墨 | 6rpx | 8rpx | 细描边代替投影 | 工程 / 制造 / 法律 |
-| 暖金棕 | 32rpx | 999rpx 胶囊 | 暖色柔阴影 | 餐饮 / 文旅 / 家居 |
-| 松石青 | 12rpx | 20rpx | 极轻青色投影 | 健康 / 教育 / 环保 |
+| 款   | 卡片    | 按钮        | 阴影      | 气质           |
+| --- | ----- | --------- | ------- | ------------ |
+| 经典蓝 | 20rpx | 40rpx     | 蓝灰柔光    | 通用           |
+| 沉稳墨 | 6rpx  | 8rpx      | 细描边代替投影 | 工程 / 制造 / 法律 |
+| 暖金棕 | 32rpx | 999rpx 胶囊 | 暖色柔阴影   | 餐饮 / 文旅 / 家居 |
+| 松石青 | 12rpx | 20rpx     | 极轻青色投影  | 健康 / 教育 / 环保 |
 
-落地 14 处样式引用（`app.wxss` 11 处 + `index.wxss` 3 处，含背景图模式的
-`.has-bg .section` 覆盖规则——漏了它，设了首页背景的租户会看不到版式差异）。
+落地 14 处样式引用（`app.wxss` 11 处 + `index.wxss` 3 处，含背景图模式的  
+`.has-bg .section` 覆盖规则——漏了它，设了首页背景的租户会看不到版式差异）。  
 后台预览卡按 `layout-<id>` 画对应的圆角 / 描边示意，客户在选之前就能看出差别。
 
 ### 3. 第 4 款 `teal`：用跨端守门验收
 
-加款本身只改 5 处（Go 白名单 / `THEME_IDS` / `app.wxss` 变量块 /
-`MpTheme.vue` 示意 / 前端 spec mock）。**真正的工作量在验证**：故意制造
-「端上漏加 id」「漏写 CSS 块」「后台漏补示意」，`theme.spec.ts` 分别精确变红，
-确认 id 对账、变量齐全、对比度、rgb 一致性、预览色、版式差异、示意覆盖
+加款本身只改 5 处（Go 白名单 / `THEME_IDS` / `app.wxss` 变量块 /  
+`MpTheme.vue` 示意 / 前端 spec mock）。**真正的工作量在验证**：故意制造  
+「端上漏加 id」「漏写 CSS 块」「后台漏补示意」，`theme.spec.ts` 分别精确变红，  
+确认 id 对账、变量齐全、对比度、rgb 一致性、预览色、版式差异、示意覆盖  
 七条守门都自动覆盖新模板，不需要为新款手写一套断言。
 
 ### 4. 冷启动主题预热
 
-`app.ts` 的 `onLaunch` 在 `bindCompanyFromScene` 之后调
-`utils/themeBootstrap.prefetchTheme(globalData.baseUrl, getCompanyId())`：
-拉一次公开 `/api/home-layout`，写 Storage 并广播到页面栈。访客直接从分享 /
-小程序码进名片墙或详情页时首页 `loadAll` 根本不会执行，不预热就会停在默认蓝，
+`app.ts` 的 `onLaunch` 在 `bindCompanyFromScene` 之后调  
+`utils/themeBootstrap.prefetchTheme(globalData.baseUrl, getCompanyId())`：  
+拉一次公开 `/api/home-layout`，写 Storage 并广播到页面栈。访客直接从分享 /  
+小程序码进名片墙或详情页时首页 `loadAll` 根本不会执行，不预热就会停在默认蓝，  
 直到下次冷启动且打开首页才统一——后台换了风格客户却看不到。
 
-该模块**绝不 import `utils/request.ts`**：后者第 13 行在模块加载期执行 `getApp()`，
-而 `app.ts` 静态 import 的模块在 `App({...})` 求值前就被加载，那时 `getApp()`
-还是 `undefined`，请求层会永久丢掉后台下发的 `baseUrl` 覆盖（`utils/config.ts`
-的引导机制直接失效）。改用裸 `wx.request` + 调用方传入已解析的基址 / 租户，
-并加 `hasBaseUrl` 守卫（空基址发请求只会白等超时）。失败一律静默：
-纯展示配置不能拖住启动。与首页 `loadAll` 各拉一次很轻的公开 GET，
+该模块**绝不 import `utils/request.ts`**：后者第 13 行在模块加载期执行 `getApp()`，  
+而 `app.ts` 静态 import 的模块在 `App({...})` 求值前就被加载，那时 `getApp()`  
+还是 `undefined`，请求层会永久丢掉后台下发的 `baseUrl` 覆盖（`utils/config.ts`  
+的引导机制直接失效）。改用裸 `wx.request` + 调用方传入已解析的基址 / 租户，  
+并加 `hasBaseUrl` 守卫（空基址发请求只会白等超时）。失败一律静默：  
+纯展示配置不能拖住启动。与首页 `loadAll` 各拉一次很轻的公开 GET，  
 换来任意入口页一致，是有意的取舍。
 
 ### 关键决策
 
-- **`default` 不调到 AA**：它是模板功能上线前就有的配色，改了就是给全部存量客户
+- **`default` 不调到 AA**：它是模板功能上线前就有的配色，改了就是给全部存量客户  
   换皮。用「基线锁 + 新增款严卡」代替「一刀切」，是产品决定不是偷懒。
-- **版式只进圆角 / 阴影**：任何影响盒模型的 token 都会让 6 个访客页的既有像素
+- **版式只进圆角 / 阴影**：任何影响盒模型的 token 都会让 6 个访客页的既有像素  
   对齐失效，用户此前多次逐像素纠偏，不能为了「差异明显」冒险。
-- **后台预览是示意不是复刻**：真值只有一份（`app.wxss`），前端 `px` 只是缩略图
+- **后台预览是示意不是复刻**：真值只有一份（`app.wxss`），前端 `px` 只是缩略图  
   尺度；守门保证「加款必有示意」，不假装两端像素级一致。
-- **不改 `0041` 迁移**：COMMENT 里的 id 列表是上线当时快照，真实白名单以
+- **不改 `0041` 迁移**：COMMENT 里的 id 列表是上线当时快照，真实白名单以  
   `mptemplate.All()` 为准；加款不需要动数据库，改历史迁移是坏习惯。
 
 ### 门禁与反向验证
 
 - 后端：`go build` / `go vet` / `go test ./...`、`golangci-lint`；MySQL parity。
 - 前端：`eslint .` / `vue-tsc --noEmit` / 全量 Vitest / `vite build`。
-- 契约：`docs/openapi.yaml` 三处 `templateId` enum 补 `teal`，自检单 components 块
+- 契约：`docs/openapi.yaml` 三处 `templateId` enum 补 `teal`，自检单 components 块  
   与全部 `$ref` 可解析。
-- **反向验证 4 组**：①`warm` 改回旧色 → 对比度守门红；②`--wc-primary-rgb`
-  错色 + 后台预览色漏改 → 两条守门各自红；③默认款圆角被改 / 高级款照抄默认 /
-  后台漏画示意 → 零突变、差异、示意三条各自红；④端上漏加 `teal` id / 漏写 CSS
-  块 / 漏补示意 → 跨端对账红；⑤删掉冷启动预热 / 复用 `request.ts` / 去掉空基址
+- **反向验证 4 组**：①`warm` 改回旧色 → 对比度守门红；②`--wc-primary-rgb`  
+  错色 + 后台预览色漏改 → 两条守门各自红；③默认款圆角被改 / 高级款照抄默认 /  
+  后台漏画示意 → 零突变、差异、示意三条各自红；④端上漏加 `teal` id / 漏写 CSS  
+  块 / 漏补示意 → 跨端对账红；⑤删掉冷启动预热 / 复用 `request.ts` / 去掉空基址  
   守卫 → 预热守门红。全部「改回必红、还原后全绿」。
 
 ---
 
 ## 第二十四轮：真实预览图（二期第一项，2026-11-11）
 
-> ⚠️ **后续订正（第二十六 / 二十七 / 二十八轮）**：本轮当时的画布是 375×430、省略了业务服务区，
-> 并把它称作「真实预览图 / 高保真预览图」。这两个口径都已被后续轮次取代：
-> 第二十六轮补成 375×640 的完整首页示意并明确标注非真机截图；第二十七轮再按用户
-> 提供的真机截图 1:1 复刻版式，改为 375×1300 长图（2x 750×2600）+ 真实演示素材；
-> **第二十八轮又按「通用平台产品」要求脱敏（去掉真实企业客户信息、改用中性占位），
-> 并把画布按内容收口为 375×1210（2x 750×2420）以消除底部大空白**。
-> 本轮正文保留作历史实施记录，当前口径见文末第二十八轮、`backend/README.md`、
+> ⚠️ **后续订正（第二十六 / 二十七 / 二十八轮）**：本轮当时的画布是 375×430、省略了业务服务区，  
+> 并把它称作「真实预览图 / 高保真预览图」。这两个口径都已被后续轮次取代：  
+> 第二十六轮补成 375×640 的完整首页示意并明确标注非真机截图；第二十七轮再按用户  
+> 提供的真机截图 1:1 复刻版式，改为 375×1300 长图（2x 750×2600）+ 真实演示素材；  
+> **第二十八轮又按「通用平台产品」要求脱敏（去掉真实企业客户信息、改用中性占位），  
+> 并把画布按内容收口为 375×1210（2x 750×2420）以消除底部大空白**。  
+> 本轮正文保留作历史实施记录，当前口径见文末第二十八轮、`backend/README.md`、  
 > `miniprogram/README.md` 与 `docs/real-device-acceptance.md` §7。
 
-一期 / 第二十三轮的后台模板卡是**手画 CSS 色块 + 版式示意**：能看出换色和圆角，
-但客户选之前看到的并不是小程序的样子。卖增值能力时这是硬伤，而且没人会报错——
+一期 / 第二十三轮的后台模板卡是**手画 CSS 色块 + 版式示意**：能看出换色和圆角，  
+但客户选之前看到的并不是小程序的样子。卖增值能力时这是硬伤，而且没人会报错——  
 端上换了配色 / 圆角，后台那张示意卡悄悄就旧了，属于典型静默失败。
 
 ### 1. 预览图是产物，token 是唯一真值
 
-新增 `scripts/gen_theme_previews.py`：从 `miniprogram/app.wxss` 解析 `page` 默认块与
-`.wc-theme-*` 块的 18 个 `--wc-*` token，模板 id 与顺序从
-`backend/internal/mptemplate/mptemplate.go` 读（不另列一份），把同名 token 注入一份
-复刻小程序首页结构的 HTML，再用无头 Chrome 截图到
-`frontend/public/theme-previews/<id>.png`。`rpx` 按 0.5 换成浏览器 `px`，
-2x 出图 750×860。**图里没有一处主题色是手写的**，全走 `var(--wc-*)`；
+新增 `scripts/gen_theme_previews.py`：从 `miniprogram/app.wxss` 解析 `page` 默认块与  
+`.wc-theme-*` 块的 18 个 `--wc-*` token，模板 id 与顺序从  
+`backend/internal/mptemplate/mptemplate.go` 读（不另列一份），把同名 token 注入一份  
+复刻小程序首页结构的 HTML，再用无头 Chrome 截图到  
+`frontend/public/theme-previews/<id>.png`。`rpx` 按 0.5 换成浏览器 `px`，  
+2x 出图 750×860。**图里没有一处主题色是手写的**，全走 `var(--wc-*)`；  
 改了 `app.wxss` 只要重跑脚本，四张图一起跟上。
 
-画布刻意做成 375×430 而不是整屏 560：后台模板卡宽 230px，整屏缩下去要么看不清、
-要么裁掉底部按钮——而底部按钮的圆角正是四款版式差异最大的一处。只复刻
+画布刻意做成 375×430 而不是整屏 560：后台模板卡宽 230px，整屏缩下去要么看不清、  
+要么裁掉底部按钮——而底部按钮的圆角正是四款版式差异最大的一处。只复刻  
 「导航 + 名片卡 + 业绩区 + 底部操作栏」，省略与业绩区重复的业务服务区。
 
 ### 2. 后台接入与可见降级
 
-`MpTheme.vue` 每张卡渲染 `<img class="preview-shot">`，路径按 `t.id` 拼
-`${import.meta.env.BASE_URL}theme-previews/<id>.png`（带 base 前缀，部署到子路径不会
-打错；`encodeURIComponent` 防脏 id 拼出非预期路径）。卡片宽改 230px、容器固定
+`MpTheme.vue` 每张卡渲染 `<img class="preview-shot">`，路径按 `t.id` 拼  
+`${import.meta.env.BASE_URL}theme-previews/<id>.png`（带 base 前缀，部署到子路径不会  
+打错；`encodeURIComponent` 防脏 id 拼出非预期路径）。卡片宽改 230px、容器固定  
 `aspect-ratio: 375 / 430`，与生成画布一致，图片下载完成前后不跳版、不裁切。
 
-**底层 CSS 示意常驻**：图还在下载、404、或新增模板忘了补图，都不会留一块空白；
-`<img>` 的 `@error` 只把**这一张**移走（按 id 记失败，不搞全局开关），露出底下示意，
-右下角「示意图」角标让降级是可见的——静默退回旧样式没人能察觉。点「重新加载」
-清空失败状态给图片一次重试机会。生产 Nginx 的 SPA 兜底会把缺失的 PNG 回成
+**底层 CSS 示意常驻**：图还在下载、404、或新增模板忘了补图，都不会留一块空白；  
+`<img>` 的 `@error` 只把**这一张**移走（按 id 记失败，不搞全局开关），露出底下示意，  
+右下角「示意图」角标让降级是可见的——静默退回旧样式没人能察觉。点「重新加载」  
+清空失败状态给图片一次重试机会。生产 Nginx 的 SPA 兜底会把缺失的 PNG 回成  
 `index.html`（HTTP 200 + HTML），浏览器解码失败同样触发 `error`，兜底依然生效。
+
 
 ### 3. 跨端对账（加款漏一步就变红）
 
-`miniprogram/tests/theme.spec.ts` 新增 5 例，把
-Go 白名单 ↔ PNG 集合 ↔ 生成画布尺寸 ↔ 后台容器比例 ↔ 接入代码 ↔ token 快照
-钉成一条链：每款模板必须有合法 PNG（PNG 头 / 750×860 / 非空白图）且无多余文件；
-脚本必须从 `app.wxss` 取 token、HTML 里不得硬编码任一主题主色；`aspect-ratio`
-必须等于脚本 `WIDTH/HEIGHT`；后台必须真的用 `previewUrl(t.id)` 且保留 `@error` /
-底层示意 / 角标 / 重试清空。脚本自带 `--check` 模式（不需要浏览器）供本地提交前跑；
-CI 则由全量 Vitest 覆盖——`frontend/vitest.config.ts` 的 include 含
+`miniprogram/tests/theme.spec.ts` 新增 5 例，把  
+Go 白名单 ↔ PNG 集合 ↔ 生成画布尺寸 ↔ 后台容器比例 ↔ 接入代码 ↔ token 快照  
+钉成一条链：每款模板必须有合法 PNG（PNG 头 / 750×860 / 非空白图）且无多余文件；  
+脚本必须从 `app.wxss` 取 token、HTML 里不得硬编码任一主题主色；`aspect-ratio`  
+必须等于脚本 `WIDTH/HEIGHT`；后台必须真的用 `previewUrl(t.id)` 且保留 `@error` /  
+底层示意 / 角标 / 重试清空。脚本自带 `--check` 模式（不需要浏览器）供本地提交前跑；  
+CI 则由全量 Vitest 覆盖——`frontend/vitest.config.ts` 的 include 含  
 `../miniprogram/tests/**/*.spec.ts`。
 
-**只查「PNG 都在」有个漏洞**：改了 `app.wxss` 的配色 / 圆角却没重跑脚本时，
-文件一个不少、尺寸也对，客户看到的却还是旧样式，而且没人会报错。所以出图时同时
-写 `frontend/src/assets/theme-previews/manifest.json`（PNG / 遮罩仍在 public，manifest 是构建期数据由 Vite 从 src import）（每款模板的 18 个 token 快照 +
-画布参数），`--check` 与 `theme.spec.ts` 都拿它和当前 `app.wxss` 逐项对账。
+**只查「PNG 都在」有个漏洞**：改了 `app.wxss` 的配色 / 圆角却没重跑脚本时，  
+文件一个不少、尺寸也对，客户看到的却还是旧样式，而且没人会报错。所以出图时同时  
+写 `frontend/src/assets/theme-previews/manifest.json`（PNG / 遮罩仍在 public，manifest 是构建期数据由 Vite 从 src import）（每款模板的 18 个 token 快照 +  
+画布参数），`--check` 与 `theme.spec.ts` 都拿它和当前 `app.wxss` 逐项对账。  
 改了样式不重出图、删快照、手改快照伪造同版，两边都会变红。
 
-加一款模板现在是 **5 处**：Go 白名单 + `app.wxss` 变量块 + `utils/theme.ts` 的
-`THEME_IDS` + `MpTheme.vue` 的 `.layout-<id>` 兜底示意 + **重跑生成脚本出 PNG**。
+加一款模板现在是 **5 处**：Go 白名单 + `app.wxss` 变量块 + `utils/theme.ts` 的  
+`THEME_IDS` + `MpTheme.vue` 的 `.layout-<id>` 兜底示意 + **重跑生成脚本出 PNG**。  
 前四处漏了是端上不对，第五处漏了是后台不对，两者都由守门拦住。
 
 ### 关键决策
 
-- **不做后台上传自由 WXML/CSS 式模板**：既有边界不变，预览图只是把已内置的白名单
+- **不做后台上传自由 WXML/CSS 式模板**：既有边界不变，预览图只是把已内置的白名单  
   样式「照」出来，没有引入第二套可漂移的样式源。
-- **示意卡不删，降级为兜底**：真实图是静态资源，404 / 缓存 / CDN 都可能出问题；
+- **示意卡不删，降级为兜底**：真实图是静态资源，404 / 缓存 / CDN 都可能出问题；  
   留一层可见降级比「要么全有要么白屏」稳。
 - **不用 `object-position: top` 裁切**：裁掉底部按钮等于把最值钱的版式差异藏起来。
-- **不改 CI 加新 job**：`--check` 只查产物，跨端守门查接入代码，后者已在全量
+- **不改 CI 加新 job**：`--check` 只查产物，跨端守门查接入代码，后者已在全量  
   Vitest 里，没必要为一个静态资源再拉一条 workflow。
+
 
 ### 门禁与反向验证
 
-- `python3 scripts/gen_theme_previews.py --check`：4 款、4 张 750×860 PNG 一一对应，
+- `python3 scripts/gen_theme_previews.py --check`：4 款、4 张 750×860 PNG 一一对应，  
   `manifest.json` 的 token 快照与 `app.wxss` 同版。
-- `MpTheme.spec.ts` **12 例**（新增 3 例：按 id 拼图 / 单张失败只降级一张 /
+- `MpTheme.spec.ts` **12 例**（新增 3 例：按 id 拼图 / 单张失败只降级一张 /  
   重新加载重试）；`theme.spec.ts` **20 例**（新增 5 例跨端对账，含 token 快照）。
-- **反向验证 12 组全部「改回必红、还原后全绿」**：模板页 3 组（吞掉 `error`、
-  去掉按 id 拼图、删掉底层示意）+ 跨端 5 组（漏生成 PNG、画布尺寸改了没重出图、
-  容器比例漂移、HTML 手写主题主色、后台改回不渲染真实图）+ 快照 4 组
-  （改默认主色 / 改 `teal` 圆角但都没重出图、删 manifest、手改快照伪造同版），
+- **反向验证 12 组全部「改回必红、还原后全绿」**：模板页 3 组（吞掉 `error`、  
+  去掉按 id 拼图、删掉底层示意）+ 跨端 5 组（漏生成 PNG、画布尺寸改了没重出图、  
+  容器比例漂移、HTML 手写主题主色、后台改回不渲染真实图）+ 快照 4 组  
+  （改默认主色 / 改 `teal` 圆角但都没重出图、删 manifest、手改快照伪造同版），  
   最后四组的 Vitest 守门与 `--check` **同时**变红。
-- 全量门禁照旧：后端 `go build` / `go vet` / `go test ./...` / `golangci-lint` /
-  MySQL parity；前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest /
+- 全量门禁照旧：后端 `go build` / `go vet` / `go test ./...` / `golangci-lint` /  
+  MySQL parity；前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest /  
   `vite build --outDir dist-check-*` / `git diff --check`。
-- **真机验收清单已补**：`docs/real-device-acceptance.md` 新增 §7（`T1–T10`），
-  `docs/launch-checklist.md` §四新增第 13 项，两者都标为**追加待验项**，
-  不计入 `#163` 的 28 项，也不改写其「已通过」结论。四款模板的真机观感、
+- **真机验收清单已补**：`docs/real-device-acceptance.md` 新增 §7（`T1–T10`），  
+  `docs/launch-checklist.md` §四新增第 13 项，两者都标为**追加待验项**，  
+  不计入 `#163` 的 28 项，也不改写其「已通过」结论。四款模板的真机观感、  
   分享直达二级页的冷启动一致性、后台真实预览图对照，代码侧无法代劳。
 
 ---
@@ -1903,242 +1947,247 @@ CI 则由全量 Vitest 覆盖——`frontend/vitest.config.ts` 的 include 含
 
 「客户自定义主色」是给渠道商准备的增值能力。三个方案里选了 **A 预设色板**：
 
-- **A 预设色板（采纳）**：往现有白名单再加 8 款完整模板，id 统一 `brand-` 前缀，
+- **A 预设色板（采纳）**：往现有白名单再加 8 款完整模板，id 统一 `brand-` 前缀，  
   只换配色、版式沿用 `default`，后台仍只存 `templateId` 一列。
-- B 自定义色值：要引入运行时样式注入，会推翻「不下发自由 CSS」这条已确认边界。
-  小程序代码随版本审核，端上不能动态加载 WXSS；自由 CSS 还会把内部类名变成对
+- B 自定义色值：要引入运行时样式注入，会推翻「不下发自由 CSS」这条已确认边界。  
+  小程序代码随版本审核，端上不能动态加载 WXSS；自由 CSS 还会把内部类名变成对  
   客户的长期承诺，并带来注入与「深底 + 深字」对比度失控风险。
 - C 客户上传整包模板：同样绕不开审核口径，且把内部 DOM 结构变成契约。
 
-A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填一个 hex」。它复用了一期
-全部底座：授权 gate、冷启动预热、真实预览图、manifest token 快照、跨端守门，
+A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填一个 hex」。它复用了一期  
+全部底座：授权 gate、冷启动预热、真实预览图、manifest token 快照、跨端守门，  
 **没有新增任何运行时样式通道，也没有改数据库**。
+
 
 ### 落地
 
-| 层 | 改动 |
-|---|---|
-| 后端 | `internal/mptemplate` 新增 8 款 `brand-*`（绛红 / 朱橘 / 琥珀 / 森绿 / 海蓝 / 靛蓝 / 堇紫 / 玫紫），全部 `Advanced: true`；新增 `Series` 字段（`style` / `brand`）与 `SeriesOf` / `IsBrand`；`All()` 现返回 12 款 |
-| 契约 | `docs/openapi.yaml` 三处 `templateId` enum 扩到 12 个 id；admin GET 的 `templates[]` 补 `series`；后台类型 `ThemeTemplate` 补 `ThemeSeries` |
-| 小程序 | `app.wxss` 新增 8 个 `.wc-theme-brand-*` 块，18 个 token 齐全；7 个版式 token **逐字沿用 default**；`THEME_IDS` 扩到 12 款 |
-| 后台 | `MpSettings` 页签「整体风格」→「风格模板」；`MpTheme.vue` 按服务端 `series` 分两组渲染，品牌组注明「只换主色，版式沿用经典蓝」；旧后端不下发 `series` 时全部归入整体风格组，卡片不会消失 |
-| 预览图 | `gen_theme_previews.py` 重出 12 张 750×860 PNG + `manifest.json` 12 款 token 快照 |
+| 层   | 改动                                                                                                                                                                           |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后端  | `internal/mptemplate` 新增 8 款 `brand-*`（绛红 / 朱橘 / 琥珀 / 森绿 / 海蓝 / 靛蓝 / 堇紫 / 玫紫），全部 `Advanced: true`；新增 `Series` 字段（`style` / `brand`）与 `SeriesOf` / `IsBrand`；`All()` 现返回 12 款 |
+| 契约  | `docs/openapi.yaml` 三处 `templateId` enum 扩到 12 个 id；admin GET 的 `templates[]` 补 `series`；后台类型 `ThemeTemplate` 补 `ThemeSeries`                                                |
+| 小程序 | `app.wxss` 新增 8 个 `.wc-theme-brand-*` 块，18 个 token 齐全；7 个版式 token **逐字沿用 default**；`THEME_IDS` 扩到 12 款                                                                       |
+| 后台  | `MpSettings` 页签「整体风格」→「风格模板」；`MpTheme.vue` 按服务端 `series` 分两组渲染，品牌组注明「只换主色，版式沿用经典蓝」；旧后端不下发 `series` 时全部归入整体风格组，卡片不会消失                                                         |
+| 预览图 | `gen_theme_previews.py` 重出 12 张 750×860 PNG + `manifest.json` 12 款 token 快照                                                                                                  |
 
-8 款主色按统一算法派生（deep / grad 压暗、alt 提亮、浅色档混白），
-**12 组真实搭配全部实测过 WCAG AA**：最低 4.95（琥珀），最高 7.35（堇紫），
-均优于既有高级款的 4.59 / 4.71 下限。`--wc-primary-rgb` 与主色同色，
+8 款主色按统一算法派生（deep / grad 压暗、alt 提亮、浅色档混白），  
+**12 组真实搭配全部实测过 WCAG AA**：最低 4.95（琥珀），最高 7.35（堇紫），  
+均优于既有高级款的 4.59 / 4.71 下限。`--wc-primary-rgb` 与主色同色，  
 后台预览色与端上 `--wc-primary` 逐款对账。
 
 ### 关键决策
 
-- **两个系列的约束正好相反**：整体风格款每款至少 4 项版式 token 不同于 default；
-  品牌配色款 7 项版式 token 必须与 default **逐字全等**。`theme.spec.ts` 同时钉住
+- **两个系列的约束正好相反**：整体风格款每款至少 4 项版式 token 不同于 default；  
+  品牌配色款 7 项版式 token 必须与 default **逐字全等**。`theme.spec.ts` 同时钉住  
   「要有差异」与「不许有差异」，任一侧漂移都变红。
-- **分组真值在服务端**：`Series` 随清单下发，后台不靠 id 前缀猜；端上守门按
+- **分组真值在服务端**：`Series` 随清单下发，后台不靠 id 前缀猜；端上守门按  
   `brand-` 前缀分组，两份声明由 Go 单测 + `theme.spec.ts` 双向对账。
-- **预览图不能只看「文件都在」**：新增一条内容摘要守门，12 张 PNG 必须两两不同。
-  生成脚本若把每款都画成 default，此前所有检查（存在 / 尺寸 / 体积 / token 快照）
+- **预览图不能只看「文件都在」**：新增一条内容摘要守门，12 张 PNG 必须两两不同。  
+  生成脚本若把每款都画成 default，此前所有检查（存在 / 尺寸 / 体积 / token 快照）  
   都还是绿的，客户却会看到 12 张一样的图——典型的静默失败。
-- **真机项仍不代劳**：`docs/real-device-acceptance.md` §7 从 `T1–T10` 扩到
-  `T1–T13`，新增品牌配色的「主色变了、版式没变」判定、预览图对照和授权置灰；
-  `docs/launch-checklist.md` §四第 13 项同步。仍是**追加待验项**，不计入 #163，
+- **真机项仍不代劳**：`docs/real-device-acceptance.md` §7 从 `T1–T10` 扩到  
+  `T1–T13`，新增品牌配色的「主色变了、版式没变」判定、预览图对照和授权置灰；  
+  `docs/launch-checklist.md` §四第 13 项同步。仍是**追加待验项**，不计入 #163，  
   不改写「真机验收已通过」结论。
 
 ### 门禁与反向验证
 
-- 后端 `go test ./...` 全绿；`mptemplate` 包新增系列一致性、8 款数量、
-  品牌款必须 `Advanced`、未知 `brand-` id 仍被 `Normalize` 拒绝等断言；
+- 后端 `go test ./...` 全绿；`mptemplate` 包新增系列一致性、8 款数量、  
+  品牌款必须 `Advanced`、未知 `brand-` id 仍被 `Normalize` 拒绝等断言；  
   `handler_test.go` 补「清单下发 series」「品牌款公开接口原样下发」「未授权不能新选品牌款」。
-- `theme.spec.ts` **25 例**（新增系列对账 3 例、版式反向约束 1 例、PNG 内容摘要 1 例），
-  `MpTheme.spec.ts` **14 例**（新增分组渲染与旧后端兼容 2 例），
+- `theme.spec.ts` **25 例**（新增系列对账 3 例、版式反向约束 1 例、PNG 内容摘要 1 例），  
+  `MpTheme.spec.ts` **14 例**（新增分组渲染与旧后端兼容 2 例），  
   `MpSettings.spec.ts` 11 例；定向合计 50 例全绿。
-- **反向验证 4 组，改回必红、还原后全绿**：把一张预览图换成 default 副本（内容摘要守门红）；
-  给品牌款偷偷改圆角（2 例红）；把 Go 里品牌款 `Series` 改成 `SeriesStyle`（1 例红）；
+- **反向验证 4 组，改回必红、还原后全绿**：把一张预览图换成 default 副本（内容摘要守门红）；  
+  给品牌款偷偷改圆角（2 例红）；把 Go 里品牌款 `Series` 改成 `SeriesStyle`（1 例红）；  
   把后台改回不按 `series` 分组（1 例红）。
-- `python3 scripts/gen_theme_previews.py --check`：12 款 / 12 张 750×860 PNG
+- `python3 scripts/gen_theme_previews.py --check`：12 款 / 12 张 750×860 PNG  
   一一对应，`manifest.json` token 快照与 `app.wxss` 同版。
-- 全量门禁照旧：后端 `go build` / `go vet` / `go test ./...` / `golangci-lint` /
-  MySQL parity；前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest /
+- 全量门禁照旧：后端 `go build` / `go vet` / `go test ./...` / `golangci-lint` /  
+  MySQL parity；前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest /  
   `vite build --outDir dist-check-*` / `git diff --check`。
 
 ### 二期边界
 
-「真实预览图」与「客户自定义主色」两件二期功能至此均已落地，代码侧闭环。
-剩下的仍是外部人工项：真机视觉验收 `T1–T13`、微信侧发版审核、渠道商授权配置，
+「真实预览图」与「客户自定义主色」两件二期功能至此均已落地，代码侧闭环。  
+剩下的仍是外部人工项：真机视觉验收 `T1–T13`、微信侧发版审核、渠道商授权配置，  
 以及 `launch-checklist.md` §四里其余需本人执行的事项。
 
 ---
 
 ## 第二十六轮：从「风格示意图」补成完整首页示意（2026-11-11）
 
-> ⚠️ **后续订正（第二十七 / 二十八轮）**：本轮的 375×640 完整首页示意仍是「按 token
-> 拼出来的简化版式」，用户拿真机截图逐项对照后指出「还是差了不少」。
-> 第二十七轮按真机 1:3.45 比例改为 375×1300 长图、直接引用 `seedassets`
-> 演示素材、补齐 8 分类图标 / 4 张竖版服务卡 / 2 张精选案例 / 底部按钮真实
-> 文案与左右顺序，并把「查看大图」改成固定宽度 + 纵向滚动。
-> **第二十八轮再按通用平台要求把企业身份全部换成中性占位、画布收口为 375×1210**。
+> ⚠️ **后续订正（第二十七 / 二十八轮）**：本轮的 375×640 完整首页示意仍是「按 token  
+> 拼出来的简化版式」，用户拿真机截图逐项对照后指出「还是差了不少」。  
+> 第二十七轮按真机 1:3.45 比例改为 375×1300 长图、直接引用 `seedassets`  
+> 演示素材、补齐 8 分类图标 / 4 张竖版服务卡 / 2 张精选案例 / 底部按钮真实  
+> 文案与左右顺序，并把「查看大图」改成固定宽度 + 纵向滚动。  
+> **第二十八轮再按通用平台要求把企业身份全部换成中性占位、画布收口为 375×1210**。  
 > 本轮正文保留作历史实施记录，当前口径见文末第二十八轮。
 
 ### 起因：命名与事实不符，是产品口径问题
 
-用户问「管理后台显示的风格预览图片为什么不是实际的小程序端页面效果呢」。
-核查后确认：此前把它叫「真实预览图 / 高保真预览图」是**不准确的**。它确实是
-从 `miniprogram/app.wxss` 解析 18 个 token 后注入首页 HTML 生成的，主色、浅色档、
+用户问「管理后台显示的风格预览图片为什么不是实际的小程序端页面效果呢」。  
+核查后确认：此前把它叫「真实预览图 / 高保真预览图」是**不准确的**。它确实是  
+从 `miniprogram/app.wxss` 解析 18 个 token 后注入首页 HTML 生成的，主色、浅色档、  
 圆角、按钮形态、投影都与端上同源；但它**不是真机截图，也不是小程序组件树的实际渲染**：
 
 - 准的：18 个 `--wc-*` token 驱动的配色 / 圆角 / 按钮 / 投影；
-- 不准的：真实 DOM 组件树、真实租户数据、真机字体、状态栏胶囊与安全区、
+- 不准的：真实 DOM 组件树、真实租户数据、真机字体、状态栏胶囊与安全区、  
   首页背景图与遮罩、公司简介封面、业务服务区、真实案例缩略图；
-- 早期为了在 375×430 里保住底部按钮的圆角差异，**整个业务服务区被省略**，
+- 早期为了在 375×430 里保住底部按钮的圆角差异，**整个业务服务区被省略**，  
   案例区还用「◈」菱形占位——客户其实认不出这是自己的小程序。
 
-三个方向里用户选了「**补成完整首页示意**」：不引入真机截图工具链，保持 token
+三个方向里用户选了「**补成完整首页示意**」：不引入真机截图工具链，保持 token  
 同源、补齐首页结构，同时把「非真机截图」讲清并支持查看大图；真机验收仍保留。
 
 ### 落地
 
-| 层 | 改动 |
-|---|---|
+| 层    | 改动                                                                                                                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 生成脚本 | `scripts/gen_theme_previews.py` 画布 375×430 → **375×640**（2x 出图 750×1280）；按 `pages/index/index.wxml` 的区块顺序复刻完整首页：状态栏占位 / 自定义顶栏 / 名片卡 / 公司简介封面 / 经典业绩 / 业务服务 / 底部固定操作栏；去掉菱形占位，18 个 token 全部以 `var()` 真实引用 |
-| 产物 | 12 张 PNG 全部重出，`manifest.json` 写入 12 款 18 个 token 快照与新画布参数；`--check` 仍只查产物、不需要浏览器 |
-| 后台 | `MpTheme.vue` 容器 `aspect-ratio` 改 `375 / 640`；新增**常显**「风格示意 · 非真机截图」角标（不是只在降级时出现）、右上角「查看大图」浮层（750×1280 原图、`contain` 不裁切、点遮罩 / 关闭收起）；说明文案写明准什么、不准什么 |
-| 守门 | `theme.spec.ts` 新增「区块顺序与 `index.wxml` 锚点一致」「18 个 token 全被 `var()` 引用」「画布不得压回 430」「后台常显标注 + 查看大图」；`MpTheme.spec.ts` 新增 4 例覆盖常显标注、查看大图不误选中、关闭与失败态、大图正在看的那张降级时自动收起 |
-| 文档 | 两份 README、`docs/real-device-acceptance.md` §7（判定口径 + T9/T10/T12 改写 + 新增 `T14`）、`docs/launch-checklist.md` 第 13 项同步；历史轮次正文保留，只在第二十四轮标题下加订正块 |
+| 产物   | 12 张 PNG 全部重出，`manifest.json` 写入 12 款 18 个 token 快照与新画布参数；`--check` 仍只查产物、不需要浏览器                                                                                                                        |
+| 后台   | `MpTheme.vue` 容器 `aspect-ratio` 改 `375 / 640`；新增**常显**「风格示意 · 非真机截图」角标（不是只在降级时出现）、右上角「查看大图」浮层（750×1280 原图、`contain` 不裁切、点遮罩 / 关闭收起）；说明文案写明准什么、不准什么                                                      |
+| 守门   | `theme.spec.ts` 新增「区块顺序与 `index.wxml` 锚点一致」「18 个 token 全被 `var()` 引用」「画布不得压回 430」「后台常显标注 + 查看大图」；`MpTheme.spec.ts` 新增 4 例覆盖常显标注、查看大图不误选中、关闭与失败态、大图正在看的那张降级时自动收起                                         |
+| 文档   | 两份 README、`docs/real-device-acceptance.md` §7（判定口径 + T9/T10/T12 改写 + 新增 `T14`）、`docs/launch-checklist.md` 第 13 项同步；历史轮次正文保留，只在第二十四轮标题下加订正块                                                              |
 
 ### 关键决策
 
-- **不引入真机截图**：后台是普通网页、跑不了小程序组件树；模板随小程序版本提审，
-  浏览器里也加载不了 WXSS。做成「真机截图」需要额外的真机/模拟器采集与
+- **不引入真机截图**：后台是普通网页、跑不了小程序组件树；模板随小程序版本提审，  
+  浏览器里也加载不了 WXSS。做成「真机截图」需要额外的真机/模拟器采集与  
   逐款存档链路，还会把内部 DOM 变成契约。保持 token 单一真值更安全。
-- **「非真机截图」必须常显**：只在图片降级时显示「示意图」角标，等于让客户把
-  正常的示意图当成实际页面去验收；这个误解不报错，只能靠标注说清。
+- **「非真机截图」必须常显**：只在图片降级时显示「示意图」角标，等于让客户把  
+  正常的示意图当成实际页面去验收；这个误解不报错，只能靠标注说清。  
   两枚角标语义分开：常显的说「这是示意图」，降级的说「这张图没加载出来」。
-- **看大图必须 `@click.stop`**：卡片自身有 `@click="pick(t)"`，不阻止冒泡就会
+- **看大图必须 `@click.stop`**：卡片自身有 `@click="pick(t)"`，不阻止冒泡就会  
   「看一眼」变成「选中这款」，是典型的静默误操作；单测专门钉住选中态不变。
-- **图降级时不给查看大图入口**：同一个 URL 必然也是坏的，点开只会是一片空白；
+- **图降级时不给查看大图入口**：同一个 URL 必然也是坏的，点开只会是一片空白；  
   大图正在展示的那张若后续报错，浮层自动收起。
-- **示意图不能替代真机验收**：§7 判定口径改为「完整首页示意、非真机截图，
-  只比对主色 / 圆角 / 按钮 / 投影四项」，`T1–T13` 扩到 `T1–T14`；仍是追加待验项，
+- **示意图不能替代真机验收**：§7 判定口径改为「完整首页示意、非真机截图，  
+  只比对主色 / 圆角 / 按钮 / 投影四项」，`T1–T13` 扩到 `T1–T14`；仍是追加待验项，  
   不计入 #163、不改写「真机验收已通过」结论。
+
 
 ### 门禁与反向验证
 
-- 定向：`theme.spec.ts` **29 例**、`MpTheme.spec.ts` **18 例**，合计 47 例全绿；
-  `python3 scripts/gen_theme_previews.py --check` 12 款 / 12 张 750×1280 一一对应，
+- 定向：`theme.spec.ts` **29 例**、`MpTheme.spec.ts` **18 例**，合计 47 例全绿；  
+  `python3 scripts/gen_theme_previews.py --check` 12 款 / 12 张 750×1280 一一对应，  
   `manifest.json` token 快照与 `app.wxss` 同版。
-- **反向验证 7 组，全部「改回旧实现必红、还原后全绿」**：删常显标注；
-  查看大图漏 `.stop`；拿掉查看大图入口；容器比例压回 375/430；预览 HTML 又裁掉
-  业务服务区；画布压回 430（同时验 `--check`）；改了 `app.wxss` 主色却不重出图
-  （同时验 `--check`）。用 `try/finally` 临时改文件、自动还原，还原后定向测试与
+- **反向验证 7 组，全部「改回旧实现必红、还原后全绿」**：删常显标注；  
+  查看大图漏 `.stop`；拿掉查看大图入口；容器比例压回 375/430；预览 HTML 又裁掉  
+  业务服务区；画布压回 430（同时验 `--check`）；改了 `app.wxss` 主色却不重出图  
+  （同时验 `--check`）。用 `try/finally` 临时改文件、自动还原，还原后定向测试与  
   `--check` 均回到 0。
-- 全量门禁照旧：后端 `go build` / `go vet` / `go test ./...` / `golangci-lint 2.15.0` /
-  MySQL parity；前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest（**95 文件
-  1572 例**）/ `vite build --outDir dist-check-*` / `git diff --check`。
+- 全量门禁照旧：后端 `go build` / `go vet` / `go test ./...` / `golangci-lint 2.15.0` /  
+  MySQL parity；前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest（**95 文件  
+  1572 例**）/ `vite build --outDir dist-check-*` / `git diff --check`。  
   `vite build` 产物里 12 张 PNG 与 `manifest.json`（画布 `[375, 640]`）齐全。
-- **顺带补掉一个门禁缺口**：本地 `vite build --outDir dist-check-<用途>` 会留下
-  带后缀的验证构建目录，上一轮给 `.gitignore` 加了通配，但
-  `frontend/eslint.config.mjs` 的 `ignores` 仍只有固定名 `dist-check/**`，
-  于是对着压缩后的单行 JS 刷出 **1566 条** `no-unused-vars` / `no-empty` 假红
-  （`vue-tsc` 不受影响、当次仍为 0）。已补 `dist-check-*/**`：带后缀目录存在时
-  `eslint .` 回到 0，`git status` 也不冒出该目录。这是「验证产物污染门禁」的
+- **顺带补掉一个门禁缺口**：本地 `vite build --outDir dist-check-<用途>` 会留下  
+  带后缀的验证构建目录，上一轮给 `.gitignore` 加了通配，但  
+  `frontend/eslint.config.mjs` 的 `ignores` 仍只有固定名 `dist-check/**`，  
+  于是对着压缩后的单行 JS 刷出 **1566 条** `no-unused-vars` / `no-empty` 假红  
+  （`vue-tsc` 不受影响、当次仍为 0）。已补 `dist-check-*/**`：带后缀目录存在时  
+  `eslint .` 回到 0，`git status` 也不冒出该目录。这是「验证产物污染门禁」的  
   第二类，与 `.gitignore` 那条同源，改配置比删目录更根本。
 
 ### 边界
 
-本轮只改**后台示意图与它们的守门**，不改模板白名单、不改端上 `app.wxss` token、
-不改接口契约、不改数据库。二期两件功能的代码侧仍在闭环状态；剩下的真机视觉
-验收 `T1–T14`、微信侧发版审核、渠道商授权配置都是外部人工项，不因示意图更完整
+本轮只改**后台示意图与它们的守门**，不改模板白名单、不改端上 `app.wxss` token、  
+不改接口契约、不改数据库。二期两件功能的代码侧仍在闭环状态；剩下的真机视觉  
+验收 `T1–T14`、微信侧发版审核、渠道商授权配置都是外部人工项，不因示意图更完整  
 而自动变成已完成。
 
 ---
 
 ## 第二十七轮：按真机截图 1:1 复刻首页版式（2026-11-11）
 
+
 ### 起因：用户拿真机截图打回「补成完整首页示意」
 
-第二十六轮把预览补成 375×640 的「完整首页示意」后，用户发来**实际小程序页面
-截图**（556×1920，≈1:3.45）并明确：「这是实际的小程序页面效果，你的预览图还是
-差了不少」。这次不靠猜：把截图裁成上 / 中 / 下三段逐段核对，再读
+第二十六轮把预览补成 375×640 的「完整首页示意」后，用户发来**实际小程序页面  
+截图**（556×1920，≈1:3.45）并明确：「这是实际的小程序页面效果，你的预览图还是  
+差了不少」。这次不靠猜：把截图裁成上 / 中 / 下三段逐段核对，再读  
 `pages/index/index.wxml`、首页组件 WXML、`demoseed.go` 与 `seedassets/`。
 
 差距是结构性的，不是配色没调准：
 
-| 项 | 第二十六轮示意图 | 真机 |
-| --- | --- | --- |
-| 画布 | 375×640（1:1.71） | ≈1:3.45 长图 |
-| 页面底色 | 灰白 | 浅蓝渐变 + 白卡 |
-| 顶栏 | 无「我的」胶囊 / 微信胶囊 | 两者都有，企业简称居中 |
-| 名片卡 | 缺 LOGO / 地址 / 两列联系信息 | 头像 + 姓名职位 + LOGO + 全称 + 地址 + 手机 / 座机 / 邮箱两列 |
-| 公司简介 | 简化块 | 真实封面 + 播放控件 + 进度条 + 黑色粗体公司名 + 4 行简介 |
-| 经典业绩 | 菱形 / chips 占位 | 8 个分类图标卡（2×4）+ 2 张精选案例大图 |
-| 业务服务 | 横条色块 | 4 张竖版服务插画卡 |
-| 底部按钮 | 「保存名片 / 拨打电话」，左右写反 | 「一键拨号」实心在左 /「存入通讯录」描边在右 |
+| 项    | 第二十六轮示意图             | 真机                                          |
+| ---- | -------------------- | ------------------------------------------- |
+| 画布   | 375×640（1:1.71）      | ≈1:3.45 长图                                  |
+| 页面底色 | 灰白                   | 浅蓝渐变 + 白卡                                   |
+| 顶栏   | 无「我的」胶囊 / 微信胶囊       | 两者都有，企业简称居中                                 |
+| 名片卡  | 缺 LOGO / 地址 / 两列联系信息 | 头像 + 姓名职位 + LOGO + 全称 + 地址 + 手机 / 座机 / 邮箱两列 |
+| 公司简介 | 简化块                  | 真实封面 + 播放控件 + 进度条 + 黑色粗体公司名 + 4 行简介         |
+| 经典业绩 | 菱形 / chips 占位        | 8 个分类图标卡（2×4）+ 2 张精选案例大图                    |
+| 业务服务 | 横条色块                 | 4 张竖版服务插画卡                                  |
+| 底部按钮 | 「保存名片 / 拨打电话」，左右写反   | 「一键拨号」实心在左 /「存入通讯录」描边在右                     |
 
-关键发现：仓库 `backend/internal/demoseed/seedassets/` 里**已经有真机截图用的那套
-演示素材**（`avatar-gaolixin.png` / `logo.png` / `cover-company.jpg` /
-`cover-daxing.jpg` / `cover-hospital.jpg` / `cat-1~8.png` / `svc-1~4.png`），
-且 `achievement-grid` / `service-grid` 的 WXML 明确写着「标题已绘制在图内，
+关键发现：仓库 `backend/internal/demoseed/seedassets/` 里**已经有真机截图用的那套  
+演示素材**（`avatar-gaolixin.png` / `logo.png` / `cover-company.jpg` /  
+`cover-daxing.jpg` / `cover-hospital.jpg` / `cat-1~8.png` / `svc-1~4.png`），  
+且 `achievement-grid` / `service-grid` 的 WXML 明确写着「标题已绘制在图内，  
 不重复渲染文字」。所以直接引用真实素材就能 1:1 还原，**不用手画第二套图形**。
+
 
 ### 落地
 
-| 层 | 改动 |
-|---|---|
+| 层    | 改动                                                                                                                                                                                                                                                                     |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 生成脚本 | `scripts/gen_theme_previews.py` 改用 `string.Template` 注入 token 与演示文案；画布 375×640 → **375×1300**（2x **750×2600**）；`SEED_FILES` 17 个素材复制到临时目录同树，Chrome `file://` 才能读图；`DEMO_SOURCES` 回查 `demoseed.go` / `index.wxml` / `action-bar/index.wxml` / 两个 grid 组件的注释，演示文案与源码逐字同源 |
-| 版式 | 浅蓝渐变底 + 白卡；状态栏占位 /「我的」胶囊 + 微信胶囊 / 名片卡两列联系信息 / 封面与视频控件 / 8 分类图标 + 2 精选案例 / 4 竖版服务卡 / 底部「一键拨号」+「存入通讯录」；18 个 token 仍全部以 `var()` 引用 |
-| 素材 | 照片 / 插画 / 图标**不随模板换色**；`.cover-shade` 只叠中性黑渐变，曾误用 `rgba(var(--wc-primary-rgb), …)` 把绛红款封面整片染红，已修并加守门；右缘悬浮音符 ♪ 从被 `.bar` 盖住的 `bottom:8px` 改为 `top:47%` 可见 |
-| 产物 | 12 张 750×2600 PNG 全部重出；`manifest.json` 新增 `seedAssets` 素材清单，与 12 款 18 个 token 快照、画布 `[375,1300]`、`scale=2` 一起落盘 |
-| 后台 | `MpTheme.vue` 说明文案改为「按真机首页 1:1 复刻的完整首页风格示意」；容器 `aspect-ratio: 375 / 1300`；「查看大图」从 `max-height` + `contain` 改为**固定宽度面板 `min(420px, 92vw)` + `.zoom-scroll` 纵向滚动**（长图不能再被压成一条细线）；补回 `.zoom-head` 等被误删样式 |
-| 守门 | `theme.spec.ts` 29 → **32 例**：新增素材同源、封面不被染色、`seedAssets` 快照、悬浮音符可见；原有区块顺序 / 18 token / 画布比例 / 大图滚动断言改为按真机长图口径。`MpTheme.spec.ts` 补 `.zoom-scroll` 与 `img.zoom-shot` 父子关系断言 |
-| 文档 | 两份 README、`commercial-readiness.md` 第二十四 / 二十六轮标题下订正块 + 本轮、`real-device-acceptance.md` §7（`T1–T14` → **`T1–T15`**，判定口径 / T9 / T10 / T14 改写、新增 T15 版式对照）、`launch-checklist.md` 第 13 项 |
+| 版式   | 浅蓝渐变底 + 白卡；状态栏占位 /「我的」胶囊 + 微信胶囊 / 名片卡两列联系信息 / 封面与视频控件 / 8 分类图标 + 2 精选案例 / 4 竖版服务卡 / 底部「一键拨号」+「存入通讯录」；18 个 token 仍全部以 `var()` 引用                                                                                                                                        |
+| 素材   | 照片 / 插画 / 图标**不随模板换色**；`.cover-shade` 只叠中性黑渐变，曾误用 `rgba(var(--wc-primary-rgb), …)` 把绛红款封面整片染红，已修并加守门；右缘悬浮音符 ♪ 从被 `.bar` 盖住的 `bottom:8px` 改为 `top:47%` 可见                                                                                                               |
+| 产物   | 12 张 750×2600 PNG 全部重出；`manifest.json` 新增 `seedAssets` 素材清单，与 12 款 18 个 token 快照、画布 `[375,1300]`、`scale=2` 一起落盘                                                                                                                                                        |
+| 后台   | `MpTheme.vue` 说明文案改为「按真机首页 1:1 复刻的完整首页风格示意」；容器 `aspect-ratio: 375 / 1300`；「查看大图」从 `max-height` + `contain` 改为**固定宽度面板 `min(420px, 92vw)` + `.zoom-scroll` 纵向滚动**（长图不能再被压成一条细线）；补回 `.zoom-head` 等被误删样式                                                                  |
+| 守门   | `theme.spec.ts` 29 → **32 例**：新增素材同源、封面不被染色、`seedAssets` 快照、悬浮音符可见；原有区块顺序 / 18 token / 画布比例 / 大图滚动断言改为按真机长图口径。`MpTheme.spec.ts` 补 `.zoom-scroll` 与 `img.zoom-shot` 父子关系断言                                                                                              |
+| 文档   | 两份 README、`commercial-readiness.md` 第二十四 / 二十六轮标题下订正块 + 本轮、`real-device-acceptance.md` §7（`T1–T14` → **`T1–T15`**，判定口径 / T9 / T10 / T14 改写、新增 T15 版式对照）、`launch-checklist.md` 第 13 项                                                                                   |
 
 ### 关键决策
 
-- **仍不做真机截图**：后台是普通网页，跑不了小程序组件树；模板随小程序版本提审，
-  浏览器加载不了 WXSS。做成真机截图要额外采集 / 逐款存档链路，还会把内部 DOM
+- **仍不做真机截图**：后台是普通网页，跑不了小程序组件树；模板随小程序版本提审，  
+  浏览器加载不了 WXSS。做成真机截图要额外采集 / 逐款存档链路，还会把内部 DOM  
   变成对外契约。保持「token 单一真值 + 白名单模板包」边界不变。
-- **不手画第二套图形**：标题本就画在演示素材里，再画一遍必然和真机漂移。
-  `check_sources()` 让「换了演示素材 / 改了文案却没重出图」变成显式失败，
+- **不手画第二套图形**：标题本就画在演示素材里，再画一遍必然和真机漂移。  
+  `check_sources()` 让「换了演示素材 / 改了文案却没重出图」变成显式失败，  
   而不是让客户看到一张悄悄过时的图。
-- **画布比例照真机**：1920 × 375 / 556 ≈ 1295 → 取 1300。之前为了在卡片里
-  保住圆角差异把画布压到 430 / 640，代价是整页内容被压扁、区块被简化，
+- **画布比例照真机**：1920 × 375 / 556 ≈ 1295 → 取 1300。之前为了在卡片里  
+  保住圆角差异把画布压到 430 / 640，代价是整页内容被压扁、区块被简化，  
   正是用户指出的「差了不少」。卡片容器比例必须和脚本画布对账。
-- **照片不随主题换色**：租户上传的封面 / 视频帧本来就不受 `app.wxss` 影响，
+- **照片不随主题换色**：租户上传的封面 / 视频帧本来就不受 `app.wxss` 影响，  
   示意图若把它们染成主色，等于承诺了一个不存在的能力。
-- **长图必须能滚**：`max-height` + `object-fit: contain` 对 750×1280 成立，
+- **长图必须能滚**：`max-height` + `object-fit: contain` 对 750×1280 成立，  
   对 750×2600 会把整页压成一条细线；固定面板宽度 + 内部纵向滚动才看得清每屏。
-- **元素存在 ≠ 用户看得见**：悬浮音符锚到 `.phone` 底部被后画的 `.bar` 整块盖住，
+- **元素存在 ≠ 用户看得见**：悬浮音符锚到 `.phone` 底部被后画的 `.bar` 整块盖住，  
   DOM / CSS 都在却永远不显示，是典型静默失败，专门加一条守门钉死。
-- **示意图再像也不是验收结论**：§7 判定口径仍只比对四项 token 观感，新增的
-  `T15` 只核对版式与素材是否对得上；`T1–T15` 仍是追加待验项，不计入 #163、
+- **示意图再像也不是验收结论**：§7 判定口径仍只比对四项 token 观感，新增的  
+  `T15` 只核对版式与素材是否对得上；`T1–T15` 仍是追加待验项，不计入 #163、  
   不改写「真机验收已通过」结论。
+
 
 ### 门禁与反向验证
 
-- 定向：`theme.spec.ts` **32 例** + `MpTheme.spec.ts` **18 例** = **50 例全绿**；
-  `python3 scripts/gen_theme_previews.py --check` 12 款 / 12 张 750×2600
+- 定向：`theme.spec.ts` **32 例** + `MpTheme.spec.ts` **18 例** = **50 例全绿**；  
+  `python3 scripts/gen_theme_previews.py --check` 12 款 / 12 张 750×2600  
   一一对应，token 与 17 个 `seedAssets` 快照同版。
-- **反向验证 19 组，全部「改回旧实现必红、还原后全绿」**：画布压回 640 /
-  底部留白回 48px / 封面被主题色染 / 底部按钮左右写反 / 分类图标退回菱形占位 /
-  音符压回底栏 / 精选案例换错素材 / HTML 模板取不到 / 大图去掉滚动容器 /
-  卡片比例回 375/640 / 大图面板宽度回退 / 大图不可滚动 / PNG 内容重复 /
-  改 `app.wxss` 不重出图 / 素材常量整体改名 / 删 `check_sources()` 调用 /
+- **反向验证 19 组，全部「改回旧实现必红、还原后全绿」**：画布压回 640 /  
+  底部留白回 48px / 封面被主题色染 / 底部按钮左右写反 / 分类图标退回菱形占位 /  
+  音符压回底栏 / 精选案例换错素材 / HTML 模板取不到 / 大图去掉滚动容器 /  
+  卡片比例回 375/640 / 大图面板宽度回退 / 大图不可滚动 / PNG 内容重复 /  
+  改 `app.wxss` 不重出图 / 素材常量整体改名 / 删 `check_sources()` 调用 /  
   manifest 少记素材（含合法 JSON 变体）/ 真删一张 `seedassets` 让 `--check` 变红。
-- 首轮反向验证抓到**两条假绿**：守门只查 `SEED_FILES` / `check_sources()` 的
-  字面名字，函数定义和变量引用里也有这些字样，删掉真正的调用照样放行。
-  已改成断言 `'"seedAssets": SEED_FILES'` 与 `'problems = check_sources()'`，
+- 首轮反向验证抓到**两条假绿**：守门只查 `SEED_FILES` / `check_sources()` 的  
+  字面名字，函数定义和变量引用里也有这些字样，删掉真正的调用照样放行。  
+  已改成断言 `'"seedAssets": SEED_FILES'` 与 `'problems = check_sources()'`，  
   补硬后重验必红。守门本身也要被验证能变红，不然等于没守。
-- 全量门禁：后端 `go build` / `go vet` / `go test ./...` /
-  `golangci-lint 2.15.0`（**0 issues**）；前端 `eslint .` / `vue-tsc --noEmit` /
-  全量 Vitest（**95 文件 1575 例**）/ `vite build --outDir dist-check-replica`
-  （产物含 12 张 PNG + `manifest.json` `canvas [375,1300]` / `scale 2` /
+- 全量门禁：后端 `go build` / `go vet` / `go test ./...` /  
+  `golangci-lint 2.15.0`（**0 issues**）；前端 `eslint .` / `vue-tsc --noEmit` /  
+  全量 Vitest（**95 文件 1575 例**）/ `vite build --outDir dist-check-replica`  
+  （产物含 12 张 PNG + `manifest.json` `canvas [375,1300]` / `scale 2` /  
   12 款 token / 17 个素材）/ `git diff --check`。
 
 ### 边界
 
-本轮只改**后台示意图的生成脚本、产物、页面适配与守门**，不改模板白名单、
-不改端上 `app.wxss` token、不改接口契约、不改数据库。剩下 `T1–T15` 真机视觉
-验收、微信侧发版审核、渠道商授权配置仍是外部人工项，不因示意图更像真机
+本轮只改**后台示意图的生成脚本、产物、页面适配与守门**，不改模板白名单、  
+不改端上 `app.wxss` token、不改接口契约、不改数据库。剩下 `T1–T15` 真机视觉  
+验收、微信侧发版审核、渠道商授权配置仍是外部人工项，不因示意图更像真机  
 而自动变成已完成。
 
 ---
@@ -2147,67 +2196,68 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 
 ### 触发：用户拿后台截图提了两点
 
-> 「我们这个产品是作为通用平台产品，示意图中不要体现真实的企业客户信息啊，
-> 另外业务服务地步不要留这么高的空白区，和底部的两个按钮有一定割裂感，
+> 「我们这个产品是作为通用平台产品，示意图中不要体现真实的企业客户信息啊，  
+> 另外业务服务地步不要留这么高的空白区，和底部的两个按钮有一定割裂感，  
 > 导致按钮和下面的风格名称及说明混在一起了，请进行优化」
 
-两点都成立，而且**都不会报错**：示意图里出现「廊坊市朗汇机电设备有限公司 /
-高立新 / 13832603521 / 朗汇机电 LOGO」只是让客户误以为这是别人的真实案例；
-业务服务卡下方那片纯底色空白只是让缩略卡里的按钮看着和模板名称连成一块。
+两点都成立，而且**都不会报错**：示意图里出现「廊坊市朗汇机电设备有限公司 /  
+高立新 / 13832603521 / 朗汇机电 LOGO」只是让客户误以为这是别人的真实案例；  
+业务服务卡下方那片纯底色空白只是让缩略卡里的按钮看着和模板名称连成一块。  
 没有崩溃、没有 404、没有失败日志，只能靠用户眼睛发现——典型的静默失败。
 
 ### 核查结论
 
-| 项 | 事实 |
-|---|---|
-| 身份信息来源 | `DEMO_TEXT` 逐字抄自 `backend/internal/demoseed/demoseed.go`，上一轮还专门加了「与源码同源」守门 |
-| 带身份的素材 | `logo.png` 上直接画着「朗汇机电」；`avatar-gaolixin.png` 是真人头像；两张 `cover-*.jpg` 是具体工程照片但**无企业文字** |
-| 不含身份的素材 | `cat-1~8.png`（居住住宅等通用分类）、`svc-1~4.png`（电梯销售等通用服务）、`cover-company.jpg`（通用电梯井照片） |
-| 空白来源 | 画布按真机 556×1920 折算成 375×1300，但复刻的内容只到 y≈1129，底栏是 `absolute bottom:0`，中间空出约 100px 纯底色 |
-| 混在一起的来源 | 图内底栏是白底、卡片外 `.theme-meta` 也是白底，中间只有一条极淡的卡片边框，缩略卡里看不出「图到哪里结束」 |
+| 项       | 事实                                                                                    |
+| ------- | ------------------------------------------------------------------------------------- |
+| 身份信息来源  | `DEMO_TEXT` 逐字抄自 `backend/internal/demoseed/demoseed.go`，上一轮还专门加了「与源码同源」守门            |
+| 带身份的素材  | `logo.png` 上直接画着「朗汇机电」；`avatar-gaolixin.png` 是真人头像；两张 `cover-*.jpg` 是具体工程照片但**无企业文字** |
+| 不含身份的素材 | `cat-1~8.png`（居住住宅等通用分类）、`svc-1~4.png`（电梯销售等通用服务）、`cover-company.jpg`（通用电梯井照片）        |
+| 空白来源    | 画布按真机 556×1920 折算成 375×1300，但复刻的内容只到 y≈1129，底栏是 `absolute bottom:0`，中间空出约 100px 纯底色   |
+| 混在一起的来源 | 图内底栏是白底、卡片外 `.theme-meta` 也是白底，中间只有一条极淡的卡片边框，缩略卡里看不出「图到哪里结束」                          |
 
-**关键取舍**：不把 15 个通用行业素材全换成色块。用户上一轮刚要求按真机 1:1 复刻
-版式密度，脱敏若把 8 分类图标 / 4 服务卡 / 精选案例一起简化，等于用新错误换旧错误。
+**关键取舍**：不把 15 个通用行业素材全换成色块。用户上一轮刚要求按真机 1:1 复刻  
+版式密度，脱敏若把 8 分类图标 / 4 服务卡 / 精选案例一起简化，等于用新错误换旧错误。  
 只换**承载企业身份**的部分（文案、头像、LOGO），保留通用图形与版式密度。
+
 
 ### 改动
 
-| 面 | 内容 |
-|---|---|
-| 出图脚本 | `DEMO_TEXT` → `PLACEHOLDER_TEXT`（企业名 / 简称 / 地址 / 人名 / 职务 / 手机 / 座机 / 邮箱 / 简介全部中性占位，长度贴近原密度）；`DEMO_SOURCES` 只回查**不含身份**的区块标题与按钮文案；新增 `IDENTITY_LITERALS` + `GO_IDENTITY_RE` + `identity_tokens()` + `check_no_identity(html)`，对**代入占位文案后的最终 HTML** 做黑名单核对 |
-| 头像 / LOGO | HTML 不再引用 `assets/avatar-*.png` / `assets/logo.png`，改用 CSS 画的 `.avatar-ph` 人形剪影、`.me-avatar`、`.logo-ph`「LOGO」虚线占位块；仍使用 `--wc-*` token，18 个 token 全部有 `var()` 引用 |
-| 素材清单 | `SEED_FILES` 17 → **15**（去掉真人头像与带企业名 LOGO），`check_sources()` 额外拒绝清单里混入 `avatar-` / `logo.` 前缀 |
-| 快照 | `manifest.json` 新增 `placeholders` 占位文案快照；`--check` 与 `theme.spec.ts` 双向对账，「改了文案却没重出图」会变红 |
-| 画布收口 | 375×1300 → **375×1210**（2x **750×2420**）；新增 `CONTENT_BOTTOM 1130 / TAIL_GAP 20 / BAR_HEIGHT 60` 三个常量与等式校验，CSS 用 `${tail_gap}` / `${bar_h}` 注入同一组值；无头 Chrome 实测内容底部 1129、底栏顶 1150、尾部留白 **21px** |
-| 防遮挡 | 新增 `measure_content_bottom()`：出图前用 `--dump-dom` 实测业务服务卡底部，若 `bottom + TAIL_GAP > HEIGHT - BAR_HEIGHT` 直接拒绝出图，避免占位文案变长后 absolute 底栏静默盖住服务卡 |
-| 底栏 | `border-top` 加深到 `#d8dee6`、加 `box-shadow: 0 -3px 12px`，给「页面到此结束」的边界 |
-| 后台卡片 | `aspect-ratio` 改 `375 / 1210`；`.theme-preview` 加 `border-bottom` 硬边界、`.theme-meta` 改 `#f8fafc` 浅灰底；说明文案写明「本产品是通用平台 / 不含任何真实企业客户资料」；长图尺寸注释同步 750×2420 |
-| 守门 | `theme.spec.ts` 把「演示文案与源码同源」整体反转为「不许出现真实身份」：黑名单（静态 + 从 `demoseed.go` 动态抽 `Demo*`）、占位字典本身、HTML 模板、manifest 快照四处都查；新增「画布按内容收口 / 出图前实测」与「预览区与名称区视觉分隔」两组守门；`MpTheme.spec.ts` 新增说明文案渲染断言 |
+| 面         | 内容                                                                                                                                                                                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 出图脚本      | `DEMO_TEXT` → `PLACEHOLDER_TEXT`（企业名 / 简称 / 地址 / 人名 / 职务 / 手机 / 座机 / 邮箱 / 简介全部中性占位，长度贴近原密度）；`DEMO_SOURCES` 只回查**不含身份**的区块标题与按钮文案；新增 `IDENTITY_LITERALS` + `GO_IDENTITY_RE` + `identity_tokens()` + `check_no_identity(html)`，对**代入占位文案后的最终 HTML** 做黑名单核对 |
+| 头像 / LOGO | HTML 不再引用 `assets/avatar-*.png` / `assets/logo.png`，改用 CSS 画的 `.avatar-ph` 人形剪影、`.me-avatar`、`.logo-ph`「LOGO」虚线占位块；仍使用 `--wc-*` token，18 个 token 全部有 `var()` 引用                                                                                          |
+| 素材清单      | `SEED_FILES` 17 → **15**（去掉真人头像与带企业名 LOGO），`check_sources()` 额外拒绝清单里混入 `avatar-` / `logo.` 前缀                                                                                                                                                            |
+| 快照        | `manifest.json` 新增 `placeholders` 占位文案快照；`--check` 与 `theme.spec.ts` 双向对账，「改了文案却没重出图」会变红                                                                                                                                                                 |
+| 画布收口      | 375×1300 → **375×1210**（2x **750×2420**）；新增 `CONTENT_BOTTOM 1130 / TAIL_GAP 20 / BAR_HEIGHT 60` 三个常量与等式校验，CSS 用 `${tail_gap}` / `${bar_h}` 注入同一组值；无头 Chrome 实测内容底部 1129、底栏顶 1150、尾部留白 **21px**                                                           |
+| 防遮挡       | 新增 `measure_content_bottom()`：出图前用 `--dump-dom` 实测业务服务卡底部，若 `bottom + TAIL_GAP > HEIGHT - BAR_HEIGHT` 直接拒绝出图，避免占位文案变长后 absolute 底栏静默盖住服务卡                                                                                                                |
+| 底栏        | `border-top` 加深到 `#d8dee6`、加 `box-shadow: 0 -3px 12px`，给「页面到此结束」的边界                                                                                                                                                                                      |
+| 后台卡片      | `aspect-ratio` 改 `375 / 1210`；`.theme-preview` 加 `border-bottom` 硬边界、`.theme-meta` 改 `#f8fafc` 浅灰底；说明文案写明「本产品是通用平台 / 不含任何真实企业客户资料」；长图尺寸注释同步 750×2420                                                                                                     |
+| 守门        | `theme.spec.ts` 把「演示文案与源码同源」整体反转为「不许出现真实身份」：黑名单（静态 + 从 `demoseed.go` 动态抽 `Demo*`）、占位字典本身、HTML 模板、manifest 快照四处都查；新增「画布按内容收口 / 出图前实测」与「预览区与名称区视觉分隔」两组守门；`MpTheme.spec.ts` 新增说明文案渲染断言                                                                      |
 
 ### 门禁与反向验证
 
-- 12 张 750×2420 PNG 全部重出，`python3 scripts/gen_theme_previews.py --check` 通过；
+- 12 张 750×2420 PNG 全部重出，`python3 scripts/gen_theme_previews.py --check` 通过；  
   12 张内容摘要互不相同（沿用上一轮守门）。
 - 定向：`theme.spec.ts` **39 例** + `MpTheme.spec.ts` **19 例** = **58 例全绿**。
-- **反向验证 9 组，全部「改回旧实现必红、还原后全绿」**：占位文案改回
-  「朗汇机电」 / HTML 重新引用 `logo.png` / 画布退回 1300 / 删掉脱敏校验调用 /
-  删掉出图前实测 / 去掉预览区分界线 / 名称区退回纯白 / manifest 占位快照改脏 /
+- **反向验证 9 组，全部「改回旧实现必红、还原后全绿」**：占位文案改回  
+  「朗汇机电」 / HTML 重新引用 `logo.png` / 画布退回 1300 / 删掉脱敏校验调用 /  
+  删掉出图前实测 / 去掉预览区分界线 / 名称区退回纯白 / manifest 占位快照改脏 /  
   占位简介变长让底栏盖住服务卡（脚本实测 1197 > 1150 后拒绝出图）。
-- **首轮反向验证又抓到一条假绿**：把 `PLACEHOLDER_TEXT` 改回「朗汇机电」时
-  `--check` 会红，但 `theme.spec.ts` 只查 HTML 模板（里面是 `${short_name}`）
-  和旧 manifest 快照，**端上全绿**。补了「直接读脚本占位字典做黑名单核对」后必红。
-  这是继上一轮「守门本身也要验证能变红」之后的第二种变体：
+- **首轮反向验证又抓到一条假绿**：把 `PLACEHOLDER_TEXT` 改回「朗汇机电」时  
+  `--check` 会红，但 `theme.spec.ts` 只查 HTML 模板（里面是 `${short_name}`）  
+  和旧 manifest 快照，**端上全绿**。补了「直接读脚本占位字典做黑名单核对」后必红。  
+  这是继上一轮「守门本身也要验证能变红」之后的第二种变体：  
   **守门查的是模板 / 快照，不等于查了真值来源**。
-- 另修一条自写的假红：`.bar` 规则里含 `${bar_h}`，正则 `/\.bar\s*\{[^}]*\}/`
-  被变量自带的 `}` 截断，拿半条规则去断言 `border-top` 必然失败；改成按相邻的
+- 另修一条自写的假红：`.bar` 规则里含 `${bar_h}`，正则 `/\.bar\s*\{[^}]*\}/`  
+  被变量自带的 `}` 截断，拿半条规则去断言 `border-top` 必然失败；改成按相邻的  
   `.bar button` 规则切片。
 
 ### 边界
 
-本轮只改**后台示意图的生成脚本、产物、页面适配与守门**，不改模板白名单、
-不改端上 `app.wxss` token、不改接口契约、不改数据库，也不移植任何真实客户数据。
-示意图仍是「按真机首页复刻版式 + 按 token 上色 + 中性占位信息」的**风格示意，
-不是真机截图**。`T1–T16` 真机视觉验收、微信侧发版审核、渠道商授权配置
+本轮只改**后台示意图的生成脚本、产物、页面适配与守门**，不改模板白名单、  
+不改端上 `app.wxss` token、不改接口契约、不改数据库，也不移植任何真实客户数据。  
+示意图仍是「按真机首页复刻版式 + 按 token 上色 + 中性占位信息」的**风格示意，  
+不是真机截图**。`T1–T16` 真机视觉验收、微信侧发版审核、渠道商授权配置  
 仍是外部人工项，不因示意图脱敏或留白收紧而自动变成已完成。
 
 ---
@@ -2216,33 +2266,33 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 
 ### 背景
 
-第二十八轮把示意图做了通用平台脱敏 + 底部收口。但 `MpTheme.vue` 上的
-「风格示意 · 非真机截图」角标与右上角「查看大图」按钮是**常驻**显示，
-用户反馈：这两枚提示不用一直贴在预览图上，指针停在图上时再显示即可——
+第二十八轮把示意图做了通用平台脱敏 + 底部收口。但 `MpTheme.vue` 上的  
+「风格示意 · 非真机截图」角标与右上角「查看大图」按钮是**常驻**显示，  
+用户反馈：这两枚提示不用一直贴在预览图上，指针停在图上时再显示即可——  
 常驻反而遮挡示意图本身、干扰选色对比。
 
-这是纯 UI 呈现调整，不涉及示意图的生成逻辑、产物、脱敏与底部收口（第二十八轮
+这是纯 UI 呈现调整，不涉及示意图的生成逻辑、产物、脱敏与底部收口（第二十八轮  
 已闭环），也不改模板白名单 / 端上 token / 接口契约 / 数据库。
 
 ### 改动
 
-| 面 | 内容 |
-|---|---|
-| 后台卡片 | `.preview-badge` 与 `.preview-zoom-btn` 默认 `opacity: 0` + `pointer-events: none`；新增 `.theme-preview:hover` / `:focus-within` 规则把它们浮现（`opacity: 1` + `pointer-events: auto`）。降级提示 `.fallback-tag` 仍常显，两枚角标语义不同，不混为一谈 |
-| 说明文案 | 页面描述段落保留「不是真机截图 / 通用平台不含真实客户资料」文字说明与「点卡片右上角查看大图」指引；只是浮层入口不再常驻 |
-| 守门 | `theme.spec.ts` 把原「后台常显标注」断言改为「默认隐藏、悬停才显示」：除校验元素与文案在 DOM 外，新增 `.theme-preview:hover .preview-badge` / `.theme-preview:hover .preview-zoom-btn` / `opacity: 0` 三处源码级对账，改回常驻会变红；`MpTheme.spec.ts` 同步把测试名从「常显」改为「默认隐藏、悬停才显示」，保留元素存在性与降级后仍在 DOM 的断言 |
-| 文档 | 两份 README 的「常显」描述改为「悬停预览图时浮现」；`real-device-acceptance.md` §7 的 `T9` / `T10` 同步改口径（仍是真机验收待验项，不计入 #163） |
+| 面    | 内容                                                                                                                                                                                                                                              |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 后台卡片 | `.preview-badge` 与 `.preview-zoom-btn` 默认 `opacity: 0` + `pointer-events: none`；新增 `.theme-preview:hover` / `:focus-within` 规则把它们浮现（`opacity: 1` + `pointer-events: auto`）。降级提示 `.fallback-tag` 仍常显，两枚角标语义不同，不混为一谈                              |
+| 说明文案 | 页面描述段落保留「不是真机截图 / 通用平台不含真实客户资料」文字说明与「点卡片右上角查看大图」指引；只是浮层入口不再常驻                                                                                                                                                                                   |
+| 守门   | `theme.spec.ts` 把原「后台常显标注」断言改为「默认隐藏、悬停才显示」：除校验元素与文案在 DOM 外，新增 `.theme-preview:hover .preview-badge` / `.theme-preview:hover .preview-zoom-btn` / `opacity: 0` 三处源码级对账，改回常驻会变红；`MpTheme.spec.ts` 同步把测试名从「常显」改为「默认隐藏、悬停才显示」，保留元素存在性与降级后仍在 DOM 的断言 |
+| 文档   | 两份 README 的「常显」描述改为「悬停预览图时浮现」；`real-device-acceptance.md` §7 的 `T9` / `T10` 同步改口径（仍是真机验收待验项，不计入 #163）                                                                                                                                           |
 
 ### 边界
 
-悬停是桌面管理后台的交互（触屏无 hover，但页面文字说明仍把「非真机截图 /
-查看大图」讲清，不靠常驻角标）。`T1–T16` 真机视觉验收仍是本人要过的一轮；
+悬停是桌面管理后台的交互（触屏无 hover，但页面文字说明仍把「非真机截图 /  
+查看大图」讲清，不靠常驻角标）。`T1–T16` 真机视觉验收仍是本人要过的一轮；  
 本改动只动呈现，不替代真机验收，也不改变「示意图不是真机截图」的口径。
 
 ### 门禁
 
 - 定向：`theme.spec.ts` 与 `MpTheme.spec.ts` 改动后全绿（沿用第二十八轮 58 例基线）。
-- 全量门禁照旧：前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest / `vite build`，
+- 全量门禁照旧：前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest / `vite build`，  
   后端 `go build` / `go vet` / `go test ./...` / `golangci-lint`（本轮未改后端，仅顺带核验）。
 - Go 工具链已在第二十八轮补丁升到 1.26.11，CI 依赖漏洞扫描 job 不会因此再红。
 
@@ -2252,12 +2302,13 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 
 ### 背景
 
-第二十九轮把角标与「查看大图」改成悬停才显示。用户进一步反馈：预览卡现在把
-整张 1:3.2 的长图压扁在 230px 宽的卡片里（约 745px 高），显得很长；能否默认只
+第二十九轮把角标与「查看大图」改成悬停才显示。用户进一步反馈：预览卡现在把  
+整张 1:3.2 的长图压扁在 230px 宽的卡片里（约 745px 高），显得很长；能否默认只  
 显示**手机屏高度**、管理员滚动查看完整示意图，更贴合手机预览效果。
 
-这是纯呈现调整：不改变示意图的生成逻辑、产物、脱敏与底部收口（第二十八轮已闭环），
+这是纯呈现调整：不改变示意图的生成逻辑、产物、脱敏与底部收口（第二十八轮已闭环），  
 也不改模板白名单 / 端上 token / 接口契约 / 数据库。
+
 
 ### 改动
 
@@ -2327,6 +2378,7 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 原布局里「保存风格」在 `MpTheme` 卡片区底部、「重新加载」在内容区右上角，与页签栏分离，
 滚下去就够不着。
 
+
 ### 改动
 
 | 面 | 内容 |
@@ -2379,6 +2431,7 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 - 全量门禁：前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest **1588 例**（95 文件）/
   `vite build` / `git diff --check` 全绿。
 
+
 ## 第三十四轮：切换栏文字上下留白对称
 
 第三十三轮吸顶贴顶后，用户截图反馈：`.tab` 是 `padding: 0 0 12px`（只有下内边距），
@@ -2399,6 +2452,7 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 > 注：排查过程中一度在 Read/Grep 输出里看到第 27 行 `:disabled="themeDisabled"` 这种形近串，
 > 经 `git diff` 与码点核对，磁盘实际始终是 `:disabled`（ASCII），系输出层渲染幻影，无真实缺陷，未改动。
 
+
 ## 第三十五轮：三个页签共用切换栏右侧的「保存 / 重新加载」
 
 用户要求：「访客先看到谁」「名片页面样式」两页的保存 / 重新加载按钮，也像「风格模板」那样
@@ -2414,6 +2468,7 @@ A 的产品表达是「按自有 VI 主色挑一款」，而不是「随便填�
 - 全量门禁：前端 `eslint .` / `vue-tsc --noEmit` / 全量 Vitest **1594 例**（95 文件，较上一轮 +6）/
   `vite build` / `git diff --check` 全绿。（构建首次偶发 `CODEBUDDY_BROKER_TIMEOUT` 系环境 broker
   瞬时网络超时，与代码无关，重跑 `REAL_EXIT=0` 通过。）
+
 
 ## 第三十八轮：主题两轴化 P1（数据/契约层，不改视觉）
 
@@ -2451,6 +2506,7 @@ P1 只动后端数据/契约层，前端与小程序**完全不动**（`template
 
 > 本轮提交后本地领先远端 **9 个提交**（此前是 8 个提交 + 未提交工作树）；沙箱拦截 `git push`，
 > 需本人手动 `git push origin main`。前端/小程序视觉两轴化在 P2–P4。
+
 
 ## 第三十九轮：主题两轴化 P2（CSS 两层 + 前 2 模块布局）
 
@@ -2499,6 +2555,7 @@ P1 只动后端数据/契约层，前端与小程序**完全不动**（`template
 > `git push origin main`。P3（业绩 / 服务两模块布局）与 P4（后台两步 UI、预览图重生成、
 > 白名单树化、真机验收）待实施。
 
+
 ## 第四十轮：主题两轴化 P3（经典业绩 / 业务服务布局，4×4 收口）
 
 承接 P2（提交 `65ab681`）。P3 补齐设计稿 §4 里剩下的两个模块，**4 风格 × 4 模块 =
@@ -2536,6 +2593,7 @@ P1 只动后端数据/契约层，前端与小程序**完全不动**（`template
 > 本轮提交后本地领先远端 **11 个提交**；沙箱拦截 `git push`，需本人手动
 > `git push origin main`。**P1 / P2 / P3 全部收口**，只剩 P4（后台两步 UI、预览图重生成、
 > 白名单树化、真机验收）。
+
 
 ## 第四十一轮：主题两轴化 P4（固定预览区 + 两步选择 + 12 张预览图按 4 风格布局重出）
 
@@ -2591,6 +2649,7 @@ P2/P3 之前的统一版式，不体现四风格模块布局，只固定预览�
 > 本轮提交后本地领先远端 **12 个提交**；沙箱拦截 `git push`，需本人手动
 > `git push origin main`。**主题两轴化 P1–P4 全部收口**。
 
+
 ## 第四十二轮：主题两轴化 P5（树形归属 → 4 风格 × 9 色档全叉乘 36 组合 + 风格按布局特色命名）
 
 承接第四十一轮 P4（提交 `569ef09`）。用户质疑「**为什么只有整体风格的经典蓝有品牌配色**」，
@@ -2645,6 +2704,7 @@ P2/P3 之前的统一版式，不体现四风格模块布局，只固定预览�
 > 本变更仅触及 `docs/commercial-readiness.md` 一个 Markdown 文件，不进任何测试读路径，故只跑
 > `git diff --check` 一项门禁即可。
 
+
 ## 第四十三轮：删除 `home_layouts.template_id` 兼容派生列（迁移 0043，全链路收敛）
 
 承接第四十二轮 P5（提交 `b42bd6d`）。P5 收口时把「删 `template_id` 兼容列」列为刻意未做项
@@ -2687,6 +2747,7 @@ P2/P3 之前的统一版式，不体现四风格模块布局，只固定预览�
 > golangci-lint v2.15.0 / go test ./... / gen_theme_previews.py --check / eslint / vue-tsc /
 > 全量 Vitest / vite build dist-check-43 / git diff --check）实跑全绿。本轮提交后由本人手动
 > `git push origin main`（沙箱拦截 push）。**主题系统存储彻底收敛为两轴，无单列近似残留**。
+
 
 ## 第四十四轮：名片区 / 企业介绍区的「版式级」差异（P6，2026-11-12）
 
@@ -2739,6 +2800,7 @@ P2/P3 之前的统一版式，不体现四风格模块布局，只固定预览�
 > 0 issues / `go test ./...` 全绿，handler 50.9s / `--check` 通过 / eslint 通过 / vue-tsc 通过 /
 > 全量 Vitest **95 文件 1612 例** / `vite build dist-check-44` 1m25s / `git diff --check` 干净）实跑全绿。
 > 本轮提交后由本人手动 `git push origin main`（沙箱拦截 push）。
+
 
 ### 第四十四轮 · 附：发版后「切风格预览图不变」的线上排查（同日晚）
 
@@ -2803,6 +2865,7 @@ P2/P3 之前的统一版式，不体现四风格模块布局，只固定预览�
 （保存时自动 `nginx -t` + reload）；③ Cloudflare Purge `/theme-previews/*`；
 ④ 重跑 `./scripts/deploy_frontend.sh --build` 让新构建戳生效；⑤ 小程序改了 WXSS/wxml，
 **必须重新提审发版**，端上不能热加载。
+
 
 ## 第四十五轮：预览图拆成「缩略图 + 原图」两档（P7，2026-11-12）
 
@@ -2877,6 +2940,7 @@ P2/P3 之前的统一版式，不体现四风格模块布局，只固定预览�
 **验收**：36 张原图逐字节未变（Chrome 截图是确定性的，git 里只多出 36 个 `.thumb.png` +
 `manifest.json` 两行字段），`--check` 通过，nginx-check 110 项全绿。
 
+
 ## 第四十六轮：主题两轴的租户语义固化（初始值 + 互不影响，2026-11-12）
 
 用户确认口径：
@@ -2924,6 +2988,7 @@ bug」），测试立刻红：`expected: "warm" / actual: "ink"`——正是「�
    平台模式是扫码/分享粘滞值），否则访客会看到 1 号租户的主题。小程序 `request.ts` 已对
    `/api/home-layout` 自动注入，这条链路有 `themeBootstrap.spec.ts` 钉住。
    另外平台超管可以用 `?companyId=N` 改任意企业的主题——这是产品设计（平台运营），不是越权。
+
 
 ## 第四十七轮：预览图缓存策略改口——从 `no-cache` 到「URL 带戳 + immutable 一年」（2026-11-12）
 
@@ -3002,6 +3067,7 @@ CF 会把「这张图不存在」锁死——`/uploads/` 在 2026-11-03 踩过�
 起因是「还有哪些能优化的地方」。第一版想当然列了四条，逐条实测后被数据推翻两条，
 又发现自己对 element-plus 打包的判断是错的——结论因此重排。
 
+
 ### 一、被实测推翻的判断（先记，免得以后再走一遍）
 
 | 判断 | 实测结果 | 处置 |
@@ -3066,6 +3132,7 @@ CF 会把「这张图不存在」锁死——`/uploads/` 在 2026-11-03 踩过�
 **为什么只在成功分支调用**：`code != 0` 的几支（员工不存在 / 名片停用 / 企业停用 /
 查询失败）一个头都不能带。错误响应一旦带上 `Cache-Control`，边缘会把故障也缓存
 60 秒——「员工不存在」被缓存事小，接口抖动期间把 **500 缓存住**才是灾难。
+
 
 ### 三、守门
 
@@ -3180,6 +3247,7 @@ ImageMagick 原型先验证了量化收益（951→292KB），Go 生产版用中
 - `ThumbMaxEdge` **保持 480 不动**，并在 `image.go` 注释里写清「别把它调小去按
   显示尺寸出图」的理由，防止以后有人照着 128 这个旧数字改回来。
 
+
 ### 四、守门与反向验证
 
 `png8_test.go` 新增 7 条：真实图标体积至少减半且**尺寸不变**、输出必须是
@@ -3202,6 +3270,7 @@ ImageMagick 原型先验证了量化收益（951→292KB），Go 生产版用中
 影响中位切分里「相等元素」的相对位置，同一张图两次量化差 31~335 字节。视觉上完全
 一样，但 `-force` 回填会反复改写文件、无谓打掉 CDN 缓存，上传与回填也对不上。
 「同源一致」这条断言本来是为了防链路漂移，结果把确定性也一起守住了。
+
 
 ### 五、运维动作（runbook §4.5.1）
 
@@ -3261,6 +3330,7 @@ go run ./cmd/thumbbackfill -force
 单独修任一条，另一条仍会把整库拉回来，于是此前五条路线（改子路径、拆
 `manualChunks`、`treeshake.moduleSideEffects`、自写插件、只改一处来源）每一条都
 **精确地 0 收益**。这不是摇树配置问题，两条同时掐断才见效。
+
 
 ### 三、实现（5 个新文件 + 1 处配置改动）
 
@@ -3350,6 +3420,7 @@ nginx-check **113/113**、`git diff --check` 干净。
 
 ## 第五十一轮：线上迁移 0043 报 1064 的修复（MySQL 8.0 方言事故，2026-11-13）
 
+
 ### 一、现象与根因
 
 用户贴出线上主程序启动日志：
@@ -3379,6 +3450,7 @@ listen :8080 (storage driver=s3)
 **为什么之前全绿**：`migrations/*.sql` 只跑在 MySQL 上，本地默认 SQLite 走
 `AutoMigrate`；不设 `TEST_MYSQL_DSN` 时 parity 用例直接 skip。第四十九 / 五十轮的
 全量门禁再绿，也碰不到这条 SQL。
+
 
 ### 二、修复（3 处生产改动 + 3 层守门）
 
@@ -3424,6 +3496,7 @@ listen :8080 (storage driver=s3)
 `eslint .`、`vue-tsc --noEmit`（4G 堆）、全量 Vitest **96 文件 / 1627 例**、
 `vite build --outDir dist-check-mig43`、nginx-check **113/113**、`git diff --check`。
 本轮前端零改动，仍按纪律跑齐。
+
 
 ### 六、最关键的运维结论
 
@@ -3527,6 +3600,7 @@ listen :8080 (storage driver=s3)
 > 设计稿末尾留了一个需要用户拍板的决策点（配置由谁填写 / 第一阶段试点口径），
 > 确认后才进入 P0。本轮未跑全量门禁（无代码改动）。
 
+
 ### 第五十二轮补记：权限模型拍板 + P0 拆步（2026-11-13 14:04）
 
 > ✅ **订正上面那句**：「配置由谁填写」已由用户明确拍板——
@@ -3552,6 +3626,7 @@ listen :8080 (storage driver=s3)
 
 本补记与随后 P0a / P0b 的工作仍**只改文档与纯函数 / 守门单测**，
 不改任何生产代码路径、不写迁移、不动线上 nginx。
+
 
 ### 第五十二轮补记二：P0a / P0b 落地（2026-11-13）
 
@@ -3622,6 +3697,7 @@ listen :8080 (storage driver=s3)
 正确顺序：先接出参侧，用 `ResolveRef` 兼容三形态（云绝对 URL 原样 / 本地 `/uploads/` 原样 /
 将来裸键自动补 `/uploads/` 前缀），对**现行数据零行为变更**，因此先接出参侧是安全的；
 写入侧（W1–W9 / `NormalizeRef`）留到下一阶段。边界清单 §1、§3.1、§5 已同步订正。
+
 
 ### 出参侧实际改动（生产代码路径）
 
@@ -3760,6 +3836,7 @@ SQL 运行期读盘、改动 `.sql` 只需换文件 + `./server migrate` 不必�
 
 这条订正改变了 R1 的性质：不是「静态托管改反代」（动地基），而是「在已有反代上按前缀多分几路」。
 风险面小于设计稿假设，但因此冒出四个设计稿没写到的新坑（下面四条都是实测的）。
+
 
 ### 装置：`tools/nginx-r1-check/`
 
@@ -3979,6 +4056,7 @@ album 单独注一次是必要的：cover 与 album 在同一个出参里，只�
 - 前端零改动 → 未跑 `vue-tsc` / Vitest / eslint / `vite build`；
 - `golangci-lint` 本沙箱无二进制（沿用上一轮结论，本轮只增 Go 源码）。
 
+
 ### 边界与下一步
 
 - **已做**：R11–R15 五组后台出口、`ResolveResourceRefs`、album 展开点守门、三条接线测试、
@@ -4005,6 +4083,7 @@ album 单独注一次是必要的：cover 与 album 在同一个出参里，只�
 `NormalizeRef` 收敛（③）必须做到「一个 env 能整体回滚」，在这之前贸然开一个能改
 桶地址的写接口，等于同时动「对象键形态」和「回源目标」两件互相放大的事。
 表先建好、生成器先能读真配置，③落地后接写接口就是纯加法。
+
 
 ### 做了什么
 
@@ -4075,6 +4154,7 @@ album 单独注一次是必要的：cover 与 album 在同一个出参里，只�
 | `render --dsn` 对真库（4 行：minio 启用 / oss 启用 / local / s3 停用） | 产出 2 段 `location`，`check --dsn` 对账一致；`status=unknown` 的租户被抖到 stderr |
 | 表不存在 / 库不存在 / 端口不通 | 三种文案互不相同，且**全部不落盘**（目标文件未创建） |
 | 0 行 + 目标非空 | 拒绝并把字节数说出来；`--allow-empty` 后清空并输出「没有任何租户接管存储」 |
+
 
 ### 反向验证（十处，逐点）
 
@@ -4255,6 +4335,7 @@ album 单独注一次是必要的：cover 与 album 在同一个出参里，只�
 
 第五十八轮建了 `tenant_storage_configs`，但那张表**能读不能写**——`access_key_enc`
 没有任何代码在写，生产上只能手工 SQL。这一轮把它变成可用功能，同时堵住 R9。
+
 
 ### R9 不是「权限收敛」，是「能不能改客户的云凭据」
 
@@ -4488,6 +4569,7 @@ P2 的前半。目标只有一个：把「哪份配置决定文件落在哪个�
 对话框顶部提示从两态扩成三态（已生效 / 路由开了但这家没生效 / 路由没开），
 中态直接把 `inactiveReason` 显示出来。
 
+
 ### 二、键前缀跨包契约（做完，这才是 R1 缺的那一环）
 
 `tools/nginx-r1-check` 用桩上游验证的是 **nginx 语义**（路径映射、Host/SNI、
@@ -4582,6 +4664,7 @@ P2 的前半。目标只有一个：把「哪份配置决定文件落在哪个�
 3. **`emit` 的值必须加引号**：签名 URL 带 `&`，shell 读走会当成命令分隔符
    （实测报 `X-Amz-Signature=...: command not found`，看起来像签名失败）。
 
+
 ### 三、真桶立刻抓到的 bug：生成器只对虚拟主机风格成立
 
 ```
@@ -4659,6 +4742,7 @@ nginx access log 里只有一串 400。这正是本项目反复在防的那类�
 计划层零副作用、可重复执行；执行器**消费同一份计划 JSON，不许自己再扫库**，
 否则「计划看到的」与「执行改的」会分叉，而这种分叉在两边各自的单测里都看不出来。
 
+
 ### 二、交付物（三个文件）
 
 | 文件 | 职责 |
@@ -4727,6 +4811,7 @@ P3 要的恰好相反：历史形态必须算出「搬完该写成什么」。�
    （`ERROR 3140`），生产库里**不可达**。真实能出现的坏形态只有「JSON 合法、解不成
    `[]string`」（如 `["/uploads/ok.jpg", 123]`）。单测里用 SQLite 造坏 JSON 是个更宽的口子，
    fixture 必须用真实可达的那种——否则取证数据本身是假的。
+
 
 ### 五、新增守门与反向验证
 
@@ -4813,6 +4898,7 @@ MySQL 事务**里：要么都成，要么都不成。于是三步的失败面被
 计划文件里那些字符串只用来对账——否则一个文本文件就成了 SQL 注入面。
 `--force` 只放宽对象覆盖，**绝不放宽库值检测**（有单测专门钉这一条）。
 
+
 ### 四、真实 MySQL 8.0 取证（`weichuan_backfill_demo`，0045 实跑）
 
 `./server migrate` 应用 0045（1 个迁移），`SHOW CREATE TABLE` 得到 15 列 + 唯一键
@@ -4870,6 +4956,7 @@ MySQL 事务**里：要么都成，要么都不成。于是三步的失败面被
 
 上一轮留的边界是「对象复制只有本地盘适配器」，并写明真桶适配器是
 `TENANT_STORAGE_ROUTE` 翻默认值剩下的前置条件。本轮把它补上，**但开关仍保持 off**。
+
 
 ### 一、三个不能退的决定
 
@@ -4963,6 +5050,7 @@ MySQL 事务**里：要么都成，要么都不成。于是三步的失败面被
 上一轮收尾把「源端 S3 适配器」列为留到下一轮的对称补齐，用户确认后本轮交付。
 `TENANT_STORAGE_ROUTE` **仍是 off**，本轮不动上传链路开关、不改默认值。
 
+
 ### 一、四个不能退的决定
 
 1. **平台源必须与生产上传侧同源**。主存储没有 `company_id`、没有 `host_header`
@@ -4998,6 +5086,7 @@ MySQL 事务**里：要么都成，要么都不成。于是三步的失败面被
 | `tools/backfill-e2e/run-s3-source.sh` | 真桶 + 真 MySQL 的 74 条断言装置 |
 
 两个默认值都仍是 `local`，第六十五轮既有命令一字不改照常跑。
+
 
 ### 三、真实 versitygw + MySQL 8.0 取证（74 条断言全绿）
 
@@ -5198,6 +5287,7 @@ Open 一起改）、删掉桶探测、忽略 `sys_setting`、s3 分支回退本�
 每一家的 `publicOriginFor` 都返回 `model.PlatformOrigin()`，出参与第六十八轮
 逐字节一致。翻开关属于运营动作，本轮没翻。
 
+
 ### 二、五个不能退的决定
 
 1. **显式 `model.Origin`，不做包级全局 / context 隐式取值**。
@@ -5251,6 +5341,7 @@ A 企业的客户域名响应会被发给 B 企业访客。硬要求是 cache ke
 **直接 import 真实 `../utils/request`**，不用页面测试里的 mock——
 mock 里写的只是「我以为 assetUrl 会怎么做」，那是假绿。
 
+
 ### 四、交付物
 
 | 层 | 文件 |
@@ -5295,6 +5386,7 @@ sha256 零漂移」执行，覆盖：恒 false 改回 / 公开 GET 漏接 origin
    守门静默全绿。修成 `^func \((\w+) \*(\w+)\) ResolveRefs\(` + 剥整行注释，
    并保留「至少 7 个模型」读数兜底。这是第 9 条老坑的又一次实例。
 
+
 ### 七、门禁（串行，不并行）
 
 `gofmt -l`（本轮 17 个 Go 文件）**0 输出**（全 backend 仍有 12 个既有格式债文件，未动）·
@@ -5327,6 +5419,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
 
 
 ---
+
 
 ## 第七十二轮收口 · 现状订正（2026-11-16）
 
@@ -5363,6 +5456,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
 
 ---
 
+
 ## 第七十三轮 · 客户反馈两连修：首页背景渐变 + 品牌配色扩到 10 款（2026-11-16）
 
 - **首页背景渐变加浓（commit `eac7b60`，同日 `88721a2` 二次修正）**：旧公式
@@ -5393,6 +5487,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
 
 ---
 
+
 ## 第七十四轮 · 顶部主色浓度滑杆可配置（2026-11-16）
 
 客户要求管理员能自己滑杆调顶部品牌色的浓度，而不是写死原色。新增
@@ -5414,6 +5509,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
   `HomeLayout.spec.ts` 钉两滑杆独立、0 值不被 `||` 吞、清背景不动浓度。
 - 验证：后端 gofmt/vet/build/test/lint、前端 152 例相关 spec、openapi 解析、
   预览 `--check`、vue-tsc、CI 全绿。
+
 
 ## 第七十五轮 · 浓度滑杆移入风格模板 + 预览实时渲染（2026-11-16）
 
@@ -5441,6 +5537,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
   与 `gen_theme_previews.py` 的 `PLACEHOLDER_TEXT.short_name` 对账（manifest）。
 - 边界：设了首页背景图时真机顶部被整幅盖住，预览遮罩仍会盖在图上，属示意偏差；
   公司名混白色块与周围遮罩存在 <2% 色差（原背景在导航段并非纯主色），肉眼不可辨。
+
 
 ## 第七十六轮 · 浓度预览按背景区域取形，消除顶部与卡片外侧硬分界（2026-11-17）
 
@@ -5484,6 +5581,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
 上传的图片（URL 存 `service.icon`），不会随内置素材变化；要在线上真机生效，管理员
 仍需在后台「业务服务」里重新上传这 4 张压缩后的图。
 
+
 ## 第七十八轮：换新版服务图 + 首页底部留白收口（2026-11-18）
 
 客户又提供 4 张 600×900（2:3）的新版 JPG 服务卡图（销售/安装/改造/维保），
@@ -5507,6 +5605,7 @@ include `../miniprogram/tests/**/*.spec.ts`）。
 WXML 末尾写死的 `<view style="height:120rpx">`（重复）。移除 spacer，底部避让统一由
 `.page` 一处负责；`index_home.spec.ts` 加源码守门防止 spacer 回归。线上租户图标仍需
 管理员自行上传才生效（同第七十七轮）。
+
 
 ### 首页展示数量与精选案例循环效果（0049）
 
@@ -5593,6 +5692,7 @@ jpg/jpeg/png、扩展名小写、跳过已是 `_thumb` 的文件，且不写比�
 也与排序一致。守门 `Projects.spec.ts`：乐观更新文案、payload 恰好九字段、失败回滚、
 连点只发一次。
 
+
 ### 首页文字字号档差拉开（2026-11-18）
 
 客户反馈「大/中/小调整幅度偏小」——旧档差只有 2rpx（真机每档 1px），选完几乎看不出
@@ -5631,6 +5731,7 @@ ink/teal 4rpx（15/13/11px）。小档 11px 已是微信正文的可读下限，
 font-size）、`types.ts` 注释与 `docs/openapi.yaml` 四处契约描述同步。字号不影响
 预览图（`gen_theme_previews.py` 用自己的一套 px，不读 app.wxss），故未重跑。
 
+
 ### 业务服务封面第三次换图（组图4，2026-11-18）
 
 客户提供 `组图4/ps/` 下 4 张 600×900（2:3）新图，仍是蓝线描风格（销售=增长箭头、
@@ -5659,6 +5760,7 @@ default 1267 / ink 1157 / teal 1667 / warm 2510（同比例换图不影响内容
 前端直传成功后调 `/api/admin/upload/thumb` 补（见下一节）；补失败时端上
 `service-grid` 的 `binderror` 会回退原图——原图本身只有 24–30KB，这个回退代价
 可以接受。**存量**（该接口上线前直传产生的图）仍需 `cmd/thumbbackfill -force` 回填。
+
 
 ### 直传后自动补缩略图（2026-11-18）
 
@@ -5708,6 +5810,7 @@ code!=0 不影响上传、请求抛错不影响上传、无 key 跳过、multipa
 **对运维的影响**：新上传的图不再需要回填。`cmd/thumbbackfill` 仍然只服务
 **存量**（本功能上线前直传产生的图）。
 
+
 ### 业绩分类 / 业务服务名称显示开关（0050，2026-11-18）
 
 客户把名称直接设计进了封面图里，端上再渲染一遍标题就是重复。但换图是常态，
@@ -5740,6 +5843,7 @@ code!=0 不影响上传、请求抛错不影响上传、无 key 跳过、multipa
 `.cat-name` 样式；`home_names.spec.ts` 8 例覆盖两个组件的开关组合、
 无图兜底、默认值，以及首页 `setData` 的透传。
 
+
 ## 存储 / CDN 多档案（迁移 0054，已落地）
 
 `storage_profiles` / `delivery_profiles` / `storage_bindings` / `storage_migration_jobs` / `storage_migration_errors` 五张表；接口 14 个路径已纳入 `docs/openapi.yaml` 契约基线。档案、全局默认、企业绑定**全部只对平台超管开放**（企业管理员连读都 403：绑定决定「文件写进哪个桶」，档案里装的是别家客户的桶名与凭据，企业侧能改就能把本企业对象写进别人的桶且两边都不报错）。启动时 `EnsureBuiltinLocal` 幂等补齐一套不可删除的本地兜底档案（驱动锁定 local，不自动绑定全局）；`storageprofile.Resolver` 以「行数 + MAX(version)」指纹检测变更，档案保存与绑定切换下一个请求即生效。迁移任务流式复制对象、逐条记录失败、断点续跑、零失败才自动切绑定。凭据明文入库是当前产品决策，回显掩码且不回传 SecretKey。内置档案的 `local_dir` 与系统设置 `upload_dir` **必须是同一个真值源**（静态路由 `r.Static` 与平台实例都绑在后者）：handler 拒绝内置档案单独改目录，启动时 `EnsureBuiltinLocal` 把目录同步回 `cfg.UploadDir`；换目录要改系统设置后重启，否则租户写新目录、静态路由读旧目录会导致全站裂图且无报错。
@@ -5769,6 +5873,7 @@ code!=0 不影响上传、请求抛错不影响上传、无 key 跳过、multipa
   > `PII_ENC_KEY` 后存量密文解不开，见 `pii_rekey_docs.spec.ts` 守门）。本段保留原文
   > 作为当时的决策记录，现行口径以 `docs/tenant-storage-design.md` 与 README 为准。
 
+
 ## 第七十六轮：体检后修掉的六个边角缺口（2026-11-20）
 
 一次四维度审查（后端安全 / 文档对账 / 测试守门 / 前端小程序）后，逐条核实并修复的问题。
@@ -5789,6 +5894,7 @@ OpenAPI 的签名接口补归属口径描述。
 
 验证：gofmt / vet / build / go test ./... 全绿，golangci-lint 0 issues；
 前端 type-check / lint / **1881 tests** / build 全过；openapi 134 paths + selftest；audit-labels 通过。
+
 
 ## 第七十七轮：体检后续低成本清理（2026-11-20）
 
@@ -5983,6 +6089,7 @@ optional 行（未开启镜像的部署不产出，硬占一行会天天显示�
 - 组件 prop 收窄为 `PlatformLocation`（driver / endpoint / bucket / baseUrl 四个字段），
   父级传完整 `StorageProfile` 仍兼容，测试不必造 19 个字段。
 
+
 ### 验证
 
 - 前端：type-check / lint / **1892 tests**（新增 4 条面板守门，替换 2 条旧结构断言）/
@@ -6049,6 +6156,7 @@ optional 行（未开启镜像的部署不产出，硬占一行会天天显示�
      这条原来没展开高级区，等于只在未渲染时成立，已改为先展开再断言）；
   ⑥ 去掉内置行的删除禁用 → 分发档案页守门红。
 
+
 ## 第八十二轮：存储模块产品化包装（面向用户的呈现与引导）
 
 **用户诉求**：整个模块以完全面向用户的角度优化页面呈现和配置引导，做必要简化；
@@ -6078,6 +6186,7 @@ optional 行（未开启镜像的部署不产出，硬占一行会天天显示�
 - 守门新增三组：`storageGuides.spec.ts`（逐平台校验链接与默认项无外链）、
   `StorageOverview.spec.ts`（状态卡 / 架构 / 五步跳转 / 外链安全属性）、
   `StorageProfiles.spec.ts` 四条（默认总览 / 弹窗换链接 / 字段帮助真渲染 / 空状态）。
+
 
 ## 第八十三轮：第二次收敛——总览收回一屏，菜单改名「存储与分发」
 
@@ -6141,6 +6250,7 @@ OpenAPI 契约；新增路由重定向、页签顺序、嵌入组件与文档术
 紧凑模式等守门；全量 Vitest / type-check / lint / Vite build、后端 go test / vet / build、
 OpenAPI 契约、反向验证均通过。
 
+
 ## 第八十六轮：关键配置保存即生效（A1——去掉"改凭据要重启"）
 
 **用户诉求**：A1 是产品评估里"体验最重的一条"——主存储驱动/凭据/基址、CDN 厂商与凭据
@@ -6172,6 +6282,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
   ② DynamicCDN 退回固定 base → 平台 CDN 守门红；③ effectiveBaseURL 退回 cfg → 注入守门红；
   ④ 前端 driver.note 贴回"必须重启" → 文案守门红。
 - 目录类（upload_dir / mirror_dir）行为未动，相关"改后重启"守门保持原样通过。
+
 
 ## 第八十七轮：私有桶签名链路（A3——租户桶可关公开读）
 
@@ -6205,6 +6316,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
 **验证**：新增后端 middleware / `PrivateRead` / 平台私有拒绝 / snippet 私有分支四组测试，
 前端私有桶文案守门；反向验证覆盖"判定关掉必须回落静态路径"与"私有 location 不得出现匿名回源配置"。
 
+
 ## 第八十八轮：三端对齐收口（契约描述 / 测试装配 / 私有桶 CDN 边界）
 
 **用户诉求**：完成 A1 / A3 后问「三端还有哪些未对齐」。四条线只读调查（契约、类型常量、
@@ -6235,6 +6347,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
 **反向验证 4/4 必红后还原**：契约贴回「36 组合 / 只支持 true」→ 语义守门红；删 buildEngine
 注册 → 行为测试红；删私有桶判定 → 哨兵测试红；backend/README 贴回「存储档案」→ 术语守门红。
 历史文档（commercial-readiness 旧轮次、real-device-acceptance、theming-two-axis-design）零改动。
+
 
 ## 第八十九轮：配置生效口径与静默失败防呆（4 / 5 项）
 
@@ -6287,6 +6400,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
 **代价**：收入天花板受限于新签速度，无法靠"存量转付费"跳增。不接受用破坏兼容性
 的方式变现——那会同时损害品牌与法律站位。
 
+
 ### 决策三：授权边界 —— fail-open 保留，只读可导出，名读实写要拦
 
 **事实纠正**：此前评估说"删 tenant_license 行即免费"，复核后确认**全仓没有删除接口**，
@@ -6307,6 +6421,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
    本次改为按注册路由精确点名这类 GET（`licenseMutatingGetRoutes`），加行为测试与反向验证。
 
 **验证**：presign 守门反向验证必红后还原；后端 / 前端 / OpenAPI 全量通过。
+
 
 ## 第九十一轮：未商用不是「删兼容」的通行证——旧版逻辑盘点
 
@@ -6352,6 +6467,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
 **守门**：`pii_rekey_docs.spec.ts` 新增盘点守门——死注释回贴必红；同时钉住「真存量
 保护不许被当成包袱删」（租户回退、splitTheme）。反向验证源码回退必红后还原。
 
+
 ## 第九十二轮：按「线上无存量」重拍旧版兼容——删四类，留三类
 
 **用户强调**：线上没有存量，不要再为不存在的旧用户保留逻辑。前提纠正后，第九十一轮
@@ -6394,6 +6510,7 @@ ResolveRef）本来就走动态快照，改基址后用户看到的 URL 早已�
 router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec 描述、
 前后端 README / 注释 / openapi 说明全仓同步；`router/index.spec.ts` 加源码守门
 （路由标题 + 侧栏源码双向断言，注入旧名必红、还原复绿）。
+
 
 ### 评估结论：结构基本合理，一处真实缺陷已修，其余属可选优化
 
@@ -6524,6 +6641,7 @@ router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec �
 
 用户同意后按上一轮评估的三个真问题逐项改完，核心判断没有变：**能力保留、视图分层、
 责任归属写进运维文档**，不因为「企业管理员看不到配置」就把功能从他页面上拿掉。
+
 
 ### 改了什么
 
@@ -6690,6 +6808,7 @@ router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec �
 - **全局 CSS 而非四页各写**：表单顶对齐是通用规则，写在 `responsive.css` 一处；弹窗（teleport 到 body）与页面主体 `.admin-main` 两处选择器都覆盖，避免再次出现「只改了一半」。
 - **不碰移动端已做好的页面**：13 个已有适配的页面不动，避免大范围回归。
 
+
 ### 守门与反向验证
 
 - `Stats.spec.ts`：手机端列断言（5 列）+ 源码守门（四个次要列必须带 `v-if="!isPhone"`）；`StorageProfiles.spec.ts`：源码守门（公开域名/版本列 + 操作列分流）+ 手机端渲染；`MpSettings.spec.ts`：页签栏两行 CSS 源码断言；`useBreakpoint.spec.ts`：响应式 CSS 两处选择器与 `!important` 覆盖断言（JS 断点与 CSS 规则是同一口径的两半，只守一半会漏）。
@@ -6790,6 +6909,7 @@ router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec �
 - 抽 `stackLength()` 做能力检测：`typeof getCurrentPages !== 'function'` 或抛错时返回 1。小程序基座一定有这个全局，但 vitest 环境没有，直接调用 `onLoad` 会 `TypeError` 白屏，30+ 例全红。
 - `goBack()` 失败兜底 `reLaunch({url:'/pages/index/index'})`，不让按钮变死键（例如栈被意外清空）。
 - 样式用 `position:absolute; left:24rpx` 挂在导航栏内层，标题才能保持严格居中，不因有无返回按钮而左右偏移。
+
 
 ### 二、「团队成员」改成员工级开关，默认关闭
 
@@ -6984,6 +7104,7 @@ router meta.title、`AdminLayout.vue` 手写菜单、页面 `h3`、路由 spec �
   绝对定位互斥，放同一标签会让两类语义混杂且难维护。
 - 四档 CSS 各自一条选择器，遵守小程序 WXSS「一条选择器一条规则」约定。
 
+
 ### 三、链路与守门
 
 迁移 0066 → 模型归一化函数 → 管理 / 公开 GET 下发 → 管理 PUT 校验写入 →
@@ -7171,6 +7292,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 | 新增守门 | `TestIsPostgresDSN`、`TestDSNFormsMutuallyExclusive`、`TestOpenPostgres`、`TestComposeDSNPostgres`、`TestAPIFlowPostgres`、`TestBumpPostgres` |
 | CI | 提交 `51d9614`（功能）+ `31cc972`（修 CI 两处红灯），run `46103272919`，**16 job 全绿**（含新增 `backend-postgres`） |
 
+
 ### 五、首轮 CI 红灯的复盘
 
 首跑 run `46102447071` 有 2 个 job 红，均与功能正确性无关但都是真问题：
@@ -7197,6 +7319,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 结论：本轮补齐恢复、演练、告警、预检、自检与文档口径，PG 达到与 MySQL 同等的
 运维闭环，不再是「半支持」。
 
+
 ### 二、改动
 
 | 面 | 改动 |
@@ -7208,6 +7331,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 | 预检 | `preflight.sh` 按 `dbopen` 同款判据识别 `postgres://` / `postgresql://` 与 key=value 形态，跳过 MySQL 口令检查、不回显 DSN（口令可能内嵌），`sslmode=disable` 单独 WARN |
 | 自检 | `selftest_backup.sh` 新增 PG 段：五脚本 `bash -n` + 五处 PG 锚点；反向验证删掉锚点后守门会红 |
 | 文档 | README / 后端 README / 部署 Runbook / 上线清单 / 部署与联调 同步三形态；五条告警规则、PG PITR 边界（WAL 需 DBA 自配）、备份三后缀、恢复命令；新增 PG 演练留档 |
+
 
 ### 三、真实验证
 
@@ -7231,6 +7355,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 
 ---
 
+
 ## 第一百一十七轮：PG 安装向导全流程门禁（2026-11-28）
 
 追问「初始化安装时能否任意选择三种数据库」时发现：向导 UI 与 `composeDSN` 都已支持
@@ -7248,6 +7373,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 **口径**：初始化向导三种引擎都能选；MySQL 可勾自动建库，SQLite 自动建目录，**PG 要求先在实例上 `CREATE DATABASE`**——这是有意的差异，不是缺功能。
 
 ---
+
 
 ## 第一百一十八轮：安装向导暴露 PostgreSQL SSL 选项（2026-11-28）
 
@@ -7272,6 +7398,7 @@ HTTP 缓存副本在 CDN / 反代上，服务端无主动失效能力（除非�
 参数同样生效。
 
 ---
+
 
 ## 第一百一十九轮：访客洞察数据地基与会话级指标（2026-11-28）
 
@@ -7321,6 +7448,7 @@ CI run `46205983820`：**16/16 job 全绿**（含 MySQL / PG parity、前端全�
 
 ---
 
+
 ## 第一百二十轮：三端问题审计后的收口修复（2026-11-29）
 
 用户问「当前三端还存在哪些问题需要修正或优化吗」并回复「同意」后，按已排优先级把
@@ -7345,6 +7473,7 @@ CI run `46212139464`：**16/16 job 全绿**（含 MySQL / PG parity、golangci-l
 前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端到端冒烟），提交 `fd6f299`。
 
 ---
+
 
 ## 第一百二十一轮：企业管理员主要功能的移动端集成（2026-11-29）
 
@@ -7414,6 +7543,7 @@ P2 的内容快改仍未做，等这轮真机使用反馈再定。
 
 ---
 
+
 ## 第一百二十二轮：小程序管理员移动端实用功能扩展（第一批，2026-11-29）
 
 用户问「小程序端企业管理员还能有哪些实用功能扩展」，在给出的清单里回复「同意」，
@@ -7437,6 +7567,7 @@ WXML 用开发者工具同款解析器验证通过；`vue-tsc --noEmit`、eslint
 不把续费/改授权塞进手机。订阅消息提醒是下一步，因为它需要新的发送服务与授权引导。
 
 ---
+
 
 ## 第一百二十三轮：管理员待办订阅消息提醒（2026-11-29）
 
@@ -7466,6 +7597,7 @@ eslint、全量 vitest **121 文件 / 2105 例全绿**、Vite build 成功；Ope
 真机仍需验证授权弹窗手势、字段名与卡片跳转（见 real-device-acceptance）。
 
 ---
+
 
 ## 第一百二十四轮：访客线索闭环（2026-11-29）
 
@@ -7621,6 +7753,7 @@ golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端
 
 ---
 
+
 ## 第一百三十二轮：留资入口开关 + 对外承诺天数（2026-12-01）
 
 留资入口到这一轮都是「所有企业一律有、且只承诺尽快」。两种真实诉求都接不住：
@@ -7637,6 +7770,7 @@ golangci-lint、前端全量 vitest、密钥 / 漏洞扫描、镜像构建与端
 | 守门 | ① 只改 LOGO 档位的保存不能把入口冲成 false（反向验证：去掉 nil 判断即红）；② 承诺天数 0 必须能存进去（反向验证：改成 `> 0` 才写即红）；③ 缺省 true 必须用 `!== false` 判断，`=== true` 会让旧后端把获客入口整个藏掉（反向验证：改成 `=== true` 即红）；④ 越界钳 0~30 |
 
 **验证**：Go 全绿（`TestLeadEntryConfig` 六组子用例）；小程序 `lead.spec.ts` 26 例、前端 `MpSettings.spec.ts` 22 例全绿；三处反向验证均按预期变红；OpenAPI 150 paths / 149 条路由对齐。
+
 
 ## 第一百三十三轮：接入腾讯云 EdgeOne 的缓存刷新（2026-12-11）
 
@@ -7659,6 +7793,7 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 反向验证：把 `teo` 改成 `cdn` → 报红在 `/teo/tc3_request` 断言；从 `CDN_RESOURCE_PROVIDERS` 去掉 edgeone
 → 前端守门报红；缺站点 ID 保存 → 集成测试报红。三处还原后复绿。
 
+
 ## 第一百三十四轮：存储与分发体验升级 + 页签正名（2026-12-11）
 
 两件事同轮：一是通读整个「存储与分发」模块后，发现**整套界面完全不讲「访客域名」**——而这正是排查
@@ -7680,6 +7815,7 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 反向验证：把 `visitorOrigin` 优先级改反（基址优先于 CDN 域名）→ 报红在「应含 cdn.example.com」；
 页签名改回旧名 → 守门报红。原有两条下拉断言从精确文本改为 `startsWith`/`includes`，避免调后缀误伤。
 
+
 ## 第一百三十五轮：第三方平台步骤化引导（2026-12-11）
 
 原先把厂商接入写成「一段说明 + 一堆外链」，用户读完仍不知道**先点哪个、做完填到哪**。本轮把它改成
@@ -7697,6 +7833,7 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 **验证**：前端 133 文件 2285 用例全绿 + vue-tsc / eslint / vite build。
 反向验证：步骤 `v-if="false"` → 三处报红；清空七牛 steps → 数据守门报红并点名 `CDN qiniu 缺操作步骤`；
 组件内展开状态改回页面级共享 → 串扰用例报红。均还原复绿。
+
 
 ## 第一百三十六轮：驱动名表收口 + 「只有 3 家」的认知缺口（2026-12-11）
 
@@ -7732,6 +7869,7 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 ## 第一百三十七轮：纠正「访客地址」的判定错误（2026-12-11）
 
 用户问「还有其他需要完善的地方吗」，核对时发现**第 134 轮自己引入了一处系统性错误**，必须立即修。
+
 
 ### 错在哪
 
@@ -7782,6 +7920,7 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 不能只读字段的中文 label。`baseUrl` 的 label 叫「访问基址」看起来就是域名，
 但后端注释明确它是写入侧剥键用的。**测试全绿只证明前后端一致地错。**
 
+
 ## 第一百三十八轮：数据库选型建议 + 安装向导措辞（2026-12-11）
 
 用户问「更适合哪个数据库」。核对代码后的结论：**MySQL 8 生产主选 / SQLite 单机默认 / PG 顺着环境走**。
@@ -7804,6 +7943,7 @@ CDN 刷新此前只有五家（aliyun / tencent / qiniu / cloudflare / cloudfron
 **验证**：前端 133 文件 2290 用例全绿 + vue-tsc + eslint。
 反向验证：MySQL 卡改回「适合生产与多人使用」→ 报红缺「版本化迁移」。文档里引用的
 `statDateExpr`/`sqlQuote`/binlog/VACUUM INTO/integrity_check/迁移数量均逐项核对过源码。
+
 
 ## 第一百三十九轮：企业自助注册审核通知闭环（2026-12-23）
 
@@ -7861,6 +8001,7 @@ stderr 只有 `summer-compiler` 日志，微信侧其实什么都没收到。12-
 
 改动：`scripts/alert_check.sh` 的 `EXTERNAL_MAX_MS` 默认 2000→3000，`EXTERNAL_SLOW_STREAK` 默认 2（STATE_DIR 下 `external_slow_streak` 计数，未超阈值即清零，连续 2 次超阈值才告警，消息带「连续 N 次超阈值」）；`selftest_alert_check.sh` 新增第 6 组三态用例（单次不报/连续两次报/正常清零），既有两组阶段分解端到端用例显式 `EXTERNAL_SLOW_STREAK=1`；`backend/README.md` 与 `docs/deploy-runbook.md` 同步口径。两站脚本已 scp 更新、`bash -n` 通过、CI selftest 31/31 全绿。纯运维脚本改动，不动业务代码与线上服务。
 
+
 ## 第一百四十二轮：OSS 驱动真桶回填闭环 + 三端剩余待办盘点（2026-12-27）
 
 三端盘点后，代码侧唯一明确标注「暂不支持」且可独立闭环的缺口是 `driver=oss` 的存量回填
@@ -7880,6 +8021,7 @@ Redis 水平扩展、PG WAL PITR 均需产品/运营决策或真机与外部系�
 
 **验证**：`gofmt -w` 改动文件、`go vet ./internal/refmigrate/ ./cmd/storage-backfill/`、
 `go test ./internal/refmigrate/ ./cmd/storage-backfill/` 全绿。
+
 
 ## 第一百四十三轮：风格系统 v2 整套预设一键套用（2026-12-27）
 
@@ -7908,6 +8050,7 @@ Redis 水平扩展、PG WAL PITR 均需产品/运营决策或真机与外部系�
 （含 `TestAPIFlow` 三方 parity）、`npx vitest run`（174 文件 / 3063 例）、`vue-tsc --noEmit`、
 `eslint .`、`vite build --outDir /tmp/wc-vite-check-143`、`scripts/check_openapi.py`（179 paths / 178 路由）。
 
+
 ## 第一百四十四轮：风格模板页观感与变体叠加对齐修复（2026-12-27）
 
 用户按正式站截图反馈：顶部「小程序的外观分四步配置」大段说明默认全摊开、页面显乱；
@@ -7929,6 +8072,7 @@ sidebar 左右列 y 同为 193.8 且公司名与宣传视频顶部同为 y=285.7
 三套预设断图数为 0。`npx vitest run` 174 文件 / 3066 例、`vue-tsc --noEmit`、`eslint .`、
 `vite build`、`gen_theme_previews.py --check`、`selftest_deploy_frontend.sh` 全绿。
 
+
 ## 第一百四十五轮：风格模板页预览顶边吸顶（2026-12-28）
 
 用户要求：风格页面向上滚动时，预览图顶边吸附到顶部，便于始终看到完整预览效果。
@@ -7949,6 +8093,7 @@ sidebar 左右列 y 同为 193.8 且公司名与宣传视频顶部同为 y=285.7
 Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/底`：
 吸顶后预览区 `top` 恒为 113（页签栏 `bottom`=106，间距 7px），手机预览窗口完整可见，
 矮屏滚到底也不再被顶上去；5 次部署前自检通过。
+
 
 ## 第一百四十六轮：整套预设改为三套独立自有版式族（2026-12-28）
 
@@ -7974,6 +8119,7 @@ Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/�
 `npx vitest run`（174 文件 / 3068 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、
 `gen_theme_previews.py --check`、`scripts/check_openapi.py`（179 paths / 178 路由）全绿。
 正式站后端 `:8081` 与前端同步更新，壳 `index-DleplEd-.js` → `index-2cOrOkha.js`，测试站 `:8080` 未受影响。
+
 
 ## 第一百四十七轮：实时预览画布随模块变体自适应（2026-12-28）
 
@@ -8006,6 +8152,7 @@ Chrome CDP 在 1440×957 与 1366×768 两档视口实测 `scrollTop=0/300/600/�
 正式站壳 `index-4X_ZJEmL.js` → `index-COGeQH7i.js`（本地 dist 同步一致），
 Chrome CDP 量测按钮与标题同行（y=549 vs 544）、位于卡片网格上方（y=595）。
 
+
 ## 第一百四十九轮：名片卡背景素材库 + 展示信息 chips + 375×812 真机比例（2026-12-28）
 
 对照竞品 C 端编辑范式落地 P0 三项（不做榜单 / 名片夹 / 访客明细 / 单点付费墙）：
@@ -8026,6 +8173,7 @@ Chrome CDP 实测：六步齐全、13 个背景缩略图（含无背景）、预
 选背景后 iframe 卡片 `has-bg` + cover 背景 + 白字、chips 关座机/地址后对应行 `display:none`、
 状态条与「使用中」同步，恢复默认后回静态封面；测试站 `:8080` 未受影响。
 
+
 ## 第一百五十轮：分享封面 + 员工端有限自助 + 海报入口前置（2026-12-28）
 
 对照竞品 C 端编辑范式落地 P1 三项（④ 分享封面 / ⑤ 员工端有限自助 / ⑥ 名片海报入口前置）：
@@ -8045,6 +8193,7 @@ Chrome CDP 实测：六步齐全、13 个背景缩略图（含无背景）、预
 前端壳 `index-DLmEIvUn.js` → `index-Cvy-xyXx.js`（本地 dist 同步一致）；Chrome CDP 实测八步齐全、
 第 7 步上传 / 素材库按钮可见、第 8 步两开关切换保存后 `/api/admin/home-layout` 往返 true/true → false/false 并恢复原状，
 「使用中」状态同步；测试站 `:8080` 未受影响。
+
 
 ## 第一百五十一轮：收敛小程序设置两页重复配置（信息架构，2026-12-28）
 
@@ -8067,6 +8216,7 @@ Chrome CDP 实测正式站：页签改名与导语生效、外观页 6 步、第
 写入 `/uploads/library/bg1.jpg` + `bgMask=30` 后外观页回显 `.bg-preview`、遮罩 opacity 0.3、状态条「整页背景已设」，
 测完已还原为 `bgImage="" / bgMask=0`；测试站 `:8080` 未受影响。
 
+
 ## 第一百五十二轮：名片卡显隐改胶囊 + 员工自助样式收起为一行（省版面，2026-12-28）
 
 承接上一轮的信息架构收敛，把两块占版面最多的配置压紧：
@@ -8082,6 +8232,7 @@ Chrome CDP 实测正式站：页签改名与导语生效、外观页 6 步、第
 Chrome CDP 实测正式站：内容页 6 枚胶囊单行 32px、`aria-pressed` 切换与恢复、无 `.bg-preview` 残留；
 员工管理页收起态 42px、摘要「未开启 · 员工统一使用企业配置」、面板未渲染、0 个开关；点「配置」展开 303px、
 两开关出现、点「收起」复原；测试站 `:8080` 未受影响。
+
 
 ## 第一百五十三轮：内容页分区重排 + LOGO 位置前置并可关闭 + 「公司简介展示」（2026-12-28）
 
@@ -8103,6 +8254,7 @@ LOGO 表单项顺序 位置/大小/预设/效果预览、位置 4 档含「关�
 选关闭 → `.lp-slot` 消失 + 「LOGO 已关闭」提示 → 保存后 admin GET 与公开 GET 均为 `logoAlign: hidden`
 （公开接口带 60s CDN 缓存，缓存过期后复核一致）→ 已还原为 `logoAlign: center`；测试站 `:8080` 未受影响。
 
+
 ## 第一百五十四轮：「内容与展示」页去啰嗦（面向用户重写文案与版式，2026-12-28）
 
 用户反馈「上面这些文字内容太啰嗦了，用户估计不会看吧」，要求以用户友好易理解的方式呈现。
@@ -8121,6 +8273,7 @@ Chrome CDP 实测正式站：页首无整页说明（`p.desc:not(.desc-tight)` 0
 `.bg-hint` 最长 49 字、控件与分区顺序齐全、提示全部独占一行；点「保存」前后 admin GET 仅 `configVersion` +1、
 其余字段逐项一致（公开接口字段与后台共享键一致，`companyNameScale` / `introFontScale` 等仍由简介接口下发，未动）；
 测试站 `:8080` 未受影响。
+
 
 ## 第一百五十五轮：LOGO 关闭置首位 + 关闭时收起其余配置（渐进披露，2026-12-28）
 
@@ -8148,6 +8301,7 @@ Chrome CDP 实测正式站：默认 radios 顺序为 关闭 / 靠左 / 居中 / 
 前端壳 `index-CM0EKBpV.js` → `index-CLB-lMfB.js`（同步本地 dist），`/healthz/ready` 200；
 Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / 手机 / 座机 / 邮箱，悬停提示随项对应、全部默认高亮；测试站 `:8080` 未受影响。
 
+
 ## 第一百五十七轮：内容与展示实时预览 + 高级设置折叠 + 未保存提示 + 员工自助样式管理（2026-12-28）
 
 用户同意把「能自己做的事项」一次清掉（不含需发版的小程序真机验收与增长项）。
@@ -8163,6 +8317,7 @@ Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / �
 **验证**：`npx vitest run`（175 文件 / 3126 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（182 paths / 181 路由）、`gen_theme_previews.py --check`、`go vet ./...`、`go build ./...`、`go test ./...` 全绿。
 前端壳 `index-CLB-lMfB.js` → `index-BA6eGYEV.js`（同步本地 dist），后端已交叉编译替换并重启 `:8081`（pid 4078972，`listen :8081`），`/healthz/ready` 200；Chrome CDP 实测正式站：预览 iframe 正常渲染且改「地址」胶囊后 srcdoc 立即注入 `.ec-addr{display:none;}`、高级设置默认收起、切页签弹确认框可取消留下、员工管理页自助面板显示 0 人且重置按钮禁用、`GET /api/admin/staff-style/overrides` 返回 `{code:0,data:{count:0}}`；未保存数据，测试站 `:8080` 未受影响。
 
+
 ## 第一百五十八轮：内容与展示实时预览栏吸顶（2026-12-28）
 
 用户反馈「内容与展示」页右侧实时预览滚动时被遮挡/跟着卡片滚走。根因是 `HomeLayout.vue` 外层 `<el-card>` 未放开 overflow（`.el-card` 默认 `overflow: hidden`，会把子元素 `position: sticky` 夹在「不滚动的卡片」里），叠加 `.pv-pane` 原 `top: 56px` 与「小程序设置」吸顶页签栏（`.tabs-bar` 可见高 45px）不对齐。
@@ -8172,6 +8327,7 @@ Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / �
 - `HomeLayout.spec.ts` 新增 1 例源码守门：卡片 class、两处 overflow visible、`.pv-pane` sticky/top/限高/自身滚动、窄屏复位，并交叉校验 `MpSettings.vue` 的 `.el-tabs__content` overflow visible 与 `--tabs-bar-h: 45px` 变量存在。
 
 **验证**：`npx vitest run`（175 文件 / 3127 例）、`vue-tsc --noEmit`、`eslint`、`vite build` 全绿。前端壳 `index-BA6eGYEV.js` → `index-CR_Le_Cw.js`（同步本地 dist），`/healthz/ready` 200；Chrome CDP 实测正式站 1440×957：卡片与 body 计算样式均 `overflow: visible`、`.pv-pane` `position: sticky; top: 37px`，滚动 700px 与滚到底后预览栏顶边恒在 113px、吸顶栏底边 106px（间隙 7px、无重叠，`elementFromPoint` 命中 `pv-pane`），iframe 画布完整可见；未保存数据，测试站 `:8080` 未受影响。
+
 
 ## 第一百五十九轮：企业级海报模板（员工默认跟随、可自定义、一键恢复跟随，2026-12-28）
 
@@ -8191,6 +8347,7 @@ Chrome CDP 实测正式站胶囊顺序为 公司名 / 地址 / 案例按钮 / �
 线上：后端交叉编译替换并重启 `:8081`（pid 4095408，日志 `[MIGRATE] 已应用 1 个迁移：0097_poster_template.sql` 与 `listen :8081`），`migrations/` 同步 history 97 + 顶层 1；前端壳 `index-CR_Le_Cw.js` → `index-D2su_egr.js`（同步本地 dist），`/healthz/ready` 200。
 Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报模板」存在且激活、无横向滚动，卡片 `overflow: visible`，渲染 18 个单选（8 版式 + 3 配色 + 3 头像 + 4 二维码）+ 9 个开关，脚注「当前未保存企业模板：员工端使用内置默认版式」；`GET /api/admin/poster-template` 返回 `{code:0,data:{layout,configured:false}}`（19 个版式键齐全）；实测 PUT（center/dark/座机开，夹带 `customText`/`offsetX`/`dailyDateStyle`）→ GET 回读确认个人项被清回默认 → DELETE 恢复默认 → GET `configured:false`（测试数据已还原为未配置）。测试站 `:8080` 未受影响。
 
+
 ## 第一百六十轮：访客线索站内未读红点（0098，2026-12-28）
 
 增长项 1「线索提醒可靠触达」的第一块（纯自研、无外部依赖）：管理员不打开线索页也能看到有新线索，打开后红点自动消。
@@ -8203,6 +8360,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 契约 | `docs/openapi.yaml` 新增 `/api/admin/leads/unread`（get）与 `/api/admin/leads/seen`（post），基线 183 → **185 paths** |
 
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestLeadUnreadAndSeen`：未读口径 / 按管理员各记各的 / 按企业隔离 / seen 清零 / 新线索重新计入 / 非 new 不计入 / 401·403 鉴权）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3153 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（185 paths / 184 路由）全绿。
+
 
 ## 第一百六十一轮：订阅配额不足引导（0099，2026-12-28）
 
@@ -8218,6 +8376,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestAdminTodoNotifyFailedFlagAndMe`、`TestPlatformAdminTodoNotifyFailedFlag`、`TestEmployeeLeadNotifyFailedFlagAndMe`、`TestAdminTodoSubscribeClearsFailedFlag`、`TestEmployeeLeadNotifyClearsFailedFlag`：43101 落标记 / 成功清标记 / 非 43101 不落 / me 布尔 / 两条开关接口清标记）、`go test ./internal/migrate/...`、`npx vitest run`（177 文件 / 3158 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（185 paths / 184 路由）全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4119146，日志 `[MIGRATE] 已应用 1 个迁移：0099_notify_failed_flags.sql` 与 `listen :8081`，sha256 `8eb2212a…`，备份 `server-linux-amd64.bak-20261228184602`），`migrations/` 同步 history 99 + 顶层 1；前端壳 `index-BYqsmYhJ.js` → `index-m8pri_UV.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/leads`：新壳生效、`GET /api/admin/me` 返回 `todoNotifyFailed: false`（字段存在）、`/api/admin/leads/unread` 正常；测试站 `:8080` 未受影响。
+
 
 ## 第一百六十二轮：企业微信群机器人通知（0100，2026-12-28）
 
@@ -8235,6 +8394,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：后端交叉编译替换并重启 `:8081`（首轮 pid 4125904，日志 `[MIGRATE] 已应用 1 个迁移：0100_company_wecom_bot.sql` 与 `listen :8081`，备份 `server-linux-amd64.bak-20261228191000`；随后因 lint 修复 errcheck 再换一次二进制，最终 pid 4128900、sha256 `bd094e3b…`、备份 `server-linux-amd64.bak-20261228191932`），`migrations/` 同步 history 100 + 顶层 1；前端壳 `index-m8pri_UV.js` → `index-Bp7agqIt.js`（同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站 `/content/wecom`：新壳生效、侧栏「企业内容」组「企业微信通知」激活、标题「企业微信通知」、状态「未配置」、`.page-bar` 两端对齐、卡片 `overflow: visible`、无横向滚动，`GET /api/admin/wecom-bot` 返回 `{configured:false, enabled:false, webhookMasked:"", lastOkAt:null, lastError:"", lastErrorAt:null, companyId:101}`，「发送测试 / 解除绑定」在未配置时禁用、「保存配置」可用（未配真实 webhook，避免往真实群发消息）；测试站 `:8080` 未受影响。
 收尾：CI 首轮 gitleaks 拦下测试假 webhook（generic-api-key）且 golangci-lint 报 `resp.Body.Close` 未检查——已修（`defer func() { _ = resp.Body.Close() }()`、测试假地址改拼接且常量名避开 key 字样），最终 CI 17/17 全绿（提交 `669ca3c4`）。
 
+
 ## 第一百六十三轮：移动跟进闭环期 A（0101，2026-12-28）
 
 增长项 2「移动跟进闭环」第一期：此前线索只有一个可被覆盖的 `note` 字段，员工在小程序拨完号没有地方记录「打了、说了什么、约了什么时候再联系」，管理员也看不到跟进过程。本轮把「一次跟进」落成只增不改的时间线，先打通「员工拨号后记跟进 → 管理员后台看到时间线」的闭环。
@@ -8251,6 +8411,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestLeadFollowRecordAdminFlow`：默认渠道 / 纯日期按本地 09:00 / 内容加密落库 / 摘要同步 / 未传状态自动推进与已成交不回退 / 不传下次跟进清空旧计划 / 时间线倒序 / 审计不记原文；`TestLeadFollowValidationAndIsolation`：空内容 / 超 500 字 / 非法渠道 / 非法状态 / 非法日期拒绝、跨企业管理员看不到记不了、员工只能看记自己的线索、员工记跟进不清管理员备注、员工列表带摘要；`TestLeadWithdrawCascadesFollows`：撤回后线索与跟进记录都物理删除且时间线读不到）、`go test ./internal/migrate/...`、`npx vitest run`（179 文件 / 3181 例）、`vue-tsc --noEmit`、`eslint .`、`vite build`、`check_openapi.py`（189 paths / 188 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（38 表 / 580 列）全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4136493，日志 `[MIGRATE] 已应用 1 个迁移：0101_lead_follows.sql` 与 `listen :8081`，sha256 `4e610c99…`，备份 `server-linux-amd64.bak-20261228194536`），`migrations/` 同步 history 101 + 顶层 1；前端壳 `index-Bp7agqIt.js` → `index-B8ZOLP6k.js`（随后修复时间线按本地时区显示再发一次，最终壳 `index-_NZJJMkE.js`，同步本地 dist），`/healthz/ready` 200。Chrome CDP 实测正式站：造一条冒烟线索 → `/leads` 点「查看」抽屉出现「跟进记录 / 还没有跟进记录」与「记录跟进」按钮、详情含「最近跟进」字段 → `POST /api/admin/leads/:id/follows` 记一条跟进 → 重开抽屉时间线显示 `wqbyc 管理员 电话 2026-12-28 19:47 冒烟测试跟进记录 跟进后状态：跟进中 下次跟进：2026-12-30 09:00`（本地时区）→ `DELETE /api/lead` 撤回后时间线接口回 `code=1`、线索总数归 0（冒烟数据已清理，审计只留无 PII 的元数据）；测试站 `:8080` 未受影响。
 
+
 ## 第一百六十四轮：移动跟进闭环期 B（0102 到点跟进提醒，2026-12-28）
 
 增长项 2「移动跟进闭环」第二期：0101 已让员工 / 管理员在记跟进时约定 `next_follow_at`，但只有时间没有提醒，约定就只是列表里的一行字。本轮补上到点提醒——后台周期扫描到点线索，给名片主人与管理员各发一条聚合订阅提醒，一次约定只提醒一次。
@@ -8264,6 +8425,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`go vet ./...`、`go build ./...`、`go test ./...`（含 `TestCheckLeadFollowDueNotifiesEmployeeAndAdmin`：同企业同名片主人两条到期线索聚合为管理员 1 条 + 员工 1 条、未到点 / 已成交 / 已放弃 / 已提醒过不命中不标记、未开提醒管理员不收、通知不含姓名手机号、重扫不重发；`TestLeadFollowRecordResetsReminderMarker`：记跟进约定已到点时间清空标记 → 扫描发两条并落标记 → 改约后标记清回 NULL → 再次扫描重新提醒；`TestStartLeadFollowReminderStopsCleanly`）、`go test ./internal/migrate/...`、`gen_migrations_clean_schema.py --check`（38 表 / 581 列/索引项）、`check_openapi.py`（189 paths / 188 路由）全绿；TZ=UTC 复跑通过；前端与小程序未改动（无 dist 变更）。
 线上：后端交叉编译替换并重启 `:8081`（日志 `[MIGRATE] 已应用 1 个迁移：0102_lead_follow_reminder.sql` 与 `listen :8081`，sha256 `e34dfaf3…`，备份 `server-linux-amd64.bak-20261228200216`），`migrations/` 同步 history 102 + 顶层 1，`/healthz/ready` 200。Chrome CDP 冒烟：造一条线索并 `POST /api/admin/leads/:id/follows` 约定 1 小时前到点 → 重启后端启动扫描日志出现 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工` → 二次重启同日志计数仍为 1（去重生效不重发）→ `DELETE /api/lead` 撤回后线索详情 `code=1`、线索总数归 0（冒烟数据已清理）；最终 pid 4141679；测试站 `:8080` 未受影响。
 
+
 ## 第一百六十五轮：线索 SLA 超时提醒接入周期调度（2026-12-28）
 
 三端盘点发现的唯一后端代码缺口：`CheckLeadSLA` 此前只在 `cmd/server` / `cmd/devserver` 启动时扫一次，服务长期不重启时「超时 N 天未联系」提醒会延迟到下次重启。本轮与 0102 到点跟进提醒同构补齐周期 ticker，不改业务逻辑、不加迁移与路由。
@@ -8274,6 +8436,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 验证 | 新增 `TestStartLeadSLAReminderFiresAndStopsCleanly`：10ms ticker 真实触发扫描、发一条管理员待办（「超过 3 天」）、落 `sla_notified_at` 去重；`stop()` 后不再发送且重复 stop 幂等；interval=0 回落默认不 panic；`go vet ./...`、`go build ./...`、`go test ./...`、`TZ=UTC` 复跑全绿；无迁移/契约/前端变更 |
 
 线上：后端交叉编译替换并重启 `:8081`（pid 4151396，sha256 `6b6cb986…`，备份 `server-linux-amd64.bak-20261228203652`），日志 `[MIGRATE] 数据库已是最新（无待应用迁移）` 与 `listen :8081`，`/healthz/ready` 200；测试站 `:8080` 未受影响。
+
 
 ## 第一百六十六轮：员工端跟进记录只读弹层 + 群机器人跟进提醒（2026-12-28）
 
@@ -8289,6 +8452,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：后端交叉编译替换并重启 `:8081`（pid 4166678，sha256 `4f58fc2c…`，备份 `server-linux-amd64.bak-20261228213037`），日志 `[MIGRATE] 数据库已是最新` 与 `listen :8081`，`/healthz/ready` 200；前端 Web 与迁移无变更，测试站 `:8080` 未受影响。
 收尾（2026-12-28 21:55）：用户提供正式站企业微信群机器人 Webhook 后已通过 `PUT /api/admin/wecom-bot` 落库加密（页面只回掩码 `58c2****7c9a`）；同步修正 `WecomNotify.vue` 导语与绑定提示，补一条文案守门断言，前端壳 `index-_NZJJMkE.js` → `index-8J0y7trS.js`（同步本地 dist）。`POST /api/admin/wecom-bot/test` 成功（`lastOkAt` 21:52:29，无 `lastError`）；CDP 造一条冒烟线索并记到点跟进，留资新线索群通知 `lastOkAt` 21:54:23 送达，重启后端触发启动扫描日志 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工`，到点跟进群提醒 `lastOkAt` 21:54:29 送达（两次均无失败记录）；撤回冒烟线索后 `leadsTotal=0`，最终 pid 4175663。SLA 超时群提醒与停用机器人静默跳过已由 `TestWecomGroupRemindersOnDueFollowAndSLA` 覆盖；T75 详见真机验收文档。
 
+
 ## 第一百六十七轮：到点跟进可执行性三件套（2026-12-28）
 
 把 0102 的「提醒到了」做到「点进去就能干活」：约定时间精确到分钟、后台一键筛出已到点线索、提醒发出状态可见。
@@ -8303,6 +8467,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`（新增 `TestLeadDueFilterAndNotifiedField`：到期三条含已提醒一条、升序、未来/已成交排除、`due=2` 拒绝、列表与详情只读下发、导出共用过滤）、`npx vitest run`（179 文件 / 3190 例，PC 新增 3 例、员工端新增 2 例，共 41 例）、`vue-tsc --noEmit`、`eslint src`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。真机验收项 T76 见 `docs/real-device-acceptance.md`。
 线上：后端交叉编译替换并重启 `:8081`（首轮 pid 4182660，sha256 `95088afe…`，备份 `server-linux-amd64.bak-20261228221842`；重启触发启动扫描后最终 pid 4183711），日志 `[MIGRATE] 数据库已是最新（无待应用迁移）`、`listen :8081` 与 `[LEAD][FOLLOW] 到点跟进提醒已触发：1 条线索，1 家企业，1 位员工`，`/healthz/ready` 200；前端壳 `index-8J0y7trS.js` → `index-CPctYhjh.js`（同步本地 dist），迁移清单核对一致（顶层 1 + history 102），测试站 `:8080` 未受影响。Chrome CDP 实测正式站：新壳生效、筛选栏「已到点待跟进」与表格「下次跟进」列可见；造冒烟线索并 `POST /api/admin/leads/:id/follows` 约定 20:50 本地（RFC3339 `12:50Z`）→ `GET /api/admin/leads?due=1` 命中该条且 `nextFollowAt` 精确到分钟 → 重启触发到点提醒后 `nextFollowNotifiedAt` 落库 `14:21:19Z`，页面点「已到点待跟进」显示「提醒已发」tag → `DELETE /api/lead` 撤回后 `leadsTotal=0`、详情 `code=1`（冒烟数据已清理）。
 
+
 ## 第一百六十八轮：员工端到期筛选 + PC 提醒未送达可见 + 真机验收执行单（2026-12-28）
 
 承接上一轮「下一步」建议，把两个无需新表/迁移的缺口补齐，并为小程序发版准备按操作顺序的真机验收执行单。
@@ -8316,6 +8481,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`（含 `TestEmployeeLeadDueFilter`、`TestLeadDueFilterAndNotifiedField`）、`npx vitest run`（179 文件 / 3193 例）、`vue-tsc --noEmit`、`eslint src`、`vite build`、`check_openapi.py`、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check` 全绿。
 线上：后端交叉编译替换并重启 `:8081`（pid 4191472，sha256 `33e44c82…`，备份 `server-linux-amd64.bak-20261228224859`，日志 `[MIGRATE] 数据库已是最新（无待应用迁移）` 与 `listen :8081`），前端壳 `index-CPctYhjh.js` → `index-BGxpabFw.js`（同步本地 dist），`/healthz/ready` 200，迁移清单一致（顶层 1 + history 102），测试站 `:8080` 未受影响。Chrome CDP 实测正式站：新壳生效、`/api/admin/me` 含 `todoNotifyFailed:false`、`GET /api/admin/leads?due=1` code=0、无 JS 异常、筛选栏「已到点待跟进」可见。
+
 
 ## 第一百六十九轮：小程序体验版直接发布与上传密钥字面量换行修复（2026-12-28）
 
@@ -8333,6 +8499,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 ### 第一百六十九轮补记（2026-12-29 复传体验版）
 用户确认直接操作服务器 `miniprogram-ci` 上传即可；经后台接口（`upload-readiness` 探活 `ready=true` → `POST /api/admin/companies/{0,101}/releases/upload`）本机直连 `:8081` 复传两款体验版：平台版 `1.0.76`（AppID `wx00db4778d65bc546`，id=147）、朗汇独立版 `1.0.70`（AppID `wx272fb6d6c900d3f1`，id=148），均 `draft / 待提审`、`source=backend`，描述含 `BUILD_HASH=93de0bee`。微信体验版以最新上传版本为准。
 
+
 ## 第一百七十轮：群机器人通知扩展至钉钉 / 飞书（2026-12-29）
 
 按「先上钉钉/飞书通用群机器人（复用现有发送器，成本最低、覆盖面最明显）」落地，沿用 `company_wecom_bots` 表与 `/api/admin/wecom-bot` 四条接口，**零迁移、paths 仍 189 / 路由 188**。
@@ -8346,6 +8513,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **验证**：`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 179 文件 / 3195 例全过、`vue-tsc` 与 `eslint` 干净；`vite build --outDir /tmp/wc-p170-dist` 部署正式站（壳 `index-BGxpabFw.js` → `index-B6o-eEVn.js`，同步本地 `frontend/dist`）；后端交叉编译 sha256 `db64980a…` 替换并重启 `:8081`（pid 151587，备份 `server-linux-amd64.bak-20261229073746`，日志 `[MIGRATE] 数据库已是最新`、`listen :8081`），`/healthz/ready` 200，测试站 `:8080` 未受影响。线上 `GET /api/admin/wecom-bot?companyId=101` 返回 `provider='wecom'`、掩码 `58c2****7c9a` 不变，既有企微群机器人继续生效；钉钉/飞书完整链路由单测覆盖（不改动线上真实绑定）。
 收尾（2026-12-29 07:50）：首次 CI（run 52410049627）仅 `golangci-lint` 报 `var wecomWebhookRe is unused`，删除该冗余变量（提交 `7a3377b5`）后重新交叉编译覆盖线上（sha256 `a5e766e3…`，pid 153676，备份 `server-linux-amd64.bak-20261229074402`），最终 CI run 52410714530 **17/17 全绿**；线上 `GET /api/admin/wecom-bot?companyId=101` 返回 `provider='wecom'`、掩码 `58c2****7c9a` 不变。
+
 
 ## 第一百七十一轮：企微自建应用定向提醒（0103，2026-12-29）
 
@@ -8361,6 +8529,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 | 契约 / 文档 | `docs/openapi.yaml` 增 2 paths / 4 操作 + `WecomAppConfig` / `WecomAppBinding` schema，基线 189→**191 paths**；`docs/real-device-acceptance.md` 执行单第 0 步体验版号订正为 `1.0.76` / `1.0.70` |
 收尾（2026-12-29 09:37）：提交 `e8b90ebb` 已推送 `origin/main`，CI run `52425885330` **17/17 全绿**。线上后端交叉编译 sha256 `e67cd958…`（备份 `server-linux-amd64.bak-20261229093111`）替换并重启 `:8081`，补传 `0001_init.sql` 与 `history/0103_company_wecom_app.sql` 后重启应用迁移成功（日志 `[MIGRATE] 已应用 1 个迁移：0103_company_wecom_app.sql`、`listen :8081`，最终 pid `184257`）；前端壳 `index-B6o-eEVn.js` → `index-r5E8D_WN.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，测试站 `:8080` 未受影响。线上冒烟 `GET /api/admin/wecom-app` 返回 `code=0 / configured=false / companyId=101 / admins=1 / employees=10`，未配置时测试接口返回中文提示；企微自建应用真实凭据与服务器出口 IP 白名单需企业在企微后台配置后填入本页。
 
+
 ## 第一百七十二轮：通知配置菜单整合 + 其他定向平台可行性评估（2026-12-29）
 
 把「群机器人通知」与「企微定向提醒」两个一级菜单收进同一个「消息通知」页签，沿用「小程序设置」的 sticky 页签栏与 `?tab=` 约定；后端、迁移、OpenAPI（191 paths）与审计动作零改动。
@@ -8374,6 +8543,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **其他平台定向提醒可行性**（按推荐顺序）：钉钉企业内部应用（`appKey/appSecret` + `agentId` + `userid_list`，与企微同构，首选下一家）→ 飞书自建应用（`tenant_access_token` + `open_id`，`im/v1/messages` 一次只能发一人需循环，且 open_id 需通讯录反查）→ 邮件 SMTP 汇总（低频合适）；短信/语音因手机号出域与「锁屏脱敏、不落 PII」口径冲突，不建议。三套平台的成员标识互不通用，扩展需按平台分列或改为 `(company_id, staff_id, platform, external_id)` 映射表。
 收尾（2026-12-29 09:58）：提交 `6736ecc9` 已推送 `origin/main`，CI run `52428774406` **17/17 全绿**。后端与迁移零改动（线上 pid `184257`、history 103、OpenAPI 191 paths 不变）；前端壳 `index-r5E8D_WN.js` → `index-Bo-HZsvS.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，测试站 `:8080` 正常。前端 `vitest` 181 文件 / 3204 例、`vue-tsc`、`eslint` 全绿；线上入口收敛为「企业内容 → 消息通知」，旧链接自动重定向到对应页签。
+
 
 ## 第一百七十三轮：定向提醒扩展至钉钉企业内部应用（0104，2026-12-29）
 
@@ -8390,6 +8560,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3205 例、`vue-tsc`、`eslint`、`vite build`、`check_openapi.py`（191 paths / 190 路由）、`check_audit_labels.mjs`、`gen_migrations_clean_schema.py --check`（39 表 / 599 项）全绿。
 线上：后端交叉编译 sha256 `1a7917e4…` 替换并重启 `:8081`（pid `202570`，备份 `server-linux-amd64.bak-20261229102500`），补传 `0001_init.sql` 与 `history/0104_dingtalk_directed_notify.sql` 后重启应用迁移成功（日志 `[MIGRATE] 已应用 1 个迁移：0104_dingtalk_directed_notify.sql`、`listen :8081`）；前端壳 `index-Bo-HZsvS.js` → `index-D0_fJyoY.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，`GET /api/admin/wecom-app` 返回 `{"code":401,"msg":"未登录"}`（路由已注册），测试站 `:8080` 未受影响。钉钉真实 AppKey / AgentId / AppSecret、出口 IP 白名单与成员 userid 映射需企业在钉钉开放平台配置后填入「消息通知 → 定向提醒」。
 收尾（2026-12-29 10:40）：首次 CI（run 52433464462）16/17 通过，仅 gitleaks 命中 `wecom_app_test.go:35` 的假 AppKey 夹具 `testDingAppKey`（变量名含 Key 且熵 4.06）；改名为 `testDingCorp` 并降低夹具熵（提交 `4c18b4e3` + gofmt 对齐 `17532143`），最终 CI run **52434267997 17/17 全绿**。线上二进制与前端壳为同一份功能代码（仅测试夹具常量变化，无需重部署）。
+
 
 ## 第一百七十四轮：通知链路稳定性收口（0105，2026-12-29）
 
@@ -8408,6 +8579,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：后端交叉编译 sha256 `bccc5b59…` 替换并重启 `:8081`（pid `229741`，备份 `server-linux-amd64.bak-20261229120200`），补传 `0001_init.sql` 与 `history/0105_notify_delivery_states.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0105_notify_delivery_states.sql`；前端壳 `index-D0_fJyoY.js` → `index-Q1xsXnKO.js`（同步本地 `frontend/dist`）；服务器侧自检 `GET /api/admin/notify/health` 返回 `companyId=101 / channels=['bot','directed_app','wx_subscribe']`、`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。
 收尾（2026-12-29 12:07）：提交 `50554362` 已推送 `origin/main`，CI run **52445767324 17/17 全绿**（含 golangci-lint、gitleaks、MySQL/PostgreSQL parity、端到端冒烟）。
 
+
 ## 第一百七十五轮：通知瞬时故障自动重试 + 后台一键重测（2026-12-29）
 
 承接第 174 轮「三通道可观测」，把「看到失败 → 恢复验证」闭环补齐，承接上一轮 P2 建议中的「通知投递可观测与重试」：
@@ -8421,6 +8593,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` 181 文件 / 3207 例、`vue-tsc`、`eslint`、`vite build` 全绿；迁移与 OpenAPI 零改动（history 105、基线 40 表 / 611 项、192 paths / 191 路由）。
 线上：后端交叉编译 sha256 `01f02a4e…` 替换并重启 `:8081`（pid `241347`，备份 `server-linux-amd64.bak-20261229124200`），日志 `[MIGRATE] 数据库已是最新`；前端壳 `index-Q1xsXnKO.js` → `index-Csy-2Yqd.js`（同步本地 `frontend/dist`）；服务器侧前置自检 0 失败、`/healthz/ready` 200，测试站 `:8080` 未受影响。
 收尾（2026-12-29 12:47）：提交 `95cf15b4` 已推送 `origin/main`，CI run **52450697962 17/17 全绿**（含 golangci-lint、gitleaks、MySQL/PostgreSQL parity、端到端冒烟）。
+
 
 ## 第一百七十六轮：按人通道偏好（0106，2026-12-29）
 
@@ -8438,6 +8611,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：后端交叉编译 sha256 `732e1e58…` 替换并重启 `:8081`（pid `249507`，备份 `server-linux-amd64.bak-0105`），补传 `0001_init.sql` 与 `history/0106_notify_preferences.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0106_notify_preferences.sql`；前端壳 `index-Csy-2Yqd.js` → `index-C54P5JyR.js`（同步本地 `frontend/dist`）；本地预检 14/14、服务器侧登录态预检（`0106` 偏好接口实测 `role=admin directedNotify=True provider=wecom configured=False bound=False`）0 失败，`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。
 收尾（2026-12-29 13:18）：提交 `83089676` 已推送，功能 run 52454470232 因并发组被盖章提交取代（GitHub 自动取消，非失败）；盖章 `16b8be53`（`BUILD_HASH=83089676`）后重新打包同步 `platform` / `langhui`，后台代传体验版成功：平台版 1.0.77（id=149，wx00db4778d65bc546）、朗汇版 1.0.71（id=150，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=83089676`；最终 CI run **52454763792 17/17 全绿**。
 
+
 ## 第一百七十七轮：飞书自建应用定向提醒（0107，2026-12-29）
 
 在企微、钉钉两家之后补齐第三家自建应用定向提醒：飞书自建应用按通讯录 `user_id` 发应用消息，凭据只需 App ID + App Secret 两件套（没有 AgentId），成员标识与另两家分列存储、绝不混发。
@@ -8453,6 +8627,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **稳定性与完整性验证**：`gofmt -l`（改动文件干净）、`go vet ./...`、`TZ=UTC go test ./...` 全绿；`go test -race ./internal/handler -run 'TestDirectedApp|TestWecomApp|TestNotifyPreference|TestNotifyDelivery|TestNotifyTransient' -count=2` 通过（并发 token 缓存与重试无数据竞争）；前端 `vitest` 181 文件 / 3210 例、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_openapi.py`（193 paths / 192 路由）、`check_audit_labels.mjs`、`build_mp_package.py --check`（3 个 profile / 200 代码文件）全部通过。
 线上：后端交叉编译 sha256 `d4be68f3…` 替换并重启 `:8081`（pid `262390`，备份 `server-linux-amd64.bak-0106`），补传 `0001_init.sql` 与 `history/0107_feishu_directed_notify.sql` 后日志确认 `[MIGRATE] 已应用 1 个迁移：0107_feishu_directed_notify.sql`；前端壳 `index-C54P5JyR.js` → `index-DUwePmzu.js`（同步本地 `frontend/dist`）；本地预检 16/16、服务器侧登录态预检 0 失败；线上 `GET /api/admin/wecom-app` 成员绑定已含 `feishuUserid` 字段，前端产物含「飞书自建应用」文案；测试站 `:8080`（pid `3682652`）未受影响。飞书真实 App ID / App Secret、应用可用范围与成员 `user_id` 映射需企业在飞书开放平台配置后填入「消息通知 → 定向提醒」。
 收尾（2026-12-29 14:10）：提交 `6990a723` 已推送，CI run **52459938714 17/17 全绿**；盖章 `76f667ad`（`BUILD_HASH=6990a723`）后重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 已核对为 `6990a723`），后台代传体验版成功：平台版 1.0.78（id=151，wx00db4778d65bc546）、朗汇版 1.0.72（id=152，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=6990a723`。朗汇版首次上传（13:58）同步执行 244s 后返回 200 但未落记录（上传失败不建 draft 属既有设计），重试 28s 成功——上传接口为同步长请求，失败重试即可，勿并发重复提交。
+
 
 ## 第一百七十八轮：管理员线索页记跟进闭环（小程序端，2026-12-29）
 
@@ -8470,6 +8645,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **守门与验证**：`admin_leads.spec.ts` 11 → **18 例**（新增：due 与状态正交且再点取消、摘要映射与已到点判定、记跟进默认值与空内容拦截、提交 payload 本地分钟转 ISO 且成功后关闭并更新摘要、后端拒绝保留草稿、时间线角色 / 渠道 / 状态 / 下次跟进映射与失败重试、历史叠开草稿不丢；原「改状态」用例改走编辑弹层仍钉住「先取详情再整表提交」）；WXML 守门扩到 12 个绑定并做反向验证（摘掉 `onDueToggle` 立即变红）。前端全量 `vitest` **181 文件 / 3217 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 200 文件）全部通过；`preflight_acceptance.py` 新增 `0178` 两项静态核对，本地预检 **18/18**，服务器侧登录态预检 0 失败。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动。
 线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=07063c77`），后台代传体验版成功：平台版 1.0.79（id=153，wx00db4778d65bc546）、朗汇版 1.0.73（id=154，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=07063c77`；真机验收单新增 T77 待验。
 
+
 ## 第一百七十九轮：管理员端消息通知页（小程序端，2026-12-29）
 
 按移动端盘点 P1 第二项，把管理员在手机上最常被问的「通知到底通没通」补成一个页面：此前通道投递状态、定向提醒凭据掩码、成员映射、群机器人掩码全在电脑后台，手机只能在工作台开关本人的两条偏好；一旦出现「配好了却收不到」或新员工入职要绑 userid，管理员在外只能等回电脑。
@@ -8486,6 +8662,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **守门与验证**：`admin_notify.spec.ts` **14 例**（状态口径三档、飞书字段与映射列、三块各自降级、401 跳转、只提交变更且 payload 键仅 provider / adminUserids / staffUserids、改回原值自动解脏、清空提交空串、非法 userid 拦截、后端拒绝保留输入、未配置拦截保存与测试、测试按厂商文案且不重置正在编辑的映射、测试失败透出原因、群机器人未配置不发请求 / 已配置刷新状态、WXML / JSON / app.json / 工作台入口守门）；WXML 守门做反向验证（摘掉 `onSaveMapping` 立即变红）；`admin_workbench.spec.ts` 页面注册清单补通知页。前端全量 `vitest` **182 文件 / 3232 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / **204** 文件）全部通过；`preflight_acceptance.py` 新增 `0179` 两项静态核对，本地预检 **20/20**。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动（全部复用既有六个接口）。
 线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=a3c60734`，远端两 profile `notify.wxml` 已含 `onSaveMapping`），后台代传体验版成功：平台版 1.0.80（id=155，wx00db4778d65bc546）、朗汇版 1.0.74（id=156，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=a3c60734`。朗汇版接口上传前两次各跑 245s 被 node 4 分钟硬超时打断（`上传等待超时（4 分钟）`，不建 draft 属既有设计）；手动用同密钥跑 `wc_upload.js` 26s 成功证明链路正常，第三次接口上传 28s 成功——属微信侧偶发慢，失败直接重试即可。真机验收单新增 T78 待验。
 
+
 ## 第一百八十轮：管理员统计页按天趋势与按员工（小程序端，2026-12-29）
 
 按移动端盘点 P1 第三项，把管理员手机上「看数据」从只能看区间合计补成能看走势、能看每个人：此前小程序统计页只有区间汇总与榜单，看不到某一天发生了什么，也看不到每个员工的明细与排序，老板在外只能凭感觉判断「这周比上周好还是差」「谁在干活」。
@@ -8498,6 +8675,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 **守门与验证**：新增 `admin_stat.spec.ts` **10 例**（近 7 天逐天补零 7 根 / 升序 / 值 `[5,0,0,0,0,0,3]` / peak / 高度 100%·60%·0% / 轴标位置 / `label=MM-DD`；内容浏览与裂变与电话合计口径且切指标不重查；点柱子显示当天三项、再点取消、切区间清选中；全 0 空态与缺字段不炸；401 跳转与业务失败文案；按员工默认前 8 截断、同值 `staffId` 升序稳定、缺名兜底「未命名」、零事件员工展开后可见；点行展开 / 收起且同一时间一人；切排序按合计口径重排且不重查、切区间保留排序与指标；WXML 守门 16 个绑定 + 不含 `<canvas>` + JSON 标题；WXSS 守门）。WXML 守门做反向验证（改坏 `onMetricChange` 立即变红后恢复）。前端全量 `vitest` **183 文件 / 3242 例**、`vue-tsc --noEmit`、`eslint src` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / **204** 文件）全部通过；`preflight_acceptance.py` 新增 `0180` 两项静态核对，本地预检 **22/22**。本轮纯小程序端，零后端 / 零迁移 / 零 OpenAPI 改动（复用既有 `GET /api/admin/stats`）。
 线上：重新打包同步 `platform` / `langhui`（远端 `utils/buildInfo.ts` 核对 `BUILD_HASH=59291fbf`，远端两 profile `pages/admin/stat/stat.wxml` 已含 `onStaffSortChange`），后台代传体验版成功：平台版 1.0.81（id=157，wx00db4778d65bc546）、朗汇版 1.0.75（id=158，wx272fb6d6c900d3f1），均 `draft/待提审`、描述含 `BUILD_HASH=59291fbf`。真机验收单新增 T79 待验。
+
 
 ## 第一百八十一轮：H5 手机端 15 页响应式适配（P2，2026-12-29）
 
@@ -8515,6 +8693,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 线上：正式站前端壳 `index-DUwePmzu.js` → `index-BIIKLg9H.js`（同步本地 `frontend/dist`），`/healthz/ready` 200，线上产物已核对含「左右滑动切换页签」与「收起预览」；后端 pid `262390`、测试站 `:8080`（pid `3682652`）未受影响。
 
+
 ## 第一百八十二轮：历史兼容债清理（不分包，2026-12-29）
 
 用户明确产品路线：线上仅一个平台版本 + 一个独立客户版本、升级容易，**尽可能不分包**，也不再保留无意义的历史版本兼容处理。本轮按「先查线上真值、再拆死兼容路径」的顺序清理三端，不动仍在役的真实能力（Bearer + Cookie 双鉴权、S3 协议名称、按租户回落全局配置、存量对象引用解析与历史库行归一）。
@@ -8529,6 +8708,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；前端 `vitest` **184 文件 / 3247 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；`check_openapi.py`（193 paths / 192 路由）、`gen_migrations_clean_schema.py --check`（40 表 / 615 项）、`check_audit_labels.mjs`、`build_mp_package.py --all/--check`（3 profile / 204 文件）全部通过；`preflight_acceptance.py` 新增 `0182` 两项，本地与线上均 **26/26**。线上实测 `mp-style-presets` 仅 `presets`/`variants`（7 预设 / 5 模块），`assets/recommended` 仅 `groups`（3 组）。
 
 线上：正式站后端 pid `262390` → `410596`，前端壳 `index-BIIKLg9H.js` → `index-ClmYWBkV.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，测试站 `:8080`（pid `3682652`）未受影响。本轮零 OpenAPI / 零迁移 / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。
+
 
 ## 第一百八十三轮：存量资源引用搬迁与读取侧兼容收紧（2026-12-30）
 
@@ -8546,6 +8726,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 线上：正式站后端 pid `410596` → `569087`（备份 `.bak-0183`），前端壳 `index-ClmYWBkV.js` → `index-AN9x1pse.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200；实测 `company-info.logo` / `api/company.logo` 均为 `/uploads/t/101/logo.png`，测试站 `:8080`（pid `3682652`）未受影响。本轮零迁移 / 零 OpenAPI / 零小程序源码改动，体验版不重发。
 
+
 ## 第一百八十四轮：联系方式一键复制 / 拨号（产品体验侧，2026-12-30）
 
 兼容债清零后转向产品体验侧。评估三端后选定最高频的剩余摩擦：管理员每天从「访客线索」「员工管理」逐个选中手机号复制，手机浏览器打开后台时也无法直接拨号。
@@ -8560,6 +8741,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 线上：正式站前端壳 `index-AN9x1pse.js` → `index-DheHP8CI.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080`（pid `3682652`）未动。本轮纯 PC / H5 前端改动，零后端 / 零迁移 / 零 OpenAPI / 零小程序源码改动，小程序 `BUILD_HASH` 不变、无需重发体验版。
 
+
 ## 第一百八十五轮：PC 后台全局快捷跳转（⌘/Ctrl+K，2026-12-30）
 
 菜单已累计 25+ 项且平台超管常在 101 家企业间切换，逐组展开找入口的成本越来越高。本轮把侧栏菜单Projection成可搜索的命令面板，纯前端、零新接口、零新路由。
@@ -8573,6 +8755,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **187 文件 / 3272 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；OpenAPI 193 paths / 192 路由、纯净基线 40 表 / 615 项、审计标签、小程序打包 3 profile / 204 文件全部通过；`preflight_acceptance.py` 新增 `0185` 两项，本地与线上均 **32/32**。
 
 线上：正式站前端壳 `index-DheHP8CI.js` → `index-vuO4zvSg.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080`（pid `3682652`）未动。本轮纯 PC / H5 前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。
+
 
 ## 第一百八十六轮：数据可信度体检（统计口径 / 导出边界 / 空态引导，2026-12-30）
 
