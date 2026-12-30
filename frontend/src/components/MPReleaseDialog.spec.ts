@@ -203,6 +203,17 @@ describe('MPReleaseDialog', () => {
     expect(apiMocks.submit).toHaveBeenCalledWith(11)
   })
 
+  it('draft 待提审：列表显示上传时间（createdAt），提交时间 / 上线时间仍为空', async () => {
+    const w = mountDialog([row({ createdAt: '2026-10-24 10:00:00' })])
+    await nextTick()
+    await nextTick()
+    const cols = w.findAll('.el-table-row')[0].findAll('.el-table-column')
+    expect(cols[2].attributes('data-label')).toBe('上传时间')
+    expect(cols[2].text()).toContain('2026-10-24 10:00:00')
+    expect(cols[6].text()).toContain('—')
+    expect(cols[7].text()).toContain('—')
+  })
+
   it('auditing：查状态 + 撤回，撤回要先过二次确认', async () => {
     const w = mountDialog([row({ id: 12, status: 'auditing', auditId: 999 })])
     await nextTick()
@@ -340,7 +351,7 @@ describe('MPReleaseDialog', () => {
     await nextTick()
     await nextTick()
     expect(desk.findAll('.el-table-row')[0].findAll('.el-table-column').map((c) => c.attributes('data-label')))
-      .toEqual(['版本号', '状态', '说明', '审核单号', '驳回原因', '提交时间', '上线时间', '操作'])
+      .toEqual(['版本号', '状态', '上传时间', '说明', '审核单号', '驳回原因', '提交时间', '上线时间', '操作'])
 
     isPhoneRef.value = true
     const phone = mount(MPReleaseDialog, {

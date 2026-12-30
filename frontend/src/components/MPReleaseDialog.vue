@@ -26,8 +26,10 @@
       </span>
     </div>
 
-    <!-- 手机端只留「版本号 + 状态 + 驳回原因 + 操作」：原表 8 列约 1190px，
-         驳回理由与提审按钮都会被推到屏外；说明/审核单号/时间列按 isPhone 收掉。 -->
+    <!-- 手机端只留「版本号 + 状态 + 驳回原因 + 操作」：原表 9 列约 1350px，
+         驳回理由与提审按钮都会被推到屏外；说明/审核单号/时间列按 isPhone 收掉。
+         上传时间刻意排在「状态」后：待提审版本的提交时间 / 上线时间都是 —，
+         且靠右的时间列会被 fixed 操作列挡在横向滚动区里，放在前面才一眼可见。 -->
     <el-table :data="rows" v-loading="loading" border stripe max-height="420">
       <el-table-column prop="userVersion" label="版本号" width="110" align="center" />
       <el-table-column label="状态" width="110" align="center">
@@ -36,6 +38,9 @@
             {{ row.statusName }}
           </el-tag>
         </template>
+      </el-table-column>
+      <el-table-column label="上传时间" width="160" show-overflow-tooltip v-if="!isPhone">
+        <template #default="{ row }">{{ row.createdAt ? formatDateTime(row.createdAt) : '—' }}</template>
       </el-table-column>
       <el-table-column prop="userDesc" label="说明" min-width="150" show-overflow-tooltip v-if="!isPhone" />
       <el-table-column label="审核单号" width="100" align="center" v-if="!isPhone">
