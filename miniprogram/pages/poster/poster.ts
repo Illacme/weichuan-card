@@ -224,9 +224,12 @@ type Geo = {
 // 且预览与配置不再争抢同一条滚动轴——舞台固定在上方，抽屉固定在底栏之上。
 const STAGE_PAD_TOP = 12 // 舞台顶部留白（px）
 const STAGE_PAD_GAP = 4 // 舞台底部呼吸空间（px）
+// 舞台内的提示行（.drag-tip / .visitor-tip）也要算进高度预算：
+// 只按画布高度 re-fit 会让这行字落在舞台区外，被 fixed 抽屉盖掉半行。
+const STAGE_TIP_H = 22
 const DRAWER_HANDLE_H = 24 // 抽屉把手固定高度（px），与 .drawer-handle 同口径
-// 收起档按真机实测高度定：把手 24 + 每日换一张 56 + 拖动提示 22 + 工具条 48
-// + 背景缩略图 81 ≈ 231，给到 248px 才能让「一整行配置项」完整露出不被底栏截。
+// 收起档按真机实测高度定：把手 24 + 每日换一张 56 + 工具条 48
+// + 背景缩略图 81 + 两行胶囊 ≈ 231，给到 248px 才能让两行配置项完整露出不被底栏截。
 const DRAWER_PEEK_H = 248
 const DRAWER_OPEN_MAX_H = 340
 const DRAWER_OPEN_RATIO = 0.42
@@ -277,7 +280,7 @@ export function stageMetrics(info: any, expanded: boolean, canEdit = true) {
   const winW = Math.max(240, Number(info && info.windowWidth) || 375)
   const pagePadX = 24 // .poster-page 左右 24rpx 合计 ≈ 24px @ 375 宽
   const availW = Math.max(160, winW - pagePadX)
-  const availH = Math.max(120, stageAreaH - STAGE_PAD_TOP - STAGE_PAD_GAP)
+  const availH = Math.max(120, stageAreaH - STAGE_PAD_TOP - STAGE_PAD_GAP - STAGE_TIP_H)
   const raw = Math.min(1, availW / CANVAS_W, availH / CANVAS_H)
   const scale = Math.max(MIN_STAGE_SCALE, Math.min(1, Math.round(raw * 10000) / 10000))
   return {

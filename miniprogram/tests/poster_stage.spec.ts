@@ -68,7 +68,8 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(m.drawerH).toBe(248)
     expect(m.scrollH).toBe(224) // 248 - 24px 把手
     expect(m.stageAreaH + m.drawerH + m.actionsH).toBe(winInfo.windowHeight)
-    expect(m.stageAreaH - 12 - 4).toBeGreaterThanOrEqual(m.stageH)
+    // 画布 + 顶部留白 + 底部呼吸 + 提示行都不能溢出舞台区，否则提示行被 fixed 抽屉盖掉半行
+    expect(m.stageAreaH - 12 - 4 - 22).toBeGreaterThanOrEqual(m.stageH)
   })
 
   it('小屏收起档：按剩余高度等比缩小，舞台不超出可见区域', async () => {
@@ -79,6 +80,7 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(m.scale).toBeGreaterThan(0.35)
     expect(m.stageW / m.stageH).toBeCloseTo(320 / 460, 2)
     expect(m.stageH + m.drawerH + m.actionsH + 16).toBeLessThanOrEqual(small.windowHeight)
+    expect(m.stageAreaH - 12 - 4 - 22).toBeGreaterThanOrEqual(m.stageH)
   })
 
   it('展开档抬高抽屉，画布同步 re-fit，两档都在一屏内', async () => {
