@@ -54,12 +54,13 @@ const (
 
 // 当日风格的日期显示预设。
 // 不是自由编辑器：位置/字号任由组合很容易压住名片主体，商业产品给有限档位即可。
-// quiet = 左上角小字（默认），center = 顶部居中，bold = 左上角大字。
+// quiet = 左上角小字（默认），center = 顶部居中，bold = 左上角大字，right = 右上角小字。
 // 与小程序端 DAILY_DATE_OPTIONS / dailyDateSpec 一一对应。
 const (
 	PosterDailyDateQuiet  = "quiet"
 	PosterDailyDateCenter = "center"
 	PosterDailyDateBold   = "bold"
+	PosterDailyDateRight  = "right"
 )
 
 // 头像尺寸三档（画布 320×460 坐标，非物理像素）。
@@ -301,7 +302,7 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 	}
 	if p.DailyDateStyle != nil {
 		switch *p.DailyDateStyle {
-		case PosterDailyDateQuiet, PosterDailyDateCenter, PosterDailyDateBold:
+		case PosterDailyDateQuiet, PosterDailyDateCenter, PosterDailyDateBold, PosterDailyDateRight:
 			out.DailyDateStyle = *p.DailyDateStyle
 		}
 	}

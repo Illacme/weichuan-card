@@ -130,11 +130,12 @@ const HINT_GAP = HINT_Y - QR_BOTTOM
 // 当日风格日期的有限预设。只开放三档「建议选项」放在每日开关右侧，
 // 不暴露坐标 / 颜色 / 字体：自由组合很容易把日期压到姓名或二维码上，
 // 那是把产品该做对的默认值甩给用户。与后端 PosterDailyDate* 一一对应。
-type DailyDateStyle = 'quiet' | 'center' | 'bold'
+type DailyDateStyle = 'quiet' | 'center' | 'bold' | 'right'
 const DAILY_DATE_OPTIONS: Array<{ key: DailyDateStyle; name: string }> = [
   { key: 'quiet', name: '简洁' },
   { key: 'center', name: '居中' },
   { key: 'bold', name: '醒目' },
+  { key: 'right', name: '右上' },
 ]
 const DAILY_DATE_KEYS = DAILY_DATE_OPTIONS.map((o) => o.key)
 
@@ -3036,15 +3037,18 @@ function drawScrim(ctx: any, W: number, H: number, fromY: number) {
 // 当日风格的日期：写在顶部烧字区（纯背景留白 150px）。
 //
 // 旧实现是「15px 居中 + 白字黑投影」：字号和姓名(20px)太接近、占据顶部第一
-// 视觉焦点，浅底上投影还会发脏。现在只开放三档预设，且统一加半透明胶囊底衬，
+// 视觉焦点，浅底上投影还会发脏。现在只开放四档预设，且统一加半透明胶囊底衬，
 // 深浅底都能读，不必靠投影。坐标/颜色/字体都不给用户自由调——那是把产品
 // 该做对的默认值甩给用户，也最容易把日期压到姓名上。
+// 四档 = 左上小字（简洁）/ 顶部居中 / 左上大字（醒目）/ 右上小字（右上）：
+// 前两档改位置、醒目改字号，补上右上后左右对称，方便避让素材右上角的装饰。
 export function dailyDateSpec(style: string, W: number) {
   const s: DailyDateStyle = DAILY_DATE_KEYS.indexOf(style as DailyDateStyle) >= 0
     ? (style as DailyDateStyle)
     : 'quiet'
   if (s === 'center') return { size: 12, x: W / 2, y: 44, align: 'center' as const }
   if (s === 'bold') return { size: 14, x: 20, y: 46, align: 'left' as const }
+  if (s === 'right') return { size: 12, x: W - 20, y: 44, align: 'right' as const }
   return { size: 12, x: 20, y: 44, align: 'left' as const }
 }
 
@@ -3062,7 +3066,11 @@ function drawDailyLabel(ctx: any, label: string, W: number, style: string) {
   const padX = 10
   const boxH = s.size + 12
   const boxW = tw + padX * 2
-  const boxX = s.align === 'center' ? s.x - boxW / 2 : s.x - padX
+  const boxX = s.align === 'center'
+    ? s.x - boxW / 2
+    : s.align === 'right'
+      ? s.x - boxW + padX // 右对齐：x 是文字右端，胶囊右沿再外扩 padX
+      : s.x - padX
   const boxY = s.y - s.size - 6
   roundRect(ctx, boxX, boxY, boxW, boxH, 10)
   ctx.fillStyle = 'rgba(0, 0, 0, 0.30)'

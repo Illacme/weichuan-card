@@ -2754,6 +2754,14 @@ describe('poster 页 · 当日风格轮换', () => {
     expect(day.align).toBe('left')
     expect(day.x).toBe(20)
 
+    // 右上档：同样 12px 小字，x 贴右边距 20、右对齐（胶囊底衬按右端外扩）
+    page.setDailyDateStyle({ currentTarget: { dataset: { style: 'right' } } })
+    expect(page.data.layout.dailyDateStyle).toBe('right')
+    day = (page as any)._canvas.textCalls.filter((c: any) => c.text === page.data.dailyLabel).pop()
+    expect(day.font).toBe('12px sans-serif')
+    expect(day.align).toBe('right')
+    expect(day.x).toBe(300)
+
     // 和开关一样：选项重画不能置 loading，否则 daily-bar 被 wx:if 销毁重建 → 回顶
     expect(setDataSpy.mock.calls.some((c: any[]) => c[0] && c[0].loading === true)).toBe(false)
     // 防抖 600ms 不在测试里等：直接 flush，确认这一档真的进了 PUT body。
@@ -2764,14 +2772,19 @@ describe('poster 页 · 当日风格轮换', () => {
     const puts = mocks.request.mock.calls.filter((c) => c[0] === 'PUT')
     // 一次点击只该有一次保存；若出现多条，说明有定时器越过用例边界漏了过来
     expect(puts.length, '一次选项点击产生了多次 PUT').toBe(1)
-    expect((puts[0] as any)[2].layout.dailyDateStyle).toBe('bold')
+    expect((puts[0] as any)[2].layout.dailyDateStyle).toBe('right')
   })
 
-  it('日期预设只认三档白名单：脏值落默认，不把无绘制规则的 key 带进画布', async () => {
+  it('日期预设只认四档白名单：脏值落默认，不把无绘制规则的 key 带进画布', async () => {
     const opts = await loadPage()
     const mod: any = await import('../pages/poster/poster')
     expect(mod.normalizeLayout({ dailyDateStyle: 'drag-my-way' }).dailyDateStyle).toBe('quiet')
     expect(mod.dailyDateSpec('drag-my-way', 320)).toEqual(mod.dailyDateSpec('quiet', 320))
+    expect(mod.dailyDateSpec('right', 320)).toEqual({ size: 12, x: 300, y: 44, align: 'right' })
+    // 四档顺序与命名：简洁 / 居中 / 醒目 / 右上
+    const page0 = await bootDaily(await loadPage())
+    expect(page0.data.dailyDateOptions.map((o: any) => o.key)).toEqual(['quiet', 'center', 'bold', 'right'])
+    expect(page0.data.dailyDateOptions.map((o: any) => o.name)).toEqual(['简洁', '居中', '醒目', '右上'])
 
     // 后端已存过一档时，端上要读出来（跨设备一致）
     const page = await bootDaily(await loadPage(), {

@@ -123,7 +123,7 @@ func TestPosterLayoutPatchDailyDateStyleWhitelist(t *testing.T) {
 	require.Equal(t, PosterDailyDateQuiet, posterLayoutPatch{DailyDateStyle: &bad}.resolve().DailyDateStyle)
 
 	for _, style := range []string{
-		PosterDailyDateQuiet, PosterDailyDateCenter, PosterDailyDateBold,
+		PosterDailyDateQuiet, PosterDailyDateCenter, PosterDailyDateBold, PosterDailyDateRight,
 	} {
 		v := style
 		require.Equal(t, style, posterLayoutPatch{DailyDateStyle: &v}.resolve().DailyDateStyle)

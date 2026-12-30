@@ -3066,7 +3066,7 @@ paths:
                     qrOffsetY: { type: integer }
                     qrSize: { type: integer }
                     avatarSize: { type: integer }
-                    dailyDateStyle: { type: string, enum: [quiet, center, bold], description: 当日风格日期的有限预设；quiet=左上小字默认 }
+                    dailyDateStyle: { type: string, enum: [quiet, center, bold, right], description: 当日风格日期的有限预设；quiet=左上小字默认、center=顶部居中、bold=左上大字、right=右上小字 }
                 followCompany:
                   type: boolean
                   description: |
@@ -10345,7 +10345,7 @@ components:
           enum: [56, 72, 88]
         dailyDateStyle:
           type: string
-          enum: [quiet, center, bold]
+          enum: [quiet, center, bold, right]
           default: quiet
           description: 当日风格日期的有限预设。quiet=左上小字（默认），center=顶部居中，bold=左上大字。
 

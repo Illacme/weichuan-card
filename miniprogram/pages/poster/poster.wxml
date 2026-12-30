@@ -103,8 +103,8 @@
 
   <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
        第一行：开关 + 标题 + 最右侧企业统一模板状态/恢复入口（省掉独立状态条）；
-       第二行：日期文案是「每日换一张」开启后的效果说明，「简洁 / 居中 / 醒目」
-       紧贴日期右侧，让用户一眼看出三档是日期形态，而不是与每日开关并列的设置。 -->
+       第二行：日期文案是「每日换一张」开启后的效果说明，「简洁 / 居中 / 醒目 / 右上」
+       紧贴日期右侧，让用户一眼看出这几档是日期形态，而不是与每日开关并列的设置。 -->
   <view class="daily-bar" wx:if="{{!loading && !error && canEdit}}" bindtap="toggleFollowDaily">
     <view class="daily-head">
       <view class="daily-switch {{followDaily ? 'on' : ''}}"><view class="daily-knob" /></view>
