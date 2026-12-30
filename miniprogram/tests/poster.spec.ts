@@ -1882,11 +1882,11 @@ describe('poster 页 · 元素开关与版式扩展', () => {
     expect(geo.range.qrYMax).toBe(0)
   })
 
-  it('版式：八套模板都能排出画布内、码不小于下限的版式', async () => {
+  it('版式：十二套模板都能排出画布内、码不小于下限的版式', async () => {
     const page = await boot()
     const keys = page.data.templates.map((t: any) => t.key)
-    expect(keys.length).toBe(8)
-    for (const k of ['split', 'left', 'stack', 'poster']) expect(keys).toContain(k)
+    expect(keys.length).toBe(12)
+    for (const k of ['split', 'left', 'stack', 'poster', 'grid', 'banner', 'badge', 'overlay']) expect(keys).toContain(k)
 
     for (const key of keys) {
       page.setData({ layout: { ...page.data.layout, template: key } })
@@ -1903,19 +1903,21 @@ describe('poster 页 · 元素开关与版式扩展', () => {
     }
   })
 
-  it('版式：大字 / 画报带主色分隔线，其余模板不带', async () => {
+  it('版式：大字 / 画报 / 环徽带主色分隔线，其余模板不带', async () => {
     const page = await boot()
-    page.setData({ layout: { ...page.data.layout, template: 'left' } })
-    expect(page.computeGeometry(320, 460, true).rule).not.toBe(null)
-    page.setData({ layout: { ...page.data.layout, template: 'poster' } })
-    expect(page.computeGeometry(320, 460, true).rule).not.toBe(null)
-    page.setData({ layout: { ...page.data.layout, template: 'classic' } })
-    expect(page.computeGeometry(320, 460, true).rule).toBe(null)
+    for (const k of ['left', 'poster', 'badge']) {
+      page.setData({ layout: { ...page.data.layout, template: k } })
+      expect(page.computeGeometry(320, 460, true).rule, `模板 ${k} 应有主色分隔线`).not.toBe(null)
+    }
+    for (const k of ['classic', 'grid', 'banner', 'overlay']) {
+      page.setData({ layout: { ...page.data.layout, template: k } })
+      expect(page.computeGeometry(320, 460, true).rule, `模板 ${k} 不应有分隔线`).toBe(null)
+    }
   })
 
   it('版式：模板白名单外的 key 落回经典', async () => {
     const mod: any = await import('../pages/poster/poster')
-    for (const k of ['split', 'left', 'stack', 'poster']) {
+    for (const k of ['split', 'left', 'stack', 'poster', 'grid', 'banner', 'badge', 'overlay']) {
       expect(mod.normalizeLayout({ template: k }).template).toBe(k)
     }
     expect(mod.normalizeLayout({ template: 'nope' }).template).toBe('classic')
@@ -3221,7 +3223,7 @@ describe('poster 页 · 自定义文字独立拖动', () => {
     expect(norm.customTextOffsetY).toBe(-480)
 
     const page = await setup('一句话标语')
-    for (const tpl of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster']) {
+    for (const tpl of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster', 'grid', 'banner', 'badge', 'overlay']) {
       page.setData({ layout: { ...page.data.layout, template: tpl } })
       const geo = page.computeGeometry(320, 460, true)
       const hits = geo.items.filter((it: any) => it.customText)
@@ -3282,7 +3284,7 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(baseCt.size).toBe(13)
     expect(baseCt.weight).toBeUndefined()
 
-    for (const tpl of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster']) {
+    for (const tpl of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster', 'grid', 'banner', 'badge', 'overlay']) {
       page.setData({ layout: { ...page.data.layout, template: tpl, customTextSize: 13, customTextWeight: 'normal' } })
       const ref = page.computeGeometry(320, 460, true)
       page.setData({ layout: { ...page.data.layout, template: tpl, customTextSize: 16, customTextWeight: 'bold' } })
@@ -3409,5 +3411,221 @@ describe('poster 页 · 文案统一为标语', () => {
     expect(wxml).not.toContain('寄语')
     expect(wxss).not.toContain('寄语')
     expect(ts).toContain("row('标语', L.customText, ctSize, false, true)")
+  })
+})
+
+// ---- 新版式：双栏 / 横幅 / 环徽 / 压卡 ----
+// 四款各自代表一种信息结构：grid 两列成表、banner 主色刊头、badge 头像套环居中、
+// overlay 头像压卡。守门重点不是「能画出来不报错」，而是结构真的成立：
+// 两列对齐、刊头包住头像与姓名、外圈跟头像同心、头像骑跨卡沿且不压字。
+describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () => {
+  const CARD = {
+    employee: {
+      name: '张伟', title: '业务经理', phone: '13800000000',
+      landline: '010-88886666', email: 'zhangwei@example.com', avatar: '/uploads/a.png',
+    },
+    company: {
+      fullName: '北京某某科技有限公司', shortName: '某某科技',
+      address: '北京市朝阳区建国路 88 号',
+    },
+  }
+  async function setup(extra: Record<string, any> = {}) {
+    const opts = await loadPage()
+    stubStorage({})
+    mockApis(CARD, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    page.setData({
+      bgId: 'poster-brand',
+      layout: { ...page.data.layout, customText: '24 小时上门维修', ...extra },
+    })
+    return page
+  }
+
+  it('双栏：联系方式两列成表，同排共基线、右列在左列右侧且列宽夹紧', async () => {
+    const page = await setup({ template: 'grid', showLandline: true, showEmail: true })
+    const geo = page.computeGeometry(320, 460, true)
+    const byText = (t: string) => geo.items.find((i: any) => i.text === t)
+    const cell = (label: string, value: string) => {
+      const l = byText(label)
+      const v = byText(value)
+      expect(l, `缺标签 ${label}`).toBeTruthy()
+      expect(v, `缺值 ${value}`).toBeTruthy()
+      // 小标签在值上方、同左边界；标签弱化且小一号
+      expect(v.x).toBe(l.x)
+      expect(v.y).toBeGreaterThan(l.y)
+      expect(l.dim).toBe(true)
+      expect(l.size).toBe(10)
+      return { l, v }
+    }
+    const phone = cell('手机', '13800000000')
+    const landline = cell('座机', '010-88886666')
+    const email = cell('邮箱', 'zhangwei@example.com')
+    const address = cell('地址', '北京市朝阳区建国路 88 号')
+    // 第一排：手机 | 座机；第二排：邮箱 | 地址
+    expect(phone.v.y).toBe(landline.v.y)
+    expect(landline.l.x).toBeGreaterThan(phone.v.x + 100)
+    expect(email.v.y).toBe(address.v.y)
+    expect(address.v.y).toBeGreaterThan(phone.v.y)
+    // 值按列宽截断，不会伸进右列 / 出画布
+    for (const c of [phone, landline, email, address]) {
+      expect(c.v.maxWidth).toBeLessThanOrEqual(140)
+      expect(c.v.x + c.v.maxWidth).toBeLessThanOrEqual(310)
+    }
+    // 双栏靠排布立住结构，不靠色块 / 卡片
+    expect(geo.rule).toBe(null)
+    expect(geo.band).toBe(null)
+    expect(geo.card).toBe(null)
+    expect(geo.qr.size).toBeGreaterThanOrEqual(56)
+  })
+
+  it('双栏：开关开着但没填的项不占格子，不留只有标签的空位', async () => {
+    const page = await setup({ template: 'grid', showLandline: true, showEmail: true })
+    page.setData({
+      card: { ...CARD, employee: { ...CARD.employee, landline: '', email: '' } },
+    })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.items.some((i: any) => i.text === '座机')).toBe(false)
+    expect(geo.items.some((i: any) => i.text === '邮箱')).toBe(false)
+    // 剩下地址与手机仍并成同一排
+    const addr = geo.items.find((i: any) => i.text === '地址')
+    const phone = geo.items.find((i: any) => i.text === '13800000000')
+    expect(addr).toBeTruthy()
+    expect(phone).toBeTruthy()
+    expect(phone.y).toBeGreaterThan(0)
+  })
+
+  it('横幅：主色刊头包住头像与姓名职位，刊头内白字不跟配色走；其余信息在刊头下方', async () => {
+    const page = await setup({ template: 'banner' })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.band).toBeTruthy()
+    expect(geo.band).toEqual({ x: 20, y: 150, w: 280, h: 96 })
+    const name = geo.items.find((i: any) => i.text === '张伟')
+    const title = geo.items.find((i: any) => i.text === '业务经理')
+    expect(name.invert).toBe(true)
+    expect(title.invert).toBe(true)
+    expect(title.dim).toBe(true)
+    // 头像与两行白字都在刊头矩形里
+    expect(geo.avatar.y).toBeGreaterThan(geo.band.y)
+    expect(geo.avatar.y + geo.avatar.size).toBeLessThan(geo.band.y + geo.band.h)
+    const inside = (it: any) => it.y - it.size * 0.82 >= geo.band.y && it.y + it.size * 0.2 <= geo.band.y + geo.band.h
+    expect(inside(name)).toBe(true)
+    expect(inside(title)).toBe(true)
+    // 姓名在头像右侧（不是叠在头像上）
+    expect(name.x).toBeGreaterThan(geo.avatar.x + geo.avatar.size)
+    // 刊头外的信息恢复跟随配色，不反转
+    const company = geo.items.find((i: any) => i.text === '北京某某科技有限公司')
+    expect(company.invert).toBeUndefined()
+    expect(company.y).toBeGreaterThan(geo.band.y + geo.band.h)
+  })
+
+  it('横幅：无头像时刊头收窄到两行字高，文字仍从内边距起排', async () => {
+    const page = await setup({ template: 'banner', showAvatar: false })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.avatar).toBe(null)
+    expect(geo.band).toEqual({ x: 20, y: 150, w: 280, h: 70 })
+    const name = geo.items.find((i: any) => i.text === '张伟')
+    expect(name.x).toBe(34)
+    expect(name.invert).toBe(true)
+  })
+
+  it('环徽：头像外圈与头像同心、随位移一起走；电话合并一行；关头像不画圈', async () => {
+    const page = await setup({ template: 'badge', showLandline: true })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.ring).toEqual({ x: geo.avatar.x, y: geo.avatar.y, size: geo.avatar.size })
+    expect(geo.rule).toEqual({ x: 148, y: expect.any(Number), w: 24 })
+    // 手机 + 座机合成一行，不再各占一行
+    const phone = geo.items.find((i: any) => i.text.indexOf('手机 13800000000') === 0)
+    expect(phone.text).toBe('手机 13800000000 · 座机 010-88886666')
+    expect(geo.items.some((i: any) => i.text === '座机')).toBe(false)
+    // 所有文字居中
+    for (const it of geo.items) {
+      expect(it.align).toBe('center')
+      expect(it.x).toBe(160)
+    }
+    // 位移：外圈跟着头像一起挪，不会留在原地
+    page.setData({ layout: { ...page.data.layout, offsetX: 12, offsetY: 20 } })
+    const moved = page.computeGeometry(320, 460, true)
+    expect(moved.ring.x).toBe(moved.avatar.x)
+    expect(moved.ring.y).toBe(moved.avatar.y)
+    expect(moved.avatar.y - geo.avatar.y).toBe(20)
+    expect(moved.avatar.x - geo.avatar.x).toBe(12)
+    // 关掉头像：不画圈、名字顶上当标题
+    page.setData({ layout: { ...page.data.layout, offsetX: 0, offsetY: 0, showAvatar: false } })
+    const plain = page.computeGeometry(320, 460, true)
+    expect(plain.ring).toBe(null)
+    expect(plain.avatar).toBe(null)
+    expect(plain.rule).not.toBe(null)
+  })
+
+  it('压卡：头像骑跨卡片上沿，卡内文字居中不压头像；关头像时卡片从顶开始', async () => {
+    const page = await setup({ template: 'overlay' })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.card).toBeTruthy()
+    const card = geo.card
+    expect(card.x).toBe(20)
+    expect(card.w).toBe(280)
+    // 骑跨：头像上沿在卡外、下沿进卡里一段
+    expect(geo.avatar.y).toBeLessThan(card.y)
+    expect(geo.avatar.y + geo.avatar.size).toBeGreaterThan(card.y + 20)
+    // 第一行姓名在头像下沿之下，不和圆头像叠字
+    const name = geo.items.find((i: any) => i.text === '张伟')
+    expect(name.y - name.size * 0.82).toBeGreaterThan(geo.avatar.y + geo.avatar.size)
+    for (const it of geo.items) {
+      expect(it.align).toBe('center')
+      expect(it.x).toBe(160)
+      expect(it.maxWidth).toBe(248)
+      expect(it.y - it.size * 0.82).toBeGreaterThan(card.y)
+      expect(it.y + it.size * 0.2).toBeLessThan(card.y + card.h)
+    }
+    // 关掉头像：卡片从 top 起，不留一截空档
+    page.setData({ layout: { ...page.data.layout, showAvatar: false } })
+    const plain = page.computeGeometry(320, 460, true)
+    expect(plain.avatar).toBe(null)
+    expect(plain.card.y).toBe(150)
+    expect(plain.card.h).toBeLessThan(card.h)
+  })
+
+  it('绘制：刊头先铺主色、刊头里的白字不投阴影；普通行照旧带阴影；环徽画的是描边圆', async () => {
+    const page = await setup({ template: 'banner' })
+    const geo = page.computeGeometry(320, 460, true)
+    const fills: string[] = []
+    const texts: Array<{ text: string; fill: string; shadow: string }> = []
+    let arcs = 0
+    let strokes = 0
+    const makeCtx = () => ({
+      beginPath: () => { arcs = 0 }, closePath: () => {}, moveTo: () => {}, lineTo: () => {},
+      arc: () => { arcs++ },
+      fill: () => { fills.push(ctx.fillStyle) },
+      stroke: () => { strokes++ },
+      save: () => {}, restore: () => {}, fillRect: () => {},
+      fillText: (t: string) => { texts.push({ text: t, fill: ctx.fillStyle, shadow: ctx.shadowColor }) },
+      measureText: (t: string) => ({ width: (t || '').length * 12 }),
+    })
+    const ctx: any = makeCtx()
+    page.drawContent(ctx, 320, 460, geo)
+    // 刊头：一块实色底，把文字托起来（这里只画这一块，卡片 / 分隔线都没有）
+    expect(fills.length).toBe(1)
+    expect(fills[0]).not.toBe('rgba(255,255,255,0.86)')
+    // 刊头里的姓名是白字、不吃投影——浅色模式下普通行才有投影
+    const name = texts.find((t) => t.text === '张伟')
+    expect(name.fill).toBe('#ffffff')
+    expect(name.shadow).toBe('rgba(0, 0, 0, 0)')
+    const company = texts.find((t) => t.text.indexOf('北京某某科技') === 0)
+    expect(company.fill).toBe('#ffffff')
+    expect(company.shadow).toBe('rgba(0, 0, 0, 0.55)')
+
+    // 环徽：外圈是一笔描边圆（stroke），不是又铺一块实心圆
+    const badge = await setup({ template: 'badge' })
+    const bgeo = badge.computeGeometry(320, 460, true)
+    texts.length = 0
+    const ctx2: any = makeCtx()
+    strokes = 0
+    arcs = 0
+    badge.drawContent(ctx2, 320, 460, bgeo)
+    expect(strokes).toBe(1)
+    expect(arcs).toBe(1)
   })
 })

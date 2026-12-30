@@ -105,6 +105,7 @@ func TestPosterLayoutPatchWhitelist(t *testing.T) {
 	for _, tpl := range []string{
 		PosterTemplateClassic, PosterTemplateCenter, PosterTemplateMinimal, PosterTemplateCard,
 		PosterTemplateSplit, PosterTemplateLeft, PosterTemplateStack, PosterTemplatePoster,
+		PosterTemplateGrid, PosterTemplateBanner, PosterTemplateBadge, PosterTemplateOverlay,
 	} {
 		v := tpl
 		require.Equal(t, tpl, posterLayoutPatch{Template: &v}.resolve().Template)

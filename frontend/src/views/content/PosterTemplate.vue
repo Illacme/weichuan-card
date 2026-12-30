@@ -103,6 +103,10 @@ const TEMPLATES = [
   { key: 'left', name: '大字' },
   { key: 'stack', name: '清单' },
   { key: 'poster', name: '画报' },
+  { key: 'grid', name: '双栏' },
+  { key: 'banner', name: '横幅' },
+  { key: 'badge', name: '环徽' },
+  { key: 'overlay', name: '压卡' },
 ]
 const TEXT_COLORS = [
   { key: 'auto', name: '自动（按背景）' },

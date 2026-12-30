@@ -167,9 +167,10 @@ describe('content/PosterTemplate', () => {
     expect(mocks.getPosterTemplate).toHaveBeenCalledTimes(1)
     // 版式模板「居中」处于选中态（同一 radio-group 里的按钮）
     const tplItem = formItem(w, '版式模板')
-    expect(tplItem.find('.el-radio.on').exists() || tplItem.findAll('.el-radio').length === 8).toBe(true)
-    expect(tplItem.findAll('.el-radio').map((b: any) => b.text())).toContain('居中')
-    expect(tplItem.findAll('.el-radio').length).toBe(8)
+    expect(tplItem.find('.el-radio.on').exists() || tplItem.findAll('.el-radio').length === 12).toBe(true)
+    const tplNames = tplItem.findAll('.el-radio').map((b: any) => b.text())
+    for (const n of ['居中', '双栏', '横幅', '环徽', '压卡']) expect(tplNames).toContain(n)
+    expect(tplItem.findAll('.el-radio').length).toBe(12)
     // 手机开关为关（false），小程序码为开（true）
     expect(formItem(w, '手机').find('.el-switch').attributes('data-on')).toBe('false')
     expect(formItem(w, '小程序码').find('.el-switch').attributes('data-on')).toBe('true')
@@ -254,7 +255,7 @@ describe('content/PosterTemplate', () => {
     expect(src).toMatch(/\.poster-template-card\s*\{[^}]*overflow:\s*visible;/)
     expect(src).toMatch(/\.poster-template-card :deep\(\.el-card__body\)\s*\{[^}]*overflow:\s*visible;/)
     // 取值必须与后端白名单一致
-    for (const k of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster']) {
+    for (const k of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster', 'grid', 'banner', 'badge', 'overlay']) {
       expect(src).toContain(`key: '${k}'`)
     }
     for (const c of ['auto', 'light', 'dark']) {

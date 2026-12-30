@@ -39,6 +39,10 @@ const (
 	PosterTemplateLeft    = "left"    // 大字：姓名 27px 独占一行 + 主色短线
 	PosterTemplateStack   = "stack"   // 清单：每行「标签 + 值」两列对齐
 	PosterTemplatePoster  = "poster"  // 画报：内容下沉到中下部，上方留给背景主体
+	PosterTemplateGrid    = "grid"    // 双栏：联系方式拆两列「小标签 + 值」，信息密度最高
+	PosterTemplateBanner  = "banner"  // 横幅：顶部主色刊头承载头像与姓名职位，下方信息左对齐
+	PosterTemplateBadge   = "badge"   // 环徽：头像套主色圆环，信息居中紧凑收拢
+	PosterTemplateOverlay = "overlay" // 压卡：头像骑跨圆角信息卡上沿，卡内信息居中
 )
 
 // 文字配色。auto = 按背景自动（有背景图用浅色字，白底用深色字）。
@@ -221,7 +225,8 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 	if p.Template != nil {
 		switch *p.Template {
 		case PosterTemplateClassic, PosterTemplateCenter, PosterTemplateMinimal, PosterTemplateCard,
-			PosterTemplateSplit, PosterTemplateLeft, PosterTemplateStack, PosterTemplatePoster:
+			PosterTemplateSplit, PosterTemplateLeft, PosterTemplateStack, PosterTemplatePoster,
+			PosterTemplateGrid, PosterTemplateBanner, PosterTemplateBadge, PosterTemplateOverlay:
 			out.Template = *p.Template
 		}
 	}

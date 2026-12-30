@@ -10314,7 +10314,7 @@ components:
       properties:
         template:
           type: string
-          enum: [classic, center, minimal, card, split, left, stack, poster]
+          enum: [classic, center, minimal, card, split, left, stack, poster, grid, banner, badge, overlay]
           example: center
         showAvatar: { type: boolean }
         showName: { type: boolean }

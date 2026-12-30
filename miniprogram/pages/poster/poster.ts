@@ -75,6 +75,10 @@ const TEMPLATES = [
   { key: 'left', name: '大字' },
   { key: 'stack', name: '清单' },
   { key: 'poster', name: '画报' },
+  { key: 'grid', name: '双栏' },
+  { key: 'banner', name: '横幅' },
+  { key: 'badge', name: '环徽' },
+  { key: 'overlay', name: '压卡' },
 ]
 // 底部工具条：一个工具一行选项。
 //
@@ -207,12 +211,15 @@ type TextItem = {
   dim?: boolean // 次要信息（职位/地址）用半透明，弱化层级
   accent?: boolean // 自定义文字用主色强调，和名片信息区分开
   customText?: boolean // 标记自定义文字那一行（拖动热区 / 独立偏移只作用于它）
+  invert?: boolean // 压在主色横幅上的白字：不跟 geo.light 走，也不加文字投影
 }
 type Geo = {
   items: TextItem[]
   avatar: { x: number; y: number; size: number } | null
   qr: { x: number; y: number; size: number }
   card: { x: number; y: number; w: number; h: number } | null
+  band: { x: number; y: number; w: number; h: number } | null // 横幅版式的主色刊头
+  ring: { x: number; y: number; size: number } | null // 环徽版式的头像外圈
   // 主色分隔线（大字 / 画报模板用）：姓名与信息之间的一道细线，
   // 比再加一行文字更省空间，也更容易「看起来像设计过」
   rule: { x: number; y: number; w: number } | null
@@ -1647,6 +1654,7 @@ Page({
     let avatar: Geo['avatar'] = null
     let card: Geo['card'] = null
     let rule: Geo['rule'] = null
+    let band: Geo['band'] = null
     // 未位移的内容底：用来定二维码的默认大小。用未位移值是为了让「拖动内容」
     // 不会连带把二维码改大改小（那样手感很怪）
     let baseBottom = top
@@ -1898,6 +1906,205 @@ Page({
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
       if (L.customText) row(L.customText, ctSize, false, true, true)
+    } else if (L.template === 'grid') {
+      // 双栏：上半同经典（头像 + 姓名职位），下半把联系方式拆成两列
+      // 「小标签 / 值」的格子——信息密度全模板最高：五项联系方式全开也只占两行。
+      // 只收「开关打开且填了值」的项，避免出现只有标签没有值的空格子。
+      const left = pad
+      const colGap = 14
+      const colW = (W - pad * 2 - colGap) / 2
+      if (L.showAvatar) avatar = { x: left, y: top, size: s }
+      const tx = L.showAvatar ? left + s + 14 : left
+      const nameY = L.showAvatar ? top + 28 : top + 22
+      if (L.showName) {
+        items.push({ text: emp.name || '', x: tx, y: nameY, size: 20, weight: 'bold', maxWidth: W - tx - pad })
+      }
+      let headerY = nameY + 22
+      if (L.showTitle) {
+        items.push({
+          text: emp.title || '', x: tx,
+          y: L.showName ? headerY : nameY,
+          size: L.showName ? 13 : 17, maxWidth: W - tx - pad, dim: L.showName,
+        })
+        headerY += 22
+      }
+      let headerBottom = L.showAvatar ? top + s : top
+      if (L.showName || L.showTitle) headerBottom = Math.max(headerBottom, headerY)
+      let infoY = headerBottom + 8
+      if (L.showCompany && comp.fullName) {
+        items.push({ text: comp.fullName, x: left, y: infoY + 14, size: 14, maxWidth: innerMaxW })
+        infoY += 21
+      }
+      const cells: Array<{ label: string; value: string }> = []
+      if (L.showPhone && emp.phone) cells.push({ label: '手机', value: emp.phone })
+      if (L.showLandline && emp.landline) cells.push({ label: '座机', value: emp.landline })
+      if (L.showEmail && emp.email) cells.push({ label: '邮箱', value: emp.email })
+      if (L.showAddress && comp.address) cells.push({ label: '地址', value: comp.address })
+      if (cells.length) {
+        // 与公司行多留一口气：两列小字比单列更容易显挤
+        infoY += 6
+        for (let i = 0; i < cells.length; i += 2) {
+          const rowTop = infoY
+          for (let j = 0; j < 2; j++) {
+            const cell = cells[i + j]
+            if (!cell) continue
+            const x = left + j * (colW + colGap)
+            items.push({ text: cell.label, x, y: rowTop + 10, size: 10, maxWidth: colW, dim: true })
+            items.push({ text: cell.value, x, y: rowTop + 25, size: 12, maxWidth: colW })
+          }
+          infoY = rowTop + 36
+        }
+      }
+      if (L.customText) {
+        items.push({ text: L.customText, x: left, y: infoY + 16, size: ctSize, weight: ctWeight, maxWidth: innerMaxW, accent: true, customText: true })
+        infoY += 20
+      }
+      baseBottom = Math.max(infoY, headerBottom)
+    } else if (L.template === 'banner') {
+      // 横幅：顶部一条主色圆角刊头，头像与姓名职位以白字压在刊头上——
+      // 品牌色最先撞进眼里，其余信息仍左对齐排在下方、与刊头同宽。
+      const bx = pad
+      const bw = W - pad * 2
+      const hasName = !!(L.showName && emp.name)
+      const hasTitle = !!(L.showTitle && emp.title)
+      const bandH = L.showAvatar
+        ? Math.max(s + 24, hasName && hasTitle ? 72 : 52)
+        : hasName && hasTitle ? 70 : (hasName || hasTitle ? 48 : 24)
+      const mid = top + bandH / 2
+      if (L.showAvatar) avatar = { x: bx + 12, y: top + (bandH - s) / 2, size: s }
+      const tx = L.showAvatar ? bx + 12 + s + 14 : bx + 14
+      const textMaxW = bx + bw - 12 - tx
+      if (hasName) {
+        items.push({
+          text: emp.name, x: tx, y: hasTitle ? mid + 1 : mid + 7, size: 19,
+          weight: 'bold', maxWidth: textMaxW, invert: true,
+        })
+      }
+      if (hasTitle) {
+        items.push({
+          text: emp.title, x: tx, y: hasName ? mid + 19 : mid + 7, size: hasName ? 12 : 15,
+          maxWidth: textMaxW, invert: true, dim: hasName,
+        })
+      }
+      band = { x: bx, y: top, w: bw, h: bandH }
+      let y = top + bandH + 8
+      if (L.showCompany && comp.fullName) {
+        items.push({ text: comp.fullName, x: pad, y: y + 16, size: 14, maxWidth: innerMaxW })
+        y += 21
+      }
+      if (L.showAddress && comp.address) {
+        items.push({ text: comp.address, x: pad, y: y + 14, size: 12, maxWidth: innerMaxW, dim: true })
+        y += 19
+      }
+      if (L.showPhone && emp.phone) {
+        items.push({ text: '手机 ' + emp.phone, x: pad, y: y + 15, size: 13, maxWidth: innerMaxW })
+        y += 20
+      }
+      if (L.showLandline && emp.landline) {
+        items.push({ text: '座机 ' + emp.landline, x: pad, y: y + 15, size: 13, maxWidth: innerMaxW })
+        y += 20
+      }
+      if (L.showEmail && emp.email) {
+        items.push({ text: emp.email, x: pad, y: y + 14, size: 12, maxWidth: innerMaxW, dim: true })
+        y += 19
+      }
+      if (L.customText) {
+        items.push({ text: L.customText, x: pad, y: y + 17, size: ctSize, weight: ctWeight, maxWidth: innerMaxW, accent: true, customText: true })
+        y += 22
+      }
+      baseBottom = Math.max(y, top + bandH)
+    } else if (L.template === 'badge') {
+      // 环徽：头像套一圈主色环、姓名放大居中，信息收拢成紧凑的一束——
+      // 像一枚徽章。电话合并成一行、邮箱地址再降一档小字，整体比「居中」更短。
+      let y = top
+      if (L.showAvatar) {
+        avatar = { x: cx - s / 2, y, size: s }
+        y += s + 14 // 给外圈留出余量
+      }
+      if (L.showName) {
+        items.push({ text: emp.name || '', x: cx, y: y + 22, size: 21, weight: 'bold', align: 'center', maxWidth: innerMaxW })
+        y += 28
+      }
+      if (L.showTitle) {
+        items.push({
+          text: emp.title || '', x: cx, y: y + (L.showName ? 13 : 22),
+          size: L.showName ? 12 : 17, align: 'center', maxWidth: innerMaxW, dim: L.showName,
+        })
+        y += L.showName ? 18 : 28
+      }
+      rule = { x: cx - 12, y: y + 3, w: 24 }
+      y += 10
+      if (L.showCompany && comp.fullName) {
+        items.push({ text: comp.fullName, x: cx, y: y + 12, size: 13, align: 'center', maxWidth: innerMaxW })
+        y += 18
+      }
+      const phones: string[] = []
+      if (L.showPhone && emp.phone) phones.push('手机 ' + emp.phone)
+      if (L.showLandline && emp.landline) phones.push('座机 ' + emp.landline)
+      if (phones.length) {
+        items.push({ text: phones.join(' · '), x: cx, y: y + 13, size: 12, align: 'center', maxWidth: innerMaxW })
+        y += 18
+      }
+      if (L.showEmail && emp.email) {
+        items.push({ text: emp.email, x: cx, y: y + 11, size: 11, align: 'center', maxWidth: innerMaxW, dim: true })
+        y += 16
+      }
+      if (L.showAddress && comp.address) {
+        items.push({ text: comp.address, x: cx, y: y + 11, size: 11, align: 'center', maxWidth: innerMaxW, dim: true })
+        y += 16
+      }
+      if (L.customText) {
+        items.push({ text: L.customText, x: cx, y: y + 15, size: ctSize, weight: ctWeight, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
+        y += 18
+      }
+      baseBottom = Math.max(y, L.showAvatar ? top + s : top)
+    } else if (L.template === 'overlay') {
+      // 压卡：头像骑跨在圆角信息卡上沿（圆头像压住卡边），卡内信息居中排——
+      // 现代「个人资料卡」的层叠感，比卡片模板更轻、比居中模板更有结构。
+      const cp = 16
+      const cardW = W - pad * 2
+      const textMaxW = cardW - cp * 2
+      if (L.showAvatar) avatar = { x: cx - s / 2, y: top, size: s }
+      const cardTop = L.showAvatar ? top + Math.round(s * 0.5) : top
+      let y = L.showAvatar ? top + s + 4 : cardTop + cp + 6
+      if (L.showName) {
+        items.push({ text: emp.name || '', x: cx, y: y + 18, size: 19, weight: 'bold', align: 'center', maxWidth: textMaxW })
+        y += 24
+      }
+      if (L.showTitle) {
+        items.push({
+          text: emp.title || '', x: cx, y: y + (L.showName ? 13 : 16),
+          size: L.showName ? 12 : 16, align: 'center', maxWidth: textMaxW, dim: L.showName,
+        })
+        y += L.showName ? 18 : 22
+      }
+      if (L.showCompany && comp.fullName) {
+        items.push({ text: comp.fullName, x: cx, y: y + 14, size: 13, align: 'center', maxWidth: textMaxW })
+        y += 19
+      }
+      if (L.showAddress && comp.address) {
+        items.push({ text: comp.address, x: cx, y: y + 11, size: 11, align: 'center', maxWidth: textMaxW, dim: true })
+        y += 16
+      }
+      if (L.showPhone && emp.phone) {
+        items.push({ text: '手机 ' + emp.phone, x: cx, y: y + 14, size: 13, align: 'center', maxWidth: textMaxW })
+        y += 18
+      }
+      if (L.showLandline && emp.landline) {
+        items.push({ text: '座机 ' + emp.landline, x: cx, y: y + 14, size: 13, align: 'center', maxWidth: textMaxW })
+        y += 18
+      }
+      if (L.showEmail && emp.email) {
+        items.push({ text: emp.email, x: cx, y: y + 11, size: 11, align: 'center', maxWidth: textMaxW, dim: true })
+        y += 16
+      }
+      if (L.customText) {
+        items.push({ text: L.customText, x: cx, y: y + 15, size: ctSize, weight: ctWeight, align: 'center', maxWidth: textMaxW, accent: true, customText: true })
+        y += 18
+      }
+      const cardBottom = y + 10
+      card = { x: pad, y: cardTop, w: cardW, h: cardBottom - cardTop }
+      baseBottom = cardBottom
     } else {
       // 经典：头像左上，右侧姓名职位，公司/地址/电话竖排在下方
       const left = pad
@@ -1961,7 +2168,7 @@ Page({
 
     // 1) 量内容包围盒（位移前）。用真实字形宽度，不用固定值——
     //    「能拖多远」取决于这段文字实际有多宽。
-    const box = measureBox(items, avatar, card, measure)
+    const box = measureBox(items, avatar, card, measure, band)
     const cX = shiftRange(box.left, box.right, W, EDGE_MARGIN)
     const cY = shiftRange(box.top, box.bottom, H, EDGE_MARGIN)
 
@@ -1981,7 +2188,15 @@ Page({
         card.x += effX
         card.y += effY
       }
+      if (band) {
+        band.x += effX
+        band.y += effY
+      }
     }
+    // 环徽外圈跟着头像走：头像动了圈必须跟着动，且要在位移之后取位置
+    const ring: Geo['ring'] = L.template === 'badge' && avatar
+      ? { x: avatar.x, y: avatar.y, size: avatar.size }
+      : null
 
     // 2.5) 自定义文字独立位移：叠在信息区整体平移之上，区间按这行文字自己的包围盒算。
     //      标语常常要落在背景留白处（不能跟着姓名一起动），所以单独一层偏移；
@@ -2014,7 +2229,7 @@ Page({
     // 这是用户明确关的（做纯形象海报），所以也不该再弹「码没生成」的黄条。
     if (!L.showQr) {
       return {
-        items, avatar, card, rule, light, hint: null, customText: ctBox,
+        items, avatar, card, rule, band, ring, light, hint: null, customText: ctBox,
         qr: { x: cx, y: QR_BOTTOM, size: 0 },
         offsetX: effX, offsetY: effY,
         customTextOffsetX: ctOffX, customTextOffsetY: ctOffY,
@@ -2059,7 +2274,7 @@ Page({
     const hint = { x: qx + qrSize / 2, y: hintY, show: hintY <= H - 6 }
 
     return {
-      items, avatar, qr, card, rule, light, hint, customText: ctBox,
+      items, avatar, qr, card, rule, band, ring, light, hint, customText: ctBox,
       offsetX: effX, offsetY: effY,
       customTextOffsetX: ctOffX, customTextOffsetY: ctOffY,
       qrOffsetX: qx - baseQx, qrOffsetY: qy - baseQy,
@@ -2285,6 +2500,12 @@ Page({
   drawContent(ctx: any, W: number, _H: number, geo: Geo) {
     // 主色跟随两轴主题（4 风格 × 10 品牌色），默认色系下与原先手工选的蓝色一致。
     const pal = currentPosterPalette()
+    // 横幅刊头：整块主色打底，白字压在上面。先画底、后画字，与卡片同一套顺序。
+    if (geo.band) {
+      ctx.fillStyle = pal.primary
+      roundRect(ctx, geo.band.x, geo.band.y, geo.band.w, geo.band.h, 10)
+      ctx.fill()
+    }
     // 卡片底先画：它要压在背景之上、文字之下
     if (geo.card) {
       ctx.fillStyle = geo.light ? 'rgba(0,0,0,0.42)' : 'rgba(255,255,255,0.86)'
@@ -2292,34 +2513,55 @@ Page({
       ctx.fill()
     }
 
-    // 主色分隔线（大字 / 画报模板）：画在文字之前，免得盖住下一行文字的笔画。
+    // 主色分隔线（大字 / 画报 / 环徽模板）：画在文字之前，免得盖住下一行文字的笔画。
     // 不用 stroke 而用 fillRect：2px 的实心块在任何 dpr 下都不会糊。
     if (geo.rule) {
       ctx.fillStyle = geo.light ? 'rgba(255,255,255,0.78)' : pal.primary
       ctx.fillRect(geo.rule.x, geo.rule.y, geo.rule.w, 2)
     }
 
-    // 浅色字加投影兜底：素材下半部虽已压深，个别浅色海报（春分/小满）亮度
-    // 仍偏高，没有投影会出现「白字糊在浅底上」。
-    if (geo.light) {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)'
-      ctx.shadowBlur = 6
-      ctx.shadowOffsetY = 1
+    // 环徽外圈：头像稍后才画，这里先描一圈；半径比头像大 4px，
+    // 头像盖上来正好留出 3px 间隙，读起来是「镶了一圈细边」而不是描边糊在脸上。
+    if (geo.ring) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(geo.ring.x + geo.ring.size / 2, geo.ring.y + geo.ring.size / 2, geo.ring.size / 2 + 4, 0, Math.PI * 2)
+      ctx.lineWidth = 2
+      ctx.strokeStyle = geo.light ? 'rgba(255,255,255,0.85)' : pal.primary
+      ctx.stroke()
+      ctx.restore()
     }
 
+    // 浅色字加投影兜底：素材下半部虽已压深，个别浅色海报（春分/小满）亮度
+    // 仍偏高，没有投影会出现「白字糊在浅底上」。
+    // 横幅刊头里的白字压在实色块上，不需要投影，也不跟 geo.light 变色——
+    // 所以投影按每行单独开关，而不是整幅画布开一次。
     for (const it of geo.items) {
       if (!it.text) continue
-      ctx.fillStyle = geo.light
-        ? it.accent
-          ? pal.accentOnDark
-          : it.dim
-            ? 'rgba(255,255,255,0.82)'
-            : '#ffffff'
-        : it.accent
-          ? pal.primary
-          : it.dim
-            ? '#666666'
-            : '#222222'
+      if (!it.invert && geo.light) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)'
+        ctx.shadowBlur = 6
+        ctx.shadowOffsetY = 1
+      } else {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0)'
+        ctx.shadowBlur = 0
+        ctx.shadowOffsetY = 0
+      }
+      ctx.fillStyle = it.invert
+        ? it.dim
+          ? 'rgba(255,255,255,0.86)'
+          : '#ffffff'
+        : geo.light
+          ? it.accent
+            ? pal.accentOnDark
+            : it.dim
+              ? 'rgba(255,255,255,0.82)'
+              : '#ffffff'
+          : it.accent
+            ? pal.primary
+            : it.dim
+              ? '#666666'
+              : '#222222'
       ctx.font = `${it.weight || ''} ${it.size}px sans-serif`.trim()
       ctx.textAlign = it.align || 'left'
       ctx.fillText(this.clip(ctx, it.text, it.maxWidth), it.x, it.y)
@@ -2519,7 +2761,8 @@ function measureBox(
   items: TextItem[],
   avatar: { x: number; y: number; size: number } | null,
   card: { x: number; y: number; w: number; h: number } | null,
-  measure?: (text: string, size: number, weight?: string) => number
+  measure?: (text: string, size: number, weight?: string) => number,
+  band?: { x: number; y: number; w: number; h: number } | null
 ) {
   let left = Infinity
   let right = -Infinity
@@ -2538,6 +2781,8 @@ function measureBox(
   }
   if (avatar) grow(avatar.x, avatar.x + avatar.size, avatar.y, avatar.y + avatar.size)
   if (card) grow(card.x, card.x + card.w, card.y, card.y + card.h)
+  // 横幅刊头也算内容：整块被拖出画布会露出半截色块，夹紧时一并算上
+  if (band) grow(band.x, band.x + band.w, band.y, band.y + band.h)
   if (left === Infinity) return { left: 0, right: 0, top: 0, bottom: 0 }
   return { left, right, top, bottom }
 }
