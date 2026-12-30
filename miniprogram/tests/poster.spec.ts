@@ -2867,22 +2867,29 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(wxml).toContain('stripPosters.length < posters.length')
   })
 
-  it('保存/发送按钮固定悬浮底部，半透明底，页面给悬浮栏留白', () => {
+  it('保存/发送按钮固定悬浮底部，配置抽屉贴在其上，整页不滚', () => {
     const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const block = wxss.slice(wxss.indexOf('.actions {'), wxss.indexOf('.actions button'))
     expect(block).toContain('position: fixed')
     expect(block).toContain('bottom: 0')
     expect(block).toMatch(/z-index:\s*8/)
     expect(block).toContain('safe-area-inset-bottom')
-    // 纯白不透明栏会整排切掉下面的背景缩略图；必须是半透明 + 阴影
+    // 半透明 + 阴影，不用支持不一的 backdrop-filter
     expect(block).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\./)
     expect(block).toContain('box-shadow')
-    // 不用 backdrop-filter：小程序各端支持不一，失败会退回纯透明更难读
     expect(block).not.toContain('backdrop-filter')
-    // fixed 脱离文档流后必须给页面垫底部空间，否则横滑条末项被压在栏下点不到
-    const page = wxss.slice(wxss.indexOf('.poster-page {'), wxss.indexOf('.poster-canvas'))
-    expect(page).toContain('padding: 24rpx 24rpx calc(')
-    expect(page).toContain('safe-area-inset-bottom')
+    // 固定舞台 + 固定抽屉：整页一屏不滚动，抽屉 bottom / height 由 JS 按安全区下发
+    const page = wxss.slice(wxss.indexOf('.poster-page {'), wxss.indexOf('.poster-stage-area {'))
+    expect(page).toContain('height: 100vh')
+    expect(page).toContain('overflow: hidden')
+    const drawer = wxss.slice(wxss.indexOf('.poster-drawer {'), wxss.indexOf('.drawer-handle {'))
+    expect(drawer).toContain('position: fixed')
+    expect(drawer).toMatch(/z-index:\s*7/)
+    expect(drawer).toContain('flex-direction: column')
+    const wxml = readFileSync(wxmlPath, 'utf8')
+    expect(wxml).toContain('class="poster-drawer" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerH}}px"')
+    expect(wxml).toContain('bindtap="toggleDrawer"')
+    expect(wxml).toContain('scroll-y')
   })
 
   it('白底首项叫「简洁白」而非「原样」——后者像没加载出来', () => {

@@ -2,8 +2,11 @@
   <!-- canvas 常驻不销毁：加载/失败态用覆盖层（.poster-mask）盖在同一块舞台上。
        若改用 wx:if 把 canvas 摘掉，重试后节点重建，createSelectorQuery 可能
        取不到刚渲染的节点 → draw() 静默画不出来，页面永远停在「生成中」。 -->
-  <view class="poster-stage">
-    <canvas type="2d" id="poster" class="poster-canvas"></canvas>
+  <!-- 固定舞台：占据底栏与配置抽屉之上的全部空间，画布按剩余高度等比 re-fit。
+       舞台与配置不再共用一条滚动轴，上滑不会把预览顶出视口。 -->
+  <view class="poster-stage-area" style="padding-top:{{stagePadTop}}px">
+    <view class="poster-stage" style="width:{{stageW}}px;height:{{stageH}}px">
+      <canvas type="2d" id="poster" class="poster-canvas"></canvas>
     <!-- 拖动层：盖在 canvas 上接收触摸。canvas 本身收不到 bindtouch 事件，
          只能靠这层透明 view 转达。catchtouchmove 阻止页面跟着滚，
          否则拖海报会把整页一起拖走。加载 / 失败时撤掉，让遮罩上的按钮可点。 -->
@@ -39,7 +42,23 @@
       <view class="error-text">{{errorText}}</view>
       <button class="retry-btn" bindtap="retry">重新生成</button>
     </view>
+    </view>
+    <!-- 只读态说明：访客是从别人那儿转来的，得先说明这是谁的、他能做什么，
+         否则一整块海报加两个按钮会被当成「打不开的页面」。只读态没有抽屉，
+         放在舞台里紧贴海报，不占配置项。 -->
+    <view class="visitor-tip" wx:if="{{!loading && !error && !canEdit && visitorTip}}">{{visitorTip}}</view>
   </view>
+
+  <!-- 可展开配置抽屉：固定在底栏之上，两档吸附。
+       收起档（172px）露出把手 + 工具条 + 一整行背景缩略图；展开档（≤300px）
+       让全部配置项完整可见。抽屉内容在 scroll-view 内独立滚动，
+       舞台不跟着滚，画布按抽屉高度自动等比 re-fit。 -->
+  <view class="poster-drawer" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerH}}px">
+    <view class="drawer-handle" bindtap="toggleDrawer" hover-class="drawer-handle-hover">
+      <view class="drawer-grip" />
+      <text class="drawer-handle-txt">{{drawerExpanded ? '收起配置 · 放大预览' : '展开全部配置项'}}</text>
+    </view>
+    <scroll-view class="drawer-scroll" scroll-y style="height:calc({{drawerH}}px - 48rpx)">
 
   <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
        早期版本把它塞进背景面板里，面板被撑高 + 垂直居中，整页布局被挤压，
@@ -78,10 +97,6 @@
   <!-- 常驻提示：拖动这件事没有任何视觉线索，藏进工具里没人会发现。
        只读态不显示——访客没有拖动可拖的东西。 -->
   <view class="drag-tip" wx:if="{{!loading && !error && canEdit}}">按住海报拖动信息区 · 按住二维码可单独挪码</view>
-
-  <!-- 只读态说明：访客是从别人那儿转来的，得先说明这是谁的、他能做什么，
-       否则一整块海报加两个按钮会被当成「打不开的页面」。 -->
-  <view class="visitor-tip" wx:if="{{!loading && !error && !canEdit && visitorTip}}">{{visitorTip}}</view>
 
   <!-- 小程序码缺失：必须显式告诉用户。悄悄画一张没有码的图发出去，
        对方扫不出任何东西，等于发了一张废纸（常见原因是后端没配 AppID）。
@@ -296,6 +311,9 @@
       </view>
       <view class="opt-tip">按住海报拖动更快，点「位置」时码会显形</view>
     </block>
+  </view>
+
+    </scroll-view>
   </view>
 
   <view class="actions">

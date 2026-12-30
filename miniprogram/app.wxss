@@ -1129,16 +1129,42 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 /* 海报入口 + 海报页 */
 .poster-entry { padding: 24rpx; }
 .poster-btn { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); font-size: 28rpx; }
-/* 底部留出悬浮操作栏的高度：按钮 fixed 后脱离文档流，不给页面垫 padding，
-   背景横滑条的最后一项 / 位置面板的最后一行会被压在栏底下点不到。
-   96rpx ≈ 按钮 30rpx 字 + 上下 16rpx padding，再加安全区，给足一点不亏。 */
-.poster-page { padding: 24rpx 24rpx calc(120rpx + env(safe-area-inset-bottom)); }
-.poster-canvas { width: 320px; height: 460px; background: #fff; border-radius: 12rpx; }
-/* 海报页：canvas 与「生成中 / 失败」覆盖层叠在同一块 320×460 的舞台上。
-   margin: 0 auto 让这块固定宽的舞台水平居中：画布是 block 且宽固定 320px，
-   不居中的话右侧会多出一整条留白（640rpx 画布放在 702rpx 可用宽里，右侧空 62rpx），
-   而下面的提示文字是 text-align:center、工具条是撑满，画布一偏就显得整页歪了。 */
-.poster-stage { position: relative; width: 320px; height: 460px; margin: 0 auto; }
+/* 固定舞台 + 可展开配置抽屉：整页不滚动，只占满一屏。
+   上半是画布舞台（flex:1，画布按剩余高度等比 re-fit），下半是固定抽屉，
+   最底是固定保存/发送栏。三者各占独立区域，预览与配置不再争抢同一条滚动轴。 */
+.poster-page {
+  height: 100vh; box-sizing: border-box; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center;
+}
+.poster-stage-area {
+  flex: 1; width: 100%; min-height: 0; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.poster-canvas { width: 100%; height: 100%; display: block; background: #fff; border-radius: 12rpx; }
+/* canvas 与「生成中 / 失败」覆盖层叠在同一块舞台上。
+   显示尺寸由页面按窗口算好后内联下发（stageW / stageH），
+   画布内部绘制仍固定 320×460×dpr，缩小预览不影响导出清晰度。 */
+.poster-stage { position: relative; flex-shrink: 0; margin: 0 auto; }
+
+/* 配置抽屉：贴在固定底栏之上，bottom / height 由 JS 按安全区下发，
+   与 .actions 的实际高度严格对齐，不靠两套 calc 猜。 */
+.poster-drawer {
+  position: fixed; left: 0; right: 0; z-index: 7;
+  box-sizing: border-box; padding: 0 24rpx;
+  display: flex; flex-direction: column;
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1rpx solid rgba(0, 0, 0, 0.06);
+  border-radius: 20rpx 20rpx 0 0;
+  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
+}
+.drawer-handle {
+  height: 48rpx; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; gap: 12rpx;
+}
+.drawer-handle-hover { opacity: 0.7; }
+.drawer-grip { width: 48rpx; height: 6rpx; border-radius: 3rpx; background: #d9dde5; }
+.drawer-handle-txt { font-size: 22rpx; color: #909399; }
+.drawer-scroll { width: 100%; }
 .poster-mask {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
   background: #fff; border-radius: 12rpx;
@@ -1149,12 +1175,12 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 /* 保存 / 发送是海报页的落脚点，固定在底部常驻可见，不用滑到页尾才够得着。
    z-index 沿用 .action-bar 的 8：高于正文与横滑条，低于弹窗 .mask(10)，
    隐私授权弹窗仍能盖住按钮。安全区留白避免全面屏底部被系统手势条遮挡。
-   半透明底 + 阴影：纯白不透明栏会把下面的背景缩略图整排切掉，用户不知道
-   后面还有内容；半透明能透出配置项、阴影说明「这层是浮在上面的」，
-   商业 App 的底部栏通行做法。不用 backdrop-filter——小程序各端支持不一，
-   毛玻璃失败会退回纯透明、按钮字压在图上更难读，半透明白底最稳。 */
+   半透明底 + 阴影：与上方抽屉之间有清晰的层次边界；不用 backdrop-filter
+   （小程序各端支持不一，毛玻璃失败会退回纯透明、按钮字压在图上更难读）。
+   min-height 76px 与 poster.ts 的 ACTIONS_BASE_H 同口径，抽屉 bottom 按它 + 安全区下发。 */
 .actions {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex;
+  min-height: 76px; box-sizing: border-box;
   background: rgba(255, 255, 255, 0.92);
   border-top: 1rpx solid rgba(0, 0, 0, 0.06);
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);

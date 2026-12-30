@@ -218,6 +218,73 @@ type Geo = {
   }
 }
 
+// ===== 固定舞台 + 可展开配置抽屉（视口分层） =====
+// 画布内部绘制永远是 CANVAS_W × CANVAS_H（backing store 另乘 dpr），
+// 只把舞台上 CSS 显示尺寸按「窗口剩余高度」等比缩放：导出清晰度不变，
+// 且预览与配置不再争抢同一条滚动轴——舞台固定在上方，抽屉固定在底栏之上。
+const STAGE_PAD_TOP = 12 // 舞台顶部留白（px）
+const STAGE_PAD_Y = 16 // 舞台上下合计留白（px）
+const DRAWER_PEEK_H = 172 // 收起档：把手 + 工具条 + 一整行配置项（背景缩略图 156rpx + 提示行）
+const DRAWER_OPEN_MAX_H = 300
+const DRAWER_OPEN_RATIO = 0.42
+const ACTIONS_BASE_H = 76 // 固定底栏不含安全区：16rpx+按钮约44px+16rpx
+const MIN_STAGE_SCALE = 0.35
+
+export function safeBottomOf(info: any): number {
+  if (info && typeof info.screenHeight === 'number' && info.safeArea && typeof info.safeArea.bottom === 'number') {
+    return Math.max(0, info.screenHeight - info.safeArea.bottom)
+  }
+  return Math.max(0, Number(info && info.safeAreaInsets && info.safeAreaInsets.bottom) || 0)
+}
+
+export function drawerHeightFor(windowHeight: number, expanded: boolean): number {
+  if (!expanded) return DRAWER_PEEK_H
+  const h = Math.round(windowHeight * DRAWER_OPEN_RATIO)
+  return Math.min(DRAWER_OPEN_MAX_H, Math.max(DRAWER_PEEK_H + 40, h))
+}
+
+// 纯函数：由窗口信息算舞台显示尺寸与抽屉/底栏占位。
+// 拿不到真实 windowHeight（老基础库 / 测试桩）时不臆测缩放，保持 1:1，
+// 避免无端把画布缩到 0.876 让拖动坐标与既有行为全部漂移。
+export function stageMetrics(info: any, expanded: boolean) {
+  const winH = Number(info && info.windowHeight)
+  const actionsH = ACTIONS_BASE_H + safeBottomOf(info)
+  if (!Number.isFinite(winH) || winH <= 0) {
+    return {
+      scale: 1,
+      stageW: CANVAS_W,
+      stageH: CANVAS_H,
+      drawerH: drawerHeightFor(667, expanded),
+      actionsH,
+    }
+  }
+  const winW = Math.max(240, Number(info && info.windowWidth) || 375)
+  const drawerH = drawerHeightFor(winH, expanded)
+  const pagePadX = 24 // .poster-page 左右 24rpx 合计 = 24px @ 375 宽
+  const availW = Math.max(160, winW - pagePadX)
+  const availH = Math.max(120, winH - actionsH - drawerH - STAGE_PAD_Y)
+  const raw = Math.min(1, availW / CANVAS_W, availH / CANVAS_H)
+  const scale = Math.max(MIN_STAGE_SCALE, Math.min(1, Math.round(raw * 10000) / 10000))
+  return {
+    scale,
+    stageW: Math.round(CANVAS_W * scale),
+    stageH: Math.round(CANVAS_H * scale),
+    drawerH,
+    actionsH,
+  }
+}
+
+// 画布几何（320×460 坐标系）→ 舞台 CSS 像素坐标。
+// 二维码热区按缩放比换算；拖动增量则反向除以缩放比（见 onDragMove）。
+export function scaleQrRect(geo: Geo, scale: number) {
+  const s = scale > 0 ? scale : 1
+  return {
+    left: Math.round(geo.qr.x * s),
+    top: Math.round(geo.qr.y * s),
+    size: Math.round(geo.qr.size * s),
+  }
+}
+
 Page({
   data: {
     staffId: 0,
@@ -311,11 +378,42 @@ Page({
     // 只读态的一行说明：告诉访客这是谁的名片、他能做什么（见 wxml）
     visitorTip: '',
     uploading: false,
-    // 二维码的透明热区（canvas 坐标系 = CSS px，画布固定 320×460）。
+    // 二维码的透明热区（舞台 CSS 像素 = 画布几何 × stageScale）。
     // 独立成一个热区而不是靠算触摸点：算坐标要拿 canvas 的 boundingClientRect，
     // 而拖动是同步的、拿不到异步查询结果，第一下必然错位。热区由几何直接给出，
     // 天然准，且手指按下时就已经锁定在码上，拖的过程中热区不用跟着动。
     qrRect: { left: 0, top: 0, size: 0 },
+    // 固定舞台 + 可展开配置抽屉：默认收起档让预览尽量大且完整露出一行配置；
+    // 展开档把抽屉抬高露出全部选项，画布同步等比 re-fit。
+    stageScale: 1,
+    stageW: CANVAS_W,
+    stageH: CANVAS_H,
+    stagePadTop: STAGE_PAD_TOP,
+    drawerExpanded: false,
+    drawerH: DRAWER_PEEK_H,
+    actionsH: ACTIONS_BASE_H,
+  },
+  // 按窗口当前可用高度重算舞台与抽屉占位。切换抽屉档位时调用，
+  // 缩放比变了要把二维码热区按新比例重算一次，否则热区还停在上一个尺寸上。
+  applyStageFit() {
+    const info = typeof wx.getWindowInfo === 'function'
+      ? wx.getWindowInfo()
+      : (typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : {})
+    const m = stageMetrics(info, this.data.drawerExpanded)
+    this.setData({
+      stageScale: m.scale,
+      stageW: m.stageW,
+      stageH: m.stageH,
+      drawerH: m.drawerH,
+      actionsH: m.actionsH,
+    })
+    if (this._geo) this.syncQrRect(this._geo)
+  },
+  // 抽屉两档吸附：收起看大图 + 一行配置，展开看全部配置项。
+  toggleDrawer() {
+    const expanded = !this.data.drawerExpanded
+    this.setData({ drawerExpanded: expanded })
+    this.applyStageFit()
   },
   onLoad(query: any) {
     let staffId = parseInt(query.staffId || '0', 10)
@@ -325,6 +423,7 @@ Page({
       if (m) staffId = parseInt(m[1], 10)
     }
     this.setData({ staffId, canUpload: !!wx.getStorageSync('empToken') })
+    this.applyStageFit()
     // 先起跑图片预热，与下面的接口请求**并行**（顺序有意义：预热是同步发请求，
     // 放前面能让三张图的首字节更早出网络）。拿不到快照时它什么也不做，
     // 行为与改造前一模一样。
@@ -1047,8 +1146,11 @@ Page({
     d.moved = true
     // 用「增量 + 每帧夹紧」而不是「起点 + 总位移」：后者拖到边界再往回拉时，
     // 前半个行程都在填补越界的差值，手指动了画面不动，像卡住一样。
-    const dx = t.clientX - d.lastX
-    const dy = t.clientY - d.lastY
+    // 舞台等比缩小后，手指在屏幕上的 px 位移要除以缩放比才是画布坐标的位移，
+    // 否则缩小到 0.7 时拖一下会走 1.4 倍、越界夹紧也跟着失真。
+    const s = this.data.stageScale || 1
+    const dx = (t.clientX - d.lastX) / s
+    const dy = (t.clientY - d.lastY) / s
     d.lastX = t.clientX
     d.lastY = t.clientY
     const L = this.data.layout
@@ -1755,11 +1857,7 @@ Page({
   syncQrRect(geo: Geo) {
     if (this._drag) return
     const cur = this.data.qrRect
-    const next = {
-      left: Math.round(geo.qr.x),
-      top: Math.round(geo.qr.y),
-      size: Math.round(geo.qr.size),
-    }
+    const next = scaleQrRect(geo, this.data.stageScale || 1)
     if (cur && cur.left === next.left && cur.top === next.top && cur.size === next.size) return
     this.setData({ qrRect: next })
   },
