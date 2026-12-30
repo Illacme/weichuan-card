@@ -1411,6 +1411,22 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   color: #fff; background: rgba(var(--wc-primary-rgb), 0.9);
   border-radius: 8rpx 0 8rpx 0;
 }
+/* 自定义文字热区：与二维码热区同口径，只在「位置」工具下显形 */
+.custom-text-hit {
+  position: absolute; box-sizing: border-box;
+  border: 2rpx dashed transparent; border-radius: 8rpx;
+}
+.custom-text-hit.show {
+  border-color: rgba(var(--wc-primary-rgb), 0.9);
+  background: rgba(var(--wc-primary-rgb), 0.06);
+}
+/* 角标放在热区上沿之上，避免「位置」页显形时挡住标语本身 */
+.custom-text-hit-label {
+  position: absolute; left: 0; top: -22rpx;
+  font-size: 18rpx; line-height: 1; padding: 4rpx 8rpx;
+  color: #fff; background: rgba(var(--wc-primary-rgb), 0.9);
+  border-radius: 8rpx 0 8rpx 0;
+}
 /* 只读态说明（海报页访客视角）：它是「这是什么 + 我能做什么」，居中偏灰蓝 */
 .visitor-tip {
   font-size: 25rpx;

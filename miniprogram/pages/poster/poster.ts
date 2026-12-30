@@ -158,6 +158,10 @@ const DEFAULT_LAYOUT = {
   customText: '',
   offsetX: 0,
   offsetY: 0,
+  // 自定义文字的单独位置：在信息区整体位移之上再微调，和二维码一样互不牵连。
+  // 标语常常要落在背景留白处而不是跟着姓名走，不能只靠整块信息位移。
+  customTextOffsetX: 0,
+  customTextOffsetY: 0,
   // 二维码单独的位置：与内容互不影响（想码居中就居中，想码靠角就靠角）
   qrOffsetX: 0,
   qrOffsetY: 0,
@@ -185,6 +189,7 @@ type TextItem = {
   maxWidth: number
   dim?: boolean // 次要信息（职位/地址）用半透明，弱化层级
   accent?: boolean // 自定义文字用主色强调，和名片信息区分开
+  customText?: boolean // 标记自定义文字那一行（拖动热区 / 独立偏移只作用于它）
 }
 type Geo = {
   items: TextItem[]
@@ -198,10 +203,14 @@ type Geo = {
   // 提示文字跟着二维码走（码被拖到画布上方时，提示不能还钉在底部）
   // show=false：码被拖到贴近底边，提示放不下，宁可不画也别压在码上
   hint: { x: number; y: number; show: boolean } | null
+  // 自定义文字行的实际包围盒（画布坐标，已含内容位移与独立位移），供独立热区定位
+  customText: { left: number; top: number; right: number; bottom: number } | null
   // 夹紧后的**实际**位移：拖动时想给的值可能越界，回写存储要用这个值，
   // 否则「拖到边界后松手」会把一个画不出来的偏移存进去
   offsetX: number
   offsetY: number
+  customTextOffsetX: number
+  customTextOffsetY: number
   qrOffsetX: number
   qrOffsetY: number
   // 可拖区间（相对默认位置的位移，px）。由内容包围盒算出，
@@ -211,6 +220,10 @@ type Geo = {
     contentXMax: number
     contentYMin: number
     contentYMax: number
+    customTextXMin: number
+    customTextXMax: number
+    customTextYMin: number
+    customTextYMax: number
     qrXMin: number
     qrXMax: number
     qrYMin: number
@@ -395,6 +408,26 @@ export function scaleQrRect(geo: Geo, scale: number) {
   }
 }
 
+// 自定义文字热区：由几何包围盒换算到舞台 CSS 像素。
+// 与二维码一样只乘 stageLayoutScale（.poster-stage 自带 stageK 变换，不能再乘一次）。
+// 热区四周外扩 8px 画布坐标，让 13px 的小字也有顺手的触控面积。
+const CUSTOM_TEXT_HIT_PAD = 8
+export function scaleCustomTextRect(geo: Geo, scale: number) {
+  const s = scale > 0 ? scale : 1
+  const box = geo && geo.customText
+  if (!box) return { left: 0, top: 0, width: 0, height: 0 }
+  const left = Math.max(0, box.left - CUSTOM_TEXT_HIT_PAD)
+  const top = Math.max(0, box.top - CUSTOM_TEXT_HIT_PAD)
+  const right = Math.min(CANVAS_W, box.right + CUSTOM_TEXT_HIT_PAD)
+  const bottom = Math.min(CANVAS_H, box.bottom + CUSTOM_TEXT_HIT_PAD)
+  return {
+    left: Math.round(left * s),
+    top: Math.round(top * s),
+    width: Math.round(Math.max(0, right - left) * s),
+    height: Math.round(Math.max(0, bottom - top) * s),
+  }
+}
+
 Page({
   data: {
     staffId: 0,
@@ -495,6 +528,8 @@ Page({
     // 而拖动是同步的、拿不到异步查询结果，第一下必然错位。热区由几何直接给出，
     // 天然准，且手指按下时就已经锁定在码上，拖的过程中热区不用跟着动。
     qrRect: { left: 0, top: 0, size: 0 },
+    // 自定义文字热区（同样按 stageLayoutScale 换算，避免舞台缩放导致双重缩小）
+    customTextRect: { left: 0, top: 0, width: 0, height: 0 },
     // 固定舞台 + 跟手滑出配置抽屉：抽屉常驻最大展开高度，靠 translateY 露出收起/展开档；
     // 舞台以收起档 1:1 画布为基准，用 transform 同步缩放，全程不触发布局重排。
     stageScale: 1,
@@ -1305,13 +1340,33 @@ Page({
   qrDown() {
     this.nudgeQr(0, OFFSET_STEP)
   },
-  // 复位拆成两个：拖歪了想回原位，指的从来只是「我刚弄乱的那一块」。
-  // 一起归零会顺手把另一块也挪回去——用户会以为自己的调整没保存上。
+  // 自定义文字的按钮微调：与内容、码完全独立，夹紧区间同样来自几何。
+  nudgeCustomText(dx: number, dy: number) {
+    const g = this._geo
+    const L = this.data.layout
+    const xr = g ? [g.range.customTextXMin, g.range.customTextXMax] : [-OFFSET_LIMIT, OFFSET_LIMIT]
+    const yr = g ? [g.range.customTextYMin, g.range.customTextYMax] : [-OFFSET_LIMIT, OFFSET_LIMIT]
+    this.applyLayout({
+      customTextOffsetX: clampNum((L.customTextOffsetX || 0) + dx, xr[0], xr[1]),
+      customTextOffsetY: clampNum((L.customTextOffsetY || 0) + dy, yr[0], yr[1]),
+    })
+  },
+  customTextUp() {
+    this.nudgeCustomText(0, -OFFSET_STEP)
+  },
+  customTextDown() {
+    this.nudgeCustomText(0, OFFSET_STEP)
+  },
+  // 复位按对象拆开：拖歪了想回原位，指的从来只是「我刚弄乱的那一块」。
+  // 一起归零会顺手把另外两块也挪回去——用户会以为自己的调整没保存上。
   resetContent() {
     this.applyLayout({ offsetX: 0, offsetY: 0 })
   },
   resetQr() {
     this.applyLayout({ qrOffsetX: 0, qrOffsetY: 0 })
+  },
+  resetCustomText() {
+    this.applyLayout({ customTextOffsetX: 0, customTextOffsetY: 0 })
   },
 
   // ---- 拖动调整位置 ----
@@ -1319,9 +1374,10 @@ Page({
   // 为什么拖比点按钮好：位置是个「看着调」的活儿，用户看到海报偏上了，第一反应
   // 是按住往下拽，而不是去数「点了三次下移」。按钮保留下来做精调（每次 10px）。
   //
-  // 拖谁由「按在哪儿」决定：按在二维码热区（.qr-hit）上是拖码，按在其余任何地方
-  // 是拖整块信息。两个对象各有各的偏移，互不牵连——以前二维码钉死在底部居中，
-  // 用户想把它挪开一点只能整张海报一起动，结果文字也跟着歪。
+  // 拖谁由「按在哪儿」决定：按在二维码热区（.qr-hit）上是拖码，按在自定义文字热区
+  // （.custom-text-hit）上是拖标语，按在其余任何地方是拖整块信息。三个对象各有各的
+  // 偏移，互不牵连——以前二维码钉死在底部居中、标语只能跟着姓名一起动，
+  // 用户想单独挪其中一个只能整张海报一起动，结果别的元素也跟着歪。
   //
   // 实现上有三个坑，都在下面处理了：
   // 1) 每帧都 setData + 导出图片会卡：setData 走视图层通信，canvasToTempFilePath
@@ -1335,7 +1391,7 @@ Page({
     const t = e.touches && e.touches[0]
     if (!t) return
     const ds = (e.currentTarget && e.currentTarget.dataset) || {}
-    const target = ds.target === 'qr' ? 'qr' : 'content'
+    const target = ds.target === 'qr' ? 'qr' : ds.target === 'customText' ? 'customText' : 'content'
     const geo = this._geo
     this._drag = {
       target,
@@ -1348,12 +1404,16 @@ Page({
       bx: geo
         ? target === 'qr'
           ? [geo.range.qrXMin, geo.range.qrXMax]
-          : [geo.range.contentXMin, geo.range.contentXMax]
+          : target === 'customText'
+            ? [geo.range.customTextXMin, geo.range.customTextXMax]
+            : [geo.range.contentXMin, geo.range.contentXMax]
         : [-OFFSET_LIMIT, OFFSET_LIMIT],
       by: geo
         ? target === 'qr'
           ? [geo.range.qrYMin, geo.range.qrYMax]
-          : [geo.range.contentYMin, geo.range.contentYMax]
+          : target === 'customText'
+            ? [geo.range.customTextYMin, geo.range.customTextYMax]
+            : [geo.range.contentYMin, geo.range.contentYMax]
         : [-OFFSET_LIMIT, OFFSET_LIMIT],
     }
   },
@@ -1383,11 +1443,17 @@ Page({
             qrOffsetX: clampNum(L.qrOffsetX + dx, d.bx[0], d.bx[1]),
             qrOffsetY: clampNum(L.qrOffsetY + dy, d.by[0], d.by[1]),
           }
-        : {
-            ...L,
-            offsetX: clampNum(L.offsetX + dx, d.bx[0], d.bx[1]),
-            offsetY: clampNum(L.offsetY + dy, d.by[0], d.by[1]),
-          }
+        : d.target === 'customText'
+          ? {
+              ...L,
+              customTextOffsetX: clampNum(L.customTextOffsetX + dx, d.bx[0], d.bx[1]),
+              customTextOffsetY: clampNum(L.customTextOffsetY + dy, d.by[0], d.by[1]),
+            }
+          : {
+              ...L,
+              offsetX: clampNum(L.offsetX + dx, d.bx[0], d.bx[1]),
+              offsetY: clampNum(L.offsetY + dy, d.by[0], d.by[1]),
+            }
     this.render()
   },
   onDragEnd() {
@@ -1449,6 +1515,8 @@ Page({
       customText: cur.customText,
       offsetX: cur.offsetX,
       offsetY: cur.offsetY,
+      customTextOffsetX: cur.customTextOffsetX,
+      customTextOffsetY: cur.customTextOffsetY,
       qrOffsetX: cur.qrOffsetX,
       qrOffsetY: cur.qrOffsetY,
       dailyDateStyle: cur.dailyDateStyle,
@@ -1596,7 +1664,7 @@ Page({
         baseBottom = y
       }
       if (L.customText) {
-        items.push({ text: L.customText, x: cx, y: y + 18, size: 13, align: 'center', maxWidth: innerMaxW, accent: true })
+        items.push({ text: L.customText, x: cx, y: y + 18, size: 13, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
         y += 20
         baseBottom = y
       }
@@ -1615,7 +1683,7 @@ Page({
       }
       baseBottom = y + 6
       if (L.customText) {
-        items.push({ text: L.customText, x: cx, y: y + 34, size: 13, align: 'center', maxWidth: innerMaxW, accent: true })
+        items.push({ text: L.customText, x: cx, y: y + 34, size: 13, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
         baseBottom = y + 34
       }
     } else if (L.template === 'card') {
@@ -1658,7 +1726,7 @@ Page({
         y += 17
       }
       if (L.customText) {
-        items.push({ text: L.customText, x: cp * 2, y: y + 12, size: 12, maxWidth: W - cp * 4, accent: true })
+        items.push({ text: L.customText, x: cp * 2, y: y + 12, size: 12, maxWidth: W - cp * 4, accent: true, customText: true })
         y += 18
       }
       baseBottom = y + cp
@@ -1684,8 +1752,8 @@ Page({
       }
       baseBottom = Math.max(y, L.showAvatar ? top + 6 + s : 0)
       let infoY = L.showAvatar ? top + s + 34 : y + 10
-      const row = (text: string, size: number, dim: boolean, accent?: boolean) => {
-        items.push({ text, x: right, y: infoY + 14, size, align: 'right', maxWidth: W - pad * 2, dim, accent })
+      const row = (text: string, size: number, dim: boolean, accent?: boolean, custom?: boolean) => {
+        items.push({ text, x: right, y: infoY + 14, size, align: 'right', maxWidth: W - pad * 2, dim, accent, customText: custom })
         infoY += size >= 14 ? 22 : 20
         baseBottom = Math.max(baseBottom, infoY)
       }
@@ -1694,7 +1762,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机 ' + emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
-      if (L.customText) row(L.customText, 13, false, true)
+      if (L.customText) row(L.customText, 13, false, true, true)
     } else if (L.template === 'left') {
       // 大字：姓名放大到 27px 独占一行，下面压一条主色短线，信息紧凑左对齐。
       // 像一张「个人抬头」而不是名片——姓名本身就是画面主角。
@@ -1714,8 +1782,8 @@ Page({
       }
       baseBottom = Math.max(y, L.showAvatar ? top + s : 0)
       let infoY = y + 8
-      const row = (text: string, size: number, dim: boolean, accent?: boolean) => {
-        items.push({ text, x: pad, y: infoY + 14, size, maxWidth: innerMaxW, dim, accent })
+      const row = (text: string, size: number, dim: boolean, accent?: boolean, custom?: boolean) => {
+        items.push({ text, x: pad, y: infoY + 14, size, maxWidth: innerMaxW, dim, accent, customText: custom })
         infoY += 20
         baseBottom = Math.max(baseBottom, infoY)
       }
@@ -1724,7 +1792,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机 ' + emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
-      if (L.customText) row(L.customText, 13, false, true)
+      if (L.customText) row(L.customText, 13, false, true, true)
     } else if (L.template === 'stack') {
       // 清单：每行「标签 + 值」两列对齐。信息密度最高的一套——
       // 九项全开时只有它还能看清「哪个是公司、哪个是座机」。
@@ -1747,10 +1815,10 @@ Page({
       baseBottom = y
       const labelW = 40
       const valX = pad + labelW
-      const row = (label: string, val: string, size: number, dim: boolean) => {
+      const row = (label: string, val: string, size: number, dim: boolean, custom?: boolean) => {
         // 标签用小字：它回答「这一行是什么」，不是内容本身
         items.push({ text: label, x: pad, y: y + 14, size: 11, maxWidth: labelW, dim: true })
-        items.push({ text: val, x: valX, y: y + 14, size, maxWidth: W - pad - valX, dim })
+        items.push({ text: val, x: valX, y: y + 14, size, maxWidth: W - pad - valX, dim, customText: custom })
         y += 20
         baseBottom = Math.max(baseBottom, y)
       }
@@ -1759,7 +1827,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机', emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机', emp.landline, 13, false)
       if (L.showEmail && emp.email) row('邮箱', emp.email, 12, true)
-      if (L.customText) row('寄语', L.customText, 13, false)
+      if (L.customText) row('寄语', L.customText, 13, false, true)
     } else if (L.template === 'poster') {
       // 画报：内容整体下沉到画布中下部，上方整块留给背景图主体——
       // 风景 / 人物类背景的上半部分往往最好看，压满文字就白瞎了。
@@ -1783,8 +1851,8 @@ Page({
         y += 20
       }
       baseBottom = y
-      const row = (text: string, size: number, dim: boolean, accent?: boolean) => {
-        items.push({ text, x: cx, y: y + 14, size, align: 'center', maxWidth: innerMaxW, dim, accent })
+      const row = (text: string, size: number, dim: boolean, accent?: boolean, custom?: boolean) => {
+        items.push({ text, x: cx, y: y + 14, size, align: 'center', maxWidth: innerMaxW, dim, accent, customText: custom })
         y += 20
         baseBottom = Math.max(baseBottom, y)
       }
@@ -1793,7 +1861,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机 ' + emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
-      if (L.customText) row(L.customText, 13, false, true)
+      if (L.customText) row(L.customText, 13, false, true, true)
     } else {
       // 经典：头像左上，右侧姓名职位，公司/地址/电话竖排在下方
       const left = pad
@@ -1842,7 +1910,7 @@ Page({
         baseBottom = Math.max(baseBottom, infoY)
       }
       if (L.customText) {
-        items.push({ text: L.customText, x: left, y: infoY + 16, size: 13, maxWidth: innerMaxW, accent: true })
+        items.push({ text: L.customText, x: left, y: infoY + 16, size: 13, maxWidth: innerMaxW, accent: true, customText: true })
         infoY += 22
         baseBottom = Math.max(baseBottom, infoY)
       }
@@ -1879,6 +1947,28 @@ Page({
       }
     }
 
+    // 2.5) 自定义文字独立位移：叠在信息区整体平移之上，区间按这行文字自己的包围盒算。
+    //      标语常常要落在背景留白处（不能跟着姓名一起动），所以单独一层偏移；
+    //      夹紧用「当前这行文字」的真实范围，保证独立拖动也不会把字拖出画布。
+    const ct = items.find((it) => it.customText)
+    let ctBox: Geo['customText'] = null
+    let ctOffX = 0
+    let ctOffY = 0
+    let ctX: [number, number] = [0, 0]
+    let ctY: [number, number] = [0, 0]
+    if (ct) {
+      const base = itemRect(ct, measure)
+      ctX = shiftRange(base.left, base.right, W, EDGE_MARGIN)
+      ctY = shiftRange(base.top, base.bottom, H, EDGE_MARGIN)
+      ctOffX = clampNum(L.customTextOffsetX || 0, ctX[0], ctX[1])
+      ctOffY = clampNum(L.customTextOffsetY || 0, ctY[0], ctY[1])
+      if (ctOffX || ctOffY) {
+        ct.x += ctOffX
+        ct.y += ctOffY
+      }
+      ctBox = itemRect(ct, measure)
+    }
+
     // 3) 二维码：尺寸默认按内容高度自适应（内容越高留给码的地方越少），
     //    也可以由用户指定档位——但指定值同样受「不与内容重叠」约束：
     //    大码压住电话号码比小码难扫得多，用户只会觉得海报坏了。
@@ -1888,12 +1978,16 @@ Page({
     // 这是用户明确关的（做纯形象海报），所以也不该再弹「码没生成」的黄条。
     if (!L.showQr) {
       return {
-        items, avatar, card, rule, light, hint: null,
+        items, avatar, card, rule, light, hint: null, customText: ctBox,
         qr: { x: cx, y: QR_BOTTOM, size: 0 },
-        offsetX: effX, offsetY: effY, qrOffsetX: 0, qrOffsetY: 0,
+        offsetX: effX, offsetY: effY,
+        customTextOffsetX: ctOffX, customTextOffsetY: ctOffY,
+        qrOffsetX: 0, qrOffsetY: 0,
         range: {
           contentXMin: cX[0], contentXMax: cX[1],
           contentYMin: cY[0], contentYMax: cY[1],
+          customTextXMin: ctX[0], customTextXMax: ctX[1],
+          customTextYMin: ctY[0], customTextYMax: ctY[1],
           qrXMin: 0, qrXMax: 0, qrYMin: 0, qrYMax: 0,
         },
       }
@@ -1929,12 +2023,15 @@ Page({
     const hint = { x: qx + qrSize / 2, y: hintY, show: hintY <= H - 6 }
 
     return {
-      items, avatar, qr, card, rule, light, hint,
+      items, avatar, qr, card, rule, light, hint, customText: ctBox,
       offsetX: effX, offsetY: effY,
+      customTextOffsetX: ctOffX, customTextOffsetY: ctOffY,
       qrOffsetX: qx - baseQx, qrOffsetY: qy - baseQy,
       range: {
         contentXMin: cX[0], contentXMax: cX[1],
         contentYMin: cY[0], contentYMax: cY[1],
+        customTextXMin: ctX[0], customTextXMax: ctX[1],
+        customTextYMin: ctY[0], customTextYMax: ctY[1],
         qrXMin, qrXMax, qrYMin, qrYMax,
       },
     }
@@ -2020,6 +2117,7 @@ Page({
         that._geo = geo
         that.reconcileOffsets(geo)
         that.syncQrRect(geo)
+        that.syncCustomTextRect(geo)
         // 自定义背景是用户随手拍的图，底部可能是白墙 / 天空——白字压上去直接糊掉。
         // 内置素材的暗部是生成时烧好的，不需要再叠。
         if (bg && bg.custom && geo.light) {
@@ -2077,6 +2175,7 @@ Page({
     const L = this.data.layout
     if (
       L.offsetX === geo.offsetX && L.offsetY === geo.offsetY &&
+      L.customTextOffsetX === geo.customTextOffsetX && L.customTextOffsetY === geo.customTextOffsetY &&
       L.qrOffsetX === geo.qrOffsetX && L.qrOffsetY === geo.qrOffsetY
     ) {
       return
@@ -2084,6 +2183,7 @@ Page({
     const layout = {
       ...L,
       offsetX: geo.offsetX, offsetY: geo.offsetY,
+      customTextOffsetX: geo.customTextOffsetX, customTextOffsetY: geo.customTextOffsetY,
       qrOffsetX: geo.qrOffsetX, qrOffsetY: geo.qrOffsetY,
     }
     this.data.layout = layout
@@ -2101,6 +2201,20 @@ Page({
     const next = scaleQrRect(geo, this.data.stageLayoutScale || 1)
     if (cur && cur.left === next.left && cur.top === next.top && cur.size === next.size) return
     this.setData({ qrRect: next })
+  },
+
+  // 自定义文字热区同理：只按 stageLayoutScale 换算，不重复乘舞台视觉缩放 stageK。
+  syncCustomTextRect(geo: Geo) {
+    if (this._drag) return
+    const cur = this.data.customTextRect
+    const next = scaleCustomTextRect(geo, this.data.stageLayoutScale || 1)
+    if (
+      cur && cur.left === next.left && cur.top === next.top &&
+      cur.width === next.width && cur.height === next.height
+    ) {
+      return
+    }
+    this.setData({ customTextRect: next })
   },
 
   // lastGeo 最近一次渲染的几何（拖动夹紧要用它的可拖区间）。
@@ -2346,10 +2460,25 @@ export function shiftRange(lo: number, hi: number, canvas: number, margin: numbe
   return min > max ? [0, 0] : [min, max]
 }
 
-// measureBox 量内容包围盒（位移前）。
+// itemRect 量一行文字的包围盒。
 // 左/右按文字实际宽度（超长文字会被 clip 截断，所以按 maxWidth 封顶）；
 // 上/下按字号估字形上下沿——中文常用字大约在基线上方 0.82em、下方 0.2em，
 // 夹紧够用了，不值得为每个字去查 ascent/descent。
+// 内容包围盒与自定义文字热区共用这一套量尺，热区才不会和真字错位。
+function itemRect(
+  it: TextItem,
+  measure?: (text: string, size: number, weight?: string) => number
+) {
+  // 没传 measure（单测 / 还没拿到 ctx）：按 1em/字粗估，宁可估宽一点
+  const w = Math.min(
+    measure ? measure(it.text, it.size, it.weight) : it.text.length * it.size,
+    it.maxWidth
+  )
+  const left = it.align === 'center' ? it.x - w / 2 : it.align === 'right' ? it.x - w : it.x
+  return { left, right: left + w, top: it.y - it.size * 0.82, bottom: it.y + it.size * 0.2 }
+}
+
+// measureBox 量内容包围盒（位移前）。
 function measureBox(
   items: TextItem[],
   avatar: { x: number; y: number; size: number } | null,
@@ -2368,13 +2497,8 @@ function measureBox(
   }
   for (const it of items) {
     if (!it.text) continue
-    // 没传 measure（单测 / 还没拿到 ctx）：按 1em/字粗估，宁可估宽一点
-    const w = Math.min(
-      measure ? measure(it.text, it.size, it.weight) : it.text.length * it.size,
-      it.maxWidth
-    )
-    const l = it.align === 'center' ? it.x - w / 2 : it.x
-    grow(l, l + w, it.y - it.size * 0.82, it.y + it.size * 0.2)
+    const r = itemRect(it, measure)
+    grow(r.left, r.right, r.top, r.bottom)
   }
   if (avatar) grow(avatar.x, avatar.x + avatar.size, avatar.y, avatar.y + avatar.size)
   if (card) grow(card.x, card.x + card.w, card.y, card.y + card.h)
@@ -2417,6 +2541,10 @@ export function normalizeLayout(input: any): Layout {
   if (!isNaN(oy)) out.offsetY = clampNum(oy, -OFFSET_LIMIT, OFFSET_LIMIT)
   const ox = parseInt(input.offsetX, 10)
   if (!isNaN(ox)) out.offsetX = clampNum(ox, -OFFSET_LIMIT, OFFSET_LIMIT)
+  const ctY = parseInt(input.customTextOffsetY, 10)
+  if (!isNaN(ctY)) out.customTextOffsetY = clampNum(ctY, -OFFSET_LIMIT, OFFSET_LIMIT)
+  const ctX = parseInt(input.customTextOffsetX, 10)
+  if (!isNaN(ctX)) out.customTextOffsetX = clampNum(ctX, -OFFSET_LIMIT, OFFSET_LIMIT)
   const qy = parseInt(input.qrOffsetY, 10)
   if (!isNaN(qy)) out.qrOffsetY = clampNum(qy, -OFFSET_LIMIT, OFFSET_LIMIT)
   const qx = parseInt(input.qrOffsetX, 10)

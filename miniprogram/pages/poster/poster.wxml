@@ -36,6 +36,21 @@
     >
       <text class="qr-hit-label" wx:if="{{tool === 'pos'}}">二维码</text>
     </view>
+    <!-- 自定义文字热区：只盖住标语那一行（外扩 8px 方便按住），
+         与二维码热区、信息区拖动层三者互不重叠；位置页下显形，平时完全透明。
+         坐标同样由几何按 stageLayoutScale 换算，见 poster.ts 的 syncCustomTextRect。 -->
+    <view
+      class="custom-text-hit {{tool === 'pos' ? 'show' : ''}}"
+      wx:if="{{!loading && !error && canEdit && customTextRect.width}}"
+      style="left:{{customTextRect.left}}px;top:{{customTextRect.top}}px;width:{{customTextRect.width}}px;height:{{customTextRect.height}}px"
+      data-target="customText"
+      bindtouchstart="onDragStart"
+      catchtouchmove="onDragMove"
+      bindtouchend="onDragEnd"
+      bindtouchcancel="onDragEnd"
+    >
+      <text class="custom-text-hit-label" wx:if="{{tool === 'pos'}}">标语</text>
+    </view>
     <view class="poster-mask" wx:if="{{loading}}">
       <view class="loading">海报生成中…</view>
     </view>
@@ -308,7 +323,7 @@
       <view class="opt-tip">码太大会遮住下面的信息，遮住就选小一档</view>
     </block>
 
-    <!-- 位置：拖动为主、按钮微调为辅。内容区和码各占一行、各有各的复位，
+    <!-- 位置：拖动为主、按钮微调为辅。内容 / 标语 / 码各占一行、各有各的复位，
          读数紧跟在自己那行后面——混在一起写「信息 0,0 · 码 0,0」没人分得清哪个是哪个。 -->
     <block wx:if="{{tool === 'pos'}}">
       <view class="opt-chips">
@@ -318,6 +333,13 @@
         <view class="chip" bindtap="resetContent">复位</view>
         <text class="pos-read">{{layout.offsetX}},{{layout.offsetY}}</text>
       </view>
+      <view class="opt-chips" wx:if="{{layout.customText}}">
+        <text class="opt-sub">标语</text>
+        <view class="chip" bindtap="customTextUp">上移</view>
+        <view class="chip" bindtap="customTextDown">下移</view>
+        <view class="chip" bindtap="resetCustomText">复位</view>
+        <text class="pos-read">{{layout.customTextOffsetX}},{{layout.customTextOffsetY}}</text>
+      </view>
       <view class="opt-chips">
         <text class="opt-sub">码</text>
         <view class="chip" bindtap="qrUp">上移</view>
@@ -325,7 +347,7 @@
         <view class="chip" bindtap="resetQr">复位</view>
         <text class="pos-read">{{layout.qrOffsetX}},{{layout.qrOffsetY}}</text>
       </view>
-      <view class="opt-tip">按住海报拖动更快，点「位置」时码会显形</view>
+      <view class="opt-tip">按住海报、标语或码拖动更快，点「位置」时轮廓会显形</view>
     </block>
   </view>
 

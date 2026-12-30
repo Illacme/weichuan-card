@@ -139,6 +139,8 @@ func TestPosterLayoutPatchClampsOffset(t *testing.T) {
 	require.Equal(t, -posterOffsetLimit, posterLayoutPatch{OffsetX: &small}.resolve().OffsetX)
 	require.Equal(t, posterOffsetLimit, posterLayoutPatch{QrOffsetX: &big}.resolve().QrOffsetX)
 	require.Equal(t, -posterOffsetLimit, posterLayoutPatch{QrOffsetY: &small}.resolve().QrOffsetY)
+	require.Equal(t, posterOffsetLimit, posterLayoutPatch{CustomTextOffsetX: &big}.resolve().CustomTextOffsetX)
+	require.Equal(t, -posterOffsetLimit, posterLayoutPatch{CustomTextOffsetY: &small}.resolve().CustomTextOffsetY)
 
 	// 上限必须大于画布长边，否则「拖到画布另一头」会被后端截断
 	require.Greater(t, posterOffsetLimit, 460, "上限不能小于画布长边，否则贴边拖不过去")
@@ -150,12 +152,16 @@ func TestPosterLayoutPatchClampsOffset(t *testing.T) {
 		require.Equal(t, v, posterLayoutPatch{OffsetY: &x}.resolve().OffsetY)
 		require.Equal(t, v, posterLayoutPatch{QrOffsetX: &x}.resolve().QrOffsetX)
 		require.Equal(t, v, posterLayoutPatch{QrOffsetY: &x}.resolve().QrOffsetY)
+		require.Equal(t, v, posterLayoutPatch{CustomTextOffsetX: &x}.resolve().CustomTextOffsetX)
+		require.Equal(t, v, posterLayoutPatch{CustomTextOffsetY: &x}.resolve().CustomTextOffsetY)
 	}
 
 	// 没传就必须是 0，不能继承上次的偏移
 	d := posterLayoutPatch{}.resolve()
 	require.Equal(t, 0, d.OffsetX)
 	require.Equal(t, 0, d.OffsetY)
+	require.Equal(t, 0, d.CustomTextOffsetX)
+	require.Equal(t, 0, d.CustomTextOffsetY)
 	require.Equal(t, 0, d.QrOffsetX)
 	require.Equal(t, 0, d.QrOffsetY)
 }

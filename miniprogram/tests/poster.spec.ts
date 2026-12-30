@@ -3097,3 +3097,156 @@ describe('poster 页 · 首次缓存提示', () => {
       .toMatch(/\.bg-hint \{[^}]*min-height: 30rpx/)
   })
 })
+
+// ---- 自定义文字独立拖动 ----
+// 标语以前只是 items 里的一行，只能跟着内容区整体位移；现在它有独立偏移、
+// 独立热区与位置页签，和「内容」「码」三者互不牵连。
+describe('poster 页 · 自定义文字独立拖动', () => {
+  async function setup(customText = '专注企业数字化服务', extra: Record<string, any> = {}) {
+    const opts = await loadPage()
+    stubStorage({})
+    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    page.setData({
+      bgId: 'poster-brand',
+      layout: {
+        ...page.data.layout,
+        customText,
+        offsetX: 0, offsetY: 0,
+        customTextOffsetX: 0, customTextOffsetY: 0,
+        qrOffsetX: 0, qrOffsetY: 0,
+        ...extra,
+      },
+    })
+    // 用例直接改了 data.layout（加了标语），同步重算几何，否则拖动还按旧版式的区间夹紧
+    page._geo = page.computeGeometry(320, 460, true)
+    page.syncCustomTextRect(page._geo)
+    return page
+  }
+
+  it('几何：独立偏移只挪标语行，内容 / 头像 / 二维码都不动，且按本行包围盒夹紧', async () => {
+    const page = await setup()
+    const base = page.computeGeometry(320, 460, true)
+    const ctBase = base.items.find((it: any) => it.customText)
+    expect(ctBase).toBeTruthy()
+    expect(base.customText).toBeTruthy()
+
+    page.setData({ layout: { ...page.data.layout, customTextOffsetX: 20, customTextOffsetY: -24 } })
+    const moved = page.computeGeometry(320, 460, true)
+    const ctMoved = moved.items.find((it: any) => it.customText)
+    expect(ctMoved.x - ctBase.x).toBe(20)
+    expect(ctMoved.y - ctBase.y).toBe(-24)
+    expect(moved.items[0].x).toBe(base.items[0].x)
+    expect(moved.items[0].y).toBe(base.items[0].y)
+    expect(moved.avatar.x).toBe(base.avatar.x)
+    expect(moved.avatar.y).toBe(base.avatar.y)
+    expect(moved.qr).toEqual(base.qr)
+    expect(moved.qrOffsetX).toBe(0)
+    expect(moved.qrOffsetY).toBe(0)
+    // 热区包围盒紧跟标语行，位移量与标语偏移完全一致、且留在画布内
+    expect(moved.customText.left - base.customText.left).toBe(20)
+    expect(moved.customText.top - base.customText.top).toBe(-24)
+    expect(moved.customText.left).toBeGreaterThanOrEqual(8)
+    expect(moved.customText.top).toBeGreaterThanOrEqual(8)
+    expect(moved.customTextOffsetX).toBe(20)
+    expect(moved.customTextOffsetY).toBe(-24)
+
+    // 越界拖动会被夹紧，reconcileOffsets 把真实值回写，防止存储里全是骗人的大数字
+    page.setData({ layout: { ...page.data.layout, customTextOffsetX: 999, customTextOffsetY: -999 } })
+    const clamped = page.computeGeometry(320, 460, true)
+    expect(clamped.customTextOffsetX).toBe(clamped.range.customTextXMax)
+    expect(clamped.customTextOffsetY).toBe(clamped.range.customTextYMin)
+    expect(clamped.customText.left).toBeGreaterThanOrEqual(8 - 1)
+    expect(clamped.customText.top).toBeGreaterThanOrEqual(8 - 1)
+    page.reconcileOffsets(clamped)
+    expect(page.data.layout.customTextOffsetX).toBe(clamped.range.customTextXMax)
+    expect(page.data.layout.customTextOffsetY).toBe(clamped.range.customTextYMin)
+  })
+
+  it('拖动：按在标语热区上只改标语位移，内容与码不动，松手落存储', async () => {
+    const page = await setup()
+    const target = { currentTarget: { dataset: { target: 'customText' } } }
+    page.onDragStart({ ...target, touches: [{ clientX: 100, clientY: 200 }] })
+    page.onDragMove({ touches: [{ clientX: 130, clientY: 180 }] })
+    expect(page.data.layout.customTextOffsetX).toBe(30)
+    expect(page.data.layout.customTextOffsetY).toBe(-20)
+    expect(page.data.layout.offsetX).toBe(0)
+    expect(page.data.layout.offsetY).toBe(0)
+    expect(page.data.layout.qrOffsetX).toBe(0)
+    expect(page.data.layout.qrOffsetY).toBe(0)
+    page.onDragEnd()
+    expect((globalThis as any).wx.setStorageSync).toHaveBeenCalledWith(
+      'posterLayout:42',
+      JSON.stringify(page.data.layout)
+    )
+  })
+
+  it('按钮微调与复位：走标语自己的区间，不碰内容与码', async () => {
+    const page = await setup()
+    page._geo = page.computeGeometry(320, 460, true)
+    page.customTextUp()
+    page.customTextDown()
+    page.customTextUp()
+    expect(page.data.layout.customTextOffsetY).toBe(-10)
+    expect(page.data.layout.offsetY).toBe(0)
+    expect(page.data.layout.qrOffsetY).toBe(0)
+    page.resetCustomText()
+    expect(page.data.layout.customTextOffsetX).toBe(0)
+    expect(page.data.layout.customTextOffsetY).toBe(0)
+  })
+
+  it('热区与舞台缩放：只乘 stageLayoutScale，展开档不双重缩小', async () => {
+    const page = await setup()
+    const geo = page.computeGeometry(320, 460, true)
+    page.data.stageLayoutScale = 0.8
+    page.syncCustomTextRect(geo)
+    const expected = {
+      left: Math.round(Math.max(0, geo.customText.left - 8) * 0.8),
+      top: Math.round(Math.max(0, geo.customText.top - 8) * 0.8),
+      width: Math.round((Math.min(320, geo.customText.right + 8) - Math.max(0, geo.customText.left - 8)) * 0.8),
+      height: Math.round((Math.min(460, geo.customText.bottom + 8) - Math.max(0, geo.customText.top - 8)) * 0.8),
+    }
+    expect(page.data.customTextRect).toEqual(expected)
+    expect(page.data.customTextRect.width).toBeGreaterThan(20)
+    expect(page.data.customTextRect.height).toBeGreaterThan(20)
+  })
+
+  it('归一化：脏偏移被夹紧，所有八套版式都标记标语行', async () => {
+    const mod = await import('../pages/poster/poster')
+    const norm = mod.normalizeLayout({ customTextOffsetX: 9999, customTextOffsetY: -9999 })
+    expect(norm.customTextOffsetX).toBe(480)
+    expect(norm.customTextOffsetY).toBe(-480)
+
+    const page = await setup('一句话标语')
+    for (const tpl of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster']) {
+      page.setData({ layout: { ...page.data.layout, template: tpl } })
+      const geo = page.computeGeometry(320, 460, true)
+      const hits = geo.items.filter((it: any) => it.customText)
+      expect(hits.length, `模板 ${tpl} 必须标记自定义文字行`).toBe(1)
+      expect(hits[0].text).toBe('一句话标语')
+      expect(geo.customText).toBeTruthy()
+    }
+  })
+
+  it('静态守门：WXML 热区在二维码之后、位置页签含标语行，CSS 有显形样式', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
+    const wxss = readFileSync(resolve(dir, '../app.wxss'), 'utf8')
+    const hit = wxml.slice(wxml.indexOf('class="qr-hit'), wxml.indexOf('class="poster-mask"'))
+    expect(hit).toMatch(/class="custom-text-hit[^"]*"[^>]*wx:if="\{\{!loading && !error && canEdit && customTextRect\.width\}\}"/)
+    expect(hit).toContain('data-target="customText"')
+    expect(hit).toContain('bindtouchstart="onDragStart"')
+    expect(hit).toContain('catchtouchmove="onDragMove"')
+    expect(hit.indexOf('qr-hit')).toBeLessThan(hit.indexOf('custom-text-hit'))
+    const pos = wxml.slice(wxml.indexOf('tool === \'pos\''))
+    expect(pos).toContain('bindtap="customTextUp"')
+    expect(pos).toContain('bindtap="customTextDown"')
+    expect(pos).toContain('bindtap="resetCustomText"')
+    expect(pos).toContain('{{layout.customTextOffsetX}},{{layout.customTextOffsetY}}')
+    expect(wxss).toMatch(/\.custom-text-hit \{[^}]*position: absolute/)
+    expect(wxss).toContain('.custom-text-hit.show {')
+  })
+})

@@ -60,7 +60,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 			"template": "center", "textColor": "light", "showPhone": false,
 			"avatarSize": 88, "qrSize": 104,
 			// 个人项：企业模板不该收
-			"customText": "管理员标语", "offsetX": 50, "dailyDateStyle": "bold",
+			"customText": "管理员标语", "offsetX": 50, "customTextOffsetX": 33, "customTextOffsetY": -24,
+			"dailyDateStyle": "bold",
 		},
 	}, adminToken)
 	require.EqualValues(t, 0, body["code"], "保存失败：%v", body)
@@ -74,6 +75,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, float64(104), sl["qrSize"])
 	require.EqualValues(t, "", sl["customText"], "企业模板不收个人标语")
 	require.EqualValues(t, float64(0), sl["offsetX"], "企业模板不收个人位移")
+	require.EqualValues(t, float64(0), sl["customTextOffsetX"], "企业模板不收个人标语位移")
+	require.EqualValues(t, float64(0), sl["customTextOffsetY"], "企业模板不收个人标语位移")
 	require.EqualValues(t, PosterDailyDateQuiet, sl["dailyDateStyle"], "企业模板不收个人日期样式")
 
 	// 白名单外的值落默认（脏值吸收）。
@@ -122,7 +125,9 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 		"layout": map[string]interface{}{
 			// 客户端把当前生效版式整份回传，其中 template/showPhone 等属于企业维度
 			"template": "card", "showPhone": true, "textColor": "dark",
-			"customText": "我的标语", "offsetX": 12, "offsetY": -8, "dailyDateStyle": "bold",
+			"customText": "我的标语", "offsetX": 12, "offsetY": -8,
+			"customTextOffsetX": 30, "customTextOffsetY": -40,
+			"dailyDateStyle": "bold",
 		},
 	}, empToken)
 	require.EqualValues(t, 0, body["code"], "保存失败：%v", body)
@@ -134,6 +139,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, "light", pl["textColor"])
 	require.EqualValues(t, "我的标语", pl["customText"], "个人标语保留")
 	require.EqualValues(t, float64(12), pl["offsetX"], "个人位移保留")
+	require.EqualValues(t, float64(30), pl["customTextOffsetX"], "个人标语独立位移保留")
+	require.EqualValues(t, float64(-40), pl["customTextOffsetY"], "个人标语独立位移保留")
 	require.EqualValues(t, "bold", pl["dailyDateStyle"], "个人日期样式保留")
 
 	// 公开快照同样合并企业模板 + 个人项
@@ -144,6 +151,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, "center", publ["template"])
 	require.EqualValues(t, "我的标语", publ["customText"])
 	require.EqualValues(t, float64(12), publ["offsetX"])
+	require.EqualValues(t, float64(30), publ["customTextOffsetX"])
+	require.EqualValues(t, float64(-40), publ["customTextOffsetY"])
 
 	// ===== 5. 员工自定义：整份版式生效 =====
 	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
@@ -178,13 +187,18 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
 		"bgId": "poster-brand", "backgrounds": []map[string]interface{}{},
 		"followCompany": true,
-		"layout":        map[string]interface{}{"template": "stack", "customText": "我的标语", "offsetX": 12},
+		"layout": map[string]interface{}{
+			"template": "stack", "customText": "我的标语", "offsetX": 12,
+			"customTextOffsetX": 18, "customTextOffsetY": -16,
+		},
 	}, empToken)
 	require.EqualValues(t, 0, body["code"])
 	restored := body["data"].(map[string]interface{})
 	require.EqualValues(t, true, restored["followCompany"])
 	require.EqualValues(t, "center", restored["layout"].(map[string]interface{})["template"])
 	require.EqualValues(t, "我的标语", restored["layout"].(map[string]interface{})["customText"])
+	require.EqualValues(t, float64(18), restored["layout"].(map[string]interface{})["customTextOffsetX"])
+	require.EqualValues(t, float64(-16), restored["layout"].(map[string]interface{})["customTextOffsetY"])
 
 	// 企业之后改模板：跟随员工立即跟着变，个人标语仍在
 	_, body = c.do("PUT", "/api/admin/poster-template", map[string]interface{}{

@@ -130,6 +130,9 @@ type PosterLayout struct {
 	// 按内容包围盒算，这里只保证不出现画布量级的离谱值。
 	OffsetX int `json:"offsetX"`
 	OffsetY int `json:"offsetY"`
+	// 自定义文字位移：叠在信息区位移之上，标语可单独挪到背景留白处
+	CustomTextOffsetX int `json:"customTextOffsetX"`
+	CustomTextOffsetY int `json:"customTextOffsetY"`
 	// 二维码位移：与信息区各自独立，两者互不牵连
 	QrOffsetX int `json:"qrOffsetX"`
 	QrOffsetY int `json:"qrOffsetY"`
@@ -160,9 +163,11 @@ type posterLayoutPatch struct {
 	ShowQr         *bool   `json:"showQr"`
 	TextColor      *string `json:"textColor"`
 	CustomText     *string `json:"customText"`
-	OffsetX        *int    `json:"offsetX"`
-	OffsetY        *int    `json:"offsetY"`
-	QrOffsetX      *int    `json:"qrOffsetX"`
+	OffsetX           *int    `json:"offsetX"`
+	OffsetY           *int    `json:"offsetY"`
+	CustomTextOffsetX *int    `json:"customTextOffsetX"`
+	CustomTextOffsetY *int    `json:"customTextOffsetY"`
+	QrOffsetX         *int    `json:"qrOffsetX"`
 	QrOffsetY      *int    `json:"qrOffsetY"`
 	QrSize         *int    `json:"qrSize"`
 	AvatarSize     *int    `json:"avatarSize"`
@@ -247,6 +252,12 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 	}
 	if p.OffsetY != nil {
 		out.OffsetY = clampInt(*p.OffsetY, -posterOffsetLimit, posterOffsetLimit)
+	}
+	if p.CustomTextOffsetX != nil {
+		out.CustomTextOffsetX = clampInt(*p.CustomTextOffsetX, -posterOffsetLimit, posterOffsetLimit)
+	}
+	if p.CustomTextOffsetY != nil {
+		out.CustomTextOffsetY = clampInt(*p.CustomTextOffsetY, -posterOffsetLimit, posterOffsetLimit)
 	}
 	if p.QrOffsetX != nil {
 		out.QrOffsetX = clampInt(*p.QrOffsetX, -posterOffsetLimit, posterOffsetLimit)
@@ -662,6 +673,8 @@ func mergePosterLayout(base, personal PosterLayout) PosterLayout {
 	out.CustomText = personal.CustomText
 	out.OffsetX = personal.OffsetX
 	out.OffsetY = personal.OffsetY
+	out.CustomTextOffsetX = personal.CustomTextOffsetX
+	out.CustomTextOffsetY = personal.CustomTextOffsetY
 	out.QrOffsetX = personal.QrOffsetX
 	out.QrOffsetY = personal.QrOffsetY
 	out.DailyDateStyle = personal.DailyDateStyle

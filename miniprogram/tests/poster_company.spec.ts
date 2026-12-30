@@ -215,7 +215,10 @@ describe('poster 页 · 企业海报模板（0097）', () => {
       code: 0,
       data: {
         exists: true, followCompany: false, companyTemplate: true,
-        layout: { template: 'stack', showPhone: true, customText: '我的标语', offsetX: 12, dailyDateStyle: 'bold' },
+        layout: {
+          template: 'stack', showPhone: true, customText: '我的标语', offsetX: 12,
+          customTextOffsetX: 26, customTextOffsetY: -18, dailyDateStyle: 'bold',
+        },
         companyLayout: COMPANY_LAYOUT,
         bgId: '', backgrounds: [],
       },
@@ -235,6 +238,8 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.layout.avatarSize).toBe(88)
     expect(page.data.layout.customText).toBe('我的标语')
     expect(page.data.layout.offsetX).toBe(12)
+    expect(page.data.layout.customTextOffsetX).toBe(26)
+    expect(page.data.layout.customTextOffsetY).toBe(-18)
     expect(page.data.layout.dailyDateStyle).toBe('bold')
 
     await page.savePrefsNow()
@@ -243,6 +248,8 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(put![2].followCompany).toBe(true)
     expect(put![2].layout.template).toBe('center')
     expect(put![2].layout.customText).toBe('我的标语')
+    expect(put![2].layout.customTextOffsetX).toBe(26)
+    expect(put![2].layout.customTextOffsetY).toBe(-18)
   })
 
   it('恢复确认弹窗可关闭（× / 遮罩 / 取消）：关闭后不覆盖员工自定义版式', async () => {

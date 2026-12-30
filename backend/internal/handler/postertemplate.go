@@ -47,6 +47,7 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 		// 这里把它们清回默认，避免「管理员填的标语/位移」在库里像是有用实际从不生效。
 		layout.CustomText = ""
 		layout.OffsetX, layout.OffsetY = 0, 0
+		layout.CustomTextOffsetX, layout.CustomTextOffsetY = 0, 0
 		layout.QrOffsetX, layout.QrOffsetY = 0, 0
 		layout.DailyDateStyle = PosterDailyDateQuiet
 		layoutJSON, _ := json.Marshal(layout)
