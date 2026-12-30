@@ -34,6 +34,9 @@
           <span class="conv-title">访客 → 留资转化</span>
           <span class="conv-rate">{{ (conversion.conversionRate * 100).toFixed(1) }}%</span>
         </div>
+        <!-- 口径显式化：这张卡只按日期范围统计，不受下方状态 / 来源 / 关键字筛选影响；
+             不说清楚，管理员筛完「已成交」后会误把全局转化率当成当前筛选的转化率。 -->
+        <p class="conv-tip">按{{ rangeLabel }}统计，不受下方状态 / 来源 / 关键字筛选影响</p>
         <div class="conv-stats">
           <div class="conv-stat">
             <span class="conv-num">{{ conversion.totalVisitors }}</span>
@@ -149,7 +152,15 @@
           </template>
         </el-table-column>
       </el-table>
-      <p v-if="!loading && !rows.length" class="lead-empty">当前条件下暂无线索</p>
+      <!-- 空态分流：有筛选时给「清空筛选」出口，没筛选时说明线索从哪来，
+           避免「空表」被误读成接口坏了或线索没同步。 -->
+      <div v-if="!loading && !rows.length" class="lead-empty">
+        <template v-if="hasFilters">
+          <span>当前筛选条件下暂无线索</span>
+          <el-button link type="primary" @click="onReset">清空筛选</el-button>
+        </template>
+        <span v-else>还没有访客留资。访客在小程序名片页主动留下联系方式后，线索会出现在这里。</span>
+      </div>
 
       <el-pagination
         class="table-pager"
@@ -291,7 +302,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { Refresh, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -427,6 +438,13 @@ async function onExport() {
   }
 }
 
+const rangeLabel = computed(() =>
+  range.value ? `${range.value[0]} 至 ${range.value[1]}` : '全部时间'
+)
+const hasFilters = computed(() =>
+  !!(filters.status || filters.source || filters.staffId || filters.keyword || filters.due)
+)
+
 async function loadConversion() {
   try {
     conversion.value = await adminLeadConversion({
@@ -437,6 +455,11 @@ async function loadConversion() {
     /* 转化分析失败不阻断主流程 */
   }
 }
+// 日期范围一变（含点「重置」清空）就刷新转化卡，不能等用户再点一次「查询」；
+// 否则卡片还停在旧日期口径上，与页面上选的范围对不上。
+watch(range, () => {
+  void loadConversion()
+})
 
 function onStatusCard(s: LeadStatus) {
   // 再点一次当前状态即取消筛选，回到全部线索。
@@ -709,6 +732,7 @@ onMounted(() => {
 }
 .conv-title { font-size: 14px; font-weight: 600; color: #303133; }
 .conv-rate { font-size: 20px; font-weight: 700; color: var(--el-color-primary); }
+.conv-tip { margin: -6px 0 12px; font-size: 12px; color: #909399; }
 .conv-stats { display: flex; gap: 24px; margin-bottom: 12px; }
 .conv-stat { text-align: center; }
 .conv-num { display: block; font-size: 22px; font-weight: 700; color: #303133; }
@@ -732,8 +756,20 @@ onMounted(() => {
   font-size: 12px;
 }
 .lead-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 0;
   color: #909399;
   text-align: center;
+}
+/* 手机端空态按钮另起一行，避免与说明文字挤在一行 */
+@media (max-width: 767px) {
+  .lead-empty {
+    flex-direction: column;
+    gap: 4px;
+  }
 }
 .table-pager {
   margin-top: 12px;

@@ -8573,3 +8573,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **187 文件 / 3272 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；OpenAPI 193 paths / 192 路由、纯净基线 40 表 / 615 项、审计标签、小程序打包 3 profile / 204 文件全部通过；`preflight_acceptance.py` 新增 `0185` 两项，本地与线上均 **32/32**。
 
 线上：正式站前端壳 `index-DheHP8CI.js` → `index-vuO4zvSg.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080`（pid `3682652`）未动。本轮纯 PC / H5 前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。
+
+## 第一百八十六轮：数据可信度体检（统计口径 / 导出边界 / 空态引导，2026-12-30）
+
+连续产品体验迭代后回看「用户会不会被界面误导」，对线索页与 CSV 导出做了一轮数据可信度体检。结论是后端统计口径与导出边界整体可靠（内容浏览 = 项目浏览 + 服务浏览 + 视频播放，裂变 = 分享 + 海报保存，两者不相加；CSV 有 BOM、公式注入、RFC 5987 中文名与 HTTP 200 JSON 错误信封拦截），但前端有 3 处会让管理员误判的细节：
+
+| 面 | 改动 |
+|---|---|
+| 统计口径显式化 | `Leads.vue` 转化卡新增 `.conv-tip` 说明「按{{ rangeLabel }}统计，不受下方状态 / 来源 / 关键字筛选影响」，并让 `watch(range)` 在日期范围变化（含点「重置」清空）时立即刷新转化分析——此前改日期必须再点一次「查询」，卡片会停留在旧口径 |
+| 导出参数边界 | `api/csv.ts` 补 `companyId` 前先复制参数对象（`reqParams = { ...params }`），调用方复用同一个查询对象时不会被悄悄注入租户参数 |
+| 空态引导分流 | 有筛选条件时空态给「清空筛选」一键出口（`onReset`），无筛选时说明线索来源「访客在小程序名片页主动留下联系方式后会出现在这里」；手机端竖排避免文字与按钮挤在一行 |
+
+**验证**：前端 `vitest` **188 文件 / 3279 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表 / 615 项、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 204 文件全通过；`preflight_acceptance.py` 新增 `0186` 两项，本地与线上均 **34/34**。反向验证：临时移除 `watch(range)` 后「日期范围一变就刷新转化分析」用例变红，恢复后通过；`csv.spec.ts` 新增 3 例覆盖参数不污染、JSON 错误信封与 RFC 5987 文件名。
+
+线上：正式站前端壳 `index-vuO4zvSg.js` → `index-Cal6PCmu.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080` 未动。本轮纯前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。

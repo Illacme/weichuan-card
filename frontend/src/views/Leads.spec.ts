@@ -638,3 +638,71 @@ describe('Leads · 联系方式一键操作', () => {
     expect(copyContact).toHaveBeenCalledWith('13900139000', '手机号')
   })
 })
+
+describe('Leads · 数据口径与空态引导', () => {
+  beforeEach(() => {
+    isPhoneRef.value = false
+    vi.clearAllMocks()
+    mocks.adminLeads.mockImplementation(async () => ({
+      list: [], total: 0, page: 1, size: 20,
+      summary: { new: 0, following: 0, won: 0, lost: 0 },
+    }))
+    mocks.adminLead.mockImplementation(async (id: number) => ({ ...LEAD, id }))
+    mocks.adminLeadFollows.mockImplementation(async () => [])
+    mocks.markLeadsSeen.mockImplementation(async () => undefined)
+  })
+
+  it('转化卡标出统计范围且声明不受列表筛选影响', async () => {
+    const w = await mountPage()
+    expect(w.find('.conv-tip').text()).toContain('全部时间')
+    expect(w.find('.conv-tip').text()).toContain('不受下方状态 / 来源 / 关键字筛选影响')
+    w.unmount()
+  })
+
+  it('日期范围一变就刷新转化分析，不必再点查询', async () => {
+    const w = await mountPage()
+    await w.find('.el-date-picker').trigger('click')
+    await tick()
+    expect(mocks.adminLeadConversion).toHaveBeenLastCalledWith({ from: '2026-01-01', to: '2026-01-31' })
+    expect(w.find('.conv-tip').text()).toContain('2026-01-01 至 2026-01-31')
+    w.unmount()
+  })
+
+  it('点重置清空日期后同步刷新转化分析回全量口径', async () => {
+    const w = await mountPage()
+    await w.find('.el-date-picker').trigger('click')
+    await tick()
+    await w.findAllComponents(ElButton).find((b) => b.text() === '重置')!.trigger('click')
+    await tick()
+    expect(mocks.adminLeadConversion).toHaveBeenLastCalledWith({ from: undefined, to: undefined })
+    expect(w.find('.conv-tip').text()).toContain('全部时间')
+    w.unmount()
+  })
+
+  it('无筛选空态说明线索来源；有筛选空态提供清空筛选出口', async () => {
+    const w = await mountPage()
+    expect(w.find('.lead-empty').text()).toContain('访客在小程序名片页主动留下联系方式')
+    expect(w.find('.lead-empty button').exists()).toBe(false)
+
+    mocks.adminLeads.mockImplementation(async () => ({
+      list: [LEAD], total: 1, page: 1, size: 20,
+      summary: { new: 1, following: 0, won: 0, lost: 0 },
+    }))
+    await w.find('input[placeholder="姓名或手机号，精确匹配"]').setValue('不存在的人')
+    await w.findAllComponents(ElButton).find((b) => b.text() === '查询')!.trigger('click')
+    await tick()
+    mocks.adminLeads.mockImplementation(async () => ({
+      list: [], total: 0, page: 1, size: 20,
+      summary: { new: 1, following: 0, won: 0, lost: 0 },
+    }))
+    await w.findAllComponents(ElButton).find((b) => b.text() === '查询')!.trigger('click')
+    await tick()
+    expect(w.find('.lead-empty').text()).toContain('当前筛选条件下暂无线索')
+    const resetBtn = w.find('.lead-empty button')
+    expect(resetBtn.exists()).toBe(true)
+    await resetBtn.trigger('click')
+    await tick()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: undefined }), expect.anything())
+    w.unmount()
+  })
+})

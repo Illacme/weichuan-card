@@ -95,6 +95,8 @@ def check_static_codes(repo):
         ("0184", "线索页接入一键联系", "frontend/src/views/Leads.vue", "ContactCell"),
         ("0185", "全局快捷跳转面板", "frontend/src/components/CommandPalette.vue", "ALIASES"),
         ("0185", "外壳接入菜单投影与快捷键", "frontend/src/layout/AdminLayout.vue", "onPaletteNavigate"),
+        ("0186", "转化卡日期联动与口径说明", "frontend/src/views/Leads.vue", "conv-tip"),
+        ("0186", "导出参数不污染调用方", "frontend/src/api/csv.ts", "reqParams"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

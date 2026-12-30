@@ -30,8 +30,10 @@ export async function downloadCsv(
   fallbackName: string
 ): Promise<void> {
   const { companyId, active } = getCompanyScope()
-  if (active) params.companyId = String(companyId)
-  const resp = await rawHttp.get(path, { params, responseType: 'blob' })
+  // 复制一份再补 companyId：调用方可能复用同一个查询对象，不能悄悄给它塞入租户参数。
+  const reqParams = { ...params }
+  if (active) reqParams.companyId = String(companyId)
+  const resp = await rawHttp.get(path, { params: reqParams, responseType: 'blob' })
   const ct = String(resp.headers['content-type'] || '')
   if (ct.includes('json')) {
     const text = await (resp.data as Blob).text()
