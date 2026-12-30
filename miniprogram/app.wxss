@@ -1259,11 +1259,10 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 }
 .poster-panel {
   margin-top: 16rpx;
-  /* 固定最小高度 + 垂直居中：工具间切换时面板不塌陷，「保存/分享」不上下跳。
-     172rpx 是按最高的两行工具（大小 / 位置：两行胶囊 + 一行提示）量的；
-     单行工具多出来的空间被 justify-content 分到上下，视觉上更居中而不是贴顶。 */
+  /* 固定最小高度 + 顶部对齐：各工具首行配置项落在同一高度，
+     不会因「版式 / 文字」内容短被垂直居中推下去。 */
   min-height: 172rpx; box-sizing: border-box;
-  display: flex; flex-direction: column; justify-content: center;
+  display: flex; flex-direction: column; justify-content: flex-start;
 }
 
 /* 小程序码缺失提示：黄条 + 重试。用警示色而不是灰色——
@@ -1366,9 +1365,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   color: #fff; background: rgba(var(--wc-primary-rgb), 0.9);
   border-radius: 8rpx 0 8rpx 0;
 }
-.drag-tip { font-size: 22rpx; color: #aaa; text-align: center; margin-top: 12rpx; }
-/* 只读态说明（海报页访客视角）：比 drag-tip 稍大、居中偏灰蓝，
-   它是「这是什么 + 我能做什么」，不是操作提示，不该和操作提示长得一样 */
+/* 只读态说明（海报页访客视角）：它是「这是什么 + 我能做什么」，居中偏灰蓝 */
 .visitor-tip {
   font-size: 25rpx;
   color: #7a8ca0;

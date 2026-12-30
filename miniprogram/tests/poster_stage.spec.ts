@@ -145,47 +145,69 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
 })
 
 describe('缩放坐标换算 · 热区与拖动', () => {
-  it('二维码热区按 stageScale 换算到舞台 CSS 像素', async () => {
+  it('二维码热区按布局缩放换算到 .poster-stage 内部 CSS 像素', async () => {
     const { scaleQrRect } = await load()
     const geo: any = { qr: { x: 108, y: 324, size: 104 } }
     expect(scaleQrRect(geo, 1)).toEqual({ left: 108, top: 324, size: 104 })
     expect(scaleQrRect(geo, 0.5)).toEqual({ left: 54, top: 162, size: 52 })
   })
 
-  it('舞台缩小后，拖动增量除以缩放比才等于画布偏移', async () => {
+  it('舞台缩小后，拖动增量除以视觉缩放比才等于画布偏移', async () => {
     const opts = await load()
     const page = inst(opts)
     page.data.loading = false
     page.data.error = false
     page.data.stageScale = 0.5
-    page.data.layout = { ...page.data.layout, offsetX: 0, offsetY: 0 }
+    page.data.layout = { ...page.data.layout, offsetX: 0, offsetY: 0, qrOffsetX: 0, qrOffsetY: 0 }
     page.render = () => {}
     page.onDragStart({ touches: [{ clientX: 100, clientY: 100 }], currentTarget: { dataset: { target: 'content' } } })
     page.onDragMove({ touches: [{ clientX: 120, clientY: 100 }] })
     expect(page.data.layout.offsetX).toBe(40)
     expect(page.data.layout.offsetY).toBe(0)
     page.onDragEnd()
+
+    page.onDragStart({ touches: [{ clientX: 100, clientY: 100 }], currentTarget: { dataset: { target: 'qr' } } })
+    page.onDragMove({ touches: [{ clientX: 100, clientY: 120 }] })
+    expect(page.data.layout.qrOffsetY).toBe(40)
+    expect(page.data.layout.offsetX).toBe(40)
+    page.onDragEnd()
   })
 
-  it('切换抽屉档位后重算舞台并按新缩放比重算二维码热区', async () => {
+  it('展开档热区不重复乘 stageK：与实际小程序码重合且可单独拖码', async () => {
     const opts = await load()
     const page = inst(opts)
     page.data.canEdit = true
     winInfo = { windowWidth: 384, windowHeight: 705, screenHeight: 792, safeArea: { bottom: 776 } }
     page.applyStageFit()
-    expect(page.data.stageScale).toBe(1)
-    page._geo = { qr: { x: 108, y: 324, size: 104 } }
+    page._geo = {
+      qr: { x: 108, y: 324, size: 104 },
+      range: { qrXMin: -60, qrXMax: 60, qrYMin: -60, qrYMax: 60, contentXMin: -60, contentXMax: 60, contentYMin: -60, contentYMax: 60 },
+    }
     page.syncQrRect(page._geo)
     expect(page.data.qrRect).toEqual({ left: 108, top: 324, size: 104 })
 
     page.toggleDrawer()
     expect(page.data.drawerExpanded).toBe(true)
     expect(page.data.stageScale).toBeLessThan(1)
-    expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, page.data.stageScale))
-    expect(page.data.qrRect.size).toBeLessThan(104)
+    expect(page.data.stageK).toBeLessThan(1)
+    // .qr-hit 在 .poster-stage 内，已随 stageK 一起缩放；热区坐标只能乘布局缩放 stageLayoutScale
+    expect(page.data.stageLayoutScale).toBe(1)
+    expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, page.data.stageLayoutScale))
+    expect(page.data.qrRect.size).toBe(104)
     expect(page.data.scrollH).toBe(page.data.drawerH - 84)
     expect(page.data.drawerOffset).toBe(0)
     expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
+
+    // 在热区原点按下并按 target='qr' 拖动：只改二维码位移，不动信息区
+    page.data.loading = false
+    page.data.error = false
+    page.data.layout = { ...page.data.layout, offsetX: 0, offsetY: 0, qrOffsetX: 0, qrOffsetY: 0 }
+    page.render = () => {}
+    page.onDragStart({ touches: [{ clientX: 200, clientY: 400 }], currentTarget: { dataset: { target: 'qr' } } })
+    page.onDragMove({ touches: [{ clientX: 200 + Math.round(20 * page.data.stageScale), clientY: 400 }] })
+    expect(page.data.layout.qrOffsetX).toBeGreaterThan(15)
+    expect(page.data.layout.offsetX).toBe(0)
+    page.onDragEnd()
 
     page.toggleDrawer()
     expect(page.data.drawerExpanded).toBe(false)
@@ -256,10 +278,10 @@ describe('跟手滑动与松手吸附', () => {
       now.mockReturnValue(1300) // 300ms 移 30px → 0.1px/ms，progress 0.15
       slow.onDrawerTouchMove({ touches: [{ clientY: 570 }] })
       expect(slow.data.dragActive).toBe(true)
-      expect(slow.data.drawerOffset).toBeCloseTo(170, 0)
+      expect(slow.data.drawerOffset).toBeCloseTo(slow.data.scrollH - 30, 0)
       slow.onDrawerTouchEnd()
       expect(slow.data.drawerExpanded).toBe(false)
-      expect(slow.data.drawerOffset).toBe(200)
+      expect(slow.data.drawerOffset).toBe(slow.data.scrollH)
 
       now.mockReturnValue(2000)
       const fast = inst(opts)
@@ -387,6 +409,9 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect((wxml.match(/bindtouchend="onDrawerTouchEnd"/g) || []).length).toBe(2)
     expect(wxml).toContain('wx:for="{{elementOptions}}"')
     expect(wxml).toContain('wx:if="{{emptyFields.length}}"')
+    // 常驻拖动提示移除，各工具配置项起点统一
+    expect(wxml).not.toContain('drag-tip')
+    expect(wxml).not.toContain('按住海报拖动信息区')
   })
 
   it('整页固定一屏，跟手时关闭过渡、松手弹性吸附，按钮用 flex 严格垂直居中', () => {
@@ -420,6 +445,9 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(btn).toContain('justify-content: center')
     expect(btn).toContain('padding: 0')
     expect(btn).toContain('line-height: 1')
+    const panel = css.slice(css.indexOf('.poster-panel {'), css.indexOf('.poster-panel {') + 320)
+    expect(panel).toContain('justify-content: flex-start')
+    expect(css).not.toContain('.drag-tip')
     expect(css).toContain('.chip.empty')
     expect(css).toContain('.chip-empty')
   })

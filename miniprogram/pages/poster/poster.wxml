@@ -120,10 +120,6 @@
     <text class="tpl-bar-btn" wx:if="{{!followCompany}}" bindtap="restoreCompany">恢复跟随企业</text>
   </view>
 
-  <!-- 常驻提示：拖动这件事没有任何视觉线索，藏进工具里没人会发现。
-       只读态不显示——访客没有拖动可拖的东西。 -->
-  <view class="drag-tip" wx:if="{{!loading && !error && canEdit}}">按住海报拖动信息区 · 按住二维码可单独挪码</view>
-
   <!-- 小程序码缺失：必须显式告诉用户。悄悄画一张没有码的图发出去，
        对方扫不出任何东西，等于发了一张废纸（常见原因是后端没配 AppID）。
        只读态不提示：那是制作者的责任，访客看了也修不了（「重试」是编辑动作）。 -->

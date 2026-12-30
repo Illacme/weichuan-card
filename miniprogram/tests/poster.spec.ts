@@ -2841,7 +2841,7 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
 
   it('日期预设只占每日开关右侧：常驻三档、吞掉冒泡、不撑高独立条', () => {
     const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
-    const bar = wxml.slice(wxml.indexOf('<view class="daily-bar"'), wxml.indexOf('<view class="drag-tip"'))
+    const bar = wxml.slice(wxml.indexOf('<view class="daily-bar"'), wxml.indexOf('<view class="qr-warn"'))
     expect(bar).toContain('class="daily-presets"')
     expect(bar).toContain('catchtap="stopDailyPresetTap"')
     expect(bar).toContain('wx:for="{{dailyDateOptions}}"')

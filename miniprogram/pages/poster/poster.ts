@@ -232,12 +232,12 @@ const DRAWER_BASE_H = DRAWER_HANDLE_H + DRAWER_TOOLS_H + DRAWER_BOTTOM_PAD
 // 展开档按当前工具的实际内容高度撑开，而不是按窗口比例拍脑袋给高度，
 // 这样「展开＝所有配置项露出且底部不留大片空白」；scroll-view 仍保留滚动兜底。
 const TOOL_SCROLL_H: Record<string, number> = {
-  bg: 200, // 每日换一张 + 拖动提示 + 缩略图 + 缓存提示
-  tpl: 155,
-  show: 180, // 两行元素胶囊 + 未填写提示
-  text: 155,
-  size: 170,
-  pos: 170,
+  bg: 178, // 每日换一张 + 缩略图 + 缓存提示
+  tpl: 135,
+  show: 165, // 两行元素胶囊 + 未填写提示
+  text: 135,
+  size: 150,
+  pos: 150,
 }
 const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
 const ACTIONS_PAD_Y = 8
@@ -343,7 +343,10 @@ export function drawerGestureState(info: any, tool: string, progress: number, ca
     stageH: mc.stageH,
     stageK: k,
     stageShiftY,
+    // 视觉缩放（手指屏幕位移 → 画布坐标）与布局缩放（热区在 .poster-stage 内的坐标）分开：
+    // .poster-stage 自带 transform:scale(stageK)，热区不能再乘一次，否则轮廓会偏小错位。
     stageScale: mc.scale * k,
+    stageLayoutScale: mc.scale,
     visibleStageH: mc.stageAreaH + (me.stageAreaH - mc.stageAreaH) * p,
   }
 }
@@ -499,6 +502,7 @@ Page({
     // 固定舞台 + 跟手滑出配置抽屉：抽屉常驻最大展开高度，靠 translateY 露出收起/展开档；
     // 舞台以收起档 1:1 画布为基准，用 transform 同步缩放，全程不触发布局重排。
     stageScale: 1,
+    stageLayoutScale: 1,
     stageW: CANVAS_W,
     stageH: CANVAS_H,
     stageAreaH: 667 - ACTIONS_BASE_H - DRAWER_BASE_H,
@@ -532,6 +536,7 @@ Page({
     const a = stageMetrics(info, expanded, this.data.canEdit, this.data.tool)
     this.setData({
       stageScale: g.stageScale,
+      stageLayoutScale: g.stageLayoutScale,
       stageW: g.stageW,
       stageH: g.stageH,
       stageAreaH: g.stageAreaH,
@@ -2078,7 +2083,7 @@ Page({
   syncQrRect(geo: Geo) {
     if (this._drag) return
     const cur = this.data.qrRect
-    const next = scaleQrRect(geo, this.data.stageScale || 1)
+    const next = scaleQrRect(geo, this.data.stageLayoutScale || 1)
     if (cur && cur.left === next.left && cur.top === next.top && cur.size === next.size) return
     this.setData({ qrRect: next })
   },
