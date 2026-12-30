@@ -3370,3 +3370,44 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(ts).toMatch(/const DRAWER_SCROLL_H = 158/)
   })
 })
+
+// ---- 文案统一：「标语」----
+// 清单（stack）版式的行标签曾写成「寄语」，而输入框、大小页、位置页、热区角标、
+// 后台模板页全是「标语」。统一成「标语」：员工在输入框里填什么，印在海报上就标什么。
+describe('poster 页 · 文案统一为标语', () => {
+  it('清单版式行标签为「标语」，与公司 / 地址 / 手机 / 座机 / 邮箱同一列对齐', async () => {
+    const opts = await loadPage()
+    stubStorage({})
+    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    page.setData({
+      bgId: 'poster-brand',
+      layout: { ...page.data.layout, template: 'stack', customText: '专注企业数字化服务' },
+    })
+    const geo = page.computeGeometry(320, 460, true)
+    const ct = geo.items.find((it: any) => it.customText)
+    expect(ct.text).toBe('专注企业数字化服务')
+    // 行标签：11px 小字、弱化显示、与标语值同基线，紧贴在值左侧
+    const label = geo.items.find((it: any) => !it.customText && it.text === '标语')
+    expect(label).toBeTruthy()
+    expect(label.size).toBe(11)
+    expect(label.dim).toBe(true)
+    expect(label.y).toBe(ct.y)
+    expect(label.x).toBeLessThan(ct.x)
+    expect(geo.items.some((it: any) => it.text === '寄语')).toBe(false)
+  })
+
+  it('静态守门：海报页源码与模板里不再出现「寄语」', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
+    const wxss = readFileSync(resolve(dir, '../app.wxss'), 'utf8')
+    expect(ts).not.toContain('寄语')
+    expect(wxml).not.toContain('寄语')
+    expect(wxss).not.toContain('寄语')
+    expect(ts).toContain("row('标语', L.customText, ctSize, false, true)")
+  })
+})

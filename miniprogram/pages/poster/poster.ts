@@ -1862,7 +1862,8 @@ Page({
       if (L.showPhone && emp.phone) row('手机', emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机', emp.landline, 13, false)
       if (L.showEmail && emp.email) row('邮箱', emp.email, 12, true)
-      if (L.customText) row('寄语', L.customText, ctSize, false, true)
+      // 标签与输入框、大小页、位置页统一叫「标语」：员工填什么，印出来就标什么
+      if (L.customText) row('标语', L.customText, ctSize, false, true)
     } else if (L.template === 'poster') {
       // 画报：内容整体下沉到画布中下部，上方整块留给背景图主体——
       // 风景 / 人物类背景的上半部分往往最好看，压满文字就白瞎了。
