@@ -454,10 +454,11 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(css).toContain('.chip-empty')
   })
 
-  it('375px 窄屏日期三档与企业模板入口同排不溢出，文案优先省略', () => {
-    const dailyBar = css.slice(css.indexOf('.daily-bar {'), css.indexOf('.daily-switch {'))
+  it('375px 窄屏：模板状态在标题行右侧、日期三档在日期行右侧，两行均不溢出', () => {
+    const dailyBar = css.slice(css.indexOf('.daily-bar {'), css.indexOf('.daily-head, .daily-foot {'))
     const sw = css.slice(css.indexOf('.daily-switch {'), css.indexOf('.daily-switch.on'))
-    const txt = css.slice(css.indexOf('.daily-bar-txt {'), css.indexOf('.daily-bar-title'))
+    const title = css.slice(css.indexOf('.daily-bar-title {'), css.indexOf('.daily-bar-sub {'))
+    const sub = css.slice(css.indexOf('.daily-bar-sub {'), css.indexOf('.daily-presets {'))
     const presets = css.slice(css.indexOf('.daily-presets {'), css.indexOf('.daily-preset {'))
     const preset = css.slice(css.indexOf('.daily-preset {'), css.indexOf('.daily-preset.on'))
     const tpl = css.slice(css.indexOf('.daily-tpl {'), css.indexOf('.daily-tpl-tag,'))
@@ -471,17 +472,19 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     }
     // 375px 宽（750rpx）：抽屉左右 24rpx + bar 左右 18rpx
     const avail = 375 - 24 - px(dailyBar, /padding:\s*\d+rpx\s+(\d+)(rpx)/)
+    // 第一行：开关 + 「每日换一张」+ 最右「恢复跟随」
     const switchW = px(sw, /width:\s*(\d+)(rpx)/)
-    const txtGap = px(txt, /margin-left:\s*(\d+)(rpx)/)
+    const titleGap = px(title, /margin-left:\s*(\d+)(rpx)/)
+    const titleW = px(title, /font-size:\s*(\d+)(rpx)/) * 5
+    const tplW = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) * 4 + 2 * px(tplCapsule, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
+    expect(switchW + titleGap + titleW + tplW).toBeLessThan(avail)
+    // 第二行：日期文案 + 紧随其右的三档日期形态
     const presetW = px(preset, /font-size:\s*(\d+)(rpx)/) * 2 + 2 * px(preset, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
     const presetGap = px(presets, /gap:\s*(\d+)(rpx)/)
-    const tplMargin = px(tpl, /margin-left:\s*(\d+)(rpx)/)
-    // 最宽情形：三档日期 + 「恢复跟随」4 字按钮
-    const tplW = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) * 4 + 2 * px(tplCapsule, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
-    const fixed = switchW + txtGap + 3 * presetW + 2 * presetGap + tplMargin + tplW
-    expect(fixed).toBeLessThan(avail - 70) // 至少给「每日换一张」标题留 70px
-    expect(txt).toContain('min-width: 0')
-    expect(css.slice(css.indexOf('.daily-bar-title'), css.indexOf('.daily-presets {'))).toContain('text-overflow: ellipsis')
+    expect(3 * presetW + 2 * presetGap + 70).toBeLessThan(avail) // 日期文案至少留 70px
+    expect(sub).toContain('text-overflow: ellipsis')
+    expect(tpl).toContain('margin-left: auto')
+    expect(presets).toContain('margin-left: auto')
     expect(tplCapsule).toContain('white-space: nowrap')
   })
 })

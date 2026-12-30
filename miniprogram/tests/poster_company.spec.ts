@@ -270,7 +270,7 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.layout.template).toBe('minimal')
   })
 
-  it('wxml / wxss 守门：企业模板状态并到每日换一张行最右侧，恢复入口只在自定义时出现', () => {
+  it('wxml / wxss 守门：企业模板状态在标题行最右侧，日期三档在日期行右侧，恢复入口只在自定义时出现', () => {
     const wxml = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), '../pages/poster/poster.wxml'),
       'utf8'
@@ -278,20 +278,25 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     // 独立状态条必须删掉，才能省出抽屉高度
     expect(wxml).not.toContain('class="tpl-bar"')
     const bar = wxml.slice(wxml.indexOf('<view class="daily-bar"'), wxml.indexOf('<view class="qr-warn"'))
-    expect(bar).toMatch(/class="daily-tpl"[^>]*wx:if="\{\{companyTemplate\}\}"[^>]*catchtap="stopDailyPresetTap"/)
-    expect(bar).toMatch(/class="daily-tpl-tag"[^>]*wx:if="\{\{followCompany\}\}"/)
-    expect(bar).toMatch(/class="daily-tpl-btn"[^>]*wx:else[^>]*catchtap="restoreCompany"/)
-    expect(bar).toContain('企业模板')
-    expect(bar).toContain('恢复跟随')
-    // 日期形态三档仍在日期文案右侧，且排在模板状态之前
-    const presetsAt = bar.indexOf('class="daily-presets"')
-    const tplAt = bar.indexOf('class="daily-tpl"')
-    expect(presetsAt).toBeGreaterThan(bar.indexOf('class="daily-bar-txt"'))
-    expect(tplAt).toBeGreaterThan(presetsAt)
+    const head = bar.slice(bar.indexOf('class="daily-head"'), bar.indexOf('class="daily-foot"'))
+    const foot = bar.slice(bar.indexOf('class="daily-foot"'))
+    expect(head).toMatch(/class="daily-tpl"[^>]*wx:if="\{\{companyTemplate\}\}"[^>]*catchtap="stopDailyPresetTap"/)
+    expect(head).toMatch(/class="daily-tpl-tag"[^>]*wx:if="\{\{followCompany\}\}"/)
+    expect(head).toMatch(/class="daily-tpl-btn"[^>]*wx:else[^>]*catchtap="restoreCompany"/)
+    expect(head).toContain('企业模板')
+    expect(head).toContain('恢复跟随')
+    expect(head).not.toContain('daily-presets')
+    // 日期形态三档在第二行、紧随日期文案右侧，与标题行的模板状态分开
+    expect(foot).toContain('class="daily-bar-sub"')
+    expect(foot).toContain('class="daily-presets"')
+    expect(foot.indexOf('class="daily-bar-sub"')).toBeLessThan(foot.indexOf('class="daily-presets"'))
+    expect(foot).not.toContain('daily-tpl')
     const wxss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../app.wxss'), 'utf8')
     expect(wxss).not.toContain('.tpl-bar {')
     expect(wxss).toContain('.daily-tpl {')
     expect(wxss).toContain('.daily-tpl-btn {')
+    expect(wxss.slice(wxss.indexOf('.daily-bar {'), wxss.indexOf('.daily-head, .daily-foot'))).toContain('flex-direction: column')
+    expect(wxss.slice(wxss.indexOf('.daily-tpl {'), wxss.indexOf('.daily-tpl-tag,'))).toContain('margin-left: auto')
     expect(wxss).toContain('white-space: nowrap')
   })
 })

@@ -2850,11 +2850,15 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(bar).toContain('wx:if="{{followDaily && dailyLabel}}"')
     // 选项不能另起一块把独立条撑高（此前开关塞进面板把预览顶上去过）
     expect(bar).not.toContain('daily-presets-row')
-    // 企业模板状态与恢复入口合并到同一行最右侧，不再单独占一行高度
-    expect(bar).toContain('class="daily-tpl"')
+    // 企业模板状态在标题行最右侧，日期三档在第二行日期右侧，互不混排
+    const head = bar.slice(bar.indexOf('class="daily-head"'), bar.indexOf('class="daily-foot"'))
+    const foot = bar.slice(bar.indexOf('class="daily-foot"'))
+    expect(head).toContain('class="daily-tpl"')
+    expect(foot).toContain('class="daily-presets"')
+    expect(head).not.toContain('daily-presets')
+    expect(foot).not.toContain('daily-tpl')
+    expect(foot.indexOf('class="daily-bar-sub"')).toBeLessThan(foot.indexOf('class="daily-presets"'))
     expect(bar).not.toContain('class="tpl-bar"')
-    expect(bar.indexOf('class="daily-bar-txt"')).toBeLessThan(bar.indexOf('class="daily-presets"'))
-    expect(bar.indexOf('class="daily-presets"')).toBeLessThan(bar.indexOf('class="daily-tpl"'))
 
     const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const css = wxss.slice(wxss.indexOf('.daily-presets {'), wxss.indexOf('.poster-drag {'))

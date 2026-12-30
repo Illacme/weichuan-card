@@ -87,36 +87,36 @@
     <scroll-view class="drawer-scroll" scroll-y style="height:{{scrollH}}px">
 
   <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
-       早期版本把它塞进背景面板里，面板被撑高 + 垂直居中，整页布局被挤压，
-       背景页的海报看起来比版式页靠上（用户实测反馈）。日期是它开启后的
-       自动结果（画在画布顶部），不单列配置项——它是功能效果，不是一项设置。 -->
+       第一行：开关 + 标题 + 最右侧企业统一模板状态/恢复入口（省掉独立状态条）；
+       第二行：日期文案是「每日换一张」开启后的效果说明，「简洁 / 居中 / 醒目」
+       紧贴日期右侧，让用户一眼看出三档是日期形态，而不是与每日开关并列的设置。 -->
   <view class="daily-bar" wx:if="{{!loading && !error && canEdit}}" bindtap="toggleFollowDaily">
-    <view class="daily-switch {{followDaily ? 'on' : ''}}"><view class="daily-knob" /></view>
-    <view class="daily-bar-txt">
+    <view class="daily-head">
+      <view class="daily-switch {{followDaily ? 'on' : ''}}"><view class="daily-knob" /></view>
       <text class="daily-bar-title">每日换一张</text>
+      <!-- 跟随中只显示「企业模板」标记；员工改过版式/配色/元素/尺寸后变为自定义，
+           给出「恢复跟随」入口（只换回企业版式，个人标语与拖动位置保留）。
+           整块 catchtap 吞掉冒泡，避免点恢复时误触左侧的每日开关。 -->
+      <view class="daily-tpl" wx:if="{{companyTemplate}}" catchtap="stopDailyPresetTap">
+        <text class="daily-tpl-tag" wx:if="{{followCompany}}"><text class="daily-tpl-dot" />企业模板</text>
+        <text class="daily-tpl-btn" wx:else catchtap="restoreCompany">恢复跟随</text>
+      </view>
+    </view>
+    <!-- 日期预设紧贴第二行的日期文案右侧；关掉跟随时不画日期，此时不渲染，
+         免得用户以为改了还会生效。整块 catchtap 吞掉冒泡，空白处的点击
+         不能落到父节点把开关关掉。 -->
+    <view class="daily-foot">
       <text class="daily-bar-sub">{{followDaily ? (dailyLabel ? '今日 ' + dailyLabel : '节日 / 节气优先') : '已按你选的背景固定'}}</text>
-    </view>
-    <!-- 日期预设只占开关右侧的剩余空间，不另起一行、不撑高画布上方的条。
-         三档是「建议选项」而不是编辑器：点一下立即重画并记住，关掉跟随时
-         本来就不画日期，此时不渲染，免得用户以为改了还会生效。
-         整块 catchtap 吞掉冒泡；空白处的点击不能落到父节点把开关关掉。 -->
-    <view class="daily-presets" wx:if="{{followDaily && dailyLabel}}" catchtap="stopDailyPresetTap">
-      <view
-        wx:for="{{dailyDateOptions}}"
-        wx:key="key"
-        wx:for-item="opt"
-        class="daily-preset {{layout.dailyDateStyle === opt.key ? 'on' : ''}}"
-        data-style="{{opt.key}}"
-        catchtap="setDailyDateStyle"
-      >{{opt.name}}</view>
-    </view>
-    <!-- 企业统一模板状态与恢复入口并到「每日换一张」行最右侧（省掉独立状态条）。
-         跟随中只显示「企业模板」标记；员工改过版式/配色/元素/尺寸后变为自定义，
-         给出「恢复跟随」入口（只换回企业版式，个人标语与拖动位置保留）。
-         整块 catchtap 吞掉冒泡，避免点恢复时误触左侧的每日开关。 -->
-    <view class="daily-tpl" wx:if="{{companyTemplate}}" catchtap="stopDailyPresetTap">
-      <text class="daily-tpl-tag" wx:if="{{followCompany}}"><text class="daily-tpl-dot" />企业模板</text>
-      <text class="daily-tpl-btn" wx:else catchtap="restoreCompany">恢复跟随</text>
+      <view class="daily-presets" wx:if="{{followDaily && dailyLabel}}" catchtap="stopDailyPresetTap">
+        <view
+          wx:for="{{dailyDateOptions}}"
+          wx:key="key"
+          wx:for-item="opt"
+          class="daily-preset {{layout.dailyDateStyle === opt.key ? 'on' : ''}}"
+          data-style="{{opt.key}}"
+          catchtap="setDailyDateStyle"
+        >{{opt.name}}</view>
+      </view>
     </view>
   </view>
 

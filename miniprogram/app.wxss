@@ -1306,9 +1306,12 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
    开关本体用 CSS 画的滑块而不是原生 switch——原生组件在 scroll-view 附近的
    层级问题会让点击穿透到背景条，这里用纯 view 最稳。 */
 .daily-bar {
-  display: flex; align-items: center; margin-top: 16rpx; padding: 12rpx 18rpx;
+  display: flex; flex-direction: column; margin-top: 16rpx; padding: 10rpx 18rpx;
   background: #fff; border-radius: 12rpx; border: 1rpx solid #eceff3;
 }
+.daily-head, .daily-foot { display: flex; align-items: center; width: 100%; }
+.daily-head { min-height: 40rpx; }
+.daily-foot { min-height: 36rpx; margin-top: 6rpx; }
 .daily-switch {
   flex-shrink: 0; width: 72rpx; height: 40rpx; border-radius: 20rpx;
   background: #d9dde5; position: relative; transition: background .2s;
@@ -1319,16 +1322,16 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-radius: 50%; background: #fff; transition: left .2s;
 }
 .daily-switch.on .daily-knob { left: 36rpx; }
-.daily-bar-txt {
-  flex: 1; min-width: 0; display: flex; flex-direction: column;
-  margin-left: 16rpx; line-height: 1.35;
+.daily-bar-title {
+  margin-left: 16rpx; font-size: 26rpx; color: var(--wc-ink, #222);
+  line-height: 1.35; white-space: nowrap;
 }
-.daily-bar-title { font-size: 26rpx; color: var(--wc-ink, #222); }
-.daily-bar-sub { font-size: 20rpx; color: #909399; margin-top: 2rpx; }
-.daily-bar-title, .daily-bar-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 日期预设：紧跟日期文案右侧的剩余空间里，不新增一行。
-   三档胶囊而不是下拉：常驻可见，用户不用猜「日期还能改」；每档 20rpx 字，
-   与最右侧的企业模板状态同排也不会挤爆窄屏（文案可省略，胶囊不换行）。 */
+.daily-bar-sub {
+  flex: 1; min-width: 0; font-size: 20rpx; color: #909399; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 日期预设：放在第二行日期文案的右侧，和「每日换一张」开关分开，
+   避免被误读成与每日开关并列的全局设置。三档胶囊常驻可见，不用猜「日期还能改」。 */
 .daily-presets { margin-left: auto; display: flex; align-items: center; gap: 6rpx; flex-shrink: 0; }
 .daily-preset {
   padding: 8rpx 12rpx; font-size: 20rpx; line-height: 1; color: #909399;
@@ -1338,9 +1341,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   color: var(--wc-primary); border-color: var(--wc-primary);
   background: rgba(var(--wc-primary-rgb), 0.08);
 }
-/* 企业统一模板状态 / 恢复入口：并到「每日换一张」行最右侧，替掉独立状态条。
-   胶囊短文案而非长句，跟三档日期预设同排时 375px 窄屏也不折行。 */
-.daily-tpl { margin-left: 10rpx; display: flex; align-items: center; flex-shrink: 0; }
+/* 企业统一模板状态 / 恢复入口：并到「每日换一张」第一行最右侧，替掉独立状态条。
+   胶囊短文案而非长句，与标题同排、跟日期形态三档分处两行，互不挤压也不误解。 */
+.daily-tpl { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
 .daily-tpl-tag, .daily-tpl-btn {
   display: inline-flex; align-items: center; gap: 6rpx;
   padding: 6rpx 10rpx; font-size: 18rpx; line-height: 1; white-space: nowrap;
