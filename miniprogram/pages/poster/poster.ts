@@ -1417,9 +1417,22 @@ Page({
     this.syncPrefs()
     this.draw()
   },
-  // 恢复跟随企业（0097）：用企业模板换回版式 / 配色 / 元素 / 尺寸，个人项
-  // （标语、位移、当日日期样式）原样保留。本地立即切换并同步后端，不重拉整页。
+  // 恢复跟随企业（0097）：会覆盖版式 / 配色 / 元素 / 尺寸，先确认再执行，
+  // 避免误点把员工自定义的配置冲掉（个人标语 / 位移 / 日期样式原样保留）。
   restoreCompany() {
+    if (!this.data.canEdit || !this.data.companyTemplate) return
+    wx.showModal({
+      title: '恢复企业统一模板？',
+      content: '版式、配色、元素与尺寸将恢复为企业设置；个人标语、拖动位置和日期形态会保留。',
+      confirmText: '恢复',
+      cancelText: '取消',
+      success: (res: any) => {
+        if (res && res.confirm) this.applyCompanyTemplate()
+      },
+    })
+  },
+  // 确认后的实际恢复：本地立即切换并同步后端，不重拉整页。
+  applyCompanyTemplate() {
     if (!this.data.canEdit || !this.data.companyTemplate) return
     const base = normalizeLayout(this.data.companyLayout || null)
     const cur = this.data.layout

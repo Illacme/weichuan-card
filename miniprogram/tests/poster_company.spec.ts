@@ -223,6 +223,9 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.followCompany).toBe(false)
 
     page.restoreCompany()
+    expect((globalThis as any).wx.showModal).toHaveBeenCalledWith(expect.objectContaining({
+      title: '恢复企业统一模板？', confirmText: '恢复', cancelText: '取消',
+    }))
     expect(page.data.followCompany).toBe(true)
     expect(page.data.layout.template).toBe('center')
     expect(page.data.layout.showPhone).toBe(false)
@@ -237,6 +240,24 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(put![2].followCompany).toBe(true)
     expect(put![2].layout.template).toBe('center')
     expect(put![2].layout.customText).toBe('我的标语')
+  })
+
+  it('恢复跟随弹窗点取消：不覆盖员工自定义版式', async () => {
+    const page = await bootEmployee({
+      code: 0,
+      data: {
+        exists: true, followCompany: false, companyTemplate: true,
+        layout: { template: 'stack', customText: '我的标语' },
+        companyLayout: COMPANY_LAYOUT,
+        bgId: '', backgrounds: [],
+      },
+    })
+    ;(globalThis as any).wx.showModal = vi.fn((o: any) => o && o.success && o.success({ confirm: false }))
+    const before = JSON.stringify(page.data.layout)
+    page.restoreCompany()
+    expect((globalThis as any).wx.showModal).toHaveBeenCalled()
+    expect(page.data.followCompany).toBe(false)
+    expect(JSON.stringify(page.data.layout)).toBe(before)
   })
 
   it('自定义状态保存：PUT 载荷带 followCompany=false', async () => {
@@ -282,8 +303,12 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     const foot = bar.slice(bar.indexOf('class="daily-foot"'))
     expect(head).toMatch(/class="daily-tpl"[^>]*wx:if="\{\{companyTemplate\}\}"[^>]*catchtap="stopDailyPresetTap"/)
     expect(head).toMatch(/class="daily-tpl-tag"[^>]*wx:if="\{\{followCompany\}\}"/)
-    expect(head).toMatch(/class="daily-tpl-btn"[^>]*wx:else[^>]*catchtap="restoreCompany"/)
+    expect(head).toContain('<block wx:else>')
+    expect(head).toContain('class="daily-tpl-state"')
+    expect(head).toMatch(/class="daily-tpl-btn"[^>]*catchtap="restoreCompany"/)
+    expect(head).toMatch(/class="daily-tpl-hit"[^>]*catchtap="restoreCompany"/)
     expect(head).toContain('企业模板')
+    expect(head).toContain('已自定义')
     expect(head).toContain('恢复跟随')
     expect(head).not.toContain('daily-presets')
     // 日期形态三档在第二行、紧随日期文案右侧，与标题行的模板状态分开
@@ -294,9 +319,18 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     const wxss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../app.wxss'), 'utf8')
     expect(wxss).not.toContain('.tpl-bar {')
     expect(wxss).toContain('.daily-tpl {')
+    expect(wxss).toContain('.daily-tpl-state {')
     expect(wxss).toContain('.daily-tpl-btn {')
     expect(wxss.slice(wxss.indexOf('.daily-bar {'), wxss.indexOf('.daily-head, .daily-foot'))).toContain('flex-direction: column')
-    expect(wxss.slice(wxss.indexOf('.daily-tpl {'), wxss.indexOf('.daily-tpl-tag,'))).toContain('margin-left: auto')
+    // 绝对定位透明命中层：视觉轻胶囊不变高、不撑行，命中区隐形放大
+    const tplBox = wxss.slice(wxss.indexOf('.daily-tpl {'), wxss.indexOf('.daily-tpl-state {'))
+    const hitBox = wxss.slice(wxss.indexOf('.daily-tpl-hit {'), wxss.indexOf('.daily-tpl-tag,'))
+    expect(tplBox).toContain('margin-left: auto')
+    expect(hitBox).toContain('position: absolute')
+    expect(hitBox).toContain('top: -16rpx')
+    expect(hitBox).toContain('bottom: -16rpx')
+    expect(hitBox).toContain('left: -10rpx')
+    expect(hitBox).toContain('right: -10rpx')
     expect(wxss).toContain('white-space: nowrap')
   })
 })

@@ -99,7 +99,13 @@
            整块 catchtap 吞掉冒泡，避免点恢复时误触左侧的每日开关。 -->
       <view class="daily-tpl" wx:if="{{companyTemplate}}" catchtap="stopDailyPresetTap">
         <text class="daily-tpl-tag" wx:if="{{followCompany}}"><text class="daily-tpl-dot" />企业模板</text>
-        <text class="daily-tpl-btn" wx:else catchtap="restoreCompany">恢复跟随</text>
+        <block wx:else>
+          <text class="daily-tpl-state">已自定义</text>
+          <view class="daily-tpl-btn-wrap">
+            <text class="daily-tpl-btn" catchtap="restoreCompany">恢复跟随</text>
+            <view class="daily-tpl-hit" catchtap="restoreCompany" />
+          </view>
+        </block>
       </view>
     </view>
     <!-- 日期预设紧贴第二行的日期文案右侧；关掉跟随时不画日期，此时不渲染，

@@ -1343,11 +1343,20 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   background: rgba(var(--wc-primary-rgb), 0.08);
 }
 /* 企业统一模板状态 / 恢复入口：并到「每日换一张」第一行最右侧，替掉独立状态条。
-   胶囊短文案而非长句，与标题同排、跟日期形态三档分处两行，互不挤压也不误解。 */
+   视觉保持轻胶囊（约 27px），「恢复跟随」用绝对定位透明命中层向外扩到 ~43px 高、
+   ~70px 宽：不撑高这一行、不挤压预览，也不会让覆盖性操作变成醒目的大块按钮；
+   自定义态并置「已自定义」状态 + 恢复前二次确认，避免误点丢配置。 */
 .daily-tpl { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
+.daily-tpl-state { margin-right: 14rpx; font-size: 20rpx; line-height: 1; color: #909399; white-space: nowrap; }
+.daily-tpl-btn-wrap { position: relative; display: inline-flex; align-items: center; }
+.daily-tpl-btn { position: relative; z-index: 1; }
+.daily-tpl-hit {
+  position: absolute; z-index: 0;
+  top: -16rpx; bottom: -16rpx; left: -10rpx; right: -10rpx;
+}
 .daily-tpl-tag, .daily-tpl-btn {
   display: inline-flex; align-items: center; gap: 6rpx;
-  padding: 10rpx 14rpx; font-size: 20rpx; line-height: 1; white-space: nowrap;
+  padding: 14rpx 16rpx; font-size: 21rpx; line-height: 1; white-space: nowrap;
   color: var(--wc-primary); border-radius: 999rpx;
 }
 .daily-tpl-tag {

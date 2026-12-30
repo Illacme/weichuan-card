@@ -467,7 +467,9 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     const sub = css.slice(css.indexOf('.daily-bar-sub {'), css.indexOf('.daily-presets {'))
     const presets = css.slice(css.indexOf('.daily-presets {'), css.indexOf('.daily-preset {'))
     const preset = css.slice(css.indexOf('.daily-preset {'), css.indexOf('.daily-preset.on'))
-    const tpl = css.slice(css.indexOf('.daily-tpl {'), css.indexOf('.daily-tpl-tag,'))
+    const tpl = css.slice(css.indexOf('.daily-tpl {'), css.indexOf('.daily-tpl-state {'))
+    const state = css.slice(css.indexOf('.daily-tpl-state {'), css.indexOf('.daily-tpl-btn-wrap {'))
+    const hit = css.slice(css.indexOf('.daily-tpl-hit {'), css.indexOf('.daily-tpl-tag,'))
     const tplCapsule = css.slice(css.indexOf('.daily-tpl-tag, .daily-tpl-btn {'), css.indexOf('.daily-tpl-tag {'))
 
     const px = (s: string, re: RegExp, fallback = 0) => {
@@ -478,21 +480,29 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     }
     // 375px 宽（750rpx）：抽屉左右 24rpx + bar 左右 18rpx
     const avail = 375 - 24 - px(dailyBar, /padding:\s*\d+rpx\s+(\d+)(rpx)/)
-    // 第一行：开关 + 「每日换一张」+ 最右「恢复跟随」
+    // 第一行：开关 + 「每日换一张」+ 最右「已自定义 + 恢复跟随」
     const switchW = px(sw, /width:\s*(\d+)(rpx)/)
     const titleGap = px(title, /margin-left:\s*(\d+)(rpx)/)
     const titleW = px(title, /font-size:\s*(\d+)(rpx)/) * 5
-    const tplW = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) * 4 + 2 * px(tplCapsule, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
-    expect(switchW + titleGap + titleW + tplW).toBeLessThan(avail)
+    const stateW = px(state, /font-size:\s*(\d+)(rpx)/) * 4 + px(state, /margin-right:\s*(\d+)(rpx)/)
+    const tplBtnW = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) * 4 + 2 * px(tplCapsule, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
+    expect(switchW + titleGap + titleW + stateW + tplBtnW).toBeLessThan(avail)
     // 第二行：日期文案 + 紧随其右（而非行尾）的三档日期形态
     const presetGap = px(presets, /margin-left:\s*(\d+)(rpx)/)
     const presetW = px(preset, /font-size:\s*(\d+)(rpx)/) * 2
       + 2 * px(preset, /padding:\s*\d+rpx\s+(\d+)(rpx)/)
       + px(preset, /margin-right:\s*(\d+)(rpx)/) + 1
     expect(3 * presetW + presetGap + 110).toBeLessThan(avail) // 日期文案「今日 12月30日 周三」约 110px
-    // 胶囊点击热区 ≥20px，且档间空白算在前一档上，不出现点偏无反应
+    // 胶囊点击热区 ≥20px，档间空白算在前一档上，不出现点偏无反应
     expect(px(preset, /font-size:\s*(\d+)(rpx)/) + 2 * px(preset, /padding:\s*(\d+)rpx/) + 1).toBeGreaterThanOrEqual(20)
-    expect(px(tplCapsule, /font-size:\s*(\d+)(rpx)/) + 2 * px(tplCapsule, /padding:\s*(\d+)rpx/) + 1).toBeGreaterThanOrEqual(20)
+    const capsuleH = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) + 2 * px(tplCapsule, /padding:\s*(\d+)rpx/) + 1
+    expect(capsuleH).toBeGreaterThanOrEqual(24) // 视觉仍为轻胶囊
+    // 绝对定位透明命中层：命中区隐形扩到 ≥40px，不参与父布局高度计算
+    const hitExtY = px(hit, /top:\s*-(\d+)(rpx)/) + px(hit, /bottom:\s*-(\d+)(rpx)/)
+    expect(capsuleH + hitExtY).toBeGreaterThanOrEqual(40)
+    expect(hit).toContain('position: absolute')
+    expect(hit).toContain('left: -10rpx')
+    expect(hit).toContain('right: -10rpx')
     expect(preset).toContain('margin-right: 8rpx')
     expect(sub).toContain('text-overflow: ellipsis')
     expect(tpl).toContain('margin-left: auto')
