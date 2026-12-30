@@ -457,6 +457,8 @@ Page({
     followCompany: false,
     companyTemplate: false,
     companyLayout: null as any,
+    // 恢复企业模板前的自定义确认弹窗（右上角 × / 点遮罩 / 取消都可关闭）
+    restoreConfirmVisible: false,
     // 底部面板：工具条（背景 / 版式 / 元素 / 配色 / 头像 / 位置）+ 只显示
     // 当前工具的那一行选项。默认落在背景上——换背景是最高频的操作。
     tool: 'bg',
@@ -1417,19 +1419,25 @@ Page({
     this.syncPrefs()
     this.draw()
   },
-  // 恢复跟随企业（0097）：会覆盖版式 / 配色 / 元素 / 尺寸，先确认再执行，
+  // 恢复跟随企业（0097）：会覆盖版式 / 配色 / 元素 / 尺寸，先弹可关闭的确认框，
   // 避免误点把员工自定义的配置冲掉（个人标语 / 位移 / 日期样式原样保留）。
   restoreCompany() {
     if (!this.data.canEdit || !this.data.companyTemplate) return
-    wx.showModal({
-      title: '恢复企业统一模板？',
-      content: '版式、配色、元素与尺寸将恢复为企业设置；个人标语、拖动位置和日期形态会保留。',
-      confirmText: '恢复',
-      cancelText: '取消',
-      success: (res: any) => {
-        if (res && res.confirm) this.applyCompanyTemplate()
-      },
-    })
+    this.setData({ restoreConfirmVisible: true })
+  },
+  // 三种关闭方式（右上角 × / 点遮罩 / 取消）共用同一出口
+  closeRestoreConfirm() {
+    if (!this.data.restoreConfirmVisible) return
+    this.setData({ restoreConfirmVisible: false })
+  },
+  // 弹窗内容点击不冒泡到遮罩，避免误关
+  stopModalTap() {},
+  // 遮罩吞掉触摸移动，防止穿透到抽屉跟手手势
+  stopModalMove() {},
+  // 点「恢复」才执行覆盖：先关弹窗，再本地立即切换并同步后端。
+  confirmRestoreCompany() {
+    this.closeRestoreConfirm()
+    this.applyCompanyTemplate()
   },
   // 确认后的实际恢复：本地立即切换并同步后端，不重拉整页。
   applyCompanyTemplate() {

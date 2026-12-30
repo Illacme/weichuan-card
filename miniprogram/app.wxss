@@ -1366,6 +1366,34 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .daily-tpl-dot { width: 8rpx; height: 8rpx; border-radius: 50%; background: var(--wc-primary); }
 .daily-tpl-btn { border: 1rpx solid var(--wc-primary); background: #fff; }
 
+/* 恢复企业模板确认弹窗：右上角 × / 点遮罩 / 取消三种关闭方式，层级高于抽屉与底栏。
+   遮罩 catchtouchmove 拦住穿透；弹窗主体 catchtap 防止点内容误关。 */
+.restore-modal-mask {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 48rpx;
+}
+.restore-modal {
+  width: 100%; max-width: 620rpx; box-sizing: border-box;
+  background: #fff; border-radius: 20rpx; padding: 28rpx 32rpx 28rpx;
+}
+.restore-modal-head { display: flex; align-items: center; justify-content: space-between; }
+.restore-modal-title { font-size: 32rpx; font-weight: 500; color: var(--wc-ink, #222); }
+.restore-modal-x {
+  width: 72rpx; height: 72rpx; margin: -16rpx -20rpx 0 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 40rpx; line-height: 1; color: #909399;
+}
+.restore-modal-desc { display: block; margin-top: 16rpx; font-size: 26rpx; line-height: 1.6; color: #606266; }
+.restore-modal-actions { display: flex; gap: 16rpx; margin-top: 32rpx; }
+.restore-modal-cancel, .restore-modal-ok {
+  flex: 1; height: 80rpx; display: flex; align-items: center; justify-content: center;
+  border-radius: 12rpx; font-size: 28rpx; line-height: 1;
+}
+.restore-modal-cancel { color: var(--wc-ink, #222); background: #f4f5f7; }
+.restore-modal-ok { color: #fff; background: var(--wc-primary); }
+
 /* 拖动层：盖在 canvas 上接收触摸（canvas 本身收不到 bindtouch）。
    透明但仍然占位——不能省掉，否则拖不动。 */
 .poster-drag { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }

@@ -223,9 +223,12 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.followCompany).toBe(false)
 
     page.restoreCompany()
-    expect((globalThis as any).wx.showModal).toHaveBeenCalledWith(expect.objectContaining({
-      title: '恢复企业统一模板？', confirmText: '恢复', cancelText: '取消',
-    }))
+    expect(page.data.restoreConfirmVisible).toBe(true)
+    // 未确认前不能覆盖员工自定义版式
+    expect(page.data.followCompany).toBe(false)
+    expect(page.data.layout.template).toBe('stack')
+    page.confirmRestoreCompany()
+    expect(page.data.restoreConfirmVisible).toBe(false)
     expect(page.data.followCompany).toBe(true)
     expect(page.data.layout.template).toBe('center')
     expect(page.data.layout.showPhone).toBe(false)
@@ -242,7 +245,7 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(put![2].layout.customText).toBe('我的标语')
   })
 
-  it('恢复跟随弹窗点取消：不覆盖员工自定义版式', async () => {
+  it('恢复确认弹窗可关闭（× / 遮罩 / 取消）：关闭后不覆盖员工自定义版式', async () => {
     const page = await bootEmployee({
       code: 0,
       data: {
@@ -252,10 +255,11 @@ describe('poster 页 · 企业海报模板（0097）', () => {
         bgId: '', backgrounds: [],
       },
     })
-    ;(globalThis as any).wx.showModal = vi.fn((o: any) => o && o.success && o.success({ confirm: false }))
     const before = JSON.stringify(page.data.layout)
     page.restoreCompany()
-    expect((globalThis as any).wx.showModal).toHaveBeenCalled()
+    expect(page.data.restoreConfirmVisible).toBe(true)
+    page.closeRestoreConfirm()
+    expect(page.data.restoreConfirmVisible).toBe(false)
     expect(page.data.followCompany).toBe(false)
     expect(JSON.stringify(page.data.layout)).toBe(before)
   })
@@ -288,6 +292,7 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.followCompany).toBe(false)
     // 企业没配模板时 restoreCompany 直接忽略（按钮也不渲染，双保险）
     page.restoreCompany()
+    expect(page.data.restoreConfirmVisible).toBe(false)
     expect(page.data.layout.template).toBe('minimal')
   })
 
@@ -332,5 +337,23 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(hitBox).toContain('left: -10rpx')
     expect(hitBox).toContain('right: -10rpx')
     expect(wxss).toContain('white-space: nowrap')
+  })
+
+  it('wxml / wxss 守门：恢复确认弹窗 × / 遮罩 / 取消三种关闭，层级压在抽屉与底栏之上', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    const mask = wxml.slice(wxml.indexOf('<view class="restore-modal-mask"'))
+    expect(mask).toMatch(/<view class="restore-modal-mask"[^>]*wx:if="\{\{restoreConfirmVisible\}\}"[^>]*catchtap="closeRestoreConfirm"[^>]*catchtouchmove="stopModalMove"/)
+    expect(mask).toMatch(/class="restore-modal"[^>]*catchtap="stopModalTap"/)
+    expect(mask).toMatch(/class="restore-modal-x"[^>]*bindtap="closeRestoreConfirm"/)
+    expect(mask).toMatch(/class="restore-modal-cancel"[^>]*catchtap="closeRestoreConfirm"/)
+    expect(mask).toMatch(/class="restore-modal-ok"[^>]*catchtap="confirmRestoreCompany"/)
+    const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
+    const restoreFn = ts.slice(ts.indexOf('  restoreCompany() {'), ts.indexOf('  // 确认后的实际恢复'))
+    expect(restoreFn).not.toContain('wx.showModal')
+    const wxss = readFileSync(resolve(dir, '../app.wxss'), 'utf8')
+    expect(wxss).toMatch(/\.restore-modal-mask \{[^}]*z-index:\s*20/)
+    expect(wxss).toContain('.restore-modal-x {')
+    expect(wxss).toContain('.restore-modal-ok {')
   })
 })
