@@ -1444,6 +1444,8 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 /* 组内小标签（头像 / 码 / 内容）：不占一整行，和胶囊同排。
    固定宽度让两行的胶囊左端对齐——否则「码」单字那行会整体左移一格。 */
 .opt-sub { font-size: 22rpx; color: #909399; width: 108rpx; flex-shrink: 0; }
+/* 标语字重紧跟字号三档右侧：用一点额外留白区分两组档位，不另起一行 */
+.opt-weight-group { display: flex; align-items: center; gap: 12rpx; margin-left: 12rpx; }
 
 /* 自定义文案输入：一行搞定，右侧「清空」只在有内容时出现。
    放在配色胶囊下面而不是另开一个工具——两者都是「海报上这些字」。 */

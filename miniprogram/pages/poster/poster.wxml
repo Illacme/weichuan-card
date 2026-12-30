@@ -322,10 +322,11 @@
           bindtap="pickQrSize"
         >{{item.label}}</view>
       </view>
-      <!-- 标语样式：有标语时才出现，字号三档 + 字重两档，不放开字体家族。
+      <!-- 标语样式：有标语时才出现，字号三档 + 字重两档同一行，不放开字体家族。
+           字重紧跟字号右侧并留一点分组间距，不另起一行占高度；
            与标语内容同属员工个人项，恢复企业统一模板时保留。 -->
       <view class="opt-chips" wx:if="{{layout.customText}}">
-        <text class="opt-sub">标语字号</text>
+        <text class="opt-sub">标语</text>
         <view
           wx:for="{{customTextSizeOptions}}"
           wx:key="size"
@@ -333,16 +334,15 @@
           data-size="{{item.size}}"
           bindtap="pickCustomTextSize"
         >{{item.label}}</view>
-      </view>
-      <view class="opt-chips" wx:if="{{layout.customText}}">
-        <text class="opt-sub">标语字重</text>
-        <view
-          wx:for="{{customTextWeightOptions}}"
-          wx:key="key"
-          class="chip {{layout.customTextWeight === item.key ? 'on' : ''}}"
-          data-weight="{{item.key}}"
-          bindtap="pickCustomTextWeight"
-        >{{item.label}}</view>
+        <view class="opt-weight-group">
+          <view
+            wx:for="{{customTextWeightOptions}}"
+            wx:key="key"
+            class="chip {{layout.customTextWeight === item.key ? 'on' : ''}}"
+            data-weight="{{item.key}}"
+            bindtap="pickCustomTextWeight"
+          >{{item.label}}</view>
+        </view>
       </view>
       <view class="opt-tip">码太大会遮住下面的信息，遮住就选小一档</view>
     </block>

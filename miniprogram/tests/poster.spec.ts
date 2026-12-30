@@ -3340,7 +3340,7 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(mod.normalizeLayout({ customTextSize: 'bad', customTextWeight: 'evil' }).customTextWeight).toBe('normal')
   })
 
-  it('静态守门：字号/字重归「大小」页签，文字页配色与标语均有标题，配置区高度不裁切', () => {
+  it('静态守门：字号/字重同归「大小」页「标语」一行，文字页配色与标语均有标题', () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
     const wxss = readFileSync(resolve(dir, '../app.wxss'), 'utf8')
@@ -3353,16 +3353,17 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(text).not.toContain('pickCustomTextSize')
     expect(text).not.toContain('pickCustomTextWeight')
     expect(text).not.toContain('font-family')
-    // 大小页：头像 / 码 / 标语字号 / 标语字重，仅标语两行受 customText 控制
-    expect(size).toContain('data-size="{{item.size}}"')
-    expect(size).toContain('bindtap="pickCustomTextSize"')
-    expect(size).toContain('data-weight="{{item.key}}"')
-    expect(size).toContain('bindtap="pickCustomTextWeight"')
-    expect(size).toContain('<text class="opt-sub">标语字号</text>')
-    expect(size).toContain('<text class="opt-sub">标语字重</text>')
-    expect((size.match(/wx:if="\{\{layout\.customText\}\}"/g) || []).length).toBe(2)
-    // 标签宽度容得下四字「标语字号」，不换行；行距收紧后四行 + 提示 149px < 158px
-    expect(wxss).toMatch(/\.opt-sub \{[^}]*width: 108rpx/)
+    // 大小页：头像 / 码 / 标语，字号三档与字重两档在同一行，仅这一行受 customText 控制
+    expect(size).toContain('<text class="opt-sub">标语</text>')
+    expect(size).not.toContain('标语字号')
+    expect(size).not.toContain('标语字重')
+    expect((size.match(/wx:if="\{\{layout\.customText\}\}"/g) || []).length).toBe(1)
+    const sloganRow = size.slice(size.indexOf('wx:if="{{layout.customText}}"'), size.indexOf('码太大会遮住'))
+    expect(sloganRow).toContain('bindtap="pickCustomTextSize"')
+    expect(sloganRow).toContain('bindtap="pickCustomTextWeight"')
+    expect(sloganRow.indexOf('bindtap="pickCustomTextSize"')).toBeLessThan(sloganRow.indexOf('bindtap="pickCustomTextWeight"'))
+    expect(sloganRow).toContain('class="opt-weight-group"')
+    expect(wxss).toMatch(/\.opt-weight-group \{[^}]*margin-left: 12rpx/)
     expect(wxss).toMatch(/\.opt-chips \{[^}]*padding: 2rpx 0/)
     expect(ts).toContain('const CUSTOM_TEXT_SIZE_OPTIONS')
     expect(ts).toContain('const CUSTOM_TEXT_WEIGHT_OPTIONS')
