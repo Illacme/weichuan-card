@@ -2850,12 +2850,19 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(bar).toContain('wx:if="{{followDaily && dailyLabel}}"')
     // 选项不能另起一块把独立条撑高（此前开关塞进面板把预览顶上去过）
     expect(bar).not.toContain('daily-presets-row')
+    // 企业模板状态与恢复入口合并到同一行最右侧，不再单独占一行高度
+    expect(bar).toContain('class="daily-tpl"')
+    expect(bar).not.toContain('class="tpl-bar"')
+    expect(bar.indexOf('class="daily-bar-txt"')).toBeLessThan(bar.indexOf('class="daily-presets"'))
+    expect(bar.indexOf('class="daily-presets"')).toBeLessThan(bar.indexOf('class="daily-tpl"'))
 
     const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const css = wxss.slice(wxss.indexOf('.daily-presets {'), wxss.indexOf('.poster-drag {'))
     expect(css).toContain('margin-left: auto')
     expect(css).toContain('gap: 6rpx')
     expect(css).toContain('.daily-preset.on')
+    expect(css).toContain('.daily-tpl {')
+    expect(css).not.toContain('.tpl-bar {')
   })
 
   it('背景条渲染 stripPosters + 尾部骨架，滚动绑定 onBgScroll', () => {

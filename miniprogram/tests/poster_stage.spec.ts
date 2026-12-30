@@ -114,6 +114,8 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     // 常规真机高度下展开确实需要缩小画布容纳配置，收起/展开有可见区别
     expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').stageH)
       .toBeLessThan(stageMetrics({ windowWidth: 384, windowHeight: 705 }, false).stageH)
+    // 企业模板状态并入每日换一张行后，展开抽屉同步收紧，把高度让回舞台
+    expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').scrollH).toBeLessThanOrEqual(160)
   })
 
   it('窗口信息缺失（老基础库 / 测试桩）：不臆测缩放，保持 1:1', async () => {
@@ -450,5 +452,36 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(css).not.toContain('.drag-tip')
     expect(css).toContain('.chip.empty')
     expect(css).toContain('.chip-empty')
+  })
+
+  it('375px 窄屏日期三档与企业模板入口同排不溢出，文案优先省略', () => {
+    const dailyBar = css.slice(css.indexOf('.daily-bar {'), css.indexOf('.daily-switch {'))
+    const sw = css.slice(css.indexOf('.daily-switch {'), css.indexOf('.daily-switch.on'))
+    const txt = css.slice(css.indexOf('.daily-bar-txt {'), css.indexOf('.daily-bar-title'))
+    const presets = css.slice(css.indexOf('.daily-presets {'), css.indexOf('.daily-preset {'))
+    const preset = css.slice(css.indexOf('.daily-preset {'), css.indexOf('.daily-preset.on'))
+    const tpl = css.slice(css.indexOf('.daily-tpl {'), css.indexOf('.daily-tpl-tag,'))
+    const tplCapsule = css.slice(css.indexOf('.daily-tpl-tag, .daily-tpl-btn {'), css.indexOf('.daily-tpl-tag {'))
+
+    const px = (s: string, re: RegExp, fallback = 0) => {
+      const m = s.match(re)
+      if (!m) return fallback
+      const v = Number(m[1])
+      return m[2] === 'rpx' ? v / 2 : v
+    }
+    // 375px 宽（750rpx）：抽屉左右 24rpx + bar 左右 18rpx
+    const avail = 375 - 24 - px(dailyBar, /padding:\s*\d+rpx\s+(\d+)(rpx)/)
+    const switchW = px(sw, /width:\s*(\d+)(rpx)/)
+    const txtGap = px(txt, /margin-left:\s*(\d+)(rpx)/)
+    const presetW = px(preset, /font-size:\s*(\d+)(rpx)/) * 2 + 2 * px(preset, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
+    const presetGap = px(presets, /gap:\s*(\d+)(rpx)/)
+    const tplMargin = px(tpl, /margin-left:\s*(\d+)(rpx)/)
+    // 最宽情形：三档日期 + 「恢复跟随」4 字按钮
+    const tplW = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) * 4 + 2 * px(tplCapsule, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
+    const fixed = switchW + txtGap + 3 * presetW + 2 * presetGap + tplMargin + tplW
+    expect(fixed).toBeLessThan(avail - 70) // 至少给「每日换一张」标题留 70px
+    expect(txt).toContain('min-width: 0')
+    expect(css.slice(css.indexOf('.daily-bar-title'), css.indexOf('.daily-presets {'))).toContain('text-overflow: ellipsis')
+    expect(tplCapsule).toContain('white-space: nowrap')
   })
 })

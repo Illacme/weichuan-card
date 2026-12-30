@@ -1319,25 +1319,16 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-radius: 50%; background: #fff; transition: left .2s;
 }
 .daily-switch.on .daily-knob { left: 36rpx; }
-/* 企业海报模板状态条（0097）：与「每日换一张」同宽的独立条，放在它下面。
-   跟随中只提示；自定义后右侧出现「恢复跟随企业」。 */
-.tpl-bar {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-top: 12rpx; padding: 12rpx 18rpx;
-  background: #fff; border-radius: 12rpx; border: 1rpx solid #eceff3;
+.daily-bar-txt {
+  flex: 1; min-width: 0; display: flex; flex-direction: column;
+  margin-left: 16rpx; line-height: 1.35;
 }
-.tpl-bar-txt { font-size: 24rpx; color: var(--wc-ink, #222); }
-.tpl-bar-btn {
-  flex-shrink: 0; padding: 8rpx 18rpx; font-size: 22rpx; line-height: 1.2;
-  color: var(--wc-primary); border: 1rpx solid var(--wc-primary);
-  border-radius: 999rpx; background: #fff;
-}
-.daily-bar-txt { display: flex; flex-direction: column; margin-left: 16rpx; line-height: 1.35; }
 .daily-bar-title { font-size: 26rpx; color: var(--wc-ink, #222); }
 .daily-bar-sub { font-size: 20rpx; color: #909399; margin-top: 2rpx; }
-/* 日期预设：贴在开关条右侧的剩余空间里，不新增一行。
+.daily-bar-title, .daily-bar-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 日期预设：紧跟日期文案右侧的剩余空间里，不新增一行。
    三档胶囊而不是下拉：常驻可见，用户不用猜「日期还能改」；每档 20rpx 字，
-   72rpx 开关 + 文案 + 三档加起来仍在一屏内，不会重演「开关把预览顶上去」。 */
+   与最右侧的企业模板状态同排也不会挤爆窄屏（文案可省略，胶囊不换行）。 */
 .daily-presets { margin-left: auto; display: flex; align-items: center; gap: 6rpx; flex-shrink: 0; }
 .daily-preset {
   padding: 8rpx 12rpx; font-size: 20rpx; line-height: 1; color: #909399;
@@ -1347,6 +1338,20 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   color: var(--wc-primary); border-color: var(--wc-primary);
   background: rgba(var(--wc-primary-rgb), 0.08);
 }
+/* 企业统一模板状态 / 恢复入口：并到「每日换一张」行最右侧，替掉独立状态条。
+   胶囊短文案而非长句，跟三档日期预设同排时 375px 窄屏也不折行。 */
+.daily-tpl { margin-left: 10rpx; display: flex; align-items: center; flex-shrink: 0; }
+.daily-tpl-tag, .daily-tpl-btn {
+  display: inline-flex; align-items: center; gap: 6rpx;
+  padding: 6rpx 10rpx; font-size: 18rpx; line-height: 1; white-space: nowrap;
+  color: var(--wc-primary); border-radius: 999rpx;
+}
+.daily-tpl-tag {
+  border: 1rpx solid rgba(var(--wc-primary-rgb), 0.3);
+  background: rgba(var(--wc-primary-rgb), 0.08);
+}
+.daily-tpl-dot { width: 8rpx; height: 8rpx; border-radius: 50%; background: var(--wc-primary); }
+.daily-tpl-btn { border: 1rpx solid var(--wc-primary); background: #fff; }
 
 /* 拖动层：盖在 canvas 上接收触摸（canvas 本身收不到 bindtouch）。
    透明但仍然占位——不能省掉，否则拖不动。 */

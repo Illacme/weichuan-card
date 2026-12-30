@@ -232,12 +232,12 @@ const DRAWER_BASE_H = DRAWER_HANDLE_H + DRAWER_TOOLS_H + DRAWER_BOTTOM_PAD
 // 展开档按当前工具的实际内容高度撑开，而不是按窗口比例拍脑袋给高度，
 // 这样「展开＝所有配置项露出且底部不留大片空白」；scroll-view 仍保留滚动兜底。
 const TOOL_SCROLL_H: Record<string, number> = {
-  bg: 178, // 每日换一张 + 缩略图 + 缓存提示
-  tpl: 135,
-  show: 165, // 两行元素胶囊 + 未填写提示
-  text: 135,
-  size: 150,
-  pos: 150,
+  bg: 154, // 每日换一张（含最右侧企业模板状态）+ 缩略图 + 缓存提示
+  tpl: 112,
+  show: 140, // 两行元素胶囊 + 未填写提示
+  text: 112,
+  size: 126,
+  pos: 126,
 }
 const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
 const ACTIONS_PAD_Y = 8

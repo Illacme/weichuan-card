@@ -110,14 +110,14 @@
         catchtap="setDailyDateStyle"
       >{{opt.name}}</view>
     </view>
-  </view>
-
-  <!-- 企业海报模板状态条（0097）：企业配了模板才显示。跟随中只说明；员工改过
-       版式 / 配色 / 元素 / 尺寸后转为自定义，给「恢复跟随企业」入口（只换回企业
-       版式，个人标语与拖动位置保留）。只读态不显示——访客改不了也恢复不了。 -->
-  <view class="tpl-bar" wx:if="{{!loading && !error && canEdit && companyTemplate}}">
-    <text class="tpl-bar-txt">{{followCompany ? '当前使用企业统一模板' : '已自定义版式（未跟随企业模板）'}}</text>
-    <text class="tpl-bar-btn" wx:if="{{!followCompany}}" bindtap="restoreCompany">恢复跟随企业</text>
+    <!-- 企业统一模板状态与恢复入口并到「每日换一张」行最右侧（省掉独立状态条）。
+         跟随中只显示「企业模板」标记；员工改过版式/配色/元素/尺寸后变为自定义，
+         给出「恢复跟随」入口（只换回企业版式，个人标语与拖动位置保留）。
+         整块 catchtap 吞掉冒泡，避免点恢复时误触左侧的每日开关。 -->
+    <view class="daily-tpl" wx:if="{{companyTemplate}}" catchtap="stopDailyPresetTap">
+      <text class="daily-tpl-tag" wx:if="{{followCompany}}"><text class="daily-tpl-dot" />企业模板</text>
+      <text class="daily-tpl-btn" wx:else catchtap="restoreCompany">恢复跟随</text>
+    </view>
   </view>
 
   <!-- 小程序码缺失：必须显式告诉用户。悄悄画一张没有码的图发出去，

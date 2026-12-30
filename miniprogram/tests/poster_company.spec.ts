@@ -270,17 +270,28 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.layout.template).toBe('minimal')
   })
 
-  it('wxml / wxss 守门：模板状态条只在可编辑且企业配了模板时渲染，恢复入口只在自定义时出现', () => {
+  it('wxml / wxss 守门：企业模板状态并到每日换一张行最右侧，恢复入口只在自定义时出现', () => {
     const wxml = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), '../pages/poster/poster.wxml'),
       'utf8'
     ).replace(/<!--[\s\S]*?-->/g, '')
-    expect(wxml).toMatch(/class="tpl-bar"[^>]*wx:if="\{\{!loading && !error && canEdit && companyTemplate\}\}"/)
-    expect(wxml).toMatch(/class="tpl-bar-btn"[^>]*wx:if="\{\{!followCompany\}\}"[^>]*bindtap="restoreCompany"/)
-    expect(wxml).toContain('当前使用企业统一模板')
-    expect(wxml).toContain('已自定义版式（未跟随企业模板）')
+    // 独立状态条必须删掉，才能省出抽屉高度
+    expect(wxml).not.toContain('class="tpl-bar"')
+    const bar = wxml.slice(wxml.indexOf('<view class="daily-bar"'), wxml.indexOf('<view class="qr-warn"'))
+    expect(bar).toMatch(/class="daily-tpl"[^>]*wx:if="\{\{companyTemplate\}\}"[^>]*catchtap="stopDailyPresetTap"/)
+    expect(bar).toMatch(/class="daily-tpl-tag"[^>]*wx:if="\{\{followCompany\}\}"/)
+    expect(bar).toMatch(/class="daily-tpl-btn"[^>]*wx:else[^>]*catchtap="restoreCompany"/)
+    expect(bar).toContain('企业模板')
+    expect(bar).toContain('恢复跟随')
+    // 日期形态三档仍在日期文案右侧，且排在模板状态之前
+    const presetsAt = bar.indexOf('class="daily-presets"')
+    const tplAt = bar.indexOf('class="daily-tpl"')
+    expect(presetsAt).toBeGreaterThan(bar.indexOf('class="daily-bar-txt"'))
+    expect(tplAt).toBeGreaterThan(presetsAt)
     const wxss = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../app.wxss'), 'utf8')
-    expect(wxss).toContain('.tpl-bar {')
-    expect(wxss).toContain('.tpl-bar-btn {')
+    expect(wxss).not.toContain('.tpl-bar {')
+    expect(wxss).toContain('.daily-tpl {')
+    expect(wxss).toContain('.daily-tpl-btn {')
+    expect(wxss).toContain('white-space: nowrap')
   })
 })
