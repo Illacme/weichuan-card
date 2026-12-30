@@ -6,7 +6,7 @@
        舞台与配置不再共用一条滚动轴，上滑不会把预览顶出视口。 -->
   <view class="poster-stage-area" style="height:{{stageAreaH}}px;padding-top:{{stagePadTop}}px">
     <!-- 画布上方留白由 stagePadTopOf 按剩余空间对称下发，不再叠固定 12px + 居中 -->
-    <view class="poster-stage" style="width:{{stageW}}px;height:{{stageH}}px">
+    <view class="poster-stage {{dragActive ? 'dragging' : ''}}" style="width:{{stageW}}px;height:{{stageH}}px;transform:translateY({{stageShiftY}}px) scale({{stageK}})">
       <canvas type="2d" id="poster" class="poster-canvas"></canvas>
     <!-- 拖动层：盖在 canvas 上接收触摸。canvas 本身收不到 bindtouch 事件，
          只能靠这层透明 view 转达。catchtouchmove 阻止页面跟着滚，
@@ -54,13 +54,28 @@
        收起档仅留把手 + 工具条，把舞台让给 1:1 高清预览；
        展开档按当前工具内容高度滑出，配置项全部露出且底部不留大片空白。
        抽屉高度与舞台 re-fit 同步过渡，内容超出时由 scroll-view 兜底滚动。 -->
-  <view class="poster-drawer" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerH}}px">
-    <view class="drawer-handle" bindtap="toggleDrawer" hover-class="drawer-handle-hover">
+  <view class="poster-drawer {{dragActive ? 'dragging' : ''}}" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerMaxH}}px;transform:translateY({{drawerOffset}}px)">
+    <view
+      class="drawer-handle"
+      bindtap="toggleDrawer"
+      bindtouchstart="onDrawerTouchStart"
+      catchtouchmove="onDrawerTouchMove"
+      bindtouchend="onDrawerTouchEnd"
+      bindtouchcancel="onDrawerTouchEnd"
+      hover-class="drawer-handle-hover"
+    >
       <view class="drawer-grip" />
-      <text class="drawer-handle-txt">{{drawerExpanded ? '收起配置 · 放大预览' : '展开全部配置项'}}</text>
+      <text class="drawer-handle-txt">{{drawerExpanded ? '下滑放大预览 · 点此收起' : '上滑展开全部配置项 · 点此展开'}}</text>
     </view>
-    <!-- 工具条常驻：收起态也能直接换工具，展开态滑出该工具的全部配置项 -->
-    <view class="poster-tools" wx:if="{{canEdit}}">
+    <!-- 工具条常驻：收起态也能直接换工具、也能按住上下滑 -->
+    <view
+      class="poster-tools"
+      wx:if="{{canEdit}}"
+      bindtouchstart="onDrawerTouchStart"
+      catchtouchmove="onDrawerTouchMove"
+      bindtouchend="onDrawerTouchEnd"
+      bindtouchcancel="onDrawerTouchEnd"
+    >
       <view
         wx:for="{{tools}}"
         wx:key="key"
@@ -69,7 +84,7 @@
         bindtap="switchTool"
       >{{item.name}}</view>
     </view>
-    <scroll-view class="drawer-scroll {{drawerExpanded ? 'open' : 'collapsed'}}" scroll-y style="height:{{scrollH}}px">
+    <scroll-view class="drawer-scroll" scroll-y style="height:{{scrollH}}px">
 
   <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
        早期版本把它塞进背景面板里，面板被撑高 + 垂直居中，整页布局被挤压，

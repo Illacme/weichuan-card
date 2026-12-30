@@ -2888,7 +2888,8 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     const wxml = readFileSync(wxmlPath, 'utf8')
     // 安全区由 JS 算进 actionsH / actionsPadBottom 内联下发（全 px，不混 calc）
     expect(wxml).toContain('style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px"')
-    expect(wxml).toContain('class="poster-drawer" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerH}}px"')
+    expect(wxml).toContain('style="bottom:{{actionsH}}px;height:{{drawerMaxH}}px;transform:translateY({{drawerOffset}}px)"')
+    expect(wxml).toContain('bindtouchstart="onDrawerTouchStart"')
     expect(wxml).toContain('bindtap="toggleDrawer"')
     expect(wxml).toContain('scroll-y')
   })

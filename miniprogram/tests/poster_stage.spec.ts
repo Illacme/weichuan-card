@@ -184,13 +184,16 @@ describe('缩放坐标换算 · 热区与拖动', () => {
     expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, page.data.stageScale))
     expect(page.data.qrRect.size).toBeLessThan(104)
     expect(page.data.scrollH).toBe(page.data.drawerH - 84)
-    expect(page.data.stageAreaH + page.data.drawerH + page.data.actionsH).toBe(winInfo.windowHeight)
+    expect(page.data.drawerOffset).toBe(0)
+    expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
 
     page.toggleDrawer()
     expect(page.data.drawerExpanded).toBe(false)
     expect(page.data.stageScale).toBe(1)
     expect(page.data.qrRect).toEqual({ left: 108, top: 324, size: 104 })
-    expect(page.data.scrollH).toBe(0)
+    expect(page.data.drawerOffset).toBe(page.data.scrollH)
+    expect(page.data.stageK).toBe(1)
+    expect(page.data.stageShiftY).toBe(0)
   })
 
   it('切工具时展开档抽屉按工具内容高度 re-fit', async () => {
@@ -200,11 +203,106 @@ describe('缩放坐标换算 · 热区与拖动', () => {
     winInfo = { windowWidth: 384, windowHeight: 705, screenHeight: 792, safeArea: { bottom: 776 } }
     page.data.drawerExpanded = true
     page.applyStageFit()
-    const bgH = page.data.drawerH
+    const bgH = page.data.drawerMaxH
     page.switchTool({ currentTarget: { dataset: { tool: 'show' } } })
     expect(page.data.tool).toBe('show')
-    expect(page.data.drawerH).toBeLessThan(bgH)
-    expect(page.data.stageAreaH + page.data.drawerH + page.data.actionsH).toBe(winInfo.windowHeight)
+    expect(page.data.drawerMaxH).toBeLessThan(bgH)
+    expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
+  })
+})
+
+describe('跟手滑动与松手吸附', () => {
+  const info = { windowWidth: 384, windowHeight: 705, screenHeight: 792, safeArea: { bottom: 776 } }
+
+  it('drawerGestureState 两端与 stageMetrics 落位一致，中间单调跟手', async () => {
+    const { drawerGestureState, stageMetrics } = await load()
+    const mc = stageMetrics(info, false, true, 'bg')
+    const me = stageMetrics(info, true, true, 'bg')
+    const a = drawerGestureState(info, 'bg', 0)
+    const mid = drawerGestureState(info, 'bg', 0.5)
+    const b = drawerGestureState(info, 'bg', 1)
+    expect(a.drawerOffset).toBe(a.travel)
+    expect(a.stageK).toBe(1)
+    expect(a.stageShiftY).toBe(0)
+    expect(a.stageScale).toBe(mc.scale)
+    expect(b.drawerOffset).toBe(0)
+    expect(b.drawerMaxH).toBe(me.drawerH)
+    expect(b.stageK).toBeCloseTo(me.stageH / mc.stageH, 4)
+    // scale 以中心为原点，补偿后的视觉顶边应等于展开档 stagePadTop
+    const visualTop = b.stagePadTop + b.stageShiftY + (mc.stageH / 2) * (1 - b.stageK)
+    expect(visualTop).toBeCloseTo(me.stagePadTop, 1)
+    expect(mid.drawerOffset).toBeCloseTo(a.travel / 2, 1)
+    expect(mid.stageK).toBeLessThan(a.stageK)
+    expect(mid.stageK).toBeGreaterThan(b.stageK)
+  })
+
+  it('吸附判据：位移过半或快速甩动展开，慢速小幅回弹', async () => {
+    const { shouldSnapExpand } = await load()
+    expect(shouldSnapExpand(0.6, 0)).toBe(true)
+    expect(shouldSnapExpand(0.2, 0)).toBe(false)
+    expect(shouldSnapExpand(0.2, 0.8)).toBe(true)
+    expect(shouldSnapExpand(0.8, -0.8)).toBe(false)
+  })
+
+  it('慢速小幅上滑回弹收起，快速小幅上滑吸附展开', async () => {
+    const opts = await load()
+    const now = vi.spyOn(Date, 'now')
+    try {
+      now.mockReturnValue(1000)
+      const slow = inst(opts)
+      slow.data.canEdit = true
+      slow.applyStageFit()
+      slow.onDrawerTouchStart({ touches: [{ clientY: 600 }] })
+      now.mockReturnValue(1300) // 300ms 移 30px → 0.1px/ms，progress 0.15
+      slow.onDrawerTouchMove({ touches: [{ clientY: 570 }] })
+      expect(slow.data.dragActive).toBe(true)
+      expect(slow.data.drawerOffset).toBeCloseTo(170, 0)
+      slow.onDrawerTouchEnd()
+      expect(slow.data.drawerExpanded).toBe(false)
+      expect(slow.data.drawerOffset).toBe(200)
+
+      now.mockReturnValue(2000)
+      const fast = inst(opts)
+      fast.data.canEdit = true
+      fast.applyStageFit()
+      fast.onDrawerTouchStart({ touches: [{ clientY: 600 }] })
+      now.mockReturnValue(2010) // 10ms 移 30px → 3px/ms
+      fast.onDrawerTouchMove({ touches: [{ clientY: 570 }] })
+      fast.onDrawerTouchEnd()
+      expect(fast.data.drawerExpanded).toBe(true)
+      expect(fast.data.drawerOffset).toBe(0)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  it('小于 8px 视为点击，不吞掉 toggleDrawer；拖动后吞掉误触 tap', async () => {
+    const opts = await load()
+    const now = vi.spyOn(Date, 'now')
+    try {
+      now.mockReturnValue(1000)
+      const page = inst(opts)
+      page.data.canEdit = true
+      page.applyStageFit()
+      page.onDrawerTouchStart({ touches: [{ clientY: 600 }] })
+      now.mockReturnValue(1100)
+      page.onDrawerTouchMove({ touches: [{ clientY: 596 }] })
+      page.onDrawerTouchEnd()
+      expect(page.data.dragActive).toBe(false)
+      page.toggleDrawer()
+      expect(page.data.drawerExpanded).toBe(true)
+
+      now.mockReturnValue(2000)
+      page.onDrawerTouchStart({ touches: [{ clientY: 600 }] })
+      now.mockReturnValue(2100)
+      page.onDrawerTouchMove({ touches: [{ clientY: 700 }] }) // 下滑 100px 收回
+      page.onDrawerTouchEnd()
+      expect(page.data.drawerExpanded).toBe(false)
+      page.toggleDrawer() // 吸附后的误触 tap 被吞
+      expect(page.data.drawerExpanded).toBe(false)
+    } finally {
+      now.mockRestore()
+    }
   })
 })
 
@@ -260,12 +358,12 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
   const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
   const css = readFileSync(resolve(dir, '../app.wxss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
-  it('工具条常驻抽屉头部，抽屉配置在 scroll-view 内且展开/收起带滑出类', () => {
+  it('抽屉常驻最大高度靠 translateY 跟手，把手/工具条绑跟手事件，画布同步 transform', () => {
     const stageAt = wxml.indexOf('<view class="poster-stage-area"')
-    const drawerAt = wxml.indexOf('<view class="poster-drawer"')
-    const handleAt = wxml.indexOf('<view class="drawer-handle"')
-    const toolsAt = wxml.indexOf('<view class="poster-tools"')
-    const scrollAt = wxml.indexOf('<scroll-view class="drawer-scroll')
+    const drawerAt = wxml.indexOf('class="poster-drawer ')
+    const handleAt = wxml.indexOf('class="drawer-handle"')
+    const toolsAt = wxml.indexOf('class="poster-tools"')
+    const scrollAt = wxml.indexOf('<scroll-view class="drawer-scroll"')
     const barAt = wxml.indexOf('<view class="daily-bar"')
     const panelAt = wxml.indexOf('<view class="poster-panel"')
     const actionsAt = wxml.indexOf('<view class="actions"')
@@ -278,18 +376,20 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(panelAt).toBeGreaterThan(barAt)
     expect(actionsAt).toBeGreaterThan(panelAt)
     expect(wxml).toContain('style="height:{{stageAreaH}}px;padding-top:{{stagePadTop}}px"')
-    expect(wxml).toContain('style="bottom:{{actionsH}}px;height:{{drawerH}}px"')
-    expect(wxml).toContain('class="drawer-scroll {{drawerExpanded ? \'open\' : \'collapsed\'}}"')
+    expect(wxml).toContain('style="bottom:{{actionsH}}px;height:{{drawerMaxH}}px;transform:translateY({{drawerOffset}}px)"')
+    expect(wxml).toContain('style="width:{{stageW}}px;height:{{stageH}}px;transform:translateY({{stageShiftY}}px) scale({{stageK}})"')
     expect(wxml).toContain('style="height:{{scrollH}}px"')
     expect(wxml).toContain('style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px"')
-    expect(wxml).toContain('style="width:{{stageW}}px;height:{{stageH}}px"')
     expect(wxml).not.toContain('calc(')
     expect(wxml).toContain('bindtap="toggleDrawer"')
+    expect((wxml.match(/bindtouchstart="onDrawerTouchStart"/g) || []).length).toBe(2)
+    expect((wxml.match(/catchtouchmove="onDrawerTouchMove"/g) || []).length).toBe(2)
+    expect((wxml.match(/bindtouchend="onDrawerTouchEnd"/g) || []).length).toBe(2)
     expect(wxml).toContain('wx:for="{{elementOptions}}"')
     expect(wxml).toContain('wx:if="{{emptyFields.length}}"')
   })
 
-  it('整页固定一屏，抽屉/舞台带过渡动画，按钮用 flex 严格垂直居中', () => {
+  it('整页固定一屏，跟手时关闭过渡、松手弹性吸附，按钮用 flex 严格垂直居中', () => {
     const page = css.slice(css.indexOf('.poster-page {'), css.indexOf('.poster-stage-area {'))
     expect(page).toContain('height: 100vh')
     expect(page).toContain('overflow: hidden')
@@ -297,16 +397,18 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(area).toContain('flex-shrink: 0')
     expect(area).not.toContain('flex: 1')
     expect(area).toContain('justify-content: flex-start')
-    expect(area).toContain('transition: height')
+    const stage = css.slice(css.indexOf('.poster-stage {'), css.indexOf('.poster-drawer {'))
+    expect(stage).toContain('transform-origin: center center')
+    expect(stage).toContain('transition: transform 260ms')
     const drawer = css.slice(css.indexOf('.poster-drawer {'), css.indexOf('.drawer-handle {'))
     expect(drawer).toContain('position: fixed')
     expect(drawer).toMatch(/z-index:\s*7/)
-    expect(drawer).toContain('transition: height')
+    expect(drawer).toContain('transition: transform 260ms')
+    expect(css).toContain('.poster-drawer.dragging, .poster-stage.dragging { transition: none; }')
     expect(css.slice(css.indexOf('.drawer-handle {'), css.indexOf('.drawer-handle-hover'))).toContain('height: 32px')
     const scroll = css.slice(css.indexOf('.drawer-scroll {'), css.indexOf('.poster-mask {'))
-    expect(scroll).toContain('transition: height')
-    expect(scroll).toContain('transform 260ms')
-    expect(scroll).toContain('.drawer-scroll.collapsed { transform: translateY(18px); opacity: 0; }')
+    expect(scroll).toContain('overflow: hidden')
+    expect(scroll).not.toContain('.drawer-scroll.collapsed')
     const actions = css.slice(css.indexOf('.actions {'), css.indexOf('.actions button'))
     expect(actions).not.toContain('min-height')
     expect(actions).not.toContain('safe-area-inset-bottom')

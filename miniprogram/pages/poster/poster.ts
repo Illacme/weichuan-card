@@ -242,6 +242,11 @@ const TOOL_SCROLL_H: Record<string, number> = {
 const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
 const ACTIONS_PAD_Y = 8
 const MIN_STAGE_SCALE = 0.35
+// 跟手滑动：位移超过行程 40% 或速度超过 0.35px/ms 即吸附到该方向；
+// 小于 8px 视为点击，保留「点把手展开/收起」老路径。
+const SNAP_PROGRESS = 0.4
+const SNAP_VELOCITY = 0.35
+const TAP_SLOP = 8
 
 export function safeBottomOf(info: any): number {
   if (info && typeof info.screenHeight === 'number' && info.safeArea && typeof info.safeArea.bottom === 'number') {
@@ -308,6 +313,46 @@ export function stageMetrics(info: any, expanded: boolean, canEdit = true, tool 
     actionsH,
     actionsPadBottom,
   }
+}
+
+export function drawerTravel(tool: string): number {
+  return Math.max(0, (TOOL_SCROLL_H[tool] || 160))
+}
+
+// 跟手阶段的渲染状态：抽屉按最大展开高度常驻，靠 translateY 露出对应部分；
+// 舞台画布以收起档 1:1 尺寸为基准，用 translateY + scale 联动缩放，
+// 两端与 stageMetrics(false/true) 的落位一致，全程只改 transform 不重排。
+// progress: 0 = 完全收起，1 = 完全展开。
+export function drawerGestureState(info: any, tool: string, progress: number, canEdit = true) {
+  const mc = stageMetrics(info, false, canEdit, tool)
+  const me = stageMetrics(info, true, canEdit, tool)
+  const travel = Math.max(0, me.drawerH - mc.drawerH)
+  const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0))
+  const k = mc.stageH > 0 ? (mc.stageH + (me.stageH - mc.stageH) * p) / mc.stageH : 1
+  // scale 以画布中心为原点：要让视觉顶边落在 visualTop，布局顶边需补偿 (k-1)*半高
+  const visualTop = mc.stagePadTop + (me.stagePadTop - mc.stagePadTop) * p
+  const stageShiftY = visualTop - mc.stagePadTop + (mc.stageH / 2) * (k - 1)
+  return {
+    travel,
+    drawerMaxH: me.drawerH,
+    drawerOffset: travel * (1 - p),
+    scrollH: travel,
+    stageAreaH: mc.stageAreaH,
+    stagePadTop: mc.stagePadTop,
+    stageW: mc.stageW,
+    stageH: mc.stageH,
+    stageK: k,
+    stageShiftY,
+    stageScale: mc.scale * k,
+    visibleStageH: mc.stageAreaH + (me.stageAreaH - mc.stageAreaH) * p,
+  }
+}
+
+// velocityPxPerMs：上滑为正、下滑为负；快速甩动优先于位移阈值。
+export function shouldSnapExpand(progress: number, velocityPxPerMs: number): boolean {
+  if (velocityPxPerMs > SNAP_VELOCITY) return true
+  if (velocityPxPerMs < -SNAP_VELOCITY) return false
+  return progress >= SNAP_PROGRESS
 }
 
 // 元素胶囊与海报绘制共用同一套「有没有数据」判据：
@@ -451,46 +496,120 @@ Page({
     // 而拖动是同步的、拿不到异步查询结果，第一下必然错位。热区由几何直接给出，
     // 天然准，且手指按下时就已经锁定在码上，拖的过程中热区不用跟着动。
     qrRect: { left: 0, top: 0, size: 0 },
-    // 固定舞台 + 可滑出配置抽屉：收起档仅留把手 + 工具条，预览尽量 1:1 高清；
-    // 展开档滑出当前工具的全部配置项，画布等比 re-fit。
+    // 固定舞台 + 跟手滑出配置抽屉：抽屉常驻最大展开高度，靠 translateY 露出收起/展开档；
+    // 舞台以收起档 1:1 画布为基准，用 transform 同步缩放，全程不触发布局重排。
     stageScale: 1,
     stageW: CANVAS_W,
     stageH: CANVAS_H,
     stageAreaH: 667 - ACTIONS_BASE_H - DRAWER_BASE_H,
     stagePadTop: 0,
+    stageK: 1,
+    stageShiftY: 0,
     drawerExpanded: false,
     drawerH: DRAWER_BASE_H,
-    scrollH: 0,
+    drawerMaxH: DRAWER_BASE_H + drawerTravel('bg'),
+    drawerOffset: drawerTravel('bg'),
+    scrollH: drawerTravel('bg'),
+    dragActive: false,
     actionsH: ACTIONS_BASE_H,
     actionsPadBottom: ACTIONS_PAD_Y,
     // 元素胶囊的「未填写」状态（按当前员工/企业真实字段算）
     emptyFields: [] as string[],
     elementOptions: ELEMENT_OPTIONS.map((o) => ({ ...o, on: false, empty: false })),
   },
-  // 按窗口当前可用高度和当前工具重算舞台与抽屉占位。切换抽屉档位 / 工具、
-  // canEdit 落定时调用；缩放比变了要把二维码热区按新比例重算一次。
-  applyStageFit() {
-    const info = typeof wx.getWindowInfo === 'function'
+  windowInfo() {
+    return typeof wx.getWindowInfo === 'function'
       ? wx.getWindowInfo()
       : (typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : {})
-    const m = stageMetrics(info, this.data.drawerExpanded, this.data.canEdit, this.data.tool)
+  },
+  // 按窗口当前可用高度和当前工具算落位（收起 progress=0 / 展开 progress=1）。
+  // 抽屉 DOM 恒为最大展开高度，由 drawerOffset 控制露出多少；画布 DOM 恒为收起档
+  // 尺寸，由 stageK / stageShiftY 控制视觉缩放。切换抽屉档位 / 工具、canEdit 落定时调用。
+  applyStageFit() {
+    const info = this.windowInfo()
+    const expanded = !!this.data.drawerExpanded
+    const g = drawerGestureState(info, this.data.tool, expanded ? 1 : 0, this.data.canEdit)
+    const a = stageMetrics(info, expanded, this.data.canEdit, this.data.tool)
     this.setData({
-      stageScale: m.scale,
-      stageW: m.stageW,
-      stageH: m.stageH,
-      stageAreaH: m.stageAreaH,
-      stagePadTop: m.stagePadTop,
-      drawerH: m.drawerH,
-      scrollH: m.scrollH,
-      actionsH: m.actionsH,
-      actionsPadBottom: m.actionsPadBottom,
+      stageScale: g.stageScale,
+      stageW: g.stageW,
+      stageH: g.stageH,
+      stageAreaH: g.stageAreaH,
+      stagePadTop: g.stagePadTop,
+      stageK: g.stageK,
+      stageShiftY: g.stageShiftY,
+      drawerH: a.drawerH,
+      drawerMaxH: g.drawerMaxH,
+      drawerOffset: g.drawerOffset,
+      scrollH: g.scrollH,
+      dragActive: false,
+      actionsH: a.actionsH,
+      actionsPadBottom: a.actionsPadBottom,
     })
     if (this._geo) this.syncQrRect(this._geo)
   },
   // 抽屉两档滑出/收回：收起看 1:1 大图，展开看当前工具的全部配置项。
   toggleDrawer() {
+    if (this._suppressTap) {
+      this._suppressTap = false
+      return
+    }
     const expanded = !this.data.drawerExpanded
     this.setData({ drawerExpanded: expanded })
+    this.applyStageFit()
+  },
+  // 跟手滑动：只在抽屉把手 + 工具条响应，配置区仍由 scroll-view 自己滚。
+  onDrawerTouchStart(e: any) {
+    const t = e && e.touches && e.touches[0]
+    if (!t || !this.data.canEdit) return
+    const info = this.windowInfo()
+    const g = drawerGestureState(info, this.data.tool, this.data.drawerExpanded ? 1 : 0, this.data.canEdit)
+    this._suppressTap = false
+    this._drawDrag = {
+      startY: t.clientY,
+      lastY: t.clientY,
+      lastT: Date.now(),
+      velocity: 0,
+      moved: false,
+      p0: this.data.drawerExpanded ? 1 : 0,
+      progress: this.data.drawerExpanded ? 1 : 0,
+      travel: g.travel,
+      info,
+    }
+    this.setData({ dragActive: true })
+  },
+  onDrawerTouchMove(e: any) {
+    const d = this._drawDrag
+    const t = e && e.touches && e.touches[0]
+    if (!d || !t || !d.travel) return
+    const delta = d.startY - t.clientY // 上滑为正
+    if (Math.abs(delta) > TAP_SLOP) d.moved = true
+    const now = Date.now()
+    const dt = Math.max(1, now - d.lastT)
+    const instV = (d.lastY - t.clientY) / dt
+    d.velocity = d.velocity * 0.6 + instV * 0.4
+    d.lastY = t.clientY
+    d.lastT = now
+    const p = Math.max(0, Math.min(1, d.p0 + delta / d.travel))
+    d.progress = p
+    const g = drawerGestureState(d.info, this.data.tool, p, this.data.canEdit)
+    this.setData({
+      drawerOffset: g.drawerOffset,
+      stageK: g.stageK,
+      stageShiftY: g.stageShiftY,
+    })
+  },
+  onDrawerTouchEnd() {
+    const d = this._drawDrag
+    this._drawDrag = null
+    if (!d) return
+    if (!d.moved) {
+      this.setData({ dragActive: false })
+      return
+    }
+    this._suppressTap = true
+    const expand = shouldSnapExpand(d.progress, d.velocity)
+    this.setData({ drawerExpanded: expand })
     this.applyStageFit()
   },
   // 元素项的「未填写」状态与绘制条件同源；卡片/二维码/版式变化时都要刷新。

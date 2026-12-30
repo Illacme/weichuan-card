@@ -1147,13 +1147,13 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
    显示尺寸由页面按窗口算好后内联下发（stageW / stageH），
    画布内部绘制仍固定 320×460×dpr，缩小预览不影响导出清晰度。 */
 .poster-stage {
-  position: relative; flex-shrink: 0; margin: 0 auto;
-  transition: width 260ms cubic-bezier(.22,.61,.36,1), height 260ms cubic-bezier(.22,.61,.36,1);
+  position: relative; flex-shrink: 0; margin: 0 auto; transform-origin: center center;
+  transition: transform 260ms cubic-bezier(.22,.61,.36,1);
 }
 
-/* 配置抽屉：贴在固定底栏之上，bottom / height 由 JS 按安全区与当前工具下发，
-   与 .actions 的实际高度严格对齐，不靠两套 calc 猜。
-   两档切换时抽屉高度、内容位移与舞台缩放同步过渡，形成滑出/收回效果。 */
+/* 配置抽屉：恒为当前工具的最大展开高度，贴在固定底栏之上，
+   靠 translateY 跟手/吸附露出收起或展开档；底栏 z-index 8 盖住下移部分。
+   跟手时加 .dragging 关掉过渡，保证与手指 1:1 同步、松手再弹性吸附。 */
 .poster-drawer {
   position: fixed; left: 0; right: 0; z-index: 7;
   box-sizing: border-box; padding: 0 24rpx 8px;
@@ -1162,8 +1162,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-top: 1rpx solid rgba(0, 0, 0, 0.06);
   border-radius: 20rpx 20rpx 0 0;
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
-  transition: height 260ms cubic-bezier(.22,.61,.36,1);
+  transition: transform 260ms cubic-bezier(.22,.61,.36,1), height 260ms cubic-bezier(.22,.61,.36,1);
 }
+.poster-drawer.dragging, .poster-stage.dragging { transition: none; }
 .drawer-handle {
   height: 32px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; gap: 12rpx;
@@ -1171,12 +1172,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .drawer-handle-hover { opacity: 0.7; }
 .drawer-grip { width: 48rpx; height: 6rpx; border-radius: 3rpx; background: #d9dde5; }
 .drawer-handle-txt { font-size: 22rpx; color: #909399; }
-.drawer-scroll {
-  width: 100%; box-sizing: border-box; overflow: hidden;
-  transition: height 260ms cubic-bezier(.22,.61,.36,1), transform 260ms cubic-bezier(.22,.61,.36,1), opacity 200ms ease;
-}
-.drawer-scroll.collapsed { transform: translateY(18px); opacity: 0; }
-.drawer-scroll.open { transform: translateY(0); opacity: 1; }
+.drawer-scroll { width: 100%; box-sizing: border-box; overflow: hidden; }
 .poster-mask {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
   background: #fff; border-radius: 12rpx;
