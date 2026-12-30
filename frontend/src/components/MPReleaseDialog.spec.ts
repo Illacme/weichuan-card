@@ -104,7 +104,7 @@ const ElTableColumn = defineComponent({
         : props.prop && row
           ? String(row[props.prop] ?? '')
           : ''
-      return h('div', { class: 'el-table-column', 'data-label': props.label }, content)
+      return h('div', { class: 'el-table-column', 'data-label': props.label, 'data-width': props.width }, content)
     }
   },
 })
@@ -208,10 +208,23 @@ describe('MPReleaseDialog', () => {
     await nextTick()
     await nextTick()
     const cols = w.findAll('.el-table-row')[0].findAll('.el-table-column')
-    expect(cols[2].attributes('data-label')).toBe('上传时间')
-    expect(cols[2].text()).toContain('2026-10-24 10:00:00')
+    expect(cols[1].attributes('data-label')).toBe('上传时间')
+    expect(cols[1].text()).toContain('2026-10-24 10:00:00')
     expect(cols[6].text()).toContain('—')
     expect(cols[7].text()).toContain('—')
+  })
+
+  it('桌面端列序：状态在说明之后，操作列收窄到 140px', async () => {
+    const w = mountDialog([row({ status: 'auditing', statusName: '审核中', auditId: 999 })])
+    await nextTick()
+    await nextTick()
+    const cols = w.findAll('.el-table-row')[0].findAll('.el-table-column')
+    expect(cols.map((c) => c.attributes('data-label'))).toEqual([
+      '版本号', '上传时间', '说明', '状态', '审核单号', '驳回原因', '提交时间', '上线时间', '操作',
+    ])
+    expect(cols[3].text()).toContain('审核中')
+    expect(cols[8].attributes('data-width')).toBe('140')
+    expect(cols[8].text()).toContain('查状态')
   })
 
   it('auditing：查状态 + 撤回，撤回要先过二次确认', async () => {
@@ -351,7 +364,7 @@ describe('MPReleaseDialog', () => {
     await nextTick()
     await nextTick()
     expect(desk.findAll('.el-table-row')[0].findAll('.el-table-column').map((c) => c.attributes('data-label')))
-      .toEqual(['版本号', '状态', '上传时间', '说明', '审核单号', '驳回原因', '提交时间', '上线时间', '操作'])
+      .toEqual(['版本号', '上传时间', '说明', '状态', '审核单号', '驳回原因', '提交时间', '上线时间', '操作'])
 
     isPhoneRef.value = true
     const phone = mount(MPReleaseDialog, {

@@ -28,10 +28,14 @@
 
     <!-- 手机端只留「版本号 + 状态 + 驳回原因 + 操作」：原表 9 列约 1350px，
          驳回理由与提审按钮都会被推到屏外；说明/审核单号/时间列按 isPhone 收掉。
-         上传时间刻意排在「状态」后：待提审版本的提交时间 / 上线时间都是 —，
+         上传时间与说明排在状态前：待提审版本的提交时间 / 上线时间都是 —，
          且靠右的时间列会被 fixed 操作列挡在横向滚动区里，放在前面才一眼可见。 -->
     <el-table :data="rows" v-loading="loading" border stripe max-height="420">
       <el-table-column prop="userVersion" label="版本号" width="110" align="center" />
+      <el-table-column label="上传时间" width="160" show-overflow-tooltip v-if="!isPhone">
+        <template #default="{ row }">{{ row.createdAt ? formatDateTime(row.createdAt) : '—' }}</template>
+      </el-table-column>
+      <el-table-column prop="userDesc" label="说明" min-width="150" show-overflow-tooltip v-if="!isPhone" />
       <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
           <el-tag :type="mpReleaseTagType(row.status)" effect="light" size="small">
@@ -39,10 +43,6 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="上传时间" width="160" show-overflow-tooltip v-if="!isPhone">
-        <template #default="{ row }">{{ row.createdAt ? formatDateTime(row.createdAt) : '—' }}</template>
-      </el-table-column>
-      <el-table-column prop="userDesc" label="说明" min-width="150" show-overflow-tooltip v-if="!isPhone" />
       <el-table-column label="审核单号" width="100" align="center" v-if="!isPhone">
         <template #default="{ row }">{{ row.auditId || '—' }}</template>
       </el-table-column>
@@ -60,7 +60,7 @@
       <el-table-column label="上线时间" width="160" show-overflow-tooltip v-if="!isPhone">
         <template #default="{ row }">{{ row.releasedAt ? formatDateTime(row.releasedAt) : '—' }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right" align="center">
+      <el-table-column label="操作" width="140" fixed="right" align="center">
         <template #default="{ row }">
           <!-- 按钮显隐完全跟着状态机走（后端白名单是最终裁判，这里只是少让人点错） -->
           <template v-if="row.status === 'draft' || row.status === 'rejected' || row.status === 'withdrawn'">
