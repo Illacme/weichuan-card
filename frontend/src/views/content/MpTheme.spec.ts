@@ -1258,6 +1258,23 @@ describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
     }
   })
 
+  it('0108 海报入口卡片只读：showPosterCard=false 自动切实时预览并隐藏卡片，外观页不提交该字段', async () => {
+    const w = await mountPage({ ...DEFAULT_LAYOUT, showPosterCard: false })
+    await flush()
+
+    // 静态封面 PNG 画不出显隐，必须自动落到实时预览并注入隐藏 CSS
+    expect(modeBtns(w)[1].classes()).toContain('active')
+    const src = liveSrc(w)
+    expect(src).toContain('<div class="section mp-poster-entry"')
+    expect(src).toContain('.phone .mp-poster-entry{display:none;}')
+    expect(w.find('.card-status').text()).toContain('已隐藏：生成名片海报')
+
+    await (w.vm as any).save()
+    await flush()
+    const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload).not.toHaveProperty('showPosterCard')
+  })
+
   it('旧后端不下发新字段：缺省无背景 / 遮罩 40 / 全显示，静态封面与「使用中」零突变', async () => {
     const w = await mountPage({ ...DEFAULT_LAYOUT })
     await flush()

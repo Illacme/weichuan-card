@@ -668,6 +668,32 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout).toHaveBeenCalledTimes(1)
   })
 
+  it('内容与展示保存后通知已挂载的外观页刷新只读预览（海报卡片关掉同步隐藏）', async () => {
+    // 两个页签都先挂载（lazy），之后切回外观页不会重跑 load()，必须靠父组件刷新
+    const { w } = await mountPage('?tab=appearance')
+    await pickTab(w, 'theme')
+    await pickTab(w, 'appearance')
+    contentMocks.getHomeLayout.mockClear()
+    contentMocks.getHomeLayout.mockResolvedValue({
+      styleId: 'default', brandColorId: null, showPosterCard: false,
+    })
+
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+    await save!.trigger('click')
+    await flush()
+    // HomeLayout.save 只发 saveHomeLayout；这一次 getHomeLayout 只能来自外观页 refreshReadOnly
+    expect(contentMocks.getHomeLayout).toHaveBeenCalledTimes(1)
+
+    await pickTab(w, 'theme')
+    await flush()
+    expect(w.find('iframe.live-frame').attributes('srcdoc') || '').toContain(
+      '.phone .mp-poster-entry{display:none;}'
+    )
+  })
+
   it('点切换栏上的「重新加载」会重新拉取入口配置（访客先看到谁页）', async () => {
     const { w } = await mountPage('?tab=entry')
     const before = mpMocks.getMpEntry.mock.calls.length

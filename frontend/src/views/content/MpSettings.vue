@@ -253,9 +253,10 @@ async function onSaveActive() {
   // 外观保存成功后，「内容与展示」页的 LOGO 预览要换成新风格的姿态：它按当前风格
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，
   // 不重载那一页的表单，客户在那边未保存的编辑不会被冲掉。
-  // 反向不需要：6 个展示信息开关的唯一编辑入口已在「内容与展示」页，外观页只读回显
-  // 且不提交它们，两页之间不再有会被互相覆盖的同名字段（refreshShowFields 已删除）。
+  // 反向：在「内容与展示」保存了展示信息 / 海报卡片显隐后，外观页的只读预览也要跟着换；
+  // lazy 页签若此前已挂载过，切回来不会重跑 load()，不刷就会停在旧静态封面 / 旧显隐。
   if (tab.value === 'theme') await (appearanceRef.value as any)?.refreshStyle?.()
+  if (tab.value === 'appearance') await (themeRef.value as any)?.refreshReadOnly?.()
 }
 
 // 刷新公开接口缓存（与系统设置页「立即刷新缓存」同一接口）：

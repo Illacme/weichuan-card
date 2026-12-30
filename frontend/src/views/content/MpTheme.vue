@@ -197,6 +197,9 @@
               已隐藏：{{ hiddenFieldLabels.join(' / ') }}
             </span>
             <span v-else class="card-status-pill">信息全显示</span>
+            <span v-if="showPosterCard === false" class="card-status-pill off">
+              已隐藏：生成名片海报
+            </span>
           </div>
           <div class="pane-hint">预览窗按 375×812 真机比例显示；切换右侧选项即可换图，点页签右上角的「保存风格」才会生效。展示信息在「内容与展示」页签调整。</div>
         </div>
@@ -681,6 +684,8 @@ function allFieldsOn(): Record<FieldKey, boolean> {
   }
 }
 const showFields = ref<Record<FieldKey, boolean>>(allFieldsOn())
+// 0108：名片首页「生成名片海报」卡片显隐（唯一编辑入口在「内容与展示」页，本页只读回显）
+const showPosterCard = ref(true)
 // 预览区底部状态条：把当前名片卡背景名与隐藏字段直接写出来，不用回右侧翻步骤
 const cardBgName = computed(() => {
   if (!cardBgImage.value) return '无背景'
@@ -690,11 +695,12 @@ const cardBgName = computed(() => {
 const hiddenFieldLabels = computed(() =>
   FIELD_CHIPS.filter((c) => showFields.value[c.key] === false).map((c) => c.label)
 )
-/** 实时预览是否需要接管：有变体 / 有背景 / 有隐藏字段任一成立，静态封面画不出这些差异 */
+/** 实时预览是否需要接管：有变体 / 有背景 / 有隐藏字段 / 关掉海报卡片，静态封面画不出这些差异 */
 function hasLiveOverrides(): boolean {
   return (
     Object.keys(layoutVariants.value).length > 0 ||
     !!cardBgImage.value ||
+    showPosterCard.value === false ||
     FIELD_CHIPS.some((c) => showFields.value[c.key] === false)
   )
 }
@@ -762,6 +768,7 @@ const liveHtml = computed(() =>
         cardBgImage: cardBgImage.value,
         cardBgMask: cardBgMask.value,
         fields: showFields.value,
+        layout: { showPosterCard: showPosterCard.value },
       })
     : ''
 )
@@ -1003,6 +1010,8 @@ async function load() {
       loadedFields[c.key] = (d as any)?.[c.key] !== false
     }
     showFields.value = loadedFields
+    // 0108：海报入口卡片（唯一编辑入口在「内容与展示」页，这里只读回显）
+    showPosterCard.value = (d as any)?.showPosterCard !== false
     // 0096：分享封面（空串 = 未配置）。
     shareCover.value = d?.shareCover || ''
     // 存量已存变体 / 背景 / 隐藏字段的企业打开页面应直接看到实时效果，而不是过期封面；
@@ -1079,10 +1088,29 @@ async function save() {
   }
 }
 
+// 只重读「内容与展示」页管的只读项（6 个展示信息开关 + 0108 海报卡片显隐），
+// 供 MpSettings 在那一页保存成功后调用：lazy 页签已挂载过时不会重跑 load()，
+// 不刷的话切回外观风格仍停留在旧静态封面，客户会以为关掉没生效。
+// 刻意不调 load()——那会把本页还没保存的风格编辑一起冲掉。
+async function refreshReadOnly() {
+  try {
+    const d = await getHomeLayout()
+    const loadedFields = allFieldsOn()
+    for (const c of FIELD_CHIPS) {
+      loadedFields[c.key] = (d as any)?.[c.key] !== false
+    }
+    showFields.value = loadedFields
+    showPosterCard.value = (d as any)?.showPosterCard !== false
+    syncPreviewMode()
+  } catch {
+    /* 拦截器已提示；预览退回上一次的只读态，不影响本页保存 */
+  }
+}
+
 // 操作按钮（重新加载 / 保存风格）已上移到父组件「小程序设置」的页签切换栏，
 // 通过 ref 调用本组件暴露的 load / save；loading / saving / templates 一并暴露，
 // 供父组件驱动按钮的 loading 与 disabled 态。
-defineExpose({ load, save, loading, saving, templates })
+defineExpose({ load, save, refreshReadOnly, loading, saving, templates })
 
 onMounted(load)
 </script>
