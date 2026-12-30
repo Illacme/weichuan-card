@@ -1139,33 +1139,44 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 }
 .poster-stage-area {
   flex-shrink: 0; width: 100%; box-sizing: border-box;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  transition: height 260ms cubic-bezier(.22,.61,.36,1);
 }
 .poster-canvas { width: 100%; height: 100%; display: block; background: #fff; border-radius: 12rpx; }
 /* canvas 与「生成中 / 失败」覆盖层叠在同一块舞台上。
    显示尺寸由页面按窗口算好后内联下发（stageW / stageH），
    画布内部绘制仍固定 320×460×dpr，缩小预览不影响导出清晰度。 */
-.poster-stage { position: relative; flex-shrink: 0; margin: 0 auto; }
+.poster-stage {
+  position: relative; flex-shrink: 0; margin: 0 auto;
+  transition: width 260ms cubic-bezier(.22,.61,.36,1), height 260ms cubic-bezier(.22,.61,.36,1);
+}
 
-/* 配置抽屉：贴在固定底栏之上，bottom / height 由 JS 按安全区下发，
-   与 .actions 的实际高度严格对齐，不靠两套 calc 猜。 */
+/* 配置抽屉：贴在固定底栏之上，bottom / height 由 JS 按安全区与当前工具下发，
+   与 .actions 的实际高度严格对齐，不靠两套 calc 猜。
+   两档切换时抽屉高度、内容位移与舞台缩放同步过渡，形成滑出/收回效果。 */
 .poster-drawer {
   position: fixed; left: 0; right: 0; z-index: 7;
-  box-sizing: border-box; padding: 0 24rpx;
+  box-sizing: border-box; padding: 0 24rpx 8px;
   display: flex; flex-direction: column;
   background: rgba(255, 255, 255, 0.96);
   border-top: 1rpx solid rgba(0, 0, 0, 0.06);
   border-radius: 20rpx 20rpx 0 0;
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
+  transition: height 260ms cubic-bezier(.22,.61,.36,1);
 }
 .drawer-handle {
-  height: 24px; flex-shrink: 0;
+  height: 32px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; gap: 12rpx;
 }
 .drawer-handle-hover { opacity: 0.7; }
 .drawer-grip { width: 48rpx; height: 6rpx; border-radius: 3rpx; background: #d9dde5; }
 .drawer-handle-txt { font-size: 22rpx; color: #909399; }
-.drawer-scroll { width: 100%; }
+.drawer-scroll {
+  width: 100%; box-sizing: border-box; overflow: hidden;
+  transition: height 260ms cubic-bezier(.22,.61,.36,1), transform 260ms cubic-bezier(.22,.61,.36,1), opacity 200ms ease;
+}
+.drawer-scroll.collapsed { transform: translateY(18px); opacity: 0; }
+.drawer-scroll.open { transform: translateY(0); opacity: 1; }
 .poster-mask {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
   background: #fff; border-radius: 12rpx;
@@ -1189,7 +1200,13 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   padding: 8px 12px;
   z-index: 8;
 }
-.actions button { flex: 1; height: 44px; line-height: 44px; align-self: center; margin: 0 8rpx; font-size: 30rpx; }
+/* 微信 button 自带行高/内边距会让文字在 44px 高里明显偏下（真机实测上 23.7 / 下 7.3），
+   改用 flex 双向居中 + padding:0 + line-height:1，让文字严格垂直居中。 */
+.actions button {
+  flex: 1; height: 44px; line-height: 1; padding: 0; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  align-self: center; margin: 0 8rpx; font-size: 30rpx;
+}
 .save-btn { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
 .share-btn { background: var(--wc-primary); color: #fff; border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
 
@@ -1230,7 +1247,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
    工具条常驻一屏内，「位置」不必滚动就能点到；面板只渲染当前工具的一行，
    高度稳定（不随工具跳动），换工具时下面的「保存/分享」不会上下乱窜。 */
 .poster-tools {
-  display: flex; margin-top: 18rpx; padding: 6rpx;
+  display: flex; margin-top: 0; margin-bottom: 4rpx; padding: 6rpx;
   background: #f2f3f5; border-radius: 14rpx;
 }
 .tool {
@@ -1392,6 +1409,15 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border: 1rpx solid transparent; box-sizing: border-box;
 }
 .chip.on { background: var(--wc-primary-chip); color: var(--wc-primary); border-color: var(--wc-primary); }
+/* 当前员工/企业没填的元素：灰底虚线 + 「未填」角标，区别于「关掉了」 */
+.chip.empty { background: #fafafa; color: #a8acb3; border: 1rpx dashed #d3d7de; }
+.chip.empty.on { background: #fafafa; color: #a8acb3; border-color: #d3d7de; }
+.chip-empty {
+  margin-left: 8rpx; padding: 0 8rpx; height: 30rpx; line-height: 30rpx;
+  font-size: 18rpx; color: #909399; background: #eef0f3; border-radius: 6rpx;
+  vertical-align: middle;
+}
+.empty-tip { font-size: 21rpx; color: #909399; margin-top: 10rpx; line-height: 1.5; }
 
 /* 员工头像上传 */
 .form-item.avatar-row { align-items: center; }

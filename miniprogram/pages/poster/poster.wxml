@@ -5,6 +5,7 @@
   <!-- 固定舞台：占据底栏与配置抽屉之上的全部空间，画布按剩余高度等比 re-fit。
        舞台与配置不再共用一条滚动轴，上滑不会把预览顶出视口。 -->
   <view class="poster-stage-area" style="height:{{stageAreaH}}px;padding-top:{{stagePadTop}}px">
+    <!-- 画布上方留白由 stagePadTopOf 按剩余空间对称下发，不再叠固定 12px + 居中 -->
     <view class="poster-stage" style="width:{{stageW}}px;height:{{stageH}}px">
       <canvas type="2d" id="poster" class="poster-canvas"></canvas>
     <!-- 拖动层：盖在 canvas 上接收触摸。canvas 本身收不到 bindtouch 事件，
@@ -49,16 +50,26 @@
     <view class="visitor-tip" wx:if="{{!loading && !error && !canEdit && visitorTip}}">{{visitorTip}}</view>
   </view>
 
-  <!-- 可展开配置抽屉：固定在底栏之上，两档吸附。
-       收起档（172px）露出把手 + 工具条 + 一整行背景缩略图；展开档（≤300px）
-       让全部配置项完整可见。抽屉内容在 scroll-view 内独立滚动，
-       舞台不跟着滚，画布按抽屉高度自动等比 re-fit。 -->
+  <!-- 可滑出配置抽屉：固定在底栏之上，两档吸附并带过渡动画。
+       收起档仅留把手 + 工具条，把舞台让给 1:1 高清预览；
+       展开档按当前工具内容高度滑出，配置项全部露出且底部不留大片空白。
+       抽屉高度与舞台 re-fit 同步过渡，内容超出时由 scroll-view 兜底滚动。 -->
   <view class="poster-drawer" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerH}}px">
     <view class="drawer-handle" bindtap="toggleDrawer" hover-class="drawer-handle-hover">
       <view class="drawer-grip" />
       <text class="drawer-handle-txt">{{drawerExpanded ? '收起配置 · 放大预览' : '展开全部配置项'}}</text>
     </view>
-    <scroll-view class="drawer-scroll" scroll-y style="height:{{scrollH}}px">
+    <!-- 工具条常驻：收起态也能直接换工具，展开态滑出该工具的全部配置项 -->
+    <view class="poster-tools" wx:if="{{canEdit}}">
+      <view
+        wx:for="{{tools}}"
+        wx:key="key"
+        class="tool {{tool === item.key ? 'on' : ''}}"
+        data-tool="{{item.key}}"
+        bindtap="switchTool"
+      >{{item.name}}</view>
+    </view>
+    <scroll-view class="drawer-scroll {{drawerExpanded ? 'open' : 'collapsed'}}" scroll-y style="height:{{scrollH}}px">
 
   <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
        早期版本把它塞进背景面板里，面板被撑高 + 垂直居中，整页布局被挤压，
@@ -104,21 +115,6 @@
   <view class="qr-warn" wx:if="{{!loading && !error && canEdit && qrError && layout.showQr}}">
     <text class="qr-warn-txt">小程序码未生成：{{qrMsg}}</text>
     <text class="qr-warn-btn" bindtap="retryQr">重试</text>
-  </view>
-
-  <!-- 底部工具条：一个工具一行选项。
-       不做「两个 tab + 五行选项」是因为画布本身占 920rpx，五行铺开必然把
-       「位置」和「保存/分享」顶到屏幕外——而位置恰恰最需要边看边调。
-       只读态整块不渲染：海报是发给外人看的物料，被收件人改写再转发出去，
-       品牌就不可控了（见 poster.ts 的 canEdit 注释）。 -->
-  <view class="poster-tools" wx:if="{{canEdit}}">
-    <view
-      wx:for="{{tools}}"
-      wx:key="key"
-      class="tool {{tool === item.key ? 'on' : ''}}"
-      data-tool="{{item.key}}"
-      bindtap="switchTool"
-    >{{item.name}}</view>
   </view>
 
   <view class="poster-panel" wx:if="{{canEdit}}">
@@ -227,18 +223,21 @@
     </view>
 
     <!-- 元素显隐：九个胶囊折成两排。座机 / 邮箱默认关着（老海报不该突然多两行），
-         二维码可以关掉做纯形象海报——关掉后连「码没生成」的黄条也不会再弹。 -->
-    <view class="opt-chips" wx:if="{{tool === 'show'}}">
-      <view class="chip {{layout.showAvatar ? 'on' : ''}}" data-field="showAvatar" bindtap="toggleOption">头像</view>
-      <view class="chip {{layout.showName ? 'on' : ''}}" data-field="showName" bindtap="toggleOption">姓名</view>
-      <view class="chip {{layout.showTitle ? 'on' : ''}}" data-field="showTitle" bindtap="toggleOption">职位</view>
-      <view class="chip {{layout.showCompany ? 'on' : ''}}" data-field="showCompany" bindtap="toggleOption">公司</view>
-      <view class="chip {{layout.showAddress ? 'on' : ''}}" data-field="showAddress" bindtap="toggleOption">地址</view>
-      <view class="chip {{layout.showPhone ? 'on' : ''}}" data-field="showPhone" bindtap="toggleOption">手机</view>
-      <view class="chip {{layout.showLandline ? 'on' : ''}}" data-field="showLandline" bindtap="toggleOption">座机</view>
-      <view class="chip {{layout.showEmail ? 'on' : ''}}" data-field="showEmail" bindtap="toggleOption">邮箱</view>
-      <view class="chip {{layout.showQr ? 'on' : ''}}" data-field="showQr" bindtap="toggleOption">二维码</view>
-    </view>
+         二维码可以关掉做纯形象海报——关掉后连「码没生成」的黄条也不会再弹。
+         当前员工/企业没填的项标「未填」并提示去补资料，点它不会假装开关坏了。 -->
+    <block wx:if="{{tool === 'show'}}">
+      <view class="opt-chips">
+        <view
+          wx:for="{{elementOptions}}"
+          wx:key="field"
+          class="chip {{item.on ? 'on' : ''}} {{item.empty ? 'empty' : ''}}"
+          data-field="{{item.field}}"
+          data-label="{{item.label}}"
+          bindtap="toggleOption"
+        >{{item.label}}<text class="chip-empty" wx:if="{{item.empty}}">未填</text></view>
+      </view>
+      <view class="empty-tip" wx:if="{{emptyFields.length}}">标「未填」的项目前资料为空，补充员工/企业资料后才会出现在海报上</view>
+    </block>
 
     <!-- 文字：配色 + 一句话自定义文案。
          自定义文案是「我的签名」而不是每次现填，所以和配色同归一处：

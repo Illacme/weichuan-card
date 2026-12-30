@@ -926,14 +926,14 @@ describe('poster 页 · 自定义背景与版式', () => {
   it('元素显隐：点一下反转布尔', async () => {
     const opts = await loadPage()
     stubStorage({})
-    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    mockApis({ employee: { name: '张伟', avatar: '/uploads/a.png', phone: '13800000000' }, company: {} }, undefined, { code: 0, data: { items: POSTER_LIST } })
     stubCanvasNode()
     const page = instance(opts)
     await page.onLoad({ staffId: '42' })
     await new Promise((r) => setTimeout(r, 0))
     expect(page.data.layout.showPhone).toBe(true)
 
-    page.toggleOption({ currentTarget: { dataset: { field: 'showPhone' } } })
+    page.toggleOption({ currentTarget: { dataset: { field: 'showPhone', label: '手机' } } })
 
     expect(page.data.layout.showPhone).toBe(false)
   })

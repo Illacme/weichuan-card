@@ -222,17 +222,23 @@ type Geo = {
 // 画布内部绘制永远是 CANVAS_W × CANVAS_H（backing store 另乘 dpr），
 // 只把舞台上 CSS 显示尺寸按「窗口剩余高度」等比缩放：导出清晰度不变，
 // 且预览与配置不再争抢同一条滚动轴——舞台固定在上方，抽屉固定在底栏之上。
-const STAGE_PAD_TOP = 12 // 舞台顶部留白（px）
-const STAGE_PAD_GAP = 4 // 舞台底部呼吸空间（px）
-// 舞台内的提示行（.drag-tip / .visitor-tip）也要算进高度预算：
-// 只按画布高度 re-fit 会让这行字落在舞台区外，被 fixed 抽屉盖掉半行。
-const STAGE_TIP_H = 22
-const DRAWER_HANDLE_H = 24 // 抽屉把手固定高度（px），与 .drawer-handle 同口径
-// 收起档按真机实测高度定：把手 24 + 每日换一张 56 + 工具条 48
-// + 背景缩略图 81 + 两行胶囊 ≈ 231，给到 248px 才能让两行配置项完整露出不被底栏截。
-const DRAWER_PEEK_H = 248
-const DRAWER_OPEN_MAX_H = 340
-const DRAWER_OPEN_RATIO = 0.42
+const STAGE_PAD_GAP = 4 // 画布下方呼吸空间（px）；上方留白按剩余空间对称下发
+const STAGE_VISITOR_TIP_H = 24 // 只读态舞台内说明行（.visitor-tip）预算
+const DRAWER_HANDLE_H = 32 // 抽屉把手（px），与 .drawer-handle 同口径
+const DRAWER_TOOLS_H = 44 // 常驻工具条（px），与 .poster-tools 同口径
+const DRAWER_BOTTOM_PAD = 8 // 抽屉底部呼吸（px）
+// 收起档只留「把手 + 工具条」，把舞台让给预览：常规机型画布可保持 1:1 完整高清。
+const DRAWER_BASE_H = DRAWER_HANDLE_H + DRAWER_TOOLS_H + DRAWER_BOTTOM_PAD
+// 展开档按当前工具的实际内容高度撑开，而不是按窗口比例拍脑袋给高度，
+// 这样「展开＝所有配置项露出且底部不留大片空白」；scroll-view 仍保留滚动兜底。
+const TOOL_SCROLL_H: Record<string, number> = {
+  bg: 200, // 每日换一张 + 拖动提示 + 缩略图 + 缓存提示
+  tpl: 155,
+  show: 180, // 两行元素胶囊 + 未填写提示
+  text: 155,
+  size: 170,
+  pos: 170,
+}
 const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
 const ACTIONS_PAD_Y = 8
 const MIN_STAGE_SCALE = 0.35
@@ -244,10 +250,16 @@ export function safeBottomOf(info: any): number {
   return Math.max(0, Number(info && info.safeAreaInsets && info.safeAreaInsets.bottom) || 0)
 }
 
-export function drawerHeightFor(windowHeight: number, expanded: boolean): number {
-  if (!expanded) return DRAWER_PEEK_H
-  const h = Math.round(windowHeight * DRAWER_OPEN_RATIO)
-  return Math.min(DRAWER_OPEN_MAX_H, Math.max(DRAWER_PEEK_H + 40, h))
+export function drawerHeightFor(tool: string, expanded: boolean): number {
+  if (!expanded) return DRAWER_BASE_H
+  return DRAWER_BASE_H + (TOOL_SCROLL_H[tool] || 160)
+}
+
+// 画布上方留白按舞台剩余空间对称下发（舞台用 flex-start 对齐），
+// 避免「固定 12px + justify-content:center」在大屏上叠出明显的上方空白。
+export function stagePadTopOf(stageAreaH: number, stageH: number, hasTip: boolean): number {
+  const contentH = stageH + (hasTip ? STAGE_VISITOR_TIP_H : 0) + STAGE_PAD_GAP
+  return Math.max(0, Math.round((stageAreaH - contentH) / 2))
 }
 
 // 纯函数：由窗口信息算舞台显示尺寸与抽屉/底栏占位。
@@ -255,14 +267,14 @@ export function drawerHeightFor(windowHeight: number, expanded: boolean): number
 // 舞台区必须用 stageAreaH 显式扣除它们，否则 flex:1 会吃满整屏、画布被居中
 // 后出现大片空白且下半截被抽屉盖住。
 // 拿不到真实 windowHeight（老基础库 / 测试桩）时不臆测缩放，保持 1:1。
-export function stageMetrics(info: any, expanded: boolean, canEdit = true) {
+export function stageMetrics(info: any, expanded: boolean, canEdit = true, tool = 'bg') {
   const winH = Number(info && info.windowHeight)
   const safeBottom = safeBottomOf(info)
   const actionsH = ACTIONS_BASE_H + safeBottom
   const actionsPadBottom = ACTIONS_PAD_Y + safeBottom
   const hasDrawer = canEdit !== false
-  const drawerH = hasDrawer ? drawerHeightFor(Number.isFinite(winH) && winH > 0 ? winH : 667, expanded) : 0
-  const scrollH = Math.max(0, drawerH - DRAWER_HANDLE_H)
+  const drawerH = hasDrawer ? drawerHeightFor(tool, expanded) : 0
+  const scrollH = hasDrawer && expanded ? Math.max(0, drawerH - DRAWER_BASE_H) : 0
   const baseH = Number.isFinite(winH) && winH > 0 ? winH : 667
   const stageAreaH = Math.max(120, baseH - actionsH - drawerH)
   if (!Number.isFinite(winH) || winH <= 0) {
@@ -271,6 +283,7 @@ export function stageMetrics(info: any, expanded: boolean, canEdit = true) {
       stageW: CANVAS_W,
       stageH: CANVAS_H,
       stageAreaH,
+      stagePadTop: stagePadTopOf(stageAreaH, CANVAS_H, !hasDrawer),
       drawerH,
       scrollH,
       actionsH,
@@ -280,19 +293,53 @@ export function stageMetrics(info: any, expanded: boolean, canEdit = true) {
   const winW = Math.max(240, Number(info && info.windowWidth) || 375)
   const pagePadX = 24 // .poster-page 左右 24rpx 合计 ≈ 24px @ 375 宽
   const availW = Math.max(160, winW - pagePadX)
-  const availH = Math.max(120, stageAreaH - STAGE_PAD_TOP - STAGE_PAD_GAP - STAGE_TIP_H)
+  const availH = Math.max(120, stageAreaH - STAGE_PAD_GAP - (hasDrawer ? 0 : STAGE_VISITOR_TIP_H))
   const raw = Math.min(1, availW / CANVAS_W, availH / CANVAS_H)
   const scale = Math.max(MIN_STAGE_SCALE, Math.min(1, Math.round(raw * 10000) / 10000))
+  const stageH = Math.round(CANVAS_H * scale)
   return {
     scale,
     stageW: Math.round(CANVAS_W * scale),
-    stageH: Math.round(CANVAS_H * scale),
+    stageH,
     stageAreaH,
+    stagePadTop: stagePadTopOf(stageAreaH, stageH, !hasDrawer),
     drawerH,
     scrollH,
     actionsH,
     actionsPadBottom,
   }
+}
+
+// 元素胶囊与海报绘制共用同一套「有没有数据」判据：
+// 绘制时都是 `L.showX && data`，所以没填的字段点开也不会多出一行，
+// 端上必须提前把它标成「未填」并解释原因，不能让用户以为开关坏了。
+export const ELEMENT_OPTIONS = [
+  { field: 'showAvatar', label: '头像' },
+  { field: 'showName', label: '姓名' },
+  { field: 'showTitle', label: '职位' },
+  { field: 'showCompany', label: '公司' },
+  { field: 'showAddress', label: '地址' },
+  { field: 'showPhone', label: '手机' },
+  { field: 'showLandline', label: '座机' },
+  { field: 'showEmail', label: '邮箱' },
+  { field: 'showQr', label: '二维码' },
+]
+
+export function emptyElementFields(card: any, qrUrl: string): string[] {
+  const emp = (card && card.employee) || {}
+  const comp = (card && card.company) || {}
+  const has: Record<string, boolean> = {
+    showAvatar: !!emp.avatar,
+    showName: !!emp.name,
+    showTitle: !!emp.title,
+    showCompany: !!comp.fullName,
+    showAddress: !!comp.address,
+    showPhone: !!emp.phone,
+    showLandline: !!emp.landline,
+    showEmail: !!emp.email,
+    showQr: !!qrUrl,
+  }
+  return ELEMENT_OPTIONS.filter((o) => !has[o.field]).map((o) => o.field)
 }
 
 // 画布几何（320×460 坐标系）→ 舞台 CSS 像素坐标。
@@ -404,31 +451,35 @@ Page({
     // 而拖动是同步的、拿不到异步查询结果，第一下必然错位。热区由几何直接给出，
     // 天然准，且手指按下时就已经锁定在码上，拖的过程中热区不用跟着动。
     qrRect: { left: 0, top: 0, size: 0 },
-    // 固定舞台 + 可展开配置抽屉：默认收起档让预览尽量大且完整露出一行配置；
-    // 展开档把抽屉抬高露出全部选项，画布同步等比 re-fit。
+    // 固定舞台 + 可滑出配置抽屉：收起档仅留把手 + 工具条，预览尽量 1:1 高清；
+    // 展开档滑出当前工具的全部配置项，画布等比 re-fit。
     stageScale: 1,
     stageW: CANVAS_W,
     stageH: CANVAS_H,
-    stageAreaH: 667 - ACTIONS_BASE_H - DRAWER_PEEK_H,
-    stagePadTop: STAGE_PAD_TOP,
+    stageAreaH: 667 - ACTIONS_BASE_H - DRAWER_BASE_H,
+    stagePadTop: 0,
     drawerExpanded: false,
-    drawerH: DRAWER_PEEK_H,
-    scrollH: DRAWER_PEEK_H - DRAWER_HANDLE_H,
+    drawerH: DRAWER_BASE_H,
+    scrollH: 0,
     actionsH: ACTIONS_BASE_H,
     actionsPadBottom: ACTIONS_PAD_Y,
+    // 元素胶囊的「未填写」状态（按当前员工/企业真实字段算）
+    emptyFields: [] as string[],
+    elementOptions: ELEMENT_OPTIONS.map((o) => ({ ...o, on: false, empty: false })),
   },
-  // 按窗口当前可用高度重算舞台与抽屉占位。切换抽屉档位、canEdit 落定时调用，
-  // 缩放比变了要把二维码热区按新比例重算一次，否则热区还停在上一个尺寸上。
+  // 按窗口当前可用高度和当前工具重算舞台与抽屉占位。切换抽屉档位 / 工具、
+  // canEdit 落定时调用；缩放比变了要把二维码热区按新比例重算一次。
   applyStageFit() {
     const info = typeof wx.getWindowInfo === 'function'
       ? wx.getWindowInfo()
       : (typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : {})
-    const m = stageMetrics(info, this.data.drawerExpanded, this.data.canEdit)
+    const m = stageMetrics(info, this.data.drawerExpanded, this.data.canEdit, this.data.tool)
     this.setData({
       stageScale: m.scale,
       stageW: m.stageW,
       stageH: m.stageH,
       stageAreaH: m.stageAreaH,
+      stagePadTop: m.stagePadTop,
       drawerH: m.drawerH,
       scrollH: m.scrollH,
       actionsH: m.actionsH,
@@ -436,11 +487,24 @@ Page({
     })
     if (this._geo) this.syncQrRect(this._geo)
   },
-  // 抽屉两档吸附：收起看大图 + 一行配置，展开看全部配置项。
+  // 抽屉两档滑出/收回：收起看 1:1 大图，展开看当前工具的全部配置项。
   toggleDrawer() {
     const expanded = !this.data.drawerExpanded
     this.setData({ drawerExpanded: expanded })
     this.applyStageFit()
+  },
+  // 元素项的「未填写」状态与绘制条件同源；卡片/二维码/版式变化时都要刷新。
+  syncElementStatus() {
+    const empty = emptyElementFields(this.data.card, this.data.qrUrl)
+    const layout = this.data.layout || ({} as any)
+    this.setData({
+      emptyFields: empty,
+      elementOptions: ELEMENT_OPTIONS.map((o) => ({
+        ...o,
+        on: !!layout[o.field],
+        empty: empty.indexOf(o.field) >= 0,
+      })),
+    })
   },
   onLoad(query: any) {
     let staffId = parseInt(query.staffId || '0', 10)
@@ -540,6 +604,7 @@ Page({
       ;(this as any)._prefsResp = prefs
       ;(this as any)._cardResp = cardAny
       this.setData({ card, qrUrl, qrError: !qrUrl, qrMsg, ...this.buildState(posters, prefs, cardAny) })
+      this.syncElementStatus()
       // canEdit 到这一步才落定：只读态没有抽屉，舞台区要占满底栏之上的全部高度
       this.applyStageFit()
       // setData 之后再存：saveSnap 从 this.data 里取「这一版最终选中的背景」，
@@ -845,6 +910,8 @@ Page({
     const tool = e.currentTarget.dataset.tool
     if (!TOOLS.some((t) => t.key === tool)) return
     this.setData({ tool })
+    // 展开档按工具内容高度撑开抽屉，切工具后同步 re-fit
+    this.applyStageFit()
   },
   // 切换海报背景：记住选择并整张重画（画布内容全变，必须重走导出流程，
   // 否则保存/分享按钮拿到的还是上一版背景的图）。
@@ -1039,6 +1106,11 @@ Page({
   toggleOption(e: any) {
     const field = e.currentTarget.dataset.field
     if (!field) return
+    if ((this.data.emptyFields || []).indexOf(field) >= 0) {
+      const label = e.currentTarget.dataset.label || '该项'
+      wx.showToast({ title: label + '未填写，补充员工资料后显示', icon: 'none' })
+      return
+    }
     this.applyLayout({ [field]: !(this.data.layout as any)[field] } as any)
   },
   pickTextColor(e: any) {
@@ -1222,6 +1294,7 @@ Page({
     // 不再跟随企业模板；只改个人项（标语 / 位移 / 日期样式）保持跟随状态。
     if (this.data.followCompany && touchesCompanyLayout(patch)) next.followCompany = false
     this.setData(next)
+    this.syncElementStatus()
     this.saveLayout(layout)
     this.syncPrefs()
     this.draw()
