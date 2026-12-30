@@ -229,16 +229,10 @@ const DRAWER_TOOLS_H = 44 // 常驻工具条（px），与 .poster-tools 同口�
 const DRAWER_BOTTOM_PAD = 8 // 抽屉底部呼吸（px）
 // 收起档只留「把手 + 工具条」，把舞台让给预览：常规机型画布可保持 1:1 完整高清。
 const DRAWER_BASE_H = DRAWER_HANDLE_H + DRAWER_TOOLS_H + DRAWER_BOTTOM_PAD
-// 展开档按当前工具的实际内容高度撑开，而不是按窗口比例拍脑袋给高度，
-// 这样「展开＝所有配置项露出且底部不留大片空白」；scroll-view 仍保留滚动兜底。
-const TOOL_SCROLL_H: Record<string, number> = {
-  bg: 158, // 每日换一张（标题行含最右侧企业模板状态 + 日期行含三档）+ 缩略图 + 缓存提示
-  tpl: 116,
-  show: 144, // 两行元素胶囊 + 未填写提示
-  text: 116,
-  size: 130,
-  pos: 130,
-}
+// 所有工具页展开档统一用背景页的配置区高度：切标签时抽屉与舞台都不跳高，
+// 任何标签都能看到和背景页一样多的配置项（背景页是内容最多的一档）。
+// scroll-view 仍保留滚动兜底，极低屏上也能滑到全部配置。
+const DRAWER_SCROLL_H = 158
 const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
 const ACTIONS_PAD_Y = 8
 const MIN_STAGE_SCALE = 0.35
@@ -255,9 +249,9 @@ export function safeBottomOf(info: any): number {
   return Math.max(0, Number(info && info.safeAreaInsets && info.safeAreaInsets.bottom) || 0)
 }
 
-export function drawerHeightFor(tool: string, expanded: boolean): number {
+export function drawerHeightFor(_tool: string, expanded: boolean): number {
   if (!expanded) return DRAWER_BASE_H
-  return DRAWER_BASE_H + (TOOL_SCROLL_H[tool] || 160)
+  return DRAWER_BASE_H + DRAWER_SCROLL_H
 }
 
 // 画布上方留白按舞台剩余空间对称下发（舞台用 flex-start 对齐），
@@ -272,13 +266,13 @@ export function stagePadTopOf(stageAreaH: number, stageH: number, hasTip: boolea
 // 舞台区必须用 stageAreaH 显式扣除它们，否则 flex:1 会吃满整屏、画布被居中
 // 后出现大片空白且下半截被抽屉盖住。
 // 拿不到真实 windowHeight（老基础库 / 测试桩）时不臆测缩放，保持 1:1。
-export function stageMetrics(info: any, expanded: boolean, canEdit = true, tool = 'bg') {
+export function stageMetrics(info: any, expanded: boolean, canEdit = true, _tool = 'bg') {
   const winH = Number(info && info.windowHeight)
   const safeBottom = safeBottomOf(info)
   const actionsH = ACTIONS_BASE_H + safeBottom
   const actionsPadBottom = ACTIONS_PAD_Y + safeBottom
   const hasDrawer = canEdit !== false
-  const drawerH = hasDrawer ? drawerHeightFor(tool, expanded) : 0
+  const drawerH = hasDrawer ? drawerHeightFor(_tool, expanded) : 0
   const scrollH = hasDrawer && expanded ? Math.max(0, drawerH - DRAWER_BASE_H) : 0
   const baseH = Number.isFinite(winH) && winH > 0 ? winH : 667
   const stageAreaH = Math.max(120, baseH - actionsH - drawerH)
@@ -315,17 +309,17 @@ export function stageMetrics(info: any, expanded: boolean, canEdit = true, tool 
   }
 }
 
-export function drawerTravel(tool: string): number {
-  return Math.max(0, (TOOL_SCROLL_H[tool] || 160))
+export function drawerTravel(_tool: string): number {
+  return DRAWER_SCROLL_H
 }
 
 // 跟手阶段的渲染状态：抽屉按最大展开高度常驻，靠 translateY 露出对应部分；
 // 舞台画布以收起档 1:1 尺寸为基准，用 translateY + scale 联动缩放，
 // 两端与 stageMetrics(false/true) 的落位一致，全程只改 transform 不重排。
 // progress: 0 = 完全收起，1 = 完全展开。
-export function drawerGestureState(info: any, tool: string, progress: number, canEdit = true) {
-  const mc = stageMetrics(info, false, canEdit, tool)
-  const me = stageMetrics(info, true, canEdit, tool)
+export function drawerGestureState(info: any, _tool: string, progress: number, canEdit = true) {
+  const mc = stageMetrics(info, false, canEdit, _tool)
+  const me = stageMetrics(info, true, canEdit, _tool)
   const travel = Math.max(0, me.drawerH - mc.drawerH)
   const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0))
   const k = mc.stageH > 0 ? (mc.stageH + (me.stageH - mc.stageH) * p) / mc.stageH : 1
@@ -1034,7 +1028,7 @@ Page({
     const tool = e.currentTarget.dataset.tool
     if (!TOOLS.some((t) => t.key === tool)) return
     this.setData({ tool })
-    // 展开档按工具内容高度撑开抽屉，切工具后同步 re-fit
+    // 抽屉高度全工具统一：切工具只换配置内容，舞台不再跳高/缩放
     this.applyStageFit()
   },
   // 切换海报背景：记住选择并整张重画（画布内容全变，必须重走导出流程，

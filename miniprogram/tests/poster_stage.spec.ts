@@ -98,23 +98,27 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(m.stagePadTop + m.stageH + 4).toBeLessThanOrEqual(m.stageAreaH)
   })
 
-  it('展开档按工具内容高度给抽屉，切工具时高度随之变化且都在一屏内', async () => {
+  it('展开档所有工具页配置区高度与背景页一致，切标签不跳高且都在一屏内', async () => {
     const { stageMetrics } = await load()
+    const tools = ['bg', 'tpl', 'show', 'text', 'size', 'pos']
     for (const info of [winInfo, { windowWidth: 384, windowHeight: 705 }, { windowWidth: 375, windowHeight: 667 }]) {
       const a = stageMetrics(info, false)
       const bg = stageMetrics(info, true, true, 'bg')
-      const show = stageMetrics(info, true, true, 'show')
       expect(bg.drawerH).toBeGreaterThan(a.drawerH)
-      expect(bg.scrollH).toBeGreaterThan(show.scrollH)
       expect(bg.stageH).toBeLessThanOrEqual(a.stageH)
       expect(bg.stageAreaH + bg.drawerH + bg.actionsH).toBe(info.windowHeight)
-      expect(show.stageAreaH + show.drawerH + show.actionsH).toBe(info.windowHeight)
       expect(bg.stagePadTop + bg.stageH + 4).toBeLessThanOrEqual(bg.stageAreaH)
+      for (const t of tools) {
+        const m = stageMetrics(info, true, true, t)
+        expect(m.scrollH).toBe(bg.scrollH)
+        expect(m.drawerH).toBe(bg.drawerH)
+        expect(m.stageH).toBe(bg.stageH)
+        expect(m.stageAreaH + m.drawerH + m.actionsH).toBe(info.windowHeight)
+      }
     }
     // 常规真机高度下展开确实需要缩小画布容纳配置，收起/展开有可见区别
     expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').stageH)
       .toBeLessThan(stageMetrics({ windowWidth: 384, windowHeight: 705 }, false).stageH)
-    // 企业模板状态并入每日换一张行后，展开抽屉同步收紧，把高度让回舞台
     expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').scrollH).toBeLessThanOrEqual(160)
   })
 
@@ -220,7 +224,7 @@ describe('缩放坐标换算 · 热区与拖动', () => {
     expect(page.data.stageShiftY).toBe(0)
   })
 
-  it('切工具时展开档抽屉按工具内容高度 re-fit', async () => {
+  it('切工具时展开档抽屉高度与背景页一致，画布不跳高', async () => {
     const opts = await load()
     const page = inst(opts)
     page.data.canEdit = true
@@ -228,9 +232,11 @@ describe('缩放坐标换算 · 热区与拖动', () => {
     page.data.drawerExpanded = true
     page.applyStageFit()
     const bgH = page.data.drawerMaxH
+    const bgStageH = page.data.stageH
     page.switchTool({ currentTarget: { dataset: { tool: 'show' } } })
     expect(page.data.tool).toBe('show')
-    expect(page.data.drawerMaxH).toBeLessThan(bgH)
+    expect(page.data.drawerMaxH).toBe(bgH)
+    expect(page.data.stageH).toBe(bgStageH)
     expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
   })
 })
@@ -454,7 +460,7 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(css).toContain('.chip-empty')
   })
 
-  it('375px 窄屏：模板状态在标题行右侧、日期三档在日期行右侧，两行均不溢出', () => {
+  it('375px 窄屏：三档紧贴日期文案不推行尾，胶囊热区够大，企业模板占第一行最右', () => {
     const dailyBar = css.slice(css.indexOf('.daily-bar {'), css.indexOf('.daily-head, .daily-foot {'))
     const sw = css.slice(css.indexOf('.daily-switch {'), css.indexOf('.daily-switch.on'))
     const title = css.slice(css.indexOf('.daily-bar-title {'), css.indexOf('.daily-bar-sub {'))
@@ -478,13 +484,19 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     const titleW = px(title, /font-size:\s*(\d+)(rpx)/) * 5
     const tplW = px(tplCapsule, /font-size:\s*(\d+)(rpx)/) * 4 + 2 * px(tplCapsule, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
     expect(switchW + titleGap + titleW + tplW).toBeLessThan(avail)
-    // 第二行：日期文案 + 紧随其右的三档日期形态
-    const presetW = px(preset, /font-size:\s*(\d+)(rpx)/) * 2 + 2 * px(preset, /padding:\s*\d+rpx\s+(\d+)(rpx)/) + 1
-    const presetGap = px(presets, /gap:\s*(\d+)(rpx)/)
-    expect(3 * presetW + 2 * presetGap + 70).toBeLessThan(avail) // 日期文案至少留 70px
+    // 第二行：日期文案 + 紧随其右（而非行尾）的三档日期形态
+    const presetGap = px(presets, /margin-left:\s*(\d+)(rpx)/)
+    const presetW = px(preset, /font-size:\s*(\d+)(rpx)/) * 2
+      + 2 * px(preset, /padding:\s*\d+rpx\s+(\d+)(rpx)/)
+      + px(preset, /margin-right:\s*(\d+)(rpx)/) + 1
+    expect(3 * presetW + presetGap + 110).toBeLessThan(avail) // 日期文案「今日 12月30日 周三」约 110px
+    // 胶囊点击热区 ≥20px，且档间空白算在前一档上，不出现点偏无反应
+    expect(px(preset, /font-size:\s*(\d+)(rpx)/) + 2 * px(preset, /padding:\s*(\d+)rpx/) + 1).toBeGreaterThanOrEqual(20)
+    expect(px(tplCapsule, /font-size:\s*(\d+)(rpx)/) + 2 * px(tplCapsule, /padding:\s*(\d+)rpx/) + 1).toBeGreaterThanOrEqual(20)
+    expect(preset).toContain('margin-right: 8rpx')
     expect(sub).toContain('text-overflow: ellipsis')
     expect(tpl).toContain('margin-left: auto')
-    expect(presets).toContain('margin-left: auto')
+    expect(presets).not.toContain('margin-left: auto')
     expect(tplCapsule).toContain('white-space: nowrap')
   })
 })

@@ -2862,10 +2862,17 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
 
     const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const css = wxss.slice(wxss.indexOf('.daily-presets {'), wxss.indexOf('.poster-drag {'))
-    expect(css).toContain('margin-left: auto')
-    expect(css).toContain('gap: 6rpx')
+    const presetsCss = css.slice(css.indexOf('.daily-presets {'), css.indexOf('.daily-preset {'))
+    const presetCss = css.slice(css.indexOf('.daily-preset {'), css.indexOf('.daily-preset.on'))
+    const tplCss = css.slice(css.indexOf('.daily-tpl {'), css.indexOf('.daily-tpl-tag,'))
+    // 三档紧跟日期，不推到最右；最右留给企业模板状态 / 恢复跟随
+    expect(presetsCss).toContain('margin-left: 14rpx')
+    expect(presetsCss).not.toContain('margin-left: auto')
+    expect(presetCss).toContain('margin-right: 8rpx')
+    expect(presetCss).toContain('padding: 10rpx 16rpx')
     expect(css).toContain('.daily-preset.on')
-    expect(css).toContain('.daily-tpl {')
+    expect(tplCss).toContain('margin-left: auto')
+    expect(css).toContain('.daily-tpl-btn {')
     expect(css).not.toContain('.tpl-bar {')
   })
 
