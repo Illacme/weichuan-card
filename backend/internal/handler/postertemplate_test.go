@@ -60,7 +60,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 			"template": "center", "textColor": "light", "showPhone": false,
 			"avatarSize": 88, "qrSize": 104,
 			// 个人项：企业模板不该收
-			"customText": "管理员标语", "offsetX": 50, "customTextOffsetX": 33, "customTextOffsetY": -24,
+			"customText": "管理员标语", "customTextSize": 16, "customTextWeight": "bold",
+			"offsetX": 50, "customTextOffsetX": 33, "customTextOffsetY": -24,
 			"dailyDateStyle": "bold",
 		},
 	}, adminToken)
@@ -74,6 +75,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, float64(88), sl["avatarSize"])
 	require.EqualValues(t, float64(104), sl["qrSize"])
 	require.EqualValues(t, "", sl["customText"], "企业模板不收个人标语")
+	require.EqualValues(t, float64(13), sl["customTextSize"], "企业模板不收个人标语字号")
+	require.EqualValues(t, PosterCustomTextNormal, sl["customTextWeight"], "企业模板不收个人标语字重")
 	require.EqualValues(t, float64(0), sl["offsetX"], "企业模板不收个人位移")
 	require.EqualValues(t, float64(0), sl["customTextOffsetX"], "企业模板不收个人标语位移")
 	require.EqualValues(t, float64(0), sl["customTextOffsetY"], "企业模板不收个人标语位移")
@@ -125,7 +128,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 		"layout": map[string]interface{}{
 			// 客户端把当前生效版式整份回传，其中 template/showPhone 等属于企业维度
 			"template": "card", "showPhone": true, "textColor": "dark",
-			"customText": "我的标语", "offsetX": 12, "offsetY": -8,
+			"customText": "我的标语", "customTextSize": 16, "customTextWeight": "bold",
+			"offsetX": 12, "offsetY": -8,
 			"customTextOffsetX": 30, "customTextOffsetY": -40,
 			"dailyDateStyle": "bold",
 		},
@@ -138,6 +142,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, false, pl["showPhone"])
 	require.EqualValues(t, "light", pl["textColor"])
 	require.EqualValues(t, "我的标语", pl["customText"], "个人标语保留")
+	require.EqualValues(t, float64(16), pl["customTextSize"], "个人标语字号保留")
+	require.EqualValues(t, PosterCustomTextBold, pl["customTextWeight"], "个人标语字重保留")
 	require.EqualValues(t, float64(12), pl["offsetX"], "个人位移保留")
 	require.EqualValues(t, float64(30), pl["customTextOffsetX"], "个人标语独立位移保留")
 	require.EqualValues(t, float64(-40), pl["customTextOffsetY"], "个人标语独立位移保留")
@@ -150,6 +156,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	publ := pub["layout"].(map[string]interface{})
 	require.EqualValues(t, "center", publ["template"])
 	require.EqualValues(t, "我的标语", publ["customText"])
+	require.EqualValues(t, float64(16), publ["customTextSize"])
+	require.EqualValues(t, PosterCustomTextBold, publ["customTextWeight"])
 	require.EqualValues(t, float64(12), publ["offsetX"])
 	require.EqualValues(t, float64(30), publ["customTextOffsetX"])
 	require.EqualValues(t, float64(-40), publ["customTextOffsetY"])
@@ -189,6 +197,7 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 		"followCompany": true,
 		"layout": map[string]interface{}{
 			"template": "stack", "customText": "我的标语", "offsetX": 12,
+			"customTextSize": 16, "customTextWeight": "bold",
 			"customTextOffsetX": 18, "customTextOffsetY": -16,
 		},
 	}, empToken)
@@ -197,6 +206,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, true, restored["followCompany"])
 	require.EqualValues(t, "center", restored["layout"].(map[string]interface{})["template"])
 	require.EqualValues(t, "我的标语", restored["layout"].(map[string]interface{})["customText"])
+	require.EqualValues(t, float64(16), restored["layout"].(map[string]interface{})["customTextSize"])
+	require.EqualValues(t, PosterCustomTextBold, restored["layout"].(map[string]interface{})["customTextWeight"])
 	require.EqualValues(t, float64(18), restored["layout"].(map[string]interface{})["customTextOffsetX"])
 	require.EqualValues(t, float64(-16), restored["layout"].(map[string]interface{})["customTextOffsetY"])
 

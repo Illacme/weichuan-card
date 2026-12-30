@@ -156,6 +156,8 @@ const DEFAULT_LAYOUT = {
   // 存在版式里而不是每次现填：它更像「我的签名」，调好一次以后每张海报都带着；
   // 想临时改也只是改一次，改完就记住了。
   customText: '',
+  customTextSize: 13,
+  customTextWeight: 'normal' as CustomTextWeight,
   offsetX: 0,
   offsetY: 0,
   // 自定义文字的单独位置：在信息区整体位移之上再微调，和二维码一样互不牵连。
@@ -175,6 +177,21 @@ const DEFAULT_LAYOUT = {
 // 自定义文字长度上限（按字符算）。30 字在 320px 画布上已经要折两行，
 // 再长只能靠省略号收尾，不如从输入处就拦住。
 const CUSTOM_TEXT_MAX = 30
+// 标语字号三档与字重两档：不开放字体家族（小程序 canvas 依赖系统字库，
+// 跨机型不一致，也会破坏整张海报统一的字体层级），只给有限档位。
+// 默认 13px 常规与改造前逐像素一致，升级不惊吓。
+type CustomTextWeight = 'normal' | 'bold'
+const CUSTOM_TEXT_SIZE_OPTIONS = [
+  { size: 11, label: '小' },
+  { size: 13, label: '中' },
+  { size: 16, label: '大' },
+]
+const CUSTOM_TEXT_SIZES = CUSTOM_TEXT_SIZE_OPTIONS.map((o) => o.size)
+const CUSTOM_TEXT_WEIGHT_OPTIONS: Array<{ key: CustomTextWeight; label: string }> = [
+  { key: 'normal', label: '常规' },
+  { key: 'bold', label: '加粗' },
+]
+const CUSTOM_TEXT_WEIGHT_KEYS = CUSTOM_TEXT_WEIGHT_OPTIONS.map((o) => o.key)
 
 type Layout = typeof DEFAULT_LAYOUT
 // 一个文字块：computeGeometry 只算位置，drawContent 负责画。
@@ -506,6 +523,8 @@ Page({
     dailyDateOptions: DAILY_DATE_OPTIONS,
     // 输入框 maxlength 由常量提供：两处各写一个 30，改了一边就会静默不一致
     customMax: CUSTOM_TEXT_MAX,
+    customTextSizeOptions: CUSTOM_TEXT_SIZE_OPTIONS,
+    customTextWeightOptions: CUSTOM_TEXT_WEIGHT_OPTIONS,
     // 小程序码取不到时（后端未配 AppID / 微信接口抖动）不能静默留白：
     // 海报上画一个占位框 + 页面顶部给一条可重试的提示，
     // 否则用户会拿到一张「长按识别名片」却什么都没有的废图。
@@ -1302,6 +1321,17 @@ Page({
   clearCustomText() {
     this.applyLayout({ customText: '' })
   },
+  // 标语字号 / 字重：与标语内容一样属员工个人项，不触发「退出跟随企业模板」。
+  pickCustomTextSize(e: any) {
+    const size = parseInt(e.currentTarget.dataset.size, 10)
+    if (isNaN(size)) return
+    this.applyLayout({ customTextSize: nearestCustomTextSize(size) })
+  },
+  pickCustomTextWeight(e: any) {
+    const w = e.currentTarget.dataset.weight
+    if (CUSTOM_TEXT_WEIGHT_KEYS.indexOf(w) < 0) return
+    this.applyLayout({ customTextWeight: w })
+  },
 
   // 按钮微调：每次 10px，按「上一次渲染算出的可拖区间」夹紧。
   // 不在 normalizeLayout 里夹：那里的上限是个防脏数据的粗框（±480），
@@ -1513,6 +1543,8 @@ Page({
     const layout = normalizeLayout({
       ...base,
       customText: cur.customText,
+      customTextSize: cur.customTextSize,
+      customTextWeight: cur.customTextWeight,
       offsetX: cur.offsetX,
       offsetY: cur.offsetY,
       customTextOffsetX: cur.customTextOffsetX,
@@ -1607,6 +1639,9 @@ Page({
     const comp = (this.data.card && this.data.card.company) || {}
     const pad = 20 // 左右安全边距
     const innerMaxW = W - pad * 2
+    // 标语样式（字号三档 + 字重两档，个人项）：默认 13px 常规与改造前逐像素一致
+    const ctSize = L.customTextSize
+    const ctWeight = L.customTextWeight === 'bold' ? 'bold' : undefined
 
     const items: TextItem[] = []
     let avatar: Geo['avatar'] = null
@@ -1664,7 +1699,7 @@ Page({
         baseBottom = y
       }
       if (L.customText) {
-        items.push({ text: L.customText, x: cx, y: y + 18, size: 13, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
+        items.push({ text: L.customText, x: cx, y: y + 18, size: ctSize, weight: ctWeight, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
         y += 20
         baseBottom = y
       }
@@ -1683,7 +1718,7 @@ Page({
       }
       baseBottom = y + 6
       if (L.customText) {
-        items.push({ text: L.customText, x: cx, y: y + 34, size: 13, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
+        items.push({ text: L.customText, x: cx, y: y + 34, size: ctSize, weight: ctWeight, align: 'center', maxWidth: innerMaxW, accent: true, customText: true })
         baseBottom = y + 34
       }
     } else if (L.template === 'card') {
@@ -1726,7 +1761,7 @@ Page({
         y += 17
       }
       if (L.customText) {
-        items.push({ text: L.customText, x: cp * 2, y: y + 12, size: 12, maxWidth: W - cp * 4, accent: true, customText: true })
+        items.push({ text: L.customText, x: cp * 2, y: y + 12, size: ctSize, weight: ctWeight, maxWidth: W - cp * 4, accent: true, customText: true })
         y += 18
       }
       baseBottom = y + cp
@@ -1753,7 +1788,7 @@ Page({
       baseBottom = Math.max(y, L.showAvatar ? top + 6 + s : 0)
       let infoY = L.showAvatar ? top + s + 34 : y + 10
       const row = (text: string, size: number, dim: boolean, accent?: boolean, custom?: boolean) => {
-        items.push({ text, x: right, y: infoY + 14, size, align: 'right', maxWidth: W - pad * 2, dim, accent, customText: custom })
+        items.push({ text, x: right, y: infoY + 14, size, weight: custom ? ctWeight : undefined, align: 'right', maxWidth: W - pad * 2, dim, accent, customText: custom })
         infoY += size >= 14 ? 22 : 20
         baseBottom = Math.max(baseBottom, infoY)
       }
@@ -1762,7 +1797,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机 ' + emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
-      if (L.customText) row(L.customText, 13, false, true, true)
+      if (L.customText) row(L.customText, ctSize, false, true, true)
     } else if (L.template === 'left') {
       // 大字：姓名放大到 27px 独占一行，下面压一条主色短线，信息紧凑左对齐。
       // 像一张「个人抬头」而不是名片——姓名本身就是画面主角。
@@ -1783,7 +1818,7 @@ Page({
       baseBottom = Math.max(y, L.showAvatar ? top + s : 0)
       let infoY = y + 8
       const row = (text: string, size: number, dim: boolean, accent?: boolean, custom?: boolean) => {
-        items.push({ text, x: pad, y: infoY + 14, size, maxWidth: innerMaxW, dim, accent, customText: custom })
+        items.push({ text, x: pad, y: infoY + 14, size, weight: custom ? ctWeight : undefined, maxWidth: innerMaxW, dim, accent, customText: custom })
         infoY += 20
         baseBottom = Math.max(baseBottom, infoY)
       }
@@ -1792,7 +1827,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机 ' + emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
-      if (L.customText) row(L.customText, 13, false, true, true)
+      if (L.customText) row(L.customText, ctSize, false, true, true)
     } else if (L.template === 'stack') {
       // 清单：每行「标签 + 值」两列对齐。信息密度最高的一套——
       // 九项全开时只有它还能看清「哪个是公司、哪个是座机」。
@@ -1818,7 +1853,7 @@ Page({
       const row = (label: string, val: string, size: number, dim: boolean, custom?: boolean) => {
         // 标签用小字：它回答「这一行是什么」，不是内容本身
         items.push({ text: label, x: pad, y: y + 14, size: 11, maxWidth: labelW, dim: true })
-        items.push({ text: val, x: valX, y: y + 14, size, maxWidth: W - pad - valX, dim, customText: custom })
+        items.push({ text: val, x: valX, y: y + 14, size, weight: custom ? ctWeight : undefined, maxWidth: W - pad - valX, dim, customText: custom })
         y += 20
         baseBottom = Math.max(baseBottom, y)
       }
@@ -1827,7 +1862,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机', emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机', emp.landline, 13, false)
       if (L.showEmail && emp.email) row('邮箱', emp.email, 12, true)
-      if (L.customText) row('寄语', L.customText, 13, false, true)
+      if (L.customText) row('寄语', L.customText, ctSize, false, true)
     } else if (L.template === 'poster') {
       // 画报：内容整体下沉到画布中下部，上方整块留给背景图主体——
       // 风景 / 人物类背景的上半部分往往最好看，压满文字就白瞎了。
@@ -1852,7 +1887,7 @@ Page({
       }
       baseBottom = y
       const row = (text: string, size: number, dim: boolean, accent?: boolean, custom?: boolean) => {
-        items.push({ text, x: cx, y: y + 14, size, align: 'center', maxWidth: innerMaxW, dim, accent, customText: custom })
+        items.push({ text, x: cx, y: y + 14, size, weight: custom ? ctWeight : undefined, align: 'center', maxWidth: innerMaxW, dim, accent, customText: custom })
         y += 20
         baseBottom = Math.max(baseBottom, y)
       }
@@ -1861,7 +1896,7 @@ Page({
       if (L.showPhone && emp.phone) row('手机 ' + emp.phone, 13, false)
       if (L.showLandline && emp.landline) row('座机 ' + emp.landline, 13, false)
       if (L.showEmail && emp.email) row(emp.email, 12, true)
-      if (L.customText) row(L.customText, 13, false, true, true)
+      if (L.customText) row(L.customText, ctSize, false, true, true)
     } else {
       // 经典：头像左上，右侧姓名职位，公司/地址/电话竖排在下方
       const left = pad
@@ -1910,7 +1945,7 @@ Page({
         baseBottom = Math.max(baseBottom, infoY)
       }
       if (L.customText) {
-        items.push({ text: L.customText, x: left, y: infoY + 16, size: 13, maxWidth: innerMaxW, accent: true, customText: true })
+        items.push({ text: L.customText, x: left, y: infoY + 16, size: ctSize, weight: ctWeight, maxWidth: innerMaxW, accent: true, customText: true })
         infoY += 22
         baseBottom = Math.max(baseBottom, infoY)
       }
@@ -2537,6 +2572,11 @@ export function normalizeLayout(input: any): Layout {
     if (typeof input[k] === 'boolean') out[k] = input[k]
   }
   if (typeof input.customText === 'string') out.customText = normalizeCustomText(input.customText)
+  const cts = parseInt(input.customTextSize, 10)
+  if (!isNaN(cts)) out.customTextSize = nearestCustomTextSize(cts)
+  if (CUSTOM_TEXT_WEIGHT_KEYS.indexOf(input.customTextWeight) >= 0) {
+    out.customTextWeight = input.customTextWeight
+  }
   const oy = parseInt(input.offsetY, 10)
   if (!isNaN(oy)) out.offsetY = clampNum(oy, -OFFSET_LIMIT, OFFSET_LIMIT)
   const ox = parseInt(input.offsetX, 10)
@@ -2673,6 +2713,20 @@ export function nearestQrSize(v: number): number {
   let bestDiff = -1
   for (const s of QR_SIZES) {
     if (!s) continue
+    const d = Math.abs(v - s)
+    if (bestDiff < 0 || d < bestDiff) {
+      best = s
+      bestDiff = d
+    }
+  }
+  return best
+}
+
+// 标语字号吸附到最近档位（等距取小，与头像/码同一规则）。
+export function nearestCustomTextSize(v: number): number {
+  let best = CUSTOM_TEXT_SIZES[1]
+  let bestDiff = -1
+  for (const s of CUSTOM_TEXT_SIZES) {
     const d = Math.abs(v - s)
     if (bestDiff < 0 || d < bestDiff) {
       best = s

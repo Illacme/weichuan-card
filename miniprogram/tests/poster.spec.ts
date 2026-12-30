@@ -3250,3 +3250,110 @@ describe('poster 页 · 自定义文字独立拖动', () => {
     expect(wxss).toContain('.custom-text-hit.show {')
   })
 })
+
+// ---- 标语字号与字重 ----
+// 不开放字体家族（canvas 依赖系统字库），只给字号三档 + 字重两档，
+// 与标语内容、独立位置同属员工个人项。
+describe('poster 页 · 标语字号与字重', () => {
+  async function setup(extra: Record<string, any> = {}) {
+    const opts = await loadPage()
+    stubStorage({})
+    mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    page.setData({
+      bgId: 'poster-brand',
+      layout: {
+        ...page.data.layout,
+        customText: '专注企业数字化服务',
+        customTextSize: 13, customTextWeight: 'normal',
+        ...extra,
+      },
+    })
+    return page
+  }
+
+  it('默认 13px 常规与改造前一致；三档字号 + 两档字重只作用于标语行，八套模板全生效', async () => {
+    const page = await setup()
+    const base = page.computeGeometry(320, 460, true)
+    const baseCt = base.items.find((it: any) => it.customText)
+    expect(baseCt.size).toBe(13)
+    expect(baseCt.weight).toBeUndefined()
+
+    for (const tpl of ['classic', 'center', 'minimal', 'card', 'split', 'left', 'stack', 'poster']) {
+      page.setData({ layout: { ...page.data.layout, template: tpl, customTextSize: 13, customTextWeight: 'normal' } })
+      const ref = page.computeGeometry(320, 460, true)
+      page.setData({ layout: { ...page.data.layout, template: tpl, customTextSize: 16, customTextWeight: 'bold' } })
+      const geo = page.computeGeometry(320, 460, true)
+      const ct = geo.items.find((it: any) => it.customText)
+      expect(ct.size, `模板 ${tpl} 标语字号`).toBe(16)
+      expect(ct.weight, `模板 ${tpl} 标语字重`).toBe('bold')
+      expect(geo.items.filter((it: any) => it.customText).length).toBe(1)
+      expect(geo.customText).toBeTruthy()
+      // 除标语外的所有行不受样式影响
+      expect(geo.items.filter((it: any) => !it.customText)).toEqual(ref.items.filter((it: any) => !it.customText))
+    }
+
+    page.setData({ layout: { ...page.data.layout, template: 'classic', customTextSize: 11, customTextWeight: 'normal' } })
+    const small = page.computeGeometry(320, 460, true)
+    expect(small.items.find((it: any) => it.customText).size).toBe(11)
+    expect(small.items[0].size).toBe(base.items[0].size)
+  })
+
+  it('字号/字重变化时标语热区与可拖区间跟着重算，仍留在画布内', async () => {
+    const page = await setup()
+    const small = page.computeGeometry(320, 460, true)
+    page.setData({ layout: { ...page.data.layout, customTextSize: 16, customTextWeight: 'bold' } })
+    const big = page.computeGeometry(320, 460, true)
+    expect(big.customText.bottom - big.customText.top).toBeGreaterThan(small.customText.bottom - small.customText.top)
+    expect(big.customText.right - big.customText.left).toBeGreaterThan(small.customText.right - small.customText.left)
+    expect(big.customText.left).toBeGreaterThanOrEqual(0)
+    expect(big.customText.top).toBeGreaterThanOrEqual(0)
+    expect(big.customText.right).toBeLessThanOrEqual(320)
+    expect(big.customText.bottom).toBeLessThanOrEqual(460)
+    page.syncCustomTextRect(big)
+    expect(page.data.customTextRect.width).toBeGreaterThan(0)
+  })
+
+  it('点击档位吸附到最近值，脏值落默认；归一化同步夹紧', async () => {
+    const page = await setup()
+    page.pickCustomTextSize({ currentTarget: { dataset: { size: '17' } } })
+    expect(page.data.layout.customTextSize).toBe(16)
+    page.pickCustomTextSize({ currentTarget: { dataset: { size: '10' } } })
+    expect(page.data.layout.customTextSize).toBe(11)
+    page.pickCustomTextSize({ currentTarget: { dataset: { size: 'bad' } } })
+    expect(page.data.layout.customTextSize).toBe(11)
+
+    page.pickCustomTextWeight({ currentTarget: { dataset: { weight: 'bold' } } })
+    expect(page.data.layout.customTextWeight).toBe('bold')
+    page.pickCustomTextWeight({ currentTarget: { dataset: { weight: 'black' } } })
+    expect(page.data.layout.customTextWeight).toBe('bold')
+
+    const mod = await import('../pages/poster/poster')
+    expect(mod.nearestCustomTextSize(14)).toBe(13) // 距 13/16 等距 → 取小
+    expect(mod.nearestCustomTextSize(999)).toBe(16)
+    const norm = mod.normalizeLayout({ customTextSize: 14, customTextWeight: 'bold' })
+    expect(norm.customTextSize).toBe(13)
+    expect(norm.customTextWeight).toBe('bold')
+    expect(mod.normalizeLayout({ customTextSize: 'bad', customTextWeight: 'evil' }).customTextWeight).toBe('normal')
+  })
+
+  it('静态守门：文字页仅在有标语时显示字号/字重两行，配置区高度容纳全部四行', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
+    const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
+    const text = wxml.slice(wxml.indexOf("tool === 'text'"), wxml.indexOf("tool === 'size'"))
+    expect(text).toContain('data-size="{{item.size}}"')
+    expect(text).toContain('bindtap="pickCustomTextSize"')
+    expect(text).toContain('data-weight="{{item.key}}"')
+    expect(text).toContain('bindtap="pickCustomTextWeight"')
+    expect((text.match(/wx:if="\{\{layout\.customText\}\}"/g) || []).length).toBeGreaterThanOrEqual(3)
+    expect(text).not.toContain('font-family')
+    expect(ts).toContain('const CUSTOM_TEXT_SIZE_OPTIONS')
+    expect(ts).toContain('const CUSTOM_TEXT_WEIGHT_OPTIONS')
+    // 375px 量尺：配色 32 + 输入 39 + 字号 32 + 字重 32 ≈ 135px < DRAWER_SCROLL_H 158
+    expect(ts).toMatch(/const DRAWER_SCROLL_H = 158/)
+  })
+})

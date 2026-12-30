@@ -199,6 +199,8 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.followCompany).toBe(true)
     page.applyLayout({ dailyDateStyle: 'bold' })
     expect(page.data.followCompany).toBe(true)
+    page.applyLayout({ customTextSize: 16, customTextWeight: 'bold' })
+    expect(page.data.followCompany).toBe(true)
 
     // 企业维度：任一改动都转自定义
     page.applyLayout({ showPhone: true })
@@ -217,6 +219,7 @@ describe('poster 页 · 企业海报模板（0097）', () => {
         exists: true, followCompany: false, companyTemplate: true,
         layout: {
           template: 'stack', showPhone: true, customText: '我的标语', offsetX: 12,
+          customTextSize: 16, customTextWeight: 'bold',
           customTextOffsetX: 26, customTextOffsetY: -18, dailyDateStyle: 'bold',
         },
         companyLayout: COMPANY_LAYOUT,
@@ -237,6 +240,8 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(page.data.layout.showPhone).toBe(false)
     expect(page.data.layout.avatarSize).toBe(88)
     expect(page.data.layout.customText).toBe('我的标语')
+    expect(page.data.layout.customTextSize).toBe(16)
+    expect(page.data.layout.customTextWeight).toBe('bold')
     expect(page.data.layout.offsetX).toBe(12)
     expect(page.data.layout.customTextOffsetX).toBe(26)
     expect(page.data.layout.customTextOffsetY).toBe(-18)
@@ -248,6 +253,8 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(put![2].followCompany).toBe(true)
     expect(put![2].layout.template).toBe('center')
     expect(put![2].layout.customText).toBe('我的标语')
+    expect(put![2].layout.customTextSize).toBe(16)
+    expect(put![2].layout.customTextWeight).toBe('bold')
     expect(put![2].layout.customTextOffsetX).toBe(26)
     expect(put![2].layout.customTextOffsetY).toBe(-18)
   })

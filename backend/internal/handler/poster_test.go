@@ -185,6 +185,30 @@ func TestNearestPosterQrSize(t *testing.T) {
 	}
 }
 
+func TestPosterCustomTextStyle(t *testing.T) {
+	// 默认 13px 常规：与旧版逐像素一致
+	d := DefaultPosterLayout()
+	require.Equal(t, 13, d.CustomTextSize)
+	require.Equal(t, PosterCustomTextNormal, d.CustomTextWeight)
+
+	// 字号吸附到最近档，等距取小，与端上 nearestCustomTextSize 同规则
+	cases := map[int]int{-50: 11, 0: 11, 10: 11, 12: 11, 13: 13, 14: 13, 15: 16, 16: 16, 999: 16}
+	for in, want := range cases {
+		require.Equal(t, want, nearestPosterCustomTextSize(in), "输入 %d", in)
+	}
+	for _, s := range posterCustomTextSizes {
+		require.Equal(t, s, nearestPosterCustomTextSize(s))
+	}
+
+	// 字重白名单，脏值落默认
+	bold, evil := PosterCustomTextBold, "black"
+	require.Equal(t, PosterCustomTextBold, posterLayoutPatch{CustomTextWeight: &bold}.resolve().CustomTextWeight)
+	require.Equal(t, PosterCustomTextNormal, posterLayoutPatch{CustomTextWeight: &evil}.resolve().CustomTextWeight)
+
+	sz := 16
+	require.Equal(t, 16, posterLayoutPatch{CustomTextSize: &sz}.resolve().CustomTextSize)
+}
+
 func TestNearestAvatarSize(t *testing.T) {
 	// 取最近档位而不是夹紧：传 70 应得 72（最近），传 200 应得 88（上限档）。
 	// 等距（80）取较小档 72。

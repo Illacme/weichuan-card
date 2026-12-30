@@ -89,7 +89,14 @@ const (
 	// maxPosterTextLen 自定义文字（一句话宣传语）上限，按 rune 计。
 	// 320px 宽的画布上 30 字已经要折两行，再长只能靠省略号收尾，不如从入口拦住。
 	maxPosterTextLen = 30
+	// 标语样式：字号三档 + 字重两档。不开放字体家族（小程序 canvas 依赖系统字库，
+	// 跨机型不一致，也会破坏整张海报统一的字体层级）。
+	posterCustomTextSizeDefault = 13
+	PosterCustomTextNormal      = "normal"
+	PosterCustomTextBold        = "bold"
 )
+
+var posterCustomTextSizes = []int{11, 13, 16}
 
 // posterBgIDRe 背景 id 白名单：内置素材是 poster-xxx，自定义是 c-xxxxxxxx。
 // 限制字符集是为了让 id 能安全地出现在 URL / 本地存储键里，不必再转义。
@@ -126,6 +133,9 @@ type PosterLayout struct {
 	// 自定义文字：一句话宣传语 / 服务承诺 / 活动信息，画在名片信息下方。
 	// 存这里而不是每次现填——它更像「我的签名」，调好一次以后每张海报都带着。
 	CustomText string `json:"customText"`
+	// 标语字号（11/13/16）与字重（normal/bold），属员工个人项。
+	CustomTextSize   int    `json:"customTextSize"`
+	CustomTextWeight string `json:"customTextWeight"`
 	// 信息区位移（拖动海报调整），±posterOffsetLimit。真实可用区间由客户端
 	// 按内容包围盒算，这里只保证不出现画布量级的离谱值。
 	OffsetX int `json:"offsetX"`
@@ -162,7 +172,9 @@ type posterLayoutPatch struct {
 	ShowEmail      *bool   `json:"showEmail"`
 	ShowQr         *bool   `json:"showQr"`
 	TextColor      *string `json:"textColor"`
-	CustomText     *string `json:"customText"`
+	CustomText        *string `json:"customText"`
+	CustomTextSize    *int    `json:"customTextSize"`
+	CustomTextWeight  *string `json:"customTextWeight"`
 	OffsetX           *int    `json:"offsetX"`
 	OffsetY           *int    `json:"offsetY"`
 	CustomTextOffsetX *int    `json:"customTextOffsetX"`
@@ -189,8 +201,10 @@ func DefaultPosterLayout() PosterLayout {
 		ShowEmail:      false,
 		ShowQr:         true,
 		TextColor:      PosterTextAuto,
-		CustomText:     "",
-		OffsetY:        0,
+		CustomText:       "",
+		CustomTextSize:   posterCustomTextSizeDefault,
+		CustomTextWeight: PosterCustomTextNormal,
+		OffsetY:          0,
 		AvatarSize:     72,
 		DailyDateStyle: PosterDailyDateQuiet,
 	}
@@ -225,6 +239,15 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 	}
 	if p.CustomText != nil {
 		out.CustomText = normalizePosterText(*p.CustomText)
+	}
+	if p.CustomTextSize != nil {
+		out.CustomTextSize = nearestPosterCustomTextSize(*p.CustomTextSize)
+	}
+	if p.CustomTextWeight != nil {
+		switch *p.CustomTextWeight {
+		case PosterCustomTextNormal, PosterCustomTextBold:
+			out.CustomTextWeight = *p.CustomTextWeight
+		}
 	}
 	if p.ShowTitle != nil {
 		out.ShowTitle = *p.ShowTitle
@@ -366,6 +389,23 @@ func validPosterFile(file string) bool {
 	}
 	lower := strings.ToLower(file)
 	return strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")
+}
+
+// nearestPosterCustomTextSize 标语字号吸附到最近档位（等距取小），
+// 与小程序端 nearestCustomTextSize 同一规则。
+func nearestPosterCustomTextSize(v int) int {
+	best := posterCustomTextSizes[1]
+	bestDiff := -1
+	for _, s := range posterCustomTextSizes {
+		d := v - s
+		if d < 0 {
+			d = -d
+		}
+		if bestDiff < 0 || d < bestDiff {
+			best, bestDiff = s, d
+		}
+	}
+	return best
 }
 
 func clampInt(v, lo, hi int) int {
@@ -671,6 +711,8 @@ func companyPosterTemplate(db *gorm.DB, companyID int64) (PosterLayout, bool) {
 func mergePosterLayout(base, personal PosterLayout) PosterLayout {
 	out := base
 	out.CustomText = personal.CustomText
+	out.CustomTextSize = personal.CustomTextSize
+	out.CustomTextWeight = personal.CustomTextWeight
 	out.OffsetX = personal.OffsetX
 	out.OffsetY = personal.OffsetY
 	out.CustomTextOffsetX = personal.CustomTextOffsetX
