@@ -15,6 +15,7 @@ import { normalizeCardFields } from '../../utils/cardFields'
 import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '../../utils/types'
 import { applyTheme, bindTheme, normalizeStyle, resolveTheme, variantClass } from '../../utils/theme'
 import { ensurePrivacy } from '../../utils/privacy'
+import { saveImageToAlbum } from '../../utils/albumSave'
 
 // 精选案例循环效果的端上白名单，与后端 model.FeaturedEffect* 一一对应。
 // 旧后端 / 脏数据下发未知值时必须回落 static，否则组件既不是静态也不进轮播，
@@ -912,17 +913,7 @@ Page({
     wx.getImageInfo({
       src: url,
       success: (info: any) => {
-        wx.saveImageToPhotosAlbum({
-          filePath: info.path,
-          success: () => wx.showToast({ title: '已保存到相册' }),
-          fail: (e: any) => {
-            if (e.errMsg && e.errMsg.indexOf('auth') >= 0) {
-              wx.showModal({ title: '提示', content: '需要相册权限，请在设置中开启', showCancel: false })
-            } else {
-              wx.showToast({ title: '保存失败', icon: 'none' })
-            }
-          },
-        })
+        saveImageToAlbum(info.path)
       },
       fail: () => wx.showToast({ title: '图片加载失败，请重试', icon: 'none' }),
     })

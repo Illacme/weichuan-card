@@ -23,6 +23,7 @@ import {
   type NotifyPreference,
 } from '../../../utils/notifyPreference'
 import { ensurePrivacy } from '../../../utils/privacy'
+import { saveImageToAlbum } from '../../../utils/albumSave'
 import { getCompanyId } from '../../../utils/tenant'
 
 function today(): string {
@@ -324,17 +325,7 @@ Page({
     wx.getImageInfo({
       src: url,
       success: (info: any) => {
-        wx.saveImageToPhotosAlbum({
-          filePath: info.path,
-          success: () => wx.showToast({ title: '已保存到相册' }),
-          fail: (e: any) => {
-            if (e.errMsg && e.errMsg.indexOf('auth') >= 0) {
-              wx.showModal({ title: '提示', content: '需要相册权限，请在设置中开启', showCancel: false })
-            } else {
-              wx.showToast({ title: '保存失败', icon: 'none' })
-            }
-          },
-        })
+        saveImageToAlbum(info.path)
       },
       fail: () => wx.showToast({ title: '图片加载失败，请重试', icon: 'none' }),
     })

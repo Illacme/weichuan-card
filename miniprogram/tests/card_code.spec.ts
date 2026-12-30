@@ -76,7 +76,8 @@ describe('员工头像 / 企业 Logo 弹码契约', () => {
     expect(ts).toContain('/api/wechat/wxacode?staffId=')
     expect(ts).toContain('/api/wechat/wxacode?companyId=')
     expect(ts).toContain('ensurePrivacy')
-    expect(ts).toContain('wx.saveImageToPhotosAlbum')
+    expect(ts).toContain('saveImageToAlbum(')
+    expect(read('utils/albumSave.ts')).toContain('wx.saveImageToPhotosAlbum')
   })
 
   it('0092：弹窗文案简化为「名片码」，企业简称可点进企业门户页', () => {

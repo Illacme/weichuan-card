@@ -4,6 +4,7 @@ import { solarTermOfDate, termFirst, type SolarTerm } from '../../utils/solarTer
 import { festivalOfDate, festivalFirst, type Festival } from '../../utils/festival'
 import { pickDailyBackground, type DailyBackground } from '../../utils/dailyPoster'
 import { ensurePrivacy } from '../../utils/privacy'
+import { saveImageToAlbum } from '../../utils/albumSave'
 import { applyBrandTitle } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
 import { readPosterSnap, writePosterSnap } from '../../utils/postersnap'
@@ -1965,23 +1966,10 @@ Page({
       wx.showToast({ title: '需同意隐私政策才能使用', icon: 'none' })
       return
     }
-    wx.saveImageToPhotosAlbum({
-      filePath: this.data.tempFilePath,
-      success: () => {
-        // 海报保存成功才计一次（poster_save）：用户愿意把海报存进相册，
-        // 说明有线下发送的意图——比「打开过海报页」强得多的意向信号。
-        // 保存失败（权限拒绝 / 写入失败）不计，那只是没做成，不是没意愿。
-        track('poster_save', this.data.staffId)
-        wx.showToast({ title: '已保存到相册' })
-      },
-      fail: (e: any) => {
-        if (e.errMsg && e.errMsg.indexOf('auth') >= 0) {
-          wx.showModal({ title: '提示', content: '需要相册权限，请在设置中开启', showCancel: false })
-        } else {
-          wx.showToast({ title: '保存失败', icon: 'none' })
-        }
-      },
-    })
+    // 海报保存成功才计一次（poster_save）：用户愿意把海报存进相册，
+    // 说明有线下发送的意图——比「打开过海报页」强得多的意向信号。
+    // 保存失败（权限拒绝 / 写入失败）不计，那只是没做成，不是没意愿。
+    saveImageToAlbum(this.data.tempFilePath, () => track('poster_save', this.data.staffId))
   },
   // 右上角「转发」：转发出去的是海报页本身——好友打开即看到同一张海报，
   // 可继续保存或直接转发，是裂变链路的下一段（此前这一页没有转发出口，
