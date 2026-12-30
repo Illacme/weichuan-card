@@ -1136,3 +1136,99 @@ describe('存储切换的可恢复性与二次确认', () => {
     expect(api.deleteDeliveryProfile).not.toHaveBeenCalled()
   })
 })
+
+describe('迁移任务可观测性与失败清单导出', () => {
+  const jobFixture = (extra: Record<string, any> = {}) => ({
+    id: 11, tenantId: 7, sourceProfileId: 1, targetProfileId: 2,
+    status: 'running', total: 10, done: 4, failed: 0,
+    createdBy: '张管理员', createdAt: '2026-12-30T09:15:00Z',
+    finishedAt: null, error: '', dryRun: false, autoSwitch: false,
+    ...extra,
+  })
+
+  it('任务列表展示创建人 / 创建与结束时间 / 试运行与自动切换标记，空错误显示占位', async () => {
+    vi.mocked(api.listMigrationJobs).mockResolvedValue([
+      jobFixture({ status: 'done', finishedAt: '2026-12-30T10:20:00Z', dryRun: true, autoSwitch: false }),
+      jobFixture({ id: 12, status: 'running', createdBy: '', dryRun: false, autoSwitch: true, error: 'bucket 404' }),
+    ] as any)
+    const w = mountPage()
+    await flush()
+    const text = w.text()
+    expect(text).toContain('张管理员 · 2026-12-30 09:15')
+    expect(text).toContain('结束 2026-12-30 10:20')
+    expect(text).toContain('试运行')
+    expect(text).toContain('自动切换')
+    expect(text).toContain('系统 · 2026-12-30 09:15')
+    expect(text).toContain('—')
+    expect(text).toContain('bucket 404')
+  })
+
+  it('取消运行中迁移任务须先确认（说明已复制对象保留、源桶不变），取消不发请求', async () => {
+    vi.mocked(api.listMigrationJobs).mockResolvedValue([jobFixture()] as any)
+    vi.mocked(ElMessageBox.confirm).mockRejectedValue(new Error('cancel'))
+    const w = mountPage()
+    await flush()
+    const cancelBtn = w.findAll('button').find((b) => b.text() === '取消')!
+    expect(cancelBtn.attributes('disabled')).toBeUndefined()
+    await cancelBtn.trigger('click')
+    await flush()
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('已复制到目标存储的对象会保留'), '确认取消迁移任务',
+      expect.objectContaining({ type: 'warning' }),
+    )
+    expect(api.cancelMigrationJob).not.toHaveBeenCalled()
+
+    vi.mocked(ElMessageBox.confirm).mockResolvedValue('confirm' as any)
+    await cancelBtn.trigger('click')
+    await flush()
+    expect(api.cancelMigrationJob).toHaveBeenCalledWith(11)
+    expect((w.vm as any).jobActing).toBe('')
+  })
+
+  it('失败清单导出走统一 CSV 工具，公式注入前缀被挡下', async () => {
+    const created: any[] = []
+    const origBlob = globalThis.Blob
+    const create = vi.fn((blob: any) => {
+      created.push(blob.parts.join(''))
+      return 'blob:mock'
+    })
+    ;(URL as any).createObjectURL = create
+    ;(URL as any).revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.stubGlobal('Blob', function (parts: any[], opts: any) { return { parts, opts } })
+    try {
+      const w = mountPage()
+      await flush()
+      const vm: any = w.vm
+      vm.errorRows = [{ id: 1, jobId: 11, objectKey: '=cmd|calc', error: '@SUM(A1), 超时' }]
+      vm.exportErrors()
+      expect(click).toHaveBeenCalledTimes(1)
+      expect(created[0]).toBe('\ufeffobjectKey,error\r\n\'=cmd|calc,"\'@SUM(A1), 超时"')
+    } finally {
+      vi.stubGlobal('Blob', origBlob)
+      click.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('启动 / 读失败清单失败不产生未处理 rejection，锁复位后可重试', async () => {
+    vi.mocked(api.listMigrationJobs).mockResolvedValue([jobFixture({ status: 'created' })] as any)
+    vi.mocked(api.runMigrationJob).mockRejectedValueOnce(new Error('启动失败'))
+    vi.mocked(api.listMigrationErrors).mockRejectedValueOnce(new Error('读取失败'))
+    const w = mountPage()
+    await flush()
+    const vm: any = w.vm
+
+    await w.findAll('button').find((b) => b.text() === '启动 / 续跑')!.trigger('click')
+    await flush()
+    expect(vm.jobActing).toBe('')
+    await w.findAll('button').find((b) => b.text() === '启动 / 续跑')!.trigger('click')
+    await flush()
+    expect(api.runMigrationJob).toHaveBeenCalledTimes(2)
+
+    await w.findAll('button').find((b) => b.text() === '失败清单')!.trigger('click')
+    await flush()
+    expect(vm.jobActing).toBe('')
+    expect(vm.errorDialog).toBe(false)
+  })
+})

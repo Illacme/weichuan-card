@@ -8770,3 +8770,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **188 文件 / 3279 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表 / 615 项、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 204 文件全通过；`preflight_acceptance.py` 新增 `0186` 两项，本地与线上均 **34/34**。反向验证：临时移除 `watch(range)` 后「日期范围一变就刷新转化分析」用例变红，恢复后通过；`csv.spec.ts` 新增 3 例覆盖参数不污染、JSON 错误信封与 RFC 5987 文件名。
 
 线上：正式站前端壳 `index-vuO4zvSg.js` → `index-Cal6PCmu.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 107），`/healthz/ready` 200，后端 pid `569087` 与测试站 `:8080` 未动。本轮纯前端改动，零后端 / 迁移 / OpenAPI / 小程序源码改动，体验版不重发。
+
+## 第一百八十八轮：存储迁移与切换的可观测性补齐（2026-12-31）
+
+接续第 187 轮「关键操作可恢复性」与并行海报线收口，对存储迁移任务从「建任务 → 启动/续跑 → 看进度 → 导失败清单 → 取消」全链路做可观测性体检。发现四处断档并一次收口：
+
+| 面 | 改动 |
+|---|---|
+| 启动审计留痕 | `storage_migration.go` 的 `POST /api/admin/storage-migration-jobs/:id/run` 此前只 `log.Printf`，创建与取消都有审计而真正复制整桶的启动没有；现补 `audit.Record`，Detail 记 `start` / `retry` / `failedBefore` / `dryRun` / `autoSwitch`，不写对象键或凭据 |
+| 列表可追溯 | `StorageProfiles.vue` 迁移任务表在「范围」列下展示创建人与创建/结束时间，在「状态」列下加「试运行 / 自动切换」标记，空错误显示 `—`；管理员不必点进详情就能判断任务性质与归属 |
+| 失败清单导出安全 | 新增 `frontend/src/utils/csv.ts`（`csvCell` / `csvField` / `toCsv` / `downloadCsvText`），与后端 `stat.go` 的防公式注入同口径；`exportErrors()` 由手写引号转义改为统一工具，避免以 `=` / `+` / `-` / `@` 开头的对象键或错误文本在 Excel / WPS 中被当公式执行 |
+| 取消确认与动作锁 | `stopJob` 取消运行中迁移须先确认「只停止后续复制，已复制对象保留、源桶不变、可续跑」；`startJob` / `stopJob` / `openErrors` 加 `jobActing` 动作锁与 `try/catch/finally`，失败可重试、连点不重复发请求 |
+
+**验证**：前端 `vitest` **191 文件 / 3349 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 205 文件全通过；`preflight_acceptance.py` 新增 `0188` 三项，本地与线上均 **40/40**。反向验证：临时短路取消确认闸门与移除 run 的 `start` 审计后，前后端对应用例分别变红，恢复后通过。
+
+线上：正式站后端 pid `986529 → 997365`、前端壳 `index-CggJtyDG.js` → `index-BsNXznuz.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，远端测试站 `:8080`（pid `3682652`）与本地测试站 `:8080` 未受影响。本轮零迁移 / OpenAPI / 小程序源码改动，体验版不重发。

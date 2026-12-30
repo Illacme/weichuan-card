@@ -183,15 +183,25 @@
         </div>
         <el-table :data="visibleJobs" v-loading="loading" size="small" border>
           <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column label="范围" min-width="130">
-            <template #default="{ row }">{{ row.tenantId ? `企业 #${row.tenantId}` : '全平台' }}</template>
+          <el-table-column label="范围" min-width="150">
+            <template #default="{ row }">
+              <div class="migration-scope">{{ row.tenantId ? `企业 #${row.tenantId}` : '全平台' }}</div>
+              <div class="migration-meta">
+                {{ row.createdBy || '系统' }} · {{ shortTime(row.createdAt) }}
+                <template v-if="row.finishedAt"> · 结束 {{ shortTime(row.finishedAt) }}</template>
+              </div>
+            </template>
           </el-table-column>
           <el-table-column label="源 → 目标" min-width="190">
             <template #default="{ row }">{{ profileName(row.sourceProfileId) }} → {{ profileName(row.targetProfileId) }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="100">
+          <el-table-column label="状态" width="110">
             <template #default="{ row }">
               <el-tag :type="migrationStatus(row.status).type" size="small">{{ migrationStatus(row.status).text }}</el-tag>
+              <div v-if="row.dryRun || row.autoSwitch" class="migration-flags">
+                <span v-if="row.dryRun" class="migration-flag">试运行</span>
+                <span v-if="row.autoSwitch" class="migration-flag">自动切换</span>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="进度" min-width="140">
@@ -200,12 +210,29 @@
               <span class="muted">{{ row.done }}/{{ row.total }}，失败 {{ row.failed }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="error" label="错误" min-width="180" show-overflow-tooltip />
+          <el-table-column label="错误" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.error || '—' }}</template>
+          </el-table-column>
           <el-table-column label="操作" width="210">
             <template #default="{ row }">
-              <el-button link type="primary" :disabled="row.status === 'running' || (row.status === 'done' && !row.failed)" @click="startJob(row)">{{ row.status === 'done' && row.failed ? '重试失败' : '启动 / 续跑' }}</el-button>
-              <el-button link type="warning" :disabled="row.status !== 'running'" @click="stopJob(row)">取消</el-button>
-              <el-button link type="primary" @click="openErrors(row)">失败清单</el-button>
+              <el-button
+                link type="primary"
+                :loading="jobActing === `job:${row.id}:run`"
+                :disabled="!!jobActing || row.status === 'running' || (row.status === 'done' && !row.failed)"
+                @click="startJob(row)"
+              >{{ row.status === 'done' && row.failed ? '重试失败' : '启动 / 续跑' }}</el-button>
+              <el-button
+                link type="warning"
+                :loading="jobActing === `job:${row.id}:cancel`"
+                :disabled="!!jobActing || row.status !== 'running'"
+                @click="stopJob(row)"
+              >取消</el-button>
+              <el-button
+                link type="primary"
+                :loading="jobActing === `job:${row.id}:errors`"
+                :disabled="!!jobActing"
+                @click="openErrors(row)"
+              >失败清单</el-button>
             </template>
           </el-table-column>
           <template #empty>
@@ -524,6 +551,7 @@ import {
 import { listCompanies, type CompanyItem } from '@/api/tenants'
 import { getStorageOriginDiagnosis } from '@/api/settings'
 import { useTenantStore } from '@/store/tenant'
+import { downloadCsvText } from '@/utils/csv'
 import StorageSettingsPanel from '@/components/StorageSettingsPanel.vue'
 import CdnRefresh from './CdnRefresh.vue'
 import StorageOverview from '@/components/StorageOverview.vue'
@@ -654,6 +682,11 @@ function deliveryPurposeHint(row: { purpose?: string }) {
   return '平台自身 CDN：只服务 p/ 平台对象与未绑定 CDN 分发的企业，不可删除、不可绑定给企业；域名见文件存储的访问基址，改完需重启'
 }
 const jobs = ref<MigrationJob[]>([])
+// 迁移任务动作锁：启动 / 取消 / 读失败清单互不串扰，失败后复位可重试，连点不重复发请求。
+const jobActing = ref('')
+function shortTime(v?: string | null) {
+  return v ? String(v).replace('T', ' ').slice(0, 16) : ''
+}
 
 // 三个页签各自的状态筛选（本地过滤，与状态列文案同口径）。
 // 自检状态只有 ok / error / 其余（未自检），迁移任务 created 与 pending 都显示「待启动」。
@@ -1120,27 +1153,56 @@ async function createJob() {
   }
 }
 async function startJob(row: any) {
-  await runMigrationJob(row.id)
-  ElMessage.success('已启动，进度每 3 秒自动刷新')
-  await load()
+  if (jobActing.value) return
+  const key = `job:${row.id}:run`
+  jobActing.value = key
+  try {
+    await runMigrationJob(row.id)
+    ElMessage.success('已启动，进度每 3 秒自动刷新')
+    await load()
+  } catch {
+    // 拦截器已提示；锁复位后可直接重试
+  } finally {
+    jobActing.value = ''
+  }
 }
 async function stopJob(row: any) {
-  await cancelMigrationJob(row.id)
-  ElMessage.success('已取消')
-  await load()
+  if (jobActing.value) return
+  if (!await confirmDanger(
+    `取消迁移任务 #${row.id}？只停止后续复制，已复制到目标存储的对象会保留，源桶对象不变；之后可点「启动 / 续跑」接着搬。`,
+    '确认取消迁移任务', '确认取消',
+  )) return
+  const key = `job:${row.id}:cancel`
+  jobActing.value = key
+  try {
+    await cancelMigrationJob(row.id)
+    ElMessage.success('已取消')
+    await load()
+  } catch {
+    // 拦截器已提示；锁复位后可直接重试
+  } finally {
+    jobActing.value = ''
+  }
 }
 async function openErrors(row: any) {
-  errorRows.value = await listMigrationErrors(row.id)
-  errorDialog.value = true
+  if (jobActing.value) return
+  const key = `job:${row.id}:errors`
+  jobActing.value = key
+  try {
+    errorRows.value = await listMigrationErrors(row.id)
+    errorDialog.value = true
+  } catch {
+    // 拦截器已提示；锁复位后可直接重试
+  } finally {
+    jobActing.value = ''
+  }
 }
 function exportErrors() {
-  const lines = ['objectKey,error', ...errorRows.value.map((e) => `"${e.objectKey.replace(/"/g, '""')}","${e.error.replace(/"/g, '""')}"`)]
-  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = 'storage-migration-errors.csv'
-  a.click()
-  URL.revokeObjectURL(a.href)
+  downloadCsvText(
+    'storage-migration-errors.csv',
+    ['objectKey', 'error'],
+    errorRows.value.map((e) => [e.objectKey, e.error]),
+  )
 }
 </script>
 
@@ -1171,6 +1233,10 @@ function exportErrors() {
 .migration-hint { margin: 12px 0; color: #909399; font-size: 12px; }
 .migration-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .migration-actions .el-button { margin-left: auto; }
+.migration-scope { font-weight: 500; }
+.migration-meta { color: #909399; font-size: 12px; line-height: 1.5; margin-top: 2px; }
+.migration-flags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.migration-flag { padding: 0 5px; border-radius: 3px; background: #f4f4f5; color: #606266; font-size: 11px; line-height: 18px; }
 .muted { color: #909399; font-size: 12px; }
 .field-note { display: block; color: #909399; font-size: 12px; line-height: 1.5; }
 .builtin-setting-link { margin-right: 10px; font-size: 12px; color: #409eff; text-decoration: none; white-space: nowrap; }

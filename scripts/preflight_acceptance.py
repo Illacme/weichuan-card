@@ -100,6 +100,9 @@ def check_static_codes(repo):
         ("0187", "存储回滚与恢复继承确认闸门", "frontend/src/views/platform/StorageProfiles.vue", "confirmDanger"),
         ("0187", "企业存储恢复继承确认", "frontend/src/views/Companies.vue", "回滚游标会被删除"),
         ("0187", "字段删除统一 ElMessageBox 确认", "frontend/src/views/content/CustomFields.vue", "ElMessageBox.confirm"),
+        ("0188", "迁移启动与续跑审计留痕", "backend/internal/handler/storage_migration.go", '"start": true'),
+        ("0188", "迁移取消确认与动作锁", "frontend/src/views/platform/StorageProfiles.vue", "确认取消迁移任务"),
+        ("0188", "失败清单导出统一 CSV 防护", "frontend/src/utils/csv.ts", "csvCell"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

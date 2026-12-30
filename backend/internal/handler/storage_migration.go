@@ -131,6 +131,12 @@ func RegisterStorageMigration(r *gin.Engine, db *gorm.DB, resolver *storageprofi
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "启动失败"})
 			return
 		}
+		// 真正复制整桶的是 run，不是 create：创建与取消都有审计，启动/续跑也必须留痕，
+		// 否则「谁在什么时候把整桶搬到了另一套存储」在操作日志里是断档的。
+		// Detail 只记任务级元数据，不写对象键或凭据。
+		audit.Record(db, c, audit.Entry{Action: audit.ActionStorageMigration, TargetType: "storage_migration_job", TargetID: strconv.FormatInt(id, 10),
+			Detail: map[string]any{"start": true, "retry": job.Status == "done" && job.Failed > 0,
+				"failedBefore": job.Failed, "dryRun": job.DryRun, "autoSwitch": job.AutoSwitch}})
 		// 异步执行：大桶迁移可能跑几十分钟，不能让 HTTP 连接一直挂着。
 		// 断点续跑从 last_key 继续，失败对象逐条留痕。
 		safego.Run("storage-migration", func() { runStorageMigration(db, resolver, id) })

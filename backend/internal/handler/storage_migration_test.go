@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	"weichuan/internal/audit"
 	"weichuan/internal/model"
 	"weichuan/internal/storage"
 	"weichuan/internal/storageprofile"
@@ -232,4 +233,47 @@ func TestRunStorageMigrationStatusQueryFailure(t *testing.T) {
 	require.NoError(t, db.First(&canceled, job.ID).Error)
 	require.Equal(t, "canceled", canceled.Status)
 	require.Empty(t, canceled.Error)
+}
+
+// TestStorageMigrationRunRecordsAudit：创建与取消有审计，但真正复制整桶的是 run。
+// 启动 / 续跑必须同样留痕，否则「谁在什么时候启动了迁移」在操作日志里是断档的。
+func TestStorageMigrationRunRecordsAudit(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	token := loginAdmin(t, c)
+
+	srcDir, err := os.MkdirTemp("", "wc-mig-audit-src-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(srcDir) })
+	dstDir, err := os.MkdirTemp("", "wc-mig-audit-dst-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dstDir) })
+
+	src := model.StorageProfile{Name: "audit-src", Driver: "local", Version: 1, LocalDir: srcDir, Status: "ok"}
+	dst := model.StorageProfile{Name: "audit-dst", Driver: "local", Version: 1, LocalDir: dstDir, Status: "ok"}
+	require.NoError(t, db.Create(&src).Error)
+	require.NoError(t, db.Create(&dst).Error)
+	job := model.StorageMigrationJob{TenantID: 0, SourceProfileID: src.ID, TargetProfileID: dst.ID,
+		Status: "created", DryRun: true, AutoSwitch: false, CreatedBy: "admin"}
+	require.NoError(t, db.Create(&job).Error)
+	retryJob := model.StorageMigrationJob{TenantID: 0, SourceProfileID: src.ID, TargetProfileID: dst.ID,
+		Status: "done", Failed: 2, DryRun: false, AutoSwitch: true, CreatedBy: "admin"}
+	require.NoError(t, db.Create(&retryJob).Error)
+
+	_, body := c.do("POST", fmt.Sprintf("/api/admin/storage-migration-jobs/%d/run", job.ID), nil, token)
+	require.EqualValues(t, 0, body["code"], body["msg"])
+	_, body = c.do("POST", fmt.Sprintf("/api/admin/storage-migration-jobs/%d/run", retryJob.ID), nil, token)
+	require.EqualValues(t, 0, body["code"], body["msg"])
+
+	var rows []model.AuditLog
+	require.NoError(t, db.Where("action = ?", audit.ActionStorageMigration).Order("id ASC").Find(&rows).Error)
+	require.Len(t, rows, 2, "两次 run 各写一条启动审计")
+	require.Equal(t, "storage_migration_job", rows[0].TargetType)
+	require.Equal(t, fmt.Sprintf("%d", job.ID), rows[0].TargetID)
+	require.Contains(t, rows[0].Detail, `"start":true`)
+	require.Contains(t, rows[0].Detail, `"retry":false`)
+	require.Equal(t, fmt.Sprintf("%d", retryJob.ID), rows[1].TargetID)
+	require.Contains(t, rows[1].Detail, `"retry":true`)
+	require.Contains(t, rows[1].Detail, `"failedBefore":2`)
+	require.Contains(t, rows[1].Detail, `"autoSwitch":true`)
 }
