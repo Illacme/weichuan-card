@@ -580,6 +580,7 @@ describe('content/HomeLayout', () => {
       showProfileBlock: true,
       showServiceBlock: true,
       showMoreCases: true,
+      showPosterCard: true,
       showContactPhone: true,
       showContactLandline: true,
       showContactEmail: true,
@@ -1151,6 +1152,19 @@ describe('content/HomeLayout', () => {
       }
       mocks.saveHomeLayout.mockClear()
     }
+  })
+
+  it('0108 生成名片海报卡片开关：缺省显示、回显 false 不写死、关掉后随保存提交 false', async () => {
+    const w = await mountPage()
+    expect(switchOn(w, '生成名片海报卡片')).toBe('true')
+    await turnOff(w, '生成名片海报卡片')
+    expect(switchOn(w, '生成名片海报卡片')).toBe('false')
+    await saveButton(w).trigger('click')
+    await flush()
+    expect(mocks.saveHomeLayout.mock.calls.at(-1)![0].showPosterCard).toBe(false)
+
+    const off = await mountPage({ showPosterCard: false })
+    expect(switchOn(off, '生成名片海报卡片')).toBe('false')
   })
 
   it('九个开关：后端下发 false 时要反过来显示成已关闭（回显不能写死 true）', async () => {

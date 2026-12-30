@@ -238,7 +238,9 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   staff_style_enabled TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '是否允许员工在员工端自选整体风格（品牌配色仍跟随企业），缺省 0',
   staff_card_bg_enabled TINYINT(1) NOT NULL DEFAULT 0
-  COMMENT '是否允许员工在员工端自选名片卡背景与遮罩，缺省 0'
+  COMMENT '是否允许员工在员工端自选名片卡背景与遮罩，缺省 0',
+  show_poster_card TINYINT(1) NOT NULL DEFAULT 1
+  COMMENT '名片首页是否显示生成名片海报卡片，默认1=显示（0108）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

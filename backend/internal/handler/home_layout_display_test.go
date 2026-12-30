@@ -57,7 +57,7 @@ func TestHomeLayoutDisplaySwitches(t *testing.T) {
 		"showCompanyNameOnCard", "showCaseButton", "showProfileBlock",
 		"showServiceBlock", "showMoreCases",
 		"showContactPhone", "showContactLandline", "showContactEmail", "showContactAddress",
-		"showCardCodeEntry",
+		"showCardCodeEntry", "showPosterCard",
 	}
 
 	t.Run("新租户缺省：九项显示、不截断、标题空串", func(t *testing.T) {
@@ -79,13 +79,15 @@ func TestHomeLayoutDisplaySwitches(t *testing.T) {
 
 	t.Run("只改 LOGO 档位不能把九个开关冲掉", func(t *testing.T) {
 		// 客户先明确关掉两项
-		put(map[string]any{"showProfileBlock": false, "showContactEmail": false})
+		put(map[string]any{"showProfileBlock": false, "showContactEmail": false, "showPosterCard": false})
 		// 模拟「名片页面样式」页签里只提交 LOGO 档位的那次保存
 		put(map[string]any{"logoSize": "large", "logoAlign": "right"})
 
 		d := adminGet()
 		require.Equal(t, false, d["showProfileBlock"], "未提交该字段时必须保持 false，不能被静默写回 true")
 		require.Equal(t, false, d["showContactEmail"], "同上：部分更新不能把客户的关闭动作抹掉")
+		require.Equal(t, false, d["showPosterCard"], "0108 海报卡片开关同样不能被局部保存冲回 true")
+		require.Equal(t, false, publicGet()["showPosterCard"], "公开接口也必须保持关闭，否则小程序照旧显示")
 		require.Equal(t, true, d["showContactPhone"], "其它项也不该被这次保存改动")
 	})
 

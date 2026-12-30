@@ -149,7 +149,7 @@ describe('小程序类型契约与 Go 模型对账', () => {
       'shareCover',
       'showCardCodeEntry', 'showCaseButton', 'showCategoryName', 'showCompanyNameOnCard',
       'showContactAddress', 'showContactEmail', 'showContactLandline', 'showContactPhone',
-      'showFeaturedName', 'showMoreCases', 'showProfileBlock', 'showServiceBlock', 'showServiceName',
+      'showFeaturedName', 'showMoreCases', 'showPosterCard', 'showProfileBlock', 'showServiceBlock', 'showServiceName',
       'showTeamWall',
       'styleId',
     ])

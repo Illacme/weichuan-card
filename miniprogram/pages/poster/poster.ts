@@ -2227,27 +2227,38 @@ export function nearestQrSize(v: number): number {
   return best
 }
 
+// coverRect 按 cover 等比缩放 + 居中裁剪算出实际绘制矩形，与小程序 image 的
+// mode="aspectFill" 同口径：短边贴合目标框、长边两端在圆形 / 画布裁切外。
+// 原图宽高缺失（异常图 / 单测桩）时退回整框，避免算出 NaN。
+function coverRect(iw: number, ih: number, x: number, y: number, w: number, h: number) {
+  if (!iw || !ih) return { x, y, w, h }
+  const scale = Math.max(w / iw, h / ih)
+  const dw = iw * scale
+  const dh = ih * scale
+  return { x: x + (w - dw) / 2, y: y + (h - dh) / 2, w: dw, h: dh }
+}
+
 // 头像画成圆形：方图压在渐变上边角生硬，圆形更像名片。
 // 用 clip 而非需要圆角图片的方案，避免额外依赖。
+// 绘制矩形必须走 cover 等比裁剪：直接 drawImage(img, x, y, size, size)
+// 会把非 1:1 的证件照强行拉成正方形（竖图压扁 / 横图拉长），与首页
+// employee-card 的 mode="aspectFill" 观感差一大截。
 function drawAvatar(ctx: any, img: any, geo: { x: number; y: number; size: number }) {
   ctx.save()
   ctx.beginPath()
   ctx.arc(geo.x + geo.size / 2, geo.y + geo.size / 2, geo.size / 2, 0, Math.PI * 2)
   ctx.closePath()
   ctx.clip()
-  ctx.drawImage(img, geo.x, geo.y, geo.size, geo.size)
+  const r = coverRect(img.width || 0, img.height || 0, geo.x, geo.y, geo.size, geo.size)
+  ctx.drawImage(img, r.x, r.y, r.w, r.h)
   ctx.restore()
 }
 
 // drawCover 按 cover 裁剪铺满：自定义背景是用户随手拍的图，比例五花八门，
-// 直接拉伸会把人脸压扁。
+// 直接拉伸会把人脸压扁；与 drawAvatar 共用同一套 cover 几何。
 function drawCover(ctx: any, img: any, W: number, H: number) {
-  const iw = img.width || W
-  const ih = img.height || H
-  const scale = Math.max(W / iw, H / ih)
-  const dw = iw * scale
-  const dh = ih * scale
-  ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh)
+  const r = coverRect(img.width || W, img.height || H, 0, 0, W, H)
+  ctx.drawImage(img, r.x, r.y, r.w, r.h)
 }
 
 // drawScrim 从 fromY 到画布底铺一层「透明 → 黑」的渐变。

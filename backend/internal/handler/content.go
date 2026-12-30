@@ -724,6 +724,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		showProfileBlock, showServiceBlock, showMoreCases := true, true, true
 		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
 		showCardCodeEntry := true
+		showPosterCard := true
 		cardCodeBadgeStyle := model.DefaultCardCodeBadge
 		codeModalStyle := model.DefaultCodeModal
 		introClamp := 0
@@ -784,6 +785,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			showContactPhone, showContactLandline = hl.ShowContactPhone, hl.ShowContactLandline
 			showContactEmail, showContactAddress = hl.ShowContactEmail, hl.ShowContactAddress
 			showCardCodeEntry = hl.ShowCardCodeEntry
+			showPosterCard = hl.ShowPosterCard
 			cardCodeBadgeStyle = model.NormalizeCardCodeBadgeStyle(hl.CardCodeBadgeStyle)
 			codeModalStyle = model.NormalizeCodeModalStyle(hl.CodeModalStyle)
 			introClamp = clampInt(hl.IntroClamp, 0, model.MaxIntroClamp)
@@ -840,6 +842,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showContactPhone": showContactPhone, "showContactLandline": showContactLandline,
 			"showContactEmail": showContactEmail, "showContactAddress": showContactAddress,
 			"showCardCodeEntry":  showCardCodeEntry,
+			"showPosterCard":     showPosterCard,
 			"cardCodeBadgeStyle": cardCodeBadgeStyle,
 			"codeModalStyle":     codeModalStyle,
 			"introClamp":         introClamp,
@@ -951,6 +954,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			ShowContactAddress    *bool `json:"showContactAddress"`
 			// 0090：头像 / Logo 点击弹码开关，同样必须用 *bool 防局部更新冲掉 false。
 			ShowCardCodeEntry *bool `json:"showCardCodeEntry"`
+			// 0108：名片首页「生成名片海报」卡片开关，指针语义同上（缺省 true）。
+			ShowPosterCard *bool `json:"showPosterCard"`
 			// 0092：入口标识样式与弹层背景；*string 区分「本次不提交」与「显式提交空串」。
 			CardCodeBadgeStyle *string `json:"cardCodeBadgeStyle"`
 			CodeModalStyle     *string `json:"codeModalStyle"`
@@ -1258,6 +1263,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				ShowContactPhone: true, ShowContactLandline: true,
 				ShowContactEmail: true, ShowContactAddress: true,
 				ShowCardCodeEntry:    true,
+				ShowPosterCard:       true,
 				FeaturedSwipeEnabled: true,
 				ShowTeamWall:         true,
 				IntroClamp:           0, LeadEntryTitle: "",
@@ -1389,6 +1395,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.ShowCardCodeEntry != nil {
 				created.ShowCardCodeEntry = *req.ShowCardCodeEntry
+			}
+			if req.ShowPosterCard != nil {
+				created.ShowPosterCard = *req.ShowPosterCard
 			}
 			if req.ShowProfileBlock != nil {
 				created.ShowProfileBlock = *req.ShowProfileBlock
@@ -1566,6 +1575,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.ShowCardCodeEntry != nil {
 				upd["show_card_code_entry"] = *req.ShowCardCodeEntry
+			}
+			if req.ShowPosterCard != nil {
+				upd["show_poster_card"] = *req.ShowPosterCard
 			}
 			if req.CardCodeBadgeStyle != nil {
 				upd["card_code_badge_style"] = model.NormalizeCardCodeBadgeStyle(*req.CardCodeBadgeStyle)

@@ -521,6 +521,7 @@ func New(db *gorm.DB) *gin.Engine {
 		showProfileBlock, showServiceBlock, showMoreCases := true, true, true
 		showContactPhone, showContactLandline, showContactEmail, showContactAddress := true, true, true, true
 		showCardCodeEntry := true
+		showPosterCard := true
 		cardCodeBadgeStyle := model.DefaultCardCodeBadge
 		codeModalStyle := model.DefaultCodeModal
 		introClamp := 0
@@ -572,6 +573,7 @@ func New(db *gorm.DB) *gin.Engine {
 			showContactPhone, showContactLandline = l.ShowContactPhone, l.ShowContactLandline
 			showContactEmail, showContactAddress = l.ShowContactEmail, l.ShowContactAddress
 			showCardCodeEntry = l.ShowCardCodeEntry
+			showPosterCard = l.ShowPosterCard
 			cardCodeBadgeStyle = model.NormalizeCardCodeBadgeStyle(l.CardCodeBadgeStyle)
 			codeModalStyle = model.NormalizeCodeModalStyle(l.CodeModalStyle)
 			introClamp = clampInt(l.IntroClamp, 0, model.MaxIntroClamp)
@@ -631,6 +633,7 @@ func New(db *gorm.DB) *gin.Engine {
 			"showContactEmail":      showContactEmail,
 			"showContactAddress":    showContactAddress,
 			"showCardCodeEntry":     showCardCodeEntry,
+			"showPosterCard":        showPosterCard,
 			"cardCodeBadgeStyle":    cardCodeBadgeStyle,
 			"codeModalStyle":        codeModalStyle,
 			"introClamp":            introClamp,

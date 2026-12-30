@@ -863,6 +863,12 @@ paths:
                     type: boolean
                     default: true
                     description: 经典业绩标题右侧「更多案例」入口是否显示（0079）。默认 true。没有案例的行业可关掉，避免点进去是空列表。
+                  showPosterCard:
+                    type: boolean
+                    default: true
+                    description: >-
+                      名片首页「生成名片海报」卡片是否显示（0108）。默认 true = 加开关前恒显示。
+                      与员工级 showPosterEntry（「我的」页入口权限）是两个不同概念。
                   showContactPhone:
                     type: boolean
                     default: true
@@ -4927,6 +4933,10 @@ paths:
                         description: >-
                           名片页是否展示访客留资入口（0072）。缺省 true = 加开关前的行为；
                           存量行由迁移默认值补上，升级前后访客看到的一样。
+                      showPosterCard:
+                        type: boolean
+                        default: true
+                        description: 名片首页「生成名片海报」卡片是否显示（0108），默认 true；与员工级 showPosterEntry 不同
                       leadPromiseDays:
                         type: integer
                         minimum: 0
@@ -5245,6 +5255,9 @@ paths:
                 showMoreCases:
                   type: boolean
                   description: 「更多案例」入口是否显示（0079），默认 true；指针语义，不传保持原值
+                showPosterCard:
+                  type: boolean
+                  description: 名片首页「生成名片海报」卡片是否显示（0108），默认 true；指针语义，不传保持原值。与员工级 showPosterEntry 不同
                 showContactPhone:
                   type: boolean
                   description: 名片卡手机号行是否显示（0079，含副号），默认 true；指针语义，不传保持原值

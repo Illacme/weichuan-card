@@ -412,6 +412,8 @@ describe('首页海报入口前置（0096）', () => {
     expect(posterAt).toBeGreaterThan(wxml.indexOf('<employee-card'))
     expect(posterAt).toBeLessThan(wxml.indexOf('<action-bar'))
     expect(wxml).toMatch(/class="section mp-poster-entry"[^>]*bindtap="goPoster"/)
+    // 0108：这张卡片可按企业关闭，用 !== false 门控（旧后端不下发时照常显示）
+    expect(wxml).toMatch(/wx:if="\{\{showPosterCard !== false\}\}"[^>]*class="section mp-poster-entry"/)
     // 底栏组件本身没被塞进第三个元素
     const bar = read('miniprogram/components/action-bar/index.wxml')
     expect(bar).not.toContain('goPoster')

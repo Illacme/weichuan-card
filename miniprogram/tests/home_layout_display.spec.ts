@@ -45,6 +45,7 @@ const PAGE_SWITCHES = [
   'showProfileBlock',
   'showServiceBlock',
   'showMoreCases',
+  'showPosterCard',
   'showContactPhone',
   'showContactLandline',
   'showContactEmail',
@@ -53,7 +54,7 @@ const PAGE_SWITCHES = [
 
 // 其中「整块内容」由首页自己 wx:if 门控；另外六个字段是名片卡内部的行/列，
 // 首页只负责把布尔值透传给组件（属性名 kebab-case）。
-const PAGE_GATED = ['showProfileBlock', 'showServiceBlock', 'showMoreCases']
+const PAGE_GATED = ['showProfileBlock', 'showServiceBlock', 'showMoreCases', 'showPosterCard']
 
 // 组件层（employee-card）拿到的属性名：首页把 OnCard 那个改名后透传下来。
 const CARD_SWITCHES = [

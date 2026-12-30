@@ -176,6 +176,8 @@ Page({
     showContactAddress: true,
     // 0090：头像 / Logo（无 Logo 用简称）点击弹码入口，缺省开启
     showCardCodeEntry: true,
+    // 0108：名片首页「生成名片海报」卡片，缺省显示（旧后端不下发不许凭空藏掉）
+    showPosterCard: true,
     // 0092：入口标识与弹层背景，缺省 corner / classic = 0090 原观感
     cardCodeBadgeStyle: 'corner',
     codeModalStyle: 'classic',
@@ -579,6 +581,8 @@ Page({
       const showContactLandline = layout.showContactLandline !== false
       const showContactEmail = layout.showContactEmail !== false
       const showContactAddress = layout.showContactAddress !== false
+      // 0108：海报入口卡片缺省显示；与员工级 showPosterEntry（「我的」页入口）各管一处
+      const showPosterCard = layout.showPosterCard !== false
       // 0079：简介行数上限。0 是合法值（= 不截断），故用 Number(...)||0 之前先兜 NaN，
       // 再钳 0~8——与后端 MaxIntroClamp 同口径，脏值不能让简介折成一行。
       const introClamp = Math.max(0, Math.min(8, Math.floor(Number(layout.introClamp) || 0)))
@@ -672,6 +676,7 @@ Page({
         showContactEmail,
         showContactAddress,
         showCardCodeEntry: layout.showCardCodeEntry !== false,
+        showPosterCard,
         cardCodeBadgeStyle: layout.cardCodeBadgeStyle || 'corner',
         codeModalStyle: layout.codeModalStyle || 'classic',
         introClamp,

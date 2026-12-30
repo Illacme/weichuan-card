@@ -361,6 +361,8 @@ export interface HomeLayoutData {
   showContactAddress: boolean
   /** 0090：头像 / 企业 Logo（无 Logo 用企业简称）点击弹码入口，默认 true */
   showCardCodeEntry: boolean
+  /** 0108：名片首页「生成名片海报」卡片是否显示，默认 true（与员工级 showPosterEntry 不同） */
+  showPosterCard: boolean
   /** 0092：弹码开启时的入口标识样式，默认 corner */
   cardCodeBadgeStyle: CardCodeBadgeStyle
   /** 0092：小程序码弹层背景，默认 classic；码区恒为纯白安全区 */
@@ -432,6 +434,7 @@ export function getHomeLayout() {
           showContactEmail: true,
           showContactAddress: true,
           showCardCodeEntry: true,
+          showPosterCard: true,
           cardCodeBadgeStyle: 'corner',
           codeModalStyle: 'classic',
           introClamp: 0,

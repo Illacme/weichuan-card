@@ -965,6 +965,12 @@ type HomeLayout struct {
 	StaffStyleEnabled bool `gorm:"column:staff_style_enabled" json:"staffStyleEnabled"`
 	// StaffCardBgEnabled 是否允许员工在员工端自选「名片卡背景与遮罩」（0096），缺省 false。
 	StaffCardBgEnabled bool `gorm:"column:staff_card_bg_enabled" json:"staffCardBgEnabled"`
+	// ShowPosterCard 名片首页「生成名片海报」卡片是否显示（0108），缺省 true。
+	// 与 Employee.ShowPosterEntry（员工「我的」页入口权限）刻意分开：那个是员工级授权，
+	// 这个是访客在名片首页能否看到海报卡片，企业按需整块收起。
+	// 刻意不写 gorm default:true tag，理由同 FeaturedSwipeEnabled——否则 GORM 会
+	// 省略 false 零值，客户关掉的开关存不进库。
+	ShowPosterCard bool `gorm:"column:show_poster_card" json:"showPosterCard"`
 }
 
 // StaffStyleOverride 员工对名片样式的有限自助覆盖（0096）。

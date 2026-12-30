@@ -332,6 +332,48 @@ describe('poster 页', () => {
     expect(page.data.tempFilePath).toBe('wxfile://tmp.png')
   })
 
+  // 头像必须按 aspectFill 等比裁进圆形，不能把整张图拉伸成 1:1。
+  // 用户反馈：竖长证件照在海报里高度被压扁，与名片首页 mode="aspectFill" 差很大。
+  it('头像按原图比例 cover 裁剪进圆形（竖图不压扁、横图不拉长），与首页 aspectFill 同口径', async () => {
+    const opts = await loadPage()
+    mockApis()
+    for (const [iw, ih] of [[600, 900], [900, 600]]) {
+      const canvas = stubCanvasNode()
+      const ctx = canvas.getContext()
+      const calls: Array<{ x: number; y: number; w: number; h: number }> = []
+      ctx.drawImage = (_img: any, x: number, y: number, w: number, h: number) => {
+        calls.push({ x, y, w, h })
+      }
+      canvas.createImage = () => {
+        const img: any = { width: iw, height: ih }
+        Object.defineProperty(img, 'src', {
+          set() {
+            if (img.onload) img.onload()
+          },
+          get() {
+            return 'https://cdn.example.com/fake.png'
+          },
+        })
+        return img
+      }
+      const page = instance(opts)
+      await page.onLoad({ staffId: '42' })
+      await new Promise((r) => setTimeout(r, 0))
+      // 白底 + 关掉码：画布上只剩头像这一次 drawImage，断言不会混进背景或码
+      page.setData({ bgId: '', layout: { ...page.data.layout, showQr: false } })
+      calls.length = 0
+      page.render()
+      const geo = page._geo.avatar
+      expect(geo, '量尺自检：必须算出头像几何').toBeTruthy()
+      expect(calls).toHaveLength(1)
+      const c = calls[0]
+      expect(c.w / c.h).toBeCloseTo(iw / ih, 6)
+      expect(Math.min(c.w, c.h)).toBeCloseTo(geo.size, 6)
+      expect(c.x + c.w / 2).toBeCloseTo(geo.x + geo.size / 2, 6)
+      expect(c.y + c.h / 2).toBeCloseTo(geo.y + geo.size / 2, 6)
+    }
+  })
+
   // 三张图（背景 / 头像 / 码）必须**并行**预载。
   //
   // 原来是 onload 套 onload，在真机上就是三个连续 RTT（每个 100~300ms），

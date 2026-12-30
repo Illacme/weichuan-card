@@ -782,6 +782,7 @@ describe('content/MpSettings', () => {
       showProfileBlock: true,
       showServiceBlock: true,
       showMoreCases: true,
+      showPosterCard: true,
       showContactPhone: true,
       showContactLandline: true,
       showContactEmail: true,

@@ -188,7 +188,7 @@
 
       <el-divider content-position="left">板块显示</el-divider>
 
-      <p class="desc desc-tight">整块显示或隐藏首页的三个板块（不是只隐藏标题）。</p>
+      <p class="desc desc-tight">整块显示或隐藏首页的三个板块（不是只隐藏标题），以及名片卡下方的海报入口卡片。</p>
 
       <el-form-item label="公司简介">
         <el-switch v-model="showProfileBlock" active-text="显示" inactive-text="整块不显示" />
@@ -203,6 +203,13 @@
       <el-form-item label="更多案例入口">
         <el-switch v-model="showMoreCases" active-text="显示" inactive-text="不显示" />
         <div class="bg-hint">业绩板块标题右侧的「更多案例」入口。</div>
+      </el-form-item>
+
+      <!-- 0108：名片首页「生成名片海报」卡片。与员工「我的」页入口权限（showPosterEntry）不同，
+           这里管的是访客在名片首页是否看到这张带小程序码的海报卡片。 -->
+      <el-form-item label="生成名片海报卡片">
+        <el-switch v-model="showPosterCard" active-text="显示" inactive-text="不显示" />
+        <div class="bg-hint">名片卡下方的「生成名片海报」卡片；关掉后员工「我的」页的「生成海报」入口不受影响。</div>
       </el-form-item>
 
       <el-divider content-position="left">板块标题</el-divider>
@@ -703,6 +710,8 @@ const serviceTitle = ref('')
 const showProfileBlock = ref(true)
 const showServiceBlock = ref(true)
 const showMoreCases = ref(true)
+// 0108：名片首页海报卡片，缺省 true（与加开关前恒显示一致）
+const showPosterCard = ref(true)
 // 名片卡六项显隐：唯一编辑入口在本页（外观风格页只读回显），形态是一行胶囊 chips
 // （原在外观风格页第 6 步，2026-12-28 搬回并保留胶囊形态省空间）。
 // 六项各自独立、缺省 true；单项差异放 tip 悬停提示，不再占六段说明的行数。
@@ -1100,6 +1109,7 @@ function formSnapshot(): string {
     showProfileBlock: showProfileBlock.value,
     showServiceBlock: showServiceBlock.value,
     showMoreCases: showMoreCases.value,
+    showPosterCard: showPosterCard.value,
     showFields: showFields.value,
     introClamp: introClamp.value,
     leadEntryTitle: leadEntryTitle.value,
@@ -1184,6 +1194,7 @@ async function load() {
     showProfileBlock.value = d?.showProfileBlock !== false
     showServiceBlock.value = d?.showServiceBlock !== false
     showMoreCases.value = d?.showMoreCases !== false
+    showPosterCard.value = d?.showPosterCard !== false
     // 名片卡六项显隐同样是 `!== false`（缺省显示）：旧后端不下发时不能显示成已隐藏。
     const f = allCardFieldsOn()
     for (const c of CARD_FIELD_CHIPS) f[c.key] = d?.[c.key] !== false
@@ -1265,6 +1276,7 @@ async function save() {
       showProfileBlock: showProfileBlock.value,
       showServiceBlock: showServiceBlock.value,
       showMoreCases: showMoreCases.value,
+      showPosterCard: showPosterCard.value,
       // 名片卡六项显隐：chips 状态全量展开提交（指针语义下漏一项 = 保持原值不生效）。
       ...showFields.value,
       introClamp: introClamp.value,

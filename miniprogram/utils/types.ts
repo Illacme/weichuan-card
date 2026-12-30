@@ -273,6 +273,8 @@ export type HomeLayoutResp = Envelope & {
   showContactAddress?: boolean
   /** 0090：头像 / Logo（无 Logo 用简称）点击弹码入口，缺省 true */
   showCardCodeEntry?: boolean
+  /** 0108：名片首页「生成名片海报」卡片是否显示，缺省 true；仅显式 false 关闭 */
+  showPosterCard?: boolean
   /** 0092：入口标识样式 corner/dot/pill/none，缺省 corner */
   cardCodeBadgeStyle?: 'corner' | 'dot' | 'pill' | 'none'
   /** 0092：弹层背景 classic/brand/frost/ink，缺省 classic；码区恒为纯白安全区 */

@@ -982,9 +982,10 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 			"showCompanyNameOnCard", "showCaseButton", "showProfileBlock",
 			"showServiceBlock", "showMoreCases",
 			"showContactPhone", "showContactLandline", "showContactEmail", "showContactAddress",
+			"showPosterCard",
 		} {
 			require.EqualValues(t, true, body["data"].(map[string]interface{})[k],
-				"0079 缺省必须为 true（= 加配置前这些内容就在）：%s", k)
+				"0079 / 0108 缺省必须为 true（= 加配置前这些内容就在）：%s", k)
 		}
 		require.EqualValues(t, 0, body["data"].(map[string]interface{})["introClamp"],
 			"0079 缺省不截断 = 加配置前的全文显示")
@@ -995,17 +996,18 @@ func runAPIFlow(t *testing.T, c *testClient, adminToken string) {
 		// 建表路径，只在其中一个上能存进去不足以说明这十一列接线完整。
 		// 写完立刻还原，避免影响后续用例对缺省的判断。
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
-			"showProfileBlock": false, "introClamp": 2, "leadEntryTitle": "聊聊项目",
+			"showProfileBlock": false, "showPosterCard": false, "introClamp": 2, "leadEntryTitle": "聊聊项目",
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		_, body = c.do("GET", "/api/admin/home-layout", nil, adminToken)
 		require.EqualValues(t, 0, body["code"])
 		d79 := body["data"].(map[string]interface{})
 		require.EqualValues(t, false, d79["showProfileBlock"], "0079 布尔列必须能存 false")
+		require.EqualValues(t, false, d79["showPosterCard"], "0108 海报卡片开关必须能存 false")
 		require.EqualValues(t, 2, d79["introClamp"], "0079 行数列必须能存非零值")
 		require.Equal(t, "聊聊项目", d79["leadEntryTitle"], "0079 标题列必须能存中文")
 		_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
-			"showProfileBlock": true, "introClamp": 0, "leadEntryTitle": "",
+			"showProfileBlock": true, "showPosterCard": true, "introClamp": 0, "leadEntryTitle": "",
 		}, adminToken)
 		require.EqualValues(t, 0, body["code"], "0079 还原缺省失败：%v", body)
 
