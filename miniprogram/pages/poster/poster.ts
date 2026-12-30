@@ -223,11 +223,15 @@ type Geo = {
 // 只把舞台上 CSS 显示尺寸按「窗口剩余高度」等比缩放：导出清晰度不变，
 // 且预览与配置不再争抢同一条滚动轴——舞台固定在上方，抽屉固定在底栏之上。
 const STAGE_PAD_TOP = 12 // 舞台顶部留白（px）
-const STAGE_PAD_Y = 16 // 舞台上下合计留白（px）
-const DRAWER_PEEK_H = 172 // 收起档：把手 + 工具条 + 一整行配置项（背景缩略图 156rpx + 提示行）
-const DRAWER_OPEN_MAX_H = 300
+const STAGE_PAD_GAP = 4 // 舞台底部呼吸空间（px）
+const DRAWER_HANDLE_H = 24 // 抽屉把手固定高度（px），与 .drawer-handle 同口径
+// 收起档按真机实测高度定：把手 24 + 每日换一张 56 + 拖动提示 22 + 工具条 48
+// + 背景缩略图 81 ≈ 231，给到 248px 才能让「一整行配置项」完整露出不被底栏截。
+const DRAWER_PEEK_H = 248
+const DRAWER_OPEN_MAX_H = 340
 const DRAWER_OPEN_RATIO = 0.42
-const ACTIONS_BASE_H = 76 // 固定底栏不含安全区：16rpx+按钮约44px+16rpx
+const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
+const ACTIONS_PAD_Y = 8
 const MIN_STAGE_SCALE = 0.35
 
 export function safeBottomOf(info: any): number {
@@ -244,33 +248,47 @@ export function drawerHeightFor(windowHeight: number, expanded: boolean): number
 }
 
 // 纯函数：由窗口信息算舞台显示尺寸与抽屉/底栏占位。
-// 拿不到真实 windowHeight（老基础库 / 测试桩）时不臆测缩放，保持 1:1，
-// 避免无端把画布缩到 0.876 让拖动坐标与既有行为全部漂移。
-export function stageMetrics(info: any, expanded: boolean) {
+// 所有高度统一以 px 输出并内联到 WXML：抽屉与底栏都是 fixed（脱离文档流），
+// 舞台区必须用 stageAreaH 显式扣除它们，否则 flex:1 会吃满整屏、画布被居中
+// 后出现大片空白且下半截被抽屉盖住。
+// 拿不到真实 windowHeight（老基础库 / 测试桩）时不臆测缩放，保持 1:1。
+export function stageMetrics(info: any, expanded: boolean, canEdit = true) {
   const winH = Number(info && info.windowHeight)
-  const actionsH = ACTIONS_BASE_H + safeBottomOf(info)
+  const safeBottom = safeBottomOf(info)
+  const actionsH = ACTIONS_BASE_H + safeBottom
+  const actionsPadBottom = ACTIONS_PAD_Y + safeBottom
+  const hasDrawer = canEdit !== false
+  const drawerH = hasDrawer ? drawerHeightFor(Number.isFinite(winH) && winH > 0 ? winH : 667, expanded) : 0
+  const scrollH = Math.max(0, drawerH - DRAWER_HANDLE_H)
+  const baseH = Number.isFinite(winH) && winH > 0 ? winH : 667
+  const stageAreaH = Math.max(120, baseH - actionsH - drawerH)
   if (!Number.isFinite(winH) || winH <= 0) {
     return {
       scale: 1,
       stageW: CANVAS_W,
       stageH: CANVAS_H,
-      drawerH: drawerHeightFor(667, expanded),
+      stageAreaH,
+      drawerH,
+      scrollH,
       actionsH,
+      actionsPadBottom,
     }
   }
   const winW = Math.max(240, Number(info && info.windowWidth) || 375)
-  const drawerH = drawerHeightFor(winH, expanded)
-  const pagePadX = 24 // .poster-page 左右 24rpx 合计 = 24px @ 375 宽
+  const pagePadX = 24 // .poster-page 左右 24rpx 合计 ≈ 24px @ 375 宽
   const availW = Math.max(160, winW - pagePadX)
-  const availH = Math.max(120, winH - actionsH - drawerH - STAGE_PAD_Y)
+  const availH = Math.max(120, stageAreaH - STAGE_PAD_TOP - STAGE_PAD_GAP)
   const raw = Math.min(1, availW / CANVAS_W, availH / CANVAS_H)
   const scale = Math.max(MIN_STAGE_SCALE, Math.min(1, Math.round(raw * 10000) / 10000))
   return {
     scale,
     stageW: Math.round(CANVAS_W * scale),
     stageH: Math.round(CANVAS_H * scale),
+    stageAreaH,
     drawerH,
+    scrollH,
     actionsH,
+    actionsPadBottom,
   }
 }
 
@@ -388,24 +406,30 @@ Page({
     stageScale: 1,
     stageW: CANVAS_W,
     stageH: CANVAS_H,
+    stageAreaH: 667 - ACTIONS_BASE_H - DRAWER_PEEK_H,
     stagePadTop: STAGE_PAD_TOP,
     drawerExpanded: false,
     drawerH: DRAWER_PEEK_H,
+    scrollH: DRAWER_PEEK_H - DRAWER_HANDLE_H,
     actionsH: ACTIONS_BASE_H,
+    actionsPadBottom: ACTIONS_PAD_Y,
   },
-  // 按窗口当前可用高度重算舞台与抽屉占位。切换抽屉档位时调用，
+  // 按窗口当前可用高度重算舞台与抽屉占位。切换抽屉档位、canEdit 落定时调用，
   // 缩放比变了要把二维码热区按新比例重算一次，否则热区还停在上一个尺寸上。
   applyStageFit() {
     const info = typeof wx.getWindowInfo === 'function'
       ? wx.getWindowInfo()
       : (typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : {})
-    const m = stageMetrics(info, this.data.drawerExpanded)
+    const m = stageMetrics(info, this.data.drawerExpanded, this.data.canEdit)
     this.setData({
       stageScale: m.scale,
       stageW: m.stageW,
       stageH: m.stageH,
+      stageAreaH: m.stageAreaH,
       drawerH: m.drawerH,
+      scrollH: m.scrollH,
       actionsH: m.actionsH,
+      actionsPadBottom: m.actionsPadBottom,
     })
     if (this._geo) this.syncQrRect(this._geo)
   },
@@ -513,6 +537,8 @@ Page({
       ;(this as any)._prefsResp = prefs
       ;(this as any)._cardResp = cardAny
       this.setData({ card, qrUrl, qrError: !qrUrl, qrMsg, ...this.buildState(posters, prefs, cardAny) })
+      // canEdit 到这一步才落定：只读态没有抽屉，舞台区要占满底栏之上的全部高度
+      this.applyStageFit()
       // setData 之后再存：saveSnap 从 this.data 里取「这一版最终选中的背景」，
       // 放在前面会存到上一版的 bgId。
       this.saveSnap()

@@ -2873,7 +2873,6 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(block).toContain('position: fixed')
     expect(block).toContain('bottom: 0')
     expect(block).toMatch(/z-index:\s*8/)
-    expect(block).toContain('safe-area-inset-bottom')
     // 半透明 + 阴影，不用支持不一的 backdrop-filter
     expect(block).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\./)
     expect(block).toContain('box-shadow')
@@ -2887,6 +2886,8 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(drawer).toMatch(/z-index:\s*7/)
     expect(drawer).toContain('flex-direction: column')
     const wxml = readFileSync(wxmlPath, 'utf8')
+    // 安全区由 JS 算进 actionsH / actionsPadBottom 内联下发（全 px，不混 calc）
+    expect(wxml).toContain('style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px"')
     expect(wxml).toContain('class="poster-drawer" wx:if="{{canEdit}}" style="bottom:{{actionsH}}px;height:{{drawerH}}px"')
     expect(wxml).toContain('bindtap="toggleDrawer"')
     expect(wxml).toContain('scroll-y')

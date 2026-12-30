@@ -57,15 +57,18 @@ function inst(opts: any) {
 }
 
 describe('stageMetrics · 舞台与抽屉尺寸', () => {
-  it('大屏收起档：画布 1:1 完整可见，抽屉底边与固定底栏（含安全区）对齐', async () => {
+  it('大屏收起档：画布 1:1 完整可见，舞台/抽屉/底栏三段严丝合缝不重叠', async () => {
     const { stageMetrics } = await load()
     const m = stageMetrics(winInfo, false)
     expect(m.scale).toBe(1)
     expect(m.stageW).toBe(320)
     expect(m.stageH).toBe(460)
-    expect(m.actionsH).toBe(110) // 76 + (844 - 810)
-    expect(m.drawerH).toBe(172)
-    expect(m.drawerH + m.actionsH + m.stageH).toBeLessThanOrEqual(winInfo.windowHeight)
+    expect(m.actionsH).toBe(94) // 60 + (844 - 810)
+    expect(m.actionsPadBottom).toBe(42) // 8 + 34
+    expect(m.drawerH).toBe(248)
+    expect(m.scrollH).toBe(224) // 248 - 24px 把手
+    expect(m.stageAreaH + m.drawerH + m.actionsH).toBe(winInfo.windowHeight)
+    expect(m.stageAreaH - 12 - 4).toBeGreaterThanOrEqual(m.stageH)
   })
 
   it('小屏收起档：按剩余高度等比缩小，舞台不超出可见区域', async () => {
@@ -98,9 +101,21 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
   })
 
   it('安全区缺失时按 0 处理，底栏占位与 CSS 基准一致', async () => {
-    const { safeBottomOf } = await load()
+    const { safeBottomOf, stageMetrics } = await load()
     expect(safeBottomOf({ windowWidth: 375, windowHeight: 667 })).toBe(0)
     expect(safeBottomOf({ screenHeight: 844, safeArea: { bottom: 810 } })).toBe(34)
+    const m = stageMetrics({ windowWidth: 375, windowHeight: 667 }, false)
+    expect(m.actionsH).toBe(60)
+    expect(m.actionsPadBottom).toBe(8)
+    expect(m.stageAreaH + m.drawerH + m.actionsH).toBe(667)
+  })
+
+  it('只读态没有抽屉：舞台区占满底栏之上的全部高度', async () => {
+    const { stageMetrics } = await load()
+    const m = stageMetrics(winInfo, false, false)
+    expect(m.drawerH).toBe(0)
+    expect(m.scrollH).toBe(0)
+    expect(m.stageAreaH + m.actionsH).toBe(winInfo.windowHeight)
   })
 })
 
@@ -131,6 +146,7 @@ describe('缩放坐标换算 · 热区与拖动', () => {
   it('切换抽屉档位后重算舞台并按新缩放比重算二维码热区', async () => {
     const opts = await load()
     const page = inst(opts)
+    page.data.canEdit = true
     winInfo = { windowWidth: 390, windowHeight: 844, screenHeight: 844, safeArea: { bottom: 810 } }
     page.applyStageFit()
     expect(page.data.stageScale).toBe(1)
@@ -145,11 +161,29 @@ describe('缩放坐标换算 · 热区与拖动', () => {
       scaleQrRectOf(page._geo, page.data.stageScale)
     )
     expect(page.data.qrRect.size).toBeLessThan(104)
+    // 抽屉内部高度恒等于「抽屉总高 - 24px 把手」，不靠 calc 混单位
+    expect(page.data.scrollH).toBe(page.data.drawerH - 24)
+    expect(page.data.stageAreaH + page.data.drawerH + page.data.actionsH).toBe(winInfo.windowHeight)
 
     page.toggleDrawer()
     expect(page.data.drawerExpanded).toBe(false)
     expect(page.data.stageScale).toBe(1)
     expect(page.data.qrRect).toEqual({ left: 108, top: 324, size: 104 })
+  })
+
+  it('元素开关（座机 / 邮箱）逻辑仍生效，不被抽屉分层改动影响', async () => {
+    const opts = await load()
+    const page = inst(opts)
+    page.data.canEdit = true
+    page.data.layout = { ...page.data.layout, showLandline: false, showEmail: false }
+    page.draw = vi.fn()
+    page.saveLayout = vi.fn()
+    page.syncPrefs = vi.fn()
+    page.toggleOption({ currentTarget: { dataset: { field: 'showLandline' } } })
+    expect(page.data.layout.showLandline).toBe(true)
+    page.toggleOption({ currentTarget: { dataset: { field: 'showEmail' } } })
+    expect(page.data.layout.showEmail).toBe(true)
+    expect(page.draw).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -169,7 +203,7 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     const barAt = wxml.indexOf('<view class="daily-bar"')
     const toolsAt = wxml.indexOf('<view class="poster-tools"')
     const panelAt = wxml.indexOf('<view class="poster-panel"')
-    const actionsAt = wxml.indexOf('<view class="actions">')
+    const actionsAt = wxml.indexOf('<view class="actions"')
     expect(stageAt).toBeGreaterThan(-1)
     expect(drawerAt).toBeGreaterThan(stageAt)
     expect(scrollAt).toBeGreaterThan(drawerAt)
@@ -177,20 +211,30 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(toolsAt).toBeGreaterThan(barAt)
     expect(panelAt).toBeGreaterThan(toolsAt)
     expect(actionsAt).toBeGreaterThan(panelAt)
+    expect(wxml).toContain('style="height:{{stageAreaH}}px;padding-top:{{stagePadTop}}px"')
     expect(wxml).toContain('style="bottom:{{actionsH}}px;height:{{drawerH}}px"')
-    expect(wxml).toContain('style="height:calc({{drawerH}}px - 48rpx)"')
+    expect(wxml).toContain('style="height:{{scrollH}}px"')
+    expect(wxml).toContain('style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px"')
     expect(wxml).toContain('style="width:{{stageW}}px;height:{{stageH}}px"')
+    expect(wxml).not.toContain('calc(')
     expect(wxml).toContain('bindtap="toggleDrawer"')
   })
 
-  it('整页固定一屏不滚动，抽屉与底栏都脱离文档流', () => {
+  it('整页固定一屏不滚动，三段高度全 px 下发，按钮固定 44px 不被拉伸', () => {
     const page = css.slice(css.indexOf('.poster-page {'), css.indexOf('.poster-stage-area {'))
     expect(page).toContain('height: 100vh')
     expect(page).toContain('overflow: hidden')
-    expect(css).toContain('.poster-stage-area {')
-    expect(css).toContain('flex: 1')
+    const area = css.slice(css.indexOf('.poster-stage-area {'), css.indexOf('.poster-canvas {'))
+    expect(area).toContain('flex-shrink: 0')
+    expect(area).not.toContain('flex: 1')
     const drawer = css.slice(css.indexOf('.poster-drawer {'), css.indexOf('.drawer-handle {'))
     expect(drawer).toContain('position: fixed')
     expect(drawer).toMatch(/z-index:\s*7/)
+    expect(css.slice(css.indexOf('.drawer-handle {'), css.indexOf('.drawer-handle-hover'))).toContain('height: 24px')
+    const actions = css.slice(css.indexOf('.actions {'), css.indexOf('.actions button'))
+    expect(actions).not.toContain('min-height')
+    expect(actions).not.toContain('safe-area-inset-bottom')
+    expect(actions).toContain('padding: 8px 12px')
+    expect(css.slice(css.indexOf('.actions button'), css.indexOf('.save-btn'))).toContain('height: 44px')
   })
 })

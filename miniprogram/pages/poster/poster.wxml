@@ -4,7 +4,7 @@
        取不到刚渲染的节点 → draw() 静默画不出来，页面永远停在「生成中」。 -->
   <!-- 固定舞台：占据底栏与配置抽屉之上的全部空间，画布按剩余高度等比 re-fit。
        舞台与配置不再共用一条滚动轴，上滑不会把预览顶出视口。 -->
-  <view class="poster-stage-area" style="padding-top:{{stagePadTop}}px">
+  <view class="poster-stage-area" style="height:{{stageAreaH}}px;padding-top:{{stagePadTop}}px">
     <view class="poster-stage" style="width:{{stageW}}px;height:{{stageH}}px">
       <canvas type="2d" id="poster" class="poster-canvas"></canvas>
     <!-- 拖动层：盖在 canvas 上接收触摸。canvas 本身收不到 bindtouch 事件，
@@ -58,7 +58,7 @@
       <view class="drawer-grip" />
       <text class="drawer-handle-txt">{{drawerExpanded ? '收起配置 · 放大预览' : '展开全部配置项'}}</text>
     </view>
-    <scroll-view class="drawer-scroll" scroll-y style="height:calc({{drawerH}}px - 48rpx)">
+    <scroll-view class="drawer-scroll" scroll-y style="height:{{scrollH}}px">
 
   <!-- 「每日换一张」独立条：放在画布与工具条之间，不占背景面板的高度。
        早期版本把它塞进背景面板里，面板被撑高 + 垂直居中，整页布局被挤压，
@@ -316,7 +316,7 @@
     </scroll-view>
   </view>
 
-  <view class="actions">
+  <view class="actions" style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px">
     <button class="save-btn" bindtap="save">保存到相册</button>
     <button class="share-btn" bindtap="share">发送给好友</button>
   </view>

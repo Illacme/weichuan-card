@@ -1130,14 +1130,15 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .poster-entry { padding: 24rpx; }
 .poster-btn { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); font-size: 28rpx; }
 /* 固定舞台 + 可展开配置抽屉：整页不滚动，只占满一屏。
-   上半是画布舞台（flex:1，画布按剩余高度等比 re-fit），下半是固定抽屉，
-   最底是固定保存/发送栏。三者各占独立区域，预览与配置不再争抢同一条滚动轴。 */
+   抽屉与底栏都是 fixed 脱离文档流，舞台区必须按 JS 下发的 stageAreaH
+   显式扣掉它们的高度（不能用 flex:1），否则画布居中后出现大片空白、
+   下半截还会被抽屉盖住。 */
 .poster-page {
   height: 100vh; box-sizing: border-box; overflow: hidden;
   display: flex; flex-direction: column; align-items: center;
 }
 .poster-stage-area {
-  flex: 1; width: 100%; min-height: 0; box-sizing: border-box;
+  flex-shrink: 0; width: 100%; box-sizing: border-box;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .poster-canvas { width: 100%; height: 100%; display: block; background: #fff; border-radius: 12rpx; }
@@ -1158,7 +1159,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
 }
 .drawer-handle {
-  height: 48rpx; flex-shrink: 0;
+  height: 24px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; gap: 12rpx;
 }
 .drawer-handle-hover { opacity: 0.7; }
@@ -1177,17 +1178,18 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
    隐私授权弹窗仍能盖住按钮。安全区留白避免全面屏底部被系统手势条遮挡。
    半透明底 + 阴影：与上方抽屉之间有清晰的层次边界；不用 backdrop-filter
    （小程序各端支持不一，毛玻璃失败会退回纯透明、按钮字压在图上更难读）。
-   min-height 76px 与 poster.ts 的 ACTIONS_BASE_H 同口径，抽屉 bottom 按它 + 安全区下发。 */
+   height 与 padding-bottom 由 JS 按 ACTIONS_BASE_H + 安全区下发（全 px，
+   不混 rpx/calc），按钮固定 44px 不被 flex 拉伸。 */
 .actions {
-  position: fixed; left: 0; right: 0; bottom: 0; display: flex;
-  min-height: 76px; box-sizing: border-box;
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center;
+  box-sizing: border-box;
   background: rgba(255, 255, 255, 0.92);
   border-top: 1rpx solid rgba(0, 0, 0, 0.06);
   box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
-  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  padding: 8px 12px;
   z-index: 8;
 }
-.actions button { flex: 1; margin: 0 8rpx; font-size: 30rpx; }
+.actions button { flex: 1; height: 44px; line-height: 44px; align-self: center; margin: 0 8rpx; font-size: 30rpx; }
 .save-btn { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
 .share-btn { background: var(--wc-primary); color: #fff; border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
 
