@@ -271,16 +271,18 @@
       <view class="empty-tip" wx:if="{{emptyFields.length}}">标「未填」的项目前资料为空，补充员工/企业资料后才会出现在海报上</view>
     </block>
 
-    <!-- 文字：配色 + 一句话自定义文案。
-         自定义文案是「我的签名」而不是每次现填，所以和配色同归一处：
-         都是「海报上这些字长什么样、写什么」。 -->
+    <!-- 文字：整体明暗色系 + 一句话自定义文案。
+         配色是整张海报内容的明暗基调（企业模板管控）；标语是「我的签名」，
+         内容归员工个人。字号 / 字重属尺寸维度，放在「大小」页签。 -->
     <block wx:if="{{tool === 'text'}}">
       <view class="opt-chips">
+        <text class="opt-sub">配色</text>
         <view class="chip {{layout.textColor === 'auto' ? 'on' : ''}}" data-color="auto" bindtap="pickTextColor">自动</view>
         <view class="chip {{layout.textColor === 'light' ? 'on' : ''}}" data-color="light" bindtap="pickTextColor">浅色</view>
         <view class="chip {{layout.textColor === 'dark' ? 'on' : ''}}" data-color="dark" bindtap="pickTextColor">深色</view>
       </view>
       <view class="custom-row">
+        <text class="opt-sub">标语</text>
         <input
           class="custom-input"
           type="text"
@@ -294,31 +296,9 @@
         />
         <text class="custom-clear" wx:if="{{layout.customText}}" bindtap="clearCustomText">清空</text>
       </view>
-      <!-- 有标语时才出现样式档位：字号三档 + 字重两档，不放开字体家族。
-           与标语内容同属员工个人项，恢复企业统一模板时保留。 -->
-      <view class="opt-chips" wx:if="{{layout.customText}}">
-        <text class="opt-sub">字号</text>
-        <view
-          wx:for="{{customTextSizeOptions}}"
-          wx:key="size"
-          class="chip {{layout.customTextSize === item.size ? 'on' : ''}}"
-          data-size="{{item.size}}"
-          bindtap="pickCustomTextSize"
-        >{{item.label}}</view>
-      </view>
-      <view class="opt-chips" wx:if="{{layout.customText}}">
-        <text class="opt-sub">字重</text>
-        <view
-          wx:for="{{customTextWeightOptions}}"
-          wx:key="key"
-          class="chip {{layout.customTextWeight === item.key ? 'on' : ''}}"
-          data-weight="{{item.key}}"
-          bindtap="pickCustomTextWeight"
-        >{{item.label}}</view>
-      </view>
     </block>
 
-    <!-- 大小：头像和码放在一起。用户想「把码放大点」时不该先去点「头像」找 -->
+    <!-- 大小：头像 / 码 / 标语字号与字重放在一起，都归「尺寸与份量」维度 -->
     <block wx:if="{{tool === 'size'}}">
       <view class="opt-chips">
         <text class="opt-sub">头像</text>
@@ -340,6 +320,28 @@
           class="chip {{layout.qrSize === item.size ? 'on' : ''}}"
           data-size="{{item.size}}"
           bindtap="pickQrSize"
+        >{{item.label}}</view>
+      </view>
+      <!-- 标语样式：有标语时才出现，字号三档 + 字重两档，不放开字体家族。
+           与标语内容同属员工个人项，恢复企业统一模板时保留。 -->
+      <view class="opt-chips" wx:if="{{layout.customText}}">
+        <text class="opt-sub">标语字号</text>
+        <view
+          wx:for="{{customTextSizeOptions}}"
+          wx:key="size"
+          class="chip {{layout.customTextSize === item.size ? 'on' : ''}}"
+          data-size="{{item.size}}"
+          bindtap="pickCustomTextSize"
+        >{{item.label}}</view>
+      </view>
+      <view class="opt-chips" wx:if="{{layout.customText}}">
+        <text class="opt-sub">标语字重</text>
+        <view
+          wx:for="{{customTextWeightOptions}}"
+          wx:key="key"
+          class="chip {{layout.customTextWeight === item.key ? 'on' : ''}}"
+          data-weight="{{item.key}}"
+          bindtap="pickCustomTextWeight"
         >{{item.label}}</view>
       </view>
       <view class="opt-tip">码太大会遮住下面的信息，遮住就选小一档</view>

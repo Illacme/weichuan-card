@@ -3340,20 +3340,32 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(mod.normalizeLayout({ customTextSize: 'bad', customTextWeight: 'evil' }).customTextWeight).toBe('normal')
   })
 
-  it('静态守门：文字页仅在有标语时显示字号/字重两行，配置区高度容纳全部四行', () => {
+  it('静态守门：字号/字重归「大小」页签，文字页配色与标语均有标题，配置区高度不裁切', () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
+    const wxss = readFileSync(resolve(dir, '../app.wxss'), 'utf8')
     const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
-    const text = wxml.slice(wxml.indexOf("tool === 'text'"), wxml.indexOf("tool === 'size'"))
-    expect(text).toContain('data-size="{{item.size}}"')
-    expect(text).toContain('bindtap="pickCustomTextSize"')
-    expect(text).toContain('data-weight="{{item.key}}"')
-    expect(text).toContain('bindtap="pickCustomTextWeight"')
-    expect((text.match(/wx:if="\{\{layout\.customText\}\}"/g) || []).length).toBeGreaterThanOrEqual(3)
+    const text = wxml.slice(wxml.indexOf('<block wx:if="{{tool === \'text\'}}">'), wxml.indexOf('<block wx:if="{{tool === \'size\'}}">'))
+    const size = wxml.slice(wxml.indexOf('<block wx:if="{{tool === \'size\'}}">'), wxml.indexOf('<block wx:if="{{tool === \'pos\'}}">'))
+    // 文字页：配色 + 标语输入，两个标题都在，且不再放字号/字重
+    expect(text).toContain('<text class="opt-sub">配色</text>')
+    expect(text).toContain('<text class="opt-sub">标语</text>')
+    expect(text).not.toContain('pickCustomTextSize')
+    expect(text).not.toContain('pickCustomTextWeight')
     expect(text).not.toContain('font-family')
+    // 大小页：头像 / 码 / 标语字号 / 标语字重，仅标语两行受 customText 控制
+    expect(size).toContain('data-size="{{item.size}}"')
+    expect(size).toContain('bindtap="pickCustomTextSize"')
+    expect(size).toContain('data-weight="{{item.key}}"')
+    expect(size).toContain('bindtap="pickCustomTextWeight"')
+    expect(size).toContain('<text class="opt-sub">标语字号</text>')
+    expect(size).toContain('<text class="opt-sub">标语字重</text>')
+    expect((size.match(/wx:if="\{\{layout\.customText\}\}"/g) || []).length).toBe(2)
+    // 标签宽度容得下四字「标语字号」，不换行；行距收紧后四行 + 提示 149px < 158px
+    expect(wxss).toMatch(/\.opt-sub \{[^}]*width: 108rpx/)
+    expect(wxss).toMatch(/\.opt-chips \{[^}]*padding: 2rpx 0/)
     expect(ts).toContain('const CUSTOM_TEXT_SIZE_OPTIONS')
     expect(ts).toContain('const CUSTOM_TEXT_WEIGHT_OPTIONS')
-    // 375px 量尺：配色 32 + 输入 39 + 字号 32 + 字重 32 ≈ 135px < DRAWER_SCROLL_H 158
     expect(ts).toMatch(/const DRAWER_SCROLL_H = 158/)
   })
 })
