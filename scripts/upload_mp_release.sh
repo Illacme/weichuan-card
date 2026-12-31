@@ -61,14 +61,14 @@ while [ $# -gt 0 ]; do
     --tries)   [ $# -ge 2 ] || die "--tries 需要参数";   TRIES="$2";   shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) die "未知参数：$1（用 --help 看用法）" ;;
+    *) die "未知参数：${1}（用 --help 看用法）" ;;
   esac
 done
 
 [ -n "$VERSION" ] || die "缺少 --version（例：--version 1.0.126）"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本号格式应形如 1.0.126，收到：$VERSION"
-[[ "$CIDS" =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cid 应为逗号分隔的数字（如 101,0），收到：$CIDS"
-[[ "$TRIES" =~ ^[1-9][0-9]?$ ]] || die "--tries 应为 1-99 的整数，收到：$TRIES"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本号格式应形如 1.0.126，收到：${VERSION}"
+[[ "$CIDS" =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cid 应为逗号分隔的数字（如 101,0），收到：${CIDS}"
+[[ "$TRIES" =~ ^[1-9][0-9]?$ ]] || die "--tries 应为 1-99 的整数，收到：${TRIES}"
 
 HASH="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)"
 if [ -z "$DESC" ]; then
@@ -91,7 +91,7 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 
-say "[ upload ] 上传体验版 $VERSION → companyId=$CIDS（描述：$DESC）"
+say "[ upload ] 上传体验版 ${VERSION} → companyId=${CIDS}（描述：${DESC}）"
 
 DESC_B64="$(printf '%s' "$DESC" | base64 | tr -d '\n')"
 REMOTE_ENV="${WECARD_SITE}/backend/data/runtime.env"
