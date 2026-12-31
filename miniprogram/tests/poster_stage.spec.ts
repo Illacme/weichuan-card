@@ -119,17 +119,17 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     // 常规真机高度下展开确实需要缩小画布容纳配置，收起/展开有可见区别
     expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').stageH)
       .toBeLessThan(stageMetrics({ windowWidth: 384, windowHeight: 705 }, false).stageH)
-    // 展开滚动区固定 190px，足够完整容纳背景页内容（实测约 186px），不再靠裁切
-    expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').scrollH).toBe(190)
+    // 展开滚动区固定 220px，足够完整容纳背景页内容（每日条 + 筛选胶囊行 + 背景条约 215px）
+    expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').scrollH).toBe(220)
   })
 
   it('展开档抽屉底部不留空白：滚动区直接贴底栏，背景页内容不再被裁', async () => {
     const { stageMetrics } = await load()
     const expanded = stageMetrics(winInfo, true, true, 'bg')
-    expect(expanded.drawerH).toBe(76 + 190)
-    expect(expanded.scrollH).toBe(190)
-    // 实测背景页展开内容高约 185.5px（每日条 64.5 + 面板 105 + 间距）
-    expect(expanded.scrollH).toBeGreaterThanOrEqual(186)
+    expect(expanded.drawerH).toBe(76 + 220)
+    expect(expanded.scrollH).toBe(220)
+    // 实测背景页展开内容高约 215px（含新增的背景筛选胶囊行约 29px）
+    expect(expanded.scrollH).toBeGreaterThanOrEqual(215)
   })
 
   it('窗口信息缺失（老基础库 / 测试桩）：不臆测缩放，保持 1:1', async () => {

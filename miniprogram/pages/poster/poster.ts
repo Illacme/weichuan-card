@@ -65,6 +65,43 @@ const BG_STRIP_STEP = 12
 // 用户还没摸到占位卡时下一批已经挂上了。
 const BG_STRIP_TAIL_PX = 240
 
+// 背景筛选胶囊：89 张内置素材一维横滑要滑十几屏，按「明暗 / 主题 / 我的」筛掉
+// 大部分才找得快。浅色 / 深色看素材的 light 标记；节气 / 节日 / 商务看清单的 group
+// 字段（后端 /api/assets/posters 下发）；「我的」= 简洁白 + 上传 + 自己上传的背景。
+export const BG_FILTERS = [
+  { key: 'all', name: '全部' },
+  { key: 'light', name: '浅色' },
+  { key: 'dark', name: '深色' },
+  { key: 'term', name: '节气' },
+  { key: 'festival', name: '节日' },
+  { key: 'business', name: '商务' },
+  { key: 'mine', name: '我的' },
+]
+// 纯函数：按筛选键过滤内置海报清单。未知键 / 空输入回落全部候选；
+// 「我的」不返回内置素材（自定义背景在 customs 里单独渲染）。
+export function filterBgPosters<T extends { light?: boolean; group?: string }>(
+  posters: T[],
+  filter: string
+): T[] {
+  if (!Array.isArray(posters)) return []
+  switch (filter) {
+    case 'light':
+      return posters.filter((p) => !!p.light)
+    case 'dark':
+      return posters.filter((p) => !p.light)
+    case 'term':
+      return posters.filter((p) => p.group === 'term')
+    case 'festival':
+      return posters.filter((p) => p.group === 'festival')
+    case 'business':
+      return posters.filter((p) => p.group === 'business')
+    case 'mine':
+      return []
+    default:
+      return posters.slice()
+  }
+}
+
 // 版式模板。key 必须与后端 handler/poster.go 的 PosterTemplate* 常量一致，
 // 否则保存回去会被白名单归一成 classic（用户选了「居中」却变回「经典」）。
 const TEMPLATES = [
@@ -331,10 +368,11 @@ const DRAWER_BOTTOM_PAD = 0 // 抽屉底部不再留空白条：滚动区直接�
 const DRAWER_BASE_H = DRAWER_HANDLE_H + DRAWER_TOOLS_H + DRAWER_BOTTOM_PAD
 // 所有工具页展开档统一用背景页的配置区高度：切标签时抽屉与舞台都不跳高，
 // 任何标签都能看到和背景页一样多的配置项（背景页是内容最多的一档）。
-// 实测背景页展开内容（每日条约 64.5px + 背景条与提示约 105px + 间距）约 186px，
-// 取 190px 留少量余量：背景缩略图下边沿与提示行完整露出，不再被滚动区裁切。
+// 实测背景页展开内容（每日条 + 筛选胶囊行 + 背景条与提示）约 215px：
+// 第一百九十八轮后新增筛选胶囊行约 29px，再留少量余量取 220px；背景缩略图
+// 下边沿与提示行完整露出，不再被滚动区裁切。
 // scroll-view 仍保留滚动兜底，极低屏上也能滑到全部配置。
-const DRAWER_SCROLL_H = 190
+const DRAWER_SCROLL_H = 220
 const ACTIONS_TOP_PAD = 4 // 底栏顶部呼吸（px）：只留 4px，不再和抽屉底部叠出空白条
 const ACTIONS_PAD_Y = 8 // 底栏底部呼吸（px，另加安全区）
 const ACTIONS_BASE_H = ACTIONS_TOP_PAD + 44 + ACTIONS_PAD_Y // 4 上 + 44 按钮 + 8 下（不含安全区）
@@ -581,6 +619,18 @@ Page({
     // bgId 为当前选中（BG_NONE = 白底）。清单拉不到时两者为空、bgId 落 BG_NONE，
     // 页面退化成白底海报，不报错。
     posters: [] as any[],
+    // 当前背景筛选键（全部 / 浅色 / 深色 / 节气 / 节日 / 商务 / 我的）与展示名；
+    // 初始化恒回落「全部」，切走工具再回来不丢当前筛选（都是页面 data）。
+    bgFilter: 'all',
+    bgFilterName: '全部',
+    bgFilterOptions: BG_FILTERS,
+    // 当前筛选命中的内置海报完整清单（bgFiltered），横滑条只渲染其前缀 stripPosters，
+    // 尾部占位卡按 bgFiltered.length 算「还有几张」；posters 仍是完整候选池。
+    bgFiltered: [] as any[],
+    // 横滑条 scroll-left 绑定：切筛选时在 0 / 1 间交替，值变化才会真的把条滚回起点
+    bgStripLeft: 0,
+    // 「网格」选择弹层：89 张横滑不便于对比，4 列网格一屏看 12–16 张直接点选
+    bgSheetOpen: false,
     // 背景横滑条当前实际渲染的前缀（见 BG_STRIP_INIT）。posters 仍是完整候选池，
     // 供 resolveBgId / currentBg 用；两者不能合成一个，否则「选中了没渲染的图」
     // 会把背景判成不存在，静默退回白底。
@@ -1041,6 +1091,8 @@ Page({
             custom: false,
             // 浅色素材（清单里带 light: true）：文字配色要切深字系，不能一律当深底
             light: !!p.light,
+            // 主题分组（term / festival / business）：背景筛选胶囊与网格弹层用
+            group: p.group || '',
           })),
         term
       ),
@@ -1120,10 +1172,20 @@ Page({
       ? customs.find((c: any) => c.id === bgId) || bgPool.find((p: any) => p.id === bgId) || null
       : null
     const bgDark = !!pickedBg && !pickedBg.light
+    // 背景筛选：buildState 可能被 toggleFollowDaily 等再次调用，沿用当前筛选键，
+    // 不要把用户正在看的筛选结果悄悄重置回「全部」。
+    const activeFilter = BG_FILTERS.some((f) => f.key === this.data.bgFilter)
+      ? this.data.bgFilter
+      : 'all'
+    const activeFilterName = (BG_FILTERS.find((f) => f.key === activeFilter) || BG_FILTERS[0]).name
+    const bgFiltered = filterBgPosters(posters, activeFilter)
 
     return {
       posters,
-      stripPosters: posters.slice(0, BG_STRIP_INIT),
+      bgFilter: activeFilter,
+      bgFilterName: activeFilterName,
+      bgFiltered,
+      stripPosters: bgFiltered.slice(0, BG_STRIP_INIT),
       customs,
       layout,
       bgId,
@@ -1234,12 +1296,47 @@ Page({
   onBgReachEnd() {
     this.growBgStrip()
   },
-  // 续批只改前缀数组、不碰 posters 候选池——已保存的背景即便排在后面也找得到。
+  // 续批只改前缀数组、不碰完整候选池——已保存的背景即便排在后面也找得到。
+  // 续批对象是当前筛选命中的清单（bgFiltered），不是未筛选的 posters，
+  // 否则切到「浅色」后再滑会把深色素材也补进来。
   growBgStrip() {
-    const all = this.data.posters || []
+    const all = Array.isArray(this.data.bgFiltered) ? this.data.bgFiltered : (this.data.posters || [])
     const shown = (this.data.stripPosters || []).length
     if (shown >= all.length) return
     this.setData({ stripPosters: all.slice(0, shown + BG_STRIP_STEP) })
+  },
+
+  // 切换背景筛选胶囊：横滑条与网格弹层共用同一份筛选状态，切完立刻各自重排；
+  // 横滑条清回起点（scroll-left 在 0/1 间交替一次，值有变化才生效）。
+  pickBgFilter(e: any) {
+    const key = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key) || 'all'
+    const hit = BG_FILTERS.find((f) => f.key === key)
+    if (!hit || key === this.data.bgFilter) return
+    const list = filterBgPosters(this.data.posters || [], key)
+    this.setData({
+      bgFilter: key,
+      bgFilterName: hit.name,
+      bgFiltered: list,
+      stripPosters: list.slice(0, BG_STRIP_INIT),
+      bgStripLeft: this.data.bgStripLeft === 0 ? 1 : 0,
+    })
+  },
+  openBgSheet() {
+    this.setData({ bgSheetOpen: true })
+  },
+  closeBgSheet() {
+    this.setData({ bgSheetOpen: false })
+  },
+  // 网格里点一张：选中并收起弹层。同一张再点一次 pickBg 会提前 return，
+  // 但弹层仍要关——所以关闭放在 pickBg 之后无条件执行。
+  pickBgFromSheet(e: any) {
+    this.pickBg(e)
+    this.setData({ bgSheetOpen: false })
+  },
+  // 网格里的「上传」：先收起弹层再走原来的选图上传流程，避免弹层盖住系统选图后的反馈
+  uploadBgFromSheet() {
+    this.setData({ bgSheetOpen: false })
+    this.uploadBg()
   },
 
   // 切换底部工具：白名单外的值直接忽略（防止模板里写错 key 导致面板空白）

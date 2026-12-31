@@ -1368,6 +1368,69 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 /* 固定高度：缓存状态出现/消失时这一行不变高，下面的按钮不跳。 */
 .bg-hint { font-size: 22rpx; color: #aaa; margin-top: 10rpx; min-height: 30rpx; line-height: 30rpx; }
 
+/* 背景筛选胶囊行：7 档（全部/浅色/深色/节气/节日/商务/我的）+ 右侧「网格」按钮。
+   横向 scroll-view 同样不开 enable-flex，胶囊用 inline-block，窄屏可横滑、常规屏一行放得下。 */
+.bg-filters { display: flex; align-items: center; margin-bottom: 8rpx; }
+.bg-filter-scroll { flex: 1; min-width: 0; white-space: nowrap; }
+.bg-filter-chips { display: inline-block; white-space: nowrap; padding: 2rpx 0; }
+.bg-filter-chip {
+  display: inline-block; vertical-align: middle; margin-right: 8rpx;
+  padding: 8rpx 14rpx; font-size: 20rpx; line-height: 1.2; color: #666;
+  background: #f6f7f9; border: 1rpx solid #eef0f3; border-radius: 999rpx;
+}
+.bg-filter-chip.on {
+  color: var(--wc-primary); border-color: var(--wc-primary);
+  background: rgba(var(--wc-primary-rgb), 0.08); font-weight: 600;
+}
+.bg-grid-btn {
+  flex-shrink: 0; margin-left: 8rpx; padding: 8rpx 14rpx;
+  font-size: 20rpx; line-height: 1.2; color: var(--wc-primary);
+  background: rgba(var(--wc-primary-rgb), 0.08); border-radius: 999rpx;
+}
+
+/* 背景网格弹层：89 张横滑不便于对比，4 列大图一屏看 12–16 张直接点选。
+   固定在根级（不在抽屉内），z-index 20 压过抽屉(7)与底栏(8)。 */
+.bg-sheet-mask {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 20;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.bg-sheet {
+  box-sizing: border-box; width: 100%; height: 66vh; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: 20rpx 24rpx; padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+  background: #fff; border-radius: 24rpx 24rpx 0 0;
+}
+.bg-sheet-head { display: flex; align-items: center; flex-shrink: 0; margin-bottom: 12rpx; }
+.bg-sheet-title { font-size: 30rpx; font-weight: 600; color: #222; }
+.bg-sheet-count { margin-left: 12rpx; font-size: 22rpx; color: #909399; }
+.bg-sheet-close {
+  margin-left: auto; padding: 8rpx 20rpx; font-size: 24rpx; color: #666;
+  background: #f4f5f7; border-radius: 999rpx;
+}
+.bg-sheet-filters { flex-shrink: 0; }
+.bg-grid { flex: 1; height: 0; min-height: 260rpx; width: 100%; }
+.bg-grid-row { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 4rpx 0 8rpx; }
+.bg-grid-item { position: relative; width: 23.5%; margin-bottom: 16rpx; }
+.bg-grid-thumb {
+  display: block; width: 100%; height: 236rpx;
+  border-radius: 8rpx; border: 4rpx solid transparent; box-sizing: border-box;
+  background: #f2f3f5;
+}
+.bg-grid-item.on .bg-grid-thumb { border-color: var(--wc-primary); }
+.bg-grid-item .bg-plain { font-size: 22rpx; }
+.bg-grid-item .bg-upload-plus { font-size: 32rpx; }
+.bg-grid-item .bg-upload-txt { font-size: 20rpx; }
+.bg-grid-name {
+  display: block; margin-top: 6rpx; font-size: 20rpx; line-height: 1.2;
+  color: #666; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bg-grid-item.on .bg-grid-name { color: var(--wc-primary); }
+.bg-grid-item .bg-today { left: 4rpx; right: 4rpx; bottom: 46rpx; }
+.bg-grid-empty {
+  padding: 48rpx 0; text-align: center; font-size: 24rpx; color: #909399;
+}
+
 /* 每日换一张开关：画布与工具条之间的独立条。
    早期放在背景面板里，把有 min-height + 垂直居中的面板撑高，背景页的海报
    被顶上去（切到版式页才看到预览图上方本来有间距）。挪到面板外面后，

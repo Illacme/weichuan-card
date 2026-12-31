@@ -1842,6 +1842,29 @@ describe('poster 页 · 纯函数', () => {
     expect(effectiveTextColor('auto', false)).toBe('auto')
     expect(isLightTextColor('warm')).toBe(true)
   })
+
+  it('背景筛选纯函数：按明暗 / 主题 / 我的过滤，未知筛选与空输入安全回落', async () => {
+    const mod: any = await import('../pages/poster/poster')
+    const { filterBgPosters, BG_FILTERS } = mod
+    expect(BG_FILTERS.map((f: any) => f.key)).toEqual(['all', 'light', 'dark', 'term', 'festival', 'business', 'mine'])
+    const list = [
+      { id: 'a', light: false, group: 'business' },
+      { id: 'b', light: true, group: 'business' },
+      { id: 'c', light: false, group: 'term' },
+      { id: 'd', light: false, group: 'festival' },
+    ]
+    expect(filterBgPosters(list, 'all').map((p: any) => p.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(filterBgPosters(list, 'light').map((p: any) => p.id)).toEqual(['b'])
+    expect(filterBgPosters(list, 'dark').map((p: any) => p.id)).toEqual(['a', 'c', 'd'])
+    expect(filterBgPosters(list, 'term').map((p: any) => p.id)).toEqual(['c'])
+    expect(filterBgPosters(list, 'festival').map((p: any) => p.id)).toEqual(['d'])
+    expect(filterBgPosters(list, 'business').map((p: any) => p.id)).toEqual(['a', 'b'])
+    expect(filterBgPosters(list, 'mine')).toEqual([])
+    // 未知 key 回落全部；老后端没有 group 字段时主题筛选为空（不误伤全部列表）
+    expect(filterBgPosters(list, 'nope').map((p: any) => p.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(filterBgPosters([{ id: 'x' }], 'term')).toEqual([])
+    expect(filterBgPosters(null as any, 'all')).toEqual([])
+  })
 })
 
 // ---- 元素开关（座机 / 邮箱 / 小程序码）与版式扩展 ----
@@ -2932,7 +2955,8 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(wxml).toContain('wx:for="{{stripPosters}}"')
     expect(wxml).not.toContain('wx:for="{{posters}}"')
     expect(wxml).toContain('bg-skeleton')
-    expect(wxml).toContain('stripPosters.length < posters.length')
+    // 尾部「还有几张」按当前筛选命中数算，不是未筛选的完整清单
+    expect(wxml).toContain('stripPosters.length < bgFiltered.length')
     // 横向滚动容器不能开 enable-flex：会把唯一的 .bg-row 压到一屏宽，真机上怎么滑都不动
     expect(wxml).not.toContain('enable-flex')
     const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -2943,6 +2967,35 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(itemCss).toContain('display: inline-block')
     expect(itemCss).toContain('margin-right: 16rpx')
     expect(wxss).toContain('.bg-item:last-child')
+  })
+
+  it('背景筛选胶囊 + 全部网格弹层：入口、弹层结构与移动端布局守门', () => {
+    const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    // 筛选胶囊行在横滑条之前，右侧有打开网格弹层的入口
+    const bgBlock = wxml.slice(wxml.indexOf("tool === 'bg'"), wxml.indexOf("tool === 'tpl'"))
+    expect(bgBlock).toContain('wx:for="{{bgFilterOptions}}"')
+    expect(bgBlock).toContain('bindtap="pickBgFilter"')
+    expect(bgBlock).toContain('bindtap="openBgSheet"')
+    expect(bgBlock.indexOf('bg-filters')).toBeLessThan(bgBlock.indexOf('class="bg-strip"'))
+    // 「我的」/全部才渲染上传与自定义背景；其它筛选只留内置素材
+    expect(bgBlock).toContain("bgFilter === 'all' || bgFilter === 'mine'")
+    // 网格弹层在根级（不能塞进带 transform 的抽屉里），4 列网格循环 bgFiltered
+    const sheet = wxml.slice(wxml.indexOf('class="bg-sheet-mask"'), wxml.indexOf('class="copy-modal-mask"'))
+    expect(sheet).toContain('wx:if="{{bgSheetOpen}}"')
+    expect(sheet).toContain('wx:for="{{bgFiltered}}"')
+    expect(sheet).toContain('catchtap="pickBgFromSheet"')
+    expect(sheet).toContain('catchtap="pickBgFilter"')
+    expect(sheet).toContain('catchtap="closeBgSheet"')
+    expect(wxml.indexOf('class="bg-sheet-mask"')).toBeGreaterThan(wxml.indexOf('class="poster-drawer'))
+    // 样式：筛选行横向可滑（不开 flex 压缩）、网格 4 列大图
+    expect(wxss).toContain('.bg-filters {')
+    expect(wxss).toContain('.bg-filter-chip {')
+    expect(wxss).toContain('.bg-filter-chip.on {')
+    expect(wxss).toContain('.bg-grid-btn {')
+    expect(wxss).toContain('.bg-sheet-mask {')
+    expect(wxss).toMatch(/\.bg-grid-item \{[^}]*width: 23\.5%/)
+    expect(wxss).toMatch(/\.bg-grid \{[^}]*flex: 1/)
   })
 
   it('保存/发送按钮固定悬浮底部，配置抽屉贴在其上，整页不滚', () => {
@@ -3042,6 +3095,108 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     for (let i = 0; i < 10; i++) page.onBgReachEnd({})
     expect(page.data.stripPosters).toHaveLength(59)
     expect(page.data.stripPosters[58].id).toBe('p-58')
+  })
+
+  // 背景筛选：89 张一维横滑太慢，按明暗/主题/我的筛掉大部分；续批与网格都吃同一份筛选结果
+  const RICH = [
+    { id: 'p-light-1', name: '晴空', file: '/f/l1.jpg', thumb: '/t/l1.jpg', light: true, group: 'business' },
+    { id: 'p-brand', name: '匠心品质', file: '/f/b.jpg', thumb: '/t/b.jpg', group: 'business' },
+    { id: 'p-lichun', name: '立春', file: '/f/t.jpg', thumb: '/t/t.jpg', group: 'term' },
+    { id: 'p-chunjie', name: '春节', file: '/f/f.jpg', thumb: '/t/f.jpg', group: 'festival' },
+  ]
+  async function bootRich(items: any[]) {
+    const page = instance(await loadPage())
+    const state = page.buildState(
+      { code: 0, data: { items } },
+      { code: 0, data: { exists: false, staffId: MY_STAFF } }
+    )
+    Object.assign(page.data, state)
+    return page
+  }
+
+  it('筛选胶囊：明暗 / 主题 / 我的各自命中，横滑条与计数随筛选重排并回到起点', async () => {
+    const page = await bootRich(RICH)
+    // 清单的 light / group 带进候选池；默认「全部」= 完整清单
+    expect(page.data.posters.map((p: any) => p.group)).toEqual(['business', 'business', 'term', 'festival'])
+    expect(page.data.posters[0].light).toBe(true)
+    expect(page.data.bgFilter).toBe('all')
+    expect(page.data.bgFiltered).toHaveLength(4)
+    expect(page.data.stripPosters).toHaveLength(4)
+    const left0 = page.data.bgStripLeft
+
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'light' } } })
+    expect(page.data.bgFilter).toBe('light')
+    expect(page.data.bgFilterName).toBe('浅色')
+    expect(page.data.bgFiltered.map((p: any) => p.id)).toEqual(['p-light-1'])
+    expect(page.data.stripPosters.map((p: any) => p.id)).toEqual(['p-light-1'])
+    expect(page.data.bgStripLeft).not.toBe(left0)
+
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'term' } } })
+    expect(page.data.bgFiltered.map((p: any) => p.id)).toEqual(['p-lichun'])
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'festival' } } })
+    expect(page.data.bgFiltered.map((p: any) => p.id)).toEqual(['p-chunjie'])
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'business' } } })
+    expect(page.data.bgFiltered.map((p: any) => p.id)).toEqual(['p-light-1', 'p-brand'])
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'dark' } } })
+    expect(page.data.bgFiltered.map((p: any) => p.id)).toEqual(['p-brand', 'p-lichun', 'p-chunjie'])
+
+    // 「我的」不返回内置素材；完整候选池 posters 不动，选中的 bgId 也不被清掉
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'mine' } } })
+    expect(page.data.bgFilter).toBe('mine')
+    expect(page.data.bgFiltered).toEqual([])
+    expect(page.data.stripPosters).toEqual([])
+    expect(page.data.posters).toHaveLength(4)
+
+    // 未知筛选键 / 重复点当前键直接忽略，不把列表清空
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'bogus' } } })
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'mine' } } })
+    expect(page.data.bgFilter).toBe('mine')
+  })
+
+  it('续批只补当前筛选命中的图：切「商务」滑到底不会混进节气/节日素材', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      id: 'biz-' + i, name: '商务' + i, file: '/f/' + i + '.jpg', thumb: '/t/' + i + '.jpg', group: 'business',
+    }))
+    many.push({ id: 'term-x', name: '节气', file: '/f/x.jpg', thumb: '/t/x.jpg', group: 'term' } as any)
+    const page = await bootRich(many)
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'business' } } })
+    expect(page.data.stripPosters).toHaveLength(8)
+    page.onBgReachEnd({})
+    expect(page.data.stripPosters).toHaveLength(20)
+    for (let i = 0; i < 10; i++) page.onBgReachEnd({})
+    expect(page.data.stripPosters).toHaveLength(30)
+    expect(page.data.stripPosters.some((p: any) => p.id === 'term-x')).toBe(false)
+  })
+
+  it('网格弹层：打开 / 关闭 / 选中即收起；点当前已选中的图也正常关闭', async () => {
+    const page = await bootRich(RICH)
+    expect(page.data.bgSheetOpen).toBe(false)
+    page.openBgSheet()
+    expect(page.data.bgSheetOpen).toBe(true)
+    page.closeBgSheet()
+    expect(page.data.bgSheetOpen).toBe(false)
+
+    page.openBgSheet()
+    page.pickBgFromSheet({ currentTarget: { dataset: { id: 'p-lichun' } } })
+    expect(page.data.bgId).toBe('p-lichun')
+    expect(page.data.bgSheetOpen).toBe(false)
+
+    page.openBgSheet()
+    page.pickBgFromSheet({ currentTarget: { dataset: { id: 'p-lichun' } } })
+    expect(page.data.bgSheetOpen).toBe(false)
+    expect(page.data.bgId).toBe('p-lichun')
+  })
+
+  it('buildState 重算不丢当前筛选：跟随开关切回后仍停留在原筛选结果', async () => {
+    const page = await bootRich(RICH)
+    page.pickBgFilter({ currentTarget: { dataset: { key: 'light' } } })
+    const st = page.buildState(
+      { code: 0, data: { items: RICH } },
+      { code: 0, data: { exists: false, staffId: MY_STAFF } }
+    )
+    expect(st.bgFilter).toBe('light')
+    expect(st.bgFiltered.map((p: any) => p.id)).toEqual(['p-light-1'])
+    expect(st.stripPosters.map((p: any) => p.id)).toEqual(['p-light-1'])
   })
 })
 
@@ -3443,7 +3598,7 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(wxss).toMatch(/\.opt-chips \{[^}]*padding: 2rpx 0/)
     expect(ts).toContain('const CUSTOM_TEXT_SIZE_OPTIONS')
     expect(ts).toContain('const CUSTOM_TEXT_WEIGHT_OPTIONS')
-    expect(ts).toMatch(/const DRAWER_SCROLL_H = 190/)
+    expect(ts).toMatch(/const DRAWER_SCROLL_H = 220/)
   })
 })
 

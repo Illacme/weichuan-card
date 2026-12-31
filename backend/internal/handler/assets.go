@@ -248,6 +248,8 @@ func posterListHandler(c *gin.Context) {
 			"style": it.Style,
 			// light：浅色底素材，端上据此切深字系（不区分就会在浅底上画白字）
 			"light": it.Light,
+			// group：主题分组（term/festival/business），端上背景筛选胶囊用
+			"group": it.Group,
 			// file 是内嵌素材路径（posters/xx.jpg），统一补成可直取的 URL；
 			// 小程序再过 assetUrl 拼成绝对地址（canvas 的 img.src 不认相对路径）。
 			"file":  "/api/assets/file/" + it.File,

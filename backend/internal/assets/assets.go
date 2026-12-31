@@ -44,7 +44,10 @@ type Item struct {
 	Height   int    `json:"height"`
 	// Light：浅色底素材（平均感知亮度 >= 180）。海报页要据此把画布文字切深字系、
 	// 文字配色把选项分成深底浅字系 / 浅底深字系两组；缺省 false 即按深底处理。
-	Light bool     `json:"light,omitempty"`
+	Light bool `json:"light,omitempty"`
+	// Group：海报主题分组（term 节气 / festival 节日 / business 商务场景），
+	// 供小程序背景筛选胶囊快速过滤；仅 poster 分类有值，其余素材留空。
+	Group string   `json:"group,omitempty"`
 	Tags  []string `json:"tags"` // 搜索标签（中文名/别名/调性名）
 }
 

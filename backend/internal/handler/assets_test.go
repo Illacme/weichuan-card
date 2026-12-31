@@ -276,7 +276,9 @@ func TestPublicPosterList(t *testing.T) {
 	require.Contains(t, thumb, "/api/assets/file/thumbs/posters/")
 
 	// 只回海报：不得混入其它分类的 id；每项都带明暗标记（浅色素材为 true）
+	// 与主题分组（term 节气 / festival 节日 / business 商务场景），供端上筛选胶囊过滤
 	lightPosters := 0
+	groups := map[string]int{}
 	for _, it := range items {
 		m := it.(map[string]interface{})
 		require.Contains(t, m["id"].(string), "poster-", "海报清单里混进了非海报素材: %v", m["id"])
@@ -286,8 +288,18 @@ func TestPublicPosterList(t *testing.T) {
 			lightPosters++
 			require.Contains(t, m["id"].(string), "poster-light-", "只有浅色系素材能标 light: %v", m["id"])
 		}
+		g, _ := m["group"].(string)
+		require.Contains(t, []string{"term", "festival", "business"}, g,
+			"海报项必须带合法 group（term/festival/business）: %v", m["id"])
+		groups[g]++
+		if l {
+			require.Equal(t, "business", g, "浅色海报属于商务场景分组: %v", m["id"])
+		}
 	}
 	require.GreaterOrEqual(t, lightPosters, 8, "素材库应提供一批浅色海报供浅底深字使用")
+	require.GreaterOrEqual(t, groups["term"], 24, "二十四节气各应有一张节气海报")
+	require.GreaterOrEqual(t, groups["festival"], 20, "节日海报分组数量不足")
+	require.GreaterOrEqual(t, groups["business"], 30, "商务场景海报分组数量不足")
 
 	// daily 轮换池：单独的 backgrounds 字段，只含 bg-* 纯背景，不混进 items。
 	// 端上用它按 dayOfYear 选当日风格；全量下发但不在背景条渲染，是刻意的。

@@ -156,6 +156,23 @@
          当天是节气时，该节气的素材会被排到内置素材最前并自动选中
          （见 utils/solarTerm.ts），非节气日顺序与素材清单一致。 -->
     <block wx:if="{{tool === 'bg'}}">
+      <!-- 筛选胶囊：89 张内置素材一维横滑要滑十几屏，先按明暗/主题/我的筛掉大部分；
+           右侧「网格」打开 4 列大图弹层逐张对比（横滑适合浏览，网格适合挑图）。
+           胶囊行同样用 scroll-x + inline-block，不开 enable-flex（原因见背景条注释）。 -->
+      <view class="bg-filters">
+        <scroll-view class="bg-filter-scroll" scroll-x>
+          <view class="bg-filter-chips">
+            <view
+              wx:for="{{bgFilterOptions}}"
+              wx:key="key"
+              class="bg-filter-chip {{bgFilter === item.key ? 'on' : ''}}"
+              data-key="{{item.key}}"
+              bindtap="pickBgFilter"
+            >{{item.name}}</view>
+          </view>
+        </scroll-view>
+        <view class="bg-grid-btn" bindtap="openBgSheet">网格</view>
+      </view>
       <!-- 不要加 enable-flex：scroll-view 开了它会把唯一的 .bg-row 当成 flex 子项压缩到
            一屏宽，.bg-item 虽然 flex-shrink:0 溢出，但滚动容器的 scrollWidth 测不到内容宽，
            表现就是「怎么滑也滑不动、后面的图永远出不来」。老式 white-space:nowrap +
@@ -163,53 +180,62 @@
       <scroll-view
         class="bg-strip"
         scroll-x
+        scroll-left="{{bgStripLeft}}"
         bindscroll="onBgScroll"
         bindscrolltolower="onBgReachEnd"
         lower-threshold="{{240}}"
       >
         <view class="bg-row">
-          <view class="bg-item {{bgId === '' ? 'on' : ''}}" data-id="" bindtap="pickBg">
+          <!-- 简洁白只在「全部 / 浅色 / 我的」里出现：浅色筛选下它算浅底，深色或
+               节气/节日/商务筛选下不占首格，免得像混进来一张白图。 -->
+          <view
+            wx:if="{{bgFilter === 'all' || bgFilter === 'light' || bgFilter === 'mine'}}"
+            class="bg-item {{bgId === '' ? 'on' : ''}}"
+            data-id=""
+            bindtap="pickBg"
+          >
             <view class="bg-thumb bg-plain">简洁白</view>
           </view>
 
-          <view class="bg-item" bindtap="uploadBg">
-            <view class="bg-thumb bg-upload {{uploading ? 'busy' : ''}}">
-              <text class="bg-upload-plus">+</text>
-              <text class="bg-upload-txt">{{uploading ? '上传中' : '上传'}}</text>
+          <block wx:if="{{bgFilter === 'all' || bgFilter === 'mine'}}">
+            <view class="bg-item" bindtap="uploadBg">
+              <view class="bg-thumb bg-upload {{uploading ? 'busy' : ''}}">
+                <text class="bg-upload-plus">+</text>
+                <text class="bg-upload-txt">{{uploading ? '上传中' : '上传'}}</text>
+              </view>
             </view>
-          </view>
 
-          <!-- 自定义背景：长按删除（内置素材不可删，它们编译在二进制里）。
-               缩略图挂了 binderror：换成同尺寸灰块（.bg-thumb 自带底色）而不是留裂图，
-               否则背景条里会出现一格破图，看起来像整排素材都坏了。
-               lazy-load：这一条横滑里有「59 张内置素材 + 9 张自己的图」，不加这个属性
-               就是进页面瞬间并发几十个图片请求，把画布真正需要的背景/头像/码挤在后面
-               ——首屏慢的主因之一。scroll-view 内的 image 支持懒加载（基础库 2.11+），
-               只在滑到可视区时才取图。 -->
-          <view
-            wx:for="{{customs}}"
-            wx:key="id"
-            class="bg-item {{bgId === item.id ? 'on' : ''}}"
-            data-id="{{item.id}}"
-            bindtap="pickBg"
-            bindlongpress="removeBg"
-          >
-            <image
-              wx:if="{{item.thumbUrl && customFail[index] !== item.thumbUrl}}"
-              class="bg-thumb"
-              src="{{item.thumbUrl}}"
-              mode="aspectFill"
-              lazy-load
-              binderror="onImgFail"
-              data-fail="customFail"
-              data-idx="{{index}}"
-              data-src="{{item.thumbUrl}}"
-            />
-            <view wx:else class="bg-thumb" />
-          </view>
+            <!-- 自定义背景：长按删除（内置素材不可删，它们编译在二进制里）。
+                 缩略图挂了 binderror：换成同尺寸灰块（.bg-thumb 自带底色）而不是留裂图，
+                 否则背景条里会出现一格破图，看起来像整排素材都坏了。
+                 lazy-load：不加这个属性，进页面瞬间就并发几十个图片请求，把画布真正
+                 需要的背景/头像/码挤在后面。scroll-view 内的 image 支持懒加载
+                 （基础库 2.11+），只在滑到可视区时才取图。 -->
+            <view
+              wx:for="{{customs}}"
+              wx:key="id"
+              class="bg-item {{bgId === item.id ? 'on' : ''}}"
+              data-id="{{item.id}}"
+              bindtap="pickBg"
+              bindlongpress="removeBg"
+            >
+              <image
+                wx:if="{{item.thumbUrl && customFail[index] !== item.thumbUrl}}"
+                class="bg-thumb"
+                src="{{item.thumbUrl}}"
+                mode="aspectFill"
+                lazy-load
+                binderror="onImgFail"
+                data-fail="customFail"
+                data-idx="{{index}}"
+                data-src="{{item.thumbUrl}}"
+              />
+              <view wx:else class="bg-thumb" />
+            </view>
+          </block>
 
-          <!-- 首屏只渲染前几张（stripPosters），滑到接近尾部由 onBgScroll 续批；
-               posterFail 仍按原清单下标记失败地址，前缀切片不会让下标错位。 -->
+          <!-- 首屏只渲染前几张（stripPosters），滑到接近尾部由 onBgScroll / scrolltolower
+               续批；posterFail 按 URL 记失败地址，前缀切片与筛选都不让下标错位藏错图。 -->
           <view
             wx:for="{{stripPosters}}"
             wx:key="id"
@@ -238,19 +264,30 @@
             >{{todayName}}</view>
           </view>
 
+          <!-- 筛选无结果：横滑条里插一张同高卡说明，避免只剩「简洁白」像加载失败 -->
+          <view
+            class="bg-item"
+            wx:if="{{bgFilter !== 'all' && bgFilter !== 'mine' && bgFiltered.length === 0}}"
+          >
+            <view class="bg-thumb bg-skeleton">
+              <text class="bg-skeleton-txt">暂无背景</text>
+              <text class="bg-skeleton-num">换个筛选看看</text>
+            </view>
+          </view>
+
           <!-- 尾部占位卡：未渲染的那部分用一张同尺寸卡位，滑到它附近就续批。
                写清楚「还有几张」，否则用户会以为素材就这么多。 -->
-          <view class="bg-item" wx:if="{{stripPosters.length < posters.length}}">
+          <view class="bg-item" wx:if="{{stripPosters.length < bgFiltered.length}}">
             <view class="bg-thumb bg-skeleton">
               <text class="bg-skeleton-txt">继续滑</text>
-              <text class="bg-skeleton-num">还有 {{posters.length - stripPosters.length}} 张</text>
+              <text class="bg-skeleton-num">还有 {{bgFiltered.length - stripPosters.length}} 张</text>
             </view>
           </view>
         </view>
       </scroll-view>
-      <!-- 固定一行、固定高度：既显示缓存状态，也负责原来的删除提示。
+      <!-- 固定一行、固定高度：既显示缓存状态，也负责原来的删除提示与筛选结果计数。
            不用 wx:if 切换这一行，避免提示出现/消失时把下面的按钮顶上顶下。 -->
-      <view class="bg-hint">{{cacheHint || (customs.length ? '长按自己的背景可删除' : '')}}</view>
+      <view class="bg-hint">{{cacheHint || (bgFilter === 'all' || bgFilter === 'mine' ? (customs.length ? '长按自己的背景可删除' : (bgFilter === 'mine' ? '还没有上传背景，点「上传」添加' : '')) : bgFilterName + ' · 共 ' + bgFiltered.length + ' 张')}}</view>
     </block>
 
     <!-- 版式模板 -->
@@ -438,6 +475,102 @@
       <view class="restore-modal-cancel" catchtap="closeRestoreConfirm">取消</view>
       <view class="restore-modal-ok" catchtap="confirmRestoreCompany">恢复</view>
     </view>
+  </view>
+</view>
+
+<!-- 背景网格选择弹层：4 列大图一屏看 12–16 张，顶部复用同一行筛选胶囊；
+     选中即回填画布并关闭。放在根级而不是抽屉里：抽屉带 translateY transform，
+     fixed 定位会被它当成包含块劫持，弹层会被裁在抽屉范围内。 -->
+<view class="bg-sheet-mask" wx:if="{{bgSheetOpen}}" catchtap="closeBgSheet" catchtouchmove="stopModalMove">
+  <view class="bg-sheet" catchtap="stopModalTap">
+    <view class="bg-sheet-head">
+      <text class="bg-sheet-title">选择背景</text>
+      <text class="bg-sheet-count">{{bgFilter === 'mine' ? customs.length : bgFiltered.length}} 张</text>
+      <view class="bg-sheet-close" catchtap="closeBgSheet">关闭</view>
+    </view>
+    <view class="bg-sheet-filters">
+      <scroll-view class="bg-filter-scroll" scroll-x>
+        <view class="bg-filter-chips">
+          <view
+            wx:for="{{bgFilterOptions}}"
+            wx:key="key"
+            class="bg-filter-chip {{bgFilter === item.key ? 'on' : ''}}"
+            data-key="{{item.key}}"
+            catchtap="pickBgFilter"
+          >{{item.name}}</view>
+        </view>
+      </scroll-view>
+    </view>
+    <scroll-view class="bg-grid" scroll-y>
+      <view class="bg-grid-row">
+        <view
+          wx:if="{{bgFilter === 'all' || bgFilter === 'light' || bgFilter === 'mine'}}"
+          class="bg-grid-item {{bgId === '' ? 'on' : ''}}"
+          data-id=""
+          catchtap="pickBgFromSheet"
+        >
+          <view class="bg-grid-thumb bg-plain">简洁白</view>
+          <text class="bg-grid-name">简洁白</text>
+        </view>
+        <view
+          wx:if="{{bgFilter === 'all' || bgFilter === 'mine'}}"
+          class="bg-grid-item"
+          catchtap="uploadBgFromSheet"
+        >
+          <view class="bg-grid-thumb bg-upload {{uploading ? 'busy' : ''}}">
+            <text class="bg-upload-plus">+</text>
+            <text class="bg-upload-txt">{{uploading ? '上传中' : '上传'}}</text>
+          </view>
+          <text class="bg-grid-name">上传</text>
+        </view>
+        <block wx:if="{{bgFilter === 'all' || bgFilter === 'mine'}}">
+          <view
+            wx:for="{{customs}}"
+            wx:key="id"
+            class="bg-grid-item {{bgId === item.id ? 'on' : ''}}"
+            data-id="{{item.id}}"
+            catchtap="pickBgFromSheet"
+          >
+            <image
+              wx:if="{{item.thumbUrl && customFail[index] !== item.thumbUrl}}"
+              class="bg-grid-thumb"
+              src="{{item.thumbUrl}}"
+              mode="aspectFill"
+              lazy-load
+              binderror="onImgFail"
+              data-fail="customFail"
+              data-idx="{{index}}"
+              data-src="{{item.thumbUrl}}"
+            />
+            <view wx:else class="bg-grid-thumb bg-plain">我的</view>
+            <text class="bg-grid-name">{{item.name}}</text>
+          </view>
+        </block>
+        <view
+          wx:for="{{bgFiltered}}"
+          wx:key="id"
+          class="bg-grid-item {{bgId === item.id ? 'on' : ''}}"
+          data-id="{{item.id}}"
+          catchtap="pickBgFromSheet"
+        >
+          <image
+            wx:if="{{item.thumbUrl && posterFail[index] !== item.thumbUrl}}"
+            class="bg-grid-thumb"
+            src="{{item.thumbUrl}}"
+            mode="aspectFill"
+            lazy-load
+            binderror="onImgFail"
+            data-fail="posterFail"
+            data-idx="{{index}}"
+            data-src="{{item.thumbUrl}}"
+          />
+          <view wx:else class="bg-grid-thumb" />
+          <text class="bg-grid-name">{{item.name}}</text>
+          <view class="bg-today bg-today-{{todayKind}}" wx:if="{{item.id === todayId}}">{{todayName}}</view>
+        </view>
+      </view>
+      <view class="bg-grid-empty" wx:if="{{bgFiltered.length === 0 && bgFilter !== 'all' && bgFilter !== 'mine'}}">该分类暂无背景，换个筛选看看</view>
+    </scroll-view>
   </view>
 </view>
 

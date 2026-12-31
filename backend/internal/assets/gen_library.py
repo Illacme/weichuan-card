@@ -3062,6 +3062,9 @@ def make_poster(item_id, name, title, subtitle, colors, motif, style, tags):
             "thumb": "thumbs/posters/%s.jpg" % item_id,
             "width": POSTER_W, "height": POSTER_H,
             **({"light": True} if light else {}),
+            # 主题分组：端上背景筛选胶囊按它过滤（节气 / 节日 / 商务场景）
+            "group": ("term" if "二十四节气" in subtitle
+                      else ("festival" if item_id in POSTER_FESTIVALS else "business")),
             "tags": tags + ["海报", "分享", "背景", STYLE_NAMES[style]]
                     + GENERIC_INDUSTRY_TAGS + scene_tags(style)}
 
