@@ -438,7 +438,7 @@
           <el-radio value="default">系统字体（默认）</el-radio>
           <el-radio value="serif">宋体</el-radio>
           <el-radio value="sans">黑体</el-radio>
-          <el-radio value="yahei">微软雅黑</el-radio>
+          <el-radio value="yahei">雅黑</el-radio>
           <el-radio value="kai">楷体</el-radio>
           <el-radio value="fangsong">仿宋</el-radio>
         </el-radio-group>

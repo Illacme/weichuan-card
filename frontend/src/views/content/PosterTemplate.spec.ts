@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick, defineComponent, h, provide, inject } from 'vue'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import PosterTemplate from './PosterTemplate.vue'
 
 // 「海报模板」页（0097）：企业管理员统一配置员工默认海报的版式 / 配色 / 元素 / 尺寸。
@@ -189,7 +190,7 @@ describe('content/PosterTemplate', () => {
     // 文字字体与封面图名称字体同档，六档齐全且默认档选中
     const fontItem = formItem(w, '文字字体')
     const fontNames = fontItem.findAll('.el-radio').map((b: any) => b.text())
-    expect(fontNames).toEqual(['系统字体（默认）', '宋体', '黑体', '微软雅黑', '楷体', '仿宋'])
+    expect(fontNames).toEqual(['系统字体（默认）', '宋体', '黑体', '雅黑', '楷体', '仿宋'])
     expect(fontItem.find('.el-radio.on').text()).toBe('系统字体（默认）')
     // 手机开关为关（false），小程序码为开（true）
     expect(formItem(w, '手机').find('.el-switch').attributes('data-on')).toBe('false')
@@ -327,5 +328,17 @@ describe('content/PosterTemplate', () => {
     for (const c of ['auto', 'light', 'dark']) {
       expect(src).toContain(`key: '${c}'`)
     }
+  })
+
+  it('术语守门：雅黑档已改为开源替代口径「雅黑」，后台不再出现「微软雅黑」', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const srcRoot = resolve(here, '../..')
+    const posterTpl = readFileSync(resolve(here, 'PosterTemplate.vue'), 'utf8')
+    const homeLayout = readFileSync(resolve(here, 'HomeLayout.vue'), 'utf8')
+    expect(posterTpl).toContain("name: '雅黑'")
+    expect(homeLayout).toContain('>雅黑</el-radio>')
+    expect(posterTpl).not.toContain('微软雅黑')
+    expect(homeLayout).not.toContain('微软雅黑')
+    expect(readFileSync(resolve(srcRoot, 'api/content.ts'), 'utf8')).not.toContain('微软雅黑')
   })
 })

@@ -8,7 +8,7 @@
 --      绝不把缺省设成 left 或 center——那会让所有存量客户第二天集体变版式。
 --
 --   2. cover_name_font：字体族。缺省 'default' = 不写 font-family，跟随系统字体。
---      可选宋体 / 黑体 / 微软雅黑 / 楷体 / 仿宋，对应端上写死的字体栈；小程序不能
+--      可选宋体 / 黑体 / 雅黑 / 楷体 / 仿宋，对应端上写死的字体栈；小程序不能
 --      动态加载 WXSS，字体只能随包发布，所以这里存的是档位而不是自由 CSS 值。
 --
 --   3. cover_name_weight：字重。缺省 'default' = 不写 font-weight，跟随当前风格
@@ -31,7 +31,7 @@ ALTER TABLE home_layouts
 
 ALTER TABLE home_layouts
   ADD COLUMN cover_name_font VARCHAR(16) NOT NULL DEFAULT 'default'
-  COMMENT '封面图名称字体档：default=系统字体,serif=宋体,sans=黑体,yahei=微软雅黑,kai=楷体,fangsong=仿宋';
+  COMMENT '封面图名称字体档：default=系统字体,serif=宋体,sans=黑体,yahei=雅黑,kai=楷体,fangsong=仿宋';
 
 ALTER TABLE home_layouts
   ADD COLUMN cover_name_weight VARCHAR(16) NOT NULL DEFAULT 'default'

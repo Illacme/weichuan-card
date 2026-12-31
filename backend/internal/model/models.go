@@ -572,7 +572,7 @@ const (
 	CoverNameFontDefault  = "default"  // 不写 font-family，跟随系统
 	CoverNameFontSerif    = "serif"    // 宋体
 	CoverNameFontSans     = "sans"     // 黑体
-	CoverNameFontYaHei    = "yahei"    // 微软雅黑
+	CoverNameFontYaHei    = "yahei"    // 雅黑（开源替代子集）
 	CoverNameFontKai      = "kai"      // 楷体
 	CoverNameFontFangSong = "fangsong" // 仿宋
 )

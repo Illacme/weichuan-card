@@ -208,5 +208,7 @@ describe('海报页接入动态子集', () => {
     expect(posterTs).toContain('isPosterFontReady(fontKey, text)')
     const fontTs = readFileSync(resolve(base, 'utils/posterFont.ts'), 'utf8')
     expect(fontTs).toContain('if (custom) return custom')
+    expect(fontTs).toContain("{ key: 'yahei', name: '雅黑' }")
+    expect(fontTs).not.toContain('微软雅黑')
   })
 })

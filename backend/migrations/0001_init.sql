@@ -168,7 +168,7 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   cover_name_align VARCHAR(16) NOT NULL DEFAULT 'default'
   COMMENT '封面图名称对齐档：default=跟随风格,left/center/right',
   cover_name_font VARCHAR(16) NOT NULL DEFAULT 'default'
-  COMMENT '封面图名称字体档：default=系统字体,serif=宋体,sans=黑体,yahei=微软雅黑,kai=楷体,fangsong=仿宋',
+  COMMENT '封面图名称字体档：default=系统字体,serif=宋体,sans=黑体,yahei=雅黑,kai=楷体,fangsong=仿宋',
   cover_name_weight VARCHAR(16) NOT NULL DEFAULT 'default'
   COMMENT '封面图名称字重档：default=跟随风格,bold=加粗,normal=常规',
   cover_name_style VARCHAR(16) NOT NULL DEFAULT 'default'

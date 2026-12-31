@@ -133,7 +133,7 @@ const POSTER_FONTS = [
   { key: 'default', name: '系统字体（默认）' },
   { key: 'serif', name: '宋体' },
   { key: 'sans', name: '黑体' },
-  { key: 'yahei', name: '微软雅黑' },
+  { key: 'yahei', name: '雅黑' },
   { key: 'kai', name: '楷体' },
   { key: 'fangsong', name: '仿宋' },
 ]

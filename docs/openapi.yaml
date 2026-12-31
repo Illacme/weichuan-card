@@ -753,7 +753,7 @@ paths:
                     default: default
                     description: >-
                       封面图名称的字体档（0073）。default = 不写 font-family，跟随系统；
-                      serif=宋体 / sans=黑体 / yahei=微软雅黑 / kai=楷体 / fangsong=仿宋。
+                      serif=宋体 / sans=黑体 / yahei=雅黑 / kai=楷体 / fangsong=仿宋。
                       小程序不能动态加载 WXSS，字体族随包发布，端上按档映射完整字体栈（含移动端回退）。
                   coverNameWeight:
                     type: string
@@ -4865,7 +4865,7 @@ paths:
                         default: default
                         description: >-
                           封面图名称字体档（0073）。default = 系统字体；serif=宋体 /
-                          sans=黑体 / yahei=微软雅黑 / kai=楷体 / fangsong=仿宋。
+                          sans=黑体 / yahei=雅黑 / kai=楷体 / fangsong=仿宋。
                       coverNameWeight:
                         type: string
                         enum: [default, bold, normal]
@@ -5166,7 +5166,7 @@ paths:
                   enum: [default, serif, sans, yahei, kai, fangsong]
                   description: >-
                     封面图名称字体档（0073）；指针语义，不传保持原值。
-                    serif=宋体 / sans=黑体 / yahei=微软雅黑 / kai=楷体 / fangsong=仿宋，非法归一 default。
+                    serif=宋体 / sans=黑体 / yahei=雅黑 / kai=楷体 / fangsong=仿宋，非法归一 default。
                 coverNameWeight:
                   type: string
                   enum: [default, bold, normal]
