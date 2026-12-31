@@ -1210,6 +1210,8 @@ describe('页面注册守门', () => {
     const app = JSON.parse(readFileSync(resolve(HERE, '../app.json'), 'utf8'))
     const pages = [
       'pages/admin/home/home', 'pages/admin/stat/stat', 'pages/admin/employees/employees',
+      // 第二百零一轮：小程序管理员端线索转化看板（与 PC 后台同一份聚合接口）
+      'pages/admin/lead-funnel/lead-funnel',
       'pages/admin/sec/sec', 'pages/admin/bindings/bindings',
       'pages/admin/company/company', 'pages/admin/content/content', 'pages/admin/style/style',
       // 平台超管注册审核页：工作台「平台管理」区块与待办通知都跳这里

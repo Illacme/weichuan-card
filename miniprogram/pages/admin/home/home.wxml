@@ -55,6 +55,12 @@
     <text class="adm-data-label">今日访问</text>
     <text class="adm-data-value">{{counts.visit}} 次 · 查看名片统计 ›</text>
   </view>
+  <!-- 第二百零一轮：线索转化看板（访客 → 留资 → 跟进 → 成交漏斗）。
+       与「今日访问」同一行式样：它是业务数据不是待办，不占待办区。 -->
+  <view class="adm-data-row" data-url="/pages/admin/lead-funnel/lead-funnel" bindtap="onCardTap">
+    <text class="adm-data-label">线索转化</text>
+    <text class="adm-data-value">访客 · 留资 · 成交漏斗 ›</text>
+  </view>
 
   <!-- 平台超管专属区块：企业自助注册待审核队列。企业管理员进不来（isPlatform=false），
        这个平台维度内容对他们不展示，避免工作台出现「看起来能用点了却是 403」的入口。 -->

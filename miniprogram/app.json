@@ -27,6 +27,7 @@
     "pages/admin/company-register/company-register",
     "pages/admin/stat/stat",
     "pages/admin/leads/leads",
+    "pages/admin/lead-funnel/lead-funnel",
     "pages/admin/employees/employees",
     "pages/admin/sec/sec",
     "pages/admin/bindings/bindings",

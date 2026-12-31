@@ -1,0 +1,93 @@
+<view class="alf" wx:if="{{ready}}">
+  <view class="alf-ranges">
+    <view wx:for="{{ranges}}" wx:key="key" class="alf-range {{range === item.key ? 'on' : ''}}"
+      data-key="{{item.key}}" bindtap="onRangeChange">{{item.label}}</view>
+  </view>
+  <view class="alf-range-tip">统计范围：{{rangeLabel}}（线索按提交时间，访客按访问日期）</view>
+
+  <view class="alf-state" wx:if="{{loading && !summary.leads && !summary.visitors}}">加载中…</view>
+  <view class="alf-state alf-error" wx:elif="{{error}}">
+    <text>{{error}}</text>
+    <text class="alf-retry" bindtap="onPullDownRefresh">重试</text>
+  </view>
+
+  <block wx:else>
+    <!-- 结论卡：六项核心数字，2 行 3 列；平均首跟与放弃数折成一行说明，不占格子 -->
+    <view class="alf-grid">
+      <view class="alf-cell"><view class="alf-num">{{summary.visitors}}</view><view class="alf-label">独立访客</view></view>
+      <view class="alf-cell"><view class="alf-num">{{summary.leads}}</view><view class="alf-label">留资线索</view></view>
+      <view class="alf-cell"><view class="alf-num">{{summary.conversionRateText}}</view><view class="alf-label">访客留资率</view></view>
+    </view>
+    <view class="alf-grid">
+      <view class="alf-cell"><view class="alf-num">{{summary.contacted}}</view><view class="alf-label">已跟进</view></view>
+      <view class="alf-cell"><view class="alf-num">{{summary.won}}</view><view class="alf-label">已成交</view></view>
+      <view class="alf-cell"><view class="alf-num">{{summary.wonRateText}}</view><view class="alf-label">成交率</view></view>
+    </view>
+    <view class="alf-avg">平均首次跟进 {{summary.avgFollowText}} · 已放弃 {{summary.lost}} 条</view>
+
+    <view class="alf-section-title">转化漏斗</view>
+    <view class="alf-card">
+      <view class="alf-funnel-row" wx:for="{{funnelRows}}" wx:key="key">
+        <text class="alf-funnel-label">{{item.label}}</text>
+        <view class="alf-funnel-track">
+          <view class="alf-funnel-fill alf-fill-{{item.key}}" style="width: {{item.pct}}%"></view>
+        </view>
+        <text class="alf-funnel-count">{{item.count}}</text>
+        <text class="alf-funnel-rate">{{item.rateText}}</text>
+      </view>
+      <view class="alf-note">留资率 = 留资访客 / 独立访客；跟进率 = 已跟进 / 线索；成交率 = 已成交 / 线索。</view>
+    </view>
+
+    <view class="alf-section-title">每日新增线索 · 成交</view>
+    <view class="alf-card">
+      <view class="alf-picked" wx:if="{{trendPickedText}}">{{trendPickedText}}</view>
+      <view class="alf-empty" wx:if="{{trendEmpty}}">所选时段暂无线索数据</view>
+      <block wx:else>
+        <view class="alf-bars">
+          <view wx:for="{{trendBars}}" wx:key="date"
+            class="alf-bar-col {{trendPicked === item.date ? 'picked' : ''}}"
+            data-date="{{item.date}}" bindtap="onTrendPick">
+            <view class="alf-bar-pair">
+              <view class="alf-bar alf-bar-leads" style="height: {{item.leadsPct}}"></view>
+              <view class="alf-bar alf-bar-won" style="height: {{item.wonPct}}"></view>
+            </view>
+            <text class="alf-bar-label" wx:if="{{item.showLabel}}">{{item.label}}</text>
+          </view>
+        </view>
+        <view class="alf-legend">
+          <text class="alf-lg"><text class="alf-dot dot-leads"></text>线索</text>
+          <text class="alf-lg"><text class="alf-dot dot-won"></text>成交</text>
+          <text class="alf-lg-hint">点柱子看当天</text>
+        </view>
+      </block>
+    </view>
+
+    <view class="alf-section-title">按来源</view>
+    <view class="alf-card">
+      <view class="alf-empty" wx:if="{{!sourceRows.length}}">所选时段暂无来源数据</view>
+      <view class="alf-src" wx:for="{{sourceRows}}" wx:key="source">
+        <view class="alf-src-top">
+          <text class="alf-src-label">{{item.label}}</text>
+          <text class="alf-src-leads">线索 {{item.leads}}</text>
+        </view>
+        <view class="alf-src-sub">访客 {{item.visitors}} · 留资率 {{item.conversionRateText}} · 已跟进 {{item.contacted}} · 成交 {{item.won}}（{{item.wonRateText}}）</view>
+      </view>
+    </view>
+
+    <view class="alf-section-title">按员工</view>
+    <view class="alf-card">
+      <view class="alf-empty" wx:if="{{!staffList.length}}">所选时段暂无员工线索</view>
+      <view class="alf-staff" wx:for="{{staffList}}" wx:key="staffId">
+        <view class="alf-staff-top">
+          <text class="alf-staff-name">{{item.name}}</text>
+          <text class="alf-staff-leads">线索 {{item.leads}}</text>
+        </view>
+        <view class="alf-staff-sub">已跟进 {{item.contacted}} · 成交 {{item.won}} · 放弃 {{item.lost}} · 成交率 {{item.wonRateText}}</view>
+      </view>
+      <view class="alf-more" wx:if="{{staffHasMore}}" bindtap="onStaffExpand">{{staffExpanded ? '收起' : '查看全部 ' + staffTotal + ' 人'}}</view>
+    </view>
+
+    <view class="alf-foot-note">只展示聚合计数，不含访客姓名与手机号；跟进率、成交率的分母为 0 时显示「—」。</view>
+  </block>
+</view>
+<view class="alf-state" wx:else>正在校验管理员身份…</view>

@@ -41,6 +41,9 @@ const RACY_PAGES = [
   // 线索页同属连查：切状态筛选 / 下拉 / 翻页会并发拉同一接口，
   // 旧响应盖回来就是「切到已成交却显示待联系的人」。
   'miniprogram/pages/admin/leads/leads.ts',
+  // 线索转化看板：切区间 / 下拉会并发拉同一聚合接口，旧响应盖回来就是
+  // 「切到近 30 天却显示近 7 天漏斗」。
+  'miniprogram/pages/admin/lead-funnel/lead-funnel.ts',
   'miniprogram/pages/admin/sec/sec.ts',
   'miniprogram/pages/admin/bindings/bindings.ts',
   // 消息通知页：onShow / 下拉会并发拉三份配置（投递状态 / 群机器人 / 定向提醒），
