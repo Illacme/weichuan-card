@@ -98,8 +98,10 @@ REMOTE_ENV="${WECARD_SITE}/backend/data/runtime.env"
 
 # 远端全部逻辑走 python3（标准库 urllib，不依赖 curl）并直接经 stdin 传入，
 # 不在服务器落任何临时脚本 / 令牌文件；输出逐行 flush，ssh 端实时可见进度。
+# ssh 保活：单次上传要等后台 4 分钟，期间连接上没有字节；没有保活时一旦中途断线，
+# 本地 ssh 会挂在半开连接上白等（远端脚本已死也不会收到通知）。30s 探活 4 次即断开。
 # shellcheck disable=SC2086
-ssh $SSH_OPTS "$DEPLOY_HOST" \
+ssh -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=4 $SSH_OPTS "$DEPLOY_HOST" \
   "WECARD_ENV='$REMOTE_ENV' python3 - '$CIDS' '$VERSION' '$DESC_B64' '$TRIES'" <<'PY'
 # -*- coding: utf-8 -*-
 import base64, hashlib, hmac, json, os, re, subprocess, sys, time, uuid
