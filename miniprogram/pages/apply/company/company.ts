@@ -100,9 +100,15 @@ Page({
   async onSubmit() {
     const f = this.data.form
     // 必填校验：企业名 / 联系人 / 手机 / 管理员账号 / 密码。
-    if (!f.companyName.trim() || !f.contactName.trim() || !f.phone.trim() ||
-        !f.adminUsername.trim() || !f.adminPassword) {
-      wx.showToast({ title: '请填完整必填项', icon: 'none' })
+    // 指明第一个缺失字段，别用「请填完整必填项」逼用户逐格找。
+    const missing = !f.companyName.trim() ? '企业名称'
+      : !f.contactName.trim() ? '联系人'
+      : !f.phone.trim() ? '手机号'
+      : !f.adminUsername.trim() ? '管理员账号'
+      : !f.adminPassword ? '管理员密码'
+      : ''
+    if (missing) {
+      wx.showToast({ title: `请填写必填项：${missing}`, icon: 'none' })
       return
     }
     // 管理员账号格式与后端一致（字母数字下划线连字符），端上先拦一道省一次往返。
@@ -150,6 +156,9 @@ Page({
       } else {
         wx.showToast({ title: r.msg || '提交失败', icon: 'none' })
       }
+    } catch {
+      // 网络异常 / 网关不可达时 request 会 reject：不兜住就是按钮空转、用户以为没点上
+      wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
     } finally {
       this.setData({ saving: false })
     }

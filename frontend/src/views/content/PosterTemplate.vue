@@ -241,7 +241,7 @@ async function save() {
     savedSnapshot.value = formSnapshot()
     ElMessage.success('已保存企业海报模板，员工下次打开海报页即可看到')
   } catch {
-    ElMessage.error('保存失败，请稍后重试')
+    // 统一请求拦截器已弹出后端 msg；这里再弹通用文案会盖掉具体原因并造成双红条
   } finally {
     saving.value = false
   }
@@ -266,7 +266,7 @@ async function resetDefault() {
     savedSnapshot.value = formSnapshot()
     ElMessage.success('已恢复默认海报模板')
   } catch {
-    ElMessage.error('恢复失败，请稍后重试')
+    // 同 save：拦截器已提示后端原因，页面只复位动作锁
   } finally {
     resetting.value = false
   }

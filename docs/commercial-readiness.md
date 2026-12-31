@@ -8787,3 +8787,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：正式站后端 pid `986529 → 997365`、前端壳 `index-CggJtyDG.js` → `index-BsNXznuz.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，远端测试站 `:8080`（pid `3682652`）与本地测试站 `:8080` 未受影响。本轮零迁移 / OpenAPI / 小程序源码改动，体验版不重发。
 
 **CI 自检修复（同轮追加）**：首次 CI 排队约 30 分钟后「发版脚本自检」20 项失败，日志里假 ssh 的 `OpenSSH_10.3p1` 混入迁移探针输出。根因是 `selftest_deploy_frontend.sh` 的假 ssh 用 `*-V*` 匹配整条参数串判断版本探测，CI 环境下正常调用的参数误命中该通配分支并提前 `exit 0`，把探针首行顶成版本行、askpass 现场也未落盘。改为精确匹配首参 `-V`，并在失败时打印最后一次假 ssh 调用现场便于诊断；本地与 Linux 容器均 **62/62**。
+
+## 第一百八十九轮：三端表单校验与错误提示一致性体检（2026-12-31）
+
+对三端提交路径的必填校验、错误提示与失败后字段保留做交叉体检。PC 端表单在失败时普遍保留已填字段并有动作锁，小程序留资页失败也保留输入；发现两类真实缺口并收口：
+
+| 面 | 改动 |
+|---|---|
+| PC 双提示收口 | `request.ts` 的统一响应拦截器在 `code != 0` / HTTP 非 2xx 时已弹后端 `msg`，但 `PosterTemplate.vue`（保存 / 恢复默认）、`IndustryDashboard.vue`（看板 / 包清单）、`IndustryPacks.vue`（清单）、`Companies.vue`（升级独立版）的 `catch` 又弹一条通用文案，覆盖后端具体原因并形成双红条；现统一改为「拦截器负责提示，页面只恢复空态 / 动作锁」，与员工、分类、项目、服务等页面口径一致 |
+| 小程序申请静默失败 | `apply/open/open.ts` 与 `apply/company/company.ts` 的 `onSubmit` 只处理 `code != 0`，网络异常 / `getOpenid()` 失败时 `request` 会 reject，`finally` 把 `saving` 复位却没有任何提示（且产生未处理 rejection）；现补 `catch` 统一提示「网络异常，请稍后重试」，并把 `getOpenid()` 收进 `try` |
+| 必填指明缺口 | 企业自助注册页原来一律提示「请填完整必填项」，现按顺序指出第一个缺失字段（「请填写必填项：企业名称 / 联系人 / 手机号 / 管理员账号 / 管理员密码」） |
+
+**验证**：前端 `vitest` **191 文件 / 3353 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 205 文件全通过；`preflight_acceptance.py` 新增 `0189` 四项，本地与线上均 **44/44**。反向验证：临时恢复 `PosterTemplate.vue` 的通用错误弹窗与 `apply/company` 的静默 catch 后，对应用例分别变红，恢复后通过。
+
+线上：正式站前端壳 `index-BsNXznuz.js` → `index-YBfKu2VM.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，后端 pid `997365` 与测试站 `:8080` 未受影响；小程序源码本轮有改动，按发版链路重新盖章、重建三套包并同步平台版 / 朗汇版体验版。

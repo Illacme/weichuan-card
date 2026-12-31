@@ -189,7 +189,7 @@ async function load() {
       dashboard.value = null
     }
   } catch {
-    ElMessage.error('加载行业看板失败')
+    // 拦截器已弹出后端 msg；页面只保留空态，不叠第二条通用红条
   } finally {
     loading.value = false
   }
@@ -215,7 +215,7 @@ onMounted(async () => {
       onPackChange()
     }
   } catch {
-    ElMessage.error('加载行业包失败')
+    // 拦截器已提示；包清单为空时页面回落默认态，不叠第二条红条
   }
 })
 </script>

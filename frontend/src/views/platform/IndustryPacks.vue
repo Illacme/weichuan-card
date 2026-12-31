@@ -486,8 +486,8 @@ async function load() {
     const res = await listIndustryPacks()
     rows.value = res.data ?? []
   } catch {
-    // 拦截器已提示；清单解析失败时后端回 500(index)，这里保持空列表而不是白屏
-    ElMessage.error('行业包清单读取失败')
+    // 拦截器已提示；清单解析失败时后端回 500(index)，这里保持空列表而不是白屏，
+    // 不再弹第二条「行业包清单读取失败」盖掉后端具体原因
   } finally {
     loading.value = false
   }

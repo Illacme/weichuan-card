@@ -1121,17 +1121,14 @@ async function upgradeToIndependent(row: any) {
     return
   }
   try {
-    const resp: any = await setCompanyMPMode(row.id, 'independent')
-    if (resp?.data?.code) {
-      ElMessage.error(resp.data.msg || '升级失败')
-      return
-    }
+    // 走统一请求层：code != 0 时拦截器已弹后端 msg 并 reject，不会有 resp.data.code 分支
+    await setCompanyMPMode(row.id, 'independent')
     ElMessage.success('已切换为独立小程序，请补齐凭据与配置')
     row.mpMode = 'independent'
     await load()
     openWX(row)
-  } catch (e: any) {
-    ElMessage.error(e?.message || '升级失败')
+  } catch {
+    // 拦截器已提示后端原因，页面不叠第二条「升级失败」
   }
 }
 

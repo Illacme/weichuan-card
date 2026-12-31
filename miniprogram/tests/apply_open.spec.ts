@@ -404,6 +404,18 @@ describe('apply/open 页', () => {
     expect(p.data.submitted).toBe(false)
   })
 
+  it('网络异常：给出重试提示且 saving 落下，不静默失败', async () => {
+    const p = await page()
+    await fillBase(p)
+    mocks.request.mockRejectedValueOnce(new Error('timeout'))
+
+    await p.onSubmit()
+
+    expect(lastToast()).toContain('网络异常')
+    expect(p.data.saving).toBe(false)
+    expect(p.data.submitted).toBe(false)
+  })
+
   it('返回「我的」：栈内无上一页时兜底 reLaunch', async () => {
     const p = await page()
     wxStub.navigateBack.mockImplementationOnce((opt: any) => opt.fail && opt.fail())

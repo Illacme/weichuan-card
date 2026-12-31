@@ -222,8 +222,8 @@ Page({
     requestAuditSubscribe((result, detail) => { subHolder.current = { result, detail } })
     // openid 静默采集（wx.login 换取，无需弹窗）；昵称已由表单里的原生输入框
     // 填写/自动填充，提交时不再触发任何授权弹窗（避免提交瞬间盲弹）。
-    const openid = await getOpenid()
     try {
+      const openid = await getOpenid()
       const r = await request('POST', '/api/apply/open', { ...this.data.form, openid })
       if (r.code === 0) {
         const token = (r as any).queryToken || ''
@@ -235,6 +235,9 @@ Page({
       } else {
         wx.showToast({ title: r.msg || '提交失败', icon: 'none' })
       }
+    } catch {
+      // 网络异常 / 取 openid 失败时都要有反馈，否则按钮复位但页面毫无动静
+      wx.showToast({ title: '网络异常，请稍后重试', icon: 'none' })
     } finally {
       this.setData({ saving: false })
     }

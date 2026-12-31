@@ -101,13 +101,36 @@ describe('apply/company 注册页', () => {
     expect(lastToast()).toContain('隐私政策')
   })
 
-  it('必填缺失：不提交', async () => {
+  it('必填缺失：不提交，并指明第一个缺失字段', async () => {
     const p = await page()
     p.setData({ form: { ...fullForm(), phone: '' }, agreed: true })
     await p.onSubmit()
     await flush()
     expect(applyCall()).toEqual([])
     expect(lastToast()).toContain('必填')
+    expect(lastToast()).toContain('手机号')
+  })
+
+  it('企业名为空时优先提示「企业名称」，不笼统说填完整', async () => {
+    const p = await page()
+    p.setData({ form: { ...fullForm(), companyName: '' }, agreed: true })
+    await p.onSubmit()
+    await flush()
+    expect(applyCall()).toEqual([])
+    expect(lastToast()).toBe('请填写必填项：企业名称')
+  })
+
+  it('网络异常：提示且 saving 落下，已填字段不丢', async () => {
+    const p = await page()
+    const form = fullForm()
+    p.setData({ form, agreed: true })
+    mocks.request.mockRejectedValueOnce(new Error('timeout'))
+    await p.onSubmit()
+    await flush()
+    expect(lastToast()).toContain('网络异常')
+    expect(p.data.saving).toBe(false)
+    expect(p.data.submitted).toBe(false)
+    expect(p.data.form.companyName).toBe(form.companyName)
   })
 
   it('管理员账号格式不合法：不提交', async () => {

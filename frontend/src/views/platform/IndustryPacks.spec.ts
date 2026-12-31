@@ -472,11 +472,11 @@ describe('行业包页 · 只读清单', () => {
     expect(unused!.text()).not.toContain('最近应用')
   })
 
-  it('清单读取失败时给提示且不白屏', async () => {
+  it('清单读取失败时不叠第二条通用错误（拦截器已提示）且不白屏', async () => {
     ;(listIndustryPacks as any).mockRejectedValue(new Error('boom'))
     const w = await setup()
     const { ElMessage } = await import('element-plus')
-    expect((ElMessage.error as any)).toHaveBeenCalled()
+    expect((ElMessage.error as any)).not.toHaveBeenCalled()
     // 失败后应落到空态，而不是抛错让整页空白
     expect(w.find('.el-empty').exists()).toBe(true)
   })

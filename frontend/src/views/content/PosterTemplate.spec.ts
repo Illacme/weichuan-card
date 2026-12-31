@@ -202,15 +202,26 @@ describe('content/PosterTemplate', () => {
     expect(w.find('.dirty-tag').exists()).toBe(false)
   })
 
-  it('保存失败：给出错误提示且未保存状态仍在', async () => {
+  it('保存失败：不叠第二条通用错误（拦截器弹后端原因），未保存状态与 loading 复位', async () => {
     mocks.savePosterTemplate.mockRejectedValueOnce(new Error('500'))
     const w = await mountPage({})
     await formItem(w, '头像').find('.el-switch').trigger('click')
     await flush()
     await (w.vm as any).save()
     await flush()
-    expect(ElMessage.error).toHaveBeenCalled()
+    expect(ElMessage.error).not.toHaveBeenCalled()
+    expect(ElMessage.success).not.toHaveBeenCalled()
     expect(w.find('.dirty-tag').exists()).toBe(true)
+    expect((w.vm as any).saving).toBe(false)
+  })
+
+  it('恢复默认失败：不叠第二条通用错误，动作锁复位', async () => {
+    mocks.resetPosterTemplate.mockRejectedValueOnce(new Error('500'))
+    const w = await mountPage({})
+    await (w.vm as any).resetDefault()
+    await flush()
+    expect(ElMessage.error).not.toHaveBeenCalled()
+    expect((w.vm as any).resetting).toBe(false)
   })
 
   it('首次拉取失败：显示告警、禁用保存、不渲染保存按钮可用态', async () => {

@@ -103,6 +103,10 @@ def check_static_codes(repo):
         ("0188", "迁移启动与续跑审计留痕", "backend/internal/handler/storage_migration.go", '"start": true'),
         ("0188", "迁移取消确认与动作锁", "frontend/src/views/platform/StorageProfiles.vue", "确认取消迁移任务"),
         ("0188", "失败清单导出统一 CSV 防护", "frontend/src/utils/csv.ts", "csvCell"),
+        ("0189", "海报模板保存不叠第二条错误", "frontend/src/views/content/PosterTemplate.vue", "拦截器已弹出后端 msg"),
+        ("0189", "行业包清单不叠第二条错误", "frontend/src/views/platform/IndustryPacks.vue", "不再弹第二条"),
+        ("0189", "访客申请网络异常兜底", "miniprogram/pages/apply/open/open.ts", "网络异常，请稍后重试"),
+        ("0189", "企业注册必填指明字段", "miniprogram/pages/apply/company/company.ts", "请填写必填项："),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel
