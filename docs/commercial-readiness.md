@@ -8803,3 +8803,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：正式站前端壳 `index-BsNXznuz.js` → `index-YBfKu2VM.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，后端 pid `997365` 与测试站 `:8080` 未受影响；小程序源码本轮有改动，按发版链路重新盖章、重建三套包并同步平台版 / 朗汇版体验版。
 
 体验版结果：盖章 `BUILD_HASH=747dc24a`，三套包 205 个代码文件校验通过并同步平台版 / 朗汇版；平台版体验版 `1.0.102`、朗汇版体验版 `1.0.96` 上传成功（平台版首次因微信侧 miniprogram-ci 4 分钟等待超时失败，按同版本号串行重试成功，失败未留 draft 记录）。
+
+## 第一百九十轮：小程序与 PC 后台表单字段规则对齐体检（2026-12-31）
+
+逐项比对小程序与 PC 后台的提交边界（长度、格式、必填配对、底层限制），把「后端才拒、用户白填白跑」的三处规则缺口前移到端上：
+
+| 面 | 改动 |
+|---|---|
+| 访客留资长度对齐 | `lead.ts` 新增 `NAME_MAX=40` / `COMPANY_MAX=80` / `NEED_MAX=500`，与后端 `internal/handler/lead.go` 的 `leadMaxName` / `leadMaxCompany` / `leadMaxNeed` 一致；`lead.wxml` 给姓名 / 来访单位 / 需求三个输入加 `maxlength`，需求超过 400 字显示 `{{need.length}}/500` 计数，`lead.wxss` 补 `.lead-count` |
+| 新建企业管理员配对 | `Companies.vue` 的 `submitCreate()` 前置校验「管理员账号与密码需同时填写」，并按 `TextEncoder` 拦 bcrypt 72 字节上限；请求改用 trim 后的 `adminUser` / `adminPass` |
+| 自助注册密码字节上限 | `company.ts` 新增按 UTF-8 码点累加的 `utf8Bytes()`（小程序不保证有 `TextEncoder`），拦管理员密码超过 72 字节——中文一个字 3 字节，25 个中文密码原本会被后端 bcrypt 静默截断 |
+
+**验证**：前端 `vitest` **191 文件 / 3359 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿（本轮零 Go 改动；本机 Go 1.26 的 `gofmt -l .` 对 HEAD 中 7 个历史文件报文档注释格式差异，CI 不设该门禁）；纯净基线 40 表 / 616 项、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 205 文件全通过；`preflight_acceptance.py` 新增 `0190` 四项，本地与线上均 **48/48**。反向验证：临时短路留资姓名长度校验、新建企业账号密码配对校验、自助注册 72 字节校验后，对应用例分别变红（3 例），恢复后全绿。
+
+线上：正式站前端壳 `index-YBfKu2VM.js` → `index-ZqQWPf2S.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，后端 pid `997365` 与测试站 `:8080` 未受影响。
+
+体验版结果：盖章 `BUILD_HASH=a6ffdee9`，三套包 205 个代码文件校验通过并同步平台版 / 朗汇版；平台版体验版 `1.0.103`（id 201）、朗汇版体验版 `1.0.97`（id 202）上传成功。平台版连续两次碰到微信侧 `miniprogram-ci` 4 分钟等待超时（失败未留 draft），第三次同版本号串行重试 27s 成功；上传经源站 `127.0.0.1:8081` 直连并手工带 Cookie，绕开经 CDN 时偶发的 524。
