@@ -9545,7 +9545,7 @@ components:
               description: 版式中文展示名（服务端下发，前端不另抄映射表）
             textColor:
               type: string
-              enum: [auto, light, dark]
+              enum: [auto, light, warm, dark, navy, forest]
             textColorName:
               type: string
             posterFont:
@@ -10460,7 +10460,7 @@ components:
         showQr: { type: boolean, description: 默认开——它是整张海报唯一的落地入口 }
         textColor:
           type: string
-          enum: [auto, light, dark]
+          enum: [auto, light, warm, dark, navy, forest]
         posterFont:
           type: string
           enum: [default, serif, sans, yahei, kai, fangsong, smiley, round, mashan, zhimang]

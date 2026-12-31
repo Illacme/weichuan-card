@@ -215,8 +215,14 @@ func posterTextColorName(v string) string {
 		return "自动（按背景）"
 	case PosterTextLight:
 		return "浅色字"
+	case PosterTextWarm:
+		return "暖白字"
 	case PosterTextDark:
 		return "深色字"
+	case PosterTextNavy:
+		return "墨蓝字"
+	case PosterTextForest:
+		return "墨绿字"
 	default:
 		return v
 	}

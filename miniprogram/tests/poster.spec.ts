@@ -1362,6 +1362,14 @@ describe('poster 页 · 自定义背景与版式', () => {
     // 用户显式选深色：即使有底图也用深色字
     page.setData({ layout: { ...page.data.layout, textColor: 'dark' } })
     expect(page.computeGeometry(320, 460, true).light).toBe(false)
+
+    // 色系档各带明暗归属：暖白属浅字系（白底也浅字），墨蓝 / 墨绿属深字系（有底图也深字）
+    page.setData({ layout: { ...page.data.layout, textColor: 'warm' } })
+    expect(page.computeGeometry(320, 460, false).light).toBe(true)
+    page.setData({ layout: { ...page.data.layout, textColor: 'navy' } })
+    expect(page.computeGeometry(320, 460, true).light).toBe(false)
+    page.setData({ layout: { ...page.data.layout, textColor: 'forest' } })
+    expect(page.computeGeometry(320, 460, true).light).toBe(false)
   })
 
   it('版式几何：内容整体位移跟随 offsetY', async () => {
@@ -1733,6 +1741,10 @@ describe('poster 页 · 纯函数', () => {
     const bad = normalizeLayout({ template: 'nope', textColor: 'rainbow', offsetX: 99999, offsetY: 99999, avatarSize: 200 })
     expect(bad.template).toBe('classic')
     expect(bad.textColor).toBe('auto')
+    // 色系档白名单：warm / navy / forest 必须原样保留（漏一档会被归一成 auto，企业模板下发即丢色系）
+    for (const c of ['auto', 'light', 'warm', 'dark', 'navy', 'forest']) {
+      expect(normalizeLayout({ textColor: c }).textColor).toBe(c)
+    }
     // 上限只是挡脏数据的粗框（±480，画布长边级别），不是「可拖范围」——
     // 真正的可拖范围按内容包围盒算，见 computeGeometry 的 range
     expect(bad.offsetX).toBe(480)
@@ -3645,6 +3657,53 @@ describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () =>
     expect(strokes).toBe(1)
     expect(arcs).toBe(1)
   })
+
+  it('绘制：暖白字走浅字系（深底浅字），主字与次要字换成暖白色并保留投影', async () => {
+    const page = await setup({ textColor: 'warm' })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.light).toBe(true)
+    const texts: Array<{ text: string; fill: string; shadow: string }> = []
+    const ctx: any = {
+      beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {},
+      arc: () => {}, fill: () => {}, stroke: () => {}, save: () => {}, restore: () => {}, fillRect: () => {},
+      fillText: (t: string) => { texts.push({ text: t, fill: ctx.fillStyle, shadow: ctx.shadowColor }) },
+      measureText: (t: string) => ({ width: (t || '').length * 12 }),
+    }
+    page.drawContent(ctx, 320, 460, geo)
+    const name = texts.find((t) => t.text === '张伟')!
+    expect(name.fill).toBe('#f7ead2')
+    expect(name.shadow).toBe('rgba(0, 0, 0, 0.55)')
+    const title = texts.find((t) => t.text === '业务经理')!
+    expect(title.fill).toBe('rgba(247, 234, 210, 0.84)')
+  })
+
+  it('绘制：墨蓝 / 墨绿字走深字系，主字与次要字换色、不加投影，强调句仍用品牌主色', async () => {
+    const { currentPosterPalette } = await import('../utils/themePalette')
+    const { primary } = currentPosterPalette()
+    for (const [color, main, dim] of [
+      ['navy', '#1b3a5e', '#4d6885'],
+      ['forest', '#1d4d3a', '#4f7362'],
+    ] as const) {
+      const page = await setup({ textColor: color })
+      const geo = page.computeGeometry(320, 460, true)
+      expect(geo.light).toBe(false)
+      const texts: Array<{ text: string; fill: string; shadow: string }> = []
+      const ctx: any = {
+        beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {},
+        arc: () => {}, fill: () => {}, stroke: () => {}, save: () => {}, restore: () => {}, fillRect: () => {},
+        fillText: (t: string) => { texts.push({ text: t, fill: ctx.fillStyle, shadow: ctx.shadowColor }) },
+        measureText: (t: string) => ({ width: (t || '').length * 12 }),
+      }
+      page.drawContent(ctx, 320, 460, geo)
+      const name = texts.find((t) => t.text === '张伟')!
+      expect(name.fill).toBe(main)
+      expect(name.shadow).toBe('rgba(0, 0, 0, 0)')
+      const title = texts.find((t) => t.text === '业务经理')!
+      expect(title.fill).toBe(dim)
+      const custom = texts.find((t) => t.text === '24 小时上门维修')!
+      expect(custom.fill).toBe(primary)
+    }
+  })
 })
 
 describe('poster 页 · 企业默认字体与真机单字族解析', () => {
@@ -3919,6 +3978,13 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     expect(text.indexOf('custom-row')).toBeGreaterThanOrEqual(0)
     expect(text.indexOf('custom-row')).toBeLessThan(text.indexOf('>配色</text>'))
     expect(text.indexOf('custom-row')).toBeLessThan(text.indexOf('font-row'))
+    // 配色六档：原有三档 + 暖白 / 墨蓝 / 墨绿色系档；两行网格排在字体网格之前
+    for (const c of ['auto', 'light', 'warm', 'dark', 'navy', 'forest']) {
+      expect(text).toContain(`data-color="${c}"`)
+    }
+    expect(text.indexOf('text-color-row')).toBeGreaterThanOrEqual(0)
+    expect(text.indexOf('text-color-row')).toBeLessThan(text.indexOf('font-row'))
+    expect(wxss).toContain('.text-color-chips {')
     expect(ts).toContain("{ field: 'showQr', label: '小程序码' }")
     expect(wxss).toContain('.font-row .chip {')
   })

@@ -644,10 +644,16 @@ const (
 )
 
 // 海报文字配色。auto = 按背景自动（有背景图用浅色字，白底用深色字）。
+// 其余为「色系档」，每档都带明暗归属，换色不换可读性：
+//   - 浅字系（用于深色图底）：light 白、warm 暖白；
+//   - 深字系（用于浅色白底）：dark 墨黑、navy 墨蓝、forest 墨绿。
 const (
-	PosterTextAuto  = "auto"
-	PosterTextLight = "light"
-	PosterTextDark  = "dark"
+	PosterTextAuto   = "auto"
+	PosterTextLight  = "light"
+	PosterTextWarm   = "warm"
+	PosterTextDark   = "dark"
+	PosterTextNavy   = "navy"
+	PosterTextForest = "forest"
 )
 
 // NormalizePosterTemplate 把未知版式归一到经典；包校验另用 ValidPosterTemplate 拒绝未知值。
@@ -677,7 +683,7 @@ func ValidPosterTemplate(v string) bool {
 // NormalizePosterTextColor 未知文字配色归一到自动。
 func NormalizePosterTextColor(v string) string {
 	switch v {
-	case PosterTextAuto, PosterTextLight, PosterTextDark:
+	case PosterTextAuto, PosterTextLight, PosterTextWarm, PosterTextDark, PosterTextNavy, PosterTextForest:
 		return v
 	default:
 		return PosterTextAuto
@@ -687,7 +693,7 @@ func NormalizePosterTextColor(v string) string {
 // ValidPosterTextColor 校验文字配色是否在白名单内。
 func ValidPosterTextColor(v string) bool {
 	switch v {
-	case PosterTextAuto, PosterTextLight, PosterTextDark:
+	case PosterTextAuto, PosterTextLight, PosterTextWarm, PosterTextDark, PosterTextNavy, PosterTextForest:
 		return true
 	default:
 		return false

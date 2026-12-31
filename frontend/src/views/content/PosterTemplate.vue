@@ -71,6 +71,7 @@
         <el-radio-group v-model="layout.textColor" class="pt-radios">
           <el-radio v-for="c in TEXT_COLORS" :key="c.key" :value="c.key" :label="c.key">{{ c.name }}</el-radio>
         </el-radio-group>
+        <div class="pt-tip">浅色 / 暖白字用于深色或图片背景，深色 / 墨蓝 / 墨绿字用于浅色或白底；「自动」按背景明暗在浅色与深色之间切换。员工在小程序文字页选了别的档位即退出跟随企业模板。</div>
       </el-form-item>
       <el-form-item label="文字字体">
         <el-radio-group v-model="layout.posterFont" class="pt-radios">
@@ -181,7 +182,10 @@ const TEMPLATES = [
 const TEXT_COLORS = [
   { key: 'auto', name: '自动（按背景）' },
   { key: 'light', name: '浅色字' },
+  { key: 'warm', name: '暖白字' },
   { key: 'dark', name: '深色字' },
+  { key: 'navy', name: '墨蓝字' },
+  { key: 'forest', name: '墨绿字' },
 ]
 // 与「外观风格」的封面图名称字体同一套十档，统一作用于海报的内容 / 日期 / 标语。
 const POSTER_FONTS = [

@@ -111,9 +111,29 @@ func TestPosterLayoutPatchWhitelist(t *testing.T) {
 		v := tpl
 		require.Equal(t, tpl, posterLayoutPatch{Template: &v}.resolve().Template)
 	}
-	for _, c := range []string{PosterTextAuto, PosterTextLight, PosterTextDark} {
+	for _, c := range []string{PosterTextAuto, PosterTextLight, PosterTextWarm, PosterTextDark, PosterTextNavy, PosterTextForest} {
 		v := c
 		require.Equal(t, c, posterLayoutPatch{TextColor: &v}.resolve().TextColor)
+	}
+}
+
+// 色系档白名单与中文名一一对应：新增档位若只改一边，行业包只读卡片与冲突升级会露出英文原值。
+func TestPosterTextColorNameCoversWhitelist(t *testing.T) {
+	cases := map[string]string{
+		PosterTextAuto:   "自动（按背景）",
+		PosterTextLight:  "浅色字",
+		PosterTextWarm:   "暖白字",
+		PosterTextDark:   "深色字",
+		PosterTextNavy:   "墨蓝字",
+		PosterTextForest: "墨绿字",
+	}
+	for v, want := range cases {
+		require.True(t, model.ValidPosterTextColor(v), "白名单缺 %s", v)
+		require.Equal(t, want, posterTextColorName(v))
+	}
+	require.Equal(t, PosterTextAuto, model.NormalizePosterTextColor("rainbow"))
+	for v := range cases {
+		require.Equal(t, v, model.NormalizePosterTextColor(v))
 	}
 }
 

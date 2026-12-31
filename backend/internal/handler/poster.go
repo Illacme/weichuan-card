@@ -46,11 +46,15 @@ const (
 	PosterTemplateOverlay = model.PosterTemplateOverlay // 压卡：头像骑跨圆角信息卡上沿，卡内信息居中
 )
 
-// 文字配色。auto = 按背景自动（有背景图用浅色字，白底用深色字）。
+// 文字配色。auto = 按背景自动（有背景图用浅色字，白底用深色字）；
+// 其余为色系档：light / warm 浅字系（深色图底），dark / navy / forest 深字系（浅色白底）。
 const (
-	PosterTextAuto  = model.PosterTextAuto
-	PosterTextLight = model.PosterTextLight
-	PosterTextDark  = model.PosterTextDark
+	PosterTextAuto   = model.PosterTextAuto
+	PosterTextLight  = model.PosterTextLight
+	PosterTextWarm   = model.PosterTextWarm
+	PosterTextDark   = model.PosterTextDark
+	PosterTextNavy   = model.PosterTextNavy
+	PosterTextForest = model.PosterTextForest
 )
 
 // 当日风格的日期显示预设。
@@ -260,7 +264,7 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 	}
 	if p.TextColor != nil {
 		switch *p.TextColor {
-		case PosterTextAuto, PosterTextLight, PosterTextDark:
+		case PosterTextAuto, PosterTextLight, PosterTextWarm, PosterTextDark, PosterTextNavy, PosterTextForest:
 			out.TextColor = *p.TextColor
 		}
 	}

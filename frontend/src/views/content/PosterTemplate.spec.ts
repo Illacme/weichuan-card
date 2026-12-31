@@ -243,6 +243,22 @@ describe('content/PosterTemplate', () => {
     expect(formItem(w, '文字字体').find('.el-radio.on').text()).toBe('宋体')
   })
 
+  it('文字配色可选六档色系：浅色 / 暖白 / 深色 / 墨蓝 / 墨绿均可提交并回显', async () => {
+    const w = await mountPage({})
+    const colorItem = formItem(w, '文字配色')
+    expect(colorItem.findAll('.el-radio').map((b: any) => b.text())).toEqual([
+      '自动（按背景）', '浅色字', '暖白字', '深色字', '墨蓝字', '墨绿字',
+    ])
+    expect(colorItem.find('.el-radio.on').text()).toBe('浅色字')
+    const navy = colorItem.findAll('.el-radio').find((b: any) => b.text() === '墨蓝字')
+    await navy!.trigger('click')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate.mock.calls[0][0]).toMatchObject({ textColor: 'navy' })
+  })
+
   it('默认标语可配置并随模板保存，回显企业已设标语', async () => {
     const w = await mountPage({})
     const input = formItem(w, '默认标语').find('.el-input')

@@ -1323,7 +1323,7 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   border-radius: 50%; background: var(--wc-primary);
 }
 .poster-panel {
-  margin-top: 16rpx;
+  margin-top: 12rpx;
   /* 固定最小高度 + 顶部对齐：各工具首行配置项落在同一高度，
      不会因「版式 / 文字」内容短被垂直居中推下去。 */
   min-height: 172rpx; box-sizing: border-box;
@@ -1371,7 +1371,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
    开关本体用 CSS 画的滑块而不是原生 switch——原生组件在 scroll-view 附近的
    层级问题会让点击穿透到背景条，这里用纯 view 最稳。 */
 .daily-bar {
-  display: flex; flex-direction: column; margin-top: 16rpx; padding: 10rpx 18rpx;
+  /* 上下间距压紧 4rpx：给文字页（标语 + 六档配色 + 两行字体）腾出 2px，
+     全部配置项仍落在 190px 滚动区内不触发滚动。 */
+  display: flex; flex-direction: column; margin-top: 12rpx; padding: 8rpx 18rpx;
   background: #fff; border-radius: 12rpx; border: 1rpx solid #eceff3;
 }
 .daily-head, .daily-foot { display: flex; align-items: center; width: 100%; }
@@ -1547,15 +1549,21 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .opt-weight-group { display: flex; align-items: center; gap: 12rpx; margin-left: 12rpx; }
 /* 文字页十档字体：左侧短标签 + 右侧 5×2 胶囊网格，两行排齐且不撑高抽屉，
    保证和配色、标语同处一屏配置区（与背景页展开高度一致，无需滚动） */
-.font-row { display: flex; align-items: flex-start; margin-top: 8rpx; }
+.font-row { display: flex; align-items: flex-start; margin-top: 2rpx; }
 .font-row .opt-sub { width: 72rpx; line-height: 56rpx; }
 .font-row .font-chips { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8rpx; }
 .font-row .chip { padding: 0 4rpx; font-size: 22rpx; text-align: center; }
+/* 文字页配色六档：与下方十档字体网格同构（左标签 72rpx + 右侧等分列宽），
+   6 列单行排下、不撑高抽屉（两行网格会多占 30px，文字页内容就超出 190px 滚动区）。 */
+.text-color-row { display: flex; align-items: flex-start; }
+.text-color-row .opt-sub { width: 72rpx; line-height: 56rpx; }
+.text-color-chips { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8rpx; }
+.text-color-chips .chip { padding: 0 4rpx; font-size: 22rpx; text-align: center; }
 
 /* 自定义文案输入：一行搞定，右侧「清空」只在有内容时出现。
    放在文字页最上面：标语是员工最常改的个人内容，先写什么、再调配色与字体；
    与下面的配色行用 margin-bottom 隔开（配色行自带 2rpx 上下内边距）。 */
-.custom-row { display: flex; align-items: center; margin-bottom: 14rpx; }
+.custom-row { display: flex; align-items: center; margin-bottom: 8rpx; }
 .custom-input {
   flex: 1; height: 64rpx; padding: 0 20rpx;
   font-size: 24rpx; color: #333; background: #f7f8fa;

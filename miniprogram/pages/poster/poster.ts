@@ -160,6 +160,29 @@ import {
   posterFontDecl,
 } from '../../utils/posterFont'
 
+// 文字配色白名单（与后端 model.PosterText* 同口径）：auto 按背景明暗自动切换；
+// 其余为带明暗归属的色系档——浅字系（深色图底）light 白 / warm 暖白，
+// 深字系（浅色白底）dark 墨黑 / navy 墨蓝 / forest 墨绿。漏一档会被归一成 auto，
+// 企业模板下发的档位就丢色系。
+export const POSTER_TEXT_COLORS = ['auto', 'light', 'warm', 'dark', 'navy', 'forest']
+// 浅字系：light / warm 在画布上走深底浅字那一套（白字加投影、主色提亮等）。
+export function isLightTextColor(v: string): boolean {
+  return v === 'light' || v === 'warm'
+}
+// 色系档取色：主文字与次要文字。light 由 computeGeometry 算好（含 auto 跟随背景），
+// 色值只在自己的明暗系内生效：暖白只作用浅字系，墨蓝 / 墨绿只作用深字系，
+// 避免硬选错系时出现低对比的不可读色。
+export function posterTextToneOf(textColor: string, light: boolean): { main: string; dim: string } {
+  if (light) {
+    return textColor === 'warm'
+      ? { main: '#f7ead2', dim: 'rgba(247, 234, 210, 0.84)' }
+      : { main: '#ffffff', dim: 'rgba(255, 255, 255, 0.82)' }
+  }
+  if (textColor === 'navy') return { main: '#1b3a5e', dim: '#4d6885' }
+  if (textColor === 'forest') return { main: '#1d4d3a', dim: '#4f7362' }
+  return { main: '#222222', dim: '#666666' }
+}
+
 const DEFAULT_LAYOUT = {
   template: 'classic',
   showAvatar: true,
@@ -177,7 +200,7 @@ const DEFAULT_LAYOUT = {
   // 小程序码开关：关掉就是一张纯形象海报，没有扫码入口。
   // 默认开——它是整张海报唯一的落地入口，关掉要有明确意图。
   showQr: true,
-  textColor: 'auto', // auto / light / dark
+  textColor: 'auto', // auto / light / warm / dark / navy / forest，见 POSTER_TEXT_COLORS
   // 企业级统一字体（内容 / 日期 / 标语共用），个人项里没有字体维度
   posterFont: 'default',
   // 自定义文字（一句话宣传语 / 服务承诺 / 活动信息）。
@@ -1782,7 +1805,7 @@ Page({
     const bg = this.currentBg()
     // 只有内置素材顶部烧了标题；自定义背景是用户自己的图，不能假设有留白
     const top = bg && !bg.custom ? TITLE_ZONE : PLAIN_TOP
-    const light = L.textColor === 'light' || (L.textColor === 'auto' && hasBg)
+    const light = isLightTextColor(L.textColor) || (L.textColor === 'auto' && hasBg)
     const s = L.avatarSize
     const cx = W / 2
 
@@ -2584,7 +2607,7 @@ Page({
           // 提示只在真的有码、且画得下时画：码都没有还提示「长按识别」是骗人
           if (qrImg && geo.hint && geo.hint.show) {
             ctx.textAlign = 'center'
-            ctx.fillStyle = geo.light ? 'rgba(255,255,255,0.78)' : '#666'
+            ctx.fillStyle = posterTextToneOf(that.data.layout.textColor, geo.light).dim
             ctx.font = posterFontDecl(12, undefined, that.data.layout.posterFont, ctx)
             ctx.fillText('长按识别名片', geo.hint.x, geo.hint.y)
             ctx.textAlign = 'left'
@@ -2713,6 +2736,8 @@ Page({
     // 仍偏高，没有投影会出现「白字糊在浅底上」。
     // 横幅刊头里的白字压在实色块上，不需要投影，也不跟 geo.light 变色——
     // 所以投影按每行单独开关，而不是整幅画布开一次。
+    // 主文字 / 次要文字按色系档取色：暖白作用于浅字系，墨蓝 / 墨绿作用于深字系。
+    const tone = posterTextToneOf(this.data.layout.textColor, geo.light)
     for (const it of geo.items) {
       if (!it.text) continue
       if (!it.invert && geo.light) {
@@ -2728,17 +2753,11 @@ Page({
         ? it.dim
           ? 'rgba(255,255,255,0.86)'
           : '#ffffff'
-        : geo.light
-          ? it.accent
-            ? pal.accentOnDark
-            : it.dim
-              ? 'rgba(255,255,255,0.82)'
-              : '#ffffff'
-          : it.accent
-            ? pal.primary
-            : it.dim
-              ? '#666666'
-              : '#222222'
+        : it.accent
+          ? (geo.light ? pal.accentOnDark : pal.primary)
+          : it.dim
+            ? tone.dim
+            : tone.main
       ctx.font = posterFontDecl(it.size, it.weight, geo.font, ctx)
       ctx.textAlign = it.align || 'left'
       ctx.fillText(this.clip(ctx, it.text, it.maxWidth), it.x, it.y)
@@ -2987,7 +3006,7 @@ export function normalizeLayout(input: any): Layout {
   if (!input || typeof input !== 'object') return out
   const tpl = TEMPLATES.map((t) => t.key)
   if (tpl.indexOf(input.template) >= 0) out.template = input.template
-  if (input.textColor === 'auto' || input.textColor === 'light' || input.textColor === 'dark') {
+  if (POSTER_TEXT_COLORS.indexOf(input.textColor) >= 0) {
     out.textColor = input.textColor
   }
   for (const k of [

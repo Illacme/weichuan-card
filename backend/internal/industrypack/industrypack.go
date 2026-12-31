@@ -177,7 +177,7 @@ type Category struct {
 type Poster struct {
 	// Template 必需，必须在 model 的 12 款版式白名单内。
 	Template string `json:"template"`
-	// TextColor 可选：auto / light / dark，空串按 auto。
+	// TextColor 可选：auto / light / warm / dark / navy / forest，空串按 auto。
 	TextColor string `json:"textColor,omitempty"`
 	// PosterFont 可选：与封面图名称同档十种字体，空串按 default。
 	PosterFont string `json:"posterFont,omitempty"`
@@ -565,7 +565,7 @@ func validatePoster(p *Poster) error {
 		return fmt.Errorf("poster.template=%q 不在版式白名单内", p.Template)
 	}
 	if c := strings.TrimSpace(p.TextColor); c != p.TextColor || (c != "" && !model.ValidPosterTextColor(c)) {
-		return fmt.Errorf("poster.textColor=%q 不合法：只能是 auto / light / dark 或留空", p.TextColor)
+		return fmt.Errorf("poster.textColor=%q 不合法：只能是 auto / light / warm / dark / navy / forest 或留空", p.TextColor)
 	}
 	if f := strings.TrimSpace(p.PosterFont); f != p.PosterFont || (f != "" && model.NormalizeCoverNameFont(f) != f) {
 		return fmt.Errorf("poster.posterFont=%q 不在字体白名单内", p.PosterFont)
