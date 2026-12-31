@@ -233,7 +233,7 @@ func posterListHandler(c *gin.Context) {
 		return
 	}
 	// 海报全量下发，不分页：小程序一次拉全后在本地横滑选择，省掉翻页交互。
-	// 必须走 All 而不是 List——List 把 size 夹到 MaxPageSize(60)，而海报已有 77 张，
+	// 必须走 All 而不是 List——List 把 size 夹到 MaxPageSize(60)，而海报已有 89 张，
 	// 走 List 会静默少发 17 张（员工看不到、也没人报错）。
 	posters := assets.All("poster")
 	items := make([]gin.H, 0, len(posters))
@@ -246,6 +246,8 @@ func posterListHandler(c *gin.Context) {
 			"id":    it.ID,
 			"name":  it.Name,
 			"style": it.Style,
+			// light：浅色底素材，端上据此切深字系（不区分就会在浅底上画白字）
+			"light": it.Light,
 			// file 是内嵌素材路径（posters/xx.jpg），统一补成可直取的 URL；
 			// 小程序再过 assetUrl 拼成绝对地址（canvas 的 img.src 不认相对路径）。
 			"file":  "/api/assets/file/" + it.File,
@@ -268,6 +270,8 @@ func posterListHandler(c *gin.Context) {
 			"id":    it.ID,
 			"name":  it.Name,
 			"style": it.Style,
+			// 当日背景池里也有浅色纯背景（pearl / linen / mint 等），同样要带明暗标记
+			"light": it.Light,
 			"file":  "/api/assets/file/" + file,
 		})
 	}

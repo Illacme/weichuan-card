@@ -34,15 +34,18 @@ type Category struct {
 
 // Item 单个素材项
 type Item struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Category string   `json:"category"` // icon / cover / logo / avatar / background / poster
-	Style    string   `json:"style"`    // 视觉调性：clean / nature / luxury / soft / vivid
-	File     string   `json:"file"`     // library 内相对路径，如 icons/icon-house.png
-	Thumb    string   `json:"thumb"`    // 预览图路径（缩略版，图标/LOGO/头像与 File 相同）
-	Width    int      `json:"width"`
-	Height   int      `json:"height"`
-	Tags     []string `json:"tags"` // 搜索标签（中文名/别名/调性名）
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"` // icon / cover / logo / avatar / background / poster
+	Style    string `json:"style"`    // 视觉调性：clean / nature / luxury / soft / vivid
+	File     string `json:"file"`     // library 内相对路径，如 icons/icon-house.png
+	Thumb    string `json:"thumb"`    // 预览图路径（缩略版，图标/LOGO/头像与 File 相同）
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+	// Light：浅色底素材（平均感知亮度 >= 180）。海报页要据此把画布文字切深字系、
+	// 文字配色把选项分成深底浅字系 / 浅底深字系两组；缺省 false 即按深底处理。
+	Light bool     `json:"light,omitempty"`
+	Tags  []string `json:"tags"` // 搜索标签（中文名/别名/调性名）
 }
 
 // StyleCount 某调性在当前筛选条件下的素材数（前端据此隐藏 0 结果的调性）
@@ -260,7 +263,7 @@ func List(q Query) Result {
 }
 
 // All 返回某分类的全部素材，不分页。
-// 公开海报端点专用：海报与背景池已各 77 张，超过 MaxPageSize(60)，
+// 公开海报端点专用：海报已 89 张、背景池 77 张，超过 MaxPageSize(60)，
 // 走 List 会静默截断后面 17 张——员工看不到这些图，而且没有任何报错。
 // 管理端列表仍走 List 分页，不受影响。
 func All(category string) []Item {

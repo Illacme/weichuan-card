@@ -14512,7 +14512,8 @@
     "全屏",
     "ink",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-geo",
@@ -14626,7 +14627,8 @@
     "全屏",
     "pearl",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-ridge",
@@ -14683,7 +14685,8 @@
     "全屏",
     "linen",
     "温暖自然"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-dusk",
@@ -14721,7 +14724,8 @@
     "全屏",
     "waves",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-coral",
@@ -14797,7 +14801,8 @@
     "全屏",
     "diagonal",
     "温暖自然"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-skyblue",
@@ -14817,7 +14822,8 @@
     "全屏",
     "bokeh",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-cloudmist",
@@ -14837,7 +14843,8 @@
     "全屏",
     "glow",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-iceblue",
@@ -14857,7 +14864,8 @@
     "全屏",
     "waves",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-marble",
@@ -15009,7 +15017,8 @@
     "全屏",
     "skyline-day",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-ripple",
@@ -15085,7 +15094,8 @@
     "全屏",
     "weave",
     "温暖自然"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-marble-white",
@@ -15104,7 +15114,8 @@
     "全屏",
     "marble",
     "轻奢尊贵"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-hexcell-copper",
@@ -15180,7 +15191,8 @@
     "全屏",
     "bloom",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-sunrise",
@@ -16984,7 +16996,8 @@
     "全屏",
     "bloom",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-education",
@@ -17003,7 +17016,8 @@
     "全屏",
     "pearl",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-medical",
@@ -17022,7 +17036,8 @@
     "全屏",
     "ripple",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-baby",
@@ -17041,7 +17056,8 @@
     "全屏",
     "bokeh",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-art",
@@ -17060,7 +17076,8 @@
     "全屏",
     "ink",
     "柔美清新"
-   ]
+   ],
+   "light": true
   },
   {
    "id": "bg-fitness",
@@ -17792,6 +17809,318 @@
     "名片",
     "ridge",
     "简约清晰"
+   ]
+  },
+  {
+   "id": "poster-light-paper",
+   "name": "雅白",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-light-paper.jpg",
+   "thumb": "thumbs/posters/poster-light-paper.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "雅白",
+    "简约",
+    "雅致",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰",
+    "商务",
+    "企业",
+    "服务",
+    "专业",
+    "科技"
+   ]
+  },
+  {
+   "id": "poster-light-sky",
+   "name": "晴空",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-light-sky.jpg",
+   "thumb": "thumbs/posters/poster-light-sky.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "晴空",
+    "清新",
+    "蓝色",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰",
+    "商务",
+    "企业",
+    "服务",
+    "专业",
+    "科技"
+   ]
+  },
+  {
+   "id": "poster-light-mint",
+   "name": "薄荷",
+   "category": "poster",
+   "style": "nature",
+   "file": "posters/poster-light-mint.jpg",
+   "thumb": "thumbs/posters/poster-light-mint.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "薄荷",
+    "自然",
+    "绿色",
+    "海报",
+    "分享",
+    "背景",
+    "温暖自然",
+    "商务",
+    "企业",
+    "服务",
+    "民生",
+    "健康"
+   ]
+  },
+  {
+   "id": "poster-light-peach",
+   "name": "暖杏",
+   "category": "poster",
+   "style": "soft",
+   "file": "posters/poster-light-peach.jpg",
+   "thumb": "thumbs/posters/poster-light-peach.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "暖杏",
+    "柔和",
+    "温暖",
+    "海报",
+    "分享",
+    "背景",
+    "柔美清新",
+    "商务",
+    "企业",
+    "服务",
+    "生活",
+    "美学"
+   ]
+  },
+  {
+   "id": "poster-light-sand",
+   "name": "暖沙",
+   "category": "poster",
+   "style": "nature",
+   "file": "posters/poster-light-sand.jpg",
+   "thumb": "thumbs/posters/poster-light-sand.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "暖沙",
+    "质感",
+    "米色",
+    "海报",
+    "分享",
+    "背景",
+    "温暖自然",
+    "商务",
+    "企业",
+    "服务",
+    "民生",
+    "健康"
+   ]
+  },
+  {
+   "id": "poster-light-lavender",
+   "name": "雾紫",
+   "category": "poster",
+   "style": "soft",
+   "file": "posters/poster-light-lavender.jpg",
+   "thumb": "thumbs/posters/poster-light-lavender.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "雾紫",
+    "淡雅",
+    "紫色",
+    "海报",
+    "分享",
+    "背景",
+    "柔美清新",
+    "商务",
+    "企业",
+    "服务",
+    "生活",
+    "美学"
+   ]
+  },
+  {
+   "id": "poster-light-mist",
+   "name": "晨雾",
+   "category": "poster",
+   "style": "soft",
+   "file": "posters/poster-light-mist.jpg",
+   "thumb": "thumbs/posters/poster-light-mist.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "晨雾",
+    "清朗",
+    "留白",
+    "海报",
+    "分享",
+    "背景",
+    "柔美清新",
+    "商务",
+    "企业",
+    "服务",
+    "生活",
+    "美学"
+   ]
+  },
+  {
+   "id": "poster-light-ivory",
+   "name": "象牙",
+   "category": "poster",
+   "style": "luxury",
+   "file": "posters/poster-light-ivory.jpg",
+   "thumb": "thumbs/posters/poster-light-ivory.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "象牙",
+    "轻奢",
+    "米白",
+    "海报",
+    "分享",
+    "背景",
+    "轻奢尊贵",
+    "商务",
+    "企业",
+    "服务",
+    "高端",
+    "尊贵"
+   ]
+  },
+  {
+   "id": "poster-light-celadon",
+   "name": "天青",
+   "category": "poster",
+   "style": "nature",
+   "file": "posters/poster-light-celadon.jpg",
+   "thumb": "thumbs/posters/poster-light-celadon.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "天青",
+    "东方",
+    "青瓷",
+    "海报",
+    "分享",
+    "背景",
+    "温暖自然",
+    "商务",
+    "企业",
+    "服务",
+    "民生",
+    "健康"
+   ]
+  },
+  {
+   "id": "poster-light-rose",
+   "name": "浅樱",
+   "category": "poster",
+   "style": "soft",
+   "file": "posters/poster-light-rose.jpg",
+   "thumb": "thumbs/posters/poster-light-rose.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "浅樱",
+    "浪漫",
+    "粉色",
+    "海报",
+    "分享",
+    "背景",
+    "柔美清新",
+    "商务",
+    "企业",
+    "服务",
+    "生活",
+    "美学"
+   ]
+  },
+  {
+   "id": "poster-light-amber",
+   "name": "浅金",
+   "category": "poster",
+   "style": "luxury",
+   "file": "posters/poster-light-amber.jpg",
+   "thumb": "thumbs/posters/poster-light-amber.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "浅金",
+    "典雅",
+    "香槟",
+    "海报",
+    "分享",
+    "背景",
+    "轻奢尊贵",
+    "商务",
+    "企业",
+    "服务",
+    "高端",
+    "尊贵"
+   ]
+  },
+  {
+   "id": "poster-light-slate",
+   "name": "云灰",
+   "category": "poster",
+   "style": "clean",
+   "file": "posters/poster-light-slate.jpg",
+   "thumb": "thumbs/posters/poster-light-slate.jpg",
+   "width": 640,
+   "height": 920,
+   "light": true,
+   "tags": [
+    "浅色",
+    "云灰",
+    "稳重",
+    "灰蓝",
+    "海报",
+    "分享",
+    "背景",
+    "简约清晰",
+    "商务",
+    "企业",
+    "服务",
+    "专业",
+    "科技"
    ]
   }
  ]

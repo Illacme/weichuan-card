@@ -9030,7 +9030,7 @@ paths:
     get:
       tags: [公开内容]
       summary: 海报素材清单（公开）
-      description: 只回 poster 分类，字段压到小程序真正需要的四五个；不分页（当前 44 张一次拉全在本地横滑）。素材通用、不含租户数据，未登录访客也可读。
+      description: 只回 poster 分类，字段压到小程序真正需要的几个（id / name / style / file / thumb / light）；不分页（当前 89 张一次拉全，端上按 8 张一批续批渲染）。light=true 表示浅色底素材，端上据此用深字系。素材通用、不含租户数据，未登录访客也可读。
       responses:
         "200":
           description: code=0 成功；code=1 素材库加载失败
@@ -9044,7 +9044,17 @@ paths:
                     type: object
                     properties:
                       version: { type: string }
-                      items: { type: array, items: { type: object } }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string }
+                            name: { type: string }
+                            style: { type: string }
+                            light: { type: boolean, description: 浅色底素材（真彩图不压暗）；缺省 false 按深底处理 }
+                            file: { type: string }
+                            thumb: { type: string }
 
   /api/assets/file/{path}:
     get:

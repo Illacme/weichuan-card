@@ -1276,9 +1276,13 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .bg-bar { margin-top: 24rpx; }
 .bg-title { font-size: 26rpx; color: #666; margin-bottom: 12rpx; }
 .bg-strip { width: 100%; white-space: nowrap; }
-.bg-row { display: inline-flex; align-items: center; gap: 16rpx; padding: 4rpx 2rpx; }
-.bg-item { flex-shrink: 0; position: relative; }
+/* 不用 flex：scroll-view 里靠 white-space:nowrap + inline-block 撑出内容宽，
+   横向滚动最稳（flex/inline-flex + enable-flex 在真机上会压成一屏宽导致滑不动）。 */
+.bg-row { display: inline-block; white-space: nowrap; padding: 4rpx 2rpx; vertical-align: top; }
+.bg-item { display: inline-block; vertical-align: top; position: relative; margin-right: 16rpx; }
+.bg-item:last-child { margin-right: 0; }
 .bg-thumb {
+  display: block;
   width: 108rpx; height: 156rpx; border-radius: 8rpx;
   border: 4rpx solid transparent; box-sizing: border-box;
   background: #f2f3f5;

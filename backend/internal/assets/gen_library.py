@@ -774,6 +774,23 @@ POSTERS = [
     ("poster-agent", "诚招代理", "诚招代理", "JOIN OUR NETWORK", ((24, 44, 84), (72, 110, 170)), "building", "clean", ["代理", "加盟", "渠道"]),
     ("poster-dinner", "答谢晚宴", "答谢晚宴", "THANK YOU DINNER", ((52, 20, 44), (138, 60, 104)), "blossom", "luxury", ["晚宴", "答谢", "客户"]),
     ("poster-launch", "品牌发布", "品牌发布", "BRAND LAUNCH", ((18, 34, 66), (62, 92, 154)), "rays", "vivid", ["发布", "品牌", "新品"]),
+    # ── 浅色系（平均亮度 >= 180）──
+    # 不是「压暗后偏亮的深色图」：生成时不压信息区、不叠顶部暗层，标题改深墨色，
+    # motif 压成墨线，整张是干净的浅底，信息区由小程序用深字系直接画上去。
+    # 清单条目带 "light": true，小程序据此把配色分组/兜底/选中态切到深字系
+    # （见 poster.ts bgDark），不能只靠「有没有选图」判断。
+    ("poster-light-paper", "雅白", "简约雅致", "MINIMAL ELEGANCE", ((250, 248, 243), (226, 220, 208)), "arcs", "clean", ["浅色", "雅白", "简约", "雅致"]),
+    ("poster-light-sky", "晴空", "晴空万里", "CLEAR SKY", ((236, 246, 255), (194, 222, 246)), "wave", "clean", ["浅色", "晴空", "清新", "蓝色"]),
+    ("poster-light-mint", "薄荷", "清新自然", "FRESH MINT", ((240, 252, 246), (196, 234, 218)), "leaf", "nature", ["浅色", "薄荷", "自然", "绿色"]),
+    ("poster-light-peach", "暖杏", "温柔以待", "WARM APRICOT", ((255, 246, 238), (250, 222, 202)), "blossom", "soft", ["浅色", "暖杏", "柔和", "温暖"]),
+    ("poster-light-sand", "暖沙", "从容有度", "SOFT SAND", ((250, 246, 236), (230, 212, 182)), "sun", "nature", ["浅色", "暖沙", "质感", "米色"]),
+    ("poster-light-lavender", "雾紫", "淡雅如兰", "SOFT LILAC", ((246, 242, 255), (214, 204, 244)), "moon", "soft", ["浅色", "雾紫", "淡雅", "紫色"]),
+    ("poster-light-mist", "晨雾", "清朗如初", "MORNING MIST", ((242, 248, 250), (200, 220, 228)), "mist", "soft", ["浅色", "晨雾", "清朗", "留白"]),
+    ("poster-light-ivory", "象牙", "品味生活", "IVORY TASTE", ((252, 250, 243), (232, 224, 202)), "grid", "luxury", ["浅色", "象牙", "轻奢", "米白"]),
+    ("poster-light-celadon", "天青", "东方雅韵", "CELADON", ((238, 248, 244), (186, 222, 214)), "bamboo", "nature", ["浅色", "天青", "东方", "青瓷"]),
+    ("poster-light-rose", "浅樱", "美好如约", "SOFT BLOSSOM", ((255, 244, 247), (246, 212, 222)), "blossom", "soft", ["浅色", "浅樱", "浪漫", "粉色"]),
+    ("poster-light-amber", "浅金", "匠心传承", "LIGHT GOLD", ((252, 247, 232), (232, 208, 150)), "rays", "luxury", ["浅色", "浅金", "典雅", "香槟"]),
+    ("poster-light-slate", "云灰", "稳重可靠", "CLOUD SLATE", ((242, 245, 249), (202, 212, 226)), "building", "clean", ["浅色", "云灰", "稳重", "灰蓝"]),
 ]
 
 # 盖「節慶」章的海报；其余（节气走副标题判定、商务场景不盖章）都不盖。
@@ -2513,13 +2530,19 @@ def _lum(c):
     return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
 
+def _palette_lum(colors):
+    """上下渐变色的平均感知亮度：背景/海报据此区分浅色系（>= 180）。"""
+    return (_lum(colors[0]) + _lum(colors[1])) / 2.0
+
+
 def make_background(item_id, name, colors, motif, tags):
     """背景图：竖幅渐变 + motif + 暗角；JPEG 原图 + 缩略图（选择器预览）。
     浅色图（平均亮度 >180）跳过暗角——浅蓝底压暗四角会显脏，原型图的浅蓝
-    背景要的是通透感。"""
+    背景要的是通透感。清单带 "light": true，小程序把它们当浅底配深字。"""
+    light = _palette_lum(colors) >= 180
     img = vgrad((BG_W, BG_H), *colors).convert("RGBA")
     BG_MOTIFS[motif](img)
-    if (_lum(colors[0]) + _lum(colors[1])) / 2 < 180:
+    if not light:
         _vignette(img)
     path = os.path.join(OUT, "backgrounds", item_id + ".jpg")
     img.convert("RGB").save(path, "JPEG", quality=87)
@@ -2531,6 +2554,7 @@ def make_background(item_id, name, colors, motif, tags):
             "file": "backgrounds/%s.jpg" % item_id,
             "thumb": "thumbs/backgrounds/%s.jpg" % item_id,
             "width": BG_W, "height": BG_H,
+            **({"light": True} if light else {}),
             "tags": tags + ["背景", "全屏", motif, STYLE_NAMES[style_of(item_id)]]}
 
 
@@ -2955,49 +2979,69 @@ def make_poster(item_id, name, title, subtitle, colors, motif, style, tags):
 
     下部压深是硬要求：小程序 canvas 在这一段用浅色文字绘制员工信息，
     不压深则深色海报上白字发灰、浅色海报上白字看不见。
+
+    浅色系（平均亮度 >= 180，见 POSTER 尾部 poster-light-*）：反过来——不压暗、
+    标题用深墨色、motif 压成墨线，整张保持通透浅底，画布信息用深字系直接画；
+    清单条目带 "light": true，小程序据此切深字系（不能按「有图=深底」一刀切）。
     """
+    light = _palette_lum(colors) >= 180
     img = vgrad((POSTER_W, POSTER_H), *colors).convert("RGBA")
     ov, d = overlay(img)
     motif_fn = POSTER_MOTIFS.get(motif)
     if motif_fn:
         motif_fn(d)
-    img.alpha_composite(ov)
+    if light:
+        # 浅底上的白色 motif 几乎看不见：把整层图形压成墨色（保留形状与透明度）
+        ink_ov = Image.new("RGBA", img.size, (30, 48, 76, 0))
+        ink_ov.putalpha(ov.getchannel("A").point(lambda v: int(v * 0.5)))
+        img.alpha_composite(ink_ov)
+    else:
+        img.alpha_composite(ov)
 
-    # 下部信息区压深（自信息区上沿起渐变到近黑）
+    # 下部信息区压深（自信息区上沿起渐变到近黑）。浅色系跳过，否则又变回深底。
     info_top = POSTER_INFO_TOP * 2  # 画布坐标 → 素材坐标（2x）
-    shade = Image.new("RGBA", (POSTER_W, POSTER_H), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(shade)
-    for y in range(info_top, POSTER_H):
-        t = (y - info_top) / float(POSTER_H - info_top)
-        # 起点就压到 alpha 55：信息区上沿正好是姓名/职位，浅色海报（春分、
-        # 小满这类）在那里只压 30 的话白字会发灰。
-        sd.line([(0, y), (POSTER_W, y)], fill=(4, 6, 14, int(55 + 175 * t ** 0.7)))
-    img = Image.alpha_composite(img, shade)
+    if not light:
+        shade = Image.new("RGBA", (POSTER_W, POSTER_H), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(shade)
+        for y in range(info_top, POSTER_H):
+            t = (y - info_top) / float(POSTER_H - info_top)
+            # 起点就压到 alpha 55：信息区上沿正好是姓名/职位，浅色海报（春分、
+            # 小满这类）在那里只压 30 的话白字会发灰。
+            sd.line([(0, y), (POSTER_W, y)], fill=(4, 6, 14, int(55 + 175 * t ** 0.7)))
+        img = Image.alpha_composite(img, shade)
 
     d = ImageDraw.Draw(img)
 
-    # 顶部再压一层短渐变，保证主标题在浅色海报上也读得出
-    top_shade = Image.new("RGBA", (POSTER_W, POSTER_H), (0, 0, 0, 0))
-    tsd = ImageDraw.Draw(top_shade)
-    for y in range(0, 380):
-        tsd.line([(0, y), (POSTER_W, y)], fill=(6, 10, 22, int(66 * (1 - y / 380.0))))
-    img = Image.alpha_composite(img, top_shade)
-    d = ImageDraw.Draw(img)
+    # 顶部再压一层短渐变，保证主标题在偏亮的深色海报上也读得出；浅色系不用。
+    if not light:
+        top_shade = Image.new("RGBA", (POSTER_W, POSTER_H), (0, 0, 0, 0))
+        tsd = ImageDraw.Draw(top_shade)
+        for y in range(0, 380):
+            tsd.line([(0, y), (POSTER_W, y)], fill=(6, 10, 22, int(66 * (1 - y / 380.0))))
+        img = Image.alpha_composite(img, top_shade)
+        d = ImageDraw.Draw(img)
+
+    # 标题颜色：深底白字；浅底墨字（投影用浅白，避免压在浅渐变上发脏）
+    ink = (28, 44, 70)
+    title_fill = ink + (255,) if light else (255, 255, 255, 255)
+    title_shadow = (255, 255, 255, 120) if light else (8, 10, 20, 90)
+    sub_fill = ink + (190,) if light else (255, 255, 255, 205)
+    line_fill = ink + (120,) if light else (255, 255, 255, 150)
 
     # 主标题（衬线大字）+ 副标题（无衬线、字距）
     # 标题最大宽度 330：右缘留在 382 之前，与右侧的齿轮/太阳装饰（x≥386）不重叠
     serif, tsize = fit_font(_SERIF_CANDIDATES, title, 96, 330)
     if serif:
         ty = 108 + (96 - tsize) * 0.25  # 字号变小时贴着上沿走，不至于掉下去
-        d.text((54, ty + 4), title, font=serif, fill=(8, 10, 20, 90))  # 投影
-        d.text((52, ty), title, font=serif, fill=(255, 255, 255, 255))
+        d.text((54, ty + 4), title, font=serif, fill=title_shadow)  # 投影
+        d.text((52, ty), title, font=serif, fill=title_fill)
     sans = sans_font(24)
     if sans:
         cx = 56
         for ch in subtitle:
-            d.text((cx, 252), ch, font=sans, fill=(255, 255, 255, 205))
+            d.text((cx, 252), ch, font=sans, fill=sub_fill)
             cx += d.textlength(ch, font=sans) + 5
-    d.line([(56, 300), (150, 300)], fill=(255, 255, 255, 150), width=2)
+    d.line([(56, 300), (150, 300)], fill=line_fill, width=2)
 
     # 印章：只盖节气与节日，商务场景不盖（"合作共赢"上盖"节气"章是错）。
     # 靠副标题/白名单判定，不靠标题里有没有"雪""雨"这些字——那条路子一加新
@@ -3017,6 +3061,7 @@ def make_poster(item_id, name, title, subtitle, colors, motif, style, tags):
             "file": "posters/%s.jpg" % item_id,
             "thumb": "thumbs/posters/%s.jpg" % item_id,
             "width": POSTER_W, "height": POSTER_H,
+            **({"light": True} if light else {}),
             "tags": tags + ["海报", "分享", "背景", STYLE_NAMES[style]]
                     + GENERIC_INDUSTRY_TAGS + scene_tags(style)}
 

@@ -2925,13 +2925,24 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(css).not.toContain('.tpl-bar {')
   })
 
-  it('背景条渲染 stripPosters + 尾部骨架，滚动绑定 onBgScroll', () => {
+  it('背景条渲染 stripPosters + 尾部骨架，滚动绑定 onBgScroll 与 scrolltolower 兜底', () => {
     const wxml = readFileSync(wxmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
     expect(wxml).toContain('bindscroll="onBgScroll"')
+    expect(wxml).toContain('bindscrolltolower="onBgReachEnd"')
     expect(wxml).toContain('wx:for="{{stripPosters}}"')
     expect(wxml).not.toContain('wx:for="{{posters}}"')
     expect(wxml).toContain('bg-skeleton')
     expect(wxml).toContain('stripPosters.length < posters.length')
+    // 横向滚动容器不能开 enable-flex：会把唯一的 .bg-row 压到一屏宽，真机上怎么滑都不动
+    expect(wxml).not.toContain('enable-flex')
+    const wxss = readFileSync(wxssPath, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const rowCss = wxss.slice(wxss.indexOf('.bg-row {'), wxss.indexOf('.bg-item {'))
+    const itemCss = wxss.slice(wxss.indexOf('.bg-item {'), wxss.indexOf('.bg-thumb {'))
+    expect(rowCss).toContain('display: inline-block')
+    expect(rowCss).not.toContain('inline-flex')
+    expect(itemCss).toContain('display: inline-block')
+    expect(itemCss).toContain('margin-right: 16rpx')
+    expect(wxss).toContain('.bg-item:last-child')
   })
 
   it('保存/发送按钮固定悬浮底部，配置抽屉贴在其上，整页不滚', () => {
@@ -3017,6 +3028,18 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     for (let i = 0; i < 10; i++) {
       page.onBgScroll({ detail: { scrollLeft: 10000, clientWidth: 300, scrollWidth: 10300 } })
     }
+    expect(page.data.stripPosters).toHaveLength(59)
+    expect(page.data.stripPosters[58].id).toBe('p-58')
+  })
+
+  it('scrolltolower 兜底：事件 detail 缺 scrollWidth 也能续批，且不越界', async () => {
+    const page = await bootStrip()
+    // 旧基础库不给 scrollWidth 时 onBgScroll 不动作，但真滑到尾部会触发 scrolltolower
+    page.onBgScroll({ detail: { scrollLeft: 900, clientWidth: 300 } })
+    expect(page.data.stripPosters).toHaveLength(8)
+    page.onBgReachEnd({})
+    expect(page.data.stripPosters).toHaveLength(20)
+    for (let i = 0; i < 10; i++) page.onBgReachEnd({})
     expect(page.data.stripPosters).toHaveLength(59)
     expect(page.data.stripPosters[58].id).toBe('p-58')
   })
@@ -3731,6 +3754,60 @@ describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () =>
     expect(page.data.colorTone).toBe('navy')
   })
 
+  it('浅色素材（light）按浅底处理：深字系直接生效，浅字系兜底 auto，切回深色素材恢复', async () => {
+    const opts = await loadPage()
+    // 登录态：走员工接口（才有服务端保存的 bgId / 版式），避免落公开快照默认值
+    stubStorage({ empToken: 'tk-1' })
+    const LIGHT_LIST = [
+      { id: 'poster-light-sky', name: '晴空', file: '/api/assets/file/posters/poster-light-sky.jpg', thumb: '/api/assets/file/thumbs/posters/poster-light-sky.jpg', light: true },
+      { id: 'poster-brand', name: '匠心品质', file: '/api/assets/file/posters/poster-brand.jpg', thumb: '/api/assets/file/thumbs/posters/poster-brand.jpg' },
+    ]
+    mockApis(CARD, undefined, { code: 0, data: { items: LIGHT_LIST } }, { code: 0, data: { exists: true, staffId: MY_STAFF, bgId: 'poster-light-sky' } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    // 清单里的 light 标记带进页面；没有该字段的（老后端 / 深色素材）按深底
+    expect(page.data.posters[0].light).toBe(true)
+    expect(page.data.posters[1].light).toBe(false)
+    // 选中的是浅色素材：不是深底，文字页给深字系一组
+    expect(page.data.bgDark).toBe(false)
+    expect(page.data.bgId).toBe('poster-light-sky')
+
+    const collect = (target: any[]) => {
+      const ctx: any = {
+        beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {},
+        arc: () => {}, fill: () => {}, stroke: () => {}, save: () => {}, restore: () => {}, fillRect: () => {},
+        fillText: (t: string) => { target.push({ text: t, fill: ctx.fillStyle, shadow: ctx.shadowColor }) },
+        measureText: (t: string) => ({ width: (t || '').length * 12 }),
+      }
+      return ctx
+    }
+    // 浅底上墨蓝直接生效（不再被当成有图深底而兜底成白字）
+    page.setData({ layout: { ...page.data.layout, textColor: 'navy' } })
+    const geoTone = page.computeGeometry(320, 460, false)
+    expect(geoTone.light).toBe(false)
+    const texts: any[] = []
+    page.drawContent(collect(texts), 320, 460, geoTone)
+    expect(texts.find((t) => t.text === '张伟')!.fill).toBe('#1b3a5e')
+    expect(texts.find((t) => t.text === '张伟')!.shadow).toBe('rgba(0, 0, 0, 0)')
+
+    // 浅底上选浅字系 → 按 auto 兜底成深字（浅字压在浅色图上看不清）
+    page.setData({ layout: { ...page.data.layout, textColor: 'light' } })
+    const geoFallback = page.computeGeometry(320, 460, false)
+    expect(geoFallback.light).toBe(false)
+    const texts2: any[] = []
+    page.drawContent(collect(texts2), 320, 460, geoFallback)
+    expect(texts2.find((t) => t.text === '张伟')!.fill).toBe('#222222')
+
+    // 切回深色素材：draw() 把 bgDark / colorTone 同步成深底一套，浅字系重新生效
+    page.setData({ bgId: 'poster-brand' })
+    page.draw()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(page.data.bgDark).toBe(true)
+    expect(page.data.colorTone).toBe('light')
+  })
+
   it('绘制：墨蓝 / 墨绿字在白底走深字系，主字与次要字换色、不加投影，强调句仍用品牌主色', async () => {
     const { currentPosterPalette } = await import('../utils/themePalette')
     const { primary } = currentPosterPalette()
@@ -4037,6 +4114,9 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     for (const c of ['auto', 'light', 'warm', 'dark', 'navy', 'forest']) {
       expect(text).toContain(`data-color="${c}"`)
     }
+    // 分组按背景真实明暗（bgDark）而不是「有没有 bgId」：浅色素材图要给深字系
+    expect(text).toContain('wx:if="{{bgDark}}"')
+    expect(text).not.toContain('wx:if="{{bgId}}"')
     const lightGroup = text.slice(text.indexOf('text-color-chips cols-3'), text.indexOf('text-color-chips cols-4'))
     expect(lightGroup).toContain('data-color="light"')
     expect(lightGroup).toContain('data-color="warm"')

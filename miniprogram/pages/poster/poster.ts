@@ -182,17 +182,18 @@ export function posterTextToneOf(textColor: string, light: boolean): { main: str
   if (textColor === 'forest') return { main: '#1d4d3a', dim: '#4f7362' }
   return { main: '#222222', dim: '#666666' }
 }
-// 配色与当前背景明暗是否匹配：auto 永远匹配；浅字系（light / warm）要压在有背景图的深底上，
-// 深字系（dark / navy / forest）只适合简洁白底。海报素材绝大多数是压深的深色底，
-// 深色字压上去看不清——所以选项按背景分组，渲染时对不匹配档位也按「自动」兜底。
-export function textColorFitsBg(textColor: string, hasBg: boolean): boolean {
+// 配色与当前背景明暗是否匹配：auto 永远匹配；浅字系（light / warm）要压深色底上，
+// 深字系（dark / navy / forest）要压浅色底上。第二个参数是「当前背景是否为深色底」：
+// 深色素材图、自定义图算深色；简洁白与浅色素材（light 标记）算浅色。
+// 不匹配的档位按「自动」兜底，选项也按背景明暗分组，避免选了也看不清。
+export function textColorFitsBg(textColor: string, darkBg: boolean): boolean {
   if (textColor === 'auto') return true
-  return hasBg ? isLightTextColor(textColor) : !isLightTextColor(textColor)
+  return darkBg ? isLightTextColor(textColor) : !isLightTextColor(textColor)
 }
-// 当前背景下的实际生效配色：不匹配（深色背景选了深字，或白底选了浅字）时退回 auto，
+// 当前背景下的实际生效配色：不匹配（深色背景选了深字，或浅底选了浅字）时退回 auto，
 // 保证任何组合文字都可读；存储值不改，切回匹配背景时原色系恢复。
-export function effectiveTextColor(textColor: string, hasBg: boolean): string {
-  return textColorFitsBg(textColor, hasBg) ? textColor : 'auto'
+export function effectiveTextColor(textColor: string, darkBg: boolean): string {
+  return textColorFitsBg(textColor, darkBg) ? textColor : 'auto'
 }
 
 const DEFAULT_LAYOUT = {
@@ -641,8 +642,12 @@ Page({
     cacheHint: '',
     tools: TOOLS,
     layout: { ...DEFAULT_LAYOUT } as Layout,
+    // 当前背景是否为深色底：有图且不是浅色素材（自定义图按深色处理）。
+    // 文字页配色分组与兜底都看它，不再拿「有没有 bgId」判断——浅色素材图
+    // 如果按有图就只给浅字系，深字会选不到、浅字又看不清。
+    bgDark: false,
     // 当前实际生效的配色档位（与背景明暗不匹配的存储档位会退回 auto），
-    // 供文字页配色两组选项（有图浅字系 / 白底深字系）的选中态高亮
+    // 供文字页配色两组选项（深色底浅字系 / 浅色底深字系）的选中态高亮
     colorTone: 'auto',
     templates: TEMPLATES,
     avatarOptions: AVATAR_OPTIONS,
@@ -1020,6 +1025,7 @@ Page({
           fileUrl: assetUrl(daily.bg.file),
           custom: false,
           daily: true,
+          light: !!daily.bg.light,
         }
       : null
     const posters = festivalFirst(
@@ -1033,6 +1039,8 @@ Page({
             thumbUrl: resolveThumb(assetUrl(p.thumb || p.file)),
             fileUrl: assetUrl(p.file),
             custom: false,
+            // 浅色素材（清单里带 light: true）：文字配色要切深字系，不能一律当深底
+            light: !!p.light,
           })),
         term
       ),
@@ -1053,6 +1061,8 @@ Page({
         // 不能拿 fileUrl 反推——CDN 域名和 API 域名可能不同，反推会拼错。
         raw: b.file,
         custom: true,
+        // 员工随手拍的图亮度未知：按深色底处理（沿用白字 + 压暗遮罩的既有兜底）
+        light: false,
       }))
 
     // canEdit：这张海报归不归我编辑。判据是「我的 staffId == 页面 staffId」，
@@ -1105,6 +1115,11 @@ Page({
     const bgId = noChoice
       ? resolveBgId(null, bgPool, customs, preferId)
       : resolveBgId(savedBg, bgPool, customs)
+    // 当前选中背景的明暗：浅色素材（light）与简洁白算浅底，深色素材与自定义图算深底
+    const pickedBg = bgId
+      ? customs.find((c: any) => c.id === bgId) || bgPool.find((p: any) => p.id === bgId) || null
+      : null
+    const bgDark = !!pickedBg && !pickedBg.light
 
     return {
       posters,
@@ -1112,6 +1127,7 @@ Page({
       customs,
       layout,
       bgId,
+      bgDark,
       // 只有当日海报真被选中时才挂候选对象。节日/节气日 dailyPick 为 null，
       // 或用户手挑了别的背景，都为 null——currentBg 不会误取到它。
       dailyBg: dailyPick && bgId === dailyPick.id ? dailyPick : null,
@@ -1207,10 +1223,19 @@ Page({
     const left = Number(d.scrollLeft) || 0
     const view = Number(d.clientWidth) || 0
     const total = Number(d.scrollWidth) || 0
-    // 老基础库可能不给 clientWidth/scrollWidth。宁可不续批（用户还能继续滑
-    // 占位卡，只是不会再变出图），也不要拿 0 当总宽在每次 scroll 里 setData。
+    // 老基础库可能不给 clientWidth/scrollWidth：这里不猜总宽，交给 scrolltolower
+    // （onBgReachEnd）在真滑到尾部时兜底续批，避免拿 0 当总宽在每次 scroll 里 setData。
     if (!view || !total) return
     if (left + view < total - BG_STRIP_TAIL_PX) return
+    this.growBgStrip()
+  },
+  // scroll-view 的 scrolltolower：不依赖事件 detail 里的 scrollWidth/clientWidth，
+  // 滑到距尾部 lower-threshold（240px）内就触发，作为旧基础库/事件字段缺失时的兜底。
+  onBgReachEnd() {
+    this.growBgStrip()
+  },
+  // 续批只改前缀数组、不碰 posters 候选池——已保存的背景即便排在后面也找得到。
+  growBgStrip() {
     const all = this.data.posters || []
     const shown = (this.data.stripPosters || []).length
     if (shown >= all.length) return
@@ -1813,7 +1838,7 @@ Page({
   computeGeometry(
     W: number,
     H: number,
-    hasBg: boolean,
+    darkBg: boolean,
     measure?: (text: string, size: number, weight?: string, font?: string) => number
   ): Geo {
     const L = this.data.layout
@@ -1821,9 +1846,9 @@ Page({
     // 只有内置素材顶部烧了标题；自定义背景是用户自己的图，不能假设有留白
     const top = bg && !bg.custom ? TITLE_ZONE : PLAIN_TOP
     const light = (() => {
-      // 与背景明暗不匹配的档位按「自动」兜底：深色素材上选深字、白底选浅字都不会真的画出来
-      const eff = effectiveTextColor(L.textColor, hasBg)
-      return isLightTextColor(eff) || (eff === 'auto' && hasBg)
+      // 与背景明暗不匹配的档位按「自动」兜底：深色底上选深字、浅色底上选浅字都不会真的画出来
+      const eff = effectiveTextColor(L.textColor, darkBg)
+      return isLightTextColor(eff) || (eff === 'auto' && darkBg)
     })()
     const s = L.avatarSize
     const cx = W / 2
@@ -2579,15 +2604,23 @@ Page({
         // 真机 Canvas 2D 只认单个系统字族：先按平台 + measureText 探针定档，
         // 再把解析出的具体字族写进 geo.font，量宽与绘制全程同一个字族。
         const resolvedFont = resolvePosterCanvasFont(that.data.layout.posterFont, ctx)
-        const geo = that.computeGeometry(W, H, !!bgImg, (text: string, size: number, weight?: string, font?: string) => {
+        // 背景明暗：有选背景且不是浅色素材才算深底。浅色素材上画布文字走深字系；
+        // 自定义图或无图（简洁白）按浅底处理，自定义图仍靠遮罩保可读。
+        // 看素材元数据而不是 bgImg 是否加载成功：图挂了也不会把分组切错。
+        const bgDark = !!bg && !bg.light
+        const geo = that.computeGeometry(W, H, bgDark, (text: string, size: number, weight?: string, font?: string) => {
           ctx.font = posterFontDecl(size, weight, font, ctx)
           return that.textWidth(ctx, text)
         })
         geo.font = resolvedFont
         // 当前实际生效的配色档位（不匹配当前背景明暗时退回「自动」），供文字页配色选中态高亮：
-        // 有图底只列浅字系、白底只列深字系（见 wxml），两者都用 colorTone 对选中。
-        const effColor = effectiveTextColor(that.data.layout.textColor, !!bgImg)
-        if (effColor !== that.data.colorTone) that.setData({ colorTone: effColor })
+        // 深色底只列浅字系、浅色底只列深字系（见 wxml），两者都用 colorTone 对选中。
+        // bgDark 同步给 WXML 切分组（选完背景立刻切，不等图加载完）。
+        const effColor = effectiveTextColor(that.data.layout.textColor, bgDark)
+        const patch: any = {}
+        if (effColor !== that.data.colorTone) patch.colorTone = effColor
+        if (bgDark !== that.data.bgDark) patch.bgDark = bgDark
+        if (Object.keys(patch).length) that.setData(patch)
         that._geo = geo
         that.reconcileOffsets(geo)
         that.syncQrRect(geo)

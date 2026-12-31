@@ -275,23 +275,38 @@ func TestPublicPosterList(t *testing.T) {
 	require.Contains(t, file, "/api/assets/file/posters/")
 	require.Contains(t, thumb, "/api/assets/file/thumbs/posters/")
 
-	// 只回海报：不得混入其它分类的 id
+	// 只回海报：不得混入其它分类的 id；每项都带明暗标记（浅色素材为 true）
+	lightPosters := 0
 	for _, it := range items {
 		m := it.(map[string]interface{})
 		require.Contains(t, m["id"].(string), "poster-", "海报清单里混进了非海报素材: %v", m["id"])
+		l, ok := m["light"].(bool)
+		require.True(t, ok, "海报项必须带 light 布尔标记: %v", m["id"])
+		if l {
+			lightPosters++
+			require.Contains(t, m["id"].(string), "poster-light-", "只有浅色系素材能标 light: %v", m["id"])
+		}
 	}
+	require.GreaterOrEqual(t, lightPosters, 8, "素材库应提供一批浅色海报供浅底深字使用")
 
 	// daily 轮换池：单独的 backgrounds 字段，只含 bg-* 纯背景，不混进 items。
 	// 端上用它按 dayOfYear 选当日风格；全量下发但不在背景条渲染，是刻意的。
 	bgs := data["backgrounds"].([]interface{})
 	require.GreaterOrEqual(t, len(bgs), 40, "日常风格池应覆盖足够多的日子不重样")
+	lightBgs := 0
 	for _, it := range bgs {
 		m := it.(map[string]interface{})
 		require.Contains(t, m["id"].(string), "bg-", "日常风格池混进了非背景素材: %v", m["id"])
 		require.Contains(t, m["file"].(string), "/api/assets/file/thumbs/backgrounds/")
+		l, ok := m["light"].(bool)
+		require.True(t, ok, "当日背景项必须带 light 布尔标记: %v", m["id"])
+		if l {
+			lightBgs++
+		}
 	}
+	require.GreaterOrEqual(t, lightBgs, 4, "浅色纯背景也应带 light，避免当日背景上画白字")
 
-	// 精确数量守门：List 会把 size 夹到 MaxPageSize(60)，海报/背景各 77 张时
+	// 精确数量守门：List 会把 size 夹到 MaxPageSize(60)，海报/背景超过 MaxPageSize 时
 	// 曾静默少发 17 张，员工看不到却没有任何报错。用清单自身当尺子，
 	// 以后新增素材不必改测试，截断会立刻暴露。
 	mf, err := assets.Load()

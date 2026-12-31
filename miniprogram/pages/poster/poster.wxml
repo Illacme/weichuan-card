@@ -156,7 +156,17 @@
          当天是节气时，该节气的素材会被排到内置素材最前并自动选中
          （见 utils/solarTerm.ts），非节气日顺序与素材清单一致。 -->
     <block wx:if="{{tool === 'bg'}}">
-      <scroll-view class="bg-strip" scroll-x enable-flex bindscroll="onBgScroll">
+      <!-- 不要加 enable-flex：scroll-view 开了它会把唯一的 .bg-row 当成 flex 子项压缩到
+           一屏宽，.bg-item 虽然 flex-shrink:0 溢出，但滚动容器的 scrollWidth 测不到内容宽，
+           表现就是「怎么滑也滑不动、后面的图永远出不来」。老式 white-space:nowrap +
+           inline-block 在 iOS/Android 上都稳定可滚。 -->
+      <scroll-view
+        class="bg-strip"
+        scroll-x
+        bindscroll="onBgScroll"
+        bindscrolltolower="onBgReachEnd"
+        lower-threshold="{{240}}"
+      >
         <view class="bg-row">
           <view class="bg-item {{bgId === '' ? 'on' : ''}}" data-id="" bindtap="pickBg">
             <view class="bg-thumb bg-plain">简洁白</view>
@@ -297,7 +307,9 @@
            背景与存储档位不匹配时高亮「自动」且实际按自动渲染。 -->
       <view class="text-color-row">
         <text class="opt-sub">配色</text>
-        <view class="text-color-chips cols-3" wx:if="{{bgId}}">
+        <!-- 深色底（深色素材 / 自定义图）只列浅字系；浅色底（简洁白、浅色素材）列深字系。
+             bgDark 由页面按当前背景素材的 light 标记算好，不再拿「有没有选 bgId」一刀切。 -->
+        <view class="text-color-chips cols-3" wx:if="{{bgDark}}">
           <view class="chip {{colorTone === 'auto' ? 'on' : ''}}" data-color="auto" bindtap="pickTextColor">自动</view>
           <view class="chip {{colorTone === 'light' ? 'on' : ''}}" data-color="light" bindtap="pickTextColor">浅色</view>
           <view class="chip {{colorTone === 'warm' ? 'on' : ''}}" data-color="warm" bindtap="pickTextColor">暖白</view>
