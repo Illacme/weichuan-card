@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installPageCapture, capturedPage, makeInstance, installWx, installApp } from './helpers/harness'
-import { diagnosePosterFonts, clearPosterFontCache } from '../utils/posterFont'
+import { diagnosePosterFonts, clearPosterFontCache, setPosterCustomFont, clearPosterCustomFonts } from '../utils/posterFont'
 import { probePosterFontsOnPage } from '../utils/posterFontDiag'
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(async (..._args: any[]): Promise<any> => ({})) }))
@@ -51,6 +51,7 @@ beforeEach(() => {
   mocks.request.mockReset()
   mocks.request.mockImplementation(async () => ({}))
   clearPosterFontCache()
+  clearPosterCustomFonts()
 })
 
 function stubDiagCanvas(ctx: any) {
@@ -114,6 +115,16 @@ describe('海报字体探测（版本诊断）', () => {
     expect(p.data.diagText).toContain('[海报字体探测]')
     expect(p.data.diagText).toContain('Kaiti SC · 命中 楷体字族')
     expect(p.data.diagText).toContain('中文衬线差异')
+  })
+
+  it('自托管楷体 / 仿宋子集已加载时，诊断明确标注 Canvas 生效而不误报回退', () => {
+    setPosterCustomFont('kai', 'WcPosterKai_abcd1234')
+    setPosterCustomFont('fangsong', 'WcPosterFangSong_eeff5678')
+    const rows = diagnosePosterFonts(iosCtx(), 'ios')
+    const byName = Object.fromEntries(rows.map((r) => [r.k, r.v]))
+    expect(byName['楷体']).toBe('WcPosterKai_abcd1234 · 自托管楷体子集已加载（Canvas 生效）')
+    expect(byName['仿宋']).toBe('WcPosterFangSong_eeff5678 · 自托管仿宋子集已加载（Canvas 生效）')
+    expect(byName['宋体']).toBe('serif · 通用衬线（本机中文衬线字库，可用）')
   })
 
   it('源码守门：两个诊断页都挂了隐藏 2D 画布并调用探测工具', () => {

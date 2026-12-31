@@ -303,6 +303,7 @@ func main() {
 	handler.RegisterStaffStyle(r, db)                        // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
 	handler.RegisterStaffStyleAdmin(r, db)                   // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
 	handler.RegisterPosterTemplateAdmin(r, db)               // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
+	handler.RegisterPosterFont(r, backendRoot())             // 海报楷体/仿宋动态字体子集：GET /api/public/poster-font-subset
 	handler.RegisterWecomBotAdmin(r, db)                     // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	handler.RegisterWecomAppAdmin(r, db)                     // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 	handler.RegisterNotifyHealthAdmin(r, db)                 // 通知通道投递状态：GET /api/admin/notify/health
@@ -339,4 +340,16 @@ func uploadBaseURL(port string) string {
 		return strings.TrimRight(v, "/")
 	}
 	return "http://127.0.0.1:" + port + "/uploads"
+}
+
+// backendRoot 返回后端根目录（go run ./cmd/devserver 时 cwd 即 backend/）。
+// 字体原件与子集脚本都放在该目录下，与生产 cmd/server 同口径。
+func backendRoot() string {
+	if exe, err := os.Executable(); err == nil {
+		if dir := filepath.Dir(exe); dir != "" && filepath.Base(dir) == "backend" {
+			return dir
+		}
+	}
+	cwd, _ := os.Getwd()
+	return cwd
 }

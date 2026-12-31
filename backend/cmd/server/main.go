@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -482,6 +483,7 @@ func main() {
 	handler.RegisterStaffStyle(r, db)                        // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
 	handler.RegisterStaffStyleAdmin(r, db)                   // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
 	handler.RegisterPosterTemplateAdmin(r, db)               // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
+	handler.RegisterPosterFont(r, backendRoot())             // 海报楷体/仿宋动态字体子集：GET /api/public/poster-font-subset
 	handler.RegisterWecomBotAdmin(r, db)                     // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	handler.RegisterWecomAppAdmin(r, db)                     // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 	handler.RegisterNotifyHealthAdmin(r, db)                 // 通知通道投递状态：GET /api/admin/notify/health
@@ -626,4 +628,14 @@ func platformUploader(sp *model.StorageProfile, cfg config.Config) (storage.Uplo
 	log.Printf("[WARN] 主存储配置 %d 初始化失败：%v；已降级为本地磁盘存储。"+
 		"请到「存储与分发 → 文件存储 → 主存储」修正后重启服务。", sp.ID, err)
 	return storageprofile.LocalPlatformFallback(cfg), "local"
+}
+
+// backendRoot 返回后端可执行文件所在目录（线上为 <site>/backend）。
+// 字体原件与子集脚本都放在该目录下，不依赖启动时的 cwd。
+func backendRoot() string {
+	if exe, err := os.Executable(); err == nil {
+		return filepath.Dir(exe)
+	}
+	cwd, _ := os.Getwd()
+	return cwd
 }

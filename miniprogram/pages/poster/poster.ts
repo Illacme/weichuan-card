@@ -10,6 +10,7 @@ import { onImgFail } from '../../utils/thumb'
 import { readPosterSnap, writePosterSnap } from '../../utils/postersnap'
 import { resolveThumb, syncPosterAssets } from '../../utils/posterAssetCache'
 import { currentPosterPalette } from '../../utils/themePalette'
+import { POSTER_FONT_SUBSET_FAMILIES, collectPosterText, ensurePosterFont, isPosterFontReady } from '../../utils/posterFontLoader'
 
 // 默认海报背景：节气会过时（立春的图在十月发很怪），商务款才能一直用。
 // 取不到清单或清单里没有这张时退回白底（BG_NONE）。
@@ -2344,7 +2345,19 @@ Page({
   // ---- 绘制 ----
 
   // draw = 画一遍 + 导出图片。改背景 / 改版式走这条（用户要看到成品图）。
+  // 楷体 / 仿宋需要先按当前海报实际文字切出 WOFF 子集并 loadFontFace 到原生
+  // Canvas，否则导出的还是宋体兜底：这里等子集就绪再画+导出（失败也会正常画）。
   draw(done?: () => void) {
+    const that = this
+    const fontKey = this.data.layout.posterFont
+    const text = collectPosterText(this.data.card, this.data.layout, this.data.dailyLabel)
+    if (POSTER_FONT_SUBSET_FAMILIES[fontKey] && !isPosterFontReady(fontKey, text)) {
+      ensurePosterFont(fontKey, text).then(() => that.drawNow(done))
+      return
+    }
+    this.drawNow(done)
+  },
+  drawNow(done?: () => void) {
     this.render(() => this.exportImage(done))
   },
 
@@ -2379,9 +2392,22 @@ Page({
   },
 
   // render 只把画面画到 canvas 上，**不导出**。
-  // 拖动时必须用这条：canvasToTempFilePath 要编码整张 PNG，几十毫秒起步，
-  // 每帧都调会拖到掉帧；拖动过程只要画面跟着动就行，松手再导一次。
+  // 拖动 / 输入标语时走这条：先立刻画一帧（不阻塞手感），同时在楷体 / 仿宋
+  // 的字符集变化时后台切子集并 loadFontFace，加载成功后自动补一帧。
   render(done?: () => void) {
+    const that = this
+    const fontKey = this.data.layout.posterFont
+    const text = collectPosterText(this.data.card, this.data.layout, this.data.dailyLabel)
+    if (POSTER_FONT_SUBSET_FAMILIES[fontKey] && !isPosterFontReady(fontKey, text)) {
+      ensurePosterFont(fontKey, text).then(() => {
+        if (that.data.layout.posterFont === fontKey) that.renderNow()
+      })
+    }
+    this.renderNow(done)
+  },
+
+  // renderNow 是纯绘制，不含字体子集等待。
+  renderNow(done?: () => void) {
     const that = this
     const W = CANVAS_W
     const H = CANVAS_H

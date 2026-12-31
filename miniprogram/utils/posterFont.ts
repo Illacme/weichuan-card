@@ -8,6 +8,11 @@
 // 通用兜底——至少保证衬线 / 无衬线在真机上有肉眼可见的切换效果。
 // 候选按「无空格单字族 → 带空格字族 → 通用兜底」排序：微信原生 Canvas 的
 // font 解析对带空格 / 引号的字族更脆弱，能命中单字族就别用带空格的。
+//
+// 楷体 / 仿宋在 Android AOSP 上没有系统字库，会落到通用 serif（思源宋体）。
+// 这两档另走动态 WOFF 子集 + wx.loadFontFace(scopes:['native'])，加载成功后
+// 由 posterCustomFamilies 登记别名，resolvePosterCanvasFont 优先返回该别名，
+// 加载失败才回落到上面的单字族探针链路。
 const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
   ios: {
     default: ['sans-serif'],
@@ -51,6 +56,22 @@ export const POSTER_FONT_OPTIONS = [
 ]
 export const POSTER_FONT_KEYS = POSTER_FONT_OPTIONS.map((o) => o.key)
 
+// 动态子集字族（wx.loadFontFace 成功后登记：档位 key -> 自定义字族别名）。
+// 别名形如 WcPosterKai_1a2b3c4d，纯 ASCII 单字族、无逗号/空格/引号，
+// 微信原生 Canvas 2D 的 ctx.font 能直接解析；按子串别名区分不同字符集合，
+// 避免同一 family 重复 loadFontFace 时旧字形残留。
+const posterCustomFamilies: Record<string, string> = {}
+export function setPosterCustomFont(key: string, family: string | null) {
+  if (family) posterCustomFamilies[key] = family
+  else delete posterCustomFamilies[key]
+}
+export function getPosterCustomFont(key: string): string | null {
+  return posterCustomFamilies[key] || null
+}
+export function clearPosterCustomFonts() {
+  for (const k of Object.keys(posterCustomFamilies)) delete posterCustomFamilies[k]
+}
+
 export function posterFontGeneric(key: string): string {
   return key === 'serif' || key === 'kai' || key === 'fangsong' ? 'serif' : 'sans-serif'
 }
@@ -70,6 +91,9 @@ export function posterFontPlatform(): string {
 // 否则回落通用兜底，避免「写了等于没写」。
 export function resolvePosterCanvasFont(font?: string, ctx?: any, platform?: string): string {
   const key = font && POSTER_FONT_KEYS.indexOf(font) >= 0 ? font : 'default'
+  // 动态子集已加载：直接走自托管字族，不再跑系统字族探针（探针会把它误判成回退）
+  const custom = posterCustomFamilies[key]
+  if (custom) return custom
   const plat = platform || posterFontPlatform()
   const cacheKey = plat + ':' + key
   const perCtx = !!(ctx && typeof WeakMap !== 'undefined')
@@ -149,6 +173,11 @@ export function diagnosePosterFonts(ctx?: any, platform?: string): Array<{ k: st
   const plat = platform || posterFontPlatform()
   const rows: Array<{ k: string; v: string }> = [{ k: '平台', v: plat }]
   for (const opt of POSTER_FONT_OPTIONS) {
+    const custom = posterCustomFamilies[opt.key]
+    if (custom) {
+      rows.push({ k: opt.name, v: `${custom} · 自托管${opt.name}子集已加载（Canvas 生效）` })
+      continue
+    }
     const family = resolvePosterCanvasFont(opt.key, ctx, plat)
     let state: string
     if (opt.key === 'default') {

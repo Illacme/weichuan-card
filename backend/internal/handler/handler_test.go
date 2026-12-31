@@ -216,6 +216,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterStaffStyle(r, db)          // 员工端名片样式有限自助：GET/PUT /api/employee/style(-options)（0096）
 	RegisterStaffStyleAdmin(r, db)     // 管理员侧员工样式覆盖：GET/DELETE /api/admin/staff-style/overrides
 	RegisterPosterTemplateAdmin(r, db) // 企业海报模板：GET/PUT/DELETE /api/admin/poster-template
+	RegisterPosterFont(r, "../..")     // 海报楷体/仿宋动态字体子集：GET /api/public/poster-font-subset（cwd 为 internal/handler）
 	RegisterWecomBotAdmin(r, db)       // 企业微信群机器人通知：GET/PUT/DELETE /api/admin/wecom-bot + /test
 	RegisterWecomAppAdmin(r, db)       // 企微自建应用定向提醒：GET/PUT/DELETE /api/admin/wecom-app + /test
 	RegisterNotifyHealthAdmin(r, db)   // 通知通道投递状态：GET /api/admin/notify/health
