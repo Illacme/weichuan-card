@@ -182,6 +182,18 @@ export function posterTextToneOf(textColor: string, light: boolean): { main: str
   if (textColor === 'forest') return { main: '#1d4d3a', dim: '#4f7362' }
   return { main: '#222222', dim: '#666666' }
 }
+// 配色与当前背景明暗是否匹配：auto 永远匹配；浅字系（light / warm）要压在有背景图的深底上，
+// 深字系（dark / navy / forest）只适合简洁白底。海报素材绝大多数是压深的深色底，
+// 深色字压上去看不清——所以选项按背景分组，渲染时对不匹配档位也按「自动」兜底。
+export function textColorFitsBg(textColor: string, hasBg: boolean): boolean {
+  if (textColor === 'auto') return true
+  return hasBg ? isLightTextColor(textColor) : !isLightTextColor(textColor)
+}
+// 当前背景下的实际生效配色：不匹配（深色背景选了深字，或白底选了浅字）时退回 auto，
+// 保证任何组合文字都可读；存储值不改，切回匹配背景时原色系恢复。
+export function effectiveTextColor(textColor: string, hasBg: boolean): string {
+  return textColorFitsBg(textColor, hasBg) ? textColor : 'auto'
+}
 
 const DEFAULT_LAYOUT = {
   template: 'classic',
@@ -629,6 +641,9 @@ Page({
     cacheHint: '',
     tools: TOOLS,
     layout: { ...DEFAULT_LAYOUT } as Layout,
+    // 当前实际生效的配色档位（与背景明暗不匹配的存储档位会退回 auto），
+    // 供文字页配色两组选项（有图浅字系 / 白底深字系）的选中态高亮
+    colorTone: 'auto',
     templates: TEMPLATES,
     avatarOptions: AVATAR_OPTIONS,
     qrOptions: QR_OPTIONS,
@@ -1805,7 +1820,11 @@ Page({
     const bg = this.currentBg()
     // 只有内置素材顶部烧了标题；自定义背景是用户自己的图，不能假设有留白
     const top = bg && !bg.custom ? TITLE_ZONE : PLAIN_TOP
-    const light = isLightTextColor(L.textColor) || (L.textColor === 'auto' && hasBg)
+    const light = (() => {
+      // 与背景明暗不匹配的档位按「自动」兜底：深色素材上选深字、白底选浅字都不会真的画出来
+      const eff = effectiveTextColor(L.textColor, hasBg)
+      return isLightTextColor(eff) || (eff === 'auto' && hasBg)
+    })()
     const s = L.avatarSize
     const cx = W / 2
 
@@ -2565,6 +2584,10 @@ Page({
           return that.textWidth(ctx, text)
         })
         geo.font = resolvedFont
+        // 当前实际生效的配色档位（不匹配当前背景明暗时退回「自动」），供文字页配色选中态高亮：
+        // 有图底只列浅字系、白底只列深字系（见 wxml），两者都用 colorTone 对选中。
+        const effColor = effectiveTextColor(that.data.layout.textColor, !!bgImg)
+        if (effColor !== that.data.colorTone) that.setData({ colorTone: effColor })
         that._geo = geo
         that.reconcileOffsets(geo)
         that.syncQrRect(geo)
@@ -2607,7 +2630,7 @@ Page({
           // 提示只在真的有码、且画得下时画：码都没有还提示「长按识别」是骗人
           if (qrImg && geo.hint && geo.hint.show) {
             ctx.textAlign = 'center'
-            ctx.fillStyle = posterTextToneOf(that.data.layout.textColor, geo.light).dim
+            ctx.fillStyle = posterTextToneOf(effectiveTextColor(that.data.layout.textColor, geo.light), geo.light).dim
             ctx.font = posterFontDecl(12, undefined, that.data.layout.posterFont, ctx)
             ctx.fillText('长按识别名片', geo.hint.x, geo.hint.y)
             ctx.textAlign = 'left'
@@ -2736,8 +2759,9 @@ Page({
     // 仍偏高，没有投影会出现「白字糊在浅底上」。
     // 横幅刊头里的白字压在实色块上，不需要投影，也不跟 geo.light 变色——
     // 所以投影按每行单独开关，而不是整幅画布开一次。
-    // 主文字 / 次要文字按色系档取色：暖白作用于浅字系，墨蓝 / 墨绿作用于深字系。
-    const tone = posterTextToneOf(this.data.layout.textColor, geo.light)
+    // 主文字 / 次要文字按色系档取色：暖白作用于浅字系，墨蓝 / 墨绿作用于深字系；
+    // 与背景不匹配的档位按「自动」兜底（drawContent 同样走 effectiveTextColor）。
+    const tone = posterTextToneOf(effectiveTextColor(this.data.layout.textColor, geo.light), geo.light)
     for (const it of geo.items) {
       if (!it.text) continue
       if (!it.invert && geo.light) {

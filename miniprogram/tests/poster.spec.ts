@@ -1347,7 +1347,7 @@ describe('poster 页 · 自定义背景与版式', () => {
     expect(slim.qr.size).toBe(104)
   })
 
-  it('版式几何：文字配色 auto 跟随背景（有底图浅色字，白底深色字）', async () => {
+  it('版式几何：文字配色按背景明暗生效，不匹配的档位按 auto 兜底（深色素材上不再画深字）', async () => {
     const opts = await loadPage()
     stubStorage({})
     mockApis(undefined, undefined, { code: 0, data: { items: POSTER_LIST } })
@@ -1359,17 +1359,18 @@ describe('poster 页 · 自定义背景与版式', () => {
     expect(page.computeGeometry(320, 460, true).light).toBe(true)
     expect(page.computeGeometry(320, 460, false).light).toBe(false)
 
-    // 用户显式选深色：即使有底图也用深色字
-    page.setData({ layout: { ...page.data.layout, textColor: 'dark' } })
-    expect(page.computeGeometry(320, 460, true).light).toBe(false)
-
-    // 色系档各带明暗归属：暖白属浅字系（白底也浅字），墨蓝 / 墨绿属深字系（有底图也深字）
-    page.setData({ layout: { ...page.data.layout, textColor: 'warm' } })
-    expect(page.computeGeometry(320, 460, false).light).toBe(true)
-    page.setData({ layout: { ...page.data.layout, textColor: 'navy' } })
-    expect(page.computeGeometry(320, 460, true).light).toBe(false)
-    page.setData({ layout: { ...page.data.layout, textColor: 'forest' } })
-    expect(page.computeGeometry(320, 460, true).light).toBe(false)
+    // 深字系只在简洁白底生效；有背景图（海报素材多为深色底）选了深字按 auto 兜底为浅字，避免糊字
+    for (const c of ['dark', 'navy', 'forest']) {
+      page.setData({ layout: { ...page.data.layout, textColor: c } })
+      expect(page.computeGeometry(320, 460, true).light, c + ' 压在图上应兜底浅字').toBe(true)
+      expect(page.computeGeometry(320, 460, false).light, c + ' 白底用深字').toBe(false)
+    }
+    // 浅字系只在有图底生效；白底选了浅色 / 暖白按 auto 兜底为深字
+    for (const c of ['light', 'warm']) {
+      page.setData({ layout: { ...page.data.layout, textColor: c } })
+      expect(page.computeGeometry(320, 460, true).light, c + ' 深底浅字').toBe(true)
+      expect(page.computeGeometry(320, 460, false).light, c + ' 白底应兜底深字').toBe(false)
+    }
   })
 
   it('版式几何：内容整体位移跟随 offsetY', async () => {
@@ -1744,8 +1745,7 @@ describe('poster 页 · 纯函数', () => {
     // 色系档白名单：warm / navy / forest 必须原样保留（漏一档会被归一成 auto，企业模板下发即丢色系）
     for (const c of ['auto', 'light', 'warm', 'dark', 'navy', 'forest']) {
       expect(normalizeLayout({ textColor: c }).textColor).toBe(c)
-    }
-    // 上限只是挡脏数据的粗框（±480，画布长边级别），不是「可拖范围」——
+    }    // 上限只是挡脏数据的粗框（±480，画布长边级别），不是「可拖范围」——
     // 真正的可拖范围按内容包围盒算，见 computeGeometry 的 range
     expect(bad.offsetX).toBe(480)
     expect(bad.offsetY).toBe(480)
@@ -1819,6 +1819,28 @@ describe('poster 页 · 纯函数', () => {
     expect(nearestAvatarSize(80)).toBe(72)
     expect(nearestAvatarSize(84)).toBe(88)
     expect(nearestAvatarSize(999)).toBe(88)
+  })
+
+  it('配色与背景明暗匹配：不匹配档位按 auto 兜底（存储值不动，切回匹配背景即恢复）', async () => {
+    const mod: any = await import('../pages/poster/poster')
+    const { effectiveTextColor, textColorFitsBg, isLightTextColor } = mod
+    // 浅字系（浅色 / 暖白）只在有图底可用
+    for (const c of ['light', 'warm']) {
+      expect(textColorFitsBg(c, true)).toBe(true)
+      expect(textColorFitsBg(c, false)).toBe(false)
+      expect(effectiveTextColor(c, true)).toBe(c)
+      expect(effectiveTextColor(c, false)).toBe('auto')
+    }
+    // 深字系（深色 / 墨蓝 / 墨绿）只在简洁白底可用：海报素材多为深色底，压在图上会糊
+    for (const c of ['dark', 'navy', 'forest']) {
+      expect(textColorFitsBg(c, false)).toBe(true)
+      expect(textColorFitsBg(c, true)).toBe(false)
+      expect(effectiveTextColor(c, false)).toBe(c)
+      expect(effectiveTextColor(c, true)).toBe('auto')
+    }
+    expect(effectiveTextColor('auto', true)).toBe('auto')
+    expect(effectiveTextColor('auto', false)).toBe('auto')
+    expect(isLightTextColor('warm')).toBe(true)
   })
 })
 
@@ -3677,7 +3699,39 @@ describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () =>
     expect(title.fill).toBe('rgba(247, 234, 210, 0.84)')
   })
 
-  it('绘制：墨蓝 / 墨绿字走深字系，主字与次要字换色、不加投影，强调句仍用品牌主色', async () => {
+  it('绘制：深色素材上选了深字系（墨蓝）按 auto 兜底为白字，不再画出看不清的深字', async () => {
+    const page = await setup({ textColor: 'navy' })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.light).toBe(true)
+    const texts: Array<{ text: string; fill: string; shadow: string }> = []
+    const ctx: any = {
+      beginPath: () => {}, closePath: () => {}, moveTo: () => {}, lineTo: () => {},
+      arc: () => {}, fill: () => {}, stroke: () => {}, save: () => {}, restore: () => {}, fillRect: () => {},
+      fillText: (t: string) => { texts.push({ text: t, fill: ctx.fillStyle, shadow: ctx.shadowColor }) },
+      measureText: (t: string) => ({ width: (t || '').length * 12 }),
+    }
+    page.drawContent(ctx, 320, 460, geo)
+    const name = texts.find((t) => t.text === '张伟')!
+    expect(name.fill).toBe('#ffffff')
+    expect(name.shadow).toBe('rgba(0, 0, 0, 0.55)')
+    const title = texts.find((t) => t.text === '业务经理')!
+    expect(title.fill).toBe('rgba(255, 255, 255, 0.82)')
+  })
+
+  it('配色选中态看实际生效档位：深色图上选墨蓝高亮「自动」，切回简洁白恢复高亮「墨蓝」', async () => {
+    const page = await setup({ textColor: 'navy' })
+    page.draw()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(page.data.colorTone).toBe('auto')
+    // 存储值没有被改写：切回白底后原色系恢复并重新高亮
+    expect(page.data.layout.textColor).toBe('navy')
+    page.setData({ bgId: '' })
+    page.draw()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(page.data.colorTone).toBe('navy')
+  })
+
+  it('绘制：墨蓝 / 墨绿字在白底走深字系，主字与次要字换色、不加投影，强调句仍用品牌主色', async () => {
     const { currentPosterPalette } = await import('../utils/themePalette')
     const { primary } = currentPosterPalette()
     for (const [color, main, dim] of [
@@ -3685,7 +3739,8 @@ describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () =>
       ['forest', '#1d4d3a', '#4f7362'],
     ] as const) {
       const page = await setup({ textColor: color })
-      const geo = page.computeGeometry(320, 460, true)
+      page.setData({ bgId: '' })
+      const geo = page.computeGeometry(320, 460, false)
       expect(geo.light).toBe(false)
       const texts: Array<{ text: string; fill: string; shadow: string }> = []
       const ctx: any = {
@@ -3978,10 +4033,25 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     expect(text.indexOf('custom-row')).toBeGreaterThanOrEqual(0)
     expect(text.indexOf('custom-row')).toBeLessThan(text.indexOf('>配色</text>'))
     expect(text.indexOf('custom-row')).toBeLessThan(text.indexOf('font-row'))
-    // 配色六档：原有三档 + 暖白 / 墨蓝 / 墨绿色系档；两行网格排在字体网格之前
+    // 配色按背景分组：有图只给浅字系（自动 / 浅色 / 暖白），简洁白才给深字系（自动 / 深色 / 墨蓝 / 墨绿）
     for (const c of ['auto', 'light', 'warm', 'dark', 'navy', 'forest']) {
       expect(text).toContain(`data-color="${c}"`)
     }
+    const lightGroup = text.slice(text.indexOf('text-color-chips cols-3'), text.indexOf('text-color-chips cols-4'))
+    expect(lightGroup).toContain('data-color="light"')
+    expect(lightGroup).toContain('data-color="warm"')
+    expect(lightGroup).not.toContain('data-color="dark"')
+    expect(lightGroup).not.toContain('data-color="navy"')
+    expect(lightGroup).not.toContain('data-color="forest"')
+    const darkGroup = text.slice(text.indexOf('text-color-chips cols-4'), text.indexOf('font-row'))
+    expect(darkGroup).toContain('data-color="dark"')
+    expect(darkGroup).toContain('data-color="navy"')
+    expect(darkGroup).toContain('data-color="forest"')
+    expect(darkGroup).not.toContain('data-color="light"')
+    expect(darkGroup).not.toContain('data-color="warm"')
+    // 选中态按实际生效档位 colorTone 高亮，不按存储值（否则深底选深字时两组都没高亮）
+    expect(text).toContain("colorTone === 'auto'")
+    expect(text).not.toContain('layout.textColor ===')
     expect(text.indexOf('text-color-row')).toBeGreaterThanOrEqual(0)
     expect(text.indexOf('text-color-row')).toBeLessThan(text.indexOf('font-row'))
     expect(wxss).toContain('.text-color-chips {')

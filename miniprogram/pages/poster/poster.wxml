@@ -291,17 +291,22 @@
         />
         <text class="custom-clear" wx:if="{{layout.customText}}" bindtap="clearCustomText">清空</text>
       </view>
-      <!-- 配色六档：自动按背景明暗切换；浅色 / 暖白属深底浅字系，深色 / 墨蓝 / 墨绿属浅底深字系。
-           3 列两行网格与下方十档字体网格同构，标签等宽保证两行网格左边界对齐。 -->
+      <!-- 配色按背景明暗分组：海报素材绝大多数是压深的深色底，有图时只给浅字系
+           （自动 / 浅色 / 暖白），选了深色字会糊在图上；只有「简洁白」白底才给深字系
+           （自动 / 深色 / 墨蓝 / 墨绿）。选中态看 colorTone（实际生效档位），
+           背景与存储档位不匹配时高亮「自动」且实际按自动渲染。 -->
       <view class="text-color-row">
         <text class="opt-sub">配色</text>
-        <view class="text-color-chips">
-          <view class="chip {{layout.textColor === 'auto' ? 'on' : ''}}" data-color="auto" bindtap="pickTextColor">自动</view>
-          <view class="chip {{layout.textColor === 'light' ? 'on' : ''}}" data-color="light" bindtap="pickTextColor">浅色</view>
-          <view class="chip {{layout.textColor === 'warm' ? 'on' : ''}}" data-color="warm" bindtap="pickTextColor">暖白</view>
-          <view class="chip {{layout.textColor === 'dark' ? 'on' : ''}}" data-color="dark" bindtap="pickTextColor">深色</view>
-          <view class="chip {{layout.textColor === 'navy' ? 'on' : ''}}" data-color="navy" bindtap="pickTextColor">墨蓝</view>
-          <view class="chip {{layout.textColor === 'forest' ? 'on' : ''}}" data-color="forest" bindtap="pickTextColor">墨绿</view>
+        <view class="text-color-chips cols-3" wx:if="{{bgId}}">
+          <view class="chip {{colorTone === 'auto' ? 'on' : ''}}" data-color="auto" bindtap="pickTextColor">自动</view>
+          <view class="chip {{colorTone === 'light' ? 'on' : ''}}" data-color="light" bindtap="pickTextColor">浅色</view>
+          <view class="chip {{colorTone === 'warm' ? 'on' : ''}}" data-color="warm" bindtap="pickTextColor">暖白</view>
+        </view>
+        <view class="text-color-chips cols-4" wx:else>
+          <view class="chip {{colorTone === 'auto' ? 'on' : ''}}" data-color="auto" bindtap="pickTextColor">自动</view>
+          <view class="chip {{colorTone === 'dark' ? 'on' : ''}}" data-color="dark" bindtap="pickTextColor">深色</view>
+          <view class="chip {{colorTone === 'navy' ? 'on' : ''}}" data-color="navy" bindtap="pickTextColor">墨蓝</view>
+          <view class="chip {{colorTone === 'forest' ? 'on' : ''}}" data-color="forest" bindtap="pickTextColor">墨绿</view>
         </view>
       </view>
       <view class="font-row">

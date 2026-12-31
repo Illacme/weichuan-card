@@ -1553,11 +1553,13 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .font-row .opt-sub { width: 72rpx; line-height: 56rpx; }
 .font-row .font-chips { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8rpx; }
 .font-row .chip { padding: 0 4rpx; font-size: 22rpx; text-align: center; }
-/* 文字页配色六档：与下方十档字体网格同构（左标签 72rpx + 右侧等分列宽），
-   6 列单行排下、不撑高抽屉（两行网格会多占 30px，文字页内容就超出 190px 滚动区）。 */
+/* 文字页配色：按背景明暗只给能用的一组——有图给浅字系 3 档（自动 / 浅色 / 暖白），
+   简洁白给深字系 4 档（自动 / 深色 / 墨蓝 / 墨绿）。与下方十档字体网格同构
+   （左标签 72rpx + 右侧等分列宽），单行排下不撑高抽屉。 */
 .text-color-row { display: flex; align-items: flex-start; }
 .text-color-row .opt-sub { width: 72rpx; line-height: 56rpx; }
-.text-color-chips { flex: 1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8rpx; }
+.text-color-chips { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8rpx; }
+.text-color-chips.cols-4 { grid-template-columns: repeat(4, 1fr); }
 .text-color-chips .chip { padding: 0 4rpx; font-size: 22rpx; text-align: center; }
 
 /* 自定义文案输入：一行搞定，右侧「清空」只在有内容时出现。
