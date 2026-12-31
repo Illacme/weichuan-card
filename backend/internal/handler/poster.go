@@ -552,7 +552,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 				// 访客看到的和员工进页面看到的必须是同一张。
 				layout, followCompany, companyLayout, configured := effectivePosterLayout(db, e.CompanyID, nil)
 				c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-					staffID, "", nil, layout, false, true, followCompany, companyLayout, configured)})
+					staffID, "", nil, layout, false, true, followCompany, companyLayout, configured, nil)})
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
@@ -563,7 +563,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		layout, followCompany, companyLayout, configured := effectivePosterLayout(db, e.CompanyID, &p)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
 			staffID, p.BgID, publicPosterBackgrounds(p.BgID, bgs), layout, true, p.FollowDaily,
-			followCompany, companyLayout, configured)})
+			followCompany, companyLayout, configured, nil)})
 	})
 
 	r.GET("/api/employee/poster-prefs", emp, func(c *gin.Context) {
@@ -582,7 +582,8 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 				// 编辑入口——否则还得为这个判断单独打一次 /api/employee/me。
 				layout, followCompany, companyLayout, configured := effectivePosterLayout(db, companyID, nil)
 				c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-					staffID, "", nil, layout, false, true, followCompany, companyLayout, configured)})
+					staffID, "", nil, layout, false, true, followCompany, companyLayout, configured,
+					effectivePosterCopywriting(db, companyID))})
 				return
 			}
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
@@ -591,7 +592,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		layout, followCompany, companyLayout, configured := effectivePosterLayout(db, companyID, &p)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
 			staffID, p.BgID, decodePosterBackgrounds(p.Backgrounds), layout, true, p.FollowDaily,
-			followCompany, companyLayout, configured)})
+			followCompany, companyLayout, configured, effectivePosterCopywriting(db, companyID))})
 	})
 
 	r.PUT("/api/employee/poster-prefs", emp, func(c *gin.Context) {
@@ -691,7 +692,8 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		// layout 回传的是**生效版式**：跟随企业时把刚存的个人项与企业模板合并后再回。
 		effLayout, effFollow, companyLayout, configured := effectivePosterLayout(db, companyID, &p)
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": posterPrefPayload(
-			staffID, bgID, bgs, effLayout, true, followDaily, effFollow, companyLayout, configured)})
+			staffID, bgID, bgs, effLayout, true, followDaily, effFollow, companyLayout, configured,
+			effectivePosterCopywriting(db, companyID))})
 	})
 }
 
@@ -823,15 +825,21 @@ func effectivePosterLayout(db *gorm.DB, companyID int64, p *model.PosterPref) (l
 // followCompany / companyTemplate / companyLayout（0097）：layout 已是**生效版式**
 // （跟随企业时已合并企业模板），端上直接照 layout 渲染即可；companyLayout 单独回传
 // 是为了「恢复跟随企业」时本地立即切回企业模板，不必再打一次接口。
-func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layout PosterLayout, exists bool, followDaily bool, followCompany bool, companyLayout PosterLayout, companyTemplate bool) gin.H {
+func posterPrefPayload(staffID int64, bgID string, bgs []PosterBackground, layout PosterLayout, exists bool, followDaily bool, followCompany bool, companyLayout PosterLayout, companyTemplate bool, copywriting []string) gin.H {
 	if bgs == nil {
 		bgs = []PosterBackground{} // 序列化成 []，客户端不必判 null
 	}
-	return gin.H{
+	payload := gin.H{
 		"staffId": staffID, "bgId": bgID, "backgrounds": bgs, "layout": layout, "exists": exists,
 		"followDaily": followDaily, "followCompany": followCompany,
 		"companyLayout": companyLayout, "companyTemplate": companyTemplate,
 	}
+	// 朋友圈文案（0109）只下发给登录员工本人端：公开快照（访客）不传该参数，
+	// 避免把企业物料挂到无鉴权接口上。员工端恒非空（未配置时回落通用模板）。
+	if copywriting != nil {
+		payload["copywriting"] = copywriting
+	}
+	return payload
 }
 
 // decodePosterLayout 读库并归一。库里可能有历史脏值（改过白名单 / 手工改库），

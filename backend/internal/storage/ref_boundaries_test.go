@@ -353,8 +353,12 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		// 钉住「绝对客户域名 URL 不被二次拼接」。它不是页面消费点，
 		// 但同样引用 assetUrl，必须登记在本清单里。
 		"tests/public_origin_asset_url.spec.ts": true,
-		"utils/request.ts":                      true,
-		"utils/team.ts":                         true,
+		// 动态海报字体子集：后端下发字体文件相对路径（/api/assets/poster-fonts/...），
+		// wx.loadFontFace 的 source 必须是完整 URL，故经 assetUrl 拼绝对地址；
+		// 绝对 URL 原样返回，只兜底相对键（与其它端上资源同一口径）。
+		"utils/posterFontLoader.ts": true,
+		"utils/request.ts":          true,
+		"utils/team.ts":             true,
 	}
 	require.Equal(t, want, got,
 		"小程序 assetUrl 消费文件集合变了：新增消费点必须确认端上 URL 形态契约")

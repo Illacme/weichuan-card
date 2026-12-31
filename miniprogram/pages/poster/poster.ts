@@ -430,6 +430,45 @@ export const ELEMENT_OPTIONS = [
   { field: 'showQr', label: '小程序码' },
 ]
 
+// 企业未配置朋友圈文案时的通用兜底（与后端 defaultPosterCopywriting 同文）。
+// 占位符约定：{{name}} 姓名、{{company}} 公司全称、{{phone}} 手机、{{title}} 职位。
+export const DEFAULT_POSTER_COPYWRITING = [
+  '我是{{company}}的{{name}}，有需要随时联系我：{{phone}}',
+  '{{company}} · {{name}}｜专业服务，欢迎随时咨询 {{phone}}',
+  '交个朋友，我是{{name}}（{{company}}），电话 {{phone}}，需要时找我。',
+]
+
+// 把一条文案模板里的占位符替换成当前员工信息；缺失字段替换为空串。
+export function fillPosterCopywriting(tpl: string, card: any): string {
+  const emp = (card && card.employee) || {}
+  const comp = (card && card.company) || {}
+  const values: Record<string, string> = {
+    name: String(emp.name || '').trim(),
+    title: String(emp.title || '').trim(),
+    company: String(comp.fullName || comp.shortName || '').trim(),
+    phone: String(emp.phone || '').trim(),
+  }
+  return String(tpl || '')
+    .replace(/\{\{\s*(name|company|phone|title)\s*\}\}/g, (_m, key: string) => values[key] || '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
+}
+
+// 生成「可复制」的朋友圈文案列表：逐条替换占位符、去空、去重，保持企业配置顺序。
+export function buildCopywritingList(templates: any, card: any): string[] {
+  const list: string[] = []
+  const seen: Record<string, boolean> = {}
+  if (!Array.isArray(templates)) return list
+  for (const t of templates) {
+    if (typeof t !== 'string') continue
+    const filled = fillPosterCopywriting(t, card)
+    if (!filled || seen[filled]) continue
+    seen[filled] = true
+    list.push(filled)
+  }
+  return list
+}
+
 export function emptyElementFields(card: any, qrUrl: string): string[] {
   const emp = (card && card.employee) || {}
   const comp = (card && card.company) || {}
@@ -547,6 +586,10 @@ Page({
     companySlogan: '',
     // 恢复企业模板前的自定义确认弹窗（右上角 × / 点遮罩 / 取消都可关闭）
     restoreConfirmVisible: false,
+    // 朋友圈文案弹层（0109）：copywritingList 是已替换当前员工信息的可复制文案，
+    // 由 buildState 从 /api/employee/poster-prefs 下发（缺省回落通用模板）。
+    copywritingOpen: false,
+    copywritingList: [] as string[],
     // 底部面板：工具条（背景 / 版式 / 元素 / 配色 / 头像 / 位置）+ 只显示
     // 当前工具的那一行选项。默认落在背景上——换背景是最高频的操作。
     tool: 'bg',
@@ -986,6 +1029,11 @@ Page({
     // 说明员工根本没调过，此时默认版式本来就是他要的效果）。
     // 0097：跟随企业的员工即使没有设置行（exists=false），也以服务端下发的生效版式
     // （企业模板）为准——否则新员工永远看不到企业模板，只有自己改过的人看得到。
+    // 朋友圈文案（0109）：仅本人端计算并展示入口；公开快照不下发文案，访客也不需要。
+    const rawCopy = pd && Array.isArray(pd.copywriting) && pd.copywriting.length
+      ? pd.copywriting
+      : DEFAULT_POSTER_COPYWRITING
+    const copywritingList = owner ? buildCopywritingList(rawCopy, cardResp) : []
     const followCompany = !!(pd && pd.followCompany === true)
     const companyTemplate = !!(pd && pd.companyTemplate === true)
     const companyLayout = pd && pd.companyLayout ? normalizeLayout(pd.companyLayout) : null
@@ -1022,6 +1070,7 @@ Page({
       // 或用户手挑了别的背景，都为 null——currentBg 不会误取到它。
       dailyBg: dailyPick && bgId === dailyPick.id ? dailyPick : null,
       canEdit: owner,
+      copywritingList,
       followDaily,
       followCompany,
       companyTemplate,
@@ -1587,6 +1636,39 @@ Page({
   stopModalTap() {},
   // 遮罩吞掉触摸移动，防止穿透到抽屉跟手手势
   stopModalMove() {},
+  // 朋友圈文案（0109）：海报页底部入口打开弹层，列出自定义/通用文案（已填好
+  // 当前员工姓名、公司、电话），点「一键复制」写入剪贴板后引导去朋友圈粘贴。
+  openCopywriting() {
+    if (!this.data.canEdit) return
+    if (!(this.data.copywritingList || []).length) {
+      wx.showToast({ title: '文案生成中，请稍候', icon: 'none' })
+      return
+    }
+    this.setData({ copywritingOpen: true })
+  },
+  closeCopywriting() {
+    if (!this.data.copywritingOpen) return
+    this.setData({ copywritingOpen: false })
+  },
+  async copyPosterCopywriting(e: any) {
+    const idx = parseInt(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.index, 10) || 0
+    const text = (this.data.copywritingList || [])[idx] || ''
+    if (!text) return
+    // setClipboardData 属微信隐私接口：与「复制全部信息」同口径，先取得隐私授权。
+    const ok = await ensurePrivacy(this)
+    if (!ok) {
+      wx.showToast({ title: '需同意隐私政策才能复制', icon: 'none' })
+      return
+    }
+    wx.setClipboardData({
+      data: text,
+      success: () => {
+        this.setData({ copywritingOpen: false })
+        wx.showToast({ title: '已复制，去朋友圈粘贴发布', icon: 'none' })
+      },
+      fail: () => wx.showToast({ title: '复制失败，请稍后重试', icon: 'none' }),
+    })
+  },
   // 点「恢复」才执行覆盖：先关弹窗，再本地立即切换并同步后端。
   confirmRestoreCompany() {
     this.closeRestoreConfirm()

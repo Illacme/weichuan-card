@@ -392,6 +392,9 @@
 
   <view class="actions" style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px">
     <button class="save-btn" bindtap="save">保存到相册</button>
+    <!-- 朋友圈文案入口（0109）：仅本人可编辑时出现，打开弹层一键复制已替换
+         当前员工信息的文案；访客只读态不显示，避免复制出张冠李戴的话术。 -->
+    <button class="copy-btn" wx:if="{{canEdit}}" bindtap="openCopywriting">朋友圈文案</button>
     <button class="share-btn" bindtap="share">发送给好友</button>
   </view>
 </view>
@@ -410,6 +413,25 @@
       <view class="restore-modal-cancel" catchtap="closeRestoreConfirm">取消</view>
       <view class="restore-modal-ok" catchtap="confirmRestoreCompany">恢复</view>
     </view>
+  </view>
+</view>
+
+<!-- 朋友圈文案弹层（0109）：底部「朋友圈文案」入口打开，文案已按当前员工
+     姓名 / 公司 / 电话替换占位符；点「一键复制」写剪贴板，引导去朋友圈粘贴。
+     关闭方式与恢复模板弹窗一致：右上角 × / 点遮罩，遮罩吞掉触摸防穿透。 -->
+<view class="copy-modal-mask" wx:if="{{copywritingOpen}}" catchtap="closeCopywriting" catchtouchmove="stopModalMove">
+  <view class="copy-modal" catchtap="stopModalTap">
+    <view class="copy-modal-head">
+      <text class="copy-modal-title">朋友圈文案</text>
+      <view class="copy-modal-x" bindtap="closeCopywriting">×</view>
+    </view>
+    <text class="copy-modal-desc">选一条一键复制，打开朋友圈粘贴发布即可</text>
+    <scroll-view scroll-y class="copy-modal-list">
+      <view wx:for="{{copywritingList}}" wx:key="*this" class="copy-card">
+        <text class="copy-card-text">{{item}}</text>
+        <button class="copy-card-btn" data-index="{{index}}" catchtap="copyPosterCopywriting">一键复制</button>
+      </view>
+    </scroll-view>
   </view>
 </view>
 

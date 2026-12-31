@@ -89,33 +89,61 @@ func applyPackPosterTemplate(tx *gorm.DB, companyID int64, p *industrypack.Pack)
 	if err := upsertCompanyPosterTemplate(tx, companyID, layout); err != nil {
 		return fmt.Errorf("应用行业包 %s 的海报默认值失败：%w", p.Code, err)
 	}
+	if p.Poster != nil && len(p.Poster.Copywriting) > 0 {
+		if err := setCompanyPosterCopywriting(tx, companyID, p.Poster.Copywriting); err != nil {
+			return fmt.Errorf("应用行业包 %s 的朋友圈文案失败：%w", p.Code, err)
+		}
+	}
 	return nil
 }
 
 // applyPackPosterUpdates 把升级 / 换包计划里决定采用的海报字段写入企业模板行。
 // updates 的键是 PosterLayout 的 JSON 字段名（template / textColor / posterFont /
-// customText），值来自目标包；未出现的字段保持现网值（客户改过的冲突项保留）。
+// customText）或 posterCopywriting（朋友圈文案 JSON 数组）；值来自目标包；
+// 未出现的字段保持现网值（客户改过的冲突项保留）。
 func applyPackPosterUpdates(tx *gorm.DB, companyID int64, updates map[string]any) error {
 	if len(updates) == 0 {
 		return nil
 	}
 	layout, _ := companyPosterTemplate(tx, companyID)
+	var copywriting []string
+	writeCopy := false
 	for k, v := range updates {
-		s, _ := v.(string)
 		switch k {
-		case "template":
-			layout.Template = model.NormalizePosterTemplate(s)
-		case "textColor":
-			layout.TextColor = model.NormalizePosterTextColor(s)
-		case "posterFont":
-			layout.PosterFont = normalizePosterFont(s)
-		case "customText":
-			layout.CustomText = normalizePosterText(s)
+		case "posterCopywriting":
+			writeCopy = true
+			switch arr := v.(type) {
+			case []string:
+				copywriting = arr
+			case []any:
+				for _, it := range arr {
+					if s, ok := it.(string); ok {
+						copywriting = append(copywriting, s)
+					}
+				}
+			}
+		case "template", "textColor", "posterFont", "customText":
+			s, _ := v.(string)
+			switch k {
+			case "template":
+				layout.Template = model.NormalizePosterTemplate(s)
+			case "textColor":
+				layout.TextColor = model.NormalizePosterTextColor(s)
+			case "posterFont":
+				layout.PosterFont = normalizePosterFont(s)
+			case "customText":
+				layout.CustomText = normalizePosterText(s)
+			}
 		}
 	}
 	layout = enterprisePosterLayout(layout)
 	if err := upsertCompanyPosterTemplate(tx, companyID, layout); err != nil {
 		return fmt.Errorf("更新企业海报模板失败：%w", err)
+	}
+	if writeCopy {
+		if err := setCompanyPosterCopywriting(tx, companyID, copywriting); err != nil {
+			return fmt.Errorf("更新企业朋友圈文案失败：%w", err)
+		}
 	}
 	return nil
 }

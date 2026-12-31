@@ -27,18 +27,37 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 	admin := middleware.AuthMiddleware(db, "admin")
 
 	r.GET("/api/admin/poster-template", admin, func(c *gin.Context) {
-		layout, configured := companyPosterTemplate(db, targetCompanyID(c))
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"layout": layout, "configured": configured}})
+		companyID := targetCompanyID(c)
+		layout, configured := companyPosterTemplate(db, companyID)
+		// 朋友圈文案模板（0109）：企业未配置时回空数组（员工端会用系统通用模板），
+		// 不在这里回通用模板——否则管理员一保存就把通用文案固化进企业行。
+		copyItems := sanitizePosterCopywriting(companyPosterCopywriting(db, companyID))
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+			"layout": layout, "configured": configured, "copywriting": copyItems,
+		}})
 	})
 
 	r.PUT("/api/admin/poster-template", admin, func(c *gin.Context) {
 		companyID := targetCompanyID(c)
 		var req struct {
 			Layout posterLayoutPatch `json:"layout"`
+			// Copywriting 朋友圈文案模板：nil = 老客户端没传，保持库里原值（向后兼容）；
+			// 传空数组 = 清空企业文案（员工端回落系统通用模板）。
+			Copywriting *[]string `json:"copywriting"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
+		}
+		var copyItems []string
+		writeCopy := false
+		if req.Copywriting != nil {
+			parsed, err := normalizePosterCopywritingStrict(*req.Copywriting)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
+				return
+			}
+			copyItems, writeCopy = parsed, true
 		}
 		// 与员工端同一套白名单归一（脏值吸收成默认 / 夹紧），企业模板也不例外。
 		layout := req.Layout.resolve()
@@ -56,6 +75,9 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 		switch {
 		case errors.Is(err, gorm.ErrRecordNotFound):
 			row = model.PosterTemplate{CompanyID: companyID, Layout: string(layoutJSON), UpdatedAt: now}
+			if writeCopy {
+				row.Copywriting = encodePosterCopywriting(copyItems)
+			}
 			if err := db.Create(&row).Error; err != nil {
 				dbWriteFailed(c, "保存企业海报模板", "保存失败，请稍后重试", err)
 				return
@@ -65,6 +87,9 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 			return
 		default:
 			row.Layout, row.UpdatedAt = string(layoutJSON), now
+			if writeCopy {
+				row.Copywriting = encodePosterCopywriting(copyItems)
+			}
 			if err := db.Save(&row).Error; err != nil {
 				dbWriteFailed(c, "保存企业海报模板", "保存失败，请稍后重试", err)
 				return
@@ -73,9 +98,12 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 		audit.Record(db, c, audit.Entry{
 			Action: audit.ActionPosterTemplateSave, TargetType: "company",
 			TargetID: strconv.FormatInt(companyID, 10),
-			Detail:   map[string]any{"template": layout.Template},
+			Detail:   map[string]any{"template": layout.Template, "copywriting": len(sanitizePosterCopywriting(companyPosterCopywriting(db, companyID)))},
 		})
-		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"layout": layout, "configured": true}})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
+			"layout": layout, "configured": true,
+			"copywriting": sanitizePosterCopywriting(companyPosterCopywriting(db, companyID)),
+		}})
 	})
 
 	r.DELETE("/api/admin/poster-template", admin, func(c *gin.Context) {
@@ -92,7 +120,7 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 			})
 		}
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
-			"layout": DefaultPosterLayout(), "configured": false,
+			"layout": DefaultPosterLayout(), "configured": false, "copywriting": []string{},
 		}})
 	})
 }

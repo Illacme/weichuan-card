@@ -263,6 +263,7 @@ export type IndustryPackPosterAdoptField =
   | 'posterTextColor'
   | 'posterFont'
   | 'posterCustomText'
+  | 'posterCopywriting'
 
 /** 应用行业包（升级 / 首次绑定 / 换包）时一项被采用 / 被保留（客户改过）的配置差异 */
 export interface IndustryPackApplyChange {

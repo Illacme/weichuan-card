@@ -759,6 +759,7 @@ CREATE TABLE IF NOT EXISTS poster_templates (
   company_id  BIGINT      NOT NULL DEFAULT 0 COMMENT '企业 id（一家企业一行）',
   layout      TEXT        NULL COMMENT '企业海报版式 JSON（白名单归一后写入）',
   updated_at  DATETIME    NULL,
+  copywriting TEXT        NULL COMMENT '朋友圈文案模板 JSON 数组（0109），空=使用系统通用模板',
   PRIMARY KEY (id),
   UNIQUE KEY uniq_poster_template_company (company_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业级海报模板（0097）';

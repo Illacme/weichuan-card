@@ -207,7 +207,7 @@ func (p *packUpgradePlan) adoptConflicts(fields []string) ([]string, error) {
 
 // planPackUpgrade 生成「已绑定企业按当前版本升级 / 换包」的计划：基线来自
 // company.industry_pack_snapshot（上次应用时的有效默认值），版本必须与记账一致。
-func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout) (*packUpgradePlan, error) {
+func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout, curCopy []string) (*packUpgradePlan, error) {
 	if comp.IndustryPackSnapshot == nil || strings.TrimSpace(*comp.IndustryPackSnapshot) == "" {
 		return nil, &packUpgradeRejected{msg: "该企业缺少上次应用行业包的基线快照，无法判断哪些项被客户改过，本次未应用"}
 	}
@@ -219,7 +219,7 @@ func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLay
 		return nil, &packUpgradeRejected{msg: fmt.Sprintf(
 			"行业包基线快照版本（%s）与记账版本（%s）不一致，无法安全应用", base.Version, comp.IndustryPackVersion)}
 	}
-	return buildPackPlanFull(hl, cats, curPoster, *base, industrypack.BuildSnapshot(p), packCategoryIcons(p)), nil
+	return buildPackPlanFull(hl, cats, curPoster, curCopy, *base, industrypack.BuildSnapshot(p), packCategoryIcons(p)), nil
 }
 
 // normalizeVariantJSONForCompare 把现网 / 基线 / 目标的 layout_variants 统一成同一形状：
@@ -252,13 +252,14 @@ func variantSummaryText(raw string) string {
 // targetIcons 是目标包各类声明的默认封面素材（按包内顺序）：已有同名分类且 Icon 为空时
 // 记入 iconFills（只在 Icon 为空时补，客户设过图的不覆盖）；新增分类创建时直接带图。
 func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, target industrypack.Snapshot, targetIcons []packCategoryIcon) *packUpgradePlan {
-	return buildPackPlanFull(hl, cats, DefaultPosterLayout(), base, target, targetIcons)
+	return buildPackPlanFull(hl, cats, DefaultPosterLayout(), nil, base, target, targetIcons)
 }
 
 // buildPackPlanFull 与 buildPackPlan 相同，额外接收企业当前生效的海报模板
-// （curPoster），用于把行业包的海报默认值并入同一套「基线比较 / 冲突保留 /
-// 可逐项采用」计划。单测不关心海报时可直接用 buildPackPlan（按默认版式）。
-func buildPackPlanFull(hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout, base, target industrypack.Snapshot, targetIcons []packCategoryIcon) *packUpgradePlan {
+// （curPoster）与朋友圈文案（curCopy），用于把行业包的海报默认值并入同一套
+// 「基线比较 / 冲突保留 / 可逐项采用」计划。单测不关心海报时可直接用
+// buildPackPlan（按默认版式、无文案）。
+func buildPackPlanFull(hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout, curCopy []string, base, target industrypack.Snapshot, targetIcons []packCategoryIcon) *packUpgradePlan {
 	plan := &packUpgradePlan{
 		layoutUpdates:       map[string]any{},
 		posterUpdates:       map[string]any{},
@@ -470,6 +471,29 @@ func buildPackPlanFull(hl model.HomeLayout, cats []model.AchievementCategory, cu
 				}
 				return v
 			})
+		// 朋友圈文案：现网（企业模板 copywriting 列）== 基线（快照里的文案；老快照
+		// 无该键视为未配置）→ 采用新包文案；否则进冲突保留客户当前文案，可用
+		// adoptFields 的 posterCopywriting 采用新包。比较忽略 nil/空切片差异与空白。
+		baseCopy := []string(nil)
+		if base.Poster != nil {
+			baseCopy = base.Poster.Copywriting
+		}
+		targetCopy := target.Poster.Copywriting
+		curCopyClean := sanitizePosterCopywriting(curCopy)
+		if posterCopywritingEqual(curCopyClean, baseCopy) {
+			if !posterCopywritingEqual(targetCopy, curCopyClean) {
+				plan.posterUpdates["posterCopywriting"] = sanitizePosterCopywriting(targetCopy)
+				plan.applied = append(plan.applied, packUpgradeChange{
+					Field: "posterCopywriting", Label: "朋友圈文案",
+					From: posterCopywritingSummary(curCopyClean), To: posterCopywritingSummary(targetCopy),
+				})
+			}
+		} else if !posterCopywritingEqual(targetCopy, curCopyClean) {
+			plan.recordPosterConflict(packUpgradeChange{
+				Field: "posterCopywriting", Label: "朋友圈文案",
+				From: posterCopywritingSummary(curCopyClean), To: posterCopywritingSummary(targetCopy),
+			}, "posterCopywriting", sanitizePosterCopywriting(targetCopy))
+		}
 	}
 
 	// 版式有任何变更就递增展示配置版本（0067），端上才会自动重拉。
@@ -592,7 +616,8 @@ func resolvePackUpgrade(ctx context.Context, q *gorm.DB, id int64) (model.Compan
 		return comp, nil, nil, err
 	}
 	curPoster, _ := companyPosterTemplate(q, id)
-	plan, err := planPackUpgrade(&comp, p, hl, cats, curPoster)
+	curCopy := companyPosterCopywriting(q, id)
+	plan, err := planPackUpgrade(&comp, p, hl, cats, curPoster, curCopy)
 	if err != nil {
 		return comp, nil, nil, err
 	}

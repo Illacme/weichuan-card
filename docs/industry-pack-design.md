@@ -342,6 +342,19 @@ P0 不做的：
 守门：`TestAllPacksCarryPosterDefaults` / `TestValidatePoster` / `TestPackPoster*`，
 以及 `PosterTemplate.spec.ts` 的套用与未绑定不渲染用例。
 
+> **朋友圈文案入口（0109，2026-12-31 追加）**：文案不再只停留在后台只读展示——
+> `poster_templates` 新增 `copywriting` 列（JSON 字符串数组），开通 / 绑定 / 换包 / 升级时
+> 与海报四项一起从行业包复制进企业模板行；升级计划新增冲突字段 `posterCopywriting`
+> （快照 `poster.copywriting` 记录基线，老快照缺键按未配置比较），可用 `adoptFields` 采用新包文案。
+> 后台「海报模板」页可编辑 / 增删文案（最多 5 条、单条 ≤80 字、去重），`PUT /api/admin/poster-template`
+> 支持 `copywriting`（不传保持原值、空数组清空）；「套用行业包默认」同时填入文案。
+> 员工端 `GET/PUT /api/employee/poster-prefs` 新增下发 `copywriting`（企业文案，未配置回落系统
+> 通用 3 条模板；公开快照 `/api/poster-prefs` 不下发）。小程序海报页底栏新增「朋友圈文案」入口
+> （仅本人可编辑时显示），弹层列出已按当前员工姓名 / 公司 / 电话 / 职位替换占位符的文案，
+> 点「一键复制」写剪贴板并提示去朋友圈粘贴发布（先经 `ensurePrivacy` 隐私授权）。
+> 守门：`TestPosterCopywriting*` / `TestPackPosterCopywriting*`、`poster_copywriting.spec.ts`
+> 与 `PosterTemplate.spec.ts` 文案编辑用例。
+
 ### P2：通用字段 + 动态表单 + 升级 diff（已落地 2026-12-16）
 
 这是行业包真正拉开差距的一步，也是成本最高的一步。**不引入 `company_pack_overrides`**：

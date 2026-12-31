@@ -1337,10 +1337,14 @@ type PosterPref struct {
 // 个人标语（customText）、位移与当日日期样式始终归员工自己（见 handler/poster.go
 // 的 mergePosterLayout），所以本表里的 Layout 存的是完整合法版式但个人项恒为默认值。
 type PosterTemplate struct {
-	ID        int64     `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
-	CompanyID int64     `gorm:"column:company_id;uniqueIndex" json:"companyId"`
-	Layout    string    `gorm:"column:layout;type:text" json:"-"` // 版式 JSON（见 handler/poster.go）
-	UpdatedAt time.Time `gorm:"column:updated_at" json:"updatedAt"`
+	ID        int64  `gorm:"primaryKey;autoIncrement;column:id" json:"-"`
+	CompanyID int64  `gorm:"column:company_id;uniqueIndex" json:"companyId"`
+	Layout    string `gorm:"column:layout;type:text" json:"-"` // 版式 JSON（见 handler/poster.go）
+	// Copywriting 朋友圈文案模板 JSON 数组（0109）。企业级物料：员工端海报页
+	// 「朋友圈文案」一键复制时逐条替换占位符。空串 = 未配置，员工端回落到
+	// 系统通用模板（见 handler/poster_copywriting.go），不会出现「有的企业没有入口」。
+	Copywriting string    `gorm:"column:copywriting;type:text" json:"-"`
+	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updatedAt"`
 }
 
 // CompanyWecomBot 企业微信「群机器人」通知配置（0100；按企业唯一一行）。

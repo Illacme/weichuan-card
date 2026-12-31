@@ -88,6 +88,28 @@
         <div class="pt-tip">员工未填个人标语时显示这里的内容；员工填了自己的标语就覆盖，清空后回到企业默认。</div>
       </el-form-item>
 
+      <el-divider content-position="left">朋友圈文案</el-divider>
+      <el-form-item label="文案模板">
+        <div class="pt-copy-edit">
+          <div v-if="!copywriting.length" class="pt-copy-empty">
+            未配置企业文案，员工端将使用系统通用文案；也可以点上方「套用行业包默认」或手动添加。
+          </div>
+          <div v-for="(c, i) in copywriting" :key="i" class="pt-copy-item">
+            <el-input
+              v-model="copywriting[i]"
+              maxlength="80"
+              :placeholder="'如「我是{{company}}的{{name}}，欢迎联系：{{phone}}」'"
+            />
+            <button type="button" class="pt-copy-del" @click="removeCopywriting(i)">删除</button>
+          </div>
+          <el-button size="small" :disabled="copywriting.length >= MAX_COPYWRITING" @click="addCopywriting">添加一条</el-button>
+          <div class="pt-tip">
+            员工在小程序海报页点「朋友圈文案」可一键复制；<code v-pre>{{name}}</code> /
+            <code v-pre>{{company}}</code> / <code v-pre>{{phone}}</code> 会自动替换为该员工的信息。最多 5 条，单条 80 字以内。
+          </div>
+        </div>
+      </el-form-item>
+
       <el-divider content-position="left">显示元素</el-divider>
       <el-form-item v-for="t in TOGGLES" :key="t.key" :label="t.label">
         <el-switch v-model="(layout as any)[t.key]" />
@@ -223,6 +245,10 @@ const DEFAULT_LAYOUT: PosterLayoutData = {
 }
 
 const layout = reactive<PosterLayoutData>({ ...DEFAULT_LAYOUT })
+// 朋友圈文案模板（0109）：企业物料，留空则员工端回落系统通用文案。
+// 与版式分列保存，但仍随海报模板页一起编辑 / 保存 / 恢复默认。
+const MAX_COPYWRITING = 5
+const copywriting = ref<string[]>([])
 // 行业包推荐海报：只读展示，套用仅填入表单（仍需保存才落库）；包已下线时为 null。
 const packPoster = ref<IndustryPackPoster | null>(null)
 const packName = ref('')
@@ -254,6 +280,19 @@ function applyLayout(p: Partial<PosterLayoutData> | null | undefined) {
   }
 }
 
+function applyCopywriting(items: any) {
+  copywriting.value = Array.isArray(items)
+    ? items.filter((s: any) => typeof s === 'string').slice(0, MAX_COPYWRITING)
+    : []
+}
+function addCopywriting() {
+  if (copywriting.value.length >= MAX_COPYWRITING) return
+  copywriting.value.push('')
+}
+function removeCopywriting(i: number) {
+  copywriting.value.splice(i, 1)
+}
+
 // 只提交企业模板维度：默认标语作为员工未填时的兜底，随模板保存；
 // 个人项（位移 / 标语样式 / 员工字体 / dailyDateStyle）不随模板保存，
 // 后端也会把它们清回默认（员工自己的那几项从员工设置行读）。
@@ -277,7 +316,7 @@ function payload(): Partial<PosterLayoutData> {
   }
 }
 function formSnapshot(): string {
-  return JSON.stringify(payload())
+  return JSON.stringify({ layout: payload(), copywriting: copywriting.value.map((s) => s.trim()) })
 }
 const dirty = computed(() => loadOk.value && formSnapshot() !== savedSnapshot.value)
 const canSave = computed(() => loadOk.value && !loading.value)
@@ -303,7 +342,8 @@ function applyPackPoster() {
   layout.textColor = p.textColor
   layout.posterFont = p.posterFont
   layout.customText = p.customText
-  ElMessage.success('已填入行业包默认海报，确认后请点保存')
+  if (Array.isArray(p.copywriting) && p.copywriting.length) applyCopywriting(p.copywriting)
+  ElMessage.success('已填入行业包默认海报与朋友圈文案，确认后请点保存')
 }
 
 async function copyCopywriting(text: string) {
@@ -331,6 +371,7 @@ async function load() {
   try {
     const d = await getPosterTemplate()
     applyLayout(d?.layout)
+    applyCopywriting(d?.copywriting)
     configured.value = d?.configured === true
     savedSnapshot.value = formSnapshot()
     loadOk.value = true
@@ -349,8 +390,10 @@ async function save() {
   }
   saving.value = true
   try {
-    const d = await savePosterTemplate(payload())
+    const cleanCopy = copywriting.value.map((s) => s.trim()).filter((s) => !!s)
+    const d = await savePosterTemplate(payload(), cleanCopy)
     applyLayout(d?.layout)
+    applyCopywriting(d && Array.isArray(d.copywriting) ? d.copywriting : cleanCopy)
     configured.value = true
     savedSnapshot.value = formSnapshot()
     ElMessage.success('已保存企业海报模板，员工下次打开海报页即可看到')
@@ -376,6 +419,7 @@ async function resetDefault() {
   try {
     const d = await resetPosterTemplate()
     applyLayout(d?.layout)
+    applyCopywriting(d && Array.isArray(d.copywriting) ? d.copywriting : [])
     configured.value = d?.configured === true
     savedSnapshot.value = formSnapshot()
     ElMessage.success('已恢复默认海报模板')
@@ -562,5 +606,43 @@ defineExpose({ load, save, loading, saving, loadOk, canSave, dirty, configured }
   display: block;
   margin: 6px 0 0;
   line-height: 1.5;
+}
+
+.pt-copy-edit {
+  width: 100%;
+  max-width: 640px;
+}
+.pt-copy-empty {
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--el-border-color, #dcdfe6);
+  border-radius: 6px;
+  color: #909399;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pt-copy-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.pt-copy-item .el-input {
+  flex: 1;
+}
+.pt-copy-del {
+  flex-shrink: 0;
+  border: 1px solid var(--el-border-color, #dcdfe6);
+  background: #fff;
+  color: #606266;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pt-copy-del:hover {
+  color: #f56c6c;
+  border-color: #fbc4c4;
+  background: #fef0f0;
 }
 </style>

@@ -50,6 +50,12 @@ func TestPackPosterDefaultsOnOpen(t *testing.T) {
 	require.False(t, layout.ShowLandline)
 	require.Equal(t, 72, layout.AvatarSize)
 
+	// 朋友圈文案也复制进企业模板行（0109），不再只是包内只读内容
+	require.NotEmpty(t, row.Copywriting)
+	var copyInRow []string
+	require.NoError(t, json.Unmarshal([]byte(row.Copywriting), &copyInRow))
+	require.Equal(t, pack.Poster.Copywriting, copyInRow, "开通选包必须把朋友圈文案写入企业模板")
+
 	// 后台海报模板接口立刻能看到行业包默认值
 	_, body := plat.doWithCookie("GET", "/api/admin/poster-template?companyId="+strconv.FormatInt(cid, 10), nil)
 	require.EqualValues(t, 0, body["code"])
@@ -58,6 +64,12 @@ func TestPackPosterDefaultsOnOpen(t *testing.T) {
 	got := data["layout"].(map[string]interface{})
 	require.Equal(t, pack.Poster.Template, got["template"])
 	require.Equal(t, pack.Poster.CustomText, got["customText"])
+	gotCopy, ok := data["copywriting"].([]interface{})
+	require.True(t, ok, "后台应回显企业朋友圈文案数组")
+	require.Len(t, gotCopy, len(pack.Poster.Copywriting))
+	for i, c := range pack.Poster.Copywriting {
+		require.Equal(t, c, gotCopy[i], "后台回显企业朋友圈文案")
+	}
 }
 
 func TestPackPosterUpgradeAppliesAndRespectsCustomerEdits(t *testing.T) {

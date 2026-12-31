@@ -1753,7 +1753,9 @@ paths:
         默认标语 / 元素显隐 / 头像与小程序码尺寸，员工默认跟随；员工自己改版式后转为自定义，
         可在海报页「恢复跟随企业」。员工个人标语与字体可覆盖企业默认，位移与当日日期样式恒归员工自己。
         未配置时回内置默认版式 + `configured=false`；开通 / 绑定 / 换包 / 升级行业包时会按包里的
-        poster 默认值写入本模板（企业级四项；后台可用「套用行业包默认」把当前行业包默认值填回表单再保存）。按 `targetCompanyID` 隔离
+        poster 默认值写入本模板（企业级四项 + 朋友圈文案；后台可用「套用行业包默认」把当前行业包默认值填回表单再保存）。
+        `copywriting` 为企业朋友圈文案模板数组（0109，未配置时回空数组），员工端海报页一键复制时
+        自动把 `{{name}}` / `{{company}}` / `{{phone}}` 替换为该员工信息。按 `targetCompanyID` 隔离
         （企业管理员固定本企业，平台超管按 `?companyId=` 选企业）。
       security:
         - bearerAuth: []
@@ -1777,6 +1779,13 @@ paths:
                         description: 本企业是否已保存海报模板（false = 回内置默认版式）
                       layout:
                         $ref: "#/components/schemas/PosterLayout"
+                      copywriting:
+                        type: array
+                        description: 企业朋友圈文案模板（0109）；空数组 = 未配置，员工端使用系统通用文案
+                        maxItems: 5
+                        items:
+                          type: string
+                          maxLength: 80
     put:
       tags: [管理端]
       summary: 保存本企业海报模板（整份版式覆盖写）
@@ -1785,6 +1794,8 @@ paths:
         企业模板只管品牌级维度：版式 / 文字配色 / 默认字体 / 默认标语 / 元素显隐 / 头像与小程序码尺寸；
         个人项（位移 / 标语样式 / 员工字体 / dailyDateStyle）一律清回默认后入库，
         默认标语作为员工未填个人标语时的兜底（填了即覆盖）。
+        `copywriting` 为朋友圈文案模板数组（最多 5 条、单条 ≤80 字、去重；空行忽略）；
+        不传该字段（旧客户端）= 保持库里原值，传空数组 = 清空企业文案（员工端回落系统通用文案）。
         成功记审计 `poster.template.save`。按 `targetCompanyID` 隔离。
       security:
         - bearerAuth: []
@@ -1814,9 +1825,16 @@ paths:
                     textColor: { type: string }
                     qrSize: { type: integer }
                     avatarSize: { type: integer }
+                copywriting:
+                  type: array
+                  description: 朋友圈文案模板（最多 5 条、单条 ≤80 字、去重）；不传保持原值，空数组清空
+                  maxItems: 5
+                  items:
+                    type: string
+                    maxLength: 80
       responses:
         "200":
-          description: code=0 已保存（data 同 GET）；code=1 参数错误 / 保存失败
+          description: code=0 已保存（data 同 GET）；code=1 参数错误 / 文案校验失败 / 保存失败
           content:
             application/json:
               schema:
@@ -1831,6 +1849,11 @@ paths:
                         type: boolean
                       layout:
                         $ref: "#/components/schemas/PosterLayout"
+                      copywriting:
+                        type: array
+                        description: 企业朋友圈文案模板（保存后的回显）
+                        items:
+                          type: string
     delete:
       tags: [管理端]
       summary: 恢复默认海报模板
@@ -1858,6 +1881,11 @@ paths:
                         type: boolean
                       layout:
                         $ref: "#/components/schemas/PosterLayout"
+                      copywriting:
+                        type: array
+                        description: 恢复默认后为空数组（员工端回落系统通用文案）
+                        items:
+                          type: string
 
   # ───────────────────────── 企业微信通知（群机器人）─────────────────────────
   /api/admin/wecom-bot:
@@ -9504,9 +9532,10 @@ components:
             P0-1 行业海报默认值：开通 / 首次绑定 / 换包 / 升级时复制写入企业 PosterTemplate
             （只含企业级四项：版式、文字配色、默认字体、默认标语；元素显隐 / 尺寸与员工个人项不受影响）。
             升级 / 换包按基线快照判断客户是否改过：没改过采用包默认，改过的进冲突列表保留，
-            可用 adoptFields 的 posterTemplate / posterTextColor / posterFont / posterCustomText 逐项采用。
+            可用 adoptFields 的 posterTemplate / posterTextColor / posterFont / posterCustomText / posterCopywriting 逐项采用。
             copywriting 为 3~5 条朋友圈文案模板（可含 {{name}} / {{company}} / {{phone}} 占位符），
-            仅供后台复制展示，不参与海报渲染。老包未声明时省略。
+            随开通 / 绑定 / 升级写入企业海报模板（公众号文案），由后台海报模板页维护并下发
+            员工端海报页一键复制；不参与海报渲染。老包未声明时省略。
           properties:
             template:
               type: string
@@ -10496,6 +10525,17 @@ components:
         companyLayout:
           $ref: "#/components/schemas/PosterLayout"
           description: 企业模板本身（未配置时即内置默认版式），供端上「恢复跟随企业」时本地立即切换
+        copywriting:
+          type: array
+          description: >-
+            朋友圈文案模板（0109）。**仅员工端** `GET/PUT /api/employee/poster-prefs` 下发：
+            企业海报模板配置的文案，未配置时回落系统通用模板（恒非空）。公开快照
+            `/api/poster-prefs` 不返回本字段。文案可含 `{{name}}` / `{{company}}` /
+            `{{phone}}` 占位符，由端上按当前员工信息替换后一键复制。
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 80
 
     StatSourceItem:
       type: object

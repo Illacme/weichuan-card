@@ -52,8 +52,8 @@ func factoryPackBaseline() industrypack.Snapshot {
 
 // planPackBind 首次绑包计划：拿建企业缺省当基线，客户改过的项保留，包只补默认与新增分类。
 // curPoster 是企业当前生效的海报模板（已存在或默认）：未改过的才套用包的海报默认值。
-func planPackBind(p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout) *packUpgradePlan {
-	return buildPackPlanFull(hl, cats, curPoster, factoryPackBaseline(), industrypack.BuildSnapshot(p), packCategoryIcons(p))
+func planPackBind(p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout, curCopy []string) *packUpgradePlan {
+	return buildPackPlanFull(hl, cats, curPoster, curCopy, factoryPackBaseline(), industrypack.BuildSnapshot(p), packCategoryIcons(p))
 }
 
 // applyPackPlan 在已开启的事务 tx 内执行计划：版式更新、新增分类、已有空 Icon 分类补默认封面、
@@ -194,7 +194,8 @@ func resolvePackSwitch(ctx context.Context, q *gorm.DB, id int64, targetCode str
 		return comp, nil, nil, "__DB_ERROR__"
 	}
 	curPoster, _ := companyPosterTemplate(q, id)
-	plan, err := planPackUpgrade(&comp, p, hl, cats, curPoster)
+	curCopy := companyPosterCopywriting(q, id)
+	plan, err := planPackUpgrade(&comp, p, hl, cats, curPoster, curCopy)
 	if err != nil {
 		var rej *packUpgradeRejected
 		if errors.As(err, &rej) {
@@ -308,7 +309,8 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB, res storage.Resolver, refreshe
 			return err
 		}
 		curPoster, _ := companyPosterTemplate(tx, id)
-		plan := planPackBind(p, hl, cats, curPoster)
+		curCopy := companyPosterCopywriting(tx, id)
+		plan := planPackBind(p, hl, cats, curPoster, curCopy)
 		now := time.Now()
 		if err := applyPackPlan(tx, id, p, plan, now, res, refresher); err != nil {
 			return err

@@ -346,17 +346,82 @@ describe('content/PosterTemplate', () => {
     expect(formItem(w, '版式模板').find('.el-radio.on').text()).toBe('横幅')
     expect(formItem(w, '文字字体').find('.el-radio.on').text()).toBe('楷体')
     expect(formItem(w, '默认标语').find('.el-input').attributes('value')).toBe('行业默认标语')
+    // 行业包的朋友圈文案也填入编辑区，随保存一起提交
+    expect(w.findAll('.pt-copy-item').length).toBe(3)
+    expect(w.findAll('.pt-copy-item .el-input')[0].attributes('value')).toBe('文案一')
 
     await (w.vm as any).save()
     await flush()
     expect(mocks.savePosterTemplate.mock.calls[0][0]).toMatchObject({
       template: 'banner', textColor: 'dark', posterFont: 'kai', customText: '行业默认标语',
     })
+    expect(mocks.savePosterTemplate.mock.calls[0][1]).toEqual(['文案一', '文案二', '文案三'])
   })
 
   it('未绑定行业包 / 包无海报默认值时，不渲染推荐块', async () => {
     const w = await mountPage({ embedded: true })
     expect(w.find('.pt-pack').exists()).toBe(false)
+  })
+
+  it('朋友圈文案可编辑并随模板保存：回显已配文案、增删改标脏、保存带 copywriting', async () => {
+    mocks.getPosterTemplate.mockResolvedValueOnce({
+      layout: { ...LAYOUT },
+      configured: true,
+      copywriting: ['我是{{company}}的{{name}}', '欢迎咨询 {{phone}}', '第三条'],
+    })
+    const w = await mountPage({})
+    expect(w.findAll('.pt-copy-item').length).toBe(3)
+    expect(w.find('.pt-copy-empty').exists()).toBe(false)
+    expect(w.find('.dirty-tag').exists()).toBe(false)
+
+    // 删除一条 → 标脏
+    await w.findAll('.pt-copy-del')[2].trigger('click')
+    await flush()
+    expect(w.findAll('.pt-copy-item').length).toBe(2)
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+
+    // 编辑第一条 → 保存时第二参数带上裁剪后的文案数组
+    await w.findAll('.pt-copy-item .el-input')[0].setValue('我是{{company}}的{{name}}，电话 {{phone}}')
+    await flush()
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate).toHaveBeenCalledTimes(1)
+    expect(mocks.savePosterTemplate.mock.calls[0][1]).toEqual([
+      '我是{{company}}的{{name}}，电话 {{phone}}',
+      '欢迎咨询 {{phone}}',
+    ])
+  })
+
+  it('未配置朋友圈文案：提示使用系统通用文案；可手动添加并随保存提交', async () => {
+    mocks.getPosterTemplate.mockResolvedValueOnce({ layout: { ...LAYOUT }, configured: true, copywriting: [] })
+    const w = await mountPage({})
+    expect(w.find('.pt-copy-empty').exists()).toBe(true)
+    expect(w.findAll('.pt-copy-item').length).toBe(0)
+    const addBtn = w.findAll('.el-button').find((b: any) => b.text().includes('添加一条'))
+    await addBtn!.trigger('click')
+    await flush()
+    expect(w.findAll('.pt-copy-item').length).toBe(1)
+    await w.findAll('.pt-copy-item .el-input')[0].setValue('第一条自定义文案')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate.mock.calls[0][1]).toEqual(['第一条自定义文案'])
+  })
+
+  it('恢复默认：清空表单中的朋友圈文案并随保存状态复位', async () => {
+    mocks.getPosterTemplate.mockResolvedValueOnce({
+      layout: { ...LAYOUT }, configured: true, copywriting: ['文案一'],
+    })
+    mocks.resetPosterTemplate.mockResolvedValueOnce({
+      layout: { ...LAYOUT, template: 'classic' }, configured: false, copywriting: [],
+    })
+    const w = await mountPage({})
+    expect(w.findAll('.pt-copy-item').length).toBe(1)
+    await saveBtn(w).trigger('click')
+    await flush()
+    expect(w.findAll('.pt-copy-item').length).toBe(0)
+    expect(w.find('.pt-copy-empty').exists()).toBe(true)
   })
 
   it('源码守门：保存载荷不含个人项，卡片放开 overflow 且页签嵌入「小程序设置」', () => {

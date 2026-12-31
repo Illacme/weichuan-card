@@ -490,22 +490,29 @@ export interface PosterLayoutData {
 export interface PosterTemplateData {
   layout: Partial<PosterLayoutData>
   configured: boolean
+  /** 企业朋友圈文案模板（0109，可为空数组 = 员工端使用系统通用文案） */
+  copywriting?: string[]
 }
 /** 读取本企业海报模板（未配置时后端回内置默认版式 + configured=false） */
 export function getPosterTemplate(): Promise<PosterTemplateData> {
   return http
     .get('/admin/poster-template')
-    .then((r: any) => (r?.data ?? { layout: {}, configured: false }) as PosterTemplateData)
+    .then((r: any) => (r?.data ?? { layout: {}, configured: false, copywriting: [] }) as PosterTemplateData)
 }
-/** 保存本企业海报模板（整份版式覆盖写；个人项由后端清回默认） */
-export function savePosterTemplate(layout: Partial<PosterLayoutData>): Promise<PosterTemplateData> {
+/** 保存本企业海报模板（整份版式覆盖写；个人项由后端清回默认；copywriting 不传则后端保持原值） */
+export function savePosterTemplate(
+  layout: Partial<PosterLayoutData>,
+  copywriting?: string[]
+): Promise<PosterTemplateData> {
+  const body: Record<string, any> = { layout }
+  if (copywriting !== undefined) body.copywriting = copywriting
   return http
-    .put('/admin/poster-template', { layout })
-    .then((r: any) => (r?.data ?? { layout, configured: true }) as PosterTemplateData)
+    .put('/admin/poster-template', body)
+    .then((r: any) => (r?.data ?? { layout, configured: true, copywriting }) as PosterTemplateData)
 }
-/** 恢复默认海报模板（删除本企业模板行，员工端回落内置默认版式） */
+/** 恢复默认海报模板（删除本企业模板行，员工端回落内置默认版式，同时清空企业文案） */
 export function resetPosterTemplate(): Promise<PosterTemplateData> {
   return http
     .delete('/admin/poster-template')
-    .then((r: any) => (r?.data ?? { layout: {}, configured: false }) as PosterTemplateData)
+    .then((r: any) => (r?.data ?? { layout: {}, configured: false, copywriting: [] }) as PosterTemplateData)
 }

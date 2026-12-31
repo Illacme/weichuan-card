@@ -58,14 +58,16 @@ type SnapshotCategory struct {
 	Sort int    `json:"sort"`
 }
 
-// SnapshotPoster 上次应用后企业海报模板上由行业包管理的四项有效值。
-// 与 handler.PosterLayout 的四个企业级字段同名同口径；员工个人项与元素显隐 /
-// 尺寸不在包的管理范围内，不进基线、也不参与升级比较。
+// SnapshotPoster 上次应用后企业海报模板上由行业包管理的企业级默认值：
+// 版式 / 文字配色 / 默认字体 / 默认标语 / 朋友圈文案模板。
+// 与 handler.PosterLayout 的同名字段口径一致；员工个人项与元素显隐 / 尺寸不在
+// 包的管理范围内，不进基线、也不参与升级比较。
 type SnapshotPoster struct {
-	Template   string `json:"template"`
-	TextColor  string `json:"textColor"`
-	PosterFont string `json:"posterFont"`
-	CustomText string `json:"customText"`
+	Template    string   `json:"template"`
+	TextColor   string   `json:"textColor"`
+	PosterFont  string   `json:"posterFont"`
+	CustomText  string   `json:"customText"`
+	Copywriting []string `json:"copywriting,omitempty"`
 }
 
 // Snapshot 一次成功应用后的基线。
@@ -144,6 +146,11 @@ func BuildSnapshot(p *Pack) Snapshot {
 			pc.PosterFont = model.CoverNameFontDefault
 		}
 		poster = &pc
+		// 朋友圈文案也复制一份：升级时据此判断客户是否改过企业文案。
+		// omitempty：老快照没有这个键，解码为 nil，由升级计划按「未配置」比较。
+		if len(p.Poster.Copywriting) > 0 {
+			pc.Copywriting = append([]string(nil), p.Poster.Copywriting...)
+		}
 	}
 	return Snapshot{Version: p.Version, Layout: layout, Categories: cats, Poster: poster}
 }
