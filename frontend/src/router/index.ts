@@ -156,6 +156,14 @@ export const routes = [
         redirect: { path: '/content/mp-settings', query: { tab: 'entry' } },
       },
       {
+        // 运营看板（平台超管专属）：跨企业看同一区间内的活跃度 / 线索 / 成交 / 授权到期 /
+        // 存储，服务续费与客户成功。只读聚合，不选企业视角（不在 COMPANY_SCOPED 里）。
+        path: 'platform/overview',
+        name: 'platform-overview',
+        component: () => import('@/views/platform/PlatformOverview.vue'),
+        meta: { title: '运营看板', group: '平台管理', platformOnly: true },
+      },
+      {
         // 企业管理（多租户）：仅平台超级管理员可见可访问
         path: 'companies',
         name: 'companies',

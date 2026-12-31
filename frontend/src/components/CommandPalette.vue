@@ -76,6 +76,7 @@ const ALIASES: Record<string, string> = {
   '/content/services': '业务服务 图标',
   '/content/mp-settings': '小程序设置 外观 背景 风格 行业包 自定义字段 留资入口',
   '/content/notify': '消息通知 企微 钉钉 飞书 机器人 定向提醒',
+  '/platform/overview': '运营看板 跨企业 活跃度 线索 成交 到期 续费 客户成功',
   '/companies': '企业管理 租户 客户 席位 到期',
   '/platform/company-registers': '企业注册审核 自助开通',
   '/platform/industry': '行业运营 行业包 看板',

@@ -22,6 +22,9 @@ const RACY_PAGES = [
   'frontend/src/components/AssetPicker.vue',
   'frontend/src/views/platform/AuditLogs.vue',
   'frontend/src/views/platform/ContentSec.vue',
+  // 平台运营看板：换日期 / 连点刷新会并发拉同一聚合接口，旧响应盖回来就是
+  // 「切到近 7 天却显示近 30 天的排行」。
+  'frontend/src/views/platform/PlatformOverview.vue',
   'frontend/src/views/content/MpEntry.vue',
   'miniprogram/pages/project/list/list.ts',
   // 企业名片页：首次加载 / 下拉刷新共用 latestGuard，避免旧响应覆盖新企业信息

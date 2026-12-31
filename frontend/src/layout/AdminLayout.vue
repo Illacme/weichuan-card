@@ -547,6 +547,8 @@ const allMenuGroups = [
     icon: School,
     platformOnly: true,
     items: [
+      // 运营看板：跨企业看区间活跃度 / 线索 / 授权到期 / 存储，续费与客户成功第一屏
+      { path: '/platform/overview', title: '运营看板' },
       { path: '/companies', title: '企业管理' },
       // 企业注册审核：平台小程序访客自助注册的申请队列，紧跟企业管理（都管「企业从哪来」）
       { path: '/platform/company-registers', title: '企业注册审核' },

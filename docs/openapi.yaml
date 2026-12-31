@@ -6719,6 +6719,36 @@ paths:
         "200":
           description: code=0 时 data=[{id,name,shortName,status}]；code=1 查询失败；code=403 非平台超管
 
+  /api/admin/platform/overview:
+    get:
+      summary: 平台超管跨企业运营看板（活跃度 / 线索 / 到期 / 存储）
+      description: |
+        仅平台超管可访问（PlatformAdminMiddleware；企业管理员返回 code=403），只读聚合，
+        不读取、不解密任何线索 PII。一次返回全部企业在同一区间内的运营指标与静态档案，
+        供「平台管理 → 运营看板」排序排行。口径（页面与本文同一份，改任一处必须同步）：
+        - from / to：YYYY-MM-DD 闭区间，都可缺省（缺省 = 不限）；非法（格式错 / from > to）返回 code=1 日期参数错误；
+        - visitors：区间内 stat_events.event_type='visit' 按员工归属企业（employees.company_id）
+          分组的 COUNT(DISTINCT visitor_bid)，按 stat_date 过滤；同一访客看多名员工只算 1 人；
+          非 visit 事件与企业视频（staff_id=0 的 video_play）不计入；
+        - leads：区间内提交（leads.created_at）的线索条数，含各状态；won / lost 为其中当前状态为 won / lost 的条数；
+        - leadRate = leads / visitors；wonRate = won / leads（分母为 0 回 0）；
+        - employees / admins / storageBytes / wxConfigured：与 GET /api/admin/companies 同一批批量统计函数，
+          保证两页数字一致；storageBytes 是累计上传量（非磁盘真实占用）；
+        - licenseDaysLeft：按自然日差计算（已过期为负）；未配置授权或不过期为 null；licenseExpired 为是否已过期；
+        - summary：companies（企业总数，含停用）、enabled / disabled、activeCompanies（区间内 visitors>0 或 leads>0 的企业数）、
+          visitors / leads / won 合计、licenseExpired、licenseExpiring30（未过期且剩余天数 ≤ 30）、storageBytes 合计；
+        - companies 默认排序：leads 降序 → visitors 降序 → companyId 升序；无企业时为空数组。
+        日期参数非法时 HTTP 仍 200、code=1。
+      tags: [租户]
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+      responses:
+        "200":
+          description: code=0 成功（data 含 from / to / summary / companies）；code=1 日期参数错误或查询失败；code=403 非平台超管；code=401 未登录
+
   /api/admin/companies/{id}:
     put:
       summary: 编辑企业（名称 / 简称）

@@ -190,6 +190,7 @@ func buildEngine(t *testing.T, db *gorm.DB, cfg config.Config, up storage.Upload
 	RegisterStorageQuota(r, db)   // 按租户存储用量与配额（B3）
 	RegisterCompanyWXApp(r, db)
 	RegisterIndustryDashboard(r, db) // 平台跨企业行业看板（只读）
+	RegisterPlatformOverview(r, db)  // 平台超管跨企业运营看板（只读）
 	RegisterStylePresets(r, db)      // 风格系统 v2 预设清单（只读合同层，第 0 期）
 	RegisterFields(r, db)            // P2 自定义字段：定义 CRUD + 企业/员工值读写
 	profiles := storageprofile.NewWithLocal(db, cfg.UploadDir)
