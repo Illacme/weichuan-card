@@ -1,4 +1,4 @@
-// 版本诊断里的海报字体探测：真机核对八档到底命中了哪个系统字族、哪些档位回了兜底。
+// 版本诊断里的海报字体探测：真机核对十档到底命中了哪个系统字族、哪些档位回了兜底。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
@@ -68,9 +68,9 @@ function stubDiagCanvas(ctx: any) {
 }
 
 describe('海报字体探测（版本诊断）', () => {
-  it('八档逐档给出实际字族与命中 / 回退结论', () => {
+  it('十档逐档给出实际字族与命中 / 回退结论', () => {
     const rows = diagnosePosterFonts(iosCtx(), 'ios')
-    expect(rows.length).toBe(10)
+    expect(rows.length).toBe(12)
     expect(rows[0]).toEqual({ k: '平台', v: 'ios' })
     const byName = Object.fromEntries(rows.map((r) => [r.k, r.v]))
     expect(byName['系统']).toBe('sans-serif · 系统默认')
@@ -81,6 +81,8 @@ describe('海报字体探测（版本诊断）', () => {
     expect(byName['仿宋']).toBe('STFangsong · 命中 仿宋字族')
     expect(byName['得意黑']).toBe('sans-serif · 本机无得意黑字库，动态子集未加载（暂按无衬线渲染）')
     expect(byName['圆体']).toBe('sans-serif · 本机无圆体字库，动态子集未加载（暂按无衬线渲染）')
+    expect(byName['毛笔楷']).toBe('sans-serif · 本机无毛笔楷字库，动态子集未加载（暂按无衬线渲染）')
+    expect(byName['行书']).toBe('sans-serif · 本机无行书字库，动态子集未加载（暂按无衬线渲染）')
     expect(byName['中文衬线差异']).toContain('像素不同，衬线档确实换字形')
   })
 
@@ -119,12 +121,14 @@ describe('海报字体探测（版本诊断）', () => {
     expect(p.data.diagText).toContain('中文衬线差异')
   })
 
-  it('自托管楷体 / 仿宋 / 雅黑 / 得意黑 / 圆体子集已加载时，诊断明确标注 Canvas 生效而不误报回退', () => {
+  it('自托管七款开源子集已加载时，诊断明确标注 Canvas 生效而不误报回退', () => {
     setPosterCustomFont('kai', 'WcPosterKai_abcd1234')
     setPosterCustomFont('fangsong', 'WcPosterFangSong_eeff5678')
     setPosterCustomFont('yahei', 'WcPosterYaHei_99aa1122')
     setPosterCustomFont('smiley', 'WcPosterSmiley_5566aabb')
     setPosterCustomFont('round', 'WcPosterRound_7788ccdd')
+    setPosterCustomFont('mashan', 'WcPosterMaShan_aabb3344')
+    setPosterCustomFont('zhimang', 'WcPosterZhiMang_ccdd5566')
     const rows = diagnosePosterFonts(iosCtx(), 'ios')
     const byName = Object.fromEntries(rows.map((r) => [r.k, r.v]))
     expect(byName['楷体']).toBe('WcPosterKai_abcd1234 · 自托管楷体子集已加载（Canvas 生效）')
@@ -132,6 +136,8 @@ describe('海报字体探测（版本诊断）', () => {
     expect(byName['雅黑']).toBe('WcPosterYaHei_99aa1122 · 自托管雅黑子集已加载（Canvas 生效）')
     expect(byName['得意黑']).toBe('WcPosterSmiley_5566aabb · 自托管得意黑子集已加载（Canvas 生效）')
     expect(byName['圆体']).toBe('WcPosterRound_7788ccdd · 自托管圆体子集已加载（Canvas 生效）')
+    expect(byName['毛笔楷']).toBe('WcPosterMaShan_aabb3344 · 自托管毛笔楷子集已加载（Canvas 生效）')
+    expect(byName['行书']).toBe('WcPosterZhiMang_ccdd5566 · 自托管行书子集已加载（Canvas 生效）')
     expect(byName['宋体']).toBe('serif · 通用衬线（本机中文衬线字库，可用）')
   })
 
@@ -182,6 +188,8 @@ describe('海报字体探测 · Android 12 无具名字族场景', () => {
     expect(byName['雅黑']).toBe('sans-serif · 通用无衬线（同系统默认）')
     expect(byName['得意黑']).toBe('sans-serif · 本机无得意黑字库，动态子集未加载（暂按无衬线渲染）')
     expect(byName['圆体']).toBe('sans-serif · 本机无圆体字库，动态子集未加载（暂按无衬线渲染）')
+    expect(byName['毛笔楷']).toBe('sans-serif · 本机无毛笔楷字库，动态子集未加载（暂按无衬线渲染）')
+    expect(byName['行书']).toBe('sans-serif · 本机无行书字库，动态子集未加载（暂按无衬线渲染）')
     expect(byName['中文衬线差异']).toContain('像素不同，衬线档确实换字形')
   })
 })

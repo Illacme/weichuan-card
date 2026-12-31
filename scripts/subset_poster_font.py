@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """按海报 / 首页封面名称实际文字生成 WOFF 字体子集（Python 3.6 兼容，fontTools 4.27）。
 
-用法：subset_poster_font.py <family:kai|fangsong|yahei|smiley|round> <text> <out.woff>
+用法：subset_poster_font.py <family:kai|fangsong|yahei|smiley|round|mashan|zhimang> <text> <out.woff>
 字体原件放在 backend/data/fonts/，子集输出由后端指定路径，原子落盘。
 
 字体授权（均允许免费商用 / 嵌入 / 修改及子集再分发）：
@@ -20,10 +20,19 @@
   round    -> ChillRoundFRegular.ttf（寒蝉全圆体，SIL OFL 1.1，Copyright 2023 ChillType；
               保留字体名 ChillRoundF / ChillRoundM；圆润亲和，与系统字库区分明显）
               https://github.com/Warren2060/ChillRound/releases/tag/v3.200
+  mashan   -> MaShanZheng-Regular.ttf（马善政毛笔楷书，SIL OFL 1.1，
+              Copyright 2018 The Ma Shan Zheng Project Authors；无保留字体名；
+              毛笔楷书，适合国风标题与标语，GB2312 常用字覆盖，不宜排正文）
+              https://github.com/google/fonts/tree/main/ofl/mashanzheng
+  zhimang  -> ZhiMangXing-Regular.ttf（钟齐志莽行书，SIL OFL 1.1，
+              Copyright 2018 The Zhi Mang Xing Project Authors；无保留字体名；
+              行书书法感，适合标语与节庆主题，不宜排联系方式）
+              https://github.com/google/fonts/tree/main/ofl/zhimangxing
 子集内字体族名一律改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei /
-WcPosterSmiley / WcPosterRound，避开 OFL 保留字体名，也不单独出售字体文件；
+WcPosterSmiley / WcPosterRound / WcPosterMaShan / WcPosterZhiMang，
+避开 OFL 保留字体名，也不单独出售字体文件；
 各原件许可文本随原件存放于 data/fonts/LICENSE-*。
-字体原件（约 55MB）部署在后端 data/fonts/，不入库；服务器重建时须按上述来源
+字体原件（约 63MB）部署在后端 data/fonts/，不入库；服务器重建时须按上述来源
 重新下载并 pip install 'fonttools==4.27.1'（Python 3.6），否则子集接口回落失败。
 """
 import os
@@ -39,6 +48,8 @@ FONT_SOURCES = {
     'yahei': ('DroidSansFallback.ttf', 'WcPosterYaHei'),
     'smiley': ('SmileySans-Oblique.ttf', 'WcPosterSmiley'),
     'round': ('ChillRoundFRegular.ttf', 'WcPosterRound'),
+    'mashan': ('MaShanZheng-Regular.ttf', 'WcPosterMaShan'),
+    'zhimang': ('ZhiMangXing-Regular.ttf', 'WcPosterZhiMang'),
 }
 # 海报上的固定文案 + 数字/标点基线：让不同员工共用同一批基线条目，
 # 子集只额外携带姓名、公司、标语等动态字符，体积通常只有几十 KB。

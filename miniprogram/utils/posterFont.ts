@@ -1,4 +1,4 @@
-// 海报字体八档（与后台「外观风格 · 名称字体」及后端 model.CoverNameFont* 一一对应）：
+// 海报字体十档（与后台「外观风格 · 名称字体」及后端 model.CoverNameFont* 一一对应）：
 // 内容 / 日期 / 标语全部共用同一字体；后台设企业默认，员工在「文字」页可单独覆盖。
 //
 // 真坑：微信小程序原生层 Canvas 2D 的 ctx.font 不认 CSS 风格的多字族逗号回退链
@@ -10,9 +10,9 @@
 // font 解析对带空格 / 引号的字族更脆弱，能命中单字族就别用带空格的。
 //
 // 楷体 / 仿宋在 Android AOSP 上没有系统字库，会落到通用 serif（思源宋体）；
-// 雅黑档也只有思源黑体，与系统默认 / 黑体同字形；得意黑 / 圆体则是自托管开源字体，
-// 本机系统没有对应字族，未加载子集前回落 sans-serif。
-// 这五档另走动态 WOFF 子集 + wx.loadFontFace(scopes:['native','webview'])，
+// 雅黑档也只有思源黑体，与系统默认 / 黑体同字形；得意黑 / 圆体 / 毛笔楷 / 行书
+// 则是自托管开源字体，本机系统没有对应字族，未加载子集前回落 sans-serif。
+// 这七档另走动态 WOFF 子集 + wx.loadFontFace(scopes:['native','webview'])，
 // 加载成功后由 posterCustomFamilies 登记别名，resolvePosterCanvasFont 优先返回
 // 该别名，加载失败才回落到上面的单字族探针链路。
 const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
@@ -25,6 +25,8 @@ const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
     fangsong: ['STFangsong', 'FangSong', 'serif'],
     smiley: ['sans-serif'],
     round: ['sans-serif'],
+    mashan: ['sans-serif'],
+    zhimang: ['sans-serif'],
   },
   android: {
     default: ['sans-serif'],
@@ -35,6 +37,8 @@ const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
     fangsong: ['ARPLFangSongCN', 'AR PL FangSong CN', 'serif'],
     smiley: ['sans-serif'],
     round: ['sans-serif'],
+    mashan: ['sans-serif'],
+    zhimang: ['sans-serif'],
   },
   devtools: {
     default: ['sans-serif'],
@@ -45,6 +49,8 @@ const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
     fangsong: ['FangSong', 'STFangsong', 'serif'],
     smiley: ['sans-serif'],
     round: ['sans-serif'],
+    mashan: ['sans-serif'],
+    zhimang: ['sans-serif'],
   },
 }
 const FONT_PROBE_TEXT = '字体Design01，。'
@@ -53,7 +59,7 @@ const FONT_PROBE_TEXT = '字体Design01，。'
 const posterFontResolveCache = new WeakMap<any, Record<string, string>>()
 let posterFontFallbackCache: Record<string, string> = {}
 
-// 文字页的短标签：与后台「文字字体」八档一一对应，短名才塞得进胶囊网格
+// 文字页的短标签：与后台「文字字体」十档一一对应，短名才塞得进胶囊网格
 export const POSTER_FONT_OPTIONS = [
   { key: 'default', name: '系统' },
   { key: 'serif', name: '宋体' },
@@ -63,6 +69,8 @@ export const POSTER_FONT_OPTIONS = [
   { key: 'fangsong', name: '仿宋' },
   { key: 'smiley', name: '得意黑' },
   { key: 'round', name: '圆体' },
+  { key: 'mashan', name: '毛笔楷' },
+  { key: 'zhimang', name: '行书' },
 ]
 export const POSTER_FONT_KEYS = POSTER_FONT_OPTIONS.map((o) => o.key)
 
@@ -146,7 +154,7 @@ export function posterFontDecl(size: number, weight?: string, font?: string, ctx
   return `${weight ? weight + ' ' : ''}${size}px ${posterFontStack(font, ctx)}`
 }
 
-// 版本诊断用：把八档在当前设备上的实际解析结果摊开。
+// 版本诊断用：把十档在当前设备上的实际解析结果摊开。
 // 注意区分「具名字族未命中」与「没有字体效果」：Android AOSP 没有楷体/仿宋，
 // 但通用 serif 会落到 Noto Serif CJK SC（思源宋体），依然是真实可用的衬线字形；
 // 通用 sans-serif 落到 Noto Sans CJK SC（思源黑体），与系统默认同款。
@@ -197,7 +205,7 @@ export function diagnosePosterFonts(ctx?: any, platform?: string): Array<{ k: st
         state = opt.key === 'serif'
           ? '通用衬线（本机中文衬线字库，可用）'
           : `本机无${opt.name}字库，按衬线渲染（同宋体）`
-      } else if (opt.key === 'smiley' || opt.key === 'round') {
+      } else if (opt.key === 'smiley' || opt.key === 'round' || opt.key === 'mashan' || opt.key === 'zhimang') {
         state = `本机无${opt.name}字库，动态子集未加载（暂按无衬线渲染）`
       } else {
         state = '通用无衬线（同系统默认）'

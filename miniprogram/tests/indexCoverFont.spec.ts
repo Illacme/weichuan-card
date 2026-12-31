@@ -175,11 +175,13 @@ describe('首页封面名称动态字体子集', () => {
     loader.resetPosterFontLoader()
   })
 
-  it('得意黑 / 圆体档首页封面名称同样按实际名称切子集并覆盖系统栈', async () => {
+  it('得意黑 / 圆体 / 毛笔楷 / 行书档首页封面名称同样按实际名称切子集并覆盖系统栈', async () => {
     const loader = await import('../utils/posterFontLoader')
     for (const tc of [
       { key: 'smiley', family: 'WcPosterSmiley', path: '/poster-fonts/smiley1122.woff', alias: 'WcPosterSmiley_smiley11' },
       { key: 'round', family: 'WcPosterRound', path: '/poster-fonts/round3344.woff', alias: 'WcPosterRound_round334' },
+      { key: 'mashan', family: 'WcPosterMaShan', path: '/poster-fonts/mashan5566.woff', alias: 'WcPosterMaShan_mashan55' },
+      { key: 'zhimang', family: 'WcPosterZhiMang', path: '/poster-fonts/zhimang778.woff', alias: 'WcPosterZhiMang_zhimang7' },
     ]) {
       loader.resetPosterFontLoader()
       mocks.request.mockReset()

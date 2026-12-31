@@ -568,7 +568,7 @@ const (
 
 // 字体档位只存档名，不存自由 CSS。小程序不能动态加载 WXSS，字体族随包发布；
 // 存档名才能端上映射成完整字体栈（含 iOS/Android 回退），自由值会注入失败。
-// 楷体 / 仿宋 / 雅黑 / 得意黑 / 圆体走动态 WOFF 子集，覆盖各机型系统字库差异。
+// 楷体 / 仿宋 / 雅黑 / 得意黑 / 圆体 / 毛笔楷 / 行书走动态 WOFF 子集，覆盖各机型系统字库差异。
 const (
 	CoverNameFontDefault  = "default"  // 不写 font-family，跟随系统
 	CoverNameFontSerif    = "serif"    // 宋体
@@ -578,6 +578,8 @@ const (
 	CoverNameFontFangSong = "fangsong" // 仿宋（开源子集）
 	CoverNameFontSmiley   = "smiley"   // 得意黑（开源子集）
 	CoverNameFontRound    = "round"    // 圆体（寒蝉全圆体开源子集）
+	CoverNameFontMaShan   = "mashan"   // 毛笔楷（马善政毛笔楷书开源子集）
+	CoverNameFontZhiMang  = "zhimang"  // 行书（钟齐志莽行书开源子集）
 )
 
 // 粗体 / 斜体与对齐、字体同一套 default 语义（0073）：
@@ -615,7 +617,8 @@ func NormalizeCoverNameAlign(v string) string {
 func NormalizeCoverNameFont(v string) string {
 	switch v {
 	case CoverNameFontDefault, CoverNameFontSerif, CoverNameFontSans, CoverNameFontYaHei,
-		CoverNameFontKai, CoverNameFontFangSong, CoverNameFontSmiley, CoverNameFontRound:
+		CoverNameFontKai, CoverNameFontFangSong, CoverNameFontSmiley, CoverNameFontRound,
+		CoverNameFontMaShan, CoverNameFontZhiMang:
 		return v
 	default:
 		return CoverNameFontDefault

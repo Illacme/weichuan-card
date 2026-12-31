@@ -216,7 +216,7 @@ describe('封面图名称位置 / 字体 / 字重 / 倾斜配置（0073）', () 
 
   it('index.ts 白名单归一，非法值回 default，且 setData 真的带上', () => {
     expect(INDEX_TS).toMatch(/COVER_NAME_ALIGNS\s*=\s*\['default', 'left', 'center', 'right'\]/)
-    expect(INDEX_TS).toMatch(/COVER_NAME_FONTS\s*=\s*\['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong', 'smiley', 'round'\]/)
+    expect(INDEX_TS).toMatch(/COVER_NAME_FONTS\s*=\s*\['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong', 'smiley', 'round', 'mashan', 'zhimang'\]/)
     expect(INDEX_TS).toMatch(/COVER_NAME_WEIGHTS\s*=\s*\['default', 'bold', 'normal'\]/)
     expect(INDEX_TS).toMatch(/COVER_NAME_STYLES\s*=\s*\['default', 'italic', 'normal'\]/)
     expect(INDEX_TS).toMatch(/COVER_NAME_SIZES\s*=\s*\['large', 'medium', 'small'\]/)
@@ -235,7 +235,7 @@ describe('封面图名称位置 / 字体 / 字重 / 倾斜配置（0073）', () 
     expect(INDEX_TS).toMatch(/coverNameAlign,\s*\n\s*coverNameFont,\s*\n\s*coverNameWeight,\s*\n\s*coverNameStyle,\s*\n\s*coverNameSize,/)
   })
 
-  it('WXSS：default/medium 不写规则；三档对齐 + 七档字体 + 两档字重 + 两档倾斜 + 两档字号齐全；选择器不以 .wc-style- 开头', () => {
+  it('WXSS：default/medium 不写规则；三档对齐 + 九档字体 + 两档字重 + 两档倾斜 + 两档字号齐全；选择器不以 .wc-style- 开头', () => {
     const start = APP_WXSS.indexOf('/* 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）')
     const end = APP_WXSS.indexOf('/* 底部操作栏 */')
     expect(start, '0073 样式块找不到').toBeGreaterThan(-1)
@@ -248,8 +248,8 @@ describe('封面图名称位置 / 字体 / 字重 / 倾斜配置（0073）', () 
         expect(block, `${cls} 缺 ${align} 对齐规则`).toContain(`.${cls}.name-align-${align}`)
       }
     }
-    // 字体七档 × 三个名称节点
-    for (const font of ['serif', 'sans', 'yahei', 'kai', 'fangsong', 'smiley', 'round']) {
+    // 字体九档 × 三个名称节点
+    for (const font of ['serif', 'sans', 'yahei', 'kai', 'fangsong', 'smiley', 'round', 'mashan', 'zhimang']) {
       for (const cls of CLASSES) {
         expect(block, `${cls} 缺 ${font} 字体规则`).toContain(`.${cls}.name-font-${font}`)
       }

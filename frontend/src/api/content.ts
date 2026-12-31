@@ -204,7 +204,7 @@ export type LogoAlign = 'left' | 'center' | 'right' | 'hidden'
 export type CoverNameAlign = 'default' | 'left' | 'center' | 'right'
 
 /** 封面图名称的字体档。与后端 model.CoverNameFont* 一一对应；default = 系统字体。 */
-export type CoverNameFont = 'default' | 'serif' | 'sans' | 'yahei' | 'kai' | 'fangsong' | 'smiley' | 'round'
+export type CoverNameFont = 'default' | 'serif' | 'sans' | 'yahei' | 'kai' | 'fangsong' | 'smiley' | 'round' | 'mashan' | 'zhimang'
 
 /** 封面图名称字重档。与后端 model.CoverNameWeight* 对应；default = 跟随风格。 */
 export type CoverNameWeight = 'default' | 'bold' | 'normal'

@@ -68,10 +68,12 @@ func TestPosterFontSubsetEndpoint(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(ydata), "yahei|机电安装")
 
-	// 得意黑 / 圆体：两套新增开源子集同样走白名单并改写保留字体名
+	// 得意黑 / 圆体 / 毛笔楷 / 行书：新增开源子集同样走白名单并改写保留字体名
 	for _, tc := range []struct{ family, custom string }{
 		{PosterFontSmiley, "WcPosterSmiley"},
 		{PosterFontRound, "WcPosterRound"},
+		{PosterFontMaShan, "WcPosterMaShan"},
+		{PosterFontZhiMang, "WcPosterZhiMang"},
 	} {
 		w := get("/api/public/poster-font-subset?family=" + tc.family + "&text=" + url.QueryEscape("张伟机电"))
 		require.Contains(t, w.Body.String(), `"code":0`)

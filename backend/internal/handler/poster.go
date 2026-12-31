@@ -63,7 +63,7 @@ const (
 	PosterDailyDateRight  = "right"
 )
 
-// 海报字体（与封面图名称字体同一套八档，见 model.CoverNameFont*）。
+// 海报字体（与封面图名称字体同一套十档，见 model.CoverNameFont*）。
 // 后台「海报模板」设企业默认字体；员工在小程序「文字」页可单独覆盖，
 // 未表态（空串）时跟随企业默认（见 mergePosterLayout）。
 // 画布依赖系统字库 + 动态 WOFF 子集，未知档位归一到 default，老租户升级逐像素不变。
@@ -76,6 +76,8 @@ const (
 	PosterFontFangSong = model.CoverNameFontFangSong
 	PosterFontSmiley   = model.CoverNameFontSmiley
 	PosterFontRound    = model.CoverNameFontRound
+	PosterFontMaShan   = model.CoverNameFontMaShan
+	PosterFontZhiMang  = model.CoverNameFontZhiMang
 )
 
 func normalizePosterFont(v string) string {
