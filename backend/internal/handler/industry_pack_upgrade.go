@@ -127,18 +127,31 @@ type packUpgradePlan struct {
 	// adoptTargets 冲突项采用新版本时该写的列与目标值（按 field 索引）。
 	// 只有 kept 里的字段在这里有入口；adoptConflicts 据此做白名单校验与落库。
 	adoptTargets map[string]packUpgradeAdopt
+	// posterUpdates 本次要写入企业海报模板（PosterTemplate）的字段更新，键为
+	// PosterLayout 的 JSON 字段名。与 layoutUpdates 分开：后者写 home_layouts，
+	// 且只有它变化才需要递增 config_version（海报模板单独读，不走端上配置版本）。
+	posterUpdates map[string]any
 }
 
 // packUpgradeAdopt 一个冲突项采用新版本默认值所需的落库信息。
+// poster=true 表示写企业海报模板行（posterUpdates），否则写 home_layouts 列。
 type packUpgradeAdopt struct {
-	col   string
-	value any
+	col    string
+	value  any
+	poster bool
 }
 
 // recordConflict 记一条冲突项（保留客户当前值），同时登记它被选中采用新版本时的写入口。
 func (p *packUpgradePlan) recordConflict(c packUpgradeChange, col string, val any) {
 	p.kept = append(p.kept, c)
 	p.adoptTargets[c.Field] = packUpgradeAdopt{col: col, value: val}
+}
+
+// recordPosterConflict 记一条海报模板冲突项：采用新版本时写入 posterUpdates，
+// 不写 home_layouts。
+func (p *packUpgradePlan) recordPosterConflict(c packUpgradeChange, key string, val any) {
+	p.kept = append(p.kept, c)
+	p.adoptTargets[c.Field] = packUpgradeAdopt{col: key, value: val, poster: true}
 }
 
 // adoptConflicts 按运营勾选的字段，把冲突项从「保留客户值」改为「采用新版本默认」。
@@ -174,7 +187,11 @@ func (p *packUpgradePlan) adoptConflicts(fields []string) ([]string, error) {
 			continue
 		}
 		target := p.adoptTargets[c.Field]
-		p.layoutUpdates[target.col] = target.value
+		if target.poster {
+			p.posterUpdates[target.col] = target.value
+		} else {
+			p.layoutUpdates[target.col] = target.value
+		}
 		p.applied = append(p.applied, c)
 		adopted = append(adopted, c.Field)
 	}
@@ -190,7 +207,7 @@ func (p *packUpgradePlan) adoptConflicts(fields []string) ([]string, error) {
 
 // planPackUpgrade 生成「已绑定企业按当前版本升级 / 换包」的计划：基线来自
 // company.industry_pack_snapshot（上次应用时的有效默认值），版本必须与记账一致。
-func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory) (*packUpgradePlan, error) {
+func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout) (*packUpgradePlan, error) {
 	if comp.IndustryPackSnapshot == nil || strings.TrimSpace(*comp.IndustryPackSnapshot) == "" {
 		return nil, &packUpgradeRejected{msg: "该企业缺少上次应用行业包的基线快照，无法判断哪些项被客户改过，本次未应用"}
 	}
@@ -202,7 +219,7 @@ func planPackUpgrade(comp *model.Company, p *industrypack.Pack, hl model.HomeLay
 		return nil, &packUpgradeRejected{msg: fmt.Sprintf(
 			"行业包基线快照版本（%s）与记账版本（%s）不一致，无法安全应用", base.Version, comp.IndustryPackVersion)}
 	}
-	return buildPackPlan(hl, cats, *base, industrypack.BuildSnapshot(p), packCategoryIcons(p)), nil
+	return buildPackPlanFull(hl, cats, curPoster, *base, industrypack.BuildSnapshot(p), packCategoryIcons(p)), nil
 }
 
 // normalizeVariantJSONForCompare 把现网 / 基线 / 目标的 layout_variants 统一成同一形状：
@@ -235,8 +252,16 @@ func variantSummaryText(raw string) string {
 // targetIcons 是目标包各类声明的默认封面素材（按包内顺序）：已有同名分类且 Icon 为空时
 // 记入 iconFills（只在 Icon 为空时补，客户设过图的不覆盖）；新增分类创建时直接带图。
 func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, target industrypack.Snapshot, targetIcons []packCategoryIcon) *packUpgradePlan {
+	return buildPackPlanFull(hl, cats, DefaultPosterLayout(), base, target, targetIcons)
+}
+
+// buildPackPlanFull 与 buildPackPlan 相同，额外接收企业当前生效的海报模板
+// （curPoster），用于把行业包的海报默认值并入同一套「基线比较 / 冲突保留 /
+// 可逐项采用」计划。单测不关心海报时可直接用 buildPackPlan（按默认版式）。
+func buildPackPlanFull(hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout, base, target industrypack.Snapshot, targetIcons []packCategoryIcon) *packUpgradePlan {
 	plan := &packUpgradePlan{
 		layoutUpdates:       map[string]any{},
+		posterUpdates:       map[string]any{},
 		snapshot:            target,
 		applied:             make([]packUpgradeChange, 0),
 		kept:                make([]packUpgradeChange, 0),
@@ -401,7 +426,54 @@ func buildPackPlan(hl model.HomeLayout, cats []model.AchievementCategory, base, 
 		}, "lead_promise_days", target.Layout.LeadPromiseDays)
 	}
 
+	// 海报模板（PosterTemplate）：包里只管理版式 / 文字配色 / 默认字体 / 默认标语四项。
+	// 与首页版式同一套基线比较：现网值 == 基线视为客户没动过 → 采用新包默认；
+	// 否则进冲突保留客户当前值，可用 adoptFields 逐项改为采用新包。
+	// 基线没有 poster（老快照）时按「从未被包管理过」处理：现网等于内置默认才可自动套用。
+	if target.Poster != nil {
+		baseTemplate := DefaultPosterLayout().Template
+		baseColor := DefaultPosterLayout().TextColor
+		baseFont := DefaultPosterLayout().PosterFont
+		baseText := DefaultPosterLayout().CustomText
+		if base.Poster != nil {
+			baseTemplate = base.Poster.Template
+			baseColor = base.Poster.TextColor
+			baseFont = base.Poster.PosterFont
+			baseText = base.Poster.CustomText
+		}
+		applyPoster := func(field, label, key, cur, baseline, next string, show func(string) string) {
+			if cur == baseline {
+				if next != cur {
+					plan.posterUpdates[key] = next
+					plan.applied = append(plan.applied, packUpgradeChange{
+						Field: field, Label: label, From: show(cur), To: show(next),
+					})
+				}
+				return
+			}
+			if next != cur {
+				plan.recordPosterConflict(packUpgradeChange{
+					Field: field, Label: label, From: show(cur), To: show(next),
+				}, key, next)
+			}
+		}
+		applyPoster("posterTemplate", "海报版式", "template",
+			curPoster.Template, baseTemplate, target.Poster.Template, posterTemplateName)
+		applyPoster("posterTextColor", "海报文字配色", "textColor",
+			curPoster.TextColor, baseColor, target.Poster.TextColor, posterTextColorName)
+		applyPoster("posterFont", "海报字体", "posterFont",
+			curPoster.PosterFont, baseFont, target.Poster.PosterFont, posterFontName)
+		applyPoster("posterCustomText", "海报默认标语", "customText",
+			curPoster.CustomText, baseText, target.Poster.CustomText, func(v string) string {
+				if v == "" {
+					return "不设默认标语"
+				}
+				return v
+			})
+	}
+
 	// 版式有任何变更就递增展示配置版本（0067），端上才会自动重拉。
+	// 仅海报模板变化不递增：海报模板由 /api/employee/poster-prefs 单独下发。
 	if len(plan.layoutUpdates) > 0 {
 		plan.layoutUpdates["config_version"] = gorm.Expr("config_version + 1")
 	}
@@ -519,7 +591,8 @@ func resolvePackUpgrade(ctx context.Context, q *gorm.DB, id int64) (model.Compan
 	if err := q.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
 		return comp, nil, nil, err
 	}
-	plan, err := planPackUpgrade(&comp, p, hl, cats)
+	curPoster, _ := companyPosterTemplate(q, id)
+	plan, err := planPackUpgrade(&comp, p, hl, cats, curPoster)
 	if err != nil {
 		return comp, nil, nil, err
 	}

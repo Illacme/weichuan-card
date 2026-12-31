@@ -21,7 +21,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 	}
 	want := map[string]packWant{
 		"auto-service": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "-gold",
 			byCat: map[string]string{
 				"整车销售": "icon-car-gold",
@@ -32,7 +32,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"education-training": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "-soft",
 			byCat: map[string]string{
 				"课程体系": "icon-graduation-cap-soft",
@@ -42,7 +42,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"engineering-electrical": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "",
 			byCat: map[string]string{
 				"居住住宅":  "icon-building-2",
@@ -56,7 +56,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"life-service": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "-warm",
 			byCat: map[string]string{
 				"家庭保洁": "icon-spray-can-warm",
@@ -66,7 +66,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"manufacturing-dealer": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "",
 			byCat: map[string]string{
 				"经销商":  "icon-handshake",
@@ -76,7 +76,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"medical-health": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "-soft",
 			byCat: map[string]string{
 				"诊疗科室": "icon-hospital-soft",
@@ -87,7 +87,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"real-estate-agency": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "-gold",
 			byCat: map[string]string{
 				"二手房源": "icon-house-gold",
@@ -97,7 +97,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"retail-store": {
-			version: "1.4.0",
+			version: "1.5.0",
 			suffix:  "-soft",
 			byCat: map[string]string{
 				"门店":   "icon-store-soft",
@@ -108,7 +108,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 		},
 		// 第三批扩展包默认封面首发即成套，后因行业外观升 1.1.0、浓度升 1.2.0。
 		"logistics-express": {
-			version: "1.2.0",
+			version: "1.3.0",
 			suffix:  "-gold",
 			byCat: map[string]string{
 				"仓储配送":  "icon-warehouse-gold",
@@ -119,7 +119,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"it-tech": {
-			version: "1.2.0",
+			version: "1.3.0",
 			suffix:  "-soft",
 			byCat: map[string]string{
 				"软件研发":  "icon-binary-soft",
@@ -130,7 +130,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"energy-environment": {
-			version: "1.2.0",
+			version: "1.3.0",
 			suffix:  "-warm",
 			byCat: map[string]string{
 				"电力工程":  "icon-zap-warm",
@@ -141,7 +141,7 @@ func TestShippedPackDefaultIconsOptimized(t *testing.T) {
 			},
 		},
 		"security-fire": {
-			version: "1.2.0",
+			version: "1.3.0",
 			suffix:  "-soft",
 			byCat: map[string]string{
 				"视频监控": "icon-cctv-soft",

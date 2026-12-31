@@ -1,7 +1,7 @@
 {
   "code": "engineering-electrical",
   "name": "工程机电",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "status": "stable",
   "description": "住宅、公建、医疗教育、商业酒店、交通枢纽、生产制造、仓储物流、私宅。适用于机电安装、配电施工、设备工程类企业。",
   "appearance": {
@@ -61,6 +61,18 @@
     "achievementTitle": "工程业绩",
     "serviceTitle": "业务范围",
     "leadEntryTitle": "获取工程报价"
+  },
+  "poster": {
+    "template": "card",
+    "textColor": "auto",
+    "posterFont": "sans",
+    "customText": "机电安装 · 安全高效交付",
+    "copywriting": [
+      "{{company}}专注机电安装与电力工程，持证施工、规范验收。项目咨询找{{name}}：{{phone}}",
+      "厂房配电、线路改造、设备安装——{{company}}{{name}}上门勘测，方案报价清晰透明。",
+      "工程质量看细节，安全问题零容忍。{{name}}在{{company}}，为您的项目把好每一道关。",
+      "有工程需求欢迎联系{{company}}{{name}}，我们提供从设计到运维的全流程服务：{{phone}}"
+    ]
   },
   "fields": [
     {

@@ -18,8 +18,10 @@ const mocks = vi.hoisted(() => ({
   savePosterTemplate: vi.fn(),
   resetPosterTemplate: vi.fn(),
 }))
+const packMocks = vi.hoisted(() => ({ getMyIndustryPack: vi.fn() }))
 
 vi.mock('@/api/content', () => mocks)
+vi.mock('@/api/industryPacks', () => packMocks)
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
   ElMessageBox: { confirm: vi.fn(async () => 'confirm') },
@@ -163,6 +165,8 @@ describe('content/PosterTemplate', () => {
     mocks.savePosterTemplate.mockResolvedValue({ layout: { ...LAYOUT }, configured: true })
     mocks.resetPosterTemplate.mockReset()
     mocks.resetPosterTemplate.mockResolvedValue({ layout: { ...LAYOUT, template: 'classic' }, configured: false })
+    packMocks.getMyIndustryPack.mockReset()
+    packMocks.getMyIndustryPack.mockResolvedValue({ code: 0, data: { code: '', pack: null } })
     ;(ElMessage.success as any).mockClear()
     ;(ElMessage.error as any).mockClear()
     ;(ElMessage.warning as any).mockClear()
@@ -304,6 +308,55 @@ describe('content/PosterTemplate', () => {
     expect(w.find('.pt-foot-tip').text()).toContain('未保存企业模板')
     // 未配置且无未保存修改：恢复默认按钮禁用
     expect(saveBtn(w).attributes('disabled')).toBeDefined()
+  })
+
+  it('行业包推荐海报：展示默认版式 / 字体 / 标语与朋友圈文案，一键套用后标脏并随保存提交', async () => {
+    packMocks.getMyIndustryPack.mockResolvedValue({
+      code: 0,
+      data: {
+        code: 'manufacturing-dealer',
+        pack: {
+          name: '制造业经销商',
+          poster: {
+            template: 'banner', templateName: '横幅',
+            textColor: 'dark', textColorName: '深色字',
+            posterFont: 'kai', posterFontName: '楷体',
+            customText: '行业默认标语',
+            copywriting: ['文案一', '文案二', '文案三'],
+            backgroundKeywords: ['专业'],
+          },
+        },
+      },
+    })
+    const w = await mountPage({})
+    expect(w.find('.pt-pack').exists()).toBe(true)
+    const packText = w.find('.pt-pack').text()
+    expect(packText).toContain('制造业经销商')
+    expect(packText).toContain('横幅')
+    expect(packText).toContain('楷体')
+    expect(packText).toContain('深色字')
+    expect(packText).toContain('行业默认标语')
+    expect(packText).toContain('文案一')
+    expect(w.findAll('.pt-copy-row').length).toBe(3)
+    expect(w.find('.dirty-tag').exists()).toBe(false)
+
+    await w.find('.pt-apply-btn').trigger('click')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    expect(formItem(w, '版式模板').find('.el-radio.on').text()).toBe('横幅')
+    expect(formItem(w, '文字字体').find('.el-radio.on').text()).toBe('楷体')
+    expect(formItem(w, '默认标语').find('.el-input').attributes('value')).toBe('行业默认标语')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate.mock.calls[0][0]).toMatchObject({
+      template: 'banner', textColor: 'dark', posterFont: 'kai', customText: '行业默认标语',
+    })
+  })
+
+  it('未绑定行业包 / 包无海报默认值时，不渲染推荐块', async () => {
+    const w = await mountPage({ embedded: true })
+    expect(w.find('.pt-pack').exists()).toBe(false)
   })
 
   it('源码守门：保存载荷不含个人项，卡片放开 overflow 且页签嵌入「小程序设置」', () => {

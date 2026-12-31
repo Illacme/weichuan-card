@@ -80,6 +80,9 @@ func applyIndustryPack(tx *gorm.DB, comp *model.Company, p *industrypack.Pack, r
 	if err := applyPackLayout(tx, comp.ID, p); err != nil {
 		return err
 	}
+	if err := applyPackPosterTemplate(tx, comp.ID, p); err != nil {
+		return err
+	}
 	if err := insertPackCategories(tx, comp.ID, p, res, refresher); err != nil {
 		return err
 	}

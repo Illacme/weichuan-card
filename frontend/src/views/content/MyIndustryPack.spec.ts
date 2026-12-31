@@ -109,6 +109,37 @@ describe('我的行业包', () => {
     expect(text).toContain('工厂')
   })
 
+  it('展示行业包自带的海报默认值与朋友圈文案模板（只读）', async () => {
+    vi.mocked(getMyIndustryPack).mockResolvedValueOnce({
+      code: 0,
+      data: {
+        ...boundData,
+        pack: {
+          ...boundData.pack,
+          poster: {
+            template: 'banner', templateName: '横幅',
+            textColor: 'auto', textColorName: '自动（按背景）',
+            posterFont: 'sans', posterFontName: '黑体',
+            customText: '专业制造 · 品质值得信赖',
+            copywriting: ['文案一：{{company}} {{name}}', '文案二', '文案三'],
+            backgroundKeywords: ['专业', '科技'],
+          },
+        },
+      },
+    } as any)
+    const w = mountPage()
+    await flushPromises()
+    const text = w.text()
+    expect(text).toContain('海报模板')
+    expect(text).toContain('版式：横幅')
+    expect(text).toContain('字体：黑体')
+    expect(text).toContain('配色：自动（按背景）')
+    expect(text).toContain('默认标语：专业制造 · 品质值得信赖')
+    expect(text).toContain('背景关键词：专业 / 科技')
+    expect(text).toContain('朋友圈文案模板')
+    expect(text).toContain('文案一：{{company}} {{name}}')
+  })
+
   it('未绑定显示空态，不报错', async () => {
     vi.mocked(getMyIndustryPack).mockResolvedValueOnce({
       code: 0,

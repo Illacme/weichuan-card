@@ -321,6 +321,10 @@
               <span class="preview-label">流程</span>
               <span class="preview-val">{{ selectedPackWorkflow }}</span>
             </div>
+            <div class="preview-row" v-if="selectedPack.poster">
+              <span class="preview-label">海报默认</span>
+              <span class="preview-val">{{ packPosterSummary(selectedPack) }}</span>
+            </div>
             <div class="preview-row" v-if="selectedPack.assets.iconKeywords.length">
               <span class="preview-label">推荐图标</span>
               <div class="cat-tags">
@@ -499,6 +503,10 @@
         <div class="preview-row">
           <span class="preview-label">流程</span>
           <span class="preview-val">{{ bindPackWorkflow }}</span>
+        </div>
+        <div class="preview-row" v-if="bindSelectedPack.poster">
+          <span class="preview-label">海报默认</span>
+          <span class="preview-val">{{ packPosterSummary(bindSelectedPack) }}</span>
         </div>
         <div class="preview-row">
           <span class="preview-label">分类</span>
@@ -1233,6 +1241,16 @@ function packWorkflowOf(p?: IndustryPack) {
         ? '承诺联系：不承诺天数'
         : `承诺联系：${w.leadPromiseDays} 天内`
   return `${show} · ${days}`
+}
+// 预览用的海报默认值摘要：只读展示四项企业级默认与文案条数。
+function packPosterSummary(p?: IndustryPack): string {
+  const poster = p?.poster
+  if (!poster) return ''
+  const parts = [`版式 ${poster.templateName}`, `字体 ${poster.posterFontName}`]
+  if (poster.customText) parts.push(`标语「${poster.customText}」`)
+  const n = poster.copywriting?.length || 0
+  if (n) parts.push(`${n} 条朋友圈文案`)
+  return parts.join(' · ')
 }
 const selectedPackTitles = computed(() => packTitlesOf(selectedPack.value))
 const selectedPackWorkflow = computed(() => packWorkflowOf(selectedPack.value))

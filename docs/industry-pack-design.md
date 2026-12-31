@@ -327,6 +327,21 @@ P0 不做的：
 > （未绑定显示「暂无企业绑定」）。守门：`TestIndustryPackUsageStats`（初始 null、停用计入、
 > 未绑定不计、跨包不串数、详情与列表同构）与 `IndustryPacks.spec.ts` 使用情况列用例。
 
+**P0-1 行业包海报化（2026-12-31 落地）**：12 个包新增 `poster`，
+包含企业级四项默认值（`template` / `textColor` / `posterFont` / `customText`）与 3~5 条
+`copywriting` 朋友圈文案模板（可含 `{{name}}` / `{{company}}` / `{{phone}}` 占位符），
+背景关键词继续复用 `assets.posterKeywords`。package 校验钉死版式 / 配色 / 字体白名单、
+标语 ≤30 字、文案 3~5 条且单条 ≤80 字（`validatePoster`）。开通选包时写入企业自己的
+`PosterTemplate` 行；首次绑定 / 换包 / 升级并入既有基线比较：客户没改过采用包默认、
+改过的进冲突列表保留，可用 `adoptFields` 的 `posterTemplate` / `posterTextColor` /
+`posterFont` / `posterCustomText` 逐项采用；`Snapshot` 新增可选 `poster`（老快照缺键兼容，
+按内置默认判断）；仅海报变化不递增 `home_layouts.config_version`。
+后台「海报模板」页新增行业包推荐块（版式 / 字体 / 配色 / 默认标语 / 文案复制 + 一键套用，
+仍需保存落库）；「我的行业包」、开通与绑包预览、平台行业包展开区同步只读展示。
+员工个人标语、字体覆盖、拖动位移与当日日期样式不受影响（`mergePosterLayout` 原逻辑）。
+守门：`TestAllPacksCarryPosterDefaults` / `TestValidatePoster` / `TestPackPoster*`，
+以及 `PosterTemplate.spec.ts` 的套用与未绑定不渲染用例。
+
 ### P2：通用字段 + 动态表单 + 升级 diff（已落地 2026-12-16）
 
 这是行业包真正拉开差距的一步，也是成本最高的一步。**不引入 `company_pack_overrides`**：

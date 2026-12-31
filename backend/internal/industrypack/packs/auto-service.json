@@ -1,7 +1,7 @@
 {
   "code": "auto-service",
   "name": "汽车服务",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "status": "stable",
   "description": "整车销售、维修保养、美容改装、道路救援。适用于汽车销售、维修养护、充电服务与汽车后市场门店。",
   "appearance": {
@@ -46,6 +46,18 @@
     "achievementTitle": "服务案例",
     "serviceTitle": "汽车服务",
     "leadEntryTitle": "预约服务"
+  },
+  "poster": {
+    "template": "banner",
+    "textColor": "auto",
+    "posterFont": "sans",
+    "customText": "专业养护 · 用心服务每一程",
+    "copywriting": [
+      "{{company}}｜{{name}}为您提供汽车保养、维修与检测服务，专业团队，价格透明。到店前联系 {{phone}}，省心又省时。",
+      "车子有异响、油耗高、保养快到期？找{{company}}{{name}}，一次检测说清楚，不让您花冤枉钱。电话：{{phone}}",
+      "感谢老客户一直以来的信任！{{company}}{{name}}本月养护套餐已上线，欢迎预约到店体验。",
+      "在{{company}}，每一次保养都有记录，每一项维修都有质保。我是{{name}}，随时为您服务：{{phone}}"
+    ]
   },
   "fields": [
     {

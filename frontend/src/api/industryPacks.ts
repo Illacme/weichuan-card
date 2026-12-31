@@ -44,6 +44,21 @@ export interface IndustryPackAssets {
   posterKeywords?: string[]
 }
 
+/** 行业海报默认值（P0-1）：开通 / 绑包 / 升级时复制进企业 PosterTemplate */
+export interface IndustryPackPoster {
+  template: string
+  templateName: string
+  textColor: 'auto' | 'light' | 'dark'
+  textColorName: string
+  posterFont: string
+  posterFontName: string
+  customText: string
+  /** 3~5 条朋友圈文案模板（可含 {{name}} / {{company}} / {{phone}} 占位符） */
+  copywriting: string[]
+  /** 背景关键词（复用 assets.posterKeywords） */
+  backgroundKeywords: string[]
+}
+
 /** 包详情里一条推荐素材缩略图；只写页面真正消费的三列，前端不拿 id 反查素材库。 */
 export interface IndustryPackRecommendedItem {
   id: string
@@ -109,6 +124,8 @@ export interface IndustryPack {
   categories: IndustryPackCategory[]
   content: IndustryPackContent
   workflow: IndustryPackWorkflow
+  /** 行业海报默认值；老包未声明时缺省 */
+  poster?: IndustryPackPoster
   assets: IndustryPackAssets
   /** 按包关键词解析出的三组推荐素材缩略图；与 assets 关键词同源，包详情只读展示 */
   recommendedAssets: IndustryPackRecommendedGroup[]
@@ -239,6 +256,13 @@ export function getMyIndustryPackHistory(params: { page?: number; size?: number 
     size?: number
   }>('/admin/my-industry-pack/history', { params, __silent: true } as any)
 }
+
+/** 行业包应用时由后端按基线比较给出的「海报默认值」冲突 / 采用字段名 */
+export type IndustryPackPosterAdoptField =
+  | 'posterTemplate'
+  | 'posterTextColor'
+  | 'posterFont'
+  | 'posterCustomText'
 
 /** 应用行业包（升级 / 首次绑定 / 换包）时一项被采用 / 被保留（客户改过）的配置差异 */
 export interface IndustryPackApplyChange {

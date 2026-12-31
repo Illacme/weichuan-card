@@ -1,0 +1,129 @@
+{
+  "code": "life-service",
+  "name": "生活服务",
+  "version": "1.5.0",
+  "status": "stable",
+  "description": "家庭保洁、维修安装、清洗养护、搬家收纳。适用于家政公司、维修安装、清洗养护与社区便民服务门店。",
+  "appearance": {
+    "styleId": "ink",
+    "brandColorId": "brand-coral",
+    "bgGradientStrength": 90,
+    "stylePresetId": "compat-ink",
+    "variants": {
+      "hero": "badge",
+      "services": "icon-grid"
+    }
+  },
+  "categories": [
+    {
+      "name": "家庭保洁",
+      "sort": 1,
+      "iconAssetId": "icon-spray-can-warm"
+    },
+    {
+      "name": "维修安装",
+      "sort": 2,
+      "iconAssetId": "icon-wrench-warm"
+    },
+    {
+      "name": "清洗养护",
+      "sort": 3,
+      "iconAssetId": "icon-droplet-warm"
+    },
+    {
+      "name": "搬家收纳",
+      "sort": 4,
+      "iconAssetId": "icon-truck-warm"
+    }
+  ],
+  "content": {
+    "introTitle": "服务简介",
+    "achievementTitle": "服务案例",
+    "serviceTitle": "服务项目",
+    "leadEntryTitle": "预约上门"
+  },
+  "poster": {
+    "template": "overlay",
+    "textColor": "auto",
+    "posterFont": "round",
+    "customText": "贴心服务 · 让生活更省心",
+    "copywriting": [
+      "{{company}}｜您身边的生活服务管家。有需要随时找我{{name}}，电话：{{phone}}",
+      "服务这件事，靠谱最重要。{{company}}{{name}}用心做好每一次上门服务。",
+      "朋友推荐有礼！{{company}}{{name}}为老客户准备了专属权益，欢迎咨询 {{phone}}",
+      "从预约到完成，{{name}}在{{company}}全程跟进，让您省心、放心、舒心。"
+    ]
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "serviceType",
+      "label": "主营服务",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "家庭保洁",
+        "维修安装",
+        "清洗养护",
+        "搬家收纳"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "serviceMode",
+      "label": "服务方式",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "上门服务",
+        "到店服务",
+        "线上预约"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "上门",
+      "保洁",
+      "维修",
+      "养护"
+    ],
+    "coverKeywords": [
+      "生活",
+      "美学"
+    ],
+    "posterKeywords": [
+      "生活",
+      "美学"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "serviceType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

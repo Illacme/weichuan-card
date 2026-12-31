@@ -1,7 +1,7 @@
 {
   "code": "it-tech",
   "name": "IT科技",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "status": "stable",
   "description": "软件研发、芯片半导体、数据服务、机房运维、智能网络。适用于软件开发商、系统集成商、数据中心与网络通信企业。",
   "appearance": {
@@ -46,6 +46,18 @@
     "achievementTitle": "项目案例",
     "serviceTitle": "技术能力",
     "leadEntryTitle": "预约演示"
+  },
+  "poster": {
+    "template": "grid",
+    "textColor": "auto",
+    "posterFont": "smiley",
+    "customText": "技术驱动 · 让业务更高效",
+    "copywriting": [
+      "{{company}}｜软件开发、系统集成、数字化转型。想聊聊您的项目？找{{name}}：{{phone}}",
+      "重复劳动多、数据对不上？{{company}}{{name}}帮您梳理流程，用合适的系统解决问题。",
+      "技术不是堆功能，而是解决真问题。我是{{company}}{{name}}，欢迎交换一个业务难点。",
+      "感谢朋友的推荐！{{company}}为中小企业提供轻量数字化方案，联系{{name}}获取建议。"
+    ]
   },
   "fields": [
     {

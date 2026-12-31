@@ -1752,7 +1752,8 @@ paths:
         企业级海报模板（0097）：管理员统一配置员工海报的版式 / 文字配色 / 默认字体 /
         默认标语 / 元素显隐 / 头像与小程序码尺寸，员工默认跟随；员工自己改版式后转为自定义，
         可在海报页「恢复跟随企业」。员工个人标语与字体可覆盖企业默认，位移与当日日期样式恒归员工自己。
-        未配置时回内置默认版式 + `configured=false`。按 `targetCompanyID` 隔离
+        未配置时回内置默认版式 + `configured=false`；开通 / 绑定 / 换包 / 升级行业包时会按包里的
+        poster 默认值写入本模板（企业级四项；后台可用「套用行业包默认」把当前行业包默认值填回表单再保存）。按 `targetCompanyID` 隔离
         （企业管理员固定本企业，平台超管按 `?companyId=` 选企业）。
       security:
         - bearerAuth: []
@@ -7543,7 +7544,7 @@ paths:
         未传时回落默认企业。前端不隐藏页签，作用域由后端 `targetCompanyID` 决定。
 
         返回当前企业记账里的 code / version / appliedAt / outdated，以及该包预设内容
-        （外观档位、板块标题、流程开关、分类骨架、推荐图标），供管理员确认
+        （外观档位、板块标题、流程开关、海报默认值 poster、分类骨架、推荐图标），供管理员确认
         「当初开通了什么」。不含 usage：那是平台聚合口径，不属于企业侧视图。
         未绑定企业返回空 code + pack=null，不报错——那是存量企业的正常状态。
         包已从二进制移除时 pack=null 且 offlinePack=true，只回记账信息、不编造包内容；
@@ -9497,6 +9498,47 @@ components:
               type: array
               items:
                 type: string
+        poster:
+          type: object
+          description: >-
+            P0-1 行业海报默认值：开通 / 首次绑定 / 换包 / 升级时复制写入企业 PosterTemplate
+            （只含企业级四项：版式、文字配色、默认字体、默认标语；元素显隐 / 尺寸与员工个人项不受影响）。
+            升级 / 换包按基线快照判断客户是否改过：没改过采用包默认，改过的进冲突列表保留，
+            可用 adoptFields 的 posterTemplate / posterTextColor / posterFont / posterCustomText 逐项采用。
+            copywriting 为 3~5 条朋友圈文案模板（可含 {{name}} / {{company}} / {{phone}} 占位符），
+            仅供后台复制展示，不参与海报渲染。老包未声明时省略。
+          properties:
+            template:
+              type: string
+              enum: [classic, center, minimal, card, split, left, stack, poster, grid, banner, badge, overlay]
+            templateName:
+              type: string
+              description: 版式中文展示名（服务端下发，前端不另抄映射表）
+            textColor:
+              type: string
+              enum: [auto, light, dark]
+            textColorName:
+              type: string
+            posterFont:
+              type: string
+              enum: [default, serif, sans, yahei, kai, fangsong, smiley, round, mashan, zhimang]
+            posterFontName:
+              type: string
+            customText:
+              type: string
+              maxLength: 30
+              description: 企业默认标语；员工未填个人标语时显示，员工填了个人标语则覆盖
+            copywriting:
+              type: array
+              minItems: 3
+              maxItems: 5
+              items:
+                type: string
+            backgroundKeywords:
+              type: array
+              items:
+                type: string
+              description: 复用 assets.posterKeywords（素材库按调性检索的背景关键词）
         recommendedAssets:
           type: array
           description: >-

@@ -105,18 +105,18 @@ var shippedAppearance = map[string]struct {
 	version, styleID, stylePresetID, brandColorID string
 	gradient                                      int
 }{
-	"auto-service":           {"1.4.0", "teal", "compat-teal", "brand-amber", 90},
-	"education-training":     {"1.4.0", "teal", "compat-teal", "brand-violet", 85},
-	"engineering-electrical": {"1.4.0", "ink", "compat-ink", "brand-indigo", 100},
-	"life-service":           {"1.4.0", "ink", "compat-ink", "brand-coral", 90},
-	"manufacturing-dealer":   {"1.4.0", "warm", "compat-warm", "brand-crimson", 85},
-	"medical-health":         {"1.4.0", "teal", "compat-teal", "brand-forest", 90},
-	"real-estate-agency":     {"1.4.0", "warm", "compat-warm", "brand-ocean", 80},
-	"retail-store":           {"1.4.0", "ink", "compat-ink", "brand-magenta", 95},
-	"logistics-express":      {"1.2.0", "ink", "compat-ink", "brand-ocean", 95},
-	"it-tech":                {"1.2.0", "teal", "compat-teal", "brand-royal", 95},
-	"energy-environment":     {"1.2.0", "warm", "compat-warm", "brand-forest", 80},
-	"security-fire":          {"1.2.0", "ink", "compat-ink", "brand-scarlet", 100},
+	"auto-service":           {"1.5.0", "teal", "compat-teal", "brand-amber", 90},
+	"education-training":     {"1.5.0", "teal", "compat-teal", "brand-violet", 85},
+	"engineering-electrical": {"1.5.0", "ink", "compat-ink", "brand-indigo", 100},
+	"life-service":           {"1.5.0", "ink", "compat-ink", "brand-coral", 90},
+	"manufacturing-dealer":   {"1.5.0", "warm", "compat-warm", "brand-crimson", 85},
+	"medical-health":         {"1.5.0", "teal", "compat-teal", "brand-forest", 90},
+	"real-estate-agency":     {"1.5.0", "warm", "compat-warm", "brand-ocean", 80},
+	"retail-store":           {"1.5.0", "ink", "compat-ink", "brand-magenta", 95},
+	"logistics-express":      {"1.3.0", "ink", "compat-ink", "brand-ocean", 95},
+	"it-tech":                {"1.3.0", "teal", "compat-teal", "brand-royal", 95},
+	"energy-environment":     {"1.3.0", "warm", "compat-warm", "brand-forest", 80},
+	"security-fire":          {"1.3.0", "ink", "compat-ink", "brand-scarlet", 100},
 }
 
 // 全部内置包都有模块变体：钉住每个包的有效组合，漏配 / 错配 / 多配一律变红。

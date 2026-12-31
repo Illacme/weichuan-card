@@ -1,0 +1,129 @@
+{
+  "code": "auto-service",
+  "name": "汽车服务",
+  "version": "1.5.0",
+  "status": "stable",
+  "description": "整车销售、维修保养、美容改装、道路救援。适用于汽车销售、维修养护、充电服务与汽车后市场门店。",
+  "appearance": {
+    "styleId": "teal",
+    "brandColorId": "brand-amber",
+    "bgGradientStrength": 90,
+    "stylePresetId": "compat-teal",
+    "variants": {
+      "profile": "compact",
+      "achievements": "featured"
+    }
+  },
+  "categories": [
+    {
+      "name": "整车销售",
+      "sort": 1,
+      "iconAssetId": "icon-car-gold"
+    },
+    {
+      "name": "维修保养",
+      "sort": 2,
+      "iconAssetId": "icon-wrench-gold"
+    },
+    {
+      "name": "美容改装",
+      "sort": 3,
+      "iconAssetId": "icon-spray-can-gold"
+    },
+    {
+      "name": "道路救援",
+      "sort": 4,
+      "iconAssetId": "icon-life-buoy-gold"
+    },
+    {
+      "name": "客户案例",
+      "sort": 5,
+      "iconAssetId": "icon-thumbs-up-gold"
+    }
+  ],
+  "content": {
+    "introTitle": "门店简介",
+    "achievementTitle": "服务案例",
+    "serviceTitle": "汽车服务",
+    "leadEntryTitle": "预约服务"
+  },
+  "poster": {
+    "template": "banner",
+    "textColor": "auto",
+    "posterFont": "sans",
+    "customText": "专业养护 · 用心服务每一程",
+    "copywriting": [
+      "{{company}}｜{{name}}为您提供汽车保养、维修与检测服务，专业团队，价格透明。到店前联系 {{phone}}，省心又省时。",
+      "车子有异响、油耗高、保养快到期？找{{company}}{{name}}，一次检测说清楚，不让您花冤枉钱。电话：{{phone}}",
+      "感谢老客户一直以来的信任！{{company}}{{name}}本月养护套餐已上线，欢迎预约到店体验。",
+      "在{{company}}，每一次保养都有记录，每一项维修都有质保。我是{{name}}，随时为您服务：{{phone}}"
+    ]
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "serviceType",
+      "label": "主营服务",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "新车销售",
+        "二手车",
+        "维修保养",
+        "美容改装"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "mainBrand",
+      "label": "主营品牌",
+      "type": "text",
+      "scope": "company",
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "汽车",
+      "车行",
+      "维修",
+      "保养"
+    ],
+    "coverKeywords": [
+      "营销",
+      "活力"
+    ],
+    "posterKeywords": [
+      "营销",
+      "活力"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "serviceType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

@@ -74,6 +74,16 @@
               <div class="expand-title">流程开关（开通时写入）</div>
               <div class="expand-text">{{ workflowText(row as IndustryPack) }}</div>
             </div>
+            <div class="expand-row" v-if="row.poster">
+              <div class="expand-title">海报默认值（开通 / 绑包 / 升级时写入企业海报模板）</div>
+              <div class="expand-vals">
+                <el-tag size="small" effect="plain">版式：{{ row.poster.templateName }}</el-tag>
+                <el-tag size="small" effect="plain">字体：{{ row.poster.posterFontName }}</el-tag>
+                <el-tag size="small" effect="plain">配色：{{ row.poster.textColorName }}</el-tag>
+                <el-tag size="small" effect="plain">默认标语：{{ row.poster.customText || '未设置' }}</el-tag>
+                <el-tag size="small" effect="plain">{{ row.poster.copywriting?.length || 0 }} 条朋友圈文案</el-tag>
+              </div>
+            </div>
             <div class="expand-row">
               <div class="expand-title">推荐素材 · 图标（行业词）</div>
               <div class="cat-list">

@@ -1,0 +1,135 @@
+{
+  "code": "logistics-express",
+  "name": "物流快递",
+  "version": "1.3.0",
+  "status": "stable",
+  "description": "仓储配送、干线运输、冷链冷藏、集装箱货运、装卸搬运。适用于物流公司、快递网点、仓储与冷链运输企业。",
+  "appearance": {
+    "styleId": "ink",
+    "brandColorId": "brand-ocean",
+    "bgGradientStrength": 95,
+    "stylePresetId": "compat-ink",
+    "variants": {
+      "hero": "badge",
+      "achievements": "grid"
+    }
+  },
+  "categories": [
+    {
+      "name": "仓储配送",
+      "sort": 1,
+      "iconAssetId": "icon-warehouse-gold"
+    },
+    {
+      "name": "干线运输",
+      "sort": 2,
+      "iconAssetId": "icon-truck-gold"
+    },
+    {
+      "name": "冷链冷藏",
+      "sort": 3,
+      "iconAssetId": "icon-snowflake-gold"
+    },
+    {
+      "name": "集装箱货运",
+      "sort": 4,
+      "iconAssetId": "icon-container-gold"
+    },
+    {
+      "name": "装卸搬运",
+      "sort": 5,
+      "iconAssetId": "icon-forklift-gold"
+    }
+  ],
+  "content": {
+    "introTitle": "物流服务",
+    "achievementTitle": "运输案例",
+    "serviceTitle": "主营业务",
+    "leadEntryTitle": "立即寄件"
+  },
+  "poster": {
+    "template": "stack",
+    "textColor": "auto",
+    "posterFont": "sans",
+    "customText": "安全准时 · 全程可追踪",
+    "copywriting": [
+      "{{company}}｜同城配送、长途专线、仓储代发。发货询价找{{name}}：{{phone}}",
+      "急货、重货、易碎品？{{company}}{{name}}按需匹配车型，全程可追踪。",
+      "每一票货物都是托付。{{company}}{{name}}用心对待每一次准时送达。",
+      "长期发货想降本？联系{{company}}{{name}}，为您定制物流方案：{{phone}}"
+    ]
+  },
+  "fields": [
+    {
+      "key": "region",
+      "label": "所在区域",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "华北",
+        "华东",
+        "华南",
+        "华中",
+        "西部"
+      ],
+      "sort": 1
+    },
+    {
+      "key": "logisticsType",
+      "label": "主营物流",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "仓储配送",
+        "干线运输",
+        "冷链冷藏",
+        "集装箱货运",
+        "装卸搬运"
+      ],
+      "sort": 2
+    },
+    {
+      "key": "serviceScope",
+      "label": "服务范围",
+      "type": "single_select",
+      "scope": "company",
+      "options": [
+        "同城",
+        "省内",
+        "全国",
+        "跨境"
+      ],
+      "sort": 3
+    }
+  ],
+  "assets": {
+    "iconKeywords": [
+      "物流",
+      "配送",
+      "仓储",
+      "冷链"
+    ],
+    "coverKeywords": [
+      "科技",
+      "光影流动"
+    ],
+    "posterKeywords": [
+      "简约清晰"
+    ]
+  },
+  "workflow": {
+    "showLeadEntry": true,
+    "leadPromiseDays": 1
+  },
+  "dashboard": {
+    "dimensions": [
+      "region",
+      "logisticsType"
+    ],
+    "cards": [
+      "shareRate",
+      "leadCount"
+    ]
+  },
+  "features": []
+}

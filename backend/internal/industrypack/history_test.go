@@ -14,13 +14,13 @@ import (
 // 当前版必须有快照、快照不能和当前清单不一致、文件名版本必须和清单一致。
 
 func TestHistoryEmbeddedBaseline(t *testing.T) {
-	// 首批 8 包：1.0.0 初始 → 1.1.0 模块变体 → 1.2.0 默认封面 → 1.3.0 行业外观 → 1.4.0 主色浓度，五版。
-	// 第三批 4 包：1.0.0 初始 → 1.1.0 行业外观 → 1.2.0 主色浓度，三版。
+	// 首批 8 包：1.0.0 初始 → 1.1.0 模块变体 → 1.2.0 默认封面 → 1.3.0 行业外观 → 1.4.0 主色浓度 → 1.5.0 海报默认值，六版。
+	// 第三批 4 包：1.0.0 初始 → 1.1.0 行业外观 → 1.2.0 主色浓度 → 1.3.0 海报默认值，四版。
 	wantVersions := map[string]int{
-		"auto-service": 5, "education-training": 5, "engineering-electrical": 5,
-		"life-service": 5, "manufacturing-dealer": 5, "medical-health": 5,
-		"real-estate-agency": 5, "retail-store": 5,
-		"logistics-express": 3, "it-tech": 3, "energy-environment": 3, "security-fire": 3,
+		"auto-service": 6, "education-training": 6, "engineering-electrical": 6,
+		"life-service": 6, "manufacturing-dealer": 6, "medical-health": 6,
+		"real-estate-agency": 6, "retail-store": 6,
+		"logistics-express": 4, "it-tech": 4, "energy-environment": 4, "security-fire": 4,
 	}
 	packs, err := All()
 	require.NoError(t, err)
@@ -83,14 +83,15 @@ func TestPilotPacksVariantDiffInHistory(t *testing.T) {
 	for code, want := range cases {
 		h, err := History(code)
 		require.NoError(t, err, code)
-		require.Len(t, h, 5, code)
-		// 当前版是主色浓度，1.3.0 是行业外观，1.2.0 是默认封面，模块变体 diff 落在 1.1.0 那条上。
-		require.Equal(t, "1.4.0", h[0].Version, code)
-		require.Equal(t, "1.3.0", h[1].Version, code)
-		require.Equal(t, "1.2.0", h[2].Version, code)
-		require.Equal(t, "1.1.0", h[3].Version, code)
-		texts := make(map[string]bool, len(h[3].Changes))
-		for _, c := range h[3].Changes {
+		require.Len(t, h, 6, code)
+		// 当前版是海报默认值，1.4.0 是主色浓度，1.3.0 是行业外观，1.2.0 是默认封面，模块变体 diff 落在 1.1.0 那条上。
+		require.Equal(t, "1.5.0", h[0].Version, code)
+		require.Equal(t, "1.4.0", h[1].Version, code)
+		require.Equal(t, "1.3.0", h[2].Version, code)
+		require.Equal(t, "1.2.0", h[3].Version, code)
+		require.Equal(t, "1.1.0", h[4].Version, code)
+		texts := make(map[string]bool, len(h[4].Changes))
+		for _, c := range h[4].Changes {
 			texts[c.Text] = true
 		}
 		for _, text := range want {
@@ -126,10 +127,10 @@ func TestHistoryDiffIncludesOptimizedCategoryIcons(t *testing.T) {
 	for code, want := range packs {
 		h, err := History(code)
 		require.NoError(t, err, code)
-		require.Equal(t, "1.2.0", h[2].Version, code)
-		texts := make(map[string]bool, len(h[2].Changes))
+		require.Equal(t, "1.2.0", h[3].Version, code)
+		texts := make(map[string]bool, len(h[3].Changes))
 		iconChanges := 0
-		for _, c := range h[2].Changes {
+		for _, c := range h[3].Changes {
 			texts[c.Text] = true
 			if c.Section == "分类默认封面" {
 				iconChanges++
@@ -157,13 +158,14 @@ func TestHistoryDiffIncludesAppearanceChange(t *testing.T) {
 		h, err := History(p.Code)
 		require.NoError(t, err, p.Code)
 		require.Equal(t, w.version, h[0].Version, p.Code)
-		current := make(map[string]bool, len(h[0].Changes))
-		for _, c := range h[0].Changes {
-			current[c.Text] = true
-		}
-		require.True(t, current["主色浓度「bgGradientStrength」：未设定 → "+strconv.Itoa(w.gradient)], "%s 历史缺少主色浓度变更", p.Code)
-		previous := make(map[string]bool, len(h[1].Changes))
+		// h[0] 是当前版（1.5.0 海报默认值），主色浓度 diff 落在 1.4.0、行业外观 diff 落在 1.3.0。
+		appearance := make(map[string]bool, len(h[1].Changes))
 		for _, c := range h[1].Changes {
+			appearance[c.Text] = true
+		}
+		require.True(t, appearance["主色浓度「bgGradientStrength」：未设定 → "+strconv.Itoa(w.gradient)], "%s 历史缺少主色浓度变更", p.Code)
+		previous := make(map[string]bool, len(h[2].Changes))
+		for _, c := range h[2].Changes {
 			previous[c.Text] = true
 		}
 		require.True(t, previous["外观风格「styleId」：default → "+w.styleID], "%s 历史缺少外观风格变更", p.Code)

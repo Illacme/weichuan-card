@@ -1,7 +1,7 @@
 {
   "code": "education-training",
   "name": "教育培训",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "status": "stable",
   "description": "课程体系、师资团队、学员风采、招生动态。适用于职业技能培训、素质教育、语言培训与课后托管机构。",
   "appearance": {
@@ -41,6 +41,18 @@
     "achievementTitle": "教学成果",
     "serviceTitle": "课程服务",
     "leadEntryTitle": "预约试听"
+  },
+  "poster": {
+    "template": "left",
+    "textColor": "auto",
+    "posterFont": "round",
+    "customText": "因材施教 · 让成长看得见",
+    "copywriting": [
+      "孩子学习没方法、没兴趣？{{company}}{{name}}老师帮您做一次学情诊断，先了解再规划。咨询：{{phone}}",
+      "{{company}}秋季班正在招生，小班教学、阶段测评、家校同步。欢迎联系{{name}}预约试听。",
+      "每个孩子都有自己的节奏。{{name}}在{{company}}坚持因材施教，让努力看得见。",
+      "感谢家长们的口碑推荐！{{company}}新学员体验课开放中，找{{name}}即可安排：{{phone}}"
+    ]
   },
   "fields": [
     {

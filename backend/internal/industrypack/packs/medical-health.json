@@ -1,7 +1,7 @@
 {
   "code": "medical-health",
   "name": "医疗健康",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "status": "stable",
   "description": "诊疗科室、专家团队、特色诊疗、康复案例、设备环境。适用于民营诊所、门诊部、体检中心、康复护理与专科医疗机构。",
   "appearance": {
@@ -46,6 +46,18 @@
     "achievementTitle": "特色项目",
     "serviceTitle": "诊疗服务",
     "leadEntryTitle": "预约咨询"
+  },
+  "poster": {
+    "template": "center",
+    "textColor": "auto",
+    "posterFont": "serif",
+    "customText": "专业医疗 · 用心守护健康",
+    "copywriting": [
+      "{{company}}｜健康咨询、体检预约、康复指导。有需要请联系{{name}}：{{phone}}",
+      "健康无小事，早了解早安心。{{company}}{{name}}为您提供专业建议。",
+      "感谢患者的信任与推荐！{{company}}{{name}}始终把专业与温度放在第一位。",
+      "预约检查、复诊咨询、报告解读，欢迎联系{{company}}{{name}}：{{phone}}"
+    ]
   },
   "fields": [
     {

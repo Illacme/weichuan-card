@@ -242,6 +242,7 @@ func diffPack(prev, next *Pack) []HistoryChange {
 	diffSet(&out, "推荐图标", prev.Assets.IconKeywords, next.Assets.IconKeywords)
 	diffSet(&out, "推荐封面", prev.Assets.CoverKeywords, next.Assets.CoverKeywords)
 	diffSet(&out, "推荐海报", prev.Assets.PosterKeywords, next.Assets.PosterKeywords)
+	diffPoster(&out, prev.Poster, next.Poster)
 	diffSet(&out, "看板维度", prev.Dashboard.Dimensions, next.Dashboard.Dimensions)
 	diffSet(&out, "看板卡片", prev.Dashboard.Cards, next.Dashboard.Cards)
 	diffSet(&out, "授权依赖", prev.Features, next.Features)
@@ -259,6 +260,37 @@ func diffPack(prev, next *Pack) []HistoryChange {
 		return out[i].Text < out[j].Text
 	})
 	return out
+}
+
+// diffPoster 海报默认值变更：模板 / 字体 / 文字配色 / 默认标语四个标量 +
+// 朋友圈文案模板按集合增删。老版本没有 poster 时按空值比较（新增项都会显示为「新增」）。
+func diffPoster(out *[]HistoryChange, prev, next *Poster) {
+	pick := func(p *Poster, f func(*Poster) string) string {
+		if p == nil {
+			return ""
+		}
+		return f(p)
+	}
+	scalarChange(out, "changed", "海报版式", "template",
+		pick(prev, func(p *Poster) string { return p.Template }),
+		pick(next, func(p *Poster) string { return p.Template }))
+	scalarChange(out, "changed", "海报文字配色", "textColor",
+		pick(prev, func(p *Poster) string { return p.TextColor }),
+		pick(next, func(p *Poster) string { return p.TextColor }))
+	scalarChange(out, "changed", "海报字体", "posterFont",
+		pick(prev, func(p *Poster) string { return p.PosterFont }),
+		pick(next, func(p *Poster) string { return p.PosterFont }))
+	scalarChange(out, "changed", "海报默认标语", "customText",
+		pick(prev, func(p *Poster) string { return p.CustomText }),
+		pick(next, func(p *Poster) string { return p.CustomText }))
+	var pc, nc []string
+	if prev != nil {
+		pc = prev.Copywriting
+	}
+	if next != nil {
+		nc = next.Copywriting
+	}
+	diffSet(out, "朋友圈文案", pc, nc)
 }
 
 func diffStringMap(out *[]HistoryChange, section string, prev, next map[string]string) {

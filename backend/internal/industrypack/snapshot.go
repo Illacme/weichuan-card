@@ -29,6 +29,8 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"weichuan/internal/model"
 )
 
 // SnapshotLayout 行业包应用后首页版式上应呈现的受管字段默认值。
@@ -56,11 +58,24 @@ type SnapshotCategory struct {
 	Sort int    `json:"sort"`
 }
 
+// SnapshotPoster 上次应用后企业海报模板上由行业包管理的四项有效值。
+// 与 handler.PosterLayout 的四个企业级字段同名同口径；员工个人项与元素显隐 /
+// 尺寸不在包的管理范围内，不进基线、也不参与升级比较。
+type SnapshotPoster struct {
+	Template   string `json:"template"`
+	TextColor  string `json:"textColor"`
+	PosterFont string `json:"posterFont"`
+	CustomText string `json:"customText"`
+}
+
 // Snapshot 一次成功应用后的基线。
 type Snapshot struct {
 	Version    string             `json:"version"`
 	Layout     SnapshotLayout     `json:"layout"`
 	Categories []SnapshotCategory `json:"categories"`
+	// Poster 海报基线。指针 + omitempty：老快照没有这个键，解码为 nil；
+	// nil 表示「上次应用时包没管理过海报模板」，升级时按内置默认版式判断客户改过没有。
+	Poster *SnapshotPoster `json:"poster,omitempty"`
 }
 
 // errEmptySnapshotVersion 快照缺少版本号（空对象 / 被手工写坏）。
@@ -112,7 +127,25 @@ func BuildSnapshot(p *Pack) Snapshot {
 		// 首次建分类 / 补空时用，不参与基线比较（客户换过图要看现网 Icon 判断）。
 		cats = append(cats, SnapshotCategory{Name: c.Name, Sort: c.Sort})
 	}
-	return Snapshot{Version: p.Version, Layout: layout, Categories: cats}
+	var poster *SnapshotPoster
+	if p.Poster != nil {
+		pc := SnapshotPoster{
+			Template:   p.Poster.Template,
+			TextColor:  p.Poster.TextColor,
+			PosterFont: p.Poster.PosterFont,
+			CustomText: p.Poster.CustomText,
+		}
+		// 空值按端上缺省补齐：包里没写与写明默认值在企业模板上呈现相同，
+		// 基线必须是「应用后的有效值」，否则升级时会把客户没动过的项误判成改过。
+		if pc.TextColor == "" {
+			pc.TextColor = model.PosterTextAuto
+		}
+		if pc.PosterFont == "" {
+			pc.PosterFont = model.CoverNameFontDefault
+		}
+		poster = &pc
+	}
+	return Snapshot{Version: p.Version, Layout: layout, Categories: cats, Poster: poster}
 }
 
 // EncodeSnapshot 序列化快照。

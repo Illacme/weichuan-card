@@ -85,6 +85,22 @@ func toPackRecommendedGroupViews(groups []recommendGroup) []packRecommendedGroup
 	return out
 }
 
+// packPosterView 行业包自带的海报默认值（P0-1）。
+// 只读视图：templateName / posterFontName / textColorName 由后端给出中文名，
+// 后台与「我的行业包」直接显示，不再各抄一份映射表。
+// backgroundKeywords 复用 assets.posterKeywords（素材库按调性检索的背景词）。
+type packPosterView struct {
+	Template           string   `json:"template"`
+	TemplateName       string   `json:"templateName"`
+	TextColor          string   `json:"textColor"`
+	TextColorName      string   `json:"textColorName"`
+	PosterFont         string   `json:"posterFont"`
+	PosterFontName     string   `json:"posterFontName"`
+	CustomText         string   `json:"customText"`
+	Copywriting        []string `json:"copywriting"`
+	BackgroundKeywords []string `json:"backgroundKeywords"`
+}
+
 // packDashboardView 看板预置：维度字段与卡片指标；实际分布见 /api/admin/stats/industry。
 type packDashboardView struct {
 	Dimensions []string `json:"dimensions"`
@@ -170,7 +186,10 @@ type packView struct {
 	Categories    []packCategoryView `json:"categories"`
 	Content       packContentView    `json:"content"`
 	Workflow      packWorkflowView   `json:"workflow"`
-	Assets        packAssetsView     `json:"assets"`
+	// Poster 行业海报默认值：开通 / 绑定 / 换包 / 升级时写入企业 PosterTemplate；
+	// 老包未声明时为 nil（omitempty），后台不展示预览块。
+	Poster *packPosterView `json:"poster,omitempty"`
+	Assets packAssetsView  `json:"assets"`
 	// RecommendedAssets 按包关键词解析出的三组推荐素材缩略图（平台/企业包详情只读展示）。
 	// 与 Assets 里的关键词同源，但给运营看到的是真实图片，不只是一串标签。
 	RecommendedAssets []packRecommendedGroupView `json:"recommendedAssets"`
@@ -255,6 +274,27 @@ func toPackView(p *industrypack.Pack) packView {
 		IconKeywords:   cloneStrings(p.Assets.IconKeywords),
 		CoverKeywords:  cloneStrings(p.Assets.CoverKeywords),
 		PosterKeywords: cloneStrings(p.Assets.PosterKeywords),
+	}
+	if p.Poster != nil {
+		font := p.Poster.PosterFont
+		if font == "" {
+			font = PosterFontDefault
+		}
+		color := p.Poster.TextColor
+		if color == "" {
+			color = PosterTextAuto
+		}
+		v.Poster = &packPosterView{
+			Template:           p.Poster.Template,
+			TemplateName:       posterTemplateName(p.Poster.Template),
+			TextColor:          color,
+			TextColorName:      posterTextColorName(color),
+			PosterFont:         font,
+			PosterFontName:     posterFontName(font),
+			CustomText:         p.Poster.CustomText,
+			Copywriting:        cloneStrings(p.Poster.Copywriting),
+			BackgroundKeywords: cloneStrings(p.Assets.PosterKeywords),
+		}
 	}
 	v.RecommendedAssets = toPackRecommendedGroupViews(packRecommendedGroups(p.Code))
 	v.Dashboard = packDashboardView{
@@ -528,6 +568,7 @@ type tenantPackView struct {
 	Categories        []packCategoryView         `json:"categories"`
 	Content           packContentView            `json:"content"`
 	Workflow          packWorkflowView           `json:"workflow"`
+	Poster            *packPosterView            `json:"poster,omitempty"`
 	Assets            packAssetsView             `json:"assets"`
 	RecommendedAssets []packRecommendedGroupView `json:"recommendedAssets"`
 	Dashboard         packDashboardView          `json:"dashboard"`
@@ -540,7 +581,7 @@ func toTenantPackView(p *industrypack.Pack) tenantPackView {
 		Description: v.Description, StyleID: v.StyleID, BrandColor: v.BrandColor,
 		StylePresetID: v.StylePresetID, Variants: v.Variants,
 		Features: v.Features, Categories: v.Categories,
-		Content: v.Content, Workflow: v.Workflow, Assets: v.Assets,
+		Content: v.Content, Workflow: v.Workflow, Poster: v.Poster, Assets: v.Assets,
 		RecommendedAssets: v.RecommendedAssets, Dashboard: v.Dashboard,
 	}
 }

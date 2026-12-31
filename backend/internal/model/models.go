@@ -625,6 +625,75 @@ func NormalizeCoverNameFont(v string) string {
 	}
 }
 
+// 海报版式模板（12 款，与小程序 pages/poster/poster.ts 的 TEMPLATES 一一对应）。
+// 放在 model 是为了让 industrypack 的包清单校验与 handler 的白名单共用同一份常量：
+// 行业包里的推荐版式写错时必须在加载清单时就报错，而不是应用后才被归一成经典。
+const (
+	PosterTemplateClassic = "classic" // 经典名片：头像左上，右侧姓名职位，下方公司/地址/电话
+	PosterTemplateCenter  = "center"  // 居中：头像居中、文字居中
+	PosterTemplateMinimal = "minimal" // 极简：只姓名 + 职位 + 码
+	PosterTemplateCard    = "card"    // 卡片：信息装进半透明卡片
+	PosterTemplateSplit   = "split"   // 分栏：头像在左，文字全部右对齐
+	PosterTemplateLeft    = "left"    // 大字：姓名 27px 独占一行 + 主色短线
+	PosterTemplateStack   = "stack"   // 清单：每行「标签 + 值」两列对齐
+	PosterTemplatePoster  = "poster"  // 画报：内容下沉到中下部，上方留给背景主体
+	PosterTemplateGrid    = "grid"    // 双栏：联系方式拆两列「小标签 + 值」，信息密度最高
+	PosterTemplateBanner  = "banner"  // 横幅：顶部主色刊头承载头像与姓名职位，下方信息左对齐
+	PosterTemplateBadge   = "badge"   // 环徽：头像套主色圆环，信息居中紧凑收拢
+	PosterTemplateOverlay = "overlay" // 压卡：头像骑跨圆角信息卡上沿，卡内信息居中
+)
+
+// 海报文字配色。auto = 按背景自动（有背景图用浅色字，白底用深色字）。
+const (
+	PosterTextAuto  = "auto"
+	PosterTextLight = "light"
+	PosterTextDark  = "dark"
+)
+
+// NormalizePosterTemplate 把未知版式归一到经典；包校验另用 ValidPosterTemplate 拒绝未知值。
+func NormalizePosterTemplate(v string) string {
+	switch v {
+	case PosterTemplateClassic, PosterTemplateCenter, PosterTemplateMinimal, PosterTemplateCard,
+		PosterTemplateSplit, PosterTemplateLeft, PosterTemplateStack, PosterTemplatePoster,
+		PosterTemplateGrid, PosterTemplateBanner, PosterTemplateBadge, PosterTemplateOverlay:
+		return v
+	default:
+		return PosterTemplateClassic
+	}
+}
+
+// ValidPosterTemplate 校验版式是否在白名单内（行业包校验用：未知值必须报错，不静默归一）。
+func ValidPosterTemplate(v string) bool {
+	switch v {
+	case PosterTemplateClassic, PosterTemplateCenter, PosterTemplateMinimal, PosterTemplateCard,
+		PosterTemplateSplit, PosterTemplateLeft, PosterTemplateStack, PosterTemplatePoster,
+		PosterTemplateGrid, PosterTemplateBanner, PosterTemplateBadge, PosterTemplateOverlay:
+		return true
+	default:
+		return false
+	}
+}
+
+// NormalizePosterTextColor 未知文字配色归一到自动。
+func NormalizePosterTextColor(v string) string {
+	switch v {
+	case PosterTextAuto, PosterTextLight, PosterTextDark:
+		return v
+	default:
+		return PosterTextAuto
+	}
+}
+
+// ValidPosterTextColor 校验文字配色是否在白名单内。
+func ValidPosterTextColor(v string) bool {
+	switch v {
+	case PosterTextAuto, PosterTextLight, PosterTextDark:
+		return true
+	default:
+		return false
+	}
+}
+
 func NormalizeCoverNameWeight(v string) string {
 	switch v {
 	case CoverNameWeightDefault, CoverNameWeightBold, CoverNameWeightNormal:

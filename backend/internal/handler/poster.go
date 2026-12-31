@@ -30,26 +30,27 @@ import (
 // 白名单外的值一律归一成默认值，脏数据进不了库（也污染不了别人的渲染）。
 
 // 版式模板（前端 poster.ts 的 TEMPLATES 与此一一对应）。
+// 常量统一定义在 model，行业包校验（industrypack）与 handler 共用同一份白名单。
 const (
-	PosterTemplateClassic = "classic" // 经典名片：头像左上，右侧姓名职位，下方公司/地址/电话
-	PosterTemplateCenter  = "center"  // 居中：头像居中、文字居中
-	PosterTemplateMinimal = "minimal" // 极简：只姓名 + 职位 + 码
-	PosterTemplateCard    = "card"    // 卡片：信息装进半透明卡片
-	PosterTemplateSplit   = "split"   // 分栏：头像在左，文字全部右对齐
-	PosterTemplateLeft    = "left"    // 大字：姓名 27px 独占一行 + 主色短线
-	PosterTemplateStack   = "stack"   // 清单：每行「标签 + 值」两列对齐
-	PosterTemplatePoster  = "poster"  // 画报：内容下沉到中下部，上方留给背景主体
-	PosterTemplateGrid    = "grid"    // 双栏：联系方式拆两列「小标签 + 值」，信息密度最高
-	PosterTemplateBanner  = "banner"  // 横幅：顶部主色刊头承载头像与姓名职位，下方信息左对齐
-	PosterTemplateBadge   = "badge"   // 环徽：头像套主色圆环，信息居中紧凑收拢
-	PosterTemplateOverlay = "overlay" // 压卡：头像骑跨圆角信息卡上沿，卡内信息居中
+	PosterTemplateClassic = model.PosterTemplateClassic // 经典名片：头像左上，右侧姓名职位，下方公司/地址/电话
+	PosterTemplateCenter  = model.PosterTemplateCenter  // 居中：头像居中、文字居中
+	PosterTemplateMinimal = model.PosterTemplateMinimal // 极简：只姓名 + 职位 + 码
+	PosterTemplateCard    = model.PosterTemplateCard    // 卡片：信息装进半透明卡片
+	PosterTemplateSplit   = model.PosterTemplateSplit   // 分栏：头像在左，文字全部右对齐
+	PosterTemplateLeft    = model.PosterTemplateLeft    // 大字：姓名 27px 独占一行 + 主色短线
+	PosterTemplateStack   = model.PosterTemplateStack   // 清单：每行「标签 + 值」两列对齐
+	PosterTemplatePoster  = model.PosterTemplatePoster  // 画报：内容下沉到中下部，上方留给背景主体
+	PosterTemplateGrid    = model.PosterTemplateGrid    // 双栏：联系方式拆两列「小标签 + 值」，信息密度最高
+	PosterTemplateBanner  = model.PosterTemplateBanner  // 横幅：顶部主色刊头承载头像与姓名职位，下方信息左对齐
+	PosterTemplateBadge   = model.PosterTemplateBadge   // 环徽：头像套主色圆环，信息居中紧凑收拢
+	PosterTemplateOverlay = model.PosterTemplateOverlay // 压卡：头像骑跨圆角信息卡上沿，卡内信息居中
 )
 
 // 文字配色。auto = 按背景自动（有背景图用浅色字，白底用深色字）。
 const (
-	PosterTextAuto  = "auto"
-	PosterTextLight = "light"
-	PosterTextDark  = "dark"
+	PosterTextAuto  = model.PosterTextAuto
+	PosterTextLight = model.PosterTextLight
+	PosterTextDark  = model.PosterTextDark
 )
 
 // 当日风格的日期显示预设。
@@ -190,17 +191,17 @@ type PosterLayout struct {
 // 用完整结构接 `{}` 会得到「五个元素全关」的海报——用户发出去是一张
 // 只有背景和二维码的白板，而他只是没升级客户端。指针一区分就没了歧义。
 type posterLayoutPatch struct {
-	Template       *string `json:"template"`
-	ShowAvatar     *bool   `json:"showAvatar"`
-	ShowName       *bool   `json:"showName"`
-	ShowTitle      *bool   `json:"showTitle"`
-	ShowCompany    *bool   `json:"showCompany"`
-	ShowAddress    *bool   `json:"showAddress"`
-	ShowPhone      *bool   `json:"showPhone"`
-	ShowLandline   *bool   `json:"showLandline"`
-	ShowEmail      *bool   `json:"showEmail"`
-	ShowQr         *bool   `json:"showQr"`
-	TextColor      *string `json:"textColor"`
+	Template          *string `json:"template"`
+	ShowAvatar        *bool   `json:"showAvatar"`
+	ShowName          *bool   `json:"showName"`
+	ShowTitle         *bool   `json:"showTitle"`
+	ShowCompany       *bool   `json:"showCompany"`
+	ShowAddress       *bool   `json:"showAddress"`
+	ShowPhone         *bool   `json:"showPhone"`
+	ShowLandline      *bool   `json:"showLandline"`
+	ShowEmail         *bool   `json:"showEmail"`
+	ShowQr            *bool   `json:"showQr"`
+	TextColor         *string `json:"textColor"`
 	PosterFont        *string `json:"posterFont"`
 	CustomText        *string `json:"customText"`
 	CustomTextSize    *int    `json:"customTextSize"`
@@ -210,34 +211,34 @@ type posterLayoutPatch struct {
 	CustomTextOffsetX *int    `json:"customTextOffsetX"`
 	CustomTextOffsetY *int    `json:"customTextOffsetY"`
 	QrOffsetX         *int    `json:"qrOffsetX"`
-	QrOffsetY      *int    `json:"qrOffsetY"`
-	QrSize         *int    `json:"qrSize"`
-	AvatarSize     *int    `json:"avatarSize"`
-	DailyDateStyle *string `json:"dailyDateStyle"`
+	QrOffsetY         *int    `json:"qrOffsetY"`
+	QrSize            *int    `json:"qrSize"`
+	AvatarSize        *int    `json:"avatarSize"`
+	DailyDateStyle    *string `json:"dailyDateStyle"`
 }
 
 // DefaultPosterLayout 新员工的初始版式：与改造前的海报完全一致，
 // 保证「没调过设置的人」看到的海报和以前一模一样（升级不惊吓）。
 func DefaultPosterLayout() PosterLayout {
 	return PosterLayout{
-		Template:       PosterTemplateClassic,
-		ShowAvatar:     true,
-		ShowName:       true,
-		ShowTitle:      true,
-		ShowCompany:    true,
-		ShowAddress:    true,
-		ShowPhone:      true,
-		ShowLandline:   false,
-		ShowEmail:      false,
-		ShowQr:         true,
-		TextColor:      PosterTextAuto,
-		PosterFont:     PosterFontDefault,
+		Template:         PosterTemplateClassic,
+		ShowAvatar:       true,
+		ShowName:         true,
+		ShowTitle:        true,
+		ShowCompany:      true,
+		ShowAddress:      true,
+		ShowPhone:        true,
+		ShowLandline:     false,
+		ShowEmail:        false,
+		ShowQr:           true,
+		TextColor:        PosterTextAuto,
+		PosterFont:       PosterFontDefault,
 		CustomText:       "",
 		CustomTextSize:   posterCustomTextSizeDefault,
 		CustomTextWeight: PosterCustomTextNormal,
 		OffsetY:          0,
-		AvatarSize:     72,
-		DailyDateStyle: PosterDailyDateQuiet,
+		AvatarSize:       72,
+		DailyDateStyle:   PosterDailyDateQuiet,
 	}
 }
 

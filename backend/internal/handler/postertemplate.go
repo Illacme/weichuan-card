@@ -46,15 +46,8 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 		// 默认标语作为员工未填个人标语时的兜底（填了个人标语就覆盖）；
 		// 位移、标语样式、字体与当日日期样式恒归员工自己（见 mergePosterLayout），
 		// 这里把个人维度清回默认，避免管理员填的值在库里像有用实际从不生效。
-		if layout.PosterFont == "" {
-			layout.PosterFont = PosterFontDefault
-		}
-		layout.CustomTextSize = posterCustomTextSizeDefault
-		layout.CustomTextWeight = PosterCustomTextNormal
-		layout.OffsetX, layout.OffsetY = 0, 0
-		layout.CustomTextOffsetX, layout.CustomTextOffsetY = 0, 0
-		layout.QrOffsetX, layout.QrOffsetY = 0, 0
-		layout.DailyDateStyle = PosterDailyDateQuiet
+		// 与行业包应用共用 enterprisePosterLayout，保证两条写入路径同口径。
+		layout = enterprisePosterLayout(layout)
 		layoutJSON, _ := json.Marshal(layout)
 
 		now := time.Now()

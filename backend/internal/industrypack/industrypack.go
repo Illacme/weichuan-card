@@ -41,6 +41,7 @@ import (
 
 	"weichuan/internal/assets"
 	"weichuan/internal/customfield"
+	"weichuan/internal/model"
 	"weichuan/internal/mptemplate"
 	"weichuan/internal/stylepreset"
 )
@@ -77,6 +78,12 @@ const (
 	MaxTitleLen       = 32
 	MaxAssetTagLen    = 16
 	MaxLeadPromiseDay = 30
+	// 海报默认标语与小程序 / 后台同一上限（320 宽画布 30 字已要折两行）。
+	MaxPosterTextLen = 30
+	// 朋友圈文案模板条数 3~5 条、单条 80 字：运营在后台可一键复制，太长会被微信折叠。
+	MinPosterCopyCount = 3
+	MaxPosterCopyCount = 5
+	MaxPosterCopyLen   = 80
 )
 
 // DefaultBgGradientStrength 与 HomeLayout 的数据库缺省一致（100=原色）。
@@ -158,6 +165,27 @@ type Category struct {
 	Sort int    `json:"sort"`
 	// IconAssetID 分类默认封面图引用的内嵌素材 ID（assets.Item.ID，必须属于 icon 分类）。
 	IconAssetID string `json:"iconAssetId,omitempty"`
+}
+
+// Poster 行业海报默认值（P0-1）：开通 / 绑包 / 换包 / 升级时写入企业自己的
+// PosterTemplate（复制，不运行时继承），后台「海报模板」页可预览与一键套用。
+//
+// 只含企业级品牌维度：版式、文字配色、默认字体、默认标语与朋友圈文案模板。
+// 元素显隐 / 头像与小程序码尺寸不放进包：各行业模板默认即可，企业管理员可自行调整；
+// 员工的个人标语、字体覆盖、拖动位移与当日日期样式始终归员工自己。
+// 背景推荐关键词仍由 assets.posterKeywords 表达（素材库按风格词检索），不在这里重复。
+type Poster struct {
+	// Template 必需，必须在 model 的 12 款版式白名单内。
+	Template string `json:"template"`
+	// TextColor 可选：auto / light / dark，空串按 auto。
+	TextColor string `json:"textColor,omitempty"`
+	// PosterFont 可选：与封面图名称同档十种字体，空串按 default。
+	PosterFont string `json:"posterFont,omitempty"`
+	// CustomText 默认标语（≤30 字）；员工未填个人标语时显示，填了就覆盖。
+	CustomText string `json:"customText,omitempty"`
+	// Copywriting 朋友圈文案模板 3~5 条，可含 {{name}} / {{company}} 等占位符，
+	// 后台展示供运营 / 企业管理员复制使用（不参与海报渲染）。
+	Copywriting []string `json:"copywriting,omitempty"`
 }
 
 // Content 默认文案。全部用指针：nil = 本包不设定（沿用代码里的默认名），
@@ -257,6 +285,9 @@ type Pack struct {
 	Appearance  Appearance `json:"appearance"`
 	Categories  []Category `json:"categories"`
 	Content     Content    `json:"content"`
+	// Poster 海报默认值（可选：老包 / 老历史快照没有这个键，解码为零值 nil）。
+	// nil 表示本包不设定海报默认值，不影响企业自己的海报模板。
+	Poster *Poster `json:"poster,omitempty"`
 	// Fields 行业专属字段定义：只负责首次补定义，运行期不读包。
 	Fields    []Field   `json:"fields"`
 	Assets    Assets    `json:"assets"`
@@ -372,6 +403,9 @@ func validate(p *Pack) error {
 		return err
 	}
 	if err := validateContent(&p.Content); err != nil {
+		return err
+	}
+	if err := validatePoster(p.Poster); err != nil {
 		return err
 	}
 	if err := validateFields(p.Fields); err != nil {
@@ -516,6 +550,50 @@ func validateCategories(cats []Category) error {
 					i, name, c.IconAssetID, item.Category)
 			}
 		}
+	}
+	return nil
+}
+
+// validatePoster 校验海报默认值：版式 / 配色 / 字体都必须是端上白名单内的值，
+// 默认标语与文案模板不能超长、不能为空串，模板条数必须在 3~5 之间。
+// 包是编译内置资产，宁可启动时报错，也不能把端上不认识的字体或超长标语写进企业模板。
+func validatePoster(p *Poster) error {
+	if p == nil {
+		return nil
+	}
+	if !model.ValidPosterTemplate(p.Template) {
+		return fmt.Errorf("poster.template=%q 不在版式白名单内", p.Template)
+	}
+	if c := strings.TrimSpace(p.TextColor); c != p.TextColor || (c != "" && !model.ValidPosterTextColor(c)) {
+		return fmt.Errorf("poster.textColor=%q 不合法：只能是 auto / light / dark 或留空", p.TextColor)
+	}
+	if f := strings.TrimSpace(p.PosterFont); f != p.PosterFont || (f != "" && model.NormalizeCoverNameFont(f) != f) {
+		return fmt.Errorf("poster.posterFont=%q 不在字体白名单内", p.PosterFont)
+	}
+	if p.CustomText != "" && strings.TrimSpace(p.CustomText) != p.CustomText {
+		return fmt.Errorf("poster.customText 首尾有空白")
+	}
+	if n := runeLen(p.CustomText); n > MaxPosterTextLen {
+		return fmt.Errorf("poster.customText 有 %d 个字，超过上限 %d", n, MaxPosterTextLen)
+	}
+	if len(p.Copywriting) < MinPosterCopyCount || len(p.Copywriting) > MaxPosterCopyCount {
+		return fmt.Errorf("poster.copywriting 有 %d 条，必须是 %d~%d 条", len(p.Copywriting), MinPosterCopyCount, MaxPosterCopyCount)
+	}
+	seen := make(map[string]bool, len(p.Copywriting))
+	for i, s := range p.Copywriting {
+		if strings.TrimSpace(s) == "" {
+			return fmt.Errorf("poster.copywriting[%d] 为空", i)
+		}
+		if s != strings.TrimSpace(s) {
+			return fmt.Errorf("poster.copywriting[%d] 首尾有空白", i)
+		}
+		if n := runeLen(s); n > MaxPosterCopyLen {
+			return fmt.Errorf("poster.copywriting[%d] 有 %d 个字，超过上限 %d", i, n, MaxPosterCopyLen)
+		}
+		if seen[s] {
+			return fmt.Errorf("poster.copywriting[%d] 与前面的模板重复", i)
+		}
+		seen[s] = true
 	}
 	return nil
 }

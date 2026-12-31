@@ -1,7 +1,7 @@
 {
   "code": "security-fire",
   "name": "安防消防",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "status": "stable",
   "description": "视频监控、消防设备、应急警报、门禁锁护、安防保障。适用于安防工程商、消防设备商、监控与门禁系统企业。",
   "appearance": {
@@ -46,6 +46,18 @@
     "achievementTitle": "工程案例",
     "serviceTitle": "防护方案",
     "leadEntryTitle": "预约勘察"
+  },
+  "poster": {
+    "template": "card",
+    "textColor": "auto",
+    "posterFont": "sans",
+    "customText": "安防消防 · 专业守护安全",
+    "copywriting": [
+      "{{company}}｜安防监控、消防工程、维保年检。方案咨询找{{name}}：{{phone}}",
+      "隐患排查、设备巡检、应急演练——{{company}}{{name}}帮您把安全落在日常。",
+      "消防无小事，专业才放心。{{name}}在{{company}}，为您提供合规可靠的安防消防服务。",
+      "新店开业、厂房改造需要安防消防配套？欢迎联系{{company}}{{name}}：{{phone}}"
+    ]
   },
   "fields": [
     {

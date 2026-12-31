@@ -51,8 +51,9 @@ func factoryPackBaseline() industrypack.Snapshot {
 }
 
 // planPackBind 首次绑包计划：拿建企业缺省当基线，客户改过的项保留，包只补默认与新增分类。
-func planPackBind(p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory) *packUpgradePlan {
-	return buildPackPlan(hl, cats, factoryPackBaseline(), industrypack.BuildSnapshot(p), packCategoryIcons(p))
+// curPoster 是企业当前生效的海报模板（已存在或默认）：未改过的才套用包的海报默认值。
+func planPackBind(p *industrypack.Pack, hl model.HomeLayout, cats []model.AchievementCategory, curPoster PosterLayout) *packUpgradePlan {
+	return buildPackPlanFull(hl, cats, curPoster, factoryPackBaseline(), industrypack.BuildSnapshot(p), packCategoryIcons(p))
 }
 
 // applyPackPlan 在已开启的事务 tx 内执行计划：版式更新、新增分类、已有空 Icon 分类补默认封面、
@@ -63,6 +64,9 @@ func applyPackPlan(tx *gorm.DB, companyID int64, p *industrypack.Pack, plan *pac
 			Updates(plan.layoutUpdates).Error; err != nil {
 			return fmt.Errorf("更新首页版式失败：%w", err)
 		}
+	}
+	if err := applyPackPosterUpdates(tx, companyID, plan.posterUpdates); err != nil {
+		return err
 	}
 	iconAssets := make(map[string]string, len(p.Categories))
 	for _, ci := range packCategoryIcons(p) {
@@ -189,7 +193,8 @@ func resolvePackSwitch(ctx context.Context, q *gorm.DB, id int64, targetCode str
 	if err := q.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
 		return comp, nil, nil, "__DB_ERROR__"
 	}
-	plan, err := planPackUpgrade(&comp, p, hl, cats)
+	curPoster, _ := companyPosterTemplate(q, id)
+	plan, err := planPackUpgrade(&comp, p, hl, cats, curPoster)
 	if err != nil {
 		var rej *packUpgradeRejected
 		if errors.As(err, &rej) {
@@ -302,7 +307,8 @@ func bindCompanyPack(c *gin.Context, db *gorm.DB, res storage.Resolver, refreshe
 		if err := tx.Where("company_id = ?", id).Order("sort asc, id asc").Find(&cats).Error; err != nil {
 			return err
 		}
-		plan := planPackBind(p, hl, cats)
+		curPoster, _ := companyPosterTemplate(tx, id)
+		plan := planPackBind(p, hl, cats, curPoster)
 		now := time.Now()
 		if err := applyPackPlan(tx, id, p, plan, now, res, refresher); err != nil {
 			return err

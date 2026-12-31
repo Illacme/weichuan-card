@@ -28,6 +28,38 @@
       员工在小程序「生成海报」里默认套用这里的版式、配色、默认字体、默认标语、显示元素与尺寸。员工自己改版式 / 配色 / 元素后转为「自定义」，可在海报页一键「恢复跟随企业」；个人标语与字体可覆盖企业默认，拖动位置与当日日期样式始终由员工自己设置，不受本模板影响。
     </p>
 
+    <!-- 行业包推荐海报（P0-1）：展示本企业行业包自带的海报默认值与朋友圈文案模板；
+         开通 / 绑包 / 升级时已自动写入下方表单，这里允许再次一键套用（改完需点保存）。
+         包已下线 / 未绑定行业包时不渲染。 -->
+    <div v-if="packPoster" class="pt-pack">
+      <div class="pt-pack-head">
+        <span class="pt-pack-title">行业包推荐海报</span>
+        <span v-if="packName" class="pt-pack-meta">{{ packName }}</span>
+        <button type="button" class="pt-apply-btn" @click="applyPackPoster">套用行业包默认</button>
+      </div>
+      <div class="pt-pack-row">
+        <span class="pt-pack-label">版式</span>
+        <span>{{ packPoster.templateName }}</span>
+        <span class="pt-pack-label pt-pack-gap">字体</span>
+        <span>{{ packPoster.posterFontName }}</span>
+        <span class="pt-pack-label pt-pack-gap">文字配色</span>
+        <span>{{ packPoster.textColorName }}</span>
+      </div>
+      <div class="pt-pack-row">
+        <span class="pt-pack-label">默认标语</span>
+        <span>{{ packPoster.customText || '未设置' }}</span>
+      </div>
+      <div v-if="packPoster.copywriting.length" class="pt-pack-copy">
+        <div class="pt-pack-row-title">
+          朋友圈文案模板 <span class="pt-pack-hint">（复制后可替换姓名、公司、电话等占位符）</span>
+        </div>
+        <div v-for="(c, i) in packPoster.copywriting" :key="i" class="pt-copy-row">
+          <span class="pt-copy-text">{{ c }}</span>
+          <button type="button" class="pt-copy" @click="copyCopywriting(c)">复制</button>
+        </div>
+      </div>
+    </div>
+
     <el-form label-width="120px" class="pt-form">
       <el-divider content-position="left">版式与配色</el-divider>
       <el-form-item label="版式模板">
@@ -100,6 +132,7 @@ import {
   resetPosterTemplate,
   type PosterLayoutData,
 } from '@/api/content'
+import { getMyIndustryPack, type IndustryPackPoster } from '@/api/industryPacks'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 
 // 手机端（<768）：单选组改竖排、提示语另起一行，避免选项与说明挤在一起。
@@ -190,6 +223,9 @@ const DEFAULT_LAYOUT: PosterLayoutData = {
 }
 
 const layout = reactive<PosterLayoutData>({ ...DEFAULT_LAYOUT })
+// 行业包推荐海报：只读展示，套用仅填入表单（仍需保存才落库）；包已下线时为 null。
+const packPoster = ref<IndustryPackPoster | null>(null)
+const packName = ref('')
 const loading = ref(false)
 const saving = ref(false)
 const resetting = ref(false)
@@ -246,6 +282,50 @@ function formSnapshot(): string {
 const dirty = computed(() => loadOk.value && formSnapshot() !== savedSnapshot.value)
 const canSave = computed(() => loadOk.value && !loading.value)
 
+async function loadPackPoster() {
+  try {
+    const res: any = await getMyIndustryPack()
+    const pack = res?.data?.pack
+    packName.value = pack?.name || ''
+    packPoster.value = pack?.poster || null
+  } catch {
+    // 行业包只读展示失败不影响海报模板本身：静默隐藏推荐块，保存链路不受影响。
+    packName.value = ''
+    packPoster.value = null
+  }
+}
+
+// 把行业包推荐的四项企业级默认值填进表单；不直接保存，管理员可先调整再点保存。
+function applyPackPoster() {
+  const p = packPoster.value
+  if (!p) return
+  layout.template = p.template
+  layout.textColor = p.textColor
+  layout.posterFont = p.posterFont
+  layout.customText = p.customText
+  ElMessage.success('已填入行业包默认海报，确认后请点保存')
+}
+
+async function copyCopywriting(text: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    ElMessage.success('文案已复制')
+  } catch {
+    ElMessage.warning('复制失败，请手动选中文案复制')
+  }
+}
+
 async function load() {
   loading.value = true
   try {
@@ -259,6 +339,7 @@ async function load() {
   } finally {
     loading.value = false
   }
+  void loadPackPoster()
 }
 
 async function save() {
@@ -352,6 +433,100 @@ defineExpose({ load, save, loading, saving, loadOk, canSave, dirty, configured }
   color: #606266;
   line-height: 1.7;
   max-width: 760px;
+}
+.pt-pack {
+  max-width: 760px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--el-border-color-light, #ebeef5);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter, #fafafa);
+}
+.pt-pack-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.pt-pack-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.pt-pack-meta {
+  font-size: 12px;
+  color: #909399;
+}
+.pt-apply-btn {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--el-color-primary, #409eff);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--el-color-primary, #409eff);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pt-apply-btn:hover {
+  background: var(--el-color-primary-light-9, #ecf5ff);
+}
+.pt-pack-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #303133;
+}
+.pt-pack-label {
+  color: #909399;
+  margin-right: 4px;
+}
+.pt-pack-gap {
+  margin-left: 12px;
+}
+.pt-pack-copy {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--el-border-color, #dcdfe6);
+}
+.pt-pack-row-title {
+  font-size: 13px;
+  color: #606266;
+  margin-bottom: 4px;
+}
+.pt-pack-hint {
+  font-size: 12px;
+  color: #909399;
+}
+.pt-copy-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #303133;
+}
+.pt-copy-text {
+  flex: 1;
+  word-break: break-all;
+}
+.pt-copy {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid #dcdfe6;
+  border-radius: 3px;
+  background: #fff;
+  color: #606266;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pt-copy:hover {
+  border-color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary, #409eff);
 }
 .pt-form {
   max-width: 720px;

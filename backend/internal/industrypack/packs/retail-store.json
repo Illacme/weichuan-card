@@ -1,7 +1,7 @@
 {
   "code": "retail-store",
   "name": "零售门店",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "status": "stable",
   "description": "门店、新品、活动、会员服务。适用于连锁零售、品牌专卖、生活服务门店等线下零售类企业。",
   "appearance": {
@@ -41,6 +41,18 @@
     "achievementTitle": "门店与新品",
     "serviceTitle": "门店服务",
     "leadEntryTitle": "预约到店"
+  },
+  "poster": {
+    "template": "badge",
+    "textColor": "auto",
+    "posterFont": "round",
+    "customText": "新品到店 · 欢迎光临选购",
+    "copywriting": [
+      "{{company}}｜新品到店，会员专享优惠。到店记得找{{name}}，电话：{{phone}}",
+      "好物值得分享！{{company}}{{name}}为您推荐本周人气商品，欢迎到店体验。",
+      "老朋友带新朋友，好礼一起享。{{company}}{{name}}在店里等您。",
+      "需要留货、了解活动？随时联系{{company}}{{name}}：{{phone}}"
+    ]
   },
   "fields": [
     {

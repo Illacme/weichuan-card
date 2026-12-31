@@ -49,6 +49,27 @@
             <span class="info-label">流程</span>
             <span>{{ workflowText }}</span>
           </div>
+          <div v-if="data.pack.poster" class="info-row">
+            <span class="info-label">海报模板</span>
+            <div class="poster-info">
+              <div class="tag-list">
+                <el-tag size="small" effect="plain">版式：{{ data.pack.poster.templateName }}</el-tag>
+                <el-tag size="small" effect="plain">字体：{{ data.pack.poster.posterFontName }}</el-tag>
+                <el-tag size="small" effect="plain">配色：{{ data.pack.poster.textColorName }}</el-tag>
+                <span class="muted">默认标语：{{ data.pack.poster.customText || '未设置' }}</span>
+              </div>
+              <div
+                v-if="data.pack.poster.backgroundKeywords && data.pack.poster.backgroundKeywords.length"
+                class="poster-keywords muted"
+              >
+                背景关键词：{{ data.pack.poster.backgroundKeywords.join(' / ') }}
+              </div>
+              <div v-if="data.pack.poster.copywriting && data.pack.poster.copywriting.length" class="copy-list">
+                <div class="copy-title muted">朋友圈文案模板</div>
+                <div v-for="(c, i) in data.pack.poster.copywriting" :key="i" class="copy-row">{{ c }}</div>
+              </div>
+            </div>
+          </div>
           <div class="info-row">
             <span class="info-label">业绩分类骨架</span>
             <div class="tag-list">
@@ -230,6 +251,11 @@ onMounted(load)
 }
 .info-label { flex: 0 0 90px; color: var(--el-text-color-secondary); }
 .tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.poster-info { display: flex; flex-direction: column; gap: 6px; }
+.poster-keywords { font-size: 12px; }
+.copy-list { padding-top: 4px; }
+.copy-title { font-size: 12px; margin-bottom: 2px; }
+.copy-row { font-size: 12px; line-height: 1.6; color: var(--el-text-color-regular); }
 .mono { font-family: var(--el-font-family-mono, monospace); }
 .muted { color: var(--el-text-color-secondary); }
 .empty-hint { padding: 24px 0; color: var(--el-text-color-secondary); text-align: center; }
