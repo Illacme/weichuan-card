@@ -8874,3 +8874,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 改动：`poster.wxml` 文字页签顺序由「配色 → 字体 → 标语」改为「标语 → 配色 → 字体」；`app.wxss` `.custom-row` 由 `margin-top: 14rpx` 改为 `margin-bottom: 14rpx`（与下方配色行留白）；文字页总高 133px 不变，仍在 190px 滚动区内。
 - 守门：`poster.spec.ts` 静态用例新增顺序断言（`custom-row` 出现在 `>配色</text>` 与 `font-row` 之前）。小程序全量 **108 文件 / 1962 例**通过。
 - 提交 `032676d2`（`feat(poster): 文字标签页把标语输入提到配色与字体之前`），盖章 `BUILD_HASH=032676d2`。三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.120`（id 235，两次静默超时后第三次成功）、平台 `1.0.120`（id 236，一次成功），均 `draft / 待提审`、`source=backend`。临时令牌与上传脚本已清理；待真机核对。
+
+## 第一百九十六轮：海报文字配色扩展为六档色系（暖白 / 墨蓝 / 墨绿），文字页一屏容纳全部配置（2026-12-31）
+
+用户问「配色现在只有自动、浅色、深色三种选择，还能扩展其他选项吗」，选择色系档方向：
+
+- 方案边界：不开放自由取色或任意色板（背景是 59 张内置素材 + 员工自传图，彩色字容易糊；且配色属企业模板管控维度），只在「明暗基调」上新增带明确明暗归属的色系档——浅字系（深色或图片底）：`light` 浅色（白）、`warm` 暖白（#f7ead2）；深字系（浅色或白底）：`dark` 深色（#222）、`navy` 墨蓝（#1b3a5e）、`forest` 墨绿（#1d4d3a）。`auto` 不变（按背景明暗在浅色/深色间切换）。每档只在自己的明暗系内换主字/次要字色，强调项（标语、分隔线、徽章）继续走品牌主色，`geo.light` 二分语义不变。
+- 三端同步：后端 `model.PosterText*` 新增 `PosterTextWarm / PosterTextNavy / PosterTextForest` 并加入 `NormalizePosterTextColor / ValidPosterTextColor`、`handler/poster.go` 导出常量与 `resolve` 白名单、`posterTextColorName` 中文名（浅色字 / 暖白字 / 深色字 / 墨蓝字 / 墨绿字）、行业包校验文案与 `docs/openapi.yaml` 两处 enum；后台 `PosterTemplate.vue` 配色单选扩为 6 档并加适用场景提示；小程序 `poster.wxml` 配色改为 `.text-color-row` 六列单行网格（与十档字体网格同构，标签同宽 72rpx）、`poster.ts` 导出 `POSTER_TEXT_COLORS / isLightTextColor / posterTextToneOf` 接入 `normalizeLayout`、`computeGeometry`、`drawContent` 与二维码提示色。
+- 顺手修高度：核对文字页实际高度时发现 每日条(60)+面板(139)=199px 超出 190px 滚动区约 9px，字体第二行下沿被裁；`.daily-bar`（margin-top 16→12rpx、padding 10→8rpx 18rpx）、`.poster-panel`（margin-top 16→12rpx）、`.custom-row`（margin-bottom 14→8rpx）、`.font-row`（margin-top 8→2rpx）共省 12px，本地无头 Chrome 实测 `scrollHeight=190=clientHeight`，标语 + 六档配色 + 两行字体完整露出无需滚动，背景页仍 181.5px 在 190px 内。
+- 守门：后端 `poster_test.go` 白名单循环 + 新增 `TestPosterTextColorNameCoversWhitelist`（6 档中文名/Valid/Normalize 对应）；后台 `PosterTemplate.spec.ts` 新增「文字配色可选六档色系」；小程序 `poster.spec.ts` 扩展 `light` 明暗归属断言、`normalizeLayout` 白名单循环、新增暖白/墨蓝墨绿绘制取色 2 例与文字页六档 + 网格顺序静态守门。小程序全量 **108 文件 / 1964 例**、后台前端 **195 文件 / 3421 例**、后端 model/handler/industrypack 测试与 `go build ./...`、OpenAPI 守门（194 paths / 193 路由）均通过；本地无头 Chrome 静态还原文字页确认六档一行排下、字体两行完整。
+- 线上：提交 `2c20319c`。后端交叉编译替换正式站（备份 `server-linux-amd64.bak-20261231175725`，旧 pid 1157147 → 新 pid 1200191，`listen :8081`、`/healthz/ready` ok、无待应用迁移）；后台前端部署正式站（壳 `index-BuN7gRpt.js` → `index-G8nGjh1q.js`，迁移清单一致：顶层 1 + history 109，自检通过）。盖章 `BUILD_HASH=2c20319c`；三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.121`（id 237，首次静默超时后重传成功）、平台 `1.0.121`（id 238，两次静默超时后第三次成功），均 `draft / 待提审`、`source=backend`。临时文件已清理；待真机核对六档取色与文字页无滚动。
