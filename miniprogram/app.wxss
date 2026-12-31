@@ -931,9 +931,10 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 
 /* 字体栈按档写死在包内：小程序不能动态改 WXSS 规则，档位存的是名字而不是
    自由 CSS 值。每档都带移动端回退，没装该字体的系统退回相近字体。
-   楷体 / 仿宋在 Android 无系统字库，首页会按实际名称文字加载 OFL 开源 WOFF
-   子集（wx.loadFontFace webview 作用域），成功后用节点内联 style 覆盖下面
-   的系统栈；加载前 / 失败时仍走这里的 serif 兜底，首屏不阻塞。 */
+   楷体 / 仿宋在 Android 无系统字库、雅黑档只有思源黑体（与黑体同款），
+   首页会按实际名称文字加载开源 WOFF 子集（OFL / Apache 2.0，
+   wx.loadFontFace webview 作用域），成功后用节点内联 style 覆盖下面的
+   系统栈；加载前 / 失败时仍走这里的系统栈兜底，首屏不阻塞。 */
 .cat-name.name-font-serif,
 .feat-name.name-font-serif,
 .svc-title.name-font-serif { font-family: SimSun, "Songti SC", "Noto Serif CJK SC", serif; }

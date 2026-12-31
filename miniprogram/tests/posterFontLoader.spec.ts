@@ -80,6 +80,18 @@ describe('海报动态字体子集加载器', () => {
     expect(fontMod.diagnosePosterFonts().find((r) => r.k === '仿宋')!.v).toContain('自托管仿宋子集已加载')
   })
 
+  it('雅黑档走开源 Droid Sans Fallback 子集 WcPosterYaHei，与黑体 / 系统默认区分', async () => {
+    const loader = await import('../utils/posterFontLoader')
+    const fontMod = await import('../utils/posterFont')
+    const text = loader.collectPosterText(CARD, LAYOUT)
+    mocks.request.mockResolvedValue({ code: 0, data: { family: 'WcPosterYaHei', path: '/poster-fonts/99aa1122.woff' } })
+    expect(await loader.ensurePosterFont('yahei', text)).toBe('WcPosterYaHei_99aa1122')
+    expect(mocks.request.mock.calls[0][2].family).toBe('yahei')
+    expect(fontMod.resolvePosterCanvasFont('yahei')).toBe('WcPosterYaHei_99aa1122')
+    expect(fontMod.diagnosePosterFonts().find((r) => r.k === '雅黑')!.v).toContain('自托管雅黑子集已加载')
+    expect(fontMod.resolvePosterCanvasFont('sans')).not.toContain('WcPosterYaHei')
+  })
+
   it('相同字符集（顺序不同）复用同一份子集，不重复请求也不重复 loadFontFace', async () => {
     const loader = await import('../utils/posterFontLoader')
     expect(loader.posterTextKey('张伟ABC')).toBe(loader.posterTextKey('伟张CBA'))

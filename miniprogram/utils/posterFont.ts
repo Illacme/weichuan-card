@@ -9,10 +9,11 @@
 // 候选按「无空格单字族 → 带空格字族 → 通用兜底」排序：微信原生 Canvas 的
 // font 解析对带空格 / 引号的字族更脆弱，能命中单字族就别用带空格的。
 //
-// 楷体 / 仿宋在 Android AOSP 上没有系统字库，会落到通用 serif（思源宋体）。
-// 这两档另走动态 WOFF 子集 + wx.loadFontFace(scopes:['native'])，加载成功后
-// 由 posterCustomFamilies 登记别名，resolvePosterCanvasFont 优先返回该别名，
-// 加载失败才回落到上面的单字族探针链路。
+// 楷体 / 仿宋在 Android AOSP 上没有系统字库，会落到通用 serif（思源宋体）；
+// 雅黑档也只有思源黑体，与系统默认 / 黑体同字形。
+// 这三档另走动态 WOFF 子集 + wx.loadFontFace(scopes:['native','webview'])，
+// 加载成功后由 posterCustomFamilies 登记别名，resolvePosterCanvasFont 优先返回
+// 该别名，加载失败才回落到上面的单字族探针链路。
 const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
   ios: {
     default: ['sans-serif'],

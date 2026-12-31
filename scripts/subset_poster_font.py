@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""按海报实际文字生成 WOFF 字体子集（Python 3.6 兼容，fontTools 4.27）。
+"""按海报 / 首页封面名称实际文字生成 WOFF 字体子集（Python 3.6 兼容，fontTools 4.27）。
 
-用法：subset_poster_font.py <family:kai|fangsong> <text> <out.woff>
+用法：subset_poster_font.py <family:kai|fangsong|yahei> <text> <out.woff>
 字体原件放在 backend/data/fonts/，子集输出由后端指定路径，原子落盘。
 
-字体授权（均 SIL OFL 1.1，可免费商用 / 可嵌入 / 可修改再分发）：
-  kai      -> LXGWWenKai-Regular.ttf（霞鹜文楷，Copyright 2021-2026 LXGW / Klee Project）
+字体授权（均允许免费商用 / 嵌入 / 修改及子集再分发）：
+  kai      -> LXGWWenKai-Regular.ttf（霞鹜文楷，SIL OFL 1.1，Copyright 2021-2026 LXGW / Klee Project）
               https://github.com/lxgw/LxgwWenKai/blob/main/LICENSE
-  fangsong -> ChillHuoFangSong_Regular.otf（寒蝉活仿宋，Copyright 2024 ChillType）
+  fangsong -> ChillHuoFangSong_Regular.otf（寒蝉活仿宋，SIL OFL 1.1，Copyright 2024 ChillType）
               https://github.com/ChillType/ChillHuoFangSong/blob/main/OFL.txt
-OFL 保留字体名限制：子集内字体族名一律改写为 WcPosterKai / WcPosterFangSong，
-不使用原字体保留名，也不单独出售字体文件。
-字体原件（约 43MB）部署在后端 data/fonts/，不入库；服务器重建时须按上述来源
+  yahei    -> DroidSansFallback.ttf（Google / Ascender，Apache License 2.0，
+              承袭 DFHeiW5-A 屏幕黑体风格，与 Android 自带思源黑体不同字形；
+              Copyright 2008 The Android Open Source Project）
+              https://www.apache.org/licenses/LICENSE-2.0.txt
+子集内字体族名一律改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei，
+避开 OFL 保留字体名，也不单独出售字体文件；Apache 2.0 许可文本随原件存放于
+data/fonts/LICENSE-DroidSansFallback-Apache-2.0.txt。
+字体原件（约 46MB）部署在后端 data/fonts/，不入库；服务器重建时须按上述来源
 重新下载并 pip install 'fonttools==4.27.1'（Python 3.6），否则子集接口回落失败。
 """
 import os
@@ -25,6 +30,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FONT_SOURCES = {
     'kai': ('LXGWWenKai-Regular.ttf', 'WcPosterKai'),
     'fangsong': ('ChillHuoFangSong_Regular.otf', 'WcPosterFangSong'),
+    'yahei': ('DroidSansFallback.ttf', 'WcPosterYaHei'),
 }
 # 海报上的固定文案 + 数字/标点基线：让不同员工共用同一批基线条目，
 # 子集只额外携带姓名、公司、标语等动态字符，体积通常只有几十 KB。

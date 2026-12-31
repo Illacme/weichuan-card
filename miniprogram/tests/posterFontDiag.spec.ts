@@ -120,10 +120,12 @@ describe('海报字体探测（版本诊断）', () => {
   it('自托管楷体 / 仿宋子集已加载时，诊断明确标注 Canvas 生效而不误报回退', () => {
     setPosterCustomFont('kai', 'WcPosterKai_abcd1234')
     setPosterCustomFont('fangsong', 'WcPosterFangSong_eeff5678')
+    setPosterCustomFont('yahei', 'WcPosterYaHei_99aa1122')
     const rows = diagnosePosterFonts(iosCtx(), 'ios')
     const byName = Object.fromEntries(rows.map((r) => [r.k, r.v]))
     expect(byName['楷体']).toBe('WcPosterKai_abcd1234 · 自托管楷体子集已加载（Canvas 生效）')
     expect(byName['仿宋']).toBe('WcPosterFangSong_eeff5678 · 自托管仿宋子集已加载（Canvas 生效）')
+    expect(byName['雅黑']).toBe('WcPosterYaHei_99aa1122 · 自托管雅黑子集已加载（Canvas 生效）')
     expect(byName['宋体']).toBe('serif · 通用衬线（本机中文衬线字库，可用）')
   })
 

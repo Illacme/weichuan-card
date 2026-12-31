@@ -59,4 +59,12 @@ func TestPosterFontSubsetEndpoint(t *testing.T) {
 	after, err := ioutil.ReadFile(filepath.Join(root, "data", "poster-fonts", subsetKey("fangsong", "张伟销售")+".woff"))
 	require.NoError(t, err)
 	require.Equal(t, before, after)
+
+	// 雅黑档走开源 Droid Sans Fallback 子集，与黑体 / 系统默认区分
+	w3 := get("/api/public/poster-font-subset?family=yahei&text=" + url.QueryEscape("机电安装"))
+	require.Contains(t, w3.Body.String(), `"code":0`)
+	require.Contains(t, w3.Body.String(), `"family":"WcPosterYaHei"`)
+	ydata, err := ioutil.ReadFile(filepath.Join(root, "data", "poster-fonts", subsetKey("yahei", "机电安装")+".woff"))
+	require.NoError(t, err)
+	require.Contains(t, string(ydata), "yahei|机电安装")
 }

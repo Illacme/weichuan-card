@@ -5949,12 +5949,16 @@ paths:
 
   /api/public/poster-font-subset:
     get:
-      summary: 海报楷体 / 仿宋动态字体子集（无需登录）
+      summary: 海报与首页封面名称动态字体子集（无需登录）
       description: |
-        按海报实际文字切出 WOFF 子集，供小程序 wx.loadFontFace({ scopes: ['native'] })
-        注册到原生 Canvas 2D，解决 Android 无系统楷体 / 仿宋的问题。
-        原件为 SIL OFL 1.1 开源字体（霞鹜文楷 / 寒蝉活仿宋），子集内字体族名
-        改写为 WcPosterKai / WcPosterFangSong，避开 OFL 保留字体名。
+        按海报 / 首页封面名称实际文字切出 WOFF 子集，供小程序
+        wx.loadFontFace({ scopes: ['native', 'webview'], global: true })
+        注册到原生 Canvas 2D 与视图层 WXSS，解决 Android 无系统楷体 / 仿宋、
+        雅黑档与系统黑体同字形的问题。
+        原件为 SIL OFL 1.1（霞鹜文楷 / 寒蝉活仿宋）与 Apache 2.0
+        （Droid Sans Fallback，Google/Ascender 屏幕黑体）开源字体，
+        子集内字体族名改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei，
+        避开 OFL 保留字体名。
         缓存键为「family + 有序去重字符集」SHA1，输出文件位于
         /poster-fonts/<sha1>.woff（nginx 静态路由：font/woff、CORS、长期缓存）。
         运行时依赖后端目录下 scripts/subset_poster_font.py 与 data/fonts/ 字体原件；
@@ -5963,10 +5967,10 @@ paths:
         - name: family
           in: query
           required: true
-          description: 字体档位；仅 kai / fangsong 支持动态子集
+          description: 字体档位；kai / fangsong / yahei 支持动态子集
           schema:
             type: string
-            enum: [kai, fangsong]
+            enum: [kai, fangsong, yahei]
         - name: text
           in: query
           required: false
@@ -5992,8 +5996,8 @@ paths:
                     properties:
                       family:
                         type: string
-                        description: 子集字族名，WcPosterKai 或 WcPosterFangSong
-                        enum: [WcPosterKai, WcPosterFangSong]
+                        description: 子集字族名，WcPosterKai / WcPosterFangSong / WcPosterYaHei
+                        enum: [WcPosterKai, WcPosterFangSong, WcPosterYaHei]
                       path:
                         type: string
                         description: WOFF 静态路径，形如 /poster-fonts/<sha1>.woff

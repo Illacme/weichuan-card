@@ -17,18 +17,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 海报动态字体子集（楷体 / 仿宋）。
+// 海报与首页封面名称的动态字体子集（楷体 / 仿宋 / 雅黑）。
 //
-// 为什么需要：Android AOSP 系统没有楷体/仿宋，微信原生 Canvas 2D 的 ctx.font
-// 对具名中文字族解析也不稳，因此这两档在安卓上会落到通用 serif（思源宋体）。
-// 用按「海报实际文字」动态切出的 WOFF 子集 + wx.loadFontFace(scopes:['native'])，
-// 可以让这两档在所有机型上真正呈现楷书 / 仿宋字形，同时子集只有几十到百来 KB，
-// 不必下发十几 MB 的完整中文字库。
+// 为什么需要：Android AOSP 系统没有楷体/仿宋，雅黑档也只有思源黑体（与系统
+// 默认 / 黑体同字形），微信原生 Canvas 2D 的 ctx.font 对具名中文字族解析也不稳。
+// 用按「实际文字」动态切出的 WOFF 子集 + wx.loadFontFace(scopes:['native','webview'])，
+// 可以让这三档在所有机型上真正区分字形，同时子集只有几十到百来 KB，
+// 不必下发完整中文字库。
 //
-// 原件（SIL OFL 1.1，可商用 / 可嵌入 / 可子集再分发）：
-//   kai      = 霞鹜文楷 LXGWWenKai-Regular.ttf
-//   fangsong = 寒蝉活仿宋 ChillHuoFangSong_Regular.otf
-// 子集内字体族名改写为 WcPosterKai / WcPosterFangSong，避开 OFL 保留字体名。
+// 原件（均允许免费商用 / 嵌入 / 子集再分发）：
+//   kai      = 霞鹜文楷 LXGWWenKai-Regular.ttf（SIL OFL 1.1）
+//   fangsong = 寒蝉活仿宋 ChillHuoFangSong_Regular.otf（SIL OFL 1.1）
+//   yahei    = Droid Sans Fallback DroidSansFallback.ttf（Apache 2.0，Google/Ascender）
+// 子集内字体族名改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei，
+// 避开 OFL 保留字体名。
 
 const (
 	posterSubsetMaxRunes = 600
@@ -41,10 +43,12 @@ var (
 	posterFontFamilies = map[string]string{
 		PosterFontKai:      "WcPosterKai",
 		PosterFontFangSong: "WcPosterFangSong",
+		PosterFontYaHei:    "WcPosterYaHei",
 	}
 )
 
 // RegisterPosterFont 注册公开只读子集接口；root 为后端目录（其下 data/fonts 与 scripts/）。
+// 支持 kai / fangsong / yahei 三档，与 model.CoverNameFont* 六档一一对应。
 func RegisterPosterFont(r *gin.Engine, root string) {
 	posterFontRoot = root
 	r.GET("/api/public/poster-font-subset", func(c *gin.Context) {

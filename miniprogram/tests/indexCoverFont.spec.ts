@@ -154,6 +154,27 @@ describe('首页封面名称动态字体子集', () => {
     loader.resetPosterFontLoader()
   })
 
+  it('首页封面名称设为雅黑时同样加载开源替代子集并覆盖系统栈', async () => {
+    const loader = await import('../utils/posterFontLoader')
+    loader.resetPosterFontLoader()
+    mocks.request.mockImplementation(async (_m: string, path: string): Promise<any> => {
+      if (path.startsWith('/api/card')) return CARD
+      if (path === '/api/achievements') return ACH
+      if (path === '/api/services') return SVC
+      if (path === '/api/home-layout') return { code: 0, order: ['achievement', 'service'], coverNameFont: 'yahei', showCategoryName: true }
+      if (path === '/api/public/poster-font-subset') {
+        return { code: 0, data: { family: 'WcPosterYaHei', path: '/poster-fonts/99aa1122.woff' } }
+      }
+      return {}
+    })
+    const p = await loadPage()
+    expect(p.data.coverNameFontStyle).toBe('font-family:WcPosterYaHei_99aa1122;')
+    const subset = mocks.request.mock.calls.find((c) => c[1] === '/api/public/poster-font-subset')
+    expect(subset![2].family).toBe('yahei')
+    expect(subset![2].text).toContain('机电安装')
+    loader.resetPosterFontLoader()
+  })
+
   it('三个名称开关都关闭时不请求子集，避免白切一份基线字体', async () => {
     const loader = await import('../utils/posterFontLoader')
     loader.resetPosterFontLoader()
