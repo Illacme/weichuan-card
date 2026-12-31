@@ -3,9 +3,13 @@ package mpupload
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // 用一个假 node 可执行文件跑通 Go 侧逻辑：它按约定读 stdin、打结果行，
@@ -297,5 +301,147 @@ func TestNormalizeKeyUnescapesLiteralPEMNewlines(t *testing.T) {
 	real := begin + "\nAAAABBBB\n" + end
 	if got := normalizeKey(real); got != want {
 		t.Fatalf("真实换行 PEM 被误改：got=%q", got)
+	}
+}
+
+// upload.js 必须看住 miniprogram-ci fork 出的编译子进程（summer-compiler node，
+// RSS 峰值约 600MB）：被内核 OOM 杀掉（SIGKILL）或非零退出时立刻失败并点明原因，
+// 不能干等 4 分钟硬超时；上传结束后还要清掉残留子进程，别让它们继续占内存。
+func TestUploadScriptWatchesCompilerChild(t *testing.T) {
+	s := string(uploadJS)
+	for _, want := range []string{
+		"cp.fork = function",
+		"编译子进程异常退出",
+		"OOM",
+		"killChildren()",
+		"uploadSettled",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("内嵌 upload.js 缺少编译子进程看护：%s", want)
+		}
+	}
+	finishIdx := strings.Index(s, "function finish()")
+	if finishIdx < 0 {
+		t.Fatal("找不到 finish()")
+	}
+	body := s[finishIdx:]
+	if end := strings.Index(body, "}"); end < 0 || !strings.Contains(body[:end], "killChildren()") {
+		t.Error("finish() 必须调用 killChildren() 清理残留编译子进程")
+	}
+	if strings.Contains(s, "emit({ ok: true })\n  process.exit(0)") {
+		t.Error("成功路径不能立刻 process.exit(0)：管道写 stdout 可能被截断丢结果行")
+	}
+}
+
+// 真实 node 行为用例：编译子进程被 SIGKILL（模拟 OOM）杀掉时，必须立刻拿到
+// 结构化错误（含「编译子进程异常退出」/SIGKILL/OOM），而不是挂满 4 分钟。
+func TestUploadFailsFastWhenCompilerChildKilled(t *testing.T) {
+	nodeBin, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("环境里没有 node，跳过真实 node 行为用例（静态守门仍覆盖）")
+	}
+	cfg, _ := env(t, nodeBin)
+	ciDir := filepath.Join(cfg.ModuleDir, "node_modules", "miniprogram-ci")
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(ciDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package.json", `{"name":"miniprogram-ci","version":"0.0.0","main":"index.js"}`)
+	write("index.js",
+		"const cp = require('child_process')\n"+
+			"exports.Project = class { constructor(o) { this.o = o } }\n"+
+			"exports.upload = function () {\n"+
+			"  const child = cp.fork(require.resolve('./child.js'), [], { stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })\n"+
+			"  child.unref()\n"+
+			"  return new Promise(function () {})\n"+
+			"}\n")
+	write("child.js", "process.kill(process.pid, 'SIGKILL')\n")
+
+	// 给一个短超时：万一回归成「挂到硬超时」，用例 5 秒就红，不会拖住 CI 5 分钟
+	cfg.Timeout = 5 * time.Second
+	start := time.Now()
+	err = Upload(context.Background(), cfg, Request{
+		AppID:   "wxabc123",
+		Version: "1.0.1",
+		Key:     "fake upload PRIVATE KEY-----",
+	})
+	if err == nil {
+		t.Fatal("编译子进程被 SIGKILL 杀掉时必须失败，不能当成功")
+	}
+	msg := err.Error()
+	for _, want := range []string{"编译子进程异常退出", "SIGKILL", "OOM"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("错误信息应包含 %q，实际：%s", want, msg)
+		}
+	}
+	if d := time.Since(start); d > 15*time.Second {
+		t.Errorf("应快速失败（不等 4 分钟硬超时），实际耗时 %s", d)
+	}
+}
+
+// 真实 node 行为用例：上传成功后残留的编译子进程必须被收掉，不能继续占着内存。
+func TestUploadKillsLingeringCompilerChildOnSuccess(t *testing.T) {
+	nodeBin, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("环境里没有 node，跳过真实 node 行为用例（静态守门仍覆盖）")
+	}
+	cfg, _ := env(t, nodeBin)
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "linger.pid")
+	t.Setenv("FAKE_LINGER_PID", pidFile)
+	ciDir := filepath.Join(cfg.ModuleDir, "node_modules", "miniprogram-ci")
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(ciDir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("package.json", `{"name":"miniprogram-ci","version":"0.0.0","main":"index.js"}`)
+	write("index.js",
+		"const cp = require('child_process')\n"+
+			"const fs = require('fs')\n"+
+			"exports.Project = class { constructor(o) { this.o = o } }\n"+
+			"exports.upload = async function () {\n"+
+			"  const child = cp.fork(require.resolve('./linger.js'), [], { stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })\n"+
+			"  child.unref()\n"+
+			"  const f = process.env.FAKE_LINGER_PID\n"+
+			"  for (let i = 0; i < 200; i++) {\n"+
+			"    if (fs.existsSync(f)) break\n"+
+			"    await new Promise((r) => setTimeout(r, 20))\n"+
+			"  }\n"+
+			"}\n")
+	write("linger.js",
+		"const fs = require('fs')\n"+
+			"fs.writeFileSync(process.env.FAKE_LINGER_PID, String(process.pid))\n"+
+			"setInterval(function () {}, 1000)\n")
+
+	cfg.Timeout = 5 * time.Second
+	if err := Upload(context.Background(), cfg, Request{
+		AppID:   "wxabc123",
+		Version: "1.0.1",
+		Key:     "fake upload PRIVATE KEY-----",
+	}); err != nil {
+		t.Fatalf("假上传应成功，实际：%v", err)
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("残留子进程没写出 pid：%v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatalf("pid 不合法：%q", raw)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if err := syscall.Kill(pid, 0); err != nil {
+			return // ESRCH：已被收掉
+		}
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("上传成功后残留编译子进程 pid=%d 仍存活，应被 finish() 清理", pid)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }

@@ -17,7 +17,7 @@
 // 注意：privateKeyPath 是 Go 写好的临时文件（0600，用完即删），密钥本身不进 argv、
 // 不进 stdout、不进任何日志——argv 会被 ps 看到。
 
-const ci = require('miniprogram-ci')
+const cp = require('child_process')
 
 const SENTINEL = '__WEICHUAN_MP_UPLOAD__'
 // miniprogram-ci 的 forkProcess 对编译子进程调用了 child.unref()：父进程在等
@@ -31,11 +31,55 @@ const KEEP_ALIVE_MS = 1000
 const UPLOAD_HARD_TIMEOUT_MS = 4 * 60 * 1000
 const keepAlive = setInterval(() => {}, KEEP_ALIVE_MS)
 let hardTimeout = null
+let uploadSettled = false
+
+// 编译子进程（miniprogram-ci 的 forkProcess 起的 summer-compiler node，RSS 峰值
+// 约 600MB）由我们包一层：上传还没结束时若它被信号杀掉（典型是服务器内存不足
+// 触发内核 OOM，SIGKILL）或非零退出，必须立刻失败并说清原因。否则 miniprogram-
+// ci 的 taskMap 永远等不到 IPC 响应，ci.upload() 挂到 4 分钟硬超时，还误报成
+// 「微信接口未返回结果」，把真正的内存问题藏起来。
+// 同时：上传结束（成功/失败）时把残留的编译子进程收掉——它们可能还占着几百 MB，
+// 放任不管会拖慢甚至压垮下一次上传。
+const children = new Set()
+function killChildren() {
+  for (const child of children) {
+    try {
+      child.kill('SIGKILL')
+    } catch (e) {
+      // 已退出的子进程 kill 会抛 ESRCH：忽略，集合随后清空
+    }
+  }
+  children.clear()
+}
+const origFork = cp.fork
+cp.fork = function (...args) {
+  const child = origFork.apply(this, args)
+  children.add(child)
+  child.once('exit', (code, signal) => {
+    children.delete(child)
+    if (uploadSettled) return
+    if (signal || (typeof code === 'number' && code !== 0)) {
+      uploadSettled = true
+      finish()
+      emit({
+        ok: false,
+        error:
+          `编译子进程异常退出（code=${code}, signal=${signal}）：` +
+          '可能是服务器内存不足被系统杀掉（OOM），请先检查服务器内存 / swap 再重试',
+      })
+      process.exit(1)
+    }
+  })
+  return child
+}
 
 function finish() {
   clearInterval(keepAlive)
   if (hardTimeout) clearTimeout(hardTimeout)
+  killChildren()
 }
+
+const ci = require('miniprogram-ci')
 
 function emit(obj) {
   process.stdout.write(SENTINEL + JSON.stringify(obj) + '\n')
@@ -82,17 +126,20 @@ async function main() {
   if (cfg.robot) opts.robot = cfg.robot
 
   hardTimeout = setTimeout(() => {
+    uploadSettled = true
     finish()
     emit({ ok: false, error: '上传等待超时（4 分钟）：miniprogram-ci 未返回结果' })
     process.exit(1)
   }, UPLOAD_HARD_TIMEOUT_MS)
 
   await ci.upload(opts)
+  uploadSettled = true
   finish()
   emit({ ok: true })
 }
 
 main().catch((e) => {
+  uploadSettled = true
   finish()
   // 只取 message：ci 的错误对象里可能挂着整个编译上下文，全序列化会把
   // 项目路径之类的信息倒进日志。真正的排障信息微信都放在 message 里。
