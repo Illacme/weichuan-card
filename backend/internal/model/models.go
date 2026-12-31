@@ -1429,6 +1429,32 @@ type NotifyDeliveryState struct {
 // TableName 显式指定表名，与 migrations/history/0105 对齐。
 func (NotifyDeliveryState) TableName() string { return "notify_delivery_states" }
 
+// WeeklyReport 每周经营周报快照与去重（0110，C2「周报提醒」）。
+//
+// 每家企业每周一行（platform 整体周报 company_id = 0），唯一键
+// (company_id, period) 同时承担「同一周只发一次」的去重：发送前先插入占位行，
+// 插入成功才发通知，冲突说明本周已发过（重启 / 多副本 / 多次 tick 都不重复推）。
+// 只存聚合计数（访客 / 线索 / 已跟进 / 成交 / 放弃），绝不含访客姓名、手机号
+// 等 PII；仅作发送去重与留档，不参与权限 / 计费判断，也不对外暴露接口。
+type WeeklyReport struct {
+	ID          int64     `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID   int64     `gorm:"column:company_id;uniqueIndex:uniq_weekly_report_company_period;not null;default:0" json:"companyId"`
+	Period      string    `gorm:"column:period;uniqueIndex:uniq_weekly_report_company_period;size:16;not null;default:''" json:"period"`
+	PeriodStart string    `gorm:"column:period_start;size:10;not null;default:''" json:"periodStart"`
+	PeriodEnd   string    `gorm:"column:period_end;size:10;not null;default:''" json:"periodEnd"`
+	Visitors    int       `gorm:"column:visitors;not null;default:0" json:"visitors"`
+	Leads       int       `gorm:"column:leads;not null;default:0" json:"leads"`
+	Contacted   int       `gorm:"column:contacted;not null;default:0" json:"contacted"`
+	Won         int       `gorm:"column:won;not null;default:0" json:"won"`
+	Lost        int       `gorm:"column:lost;not null;default:0" json:"lost"`
+	SentAt      time.Time `gorm:"column:sent_at" json:"sentAt"`
+	CreatedAt   time.Time `gorm:"column:created_at" json:"createdAt"`
+	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updatedAt"`
+}
+
+// TableName 显式指定表名，与 migrations/history/0110 对齐。
+func (WeeklyReport) TableName() string { return "weekly_reports" }
+
 // CompanyWXApp 租户的小程序凭据（一个企业一个小程序）。
 //
 // 为什么单独一张表而不是塞进 company / sys_setting：

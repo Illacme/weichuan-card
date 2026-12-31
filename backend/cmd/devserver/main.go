@@ -166,6 +166,11 @@ func main() {
 	handler.CheckLeadFollowDue(db, cfg, time.Now())
 	stopLeadFollowRemind := handler.StartLeadFollowReminder(db, cfg, cfg.LeadFollowRemindInterval)
 	defer stopLeadFollowRemind()
+
+	// 每周经营周报（C2，与生产同一套逻辑与扫描间隔）
+	handler.CheckWeeklyReport(db, cfg, time.Now())
+	stopWeeklyReport := handler.StartWeeklyReportReminder(db, cfg, cfg.WeeklyReportRemindInterval)
+	defer stopWeeklyReport()
 	cfg.UploadDir = mustDir(filepath.Join(os.TempDir(), "weichuan-dev-uploads"))
 	cfg.MirrorDir = mustDir(filepath.Join(os.TempDir(), "weichuan-dev-mirror"))
 	cfg.UploadBaseURL = uploadBaseURL(port)

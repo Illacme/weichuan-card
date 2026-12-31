@@ -434,7 +434,8 @@ const GROUP_BLURBS: Record<string, string> = {
     '小程序端如何找到后端、平台版门户展示哪些企业，以及公开内容接口的缓存策略。首次部署必配「小程序接口基址」；平台版小程序的门户白名单与介绍文案在「平台门户」分区，改完即时生效；改了内容想立刻生效用顶部「立即刷新缓存」。',
   wechat:
     '微信凭据（小程序码与微信登录用）、小程序码的缓存时长，以及消息推送（图片内容安全靠它把结论推回来，不配则图片不送检）。',
-  leads: '线索 SLA 超时天数：停在「待联系」超过这个天数后，系统给已开启待办提醒的管理员发一条订阅消息；0 = 关闭。',
+  leads:
+    '线索 SLA 超时天数：停在「待联系」超过这个天数后，系统给已开启待办提醒的管理员发一条订阅消息；0 = 关闭。每周经营周报：默认每周一 09:00 把上一自然周的访客 / 新增线索 / 已跟进 / 成交汇总推给已开启对应通知的管理员、企业群与平台超管，可改发送星期与时间；同一周只发一次、重启不重发。',
   mpupload: '后台直接把小程序代码传到微信时需要的服务器环境：Node 可执行文件、miniprogram-ci 安装目录、小程序源码目录、上传超时。纯 CI 上传（代码由 CI 传、后台只登记版本号）用不到，可以不管；要走「后台上传代码」这条路才需要配。各项留空都会回落环境变量或默认值。',
   auth: '后台登录凭证能用多久、防爆破的尝试次数。',
   security: '数据库连接、签名密钥等关键项，界面不能改，只展示可辨认的预览（隐去口令与密钥中段），必须到部署环境改环境变量或配置文件（默认 data/runtime.env）后重启——改错会把自己锁在系统外。',
@@ -480,6 +481,8 @@ const GROUP_ITEM_ORDER: Record<string, string[]> = {
     'wx_tmpl_admin_todo_fields',
   ],
   mpupload: ['mp_node_bin', 'mp_ci_module_dir', 'mp_source_dir', 'mp_upload_timeout_sec'],
+  // 访客线索组：先线索 SLA（老项），再每周经营周报三项一组（总开关 → 星期 → 时间）
+  leads: ['lead_sla_days', 'weekly_report_enabled', 'weekly_report_weekday', 'weekly_report_hour'],
   miniprogram: [
     'miniprogram_base_url',
     'default_company_id',
@@ -529,6 +532,10 @@ const GROUP_SECTIONS: Record<string, { label: string; keys: string[] }[]> = {
     { label: '订阅消息（审核结果通知）', keys: ['wx_tmpl_audit', 'wx_tmpl_audit_fields'] },
     { label: '订阅消息（管理员待办提醒）', keys: ['wx_tmpl_admin_todo', 'wx_tmpl_admin_todo_fields'] },
     { label: '订阅消息（新线索提醒）', keys: ['wx_tmpl_lead_notify', 'wx_tmpl_lead_notify_fields'] },
+  ],
+  leads: [
+    { label: '线索超时未联系（SLA）', keys: ['lead_sla_days'] },
+    { label: '每周经营周报', keys: ['weekly_report_enabled', 'weekly_report_weekday', 'weekly_report_hour'] },
   ],
   mpupload: [
     { label: '上传环境（仅后台直接传代码时需要）', keys: ['mp_node_bin', 'mp_ci_module_dir', 'mp_source_dir', 'mp_upload_timeout_sec'] },

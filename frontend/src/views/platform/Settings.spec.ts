@@ -111,6 +111,9 @@ const items: SettingItem[] = [
   { key: 'wx_tmpl_lead_notify', name: '新线索提醒模板 ID', group: 'wechat', type: 'string', value: '', description: '订阅消息模板', secret: false, restart: false, readOnly: false, envVar: '', configured: false },
   { key: 'wx_tmpl_lead_notify_fields', name: '新线索提醒模板字段', group: 'wechat', type: 'string', value: 'thing1,thing2,thing3', description: '模板字段名', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'lead_sla_days', name: '线索 SLA 天数', group: 'leads', type: 'int', value: '3', description: '线索超时未联系天数', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'weekly_report_enabled', name: '每周经营周报', group: 'leads', type: 'bool', value: 'true', description: '每周经营周报开关', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'weekly_report_weekday', name: '周报发送星期', group: 'leads', type: 'int', value: '1', description: '1=周一 … 7=周日', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'weekly_report_hour', name: '周报发送时间（时）', group: 'leads', type: 'int', value: '9', description: '0~23 整点', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_token_ttl_days', name: '免登录保持时长', group: 'auth', type: 'int', value: '30', description: '刷新凭证有效期', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_rate_limit_per_min', name: '凭证刷新频率限制', group: 'auth', type: 'int', value: '60', description: '刷新限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'upload_rate_limit_per_min', name: '匿名上传频率限制', group: 'auth', type: 'int', value: '20', description: '匿名上传限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
@@ -557,6 +560,18 @@ describe('Settings 系统设置', () => {
     const { w } = await setup()
     expect(rowOf(w, 'brand_name').find('.label-text').text()).toBe('brand_name')
     expect(rowOf(w, 'brand_name').find('.label-key').exists()).toBe(false)
+  })
+
+  it('访客线索组按分区展示：线索 SLA 与每周经营周报三项一组', async () => {
+    const { w } = await setup()
+    // 两个分区小标题都在
+    const subs = w.findAll('.group-sub').map((el: any) => el.text())
+    expect(subs).toContain('线索超时未联系（SLA）')
+    expect(subs).toContain('每周经营周报')
+    // 周报三项都在同一分区里：总开关 / 星期 / 时间
+    expect(rowOf(w, 'weekly_report_enabled').exists()).toBe(true)
+    expect(rowOf(w, 'weekly_report_weekday').exists()).toBe(true)
+    expect(rowOf(w, 'weekly_report_hour').exists()).toBe(true)
   })
 
   it('每个分组展示导语：一句话说清管什么、什么时候动', async () => {

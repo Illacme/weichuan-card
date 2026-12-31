@@ -963,6 +963,7 @@ storage）与他的账号里（`/api/employee/poster-prefs` 要鉴权），**访
 | GET  | /api/admin/lead-owners | admin | 线索负责人候选项（当前可见范围内管理员的 id / username；企业管理员也可用） |
 | GET  | /api/admin/leads/conversion | admin | **访客 → 留资转化分析**：totalVisitors / totalLeads / convertedVisitors / conversionRate + 按来源拆分（bySource）；两侧各自按租户收窄后在 visitor_bid 上求交集。每条线索含 slaNotified（SLA 超时通知已发过） |
 | 设置 | `lead_sla_days`（默认 3，0=关闭） | 线索 SLA 超时天数；`CheckLeadSLA` 每日扫描，超时线索给已开启待办提醒的管理员发订阅消息，发过标记 sla_notified_at 不重复发 |：totalVisitors / totalLeads / convertedVisitors / conversionRate + 按来源拆分（bySource）；两侧各自按租户收窄后在 visitor_bid 上求交集 |
+| 设置 | `weekly_report_enabled`（默认 true）/ `weekly_report_weekday`（1=周一…7=周日，默认 1）/ `weekly_report_hour`（0~23，默认 9） | **每周经营周报（C2 周报提醒，0110）**：`CheckWeeklyReport` 到点汇总上一自然周（周一 00:00 至本周一 00:00）的访客 / 新增线索 / 已跟进 / 成交 / 放弃，经管理员待办订阅消息、企业群机器人（企微 / 钉钉 / 飞书）与定向提醒推送，平台超管另收一份全平台汇总；停用企业跳过、无收件人静默跳过；内容只有聚合计数不含 PII；发送前先在 `weekly_reports` 写占位行（`company_id + period` 唯一键），同一周只发一次（重启 / 多副本 / 多次扫描不重发）；扫描间隔 `WEEKLY_REPORT_REMIND_MINUTES`（默认 60），server / devserver 启动先扫一次再挂 ticker |
 | GET  | /api/admin/leads/:id | admin | 线索详情（PII 解密后出参；越权 code=1） |
 | PUT  | /api/admin/leads/:id/follow | admin | 跟进：body `{status, ownerAdminId, note}`；负责人须同企业；备注加密落库，审计只记「已修改」 |
 | POST | /api/admin/employees/:id/disable | admin | 停用账号（按租户隔离；目标不存在/越权返回 code=1「未找到」，不再假装成功；记审计 employee.status） |

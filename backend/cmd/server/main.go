@@ -343,6 +343,15 @@ func main() {
 	stopLeadFollowRemind := handler.StartLeadFollowReminder(db, cfg, cfg.LeadFollowRemindInterval)
 	defer stopLeadFollowRemind()
 
+	// 每周经营周报（C2）：默认每周一 09:00（系统设置 weekly_report_weekday /
+	// weekly_report_hour 可改）汇总上一自然周经营数据，推给开通了待办提醒的管理员、
+	// 配了群机器人的企业群与平台超管。启动先扫一次把停机期间跨过发送时点的补上，
+	// 之后按 WEEKLY_REPORT_REMIND_MINUTES（默认 60 分钟）周期扫描；同一周只发一次
+	// 由 weekly_reports 唯一键保证，重启 / 多副本不会重复推送。
+	handler.CheckWeeklyReport(db, cfg, time.Now())
+	stopWeeklyReport := handler.StartWeeklyReportReminder(db, cfg, cfg.WeeklyReportRemindInterval)
+	defer stopWeeklyReport()
+
 	r := handler.New(db)
 	// 可信反代：gin 的内置缺省是「信任所有代理」（启动日志自己会打一行
 	// "You trusted all proxies, this is NOT safe"）。那样 c.ClientIP() 直接采信

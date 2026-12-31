@@ -120,6 +120,10 @@ type Config struct {
 	// 默认 10 分钟）。next_follow_at 精确到分钟（约定某天按当天 09:00 落库），
 	// 10 分钟扫描足以在到点后尽快提醒；下限 1 分钟，避免 time.NewTicker panic。
 	LeadFollowRemindInterval time.Duration
+	// WeeklyReportRemindInterval 每周经营周报扫描间隔（WEEKLY_REPORT_REMIND_MINUTES，
+	// 默认 60 分钟）。周报按「星期 + 整点」到点触发（C2），小时级扫描足以在到点后
+	// 尽快发出；同一周只发一次由 weekly_reports 唯一键保证，扫多次也不会重复推。
+	WeeklyReportRemindInterval time.Duration
 	// LogFormat 日志形态（LOG_FORMAT：text / json，默认 text）。
 	// json = 每行一个 JSON 对象，供 Loki / ELK / 云日志服务按字段检索（C8 集中日志）；
 	// text 保留 [WARN] 等既有前缀，本地开发与已有 grep 规则不受影响。
@@ -225,12 +229,13 @@ func Load() Config {
 		AuditPurgeInterval:   time.Duration(atoi(getEnv("AUDIT_PURGE_MINUTES", "720"), 720)) * time.Minute,
 		StatPurgeInterval:    time.Duration(atoi(getEnv("STAT_PURGE_MINUTES", "720"), 720)) * time.Minute,
 		// 默认 24 小时；下限 1 分钟（0/负数会让 time.NewTicker panic）
-		LicenseRemindInterval:    remindInterval(getEnv("LICENSE_REMIND_MINUTES", "1440")),
-		LeadSLARemindInterval:    positiveMinutes(getEnv("LEAD_SLA_REMIND_MINUTES", "1440"), 1440),
-		LeadFollowRemindInterval: positiveMinutes(getEnv("LEAD_FOLLOW_REMIND_MINUTES", "10"), 10),
-		LogFormat:                getEnv("LOG_FORMAT", "text"),
-		MetricsAllowCIDR:         splitList(getEnv("METRICS_ALLOW_CIDR", "")),
-		TrustedProxies:           parseTrustedProxies(getEnv("TRUSTED_PROXIES", "")),
+		LicenseRemindInterval:      remindInterval(getEnv("LICENSE_REMIND_MINUTES", "1440")),
+		LeadSLARemindInterval:      positiveMinutes(getEnv("LEAD_SLA_REMIND_MINUTES", "1440"), 1440),
+		LeadFollowRemindInterval:   positiveMinutes(getEnv("LEAD_FOLLOW_REMIND_MINUTES", "10"), 10),
+		WeeklyReportRemindInterval: positiveMinutes(getEnv("WEEKLY_REPORT_REMIND_MINUTES", "60"), 60),
+		LogFormat:                  getEnv("LOG_FORMAT", "text"),
+		MetricsAllowCIDR:           splitList(getEnv("METRICS_ALLOW_CIDR", "")),
+		TrustedProxies:             parseTrustedProxies(getEnv("TRUSTED_PROXIES", "")),
 	}
 }
 

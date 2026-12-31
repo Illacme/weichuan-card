@@ -759,9 +759,9 @@ CREATE TABLE IF NOT EXISTS poster_templates (
   company_id  BIGINT      NOT NULL DEFAULT 0 COMMENT '企业 id（一家企业一行）',
   layout      TEXT        NULL COMMENT '企业海报版式 JSON（白名单归一后写入）',
   updated_at  DATETIME    NULL,
-  copywriting TEXT        NULL COMMENT '朋友圈文案模板 JSON 数组（0109），空=使用系统通用模板',
   PRIMARY KEY (id),
-  UNIQUE KEY uniq_poster_template_company (company_id)
+  UNIQUE KEY uniq_poster_template_company (company_id),
+  copywriting TEXT NULL COMMENT '朋友圈文案模板 JSON 数组（0109），空=使用系统通用模板'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业级海报模板（0097）';
 
 CREATE TABLE IF NOT EXISTS company_wecom_bots (
@@ -827,3 +827,21 @@ CREATE TABLE IF NOT EXISTS notify_delivery_states (
   PRIMARY KEY (id),
   UNIQUE KEY uniq_notify_delivery_company_channel (company_id, channel)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知通道投递状态（统一失败可见性，0105）';
+
+CREATE TABLE IF NOT EXISTS weekly_reports (
+  id            BIGINT      NOT NULL AUTO_INCREMENT,
+  company_id    BIGINT      NOT NULL DEFAULT 0 COMMENT '企业 id（0=平台整体周报）',
+  period        VARCHAR(16) NOT NULL DEFAULT '' COMMENT '周期键：报告覆盖的上周一日期 YYYY-MM-DD',
+  period_start  VARCHAR(10) NOT NULL DEFAULT '' COMMENT '报告区间起（周一）YYYY-MM-DD',
+  period_end    VARCHAR(10) NOT NULL DEFAULT '' COMMENT '报告区间止（下周一，不含）YYYY-MM-DD',
+  visitors      INT         NOT NULL DEFAULT 0 COMMENT '区间独立访客数',
+  leads         INT         NOT NULL DEFAULT 0 COMMENT '区间新增线索数',
+  contacted     INT         NOT NULL DEFAULT 0 COMMENT '区间新增线索中已跟进数',
+  won           INT         NOT NULL DEFAULT 0 COMMENT '区间新增线索中已成交数',
+  lost          INT         NOT NULL DEFAULT 0 COMMENT '区间新增线索中已放弃数',
+  sent_at       DATETIME    NULL COMMENT '发送触发时间',
+  created_at    DATETIME    NULL,
+  updated_at    DATETIME    NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_weekly_report_company_period (company_id, period)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='每周经营周报快照与去重（C2，0110）';

@@ -41,5 +41,6 @@ func All() []interface{} {
 		&CompanyWecomBot{},       // 企业微信群机器人通知配置（0100；新线索发到销售群）
 		&CompanyWecomApp{},       // 企业微信自建应用定向提醒配置（0103；按 userid 精准派单）
 		&NotifyDeliveryState{},   // 通知通道投递状态（0105；统一失败可见性，不含 PII）
+		&WeeklyReport{},          // 每周经营周报快照与去重（0110；C2 周报提醒，只含聚合计数）
 	}
 }
