@@ -57,7 +57,7 @@ func validLoginCode(s string) bool {
 var reservedLoginCodes = map[string]bool{
 	// SPA 顶级路径段（含只有子路由的前缀）
 	"login": true, "apply": true, "employees": true, "wechat-bindings": true,
-	"content-sec": true, "stats": true, "leads": true, "content": true,
+	"content-sec": true, "stats": true, "leads": true, "lead-funnel": true, "content": true,
 	"companies": true, "platform": true,
 	// nginx 直接处理的前缀（到不了 SPA）
 	"api": true, "uploads": true, "assets": true, "theme-previews": true, "healthz": true,

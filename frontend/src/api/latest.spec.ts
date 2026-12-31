@@ -16,6 +16,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const RACY_PAGES = [
   'frontend/src/views/Stats.vue',
   'frontend/src/views/Leads.vue',
+  'frontend/src/views/LeadFunnel.vue',
   'frontend/src/components/StatDetail.vue',
   'frontend/src/components/MPReleaseDialog.vue',
   'frontend/src/components/AssetPicker.vue',

@@ -295,11 +295,11 @@ describe('layout/AdminLayout', () => {
     const block = src.slice(src.indexOf('const allMenuGroups'), src.indexOf('// 侧栏只放得下短名'))
     const paths = Array.from(block.matchAll(/path: '(\/[^']+)'/g), (m) => m[1])
 
-    // 量尺有读数：确实抓到 22 项（含访客线索、「行业运营」、平台新增的「企业注册审核」
+    // 量尺有读数：确实抓到 23 项（含访客线索、「行业运营」、平台新增的「企业注册审核」
     // 与企业级「消息通知」；「行业包」「行业看板」已并入行业运营页签，
     // 「我的行业包」「自定义字段」已并入小程序设置页签，「群机器人」「企微定向提醒」
     // 已并入消息通知页签，都不再单列菜单），否则断言会空转
-    expect(paths.length, '菜单项没抓到，守门空转').toBe(22)
+    expect(paths.length, '菜单项没抓到，守门空转').toBe(23)
     for (const p of paths) {
       const g = (MENU_GUIDES as Record<string, { desc: string; detail: string }>)[p]
       expect(g, `${p} 缺悬停说明`).toBeTruthy()

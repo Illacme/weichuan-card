@@ -68,6 +68,7 @@ const ALIASES: Record<string, string> = {
   '/content-sec': '内容安全 违规 图片 下架 送检',
   '/stats': '统计 数据 趋势 访问 员工排名',
   '/leads': '线索 留资 访客 跟进 导出',
+  '/lead-funnel': '线索 转化 漏斗 留资 成交 看板 渠道',
   '/content/company-info': '公司信息 LOGO 电话 地址',
   '/content/company-profile': '公司简介 视频 封面 简介',
   '/content/categories': '业绩分类 图标 排序',

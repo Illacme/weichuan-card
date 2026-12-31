@@ -12,7 +12,7 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。  
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **194 paths**，最后同步 2026-12-31。  
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **195 paths**，最后同步 2026-12-31。  
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。  
 > 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉 / 飞书定向提醒；0107 飞书复用既有 `/api/admin/wecom-app` 四条接口，只扩展 `provider` 与 `feishuUserid`，paths 数不变）。  
 > 192 paths 含通知通道投递状态 `/api/admin/notify/health`（get，0105：群机器人 / 定向提醒 / 微信订阅三通道失败统一可见）。  

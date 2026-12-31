@@ -246,6 +246,89 @@ export function adminLeadConversion(
   )
 }
 
+/** 线索转化看板（GET /admin/leads/funnel）：summary / funnel / bySource / byStaff / trend。 */
+export interface LeadFunnelSummary {
+  /** 区间内有过 visit 事件的不同匿名访客数。 */
+  visitors: number
+  /** 区间线索中访客标识落在区间访客集合里的人数（去重）。 */
+  convertedVisitors: number
+  /** 区间内提交的线索条数。 */
+  leads: number
+  /** 已跟进：状态已不是 new，或已有跟进记录 / 最近跟进时间。 */
+  contacted: number
+  won: number
+  lost: number
+  /** 留资访客 / 独立访客。 */
+  conversionRate: number
+  /** 已跟进 / 线索。 */
+  followRate: number
+  /** 已成交 / 线索。 */
+  wonRate: number
+  /** 平均首次跟进耗时（小时）；无样本为 null。 */
+  avgFirstFollowHours: number | null
+}
+
+export interface LeadFunnelStep {
+  key: 'visit' | 'lead' | 'contacted' | 'won' | string
+  label: string
+  count: number
+}
+
+export interface LeadFunnelSourceRow {
+  source: string
+  visitors: number
+  leads: number
+  convertedVisitors: number
+  conversionRate: number
+  contacted: number
+  won: number
+  lost: number
+  followRate: number
+  wonRate: number
+}
+
+export interface LeadFunnelStaffRow {
+  staffId: number
+  staffName: string
+  leads: number
+  contacted: number
+  won: number
+  lost: number
+  followRate: number
+  wonRate: number
+}
+
+export interface LeadFunnelTrendPoint {
+  date: string
+  leads: number
+  contacted: number
+  won: number
+  lost: number
+}
+
+export interface LeadFunnel {
+  from: string
+  to: string
+  summary: LeadFunnelSummary
+  funnel: LeadFunnelStep[]
+  bySource: LeadFunnelSourceRow[]
+  byStaff: LeadFunnelStaffRow[]
+  trend: LeadFunnelTrendPoint[]
+}
+
+/** 线索转化看板：同一区间内把访客、留资线索、跟进与成交串起来。 */
+export function adminLeadFunnel(
+  params: LeadConversionQuery = {},
+  config?: AxiosRequestConfig
+): Promise<LeadFunnel> {
+  const q: Record<string, string> = {}
+  if (params.from) q.from = params.from
+  if (params.to) q.to = params.to
+  return http.get('/admin/leads/funnel', { ...config, params: q }).then(
+    (r: ApiResp) => (r?.data ?? {}) as LeadFunnel
+  )
+}
+
 /**
  * 导出线索 CSV（与当前筛选同口径，单次上限 5000 条）。
  *

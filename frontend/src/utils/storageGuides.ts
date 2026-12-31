@@ -192,6 +192,10 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     desc: '跟进访客主动留下的联系线索',
     detail: '按状态、来源和时间筛选留资线索，指定负责人并记录跟进；线索需访客明示同意，访客撤回后会被删除。',
   },
+  '/lead-funnel': {
+    desc: '看访客从留资到成交的转化漏斗',
+    detail: '按日期看访客 → 留资 → 已跟进 → 已成交四步漏斗、访客留资率与成交率，并按来源、员工与每天拆分；只展示聚合计数，不含访客姓名与手机号。',
+  },
   // 企业内容
   '/content/company-info': {
     desc: '填公司全称、简称、地址等基础资料',

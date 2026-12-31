@@ -1354,6 +1354,37 @@ paths:
         "200":
           description: code=0 成功（data 含 totalVisitors / totalLeads / convertedVisitors / conversionRate / bySource）；code=1 日期参数错误
 
+  /api/admin/leads/funnel:
+    get:
+      tags: [超管-数据统计]
+      summary: 线索转化看板（访客 → 留资 → 跟进 → 成交）
+      description: |
+        供后台「线索转化」看板使用的聚合接口，只输出计数与比率，不读取、不解密任何线索 PII：
+        - 访客：区间内有过 visit 事件的不同匿名访客（stat_events.stat_date，按日）；按区间内可见员工的 staff_id 收窄；
+        - 线索：区间内提交的线索条数（leads.created_at，按时间）；
+        - 留资访客 convertedVisitors：区间内线索的访客标识同时出现在区间访客集合里的人数（去重）；
+          两侧先收窄到同一区间再做交集，不做跨区间归因；conversionRate = convertedVisitors / visitors；
+        - contacted（已跟进）：线索状态已不是 new，或已记过跟进记录 / 有最近跟进时间；
+        - won / lost：当前状态为 won / lost；followRate = contacted / leads；wonRate = won / leads；
+        - avgFirstFollowHours：区间内线索的首条跟进记录时间 − 线索提交时间 的平均小时数（保留 1 位小数，无样本为 null）；
+        - funnel：四步漏斗 visit / lead / contacted / won 的计数；
+        - bySource：固定输出 scan / share_card / search / poster / company / unknown / other（含 company），
+          数据里出现过的其它脏来源按名称排序追加在末尾；每行 visitors / leads / convertedVisitors / conversionRate /
+          contacted / won / lost / followRate / wonRate；
+        - byStaff：只列区间内有线索的员工，按线索数降序、成交数降序、员工编号升序；含 followRate / wonRate；
+        - trend：按线索提交日聚合 leads / contacted / won / lost；from 与 to 都给了且跨度 ≤ 366 天时
+          补齐无数据日期为 0，否则只回有数据的日期。
+        租户隔离：线索 / 跟进按 company_id 收窄，访客按可见员工收窄；企业管理员固定本企业，平台超管可按 companyId 收窄。
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - { name: from, in: query, description: 起始日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+        - { name: to, in: query, description: 截止日期 YYYY-MM-DD（闭区间）, schema: { type: string } }
+      responses:
+        "200":
+          description: code=0 成功（data 含 summary / funnel / bySource / byStaff / trend / from / to）；code=1 日期参数错误或查询失败
+
   /api/admin/leads/export:
     get:
       tags: [超管-数据统计]

@@ -79,6 +79,8 @@ func RegisterLeads(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	r.POST("/api/admin/leads/seen", middleware.AuthMiddleware(db, "admin"), leadSeenHandler(db))
 	r.GET("/api/admin/lead-owners", middleware.AuthMiddleware(db, "admin"), leadOwnersHandler(db))
 	r.GET("/api/admin/leads/conversion", middleware.AuthMiddleware(db, "admin"), leadConversionHandler(db))
+	// 线索转化看板：访客 → 留资 → 跟进 → 成交 漏斗 + 按来源 / 按员工 / 按天趋势。
+	r.GET("/api/admin/leads/funnel", middleware.AuthMiddleware(db, "admin"), leadFunnelHandler(db))
 	r.GET("/api/admin/leads/export", middleware.AuthMiddleware(db, "admin"), leadExportHandler(db))
 	r.GET("/api/admin/leads/:id", middleware.AuthMiddleware(db, "admin"), leadDetailHandler(db))
 	r.PUT("/api/admin/leads/:id/follow", middleware.AuthMiddleware(db, "admin"), leadFollowHandler(db))

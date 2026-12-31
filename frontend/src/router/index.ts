@@ -65,6 +65,14 @@ export const routes = [
         meta: { title: '访客线索', group: '数据统计' },
       },
       {
+        // 线索转化看板：把访客 → 留资 → 跟进 → 成交 串成一张图；与「访客线索」
+        // 同属数据统计组，前者看漏斗与转化、后者看单条线索的跟进。
+        path: 'lead-funnel',
+        name: 'lead-funnel',
+        component: () => import('@/views/LeadFunnel.vue'),
+        meta: { title: '线索转化', group: '数据统计' },
+      },
+      {
         path: 'content/company-info',
         name: 'company-info',
         component: () => import('@/views/content/CompanyInfo.vue'),

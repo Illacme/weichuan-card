@@ -20,6 +20,7 @@ const RESERVED_LOGIN_CODES = new Set([
   'content-sec',
   'stats',
   'leads',
+  'lead-funnel',
   'content',
   'companies',
   'platform',
