@@ -63,6 +63,23 @@ const (
 	PosterDailyDateRight  = "right"
 )
 
+// 海报字体（与封面图名称字体同一套六档，见 model.CoverNameFont*）。
+// 属企业级品牌口径：由后台「海报模板」统一配置，员工端不给单独选择器，
+// 且员工自定义版式后依然跟随企业字体（见 effectivePosterLayout）。
+// 画布依赖系统字库，未知档位归一到 default，老租户升级逐像素不变。
+const (
+	PosterFontDefault  = model.CoverNameFontDefault
+	PosterFontSerif    = model.CoverNameFontSerif
+	PosterFontSans     = model.CoverNameFontSans
+	PosterFontYaHei    = model.CoverNameFontYaHei
+	PosterFontKai      = model.CoverNameFontKai
+	PosterFontFangSong = model.CoverNameFontFangSong
+)
+
+func normalizePosterFont(v string) string {
+	return model.NormalizeCoverNameFont(v)
+}
+
 // 头像尺寸三档（画布 320×460 坐标，非物理像素）。
 // 不做连续滑条：小程序里拖动调尺寸的手感很差，且三档已够区分「小清新 / 标准 / 突出」。
 var posterAvatarSizes = []int{56, 72, 88}
@@ -94,8 +111,8 @@ const (
 	// maxPosterTextLen 自定义文字（一句话宣传语）上限，按 rune 计。
 	// 320px 宽的画布上 30 字已经要折两行，再长只能靠省略号收尾，不如从入口拦住。
 	maxPosterTextLen = 30
-	// 标语样式：字号三档 + 字重两档。不开放字体家族（小程序 canvas 依赖系统字库，
-	// 跨机型不一致，也会破坏整张海报统一的字体层级）。
+	// 标语样式：字号三档 + 字重两档属员工个人项，不开放个人字体家族
+	// （跨机型字库不一致，也会破坏整张海报统一的字体层级）；字体族由企业统一 posterFont。
 	posterCustomTextSizeDefault = 13
 	PosterCustomTextNormal      = "normal"
 	PosterCustomTextBold        = "bold"
@@ -135,6 +152,8 @@ type PosterLayout struct {
 	// 小程序码开关：关掉是纯形象海报，没有扫码入口。默认开。
 	ShowQr    bool   `json:"showQr"`
 	TextColor string `json:"textColor"`
+	// 海报字体（企业级统一，作用于内容 / 日期 / 标语全部文字）。
+	PosterFont string `json:"posterFont"`
 	// 自定义文字：一句话宣传语 / 服务承诺 / 活动信息，画在名片信息下方。
 	// 存这里而不是每次现填——它更像「我的签名」，调好一次以后每张海报都带着。
 	CustomText string `json:"customText"`
@@ -177,6 +196,7 @@ type posterLayoutPatch struct {
 	ShowEmail      *bool   `json:"showEmail"`
 	ShowQr         *bool   `json:"showQr"`
 	TextColor      *string `json:"textColor"`
+	PosterFont        *string `json:"posterFont"`
 	CustomText        *string `json:"customText"`
 	CustomTextSize    *int    `json:"customTextSize"`
 	CustomTextWeight  *string `json:"customTextWeight"`
@@ -206,6 +226,7 @@ func DefaultPosterLayout() PosterLayout {
 		ShowEmail:      false,
 		ShowQr:         true,
 		TextColor:      PosterTextAuto,
+		PosterFont:     PosterFontDefault,
 		CustomText:       "",
 		CustomTextSize:   posterCustomTextSizeDefault,
 		CustomTextWeight: PosterCustomTextNormal,
@@ -236,6 +257,9 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 		case PosterTextAuto, PosterTextLight, PosterTextDark:
 			out.TextColor = *p.TextColor
 		}
+	}
+	if p.PosterFont != nil {
+		out.PosterFont = normalizePosterFont(*p.PosterFont)
 	}
 	if p.ShowAvatar != nil {
 		out.ShowAvatar = *p.ShowAvatar
@@ -589,6 +613,10 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		}
 		bgs := normalizePosterBackgrounds(req.Backgrounds)
 		layout := req.Layout.resolve()
+		// 海报字体恒归企业：员工端不给字体选择器，即便老客户端/手工请求带了
+		// posterFont，也按企业模板纠正，避免个人留存一份与企业不一致的字体。
+		companyLayout, _ := companyPosterTemplate(db, companyID)
+		layout.PosterFont = companyLayout.PosterFont
 
 		// 选中的背景必须真实存在：内置素材 id 客户端会自己回落到默认款，
 		// 但自定义背景被删了还留着 bgId，下次进页面就会渲染一张空背景。
@@ -740,13 +768,21 @@ func mergePosterLayout(base, personal PosterLayout) PosterLayout {
 func effectivePosterLayout(db *gorm.DB, companyID int64, p *model.PosterPref) (layout PosterLayout, followCompany bool, companyLayout PosterLayout, configured bool) {
 	companyLayout, configured = companyPosterTemplate(db, companyID)
 	if p == nil {
-		return mergePosterLayout(companyLayout, DefaultPosterLayout()), true, companyLayout, configured
+		layout = mergePosterLayout(companyLayout, DefaultPosterLayout())
+		followCompany = true
+	} else {
+		personal := decodePosterLayout(p.Layout)
+		followCompany = p.FollowCompany
+		if followCompany {
+			layout = mergePosterLayout(companyLayout, personal)
+		} else {
+			layout = personal
+		}
 	}
-	personal := decodePosterLayout(p.Layout)
-	if p.FollowCompany {
-		return mergePosterLayout(companyLayout, personal), true, companyLayout, configured
-	}
-	return personal, false, companyLayout, configured
+	// 字体恒取企业模板：即使员工已经退出跟随、自定义了版式，海报内文字 /
+	// 日期 / 标语的字体仍随企业品牌口径统一（员工个人项里没有字体这一维）。
+	layout.PosterFont = companyLayout.PosterFont
+	return layout, followCompany, companyLayout, configured
 }
 
 // posterPrefPayload 统一响应形状：员工端与公开快照共用，端上不必分两套解析。

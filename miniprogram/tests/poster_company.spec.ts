@@ -124,7 +124,7 @@ function mockApis(prefs: any, publicPrefs: any = null) {
 const COMPANY_LAYOUT = {
   template: 'center', textColor: 'light', showAvatar: true, showName: true, showTitle: true,
   showCompany: true, showAddress: true, showPhone: false, showLandline: false, showEmail: false,
-  showQr: true, avatarSize: 88, qrSize: 104, customText: '', offsetX: 0, offsetY: 0,
+  showQr: true, posterFont: 'serif', avatarSize: 88, qrSize: 104, customText: '', offsetX: 0, offsetY: 0,
   qrOffsetX: 0, qrOffsetY: 0, dailyDateStyle: 'quiet',
 }
 
@@ -369,5 +369,31 @@ describe('poster 页 · 企业海报模板（0097）', () => {
     expect(wxss).toMatch(/\.restore-modal-mask \{[^}]*z-index:\s*20/)
     expect(wxss).toContain('.restore-modal-x {')
     expect(wxss).toContain('.restore-modal-ok {')
+  })
+})
+
+describe('poster 页 · 企业统一字体随模板生效', () => {
+  it('跟随企业时布局与几何都带企业字体；恢复跟随后字体覆盖回企业档，个人标语保留', async () => {
+    const page = await bootEmployee({
+      code: 0,
+      data: {
+        exists: true, followCompany: true, companyTemplate: true,
+        layout: { ...COMPANY_LAYOUT, customText: '我的标语' },
+        companyLayout: COMPANY_LAYOUT,
+        bgId: '', backgrounds: [],
+      },
+    })
+    expect(page.data.layout.posterFont).toBe('serif')
+    expect(page.computeGeometry(320, 460, true).font).toBe('serif')
+
+    // 员工即便自定义了版式，后端仍强制企业字体；恢复跟随企业时企业字体一并盖回来
+    page.setData({
+      followCompany: false,
+      layout: { ...COMPANY_LAYOUT, template: 'card', posterFont: 'default', customText: '我的标语' },
+    })
+    page.applyCompanyTemplate()
+    expect(page.data.layout.posterFont).toBe('serif')
+    expect(page.data.layout.template).toBe('center')
+    expect(page.data.layout.customText).toBe('我的标语')
   })
 })

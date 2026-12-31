@@ -42,7 +42,7 @@ func RegisterPosterTemplateAdmin(r *gin.Engine, db *gorm.DB) {
 		}
 		// 与员工端同一套白名单归一（脏值吸收成默认 / 夹紧），企业模板也不例外。
 		layout := req.Layout.resolve()
-		// 企业模板只管品牌级维度：版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸。
+		// 企业模板只管品牌级维度：版式 / 文字配色 / 文字字体 / 元素显隐 / 头像与二维码尺寸。
 		// 个人标语、位移、当日日期样式恒归员工自己（见 mergePosterLayout），
 		// 这里把它们清回默认，避免「管理员填的标语/位移」在库里像是有用实际从不生效。
 		layout.CustomText = ""

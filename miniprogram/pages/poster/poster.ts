@@ -127,7 +127,7 @@ const EDGE_MARGIN = 8
 // 码在默认位置时提示正好落在 HINT_Y，与改造前逐像素一致（升级不惊吓）。
 const HINT_GAP = HINT_Y - QR_BOTTOM
 
-// 当日风格日期的有限预设。只开放三档「建议选项」放在每日开关右侧，
+// 当日风格日期的有限预设。只开放四档「建议选项」放在日期右侧，
 // 不暴露坐标 / 颜色 / 字体：自由组合很容易把日期压到姓名或二维码上，
 // 那是把产品该做对的默认值甩给用户。与后端 PosterDailyDate* 一一对应。
 type DailyDateStyle = 'quiet' | 'center' | 'bold' | 'right'
@@ -138,6 +138,26 @@ const DAILY_DATE_OPTIONS: Array<{ key: DailyDateStyle; name: string }> = [
   { key: 'right', name: '右上' },
 ]
 const DAILY_DATE_KEYS = DAILY_DATE_OPTIONS.map((o) => o.key)
+
+// 海报字体六档（企业级统一，与后台「外观风格 · 名称字体」及
+// 后端 model.CoverNameFont* 一一对应）：内容 / 日期 / 标语全部共用同一字体栈。
+// 默认档输出纯 'sans-serif'，与改造前逐像素一致；其余档位给出跨平台候选字族 +
+// 通用兜底，手机未安装时回退到系统相近字体（canvas 不能直接读 WXSS 的 class）。
+const POSTER_FONT_STACKS: Record<string, string> = {
+  default: 'sans-serif',
+  serif: 'SimSun, "Songti SC", "Noto Serif CJK SC", serif',
+  sans: 'SimHei, "Heiti SC", "Noto Sans CJK SC", sans-serif',
+  yahei: '"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif',
+  kai: 'KaiTi, "Kaiti SC", "STKaiti", serif',
+  fangsong: 'FangSong, STFangsong, "FangSong_GB2312", serif',
+}
+const POSTER_FONT_KEYS = Object.keys(POSTER_FONT_STACKS)
+export function posterFontStack(font?: string): string {
+  return POSTER_FONT_STACKS[font || 'default'] || 'sans-serif'
+}
+export function posterFontDecl(size: number, weight?: string, font?: string): string {
+  return `${weight ? weight + ' ' : ''}${size}px ${posterFontStack(font)}`
+}
 
 const DEFAULT_LAYOUT = {
   template: 'classic',
@@ -157,6 +177,8 @@ const DEFAULT_LAYOUT = {
   // 默认开——它是整张海报唯一的落地入口，关掉要有明确意图。
   showQr: true,
   textColor: 'auto', // auto / light / dark
+  // 企业级统一字体（内容 / 日期 / 标语共用），个人项里没有字体维度
+  posterFont: 'default',
   // 自定义文字（一句话宣传语 / 服务承诺 / 活动信息）。
   // 存在版式里而不是每次现填：它更像「我的签名」，调好一次以后每张海报都带着；
   // 想临时改也只是改一次，改完就记住了。
@@ -182,8 +204,8 @@ const DEFAULT_LAYOUT = {
 // 自定义文字长度上限（按字符算）。30 字在 320px 画布上已经要折两行，
 // 再长只能靠省略号收尾，不如从输入处就拦住。
 const CUSTOM_TEXT_MAX = 30
-// 标语字号三档与字重两档：不开放字体家族（小程序 canvas 依赖系统字库，
-// 跨机型不一致，也会破坏整张海报统一的字体层级），只给有限档位。
+// 标语字号三档与字重两档属个人项：个人不开放字体家族（字体由企业统一 posterFont，
+// 避免员工各自改字体破坏品牌调性），只给有限的字号 / 字重档位。
 // 默认 13px 常规与改造前逐像素一致，升级不惊吓。
 type CustomTextWeight = 'normal' | 'bold'
 const CUSTOM_TEXT_SIZE_OPTIONS = [
@@ -225,6 +247,8 @@ type Geo = {
   // 比再加一行文字更省空间，也更容易「看起来像设计过」
   rule: { x: number; y: number; w: number } | null
   light: boolean
+  // 企业级统一字体：绘制与量宽都按它走，保证文字不溢出、日期胶囊宽度准确
+  font: string
   // 提示文字跟着二维码走（码被拖到画布上方时，提示不能还钉在底部）
   // show=false：码被拖到贴近底边，提示放不下，宁可不画也别压在码上
   hint: { x: number; y: number; show: boolean } | null
@@ -1633,7 +1657,7 @@ Page({
     W: number,
     H: number,
     hasBg: boolean,
-    measure?: (text: string, size: number, weight?: string) => number
+    measure?: (text: string, size: number, weight?: string, font?: string) => number
   ): Geo {
     const L = this.data.layout
     const bg = this.currentBg()
@@ -2169,7 +2193,7 @@ Page({
 
     // 1) 量内容包围盒（位移前）。用真实字形宽度，不用固定值——
     //    「能拖多远」取决于这段文字实际有多宽。
-    const box = measureBox(items, avatar, card, measure, band)
+    const box = measureBox(items, avatar, card, measure, band, L.posterFont)
     const cX = shiftRange(box.left, box.right, W, EDGE_MARGIN)
     const cY = shiftRange(box.top, box.bottom, H, EDGE_MARGIN)
 
@@ -2209,7 +2233,7 @@ Page({
     let ctX: [number, number] = [0, 0]
     let ctY: [number, number] = [0, 0]
     if (ct) {
-      const base = itemRect(ct, measure)
+      const base = itemRect(ct, measure, L.posterFont)
       ctX = shiftRange(base.left, base.right, W, EDGE_MARGIN)
       ctY = shiftRange(base.top, base.bottom, H, EDGE_MARGIN)
       ctOffX = clampNum(L.customTextOffsetX || 0, ctX[0], ctX[1])
@@ -2218,7 +2242,7 @@ Page({
         ct.x += ctOffX
         ct.y += ctOffY
       }
-      ctBox = itemRect(ct, measure)
+      ctBox = itemRect(ct, measure, L.posterFont)
     }
 
     // 3) 二维码：尺寸默认按内容高度自适应（内容越高留给码的地方越少），
@@ -2230,7 +2254,7 @@ Page({
     // 这是用户明确关的（做纯形象海报），所以也不该再弹「码没生成」的黄条。
     if (!L.showQr) {
       return {
-        items, avatar, card, rule, band, ring, light, hint: null, customText: ctBox,
+        items, avatar, card, rule, band, ring, light, font: L.posterFont, hint: null, customText: ctBox,
         qr: { x: cx, y: QR_BOTTOM, size: 0 },
         offsetX: effX, offsetY: effY,
         customTextOffsetX: ctOffX, customTextOffsetY: ctOffY,
@@ -2275,7 +2299,7 @@ Page({
     const hint = { x: qx + qrSize / 2, y: hintY, show: hintY <= H - 6 }
 
     return {
-      items, avatar, qr, card, rule, band, ring, light, hint, customText: ctBox,
+      items, avatar, qr, card, rule, band, ring, light, font: L.posterFont, hint, customText: ctBox,
       offsetX: effX, offsetY: effY,
       customTextOffsetX: ctOffX, customTextOffsetY: ctOffY,
       qrOffsetX: qx - baseQx, qrOffsetY: qy - baseQy,
@@ -2362,8 +2386,8 @@ Page({
         // 量宽函数交给几何计算：夹紧要按真实字形宽度算，粗估会让「贴边」
         // 变成「差两个字出画」。measureText 只对当前 ctx.font 有效，
         // 所以每次量之前都要重设 font。
-        const geo = that.computeGeometry(W, H, !!bgImg, (text: string, size: number, weight?: string) => {
-          ctx.font = `${weight || ''} ${size}px sans-serif`.trim()
+        const geo = that.computeGeometry(W, H, !!bgImg, (text: string, size: number, weight?: string, font?: string) => {
+          ctx.font = posterFontDecl(size, weight, font)
           return that.textWidth(ctx, text)
         })
         that._geo = geo
@@ -2380,7 +2404,7 @@ Page({
         // 当日风格：在顶部标题区现写日期（纯背景没有烧字，150px 留白正好）。
         // 节日/节气日不写——那些素材顶部已有标题，再叠会糊成一团。
         if (that.data.dailyLabel) {
-          drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle)
+          drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont)
         }
         if (avatarImg && geo.avatar) drawAvatar(ctx, avatarImg, geo.avatar)
 
@@ -2409,7 +2433,7 @@ Page({
           if (qrImg && geo.hint && geo.hint.show) {
             ctx.textAlign = 'center'
             ctx.fillStyle = geo.light ? 'rgba(255,255,255,0.78)' : '#666'
-            ctx.font = '12px sans-serif'
+            ctx.font = posterFontDecl(12, undefined, geo.font)
             ctx.fillText('长按识别名片', geo.hint.x, geo.hint.y)
             ctx.textAlign = 'left'
           }
@@ -2563,7 +2587,7 @@ Page({
             : it.dim
               ? '#666666'
               : '#222222'
-      ctx.font = `${it.weight || ''} ${it.size}px sans-serif`.trim()
+      ctx.font = posterFontDecl(it.size, it.weight, geo.font)
       ctx.textAlign = it.align || 'left'
       ctx.fillText(this.clip(ctx, it.text, it.maxWidth), it.x, it.y)
     }
@@ -2746,11 +2770,12 @@ export function shiftRange(lo: number, hi: number, canvas: number, margin: numbe
 // 内容包围盒与自定义文字热区共用这一套量尺，热区才不会和真字错位。
 function itemRect(
   it: TextItem,
-  measure?: (text: string, size: number, weight?: string) => number
+  measure?: (text: string, size: number, weight?: string, font?: string) => number,
+  font?: string
 ) {
   // 没传 measure（单测 / 还没拿到 ctx）：按 1em/字粗估，宁可估宽一点
   const w = Math.min(
-    measure ? measure(it.text, it.size, it.weight) : it.text.length * it.size,
+    measure ? measure(it.text, it.size, it.weight, font) : it.text.length * it.size,
     it.maxWidth
   )
   const left = it.align === 'center' ? it.x - w / 2 : it.align === 'right' ? it.x - w : it.x
@@ -2762,8 +2787,9 @@ function measureBox(
   items: TextItem[],
   avatar: { x: number; y: number; size: number } | null,
   card: { x: number; y: number; w: number; h: number } | null,
-  measure?: (text: string, size: number, weight?: string) => number,
-  band?: { x: number; y: number; w: number; h: number } | null
+  measure?: (text: string, size: number, weight?: string, font?: string) => number,
+  band?: { x: number; y: number; w: number; h: number } | null,
+  font?: string
 ) {
   let left = Infinity
   let right = -Infinity
@@ -2777,7 +2803,7 @@ function measureBox(
   }
   for (const it of items) {
     if (!it.text) continue
-    const r = itemRect(it, measure)
+    const r = itemRect(it, measure, font)
     grow(r.left, r.right, r.top, r.bottom)
   }
   if (avatar) grow(avatar.x, avatar.x + avatar.size, avatar.y, avatar.y + avatar.size)
@@ -2845,6 +2871,10 @@ export function normalizeLayout(input: any): Layout {
   // 日期预设同样走白名单：脏值落默认，不能把没有绘制规则的 key 带进画布
   if (DAILY_DATE_KEYS.indexOf(input.dailyDateStyle) >= 0) {
     out.dailyDateStyle = input.dailyDateStyle
+  }
+  // 企业级统一字体同样走白名单：脏值落默认，不把未知字族带进 canvas
+  if (POSTER_FONT_KEYS.indexOf(input.posterFont) >= 0) {
+    out.posterFont = input.posterFont
   }
   return out
 }
@@ -3052,7 +3082,7 @@ export function dailyDateSpec(style: string, W: number) {
   return { size: 12, x: 20, y: 44, align: 'left' as const }
 }
 
-function drawDailyLabel(ctx: any, label: string, W: number, style: string) {
+function drawDailyLabel(ctx: any, label: string, W: number, style: string, font?: string) {
   if (!label) return
   const s = dailyDateSpec(style, W)
   ctx.save()
@@ -3061,7 +3091,7 @@ function drawDailyLabel(ctx: any, label: string, W: number, style: string) {
   ctx.shadowBlur = 0
   ctx.shadowOffsetY = 0
   ctx.textAlign = s.align
-  ctx.font = s.size + 'px sans-serif'
+  ctx.font = posterFontDecl(s.size, undefined, font)
   const tw = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * s.size
   const padX = 10
   const boxH = s.size + 12

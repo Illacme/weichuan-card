@@ -477,6 +477,7 @@ export interface PosterLayoutData {
   showEmail: boolean
   showQr: boolean
   textColor: string
+  posterFont: string
   customText: string
   offsetX: number
   offsetY: number

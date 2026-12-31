@@ -25,7 +25,7 @@
     </el-alert>
 
     <p class="pt-intro">
-      员工在小程序「生成海报」里默认套用这里的版式、配色、显示元素与尺寸。员工自己改版式 / 配色 / 元素后转为「自定义」，可在海报页一键「恢复跟随企业」；个人标语、拖动位置与当日日期样式始终由员工自己设置，不受本模板影响。
+      员工在小程序「生成海报」里默认套用这里的版式、配色、字体、显示元素与尺寸。员工自己改版式 / 配色 / 元素后转为「自定义」，可在海报页一键「恢复跟随企业」；字体始终由企业统一，个人标语、拖动位置与当日日期样式始终由员工自己设置，不受本模板影响。
     </p>
 
     <el-form label-width="120px" class="pt-form">
@@ -39,6 +39,12 @@
         <el-radio-group v-model="layout.textColor" class="pt-radios">
           <el-radio v-for="c in TEXT_COLORS" :key="c.key" :value="c.key" :label="c.key">{{ c.name }}</el-radio>
         </el-radio-group>
+      </el-form-item>
+      <el-form-item label="文字字体">
+        <el-radio-group v-model="layout.posterFont" class="pt-radios">
+          <el-radio v-for="f in POSTER_FONTS" :key="f.key" :value="f.key" :label="f.key">{{ f.name }}</el-radio>
+        </el-radio-group>
+        <div class="pt-tip">与封面图名称字体同档；内容、日期与标语统一使用，员工端不单独设置。手机未安装时自动回退到系统相近字体。</div>
       </el-form-item>
 
       <el-divider content-position="left">显示元素</el-divider>
@@ -113,6 +119,15 @@ const TEXT_COLORS = [
   { key: 'light', name: '浅色字' },
   { key: 'dark', name: '深色字' },
 ]
+// 与「外观风格」的封面图名称字体同一套六档，统一作用于海报的内容 / 日期 / 标语。
+const POSTER_FONTS = [
+  { key: 'default', name: '系统字体（默认）' },
+  { key: 'serif', name: '宋体' },
+  { key: 'sans', name: '黑体' },
+  { key: 'yahei', name: '微软雅黑' },
+  { key: 'kai', name: '楷体' },
+  { key: 'fangsong', name: '仿宋' },
+]
 // 默认值与后端 DefaultPosterLayout 一致：座机 / 邮箱默认关（以前从不出现在海报上），
 // 其余默认开（含小程序码——它是海报唯一的落地入口）。
 const TOGGLES: { key: keyof PosterLayoutData; label: string; tip: string }[] = [
@@ -150,6 +165,7 @@ const DEFAULT_LAYOUT: PosterLayoutData = {
   showEmail: false,
   showQr: true,
   textColor: 'auto',
+  posterFont: 'default',
   customText: '',
   offsetX: 0,
   offsetY: 0,
@@ -172,6 +188,7 @@ function applyLayout(p: Partial<PosterLayoutData> | null | undefined) {
   const src = p || {}
   layout.template = typeof src.template === 'string' ? src.template : DEFAULT_LAYOUT.template
   layout.textColor = typeof src.textColor === 'string' ? src.textColor : DEFAULT_LAYOUT.textColor
+  layout.posterFont = typeof src.posterFont === 'string' ? src.posterFont : DEFAULT_LAYOUT.posterFont
   layout.customText = typeof src.customText === 'string' ? src.customText : ''
   layout.offsetX = Number(src.offsetX ?? 0)
   layout.offsetY = Number(src.offsetY ?? 0)
@@ -194,6 +211,7 @@ function payload(): Partial<PosterLayoutData> {
   return {
     template: layout.template,
     textColor: layout.textColor,
+    posterFont: layout.posterFont,
     showAvatar: layout.showAvatar,
     showName: layout.showName,
     showTitle: layout.showTitle,

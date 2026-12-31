@@ -55,7 +55,10 @@ const ElRadioGroup = defineComponent({
   props: ['modelValue'],
   emits: ['update:modelValue'],
   setup(_props, { slots, emit }) {
-    provide('radioGroup', { select: (v: any) => emit('update:modelValue', v) })
+    provide('radioGroup', {
+      select: (v: any) => emit('update:modelValue', v),
+      isSelected: (v: any) => _props.modelValue === v,
+    })
     return () => h('div', { class: 'el-radio-group' }, slots.default ? slots.default() : [])
   },
 })
@@ -67,7 +70,10 @@ const ElRadio = defineComponent({
     return () =>
       h(
         'button',
-        { class: 'el-radio', onClick: () => group && group.select(props.value ?? props.label) },
+        {
+          class: ['el-radio', { on: !!(group && group.isSelected(props.value ?? props.label)) }],
+          onClick: () => group && group.select(props.value ?? props.label),
+        },
         slots.default ? slots.default() : []
       )
   },
@@ -109,6 +115,7 @@ const LAYOUT = {
   showLandline: false,
   showEmail: false,
   showQr: true,
+  posterFont: 'default',
   avatarSize: 88,
   qrSize: 104,
   customText: '',
@@ -162,7 +169,7 @@ describe('content/PosterTemplate', () => {
     expect(w2.find('.page-bar h3').text()).toBe('海报模板')
   })
 
-  it('加载后回显企业模板：版式 / 配色 / 元素开关 / 尺寸', async () => {
+  it('加载后回显企业模板：版式 / 配色 / 字体 / 元素开关 / 尺寸', async () => {
     const w = await mountPage({ embedded: true })
     expect(mocks.getPosterTemplate).toHaveBeenCalledTimes(1)
     // 版式模板「居中」处于选中态（同一 radio-group 里的按钮）
@@ -171,6 +178,11 @@ describe('content/PosterTemplate', () => {
     const tplNames = tplItem.findAll('.el-radio').map((b: any) => b.text())
     for (const n of ['居中', '双栏', '横幅', '环徽', '压卡']) expect(tplNames).toContain(n)
     expect(tplItem.findAll('.el-radio').length).toBe(12)
+    // 文字字体与封面图名称字体同档，六档齐全且默认档选中
+    const fontItem = formItem(w, '文字字体')
+    const fontNames = fontItem.findAll('.el-radio').map((b: any) => b.text())
+    expect(fontNames).toEqual(['系统字体（默认）', '宋体', '黑体', '微软雅黑', '楷体', '仿宋'])
+    expect(fontItem.find('.el-radio.on').text()).toBe('系统字体（默认）')
     // 手机开关为关（false），小程序码为开（true）
     expect(formItem(w, '手机').find('.el-switch').attributes('data-on')).toBe('false')
     expect(formItem(w, '小程序码').find('.el-switch').attributes('data-on')).toBe('true')
@@ -193,13 +205,29 @@ describe('content/PosterTemplate', () => {
     expect(mocks.savePosterTemplate).toHaveBeenCalledTimes(1)
     const arg = mocks.savePosterTemplate.mock.calls[0][0]
     expect(arg).toMatchObject({
-      template: 'card', textColor: 'light', showPhone: false, avatarSize: 88, qrSize: 104,
+      template: 'card', textColor: 'light', posterFont: 'default', showPhone: false, avatarSize: 88, qrSize: 104,
     })
     expect(arg).not.toHaveProperty('customText')
     expect(arg).not.toHaveProperty('offsetX')
     expect(arg).not.toHaveProperty('dailyDateStyle')
     expect(ElMessage.success).toHaveBeenCalled()
     expect(w.find('.dirty-tag').exists()).toBe(false)
+  })
+
+  it('文字字体可选六档：改字体出现未保存标记并随保存提交，回显企业已设字体', async () => {
+    const w = await mountPage({})
+    const kai = formItem(w, '文字字体').findAll('.el-radio').find((b: any) => b.text() === '楷体')
+    await kai!.trigger('click')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate.mock.calls[0][0]).toMatchObject({ posterFont: 'kai' })
+
+    mocks.getPosterTemplate.mockResolvedValueOnce({ layout: { ...LAYOUT, posterFont: 'serif' }, configured: true })
+    await (w.vm as any).load()
+    await flush()
+    expect(formItem(w, '文字字体').find('.el-radio.on').text()).toBe('宋体')
   })
 
   it('保存失败：不叠第二条通用错误（拦截器弹后端原因），未保存状态与 loading 复位', async () => {

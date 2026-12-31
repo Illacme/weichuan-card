@@ -1779,7 +1779,7 @@ paths:
       summary: 保存本企业海报模板（整份版式覆盖写）
       description: |
         与员工端同一套白名单归一（非法模板 / 配色落默认、越界值夹紧、尺寸吸附档位）。
-        企业模板只管品牌级维度：版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸；
+        企业模板只管品牌级维度：版式 / 文字配色 / 文字字体 / 元素显隐 / 头像与二维码尺寸；
         个人项（customText / 位移 / dailyDateStyle）一律清回默认后入库。
         成功记审计 `poster.template.save`。按 `targetCompanyID` 隔离。
       security:
@@ -3059,6 +3059,7 @@ paths:
                     showEmail: { type: boolean }
                     showQr: { type: boolean }
                     textColor: { type: string }
+                    posterFont: { type: string, enum: [default, serif, sans, yahei, kai, fangsong], description: 企业级统一字体，与封面图名称字体同档 }
                     customText: { type: string }
                     offsetX: { type: integer }
                     offsetY: { type: integer }
@@ -10328,6 +10329,11 @@ components:
         textColor:
           type: string
           enum: [auto, light, dark]
+        posterFont:
+          type: string
+          enum: [default, serif, sans, yahei, kai, fangsong]
+          default: default
+          description: 企业级统一字体（内容 / 日期 / 标语），与封面图名称字体同档；员工端不单独设置，员工自定义版式后仍随企业
         customText:
           type: string
           maxLength: 30
@@ -10347,7 +10353,7 @@ components:
           type: string
           enum: [quiet, center, bold, right]
           default: quiet
-          description: 当日风格日期的有限预设。quiet=左上小字（默认），center=顶部居中，bold=左上大字。
+          description: 当日风格日期的有限预设。quiet=左上小字（默认），center=顶部居中，bold=左上大字，right=右上小字。
 
     PosterPrefsPayload:
       type: object

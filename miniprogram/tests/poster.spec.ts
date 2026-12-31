@@ -3642,3 +3642,97 @@ describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () =>
     expect(arcs).toBe(1)
   })
 })
+
+describe('poster 页 · 企业级统一字体（内容 / 日期 / 标语）', () => {
+  const CARD = {
+    employee: { name: '张伟', title: '销售总监', phone: '13800000000', avatar: '/uploads/a.png' },
+    company: { fullName: '北京某某科技有限公司', shortName: '某某科技', address: '北京市朝阳区建国路 88 号' },
+  }
+  async function setup(extra: Record<string, any> = {}) {
+    const opts = await loadPage()
+    stubStorage({})
+    mockApis(CARD, undefined, { code: 0, data: { items: POSTER_LIST } })
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    page.setData({
+      bgId: 'poster-brand',
+      layout: { ...page.data.layout, customText: '24 小时上门维修', ...extra },
+    })
+    return page
+  }
+
+  it('六档字体栈与封面图名称字体同口径；默认档保持原 sans-serif，脏值落默认', async () => {
+    const mod = await import('../pages/poster/poster')
+    expect(mod.posterFontStack('default')).toBe('sans-serif')
+    expect(mod.posterFontDecl(13, undefined, 'default')).toBe('13px sans-serif')
+    expect(mod.posterFontDecl(21, 'bold', 'kai')).toBe('bold 21px KaiTi, "Kaiti SC", "STKaiti", serif')
+    expect(mod.posterFontStack('serif')).toContain('SimSun')
+    expect(mod.posterFontStack('sans')).toContain('SimHei')
+    expect(mod.posterFontStack('yahei')).toContain('Microsoft YaHei')
+    expect(mod.posterFontStack('fangsong')).toContain('FangSong')
+    expect(mod.posterFontStack('evil-font')).toBe('sans-serif')
+
+    for (const k of ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong']) {
+      expect(mod.normalizeLayout({ posterFont: k }).posterFont).toBe(k)
+    }
+    expect(mod.normalizeLayout({ posterFont: 'evil-font' }).posterFont).toBe('default')
+  })
+
+  it('几何带上企业字体（含关码分支），绘制内容与标语统一按该字体栈', async () => {
+    const page = await setup({ posterFont: 'kai', textColor: 'light' })
+    const geo = page.computeGeometry(320, 460, true)
+    expect(geo.font).toBe('kai')
+    const noQr = page.computeGeometry(320, 460, true)
+    expect(noQr.font).toBe('kai')
+
+    const texts: Array<{ text: string; font: string }> = []
+    const ctx: any = {
+      fillText: (t: string) => texts.push({ text: t, font: ctx.font || '' }),
+      measureText: (t: string) => ({ width: (t || '').length * 12 }),
+    }
+    page.drawContent(ctx, 320, 460, geo)
+    const name = texts.find((t) => t.text === '张伟')
+    const slogan = texts.find((t) => t.text === '24 小时上门维修')
+    expect(name).toBeTruthy()
+    expect(name!.font).toBe('bold 20px KaiTi, "Kaiti SC", "STKaiti", serif')
+    expect(slogan).toBeTruthy()
+    expect(slogan!.font).toContain('KaiTi')
+    // 所有内容行都使用同一字体栈，没有漏网的一行继续写死 sans-serif
+    for (const t of texts) expect(t.font).toContain('KaiTi')
+  })
+
+  it('日期与量宽同步使用企业字体：胶囊宽度与文字按同一字体测，默认档逐像素不变', async () => {
+    const page = await setup({ posterFont: 'serif', dailyDateStyle: 'right' })
+    page.setData({ dailyLabel: '12 月 31 日 · 星期四' })
+    const ctx = page._canvas.getContext()
+    const measureFonts: string[] = []
+    ctx.measureText = (t: string) => {
+      measureFonts.push(ctx.font || '')
+      return { width: (t || '').length * 12 }
+    }
+    await page.draw()
+    const day = (page as any)._canvas.textCalls.filter((c: any) => c.text === '12 月 31 日 · 星期四').pop()
+    expect(day.font).toBe('12px SimSun, "Songti SC", "Noto Serif CJK SC", serif')
+    expect(day.align).toBe('right')
+    expect(day.x).toBe(300)
+    expect(measureFonts.length).toBeGreaterThan(0)
+    expect(measureFonts.every((f) => f.indexOf('SimSun') >= 0)).toBe(true)
+
+    // 切回默认档：日期字体回到改造前的确切字符串，老海报逐像素不变
+    page.setData({ layout: { ...page.data.layout, posterFont: 'default' } })
+    await page.draw()
+    const day2 = (page as any)._canvas.textCalls.filter((c: any) => c.text === '12 月 31 日 · 星期四').pop()
+    expect(day2.font).toBe('12px sans-serif')
+  })
+
+  it('静态守门：字体是企业后台口径，海报页不给员工单独字体选择器', async () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
+    const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
+    expect(wxml).not.toContain('posterFont')
+    expect(ts).toContain('posterFontDecl')
+    expect(ts).toContain('drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont)')
+  })
+})

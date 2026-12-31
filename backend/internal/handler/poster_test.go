@@ -116,6 +116,20 @@ func TestPosterLayoutPatchWhitelist(t *testing.T) {
 	}
 }
 
+func TestPosterLayoutPatchFontWhitelist(t *testing.T) {
+	// 海报字体与封面图名称字体同一套六档，脏值落默认（不进画布）
+	bad := "evil-font"
+	require.Equal(t, PosterFontDefault, posterLayoutPatch{PosterFont: &bad}.resolve().PosterFont)
+
+	for _, f := range []string{
+		PosterFontDefault, PosterFontSerif, PosterFontSans,
+		PosterFontYaHei, PosterFontKai, PosterFontFangSong,
+	} {
+		v := f
+		require.Equal(t, f, posterLayoutPatch{PosterFont: &v}.resolve().PosterFont)
+	}
+}
+
 func TestPosterLayoutPatchDailyDateStyleWhitelist(t *testing.T) {
 	// 日期只开放三档预设，不收任意字符串：脏值必须落默认，不能让端上
 	// 拿到一个没有绘制规则的 key（表现是日期不画，用户以为功能坏了）。
