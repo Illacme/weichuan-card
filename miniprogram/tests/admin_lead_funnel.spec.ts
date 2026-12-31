@@ -344,6 +344,9 @@ describe('线索转化页：页面守门与入口（源码级）', () => {
       'bindtap="onRangeChange"',
       'bindtap="onTrendPick"',
       'bindtap="onStaffExpand"',
+      'bindtap="onSourceTap"',
+      'bindtap="onStaffTap"',
+      'bindtap="onPickedLeads"',
       'bindtap="onPullDownRefresh"',
       'alf-funnel-fill',
       'item.pct',
@@ -377,6 +380,55 @@ describe('线索转化页：页面守门与入口（源码级）', () => {
     expect(home).toContain('线索转化')
     const app = JSON.parse(readFileSync(resolve(HERE, '../app.json'), 'utf-8'))
     expect(app.pages).toContain('pages/admin/lead-funnel/lead-funnel')
+  })
+})
+
+describe('线索转化页：下钻到管理员线索页', () => {
+  it('点来源行 / 员工行带当前区间与对应筛选跳线索页', async () => {
+    const p = await load()
+    wxStub.navigateTo.mockClear()
+    p.onSourceTap({ currentTarget: { dataset: { source: 'scan' } } })
+    expect(wxStub.navigateTo).toHaveBeenLastCalledWith({
+      url: `/pages/admin/leads/leads?from=${WEEK_FROM}&to=${TODAY}&source=scan`,
+    })
+    p.onStaffTap({ currentTarget: { dataset: { id: 10 } } })
+    expect(wxStub.navigateTo).toHaveBeenLastCalledWith({
+      url: `/pages/admin/leads/leads?from=${WEEK_FROM}&to=${TODAY}&staffId=10`,
+    })
+  })
+
+  it('点柱选中的当天可跳「当天线索」；未选中时点不跳', async () => {
+    const p = await load()
+    wxStub.navigateTo.mockClear()
+    p.onPickedLeads()
+    expect(wxStub.navigateTo).not.toHaveBeenCalled()
+
+    p.onTrendPick({ currentTarget: { dataset: { date: TODAY } } })
+    p.onPickedLeads()
+    expect(wxStub.navigateTo).toHaveBeenLastCalledWith({
+      url: `/pages/admin/leads/leads?from=${TODAY}&to=${TODAY}`,
+    })
+
+    // 再点取消选中后不跳
+    wxStub.navigateTo.mockClear()
+    p.onTrendPick({ currentTarget: { dataset: { date: TODAY } } })
+    p.onPickedLeads()
+    expect(wxStub.navigateTo).not.toHaveBeenCalled()
+  })
+
+  it('区间切到今天后下钻带当天起止；空来源/0 员工点击不跳', async () => {
+    const p = await load()
+    p.onRangeChange({ currentTarget: { dataset: { key: 'today' } } })
+    await flush()
+    wxStub.navigateTo.mockClear()
+    p.onSourceTap({ currentTarget: { dataset: { source: '' } } })
+    p.onStaffTap({ currentTarget: { dataset: { id: 0 } } })
+    expect(wxStub.navigateTo).not.toHaveBeenCalled()
+
+    p.onSourceTap({ currentTarget: { dataset: { source: 'poster' } } })
+    expect(wxStub.navigateTo).toHaveBeenLastCalledWith({
+      url: `/pages/admin/leads/leads?from=${TODAY}&to=${TODAY}&source=poster`,
+    })
   })
 })
 

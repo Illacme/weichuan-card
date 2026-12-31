@@ -85,6 +85,22 @@
   color: #999;
 }
 
+.alf-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.alf-sec-tip {
+  padding: 20rpx 32rpx 8rpx;
+  font-size: 22rpx;
+  color: #b0b4ba;
+}
+
+.alf-tap:active {
+  background: #f7f8fa;
+}
+
 .alf-card {
   margin: 0 24rpx;
   padding: 20rpx 24rpx;
@@ -151,9 +167,18 @@
 }
 
 .alf-picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
   margin-bottom: 12rpx;
   font-size: 24rpx;
   color: var(--wc-primary);
+}
+
+.alf-picked-go {
+  flex-shrink: 0;
+  font-weight: 600;
 }
 
 .alf-empty {

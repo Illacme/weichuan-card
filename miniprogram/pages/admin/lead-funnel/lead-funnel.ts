@@ -94,6 +94,39 @@ Page({
     this.refreshStaff()
   },
 
+  // 下钻到管理员线索页：带上当前区间，来源 / 员工 / 单日再叠加。
+  // 看板只回答「哪一环流失」，跟进动作在线索页；线索页会把条件压成一行可清除的筛选。
+  goLeads(extra: { [k: string]: string }) {
+    const r = funnelRangeOf(this.data.range)
+    const merged: { [k: string]: string } = { from: r.from, to: r.to }
+    Object.keys(extra || {}).forEach((k) => {
+      if (extra[k]) merged[k] = extra[k]
+    })
+    const q: string[] = []
+    Object.keys(merged).forEach((k) => {
+      if (merged[k]) q.push(k + '=' + encodeURIComponent(merged[k]))
+    })
+    wx.navigateTo({ url: '/pages/admin/leads/leads?' + q.join('&') })
+  },
+
+  onSourceTap(e: any) {
+    const source = String(e.currentTarget.dataset.source || '')
+    if (!source) return
+    this.goLeads({ source })
+  },
+
+  onStaffTap(e: any) {
+    const staffId = Number(e.currentTarget.dataset.id) || 0
+    if (!staffId) return
+    this.goLeads({ staffId: String(staffId) })
+  },
+
+  onPickedLeads() {
+    const date = this.data.trendPicked
+    if (!date) return
+    this.goLeads({ from: date, to: date })
+  },
+
   refreshStaff() {
     const all = this.data.staffAll || []
     this.setData({

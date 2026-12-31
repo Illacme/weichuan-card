@@ -698,6 +698,31 @@ history 整目录缺失 / 本地清单残缺 / 严格模式 / 远端读不到等
 并且自己按 §4 核对一次远端迁移目录。
 
 
+### 3.3 小程序体验版上传（脚本化，含静默超时重试）
+
+小程序代码同步到服务器后，用脚本经后台接口上传体验版，不要再手敲 ssh / 临时令牌脚本：
+
+```bash
+# 前置：功能提交后盖章 → 重建三套包 → 同步到正式站
+bash scripts/stamp_mp_version.sh
+rm -rf outputs/mp-*
+python3 scripts/build_mp_package.py --check && python3 scripts/build_mp_package.py --all
+PROFILES=platform,langhui ./scripts/sync_mp_packages.sh
+
+# 上传体验版（默认朗汇 101 + 平台 0；静默超时自动重签令牌重试，最多 3 次）
+./scripts/upload_mp_release.sh --version 1.0.126 --desc "本轮改动摘要"
+./scripts/upload_mp_release.sh --version 1.0.126 --dry-run   # 只看计划不连服务器
+```
+
+- 脚本经 ssh 在远端内存里读取 `runtime.env` 的 `JWT_KEY` 与 `DB_DSN`，查 `admins.id=1`
+  签一张 15 分钟有效的管理员 access 令牌再调 `POST /api/admin/companies/<cid>/releases/upload`；
+  **令牌不落盘**，不用事后清理 `/tmp`（旧手敲脚本曾因通配删除把令牌文件一起删掉导致 401）。
+- 上传前先 `GET .../releases/upload-readiness` 探活，`ready!=true` 直接失败；
+  上传超时（`miniprogram-ci` 4 分钟静默未返回）自动重试，未登录 / 无权限 / 版本号非法立即停止。
+- 成功行输出 `version / id / status / source / appId`，体验版应为 `draft/待提审`、`source=backend`。
+- 版本描述自动补 `BUILD_HASH=<当前 HEAD 短 hash>`（已含则不重复）；可用环境变量
+  `DEPLOY_HOST` / `SSH_OPTS` / `WECARD_SITE` 覆盖主机与远端站点根。
+
 ## 4. 数据库迁移（升级时）
 
 ### 默认路径：启动时自动补齐（不用手工跑）

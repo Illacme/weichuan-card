@@ -71,6 +71,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/leads', () => ({ adminLeadFunnel: mocks.adminLeadFunnel }))
 vi.mock('@/api/stats', () => ({ SOURCE_LABELS: mocks.SOURCE_LABELS }))
 
+const routerPush = vi.hoisted(() => vi.fn())
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: routerPush }) }))
+
 const isPhoneRef = vi.hoisted(() => ({ value: false }))
 vi.mock('@/composables/useBreakpoint', async () => {
   const { ref: vueRef } = await import('vue')
@@ -106,6 +109,7 @@ function mountPage() {
 
 beforeEach(() => {
   isPhoneRef.value = false
+  routerPush.mockReset()
   mocks.adminLeadFunnel.mockReset()
   mocks.adminLeadFunnel.mockResolvedValue(JSON.parse(JSON.stringify(FUNNEL_DATA)))
 })
@@ -239,6 +243,49 @@ describe('线索转化看板 · 日期范围与异常', () => {
     expect(w.find('.lead-funnel').classes()).toContain('phone-mode')
     expect(PAGE_VUE).toContain('.phone-mode .funnel-cards')
     expect(PAGE_VUE).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
+  })
+})
+
+describe('线索转化看板 · 下钻到访客线索', () => {
+  it('默认无日期：点来源行 / 员工行 / 趋势柱都带对应筛选跳 /leads', async () => {
+    const w = mountPage()
+    await flushPromises()
+    const srcRow = w.findAll('.funnel-table')[0].findAll('tbody tr')[0]
+    expect(srcRow.classes()).toContain('funnel-click')
+    await srcRow.trigger('click')
+    expect(routerPush).toHaveBeenLastCalledWith({ path: '/leads', query: { source: 'scan' } })
+
+    const staffRow = w.findAll('.funnel-table')[1].findAll('tbody tr')[0]
+    await staffRow.trigger('click')
+    expect(routerPush).toHaveBeenLastCalledWith({ path: '/leads', query: { staffId: '100' } })
+
+    const col = w.findAll('.funnel-trend-col')[0]
+    expect(col.classes()).toContain('funnel-click')
+    await col.trigger('click')
+    expect(routerPush).toHaveBeenLastCalledWith({
+      path: '/leads',
+      query: { from: '2026-12-29', to: '2026-12-29' },
+    })
+  })
+
+  it('选了日期范围后下钻带上 from/to；点趋势柱按当天覆盖范围', async () => {
+    const w = mountPage()
+    await flushPromises()
+    await w.find('.el-date-picker').trigger('click')
+    await flushPromises()
+
+    const srcRows = w.findAll('.funnel-table')[0].findAll('tbody tr')
+    await srcRows[1].trigger('click')
+    expect(routerPush).toHaveBeenLastCalledWith({
+      path: '/leads',
+      query: { from: '2026-01-01', to: '2026-01-31', source: 'poster' },
+    })
+
+    await w.findAll('.funnel-trend-col')[2].trigger('click')
+    expect(routerPush).toHaveBeenLastCalledWith({
+      path: '/leads',
+      query: { from: '2026-12-31', to: '2026-12-31' },
+    })
   })
 })
 

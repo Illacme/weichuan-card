@@ -87,6 +87,28 @@ function todayStr(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+// 从线索转化看板下钻时生效的筛选项（来源 / 员工 / 日期区间）：手机上不摆一排下拉，
+// 只把带过来的条件压成一行说明，管理员可一键清除回到本企业全部线索。
+// 日期白名单校验：地址手改传坏日期宁可忽略，不要原样发给后端换回 code=1。
+function isYmd(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(s + 'T00:00:00')
+  if (isNaN(d.getTime())) return false
+  // 真日历校验：2026-13-99 这种只过形状的日期会被后端拒，这里先挡掉
+  return (
+    d.getFullYear() === Number(s.slice(0, 4)) &&
+    d.getMonth() + 1 === Number(s.slice(5, 7)) &&
+    d.getDate() === Number(s.slice(8, 10))
+  )
+}
+function drillLabelOf(source: string, staffId: number, from: string, to: string): string {
+  const parts: string[] = []
+  if (source) parts.push('来源 ' + (sourceLabel(source) || source))
+  if (staffId > 0) parts.push('员工 #' + staffId)
+  if (from && to) parts.push(from === to ? from : `${from} 至 ${to}`)
+  return parts.join(' · ')
+}
+
 const guard = latestGuard()
 let followInitial = ''
 // 0098：本次进入页面是否已上报「已读」。首次成功加载后推一次水位就够，
@@ -102,6 +124,13 @@ Page({
     status: 'all',
     // 第一百七十八轮：已到点待跟进（与 PC / 员工端 due=1 同口径，与状态筛选正交）
     due: 0,
+    // 第二百零二轮：从线索转化看板下钻带来的筛选（来源 / 员工 / 日期区间）。
+    drillSource: '',
+    drillStaffId: 0,
+    drillFrom: '',
+    drillTo: '',
+    drillLabel: '',
+    drillActive: false,
     // 计数由后端 summary 填：切筛选时数字不变，否则「待联系 0」会让人误以为处理完了。
     statuses: [
       { key: 'all', label: '全部', count: 0 },
@@ -142,6 +171,31 @@ Page({
     historyError: '',
   },
 
+  // 看板下钻：页面参数里带 source / staffId / from / to 时预填成本页的「看板筛选」。
+  // 在 onShow 之前执行，首屏 load 就会带上这些条件；其余入口（工作台 / 待办）无参数不受影响。
+  onLoad(options: any) {
+    const opt = options || {}
+    const rawSource = String(opt.source || '').trim()
+    const source = /^[A-Za-z0-9_-]{1,32}$/.test(rawSource) ? rawSource : ''
+    const staffId = Number(opt.staffId) || 0
+    const rawFrom = String(opt.from || '').trim()
+    const rawTo = String(opt.to || '').trim()
+    // 日期必须成对且合法才生效：单边日期容易在半区间里误读数据。
+    const datesOk = isYmd(rawFrom) && isYmd(rawTo) && rawFrom <= rawTo
+    const from = datesOk ? rawFrom : ''
+    const to = datesOk ? rawTo : ''
+    const label = drillLabelOf(source, staffId, from, to)
+    if (!label) return
+    this.setData({
+      drillSource: source,
+      drillStaffId: staffId > 0 ? staffId : 0,
+      drillFrom: from,
+      drillTo: to,
+      drillLabel: label,
+      drillActive: true,
+    })
+  },
+
   onShow() {
     if (!hasAdminToken()) {
       wx.redirectTo({ url: LOGIN_PAGE })
@@ -179,6 +233,23 @@ Page({
   onDueToggle() {
     const due = this.data.due === 1 ? 0 : 1
     this.setData({ due, list: [], total: 0, moreError: '' })
+    void this.load(1, true)
+  },
+
+  // 清除看板筛选：只清下钻带来的来源 / 员工 / 日期，状态卡与「已到点」保留。
+  onDrillClear() {
+    if (!this.data.drillActive) return
+    this.setData({
+      drillSource: '',
+      drillStaffId: 0,
+      drillFrom: '',
+      drillTo: '',
+      drillLabel: '',
+      drillActive: false,
+      list: [],
+      total: 0,
+      moreError: '',
+    })
     void this.load(1, true)
   },
 
@@ -524,6 +595,10 @@ Page({
     const query: any = { page, size: this.data.size }
     if (this.data.status !== 'all') query.status = this.data.status
     if (this.data.due === 1) query.due = 1
+    if (this.data.drillSource) query.source = this.data.drillSource
+    if (this.data.drillStaffId > 0) query.staffId = this.data.drillStaffId
+    if (this.data.drillFrom) query.from = this.data.drillFrom
+    if (this.data.drillTo) query.to = this.data.drillTo
     try {
       const r = await adminRequest('GET', '/api/admin/leads', query, sig)
       if (!guard.isCurrent(sig)) return

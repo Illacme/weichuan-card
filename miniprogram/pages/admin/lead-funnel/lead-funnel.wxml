@@ -40,7 +40,10 @@
 
     <view class="alf-section-title">每日新增线索 · 成交</view>
     <view class="alf-card">
-      <view class="alf-picked" wx:if="{{trendPickedText}}">{{trendPickedText}}</view>
+      <view class="alf-picked" wx:if="{{trendPickedText}}">
+        <text>{{trendPickedText}}</text>
+        <text class="alf-picked-go" bindtap="onPickedLeads">看当天线索 ›</text>
+      </view>
       <view class="alf-empty" wx:if="{{trendEmpty}}">所选时段暂无线索数据</view>
       <block wx:else>
         <view class="alf-bars">
@@ -62,10 +65,14 @@
       </block>
     </view>
 
-    <view class="alf-section-title">按来源</view>
+    <view class="alf-sec-head">
+      <text class="alf-section-title">按来源</text>
+      <text class="alf-sec-tip">点一行看线索 ›</text>
+    </view>
     <view class="alf-card">
       <view class="alf-empty" wx:if="{{!sourceRows.length}}">所选时段暂无来源数据</view>
-      <view class="alf-src" wx:for="{{sourceRows}}" wx:key="source">
+      <view class="alf-src alf-tap" wx:for="{{sourceRows}}" wx:key="source"
+        data-source="{{item.source}}" bindtap="onSourceTap">
         <view class="alf-src-top">
           <text class="alf-src-label">{{item.label}}</text>
           <text class="alf-src-leads">线索 {{item.leads}}</text>
@@ -74,10 +81,14 @@
       </view>
     </view>
 
-    <view class="alf-section-title">按员工</view>
+    <view class="alf-sec-head">
+      <text class="alf-section-title">按员工</text>
+      <text class="alf-sec-tip">点一行看线索 ›</text>
+    </view>
     <view class="alf-card">
       <view class="alf-empty" wx:if="{{!staffList.length}}">所选时段暂无员工线索</view>
-      <view class="alf-staff" wx:for="{{staffList}}" wx:key="staffId">
+      <view class="alf-staff alf-tap" wx:for="{{staffList}}" wx:key="staffId"
+        data-id="{{item.staffId}}" bindtap="onStaffTap">
         <view class="alf-staff-top">
           <text class="alf-staff-name">{{item.name}}</text>
           <text class="alf-staff-leads">线索 {{item.leads}}</text>

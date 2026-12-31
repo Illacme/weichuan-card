@@ -74,6 +74,9 @@ vi.mock('@/utils/contactActions', () => ({
 }))
 import { copyContact } from '@/utils/contactActions'
 
+const routeState = vi.hoisted(() => ({ query: {} as Record<string, any> }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ query: routeState.query }) }))
+
 const isPhoneRef = vi.hoisted(() => ({ value: false }))
 vi.mock('@/composables/useBreakpoint', async () => {
   const { ref } = await import('vue')
@@ -249,6 +252,7 @@ describe('Leads 视图守门', () => {
 
   beforeEach(() => {
     isPhoneRef.value = false
+    routeState.query = {}
     mocks.adminLeads.mockReset()
     mocks.adminLead.mockReset()
     mocks.adminLeadFollow.mockReset()
@@ -605,6 +609,7 @@ describe('Leads 视图守门', () => {
 describe('Leads · 联系方式一键操作', () => {
   beforeEach(() => {
     isPhoneRef.value = false
+    routeState.query = {}
     vi.clearAllMocks()
     mocks.adminLeads.mockImplementation(async () => ({
       list: [LEAD],
@@ -642,6 +647,7 @@ describe('Leads · 联系方式一键操作', () => {
 describe('Leads · 数据口径与空态引导', () => {
   beforeEach(() => {
     isPhoneRef.value = false
+    routeState.query = {}
     vi.clearAllMocks()
     mocks.adminLeads.mockImplementation(async () => ({
       list: [], total: 0, page: 1, size: 20,
@@ -704,5 +710,96 @@ describe('Leads · 数据口径与空态引导', () => {
     await tick()
     expect(mocks.adminLeads).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: undefined }), expect.anything())
     w.unmount()
+  })
+})
+
+describe('Leads 视图 · 从线索转化看板下钻', () => {
+  beforeEach(() => {
+    routeState.query = {}
+  })
+
+  it('路由 query 预填来源 / 员工 / 日期 / 状态 / 关键字 / 到期，并随首屏请求发给后端', async () => {
+    routeState.query = {
+      source: 'scan',
+      staffId: '7',
+      from: '2026-12-25',
+      to: '2026-12-31',
+      status: 'following',
+      keyword: '王芳',
+      due: '1',
+    }
+    const w = await mountPage()
+    expect(mocks.adminLeads).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        size: 20,
+        source: 'scan',
+        staffId: 7,
+        from: '2026-12-25',
+        to: '2026-12-31',
+        status: 'following',
+        keyword: '王芳',
+        due: 1,
+      }),
+      expect.anything()
+    )
+    expect(w.find('.conv-tip').text()).toContain('2026-12-25 至 2026-12-31')
+    expect(mocks.adminLeadConversion).toHaveBeenCalledWith({ from: '2026-12-25', to: '2026-12-31' })
+    w.unmount()
+  })
+
+  it('只有来源 + 员工 + 日期（看板行下钻形态）也原样生效，不带多余筛选', async () => {
+    routeState.query = { source: 'poster', staffId: '100', from: '2026-12-29', to: '2026-12-29' }
+    const w = await mountPage()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        source: 'poster',
+        staffId: 100,
+        from: '2026-12-29',
+        to: '2026-12-29',
+        status: undefined,
+        keyword: undefined,
+        due: undefined,
+      }),
+      expect.anything()
+    )
+    w.unmount()
+  })
+
+  it('非法 query（未知状态 / 非数字员工 / 坏日期）忽略，不发给后端换 code=1', async () => {
+    routeState.query = {
+      status: 'bogus',
+      source: '<script>',
+      staffId: 'abc',
+      from: '2026-13-99',
+      to: 'x',
+      due: 'yes',
+    }
+    const w = await mountPage()
+    expect(mocks.adminLeads).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        status: undefined,
+        source: undefined,
+        staffId: undefined,
+        from: undefined,
+        to: undefined,
+        due: undefined,
+      }),
+      expect.anything()
+    )
+    expect(w.find('.conv-tip').text()).toContain('全部时间')
+    w.unmount()
+  })
+
+  it('源码锚点：setup 阶段预填路由筛选（早于 watch(range)），点击行/趋势柱跳转模板存在', () => {
+    expect(LEADS_VUE).toContain('useRoute')
+    expect(LEADS_VUE).toContain('applyRouteQuery()')
+    const at = LEADS_VUE.indexOf('applyRouteQuery()\n')
+    const watchAt = LEADS_VUE.indexOf('watch(range,')
+    expect(at).toBeGreaterThan(-1)
+    expect(watchAt).toBeGreaterThan(at)
+    expect(readFileSync(resolve(process.cwd(), 'src/views/LeadFunnel.vue'), 'utf8')).toContain(
+      "router.push({ path: '/leads', query })"
+    )
   })
 })

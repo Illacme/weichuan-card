@@ -303,6 +303,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Refresh, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -335,6 +336,7 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { clearLeadUnread } from '@/store/leadUnread'
 import ContactCell from '@/components/ContactCell.vue'
 
+const route = useRoute()
 const { isPhone } = useBreakpoint()
 const loading = ref(false)
 const rows = ref<Lead[]>([])
@@ -371,6 +373,43 @@ function statusTag(s: string): 'success' | 'warning' | 'danger' | 'primary' {
 function sourceLabel(s: string): string {
   return SOURCE_LABELS[s] || s
 }
+
+// 从线索转化看板下钻：路由 query 预填对应筛选（source / staffId / from+to / status）。
+// 白名单校验后再写进筛选：手改地址栏传个非法日期或非数字员工编号时宁可忽略，
+// 也不要把它原样发给后端换回一个 code=1。之后管理员仍可自由改筛选或点「重置」。
+// 真日历校验：正则只能挡形状，2026-13-99 这种日期要挡掉，避免发给后端换回 code=1。
+function isYmd(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const d = new Date(`${s}T00:00:00`)
+  if (Number.isNaN(d.getTime())) return false
+  return (
+    d.getFullYear() === Number(s.slice(0, 4)) &&
+    d.getMonth() + 1 === Number(s.slice(5, 7)) &&
+    d.getDate() === Number(s.slice(8, 10))
+  )
+}
+function routeStr(v: unknown): string {
+  if (Array.isArray(v)) return routeStr(v[0])
+  return typeof v === 'string' ? v.trim() : ''
+}
+function applyRouteQuery() {
+  const q = route.query || {}
+  const status = routeStr(q.status)
+  if ((LEAD_STATUSES as string[]).includes(status)) filters.status = status as LeadStatus
+  const source = routeStr(q.source)
+  if (/^[A-Za-z0-9_-]{1,32}$/.test(source)) filters.source = source
+  const staffId = routeStr(q.staffId)
+  if (/^\d{1,12}$/.test(staffId)) filters.staffId = staffId
+  const from = routeStr(q.from)
+  const to = routeStr(q.to)
+  if (isYmd(from) && isYmd(to) && from <= to) range.value = [from, to]
+  const keyword = routeStr(q.keyword)
+  if (keyword) filters.keyword = keyword.slice(0, 64)
+  if (routeStr(q.due) === '1') filters.due = 1
+}
+// setup 阶段就预填（早于下方 watch(range) 注册）：这样首屏只会由 onMounted 各拉一次，
+// 不会因为「先空后填」触发 watch 再拉一遍转化卡。
+applyRouteQuery()
 
 function queryParams(): LeadListQuery {
   return {

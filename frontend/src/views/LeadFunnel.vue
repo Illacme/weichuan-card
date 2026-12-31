@@ -77,7 +77,13 @@
             <span class="funnel-sec-sub">按线索提交日期</span>
           </div>
           <div v-if="trendBars.length" class="funnel-trend">
-            <div v-for="d in trendBars" :key="d.date" class="funnel-trend-col" :title="d.tip">
+            <div
+              v-for="d in trendBars"
+              :key="d.date"
+              class="funnel-trend-col funnel-click"
+              :title="d.tip + '（点击查看当天线索）'"
+              @click="goLeads({ from: d.date, to: d.date })"
+            >
               <div class="funnel-trend-bars">
                 <div class="funnel-trend-bar leads" :style="{ height: d.leadsPct + '%' }"></div>
                 <div class="funnel-trend-bar won" :style="{ height: d.wonPct + '%' }"></div>
@@ -95,7 +101,7 @@
         <section class="funnel-section">
           <div class="funnel-sec-head">
             <span class="funnel-sec-title">按来源</span>
-            <span class="funnel-sec-sub">访客从哪来、哪条渠道留资与成交更好</span>
+            <span class="funnel-sec-sub">访客从哪来、哪条渠道留资与成交更好 · 点击行查看对应线索</span>
           </div>
           <div class="funnel-table-wrap">
             <table class="funnel-table">
@@ -111,7 +117,13 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in data.bySource" :key="row.source">
+                <tr
+                  v-for="row in data.bySource"
+                  :key="row.source"
+                  class="funnel-click"
+                  :title="`查看来源「${sourceLabel(row.source)}」的线索`"
+                  @click="goLeads({ source: row.source })"
+                >
                   <td>{{ sourceLabel(row.source) }}</td>
                   <td>{{ row.visitors }}</td>
                   <td>{{ row.leads }}</td>
@@ -128,7 +140,7 @@
         <section class="funnel-section">
           <div class="funnel-sec-head">
             <span class="funnel-sec-title">按员工</span>
-            <span class="funnel-sec-sub">谁接到的线索多、转化好（仅列有线索的员工）</span>
+            <span class="funnel-sec-sub">谁接到的线索多、转化好（仅列有线索的员工）· 点击行查看该员工线索</span>
           </div>
           <div v-if="data.byStaff.length" class="funnel-table-wrap">
             <table class="funnel-table">
@@ -144,7 +156,13 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="s in visibleStaff" :key="s.staffId">
+                <tr
+                  v-for="s in visibleStaff"
+                  :key="s.staffId"
+                  class="funnel-click"
+                  :title="`查看 ${staffLabel(s)} 的线索`"
+                  @click="goLeads({ staffId: String(s.staffId) })"
+                >
                   <td>{{ staffLabel(s) }}</td>
                   <td>{{ s.leads }}</td>
                   <td>{{ s.contacted }}</td>
@@ -170,6 +188,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import {
   adminLeadFunnel,
@@ -181,6 +200,7 @@ import { SOURCE_LABELS } from '@/api/stats'
 import { latestOnly, isSuperseded } from '@/api/latest'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 
+const router = useRouter()
 const { isPhone } = useBreakpoint()
 const loading = ref(false)
 const data = ref<LeadFunnel | null>(null)
@@ -278,6 +298,20 @@ const trendBars = computed(() => {
     label: i % step === 0 || i === rows.length - 1 ? r.date.slice(5) : '',
   }))
 })
+
+// 下钻到「访客线索」：把看板当前区间带过去，来源 / 员工 / 单日再叠加。
+// 看板只回答「哪一环流失」，跟进动作在线索页；跳过去后筛选条直接显示生效条件。
+function goLeads(extra: Record<string, string>) {
+  const query: Record<string, string> = {}
+  if (range.value) {
+    query.from = range.value[0]
+    query.to = range.value[1]
+  }
+  for (const k of Object.keys(extra)) {
+    if (extra[k]) query[k] = extra[k]
+  }
+  void router.push({ path: '/leads', query })
+}
 
 const visibleStaff = computed(() => {
   const rows = data.value?.byStaff ?? []
@@ -532,6 +566,15 @@ onMounted(() => {
 }
 .funnel-table td {
   color: #303133;
+}
+.funnel-click {
+  cursor: pointer;
+}
+.funnel-table tbody tr.funnel-click:hover td {
+  background: #f5f7fa;
+}
+.funnel-trend-col.funnel-click:hover .funnel-trend-bar {
+  opacity: 0.75;
 }
 .funnel-empty {
   margin: 8px 0;

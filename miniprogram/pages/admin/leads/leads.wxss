@@ -326,6 +326,32 @@
   color: #909399;
 }
 
+.ale-drill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 8rpx 24rpx 0;
+  padding: 14rpx 20rpx;
+  border-radius: 12rpx;
+  background: rgba(64, 158, 255, 0.08);
+}
+
+.ale-drill-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  color: #409eff;
+  line-height: 1.4;
+}
+
+.ale-drill-clear {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--wc-primary);
+  font-weight: 600;
+}
+
 /* 跟进摘要：最近跟进 / 下次跟进 / 已到点 / 查看记录 */
 .ale-follow-meta {
   display: flex;

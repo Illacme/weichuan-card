@@ -13,12 +13,18 @@
     <text class="ale-due-tip" wx:if="{{due === 1}}">按到期时间升序，最久没跟的排最前</text>
   </view>
 
+  <!-- 第二百零二轮：从线索转化看板下钻带来的筛选，压成一行并允许一键清除 -->
+  <view class="ale-drill" wx:if="{{drillActive}}">
+    <text class="ale-drill-text">转化看板筛选：{{drillLabel}}</text>
+    <text class="ale-drill-clear" bindtap="onDrillClear">清除</text>
+  </view>
+
   <view class="ale-state" wx:if="{{loading && !list.length}}">加载中…</view>
   <view class="ale-state ale-error" wx:elif="{{error}}">
     <text>{{error}}</text>
     <text class="ale-retry" bindtap="onRetry">重试</text>
   </view>
-  <view class="ale-state" wx:elif="{{!list.length}}">{{due === 1 ? '没有已到点的待跟进线索' : '还没有访客留资'}}</view>
+  <view class="ale-state" wx:elif="{{!list.length}}">{{due === 1 ? '没有已到点的待跟进线索' : (drillActive ? '当前筛选下没有线索' : '还没有访客留资')}}</view>
 
   <block wx:else>
     <block wx:for="{{list}}" wx:key="id">

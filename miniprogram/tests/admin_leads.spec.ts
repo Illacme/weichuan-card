@@ -33,6 +33,7 @@ vi.mock('../utils/adminEntry', () => ({
 }))
 
 const SIGNAL = expect.objectContaining({ aborted: expect.any(Boolean) })
+const HERE = dirname(fileURLToPath(import.meta.url))
 let wxStub: any
 
 // 时间刻意不带时区偏移：断言的是「按本机时区格式化」这一层，
@@ -544,5 +545,68 @@ describe('管理员线索页：到点筛选、记跟进与时间线', () => {
     expect(p.data.historyOpen).toBe(false)
     expect(p.data.recordOpen).toBe(true)
     expect(p.data.recordContent).toBe('写到一半')
+  })
+})
+
+describe('管理员线索页：从线索转化看板下钻', () => {
+  it('onLoad 带来源/员工/日期时随首屏请求下发，并展示可清除的筛选说明', async () => {
+    const p = await load()
+    p.onLoad({ source: 'scan', staffId: '10', from: '2026-12-25', to: '2026-12-31' })
+    p.onShow()
+    await flush()
+    expect(p.data.drillActive).toBe(true)
+    expect(p.data.drillLabel).toBe('来源 扫码 · 员工 #10 · 2026-12-25 至 2026-12-31')
+    const call = mocks.adminRequest.mock.calls.filter((c: any[]) => c[1] === '/api/admin/leads')[0]
+    expect(call[2]).toEqual(expect.objectContaining({
+      page: 1, size: 20, source: 'scan', staffId: 10, from: '2026-12-25', to: '2026-12-31',
+    }))
+  })
+
+  it('单日下钻（从趋势当天跳来）说明只显示一天；清除后重查不再带下钻参数', async () => {
+    const p = await load()
+    p.onLoad({ from: '2026-12-29', to: '2026-12-29' })
+    p.onShow()
+    await flush()
+    expect(p.data.drillLabel).toBe('2026-12-29')
+    mocks.adminRequest.mockClear()
+    p.onDrillClear()
+    await flush()
+    expect(p.data.drillActive).toBe(false)
+    expect(p.data.drillLabel).toBe('')
+    const call = mocks.adminRequest.mock.calls.filter((c: any[]) => c[1] === '/api/admin/leads')[0]
+    expect(call[2].source).toBeUndefined()
+    expect(call[2].staffId).toBeUndefined()
+    expect(call[2].from).toBeUndefined()
+    expect(call[2].to).toBeUndefined()
+  })
+
+  it('非法参数忽略：非数字员工 / 坏日期 / 可疑来源 / 单边日期都不生效', async () => {
+    const p = await load()
+    p.onLoad({ source: '<script>', staffId: 'abc', from: '2026-13-99', to: '2026-12-31' })
+    expect(p.data.drillActive).toBe(false)
+    p.onLoad({ from: 'bad', to: '2026-12-31' })
+    expect(p.data.drillActive).toBe(false)
+    p.onShow()
+    await flush()
+    const call = mocks.adminRequest.mock.calls.filter((c: any[]) => c[1] === '/api/admin/leads')[0]
+    expect(call[2].source).toBeUndefined()
+    expect(call[2].staffId).toBeUndefined()
+    expect(call[2].from).toBeUndefined()
+    expect(call[2].to).toBeUndefined()
+  })
+
+  it('无参数入口不显示下钻筛选条；WXML 有筛选条与清除入口、空态文案区分', async () => {
+    const p = await load()
+    p.onLoad({})
+    p.onShow()
+    await flush()
+    expect(p.data.drillActive).toBe(false)
+    const wxml = readFileSync(resolve(HERE, '../pages/admin/leads/leads.wxml'), 'utf-8')
+    for (const needle of ['wx:if="{{drillActive}}"', 'bindtap="onDrillClear"', 'drillLabel', '当前筛选下没有线索']) {
+      expect(wxml, needle).toContain(needle)
+    }
+    const css = readFileSync(resolve(HERE, '../pages/admin/leads/leads.wxss'), 'utf-8')
+    expect(css).toContain('.ale-drill')
+    expect(css).toContain('.ale-drill-clear')
   })
 })
