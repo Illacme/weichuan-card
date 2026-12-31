@@ -290,15 +290,18 @@ const STAGE_PAD_X = 16 // 舞台左右合计留白（px）：收起档预览铺�
 const STAGE_VISITOR_TIP_H = 24 // 只读态舞台内说明行（.visitor-tip）预算
 const DRAWER_HANDLE_H = 32 // 抽屉把手（px），与 .drawer-handle 同口径
 const DRAWER_TOOLS_H = 44 // 常驻工具条（px），与 .poster-tools 同口径
-const DRAWER_BOTTOM_PAD = 8 // 抽屉底部呼吸（px）
+const DRAWER_BOTTOM_PAD = 0 // 抽屉底部不再留空白条：滚动区直接贴到底栏，配置区不被空白裁掉
 // 收起档只留「把手 + 工具条」，把舞台让给预览：常规机型画布可保持 1:1 完整高清。
 const DRAWER_BASE_H = DRAWER_HANDLE_H + DRAWER_TOOLS_H + DRAWER_BOTTOM_PAD
 // 所有工具页展开档统一用背景页的配置区高度：切标签时抽屉与舞台都不跳高，
 // 任何标签都能看到和背景页一样多的配置项（背景页是内容最多的一档）。
+// 实测背景页展开内容（每日条约 64.5px + 背景条与提示约 105px + 间距）约 186px，
+// 取 190px 留少量余量：背景缩略图下边沿与提示行完整露出，不再被滚动区裁切。
 // scroll-view 仍保留滚动兜底，极低屏上也能滑到全部配置。
-const DRAWER_SCROLL_H = 158
-const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
-const ACTIONS_PAD_Y = 8
+const DRAWER_SCROLL_H = 190
+const ACTIONS_TOP_PAD = 4 // 底栏顶部呼吸（px）：只留 4px，不再和抽屉底部叠出空白条
+const ACTIONS_PAD_Y = 8 // 底栏底部呼吸（px，另加安全区）
+const ACTIONS_BASE_H = ACTIONS_TOP_PAD + 44 + ACTIONS_PAD_Y // 4 上 + 44 按钮 + 8 下（不含安全区）
 const MIN_STAGE_SCALE = 0.35
 // 预览允许等比放大超过 1:1，把收起档的可用宽度用满（原先封顶 1 导致宽屏两侧空出
 // 一大截）；上限 1.5 防止平板/折叠屏上画布被放得过大。canvas backing store 同步

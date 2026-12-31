@@ -3386,7 +3386,7 @@ describe('poster 页 · 标语字号与字重', () => {
     expect(wxss).toMatch(/\.opt-chips \{[^}]*padding: 2rpx 0/)
     expect(ts).toContain('const CUSTOM_TEXT_SIZE_OPTIONS')
     expect(ts).toContain('const CUSTOM_TEXT_WEIGHT_OPTIONS')
-    expect(ts).toMatch(/const DRAWER_SCROLL_H = 158/)
+    expect(ts).toMatch(/const DRAWER_SCROLL_H = 190/)
   })
 })
 

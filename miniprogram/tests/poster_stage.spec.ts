@@ -63,9 +63,9 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(m.scale).toBeGreaterThan(1)
     expect(m.stageW).toBe(374) // 390 - 左右各 8px
     expect(m.stageH).toBe(538)
-    expect(m.actionsH).toBe(94) // 60 + (844 - 810)
+    expect(m.actionsH).toBe(90) // 4 + 44 + 8 + (844 - 810)
     expect(m.actionsPadBottom).toBe(42) // 8 + 34
-    expect(m.drawerH).toBe(84) // 把手 32 + 工具条 44 + 底部 8
+    expect(m.drawerH).toBe(76) // 把手 32 + 工具条 44 + 底部 0（不再留空白条）
     expect(m.scrollH).toBe(0)
     expect(m.stageAreaH + m.drawerH + m.actionsH).toBe(winInfo.windowHeight)
     expect(m.stagePadTop).toBe(Math.round((m.stageAreaH - m.stageH - 4) / 2))
@@ -119,7 +119,17 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     // 常规真机高度下展开确实需要缩小画布容纳配置，收起/展开有可见区别
     expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').stageH)
       .toBeLessThan(stageMetrics({ windowWidth: 384, windowHeight: 705 }, false).stageH)
-    expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').scrollH).toBeLessThanOrEqual(160)
+    // 展开滚动区固定 190px，足够完整容纳背景页内容（实测约 186px），不再靠裁切
+    expect(stageMetrics({ windowWidth: 384, windowHeight: 705 }, true, true, 'bg').scrollH).toBe(190)
+  })
+
+  it('展开档抽屉底部不留空白：滚动区直接贴底栏，背景页内容不再被裁', async () => {
+    const { stageMetrics } = await load()
+    const expanded = stageMetrics(winInfo, true, true, 'bg')
+    expect(expanded.drawerH).toBe(76 + 190)
+    expect(expanded.scrollH).toBe(190)
+    // 实测背景页展开内容高约 185.5px（每日条 64.5 + 面板 105 + 间距）
+    expect(expanded.scrollH).toBeGreaterThanOrEqual(186)
   })
 
   it('窗口信息缺失（老基础库 / 测试桩）：不臆测缩放，保持 1:1', async () => {
@@ -135,7 +145,7 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(safeBottomOf({ windowWidth: 375, windowHeight: 667 })).toBe(0)
     expect(safeBottomOf({ screenHeight: 844, safeArea: { bottom: 810 } })).toBe(34)
     const m = stageMetrics({ windowWidth: 375, windowHeight: 667 }, false)
-    expect(m.actionsH).toBe(60)
+    expect(m.actionsH).toBe(56) // 4 上 + 44 + 8 下
     expect(m.actionsPadBottom).toBe(8)
     expect(m.stageAreaH + m.drawerH + m.actionsH).toBe(667)
   })
@@ -232,9 +242,9 @@ describe('缩放坐标换算 · 热区与拖动', () => {
     // .qr-hit 在 .poster-stage 内，已随 stageK 一起缩放；热区坐标只能乘布局缩放 stageLayoutScale
     expect(page.data.stageLayoutScale).toBe(mc.scale)
     expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, mc.scale))
-    expect(page.data.scrollH).toBe(page.data.drawerH - 84)
+    expect(page.data.scrollH).toBe(page.data.drawerH - 76)
     expect(page.data.drawerOffset).toBe(0)
-    expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
+    expect(page.data.stageAreaH + 76 + page.data.actionsH).toBe(winInfo.windowHeight)
 
     // 在热区原点按下并按 target='qr' 拖动：只改二维码位移，不动信息区
     page.data.loading = false
@@ -269,7 +279,7 @@ describe('缩放坐标换算 · 热区与拖动', () => {
     expect(page.data.tool).toBe('show')
     expect(page.data.drawerMaxH).toBe(bgH)
     expect(page.data.stageH).toBe(bgStageH)
-    expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
+    expect(page.data.stageAreaH + 76 + page.data.actionsH).toBe(winInfo.windowHeight)
   })
 })
 
@@ -471,6 +481,9 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     // 底部层半透明：抽屉不再用 0.96 的近实心白，透出下方内容
     expect(drawer).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\.\d+\)/)
     expect(drawer).not.toContain('rgba(255, 255, 255, 0.96)')
+    // 抽屉底部不再留 8px 空白条，滚动区直接贴到底栏
+    expect(drawer).toContain('padding: 0 24rpx;')
+    expect(drawer).not.toContain('padding: 0 24rpx 8px')
     expect(drawer).toContain('transition: transform 260ms')
     expect(css).toContain('.poster-drawer.dragging, .poster-stage.dragging { transition: none; }')
     expect(css.slice(css.indexOf('.drawer-handle {'), css.indexOf('.drawer-handle-hover'))).toContain('height: 32px')
@@ -480,7 +493,8 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     const actions = css.slice(css.indexOf('.actions {'), css.indexOf('.actions button'))
     expect(actions).not.toContain('min-height')
     expect(actions).not.toContain('safe-area-inset-bottom')
-    expect(actions).toContain('padding: 8px 12px')
+    expect(actions).toContain('padding: 4px 12px 8px')
+    // 底栏顶部只留 4px，不再和抽屉底部叠出空白条
     // 底栏背景透明化 + 毛玻璃：能透出被压住的配置项，不给实心白底 / 顶边框 / 投影
     expect(actions).toContain('linear-gradient(180deg, rgba(245, 245, 245, 0.28)')
     expect(actions).toContain('backdrop-filter: blur(16px)')
