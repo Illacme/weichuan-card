@@ -27,6 +27,17 @@ function iosCtx(): any {
         f === 'sans-serif' ? 100 : f === 'serif' ? 108 : f === 'Kaiti SC' ? 115 : f === 'STFangsong' ? 120 : 100
       return { width: w }
     },
+    clearRect() {},
+    fillText() {},
+    getImageData(_x: number, _y: number, w: number, h: number) {
+      const data = new Uint8ClampedArray(w * h * 4)
+      const isSerif = this.font.indexOf('serif') >= 0 && this.font.indexOf('sans-serif') < 0
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = isSerif ? 200 : 0
+        data[i + 3] = 255
+      }
+      return { data }
+    },
   }
 }
 
@@ -58,15 +69,16 @@ function stubDiagCanvas(ctx: any) {
 describe('海报字体探测（版本诊断）', () => {
   it('六档逐档给出实际字族与命中 / 回退结论', () => {
     const rows = diagnosePosterFonts(iosCtx(), 'ios')
-    expect(rows.length).toBe(7)
+    expect(rows.length).toBe(8)
     expect(rows[0]).toEqual({ k: '平台', v: 'ios' })
     const byName = Object.fromEntries(rows.map((r) => [r.k, r.v]))
     expect(byName['系统']).toBe('sans-serif · 系统默认')
-    expect(byName['宋体']).toBe('serif · 回退（通用衬线）')
-    expect(byName['黑体']).toBe('sans-serif · 回退（通用无衬线）')
-    expect(byName['雅黑']).toBe('sans-serif · 回退（通用无衬线）')
-    expect(byName['楷体']).toBe('Kaiti SC · 命中')
-    expect(byName['仿宋']).toBe('STFangsong · 命中')
+    expect(byName['宋体']).toBe('serif · 通用衬线（本机中文衬线字库，可用）')
+    expect(byName['黑体']).toBe('sans-serif · 通用无衬线（同系统默认）')
+    expect(byName['雅黑']).toBe('sans-serif · 通用无衬线（同系统默认）')
+    expect(byName['楷体']).toBe('Kaiti SC · 命中 楷体字族')
+    expect(byName['仿宋']).toBe('STFangsong · 命中 仿宋字族')
+    expect(byName['中文衬线差异']).toContain('像素不同，衬线档确实换字形')
   })
 
   it('页面上探测走隐藏 canvas，并补上系统版本；查询节点 id 与海报页一致', async () => {
@@ -77,7 +89,7 @@ describe('海报字体探测（版本诊断）', () => {
     expect(sel).toHaveBeenCalledWith('#font-diag-canvas')
     expect(rows[0]).toEqual({ k: '平台', v: 'ios' })
     expect(rows[1]).toEqual({ k: '系统', v: 'iOS 17.0' })
-    expect(rows.find((r) => r.k === '楷体')!.v).toBe('Kaiti SC · 命中')
+    expect(rows.find((r) => r.k === '楷体')!.v).toBe('Kaiti SC · 命中 楷体字族')
   })
 
   it('画布不可用时只给一行提示，诊断弹窗照常能打开', async () => {
@@ -98,9 +110,10 @@ describe('海报字体探测（版本诊断）', () => {
     const g = p.data.diagGroups.find((x: any) => x.label === '海报字体探测')
     expect(g).toBeTruthy()
     expect(g.rows.find((r: any) => r.k === '系统').v).toBe('iOS 17.0')
-    expect(g.rows.find((r: any) => r.k === '楷体').v).toBe('Kaiti SC · 命中')
+    expect(g.rows.find((r: any) => r.k === '楷体').v).toBe('Kaiti SC · 命中 楷体字族')
     expect(p.data.diagText).toContain('[海报字体探测]')
-    expect(p.data.diagText).toContain('Kaiti SC · 命中')
+    expect(p.data.diagText).toContain('Kaiti SC · 命中 楷体字族')
+    expect(p.data.diagText).toContain('中文衬线差异')
   })
 
   it('源码守门：两个诊断页都挂了隐藏 2D 画布并调用探测工具', () => {
@@ -116,5 +129,38 @@ describe('海报字体探测（版本诊断）', () => {
     expect(appWxss).toContain('.diag-font-canvas')
     expect(meTs).toContain("label: '海报字体探测', rows: await probePosterFontsOnPage()")
     expect(portalTs).toContain("label: '海报字体探测', rows: await probePosterFontsOnPage()")
+  })
+})
+
+describe('海报字体探测 · Android 12 无具名字族场景', () => {
+  it('具名字族全未命中时，明确给出两档实际可用字形而不是笼统「全回退」', () => {
+    clearPosterFontCache()
+    const ctx: any = {
+      font: '',
+      measureText(t: string) {
+        const fam = this.font.replace(/^\d+px /, '')
+        return { width: (t || '').length * (fam === 'serif' ? 14 : 12) }
+      },
+      clearRect() {},
+      fillText() {},
+      getImageData(_x: number, _y: number, w: number, h: number) {
+        const data = new Uint8ClampedArray(w * h * 4)
+        const isSerif = this.font === '20px serif'
+        for (let i = 0; i < data.length; i += 4) {
+          data[i] = isSerif ? 180 : 0
+          data[i + 3] = 255
+        }
+        return { data }
+      },
+    }
+    const rows = diagnosePosterFonts(ctx, 'android')
+    const byName = Object.fromEntries(rows.map((r) => [r.k, r.v]))
+    expect(byName['系统']).toBe('sans-serif · 系统默认')
+    expect(byName['宋体']).toBe('serif · 通用衬线（本机中文衬线字库，可用）')
+    expect(byName['楷体']).toBe('serif · 本机无楷体字库，按衬线渲染（同宋体）')
+    expect(byName['仿宋']).toBe('serif · 本机无仿宋字库，按衬线渲染（同宋体）')
+    expect(byName['黑体']).toBe('sans-serif · 通用无衬线（同系统默认）')
+    expect(byName['雅黑']).toBe('sans-serif · 通用无衬线（同系统默认）')
+    expect(byName['中文衬线差异']).toContain('像素不同，衬线档确实换字形')
   })
 })

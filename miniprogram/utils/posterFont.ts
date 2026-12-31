@@ -112,8 +112,39 @@ export function posterFontDecl(size: number, weight?: string, font?: string, ctx
   return `${weight ? weight + ' ' : ''}${size}px ${posterFontStack(font, ctx)}`
 }
 
-// 版本诊断用：把六档在当前设备上的实际解析结果摊开，便于真机核对哪些档位命中、
-// 哪些档位回退到了通用衬线 / 无衬线。探测永远不抛错，诊断本身要始终能打开。
+// 版本诊断用：把六档在当前设备上的实际解析结果摊开。
+// 注意区分「具名字族未命中」与「没有字体效果」：Android AOSP 没有楷体/仿宋，
+// 但通用 serif 会落到 Noto Serif CJK SC（思源宋体），依然是真实可用的衬线字形；
+// 通用 sans-serif 落到 Noto Sans CJK SC（思源黑体），与系统默认同款。
+// 探测永远不抛错，诊断本身要始终能打开。
+function cjkSerifPixelDiff(ctx?: any): number | null {
+  if (!ctx || typeof ctx.getImageData !== 'function' || typeof ctx.fillText !== 'function' || typeof ctx.clearRect !== 'function') {
+    return null
+  }
+  try {
+    const W = 48
+    const H = 28
+    const shot = (family: string): Uint8Array => {
+      ctx.clearRect(0, 0, W, H)
+      ctx.fillStyle = '#000000'
+      ctx.font = '20px ' + family
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      ctx.fillText('字体', 2, 2)
+      return new Uint8Array(ctx.getImageData(0, 0, W, H).data)
+    }
+    const a = shot('sans-serif')
+    const b = shot('serif')
+    let diff = 0
+    for (let i = 0; i < a.length && i < b.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) > 16 || Math.abs(a[i + 3] - b[i + 3]) > 16) diff++
+    }
+    return diff
+  } catch (e) {
+    return null
+  }
+}
+
 export function diagnosePosterFonts(ctx?: any, platform?: string): Array<{ k: string; v: string }> {
   const plat = platform || posterFontPlatform()
   const rows: Array<{ k: string; v: string }> = [{ k: '平台', v: plat }]
@@ -123,11 +154,26 @@ export function diagnosePosterFonts(ctx?: any, platform?: string): Array<{ k: st
     if (opt.key === 'default') {
       state = '系统默认'
     } else if (family === posterFontGeneric(opt.key)) {
-      state = `回退（通用${posterFontGeneric(opt.key) === 'serif' ? '衬线' : '无衬线'}）`
+      if (family === 'serif') {
+        state = opt.key === 'serif'
+          ? '通用衬线（本机中文衬线字库，可用）'
+          : `本机无${opt.name}字库，按衬线渲染（同宋体）`
+      } else {
+        state = '通用无衬线（同系统默认）'
+      }
     } else {
-      state = '命中'
+      state = `命中 ${opt.name}字族`
     }
     rows.push({ k: opt.name, v: `${family} · ${state}` })
   }
+  const diff = cjkSerifPixelDiff(ctx)
+  rows.push({
+    k: '中文衬线差异',
+    v: diff === null
+      ? '无法采样（仅宽度探针）'
+      : diff > 0
+        ? `有（${diff} 像素不同，衬线档确实换字形）`
+        : '无（衬线档与无衬线同字形）',
+  })
   return rows
 }

@@ -22,6 +22,9 @@ export function probePosterFontsOnPage(selector = '#font-diag-canvas'): Promise<
               fail('无 2D 上下文')
               return
             }
+            // 中文衬线像素采样需要至少 48×28 的画布区域
+            if (typeof node.width === 'number' && node.width < 48) node.width = 48
+            if (typeof node.height === 'number' && node.height < 28) node.height = 28
             clearPosterFontCache()
             const rows = diagnosePosterFonts(ctx)
             let system = ''
