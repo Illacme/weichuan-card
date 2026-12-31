@@ -120,3 +120,65 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company3), nil, "")
 	require.EqualValues(t, true, body["showTeamWall"])
 }
+
+// 「我的 → 团队成员」入口必须与门户员工名片墙同口径。
+//
+// 员工级 showTeamEntry 与企业级 showTeamWall 是两套开关：若企业关了名片墙而
+// 员工授权仍开着，/api/team 会按设计只回空名单且 showTeamWall=false，小程序
+// team.wxml 随即收掉整块内容，用户看到的就是一张只剩导航栏的空白页。
+// 因此 /api/employee/me 的 showTeamEntry 必须同时满足两个开关。
+func TestTeamEntryFollowsShowTeamWall(t *testing.T) {
+	r, db := setupSQLiteEngineWithDB(t)
+	c := newTestClient(r, t)
+	adminToken := loginAdmin(t, c)
+
+	_, body := c.do("POST", "/api/admin/employees", map[string]interface{}{
+		"name": "团队入口", "phone": "13900000013",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	staffID := int64(body["staffId"].(float64))
+	initPwd := body["initialPassword"].(string)
+
+	// 员工授权开「团队成员」
+	_, body = c.do("PUT", fmt.Sprintf("/api/admin/employees/%d/entries", staffID), map[string]interface{}{
+		"showTeamEntry": true,
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+
+	emp := newTestClient(r, t)
+	_, body = emp.do("POST", "/api/employee/login", map[string]interface{}{
+		"phone": "13900000013", "password": initPwd,
+	}, "")
+	require.EqualValues(t, 0, body["code"])
+	empToken := body["token"].(string)
+
+	// 1. 名片墙缺省开启：入口可见，且 /api/team 确实下发名单。
+	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, true, body["showTeamEntry"], "名片墙开启时授权员工应看到入口")
+	_, body = newTestClient(r, t).do("GET", "/api/team?companyId=1", nil, "")
+	require.EqualValues(t, true, body["showTeamWall"])
+	require.Len(t, body["data"].([]interface{}), 1)
+
+	// 2. 企业关闭门户名片墙：入口必须一起收掉，避免点进只剩导航栏的空白页。
+	_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
+		"showTeamWall": false,
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, false, body["showTeamEntry"], "名片墙关闭后入口必须隐藏")
+	// 员工级授权本身不被清掉，企业重新打开名片墙即恢复。
+	var e model.Employee
+	require.NoError(t, db.First(&e, staffID).Error)
+	require.True(t, e.ShowTeamEntry, "收紧入口不得改写员工授权列")
+
+	// 3. 重新打开名片墙：入口自动恢复，无需管理员重新开关员工授权。
+	_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
+		"showTeamWall": true,
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
+	require.EqualValues(t, 0, body["code"])
+	require.Equal(t, true, body["showTeamEntry"], "名片墙重新打开后入口应恢复")
+}

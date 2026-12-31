@@ -306,7 +306,7 @@
         </el-form-item>
         <el-form-item label="团队成员">
           <el-switch v-model="entriesForm.showTeamEntry" active-text="显示" inactive-text="不显示" />
-          <p class="field-tip">开启后该员工能进入名片墙查看企业全员名片</p>
+          <p class="field-tip">开启后该员工能进入名片墙查看企业全员名片；需同时在「首页与外观 → 门户员工名片墙」保持开启，否则入口不显示（避免进入空白名片墙）</p>
         </el-form-item>
         <el-form-item label="访客线索">
           <el-switch v-model="entriesForm.showLeadEntry" active-text="显示" inactive-text="不显示" />
