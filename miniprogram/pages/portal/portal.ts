@@ -24,6 +24,7 @@ import { startupBrandName } from '../../utils/brand'
 import { onImgFail } from '../../utils/thumb'
 import { latestGuard, isSuperseded } from '../../utils/latest'
 import { BUILD_HASH, BUILD_TIME } from '../../utils/buildInfo'
+import { probePosterFontsOnPage } from '../../utils/posterFontDiag'
 
 // 后台没配介绍文案时的端上兜底。不写空串：门户第一屏需要一句话说明「这是什么」。
 const DEFAULT_INTRO = '汇聚好企业，连接新机遇'
@@ -311,6 +312,7 @@ Page({
     } catch {
       groups.push({ label: '门户配置', rows: [{ k: '读取结果', v: '请求失败' }] })
     }
+    groups.push({ label: '海报字体探测', rows: await probePosterFontsOnPage() })
     const text = groups
       .map((g) => `[${g.label}]\n${g.rows.map((row) => `  ${row.k}: ${row.v}`).join('\n')}`)
       .join('\n\n')

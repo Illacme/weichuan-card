@@ -150,3 +150,6 @@
     <button class="primary-btn" bindtap="copyDiagnose">{{diagCopied ? '已复制' : '复制诊断信息'}}</button>
   </view>
 </view>
+
+<!-- 海报字体探测专用不可见 2D 画布：长按页脚版权行弹诊断时才量宽 -->
+<canvas type="2d" id="font-diag-canvas" class="diag-font-canvas" />

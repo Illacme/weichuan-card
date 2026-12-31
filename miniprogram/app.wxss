@@ -1554,6 +1554,8 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .diag-actions { display: flex; gap: 16rpx; margin-top: 20rpx; }
 .diag-actions button { flex: 1; margin: 0; }
 .diag-copied { color: #1a9c6b; }
+/* 字体探测画布：留在布局内但移出视口，保证 createSelectorQuery 能拿到 2D 节点 */
+.diag-font-canvas { position: fixed; left: -9999rpx; top: 0; width: 2rpx; height: 2rpx; pointer-events: none; }
 
 /* 修改密码弹窗 */
 .mask { position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,.5); z-index: 10; }

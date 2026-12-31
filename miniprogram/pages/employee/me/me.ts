@@ -6,6 +6,7 @@ import { adminRequest, hasAdminToken } from '../../../utils/adminRequest'
 import { wxEnvVersion } from '../../../utils/config'
 import { SOURCE_COMPANY_ID } from '../../../utils/sourceConfig'
 import { BUILD_HASH, BUILD_TIME } from '../../../utils/buildInfo'
+import { probePosterFontsOnPage } from '../../../utils/posterFontDiag'
 
 // 员工「我的」页（tabBar）：未登录给登录 / 申请开通入口，已登录给名片与账号操作。
 // 数据在 onShow 拉取而非 onLoad——从登录页 / 编辑页返回时需要刷新登录态与资料。
@@ -393,6 +394,9 @@ Page({
     } catch {
       groups.push({ label: '后台下发', rows: [{ k: '读取结果', v: '请求失败' }] })
     }
+
+    // 本机 Canvas 2D 字体探针：六档实际命中 / 回退字族，真机核对字体切换效果的依据
+    groups.push({ label: '海报字体探测', rows: await probePosterFontsOnPage() })
 
     // 纯文本（制表符对齐）供一键复制，粘到聊天工具即可排查
     const text = groups

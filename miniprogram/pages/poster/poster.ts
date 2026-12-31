@@ -139,118 +139,25 @@ const DAILY_DATE_OPTIONS: Array<{ key: DailyDateStyle; name: string }> = [
 ]
 const DAILY_DATE_KEYS = DAILY_DATE_OPTIONS.map((o) => o.key)
 
-// 海报字体六档（与后台「外观风格 · 名称字体」及后端 model.CoverNameFont* 一一对应）：
-// 内容 / 日期 / 标语全部共用同一字体；后台设企业默认，员工在「文字」页可单独覆盖。
-//
-// 真坑：微信小程序原生层 Canvas 2D 的 ctx.font 不认 CSS 风格的多字族逗号回退链
-// （尤其首位是 Windows 字族、或字族带引号时），会静默回退到系统默认无衬线字体，
-// 表现就是「点了切换，预览图纹丝不动」。所以这里只给**单个**系统字族名，
-// 并按平台 + measureText 探针选出当前设备真正命中的字族，最后落到 serif / sans-serif
-// 通用兜底——至少保证衬线 / 无衬线在真机上有肉眼可见的切换效果。
-// 候选按「无空格单字族 → 带空格字族 → 通用兜底」排序：微信原生 Canvas 的
-// font 解析对带空格 / 引号的字族更脆弱，能命中单字族就别用带空格的。
-const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
-  ios: {
-    default: ['sans-serif'],
-    serif: ['STSong', 'SongtiSC', 'Songti SC', 'serif'],
-    sans: ['HeitiSC', 'Heiti SC', 'PingFangSC', 'PingFang SC', 'sans-serif'],
-    yahei: ['PingFangSC', 'PingFang SC', 'HiraginoSansGB', 'Hiragino Sans GB', 'sans-serif'],
-    kai: ['STKaiti', 'KaitiSC', 'Kaiti SC', 'serif'],
-    fangsong: ['STFangsong', 'FangSong', 'serif'],
-  },
-  android: {
-    default: ['sans-serif'],
-    serif: ['NotoSerifCJKsc', 'Noto Serif CJK SC', 'SourceHanSerifCN', 'serif'],
-    sans: ['NotoSansCJKsc', 'Noto Sans CJK SC', 'sans-serif'],
-    yahei: ['NotoSansCJKsc', 'Noto Sans CJK SC', 'sans-serif'],
-    kai: ['ARPLUKaiCN', 'AR PL UKai CN', 'serif'],
-    fangsong: ['ARPLFangSongCN', 'AR PL FangSong CN', 'serif'],
-  },
-  devtools: {
-    default: ['sans-serif'],
-    serif: ['SimSun', 'STSong', 'Songti SC', 'serif'],
-    sans: ['SimHei', 'HeitiSC', 'Heiti SC', 'sans-serif'],
-    yahei: ['MicrosoftYaHei', 'Microsoft YaHei', 'PingFangSC', 'PingFang SC', 'sans-serif'],
-    kai: ['KaiTi', 'STKaiti', 'Kaiti SC', 'serif'],
-    fangsong: ['FangSong', 'STFangsong', 'serif'],
-  },
-}
-const FONT_PROBE_TEXT = '字体Design01，。'
-// 探针宽度按 ctx 缓存（同一张画布 = 同一台设备同一套字库）；
-// 不跨 ctx 共享，避免不同画布 / 单测桩之间串味。
-const posterFontResolveCache = new WeakMap<any, Record<string, string>>()
-let posterFontFallbackCache: Record<string, string> = {}
-
-// 文字页的短标签：与后台「文字字体」六档一一对应，短名才塞得进一行胶囊
-const POSTER_FONT_OPTIONS = [
-  { key: 'default', name: '系统' },
-  { key: 'serif', name: '宋体' },
-  { key: 'sans', name: '黑体' },
-  { key: 'yahei', name: '雅黑' },
-  { key: 'kai', name: '楷体' },
-  { key: 'fangsong', name: '仿宋' },
-]
-const POSTER_FONT_KEYS = POSTER_FONT_OPTIONS.map((o) => o.key)
-function posterFontGeneric(key: string): string {
-  return key === 'serif' || key === 'kai' || key === 'fangsong' ? 'serif' : 'sans-serif'
-}
-export function posterFontPlatform(): string {
-  if (typeof wx !== 'undefined' && wx.getSystemInfoSync) {
-    try {
-      const p = String((wx.getSystemInfoSync() as any).platform || 'devtools')
-      return p === 'ios' || p === 'android' ? p : 'devtools'
-    } catch (e) {
-      return 'devtools'
-    }
-  }
-  return 'devtools'
-}
-// 按平台 + 真机 measureText 探针选一个具体字族（不带逗号、不带引号）。
-// 探针宽度与 sans-serif 和通用兜底都不同，才判定该字族真被系统命中；
-// 否则回落通用兜底，避免「写了等于没写」。
-export function resolvePosterCanvasFont(font?: string, ctx?: any, platform?: string): string {
-  const key = font && POSTER_FONT_KEYS.indexOf(font) >= 0 ? font : 'default'
-  const plat = platform || posterFontPlatform()
-  const cacheKey = plat + ':' + key
-  const perCtx = !!(ctx && typeof WeakMap !== 'undefined')
-  const store = perCtx
-    ? posterFontResolveCache.get(ctx) || (posterFontResolveCache.set(ctx, {}), posterFontResolveCache.get(ctx)!)
-    : posterFontFallbackCache
-  if (store[cacheKey]) return store[cacheKey]
-  const generic = posterFontGeneric(key)
-  const candidates = (POSTER_FONT_CANDIDATES[plat] && POSTER_FONT_CANDIDATES[plat][key]) || [generic]
-  let chosen = generic
-  if (key !== 'default' && ctx && typeof ctx.measureText === 'function') {
-    const widthOf = (family: string) => {
-      ctx.font = '13px ' + family
-      return ctx.measureText(FONT_PROBE_TEXT).width
-    }
-    const wSans = widthOf('sans-serif')
-    const wGeneric = generic === 'sans-serif' ? wSans : widthOf(generic)
-    for (const c of candidates) {
-      const w = widthOf(c)
-      if (Math.abs(w - wSans) > 0.5 && Math.abs(w - wGeneric) > 0.5) {
-        chosen = c
-        break
-      }
-    }
-  } else {
-    chosen = key === 'default' ? 'sans-serif' : candidates[0]
-  }
-  store[cacheKey] = chosen
-  return chosen
-}
-export function clearPosterFontCache() {
-  posterFontFallbackCache = {}
-}
-export function posterFontStack(font?: string, ctx?: any): string {
-  // 已解析过的具体单字族（如 'Songti SC'）直接透传，别当成未知档位回落
-  if (font && POSTER_FONT_KEYS.indexOf(font) < 0 && font.indexOf(',') < 0) return font
-  return resolvePosterCanvasFont(font, ctx)
-}
-export function posterFontDecl(size: number, weight?: string, font?: string, ctx?: any): string {
-  return `${weight ? weight + ' ' : ''}${size}px ${posterFontStack(font, ctx)}`
-}
+// 字体探测与单字族解析抽到 utils/posterFont，供海报绘制与「版本诊断」共用；
+// 这里 re-export 保持既有调用与单测导入路径不变。
+export {
+  POSTER_FONT_OPTIONS,
+  POSTER_FONT_KEYS,
+  posterFontGeneric,
+  posterFontPlatform,
+  resolvePosterCanvasFont,
+  clearPosterFontCache,
+  posterFontStack,
+  posterFontDecl,
+  diagnosePosterFonts,
+} from '../../utils/posterFont'
+import {
+  POSTER_FONT_OPTIONS,
+  POSTER_FONT_KEYS,
+  resolvePosterCanvasFont,
+  posterFontDecl,
+} from '../../utils/posterFont'
 
 const DEFAULT_LAYOUT = {
   template: 'classic',
