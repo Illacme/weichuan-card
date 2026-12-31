@@ -8819,3 +8819,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 线上：正式站前端壳 `index-YBfKu2VM.js` → `index-ZqQWPf2S.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，后端 pid `997365` 与测试站 `:8080` 未受影响。
 
 体验版结果：盖章 `BUILD_HASH=a6ffdee9`，三套包 205 个代码文件校验通过并同步平台版 / 朗汇版；平台版体验版 `1.0.103`（id 201）、朗汇版体验版 `1.0.97`（id 202）上传成功。平台版连续两次碰到微信侧 `miniprogram-ci` 4 分钟等待超时（失败未留 draft），第三次同版本号串行重试 27s 成功；上传经源站 `127.0.0.1:8081` 直连并手工带 Cookie，绕开经 CDN 时偶发的 524。
+
+## 第一百九十一轮：行业包海报化 + 朋友圈文案一键复制（P0-1，2026-12-31）
+
+按商业就绪优先级推进 P0-1「行业包海报化与员工海报分享」，分两次提交落地：
+
+| 提交 | 内容 |
+|---|---|
+| `e31f5f02` 行业包海报化 | 12 个行业包新增海报默认值（版式 / 字体 / 标语 / 配色等）与朋友圈文案；企业开通、首绑、换包、升级时写入企业海报模板；升级基线比较新增 4 个冲突字段 `posterTemplate / posterTextColor / posterFont / posterCustomText` 并支持 `adoptFields` 采用；后台行业包预览可「套用默认海报」；`PosterTemplate.vue` 模板编辑区与 OpenAPI / 设计文档同步 |
+| `57512276` 朋友圈文案入口与一键复制 | 企业海报模板表新增 `copywriting` 列（迁移 `0109_poster_template_copywriting.sql`）；行业包开通 / 绑定 / 换包 / 升级把包内 3~5 条文案复制进企业模板行，升级冲突字段新增 `posterCopywriting`；后台 `GET/PUT/DELETE /api/admin/poster-template` 读写文案（严格校验最多 5 条、单条 ≤80 字、去重；不传保持原值、空数组清空）；员工端 `GET/PUT /api/employee/poster-prefs` 下发企业文案（未配置回落系统通用 3 条模板），**公开快照 `/api/poster-prefs` 不下发文案**；小程序海报页底栏新增「朋友圈文案」按钮（仅本人可编辑时显示），弹层列出已按员工姓名 / 公司 / 电话 / 职位替换占位符的文案，点「一键复制」先走 `ensurePrivacy` 隐私授权再写剪贴板并关闭弹层；后台模板页新增文案编辑区（增删改、套用行业包默认同时填入文案、恢复默认清空） |
+
+**验证**：后端 `go test ./internal/... -count=1` 全绿（新增 `poster_copywriting_test.go` 覆盖后台校验 / 员工端下发 / 公开边界 / 升级冲突与采用，纯基线迁移计数 108→109，资源边界清单补 `posterFontLoader.ts`）；前端 `vitest` **195 文件 / 3413 例**、`vue-tsc --noEmit`、`vite build` 全绿（`PosterTemplate.spec.ts` 16 例含文案回显 / 编辑 / 套用 / 重置）；OpenAPI 守门通过（194 paths / 193 条后端路由）；小程序新增 `poster_copywriting.spec.ts` 8 例及 wxml/wxss 守门，全量 `vitest run` 全绿；小程序打包 `--check` 3 profile 全过（真源码 208 个代码文件）。
+
+线上：后端交叉编译替换正式站（备份 `server-linux-amd64.bak-20261231155205`，旧 pid `1142652` → 新 pid `1157147`，`/healthz/ready` 200，自动应用 `0109_poster_template_copywriting.sql`）；后台前端部署正式站（壳 `index-D_loGzKA.js` → `index-BuN7gRpt.js`，迁移清单一致：顶层 1 + history 109），测试站 `:8080` 未受影响。
+
+体验版结果：盖章 `BUILD_HASH=57512276`，三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；平台版体验版 `1.0.116`（id 228）、朗汇版体验版 `1.0.116`（id 227）上传成功（朗汇首次撞微信侧 `miniprogram-ci` 静默超时约 245s、无入库记录，同版本号重传 30s 成功；平台版一次成功）。两版均 `draft / 待提审`、`source=backend`，描述含 `BUILD_HASH=57512276`。
