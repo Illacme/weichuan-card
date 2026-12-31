@@ -1356,7 +1356,12 @@ Page({
     // 自己的选择没生效。这是零报错的静默失败，必须显式关掉。
     // dailyBg 一并清掉：手挑后当前图不再是当日海报，留着它虽因 id 不匹配取不到，
     // 但会让状态语义变脏（followDaily 已 false 却还挂着当日候选）。
-    this.setData({ bgId: id, bgAuto: false, followDaily: false, dailyLabel: '', dailyBg: null, loading: true, error: false, tempFilePath: '' })
+    // 不设 loading:true——daily-bar / 拖拽热区是 wx:if="{{!loading...}}"，置 true
+    // 会把它们销毁、重绘完再重建：配置区高度先塌再弹回，下面的背景浏览区会
+    // 先上移到工具条下方、再被闪出的「每日换一张」顶回去（与 toggleFollowDaily
+    // 同一根因）。换背景只是本地重画，无需「生成中」遮罩；导出失败由
+    // exportImage 自行落 error，错误提示不受影响。
+    this.setData({ bgId: id, bgAuto: false, followDaily: false, dailyLabel: '', dailyBg: null, error: false, tempFilePath: '' })
     this.saveBg(id)
     this.saveSnap()
     this.syncPrefs()
@@ -1495,7 +1500,9 @@ Page({
     const customs = this.data.customs.concat([bg])
     // 加完留在背景工具里：用户下一步多半是再挑一张或直接保存，
     // 跳走会让他以为自己点错了
-    this.setData({ customs, bgId: id, bgAuto: false, tool: 'bg', loading: true, error: false, tempFilePath: '' })
+    // 同样不置 loading（理由见 pickBg）：所有换背景的路径都不能销毁 daily-bar，
+    // 否则配置区收起再展开，上面「每日换一张」长栏会消失一下又闪回。
+    this.setData({ customs, bgId: id, bgAuto: false, tool: 'bg', error: false, tempFilePath: '' })
     this.saveBg(id)
     this.saveSnap()
     this.syncPrefs()
@@ -1520,7 +1527,7 @@ Page({
           patch.bgId = resolveBgId(null, that.data.posters, customs)
           patch.bgAuto = false
           patch.dailyBg = null
-          patch.loading = true
+          // 不置 loading（理由见 pickBg）：删当前背景后重画同样不能销毁 daily-bar
           patch.error = false
           patch.tempFilePath = ''
           that.saveBg(patch.bgId)

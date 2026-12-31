@@ -2745,6 +2745,9 @@ describe('poster 页 · 当日风格轮换', () => {
     expect(page.data.followDaily).toBe(false)
     expect(page.data.bgId).toBe('poster-lichun')
     // 保存请求必须把 false 写回后端，否则换设备又开了
+    // 先清记录：前面用例（或 pickBg 自己）挂着的 600ms 防抖定时器可能恰好
+    // 在本用例期间触发陈旧 PUT（body 是旧页面的 followDaily=true），find() 会抓错。
+    mocks.request.mockClear()
     await page.savePrefsNow()
     const put = mocks.request.mock.calls.find((c) => c[0] === 'PUT')
     expect(put && put[2] && (put[2] as any).followDaily).toBe(false)
@@ -2774,6 +2777,38 @@ describe('poster 页 · 当日风格轮换', () => {
     // 任何一次 setData 都不许带 loading:true——每次都会让 daily-bar 节点
     // （wx:if="{{!loading...}}"）销毁重建，把用户的滚动位置冲回顶部。
     expect(patches.some((p: any) => p && p.loading === true)).toBe(false)
+  })
+
+  it('换背景 / 上传 / 删除背景都不置 loading：否则每日条被 wx:if 销毁，背景浏览区先上移再闪回', async () => {
+    const opts = await loadPage()
+    const page = await bootDaily(opts)
+    const setDataSpy = vi.spyOn(page, 'setData')
+    const loadingTrue = (msg: string) => {
+      const hit = setDataSpy.mock.calls.some((c: any[]) => c[0] && c[0].loading === true)
+      expect(hit, `${msg}：置 loading:true 会销毁 daily-bar，配置区高度先塌再弹回`).toBe(false)
+      expect(page.data.loading).toBe(false)
+    }
+
+    // 1) 横滑条 / 网格里换一张（pickBgFromSheet 也走这里）
+    page.pickBg({ currentTarget: { dataset: { id: 'poster-lichun' } } })
+    // 清掉旧 tempFilePath 防止分享上一张图，但不需要「生成中」遮罩
+    expect(
+      setDataSpy.mock.calls.some((c: any[]) => c[0] && c[0].tempFilePath === '')
+    ).toBe(true)
+    loadingTrue('pickBg')
+    expect(page.data.tempFilePath).toBe('wxfile://tmp.png')
+
+    // 2) 上传自定义背景后自动选中
+    await page.uploadBg()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(page.data.customs).toHaveLength(1)
+    loadingTrue('uploadBg')
+
+    // 3) 删除当前选中的自定义背景（wx.showModal 桩自动确认）：回落默认款并重画
+    const cid = page.data.customs[0].id
+    page.removeBg({ currentTarget: { dataset: { id: cid } } })
+    expect(page.data.bgId).not.toBe(cid)
+    loadingTrue('removeBg')
   })
 
   it('日期预设默认「简洁」：12px 左上角，不再居中 + 投影', async () => {
