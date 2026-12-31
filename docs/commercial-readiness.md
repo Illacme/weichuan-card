@@ -8865,3 +8865,12 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 改动：`miniprogram/app.wxss` 的 `.action-bar` 去掉实心白底与 `border-top`，改为 `linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.78))` + `backdrop-filter: blur(16px) saturate(140%)`（含 `-webkit-` 前缀，不支持端以渐变兜底），`padding: 4px 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom))`，`z-index: 8` 不变；`.ab-btn` 改为 44px 高全圆角胶囊（`border-radius: 999rpx`、`::after { border: none; }`、flex 垂直居中、`margin: 0 5px`、`font-size: 28rpx`），`一键拨号` 保持主色实心 + 主色投影，`存入通讯录` 改为 `rgba(255,255,255,0.94)` 白底 + 主色描边 + 轻投影，与海报页底栏同一套「悬浮操作层」语言。
 - 守门：`tests/action_bar_zindex.spec.ts` 新增 `底栏玻璃化（与海报页悬浮操作层统一）` 2 例（渐变/毛玻璃/无顶边框/安全区；胶囊圆角/高度/flex 居中与三档层次）。小程序全量 **108 文件 / 1962 例**通过。
 - 提交 `ba2cbda5`（`feat(bottom-bar): 员工名片首页底栏改为半透明毛玻璃胶囊层，与海报页统一`），盖章 `BUILD_HASH=ba2cbda5`。三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.119`（id 233，两次静默超时后第三次成功）、平台 `1.0.119`（id 234，首次静默超时后重传成功），均 `draft / 待提审`、`source=backend`。临时令牌与上传脚本已清理；待真机核对。
+
+## 第一百九十五轮：海报文字标签页把标语输入提到最上面（2026-12-31）
+
+用户提出「生成海报中文字标签页是不是把标语配置项放在上面更好些」：
+
+- 判断：标语是员工最常改的个人内容项，配色/字体是整张海报的外观调性（通常设一次）；文字页按「先写什么、再调外观」排序更顺，输入框在顶部也更醒目、输入时不被键盘与底栏压住。
+- 改动：`poster.wxml` 文字页签顺序由「配色 → 字体 → 标语」改为「标语 → 配色 → 字体」；`app.wxss` `.custom-row` 由 `margin-top: 14rpx` 改为 `margin-bottom: 14rpx`（与下方配色行留白）；文字页总高 133px 不变，仍在 190px 滚动区内。
+- 守门：`poster.spec.ts` 静态用例新增顺序断言（`custom-row` 出现在 `>配色</text>` 与 `font-row` 之前）。小程序全量 **108 文件 / 1962 例**通过。
+- 提交 `032676d2`（`feat(poster): 文字标签页把标语输入提到配色与字体之前`），盖章 `BUILD_HASH=032676d2`。三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.120`（id 235，两次静默超时后第三次成功）、平台 `1.0.120`（id 236，一次成功），均 `draft / 待提审`、`source=backend`。临时令牌与上传脚本已清理；待真机核对。
