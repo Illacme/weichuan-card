@@ -108,10 +108,13 @@ cat > "$ROOT/bin/ssh" <<'FAKE_SSH'
     printf 'SSHPASS=%s\n' "${SSHPASS-}"
 } >> "$FAKE_SSH_LOG"
 
-# 版本探测（脚本据此选通道）
-case "$*" in
-    *-V*) echo "OpenSSH_${FAKE_SSH_VERSION:-10.3p1}, LibreSSL 3.3.6" >&2; exit 0 ;;
-esac
+# 版本探测（脚本据此选通道）。必须精确匹配首参 -V：用 `*-V*` 匹配整条
+# 参数串会在 CI 上误命中正常调用（参数里任意位置出现 -V 就吐版本号并
+# exit 0），探针输出被版本行顶掉，20 个用例会集体假红。
+if [ "${1-}" = "-V" ]; then
+    echo "OpenSSH_${FAKE_SSH_VERSION:-10.3p1}, LibreSSL 3.3.6" >&2
+    exit 0
+fi
 
 # askpass 文件在脚本退出时会被删，只能当场把现场复制出来
 if [ -n "${SSH_ASKPASS-}" ] && [ -f "$SSH_ASKPASS" ]; then
@@ -635,4 +638,8 @@ fi
 # ─────────────────────────────────────────────────────────────
 echo
 echo "结果：PASS=$PASS FAIL=$FAIL"
-[ "$FAIL" -eq 0 ] || exit 1
+if [ "$FAIL" -gt 0 ]; then
+    echo "── 最后一次假 ssh 调用现场（诊断用）──"
+    sed -n '1,8p' "$FAKE_SSH_LOG" 2>/dev/null || true
+    exit 1
+fi

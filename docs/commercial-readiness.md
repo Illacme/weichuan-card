@@ -8785,3 +8785,5 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 **验证**：前端 `vitest` **191 文件 / 3349 例**、`vue-tsc --noEmit`、`eslint src`、`vite build` 全绿；后端 `gofmt -l .`、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...` 全绿；纯净基线 40 表、OpenAPI 193 paths / 192 路由、审计标签、小程序打包 3 profile / 205 文件全通过；`preflight_acceptance.py` 新增 `0188` 三项，本地与线上均 **40/40**。反向验证：临时短路取消确认闸门与移除 run 的 `start` 审计后，前后端对应用例分别变红，恢复后通过。
 
 线上：正式站后端 pid `986529 → 997365`、前端壳 `index-CggJtyDG.js` → `index-BsNXznuz.js`（同步本地 `frontend/dist`），迁移清单一致（顶层 1 + history 108），`/healthz/ready` 200，远端测试站 `:8080`（pid `3682652`）与本地测试站 `:8080` 未受影响。本轮零迁移 / OpenAPI / 小程序源码改动，体验版不重发。
+
+**CI 自检修复（同轮追加）**：首次 CI 排队约 30 分钟后「发版脚本自检」20 项失败，日志里假 ssh 的 `OpenSSH_10.3p1` 混入迁移探针输出。根因是 `selftest_deploy_frontend.sh` 的假 ssh 用 `*-V*` 匹配整条参数串判断版本探测，CI 环境下正常调用的参数误命中该通配分支并提前 `exit 0`，把探针首行顶成版本行、askpass 现场也未落盘。改为精确匹配首参 `-V`，并在失败时打印最后一次假 ssh 调用现场便于诊断；本地与 Linux 容器均 **62/62**。
