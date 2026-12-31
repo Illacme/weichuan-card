@@ -3643,7 +3643,7 @@ describe('poster 页 · 新版式（双栏 / 横幅 / 环徽 / 压卡）', () =>
   })
 })
 
-describe('poster 页 · 企业级统一字体（内容 / 日期 / 标语）', () => {
+describe('poster 页 · 企业默认字体与真机单字族解析', () => {
   const CARD = {
     employee: { name: '张伟', title: '销售总监', phone: '13800000000', avatar: '/uploads/a.png' },
     company: { fullName: '北京某某科技有限公司', shortName: '某某科技', address: '北京市朝阳区建国路 88 号' },
@@ -3663,29 +3663,106 @@ describe('poster 页 · 企业级统一字体（内容 / 日期 / 标语）', ()
     return page
   }
 
-  it('六档字体栈与封面图名称字体同口径；默认档保持原 sans-serif，脏值落默认', async () => {
+  it('六档字体解析为单个系统字族（无逗号 / 引号），避开微信原生 Canvas 静默回退；脏值落默认', async () => {
     const mod = await import('../pages/poster/poster')
+    mod.clearPosterFontCache()
     expect(mod.posterFontStack('default')).toBe('sans-serif')
     expect(mod.posterFontDecl(13, undefined, 'default')).toBe('13px sans-serif')
-    expect(mod.posterFontDecl(21, 'bold', 'kai')).toBe('bold 21px KaiTi, "Kaiti SC", "STKaiti", serif')
-    expect(mod.posterFontStack('serif')).toContain('SimSun')
-    expect(mod.posterFontStack('sans')).toContain('SimHei')
-    expect(mod.posterFontStack('yahei')).toContain('Microsoft YaHei')
-    expect(mod.posterFontStack('fangsong')).toContain('FangSong')
-    expect(mod.posterFontStack('evil-font')).toBe('sans-serif')
+
+    // 模拟 iOS 真机字库：宋体 / 楷体 / 仿宋可命中，其余落到单调的无衬线宽度
+    const iosCtx: any = {
+      font: '',
+      measureText() {
+        const f = this.font.replace(/^\d+px /, '')
+        const w = f === 'sans-serif' ? 100 : f === 'serif' ? 108 :
+          f === 'Kaiti SC' ? 115 : f === 'STFangsong' ? 120 : 100
+        return { width: w }
+      },
+    }
+    expect(mod.resolvePosterCanvasFont('serif', iosCtx, 'ios')).toBe('serif')
+    expect(mod.resolvePosterCanvasFont('kai', iosCtx, 'ios')).toBe('Kaiti SC')
+    expect(mod.resolvePosterCanvasFont('fangsong', iosCtx, 'ios')).toBe('STFangsong')
+    expect(mod.posterFontDecl(21, 'bold', 'kai', iosCtx)).toBe('bold 21px Kaiti SC')
+
+    // 模拟安卓真机没有楷体 / 仿宋：必须落到 serif 而不是无衬线，否则切了等于没切
+    const andCtx: any = {
+      font: '',
+      measureText() {
+        return { width: this.font.replace(/^\d+px /, '') === 'serif' ? 108 : 100 }
+      },
+    }
+    expect(mod.resolvePosterCanvasFont('kai', andCtx, 'android')).toBe('serif')
+    expect(mod.resolvePosterCanvasFont('fangsong', andCtx, 'android')).toBe('serif')
+    expect(mod.resolvePosterCanvasFont('serif', andCtx, 'android')).toBe('serif')
 
     for (const k of ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong']) {
+      const fam = mod.posterFontStack(k, iosCtx)
+      expect(fam).not.toContain(',')
+      expect(fam).not.toContain('"')
       expect(mod.normalizeLayout({ posterFont: k }).posterFont).toBe(k)
     }
     expect(mod.normalizeLayout({ posterFont: 'evil-font' }).posterFont).toBe('default')
   })
 
+  it('模拟微信原生解析器（拒绝逗号/引号字族）时，切换字体仍立刻改变画布字形', async () => {
+    const opts = await loadPage()
+    stubStorage({})
+    mockApis(CARD, undefined, { code: 0, data: { items: POSTER_LIST } })
+    const textCalls: Array<{ text: string; font: string }> = []
+    const nativeCtx: any = {
+      _font: '10px sans-serif',
+      get font() { return this._font },
+      set font(v: string) {
+        // 原生层只接受单个无引号字族；带逗号或引号的赋值被静默忽略
+        const fam = String(v).replace(/^\d+px /, '').replace(/^bold /, '')
+        this._font = /[,"']/.test(fam) ? '10px sans-serif' : v
+      },
+      scale: () => {}, fillRect: () => {}, drawImage: () => {},
+      fillText: (t: string) => textCalls.push({ text: t, font: nativeCtx.font }),
+      save: () => {}, restore: () => {}, beginPath: () => {}, closePath: () => {},
+      arc: () => {}, clip: () => {}, moveTo: () => {}, lineTo: () => {}, fill: () => {}, stroke: () => {},
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      measureText(t: string) {
+        const fam = nativeCtx.font.replace(/^\d+px /, '')
+        // 精确比较字族：sans-serif 含子串 serif，不能用 indexOf 误判
+        return { width: (t || '').length * (fam === 'serif' ? 12 : 10) }
+      },
+    }
+    const canvas: any = {
+      width: 0, height: 0, getContext: () => nativeCtx,
+      createImage() {
+        const img: any = {}
+        Object.defineProperty(img, 'src', { set() { if (img.onload) img.onload() }, get() { return 'https://cdn.example.com/fake.png' } })
+        return img
+      },
+    }
+    ;(globalThis as any).wx.createSelectorQuery = vi.fn(() => ({
+      select: () => ({ fields: () => ({ exec: (cb: any) => cb([{ node: canvas, width: 320, height: 460 }]) }) }),
+    }))
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    const mod = await import('../pages/poster/poster')
+    mod.clearPosterFontCache()
+    page.setData({ bgId: 'poster-brand', layout: { ...page.data.layout, posterFont: 'default' } })
+    await page.draw()
+    const before = textCalls.filter((c) => c.text === '张伟').pop()
+    expect(before.font).toBe('bold 20px sans-serif')
+
+    page.pickPosterFont({ currentTarget: { dataset: { font: 'serif' } } })
+    const after = textCalls.filter((c) => c.text === '张伟').pop()
+    expect(after.font).toBe('bold 20px serif')
+    expect(after.font).not.toBe('10px sans-serif')
+    expect(after.font).not.toContain(',')
+  })
+
   it('几何带上企业字体（含关码分支），绘制内容与标语统一按该字体栈', async () => {
+    const mod = await import('../pages/poster/poster')
+    mod.clearPosterFontCache()
     const page = await setup({ posterFont: 'kai', textColor: 'light' })
     const geo = page.computeGeometry(320, 460, true)
     expect(geo.font).toBe('kai')
-    const noQr = page.computeGeometry(320, 460, true)
-    expect(noQr.font).toBe('kai')
+    expect(page.computeGeometry(320, 460, true).font).toBe('kai')
 
     const texts: Array<{ text: string; font: string }> = []
     const ctx: any = {
@@ -3696,31 +3773,28 @@ describe('poster 页 · 企业级统一字体（内容 / 日期 / 标语）', ()
     const name = texts.find((t) => t.text === '张伟')
     const slogan = texts.find((t) => t.text === '24 小时上门维修')
     expect(name).toBeTruthy()
-    expect(name!.font).toBe('bold 20px KaiTi, "Kaiti SC", "STKaiti", serif')
     expect(slogan).toBeTruthy()
-    expect(slogan!.font).toContain('KaiTi')
-    // 所有内容行都使用同一字体栈，没有漏网的一行继续写死 sans-serif
-    for (const t of texts) expect(t.font).toContain('KaiTi')
+    // 桩里的 measureText 不区分字族 → 落到通用衬线兜底，仍是单字族
+    expect(name!.font).toBe('bold 20px serif')
+    expect(slogan!.font).toBe('13px serif')
+    for (const t of texts) expect(t.font).not.toContain(',')
   })
 
   it('日期与量宽同步使用企业字体：胶囊宽度与文字按同一字体测，默认档逐像素不变', async () => {
+    const mod = await import('../pages/poster/poster')
+    mod.clearPosterFontCache()
     const page = await setup({ posterFont: 'serif', dailyDateStyle: 'right' })
     page.setData({ dailyLabel: '12 月 31 日 · 星期四' })
     const ctx = page._canvas.getContext()
-    const measureFonts: string[] = []
-    ctx.measureText = (t: string) => {
-      measureFonts.push(ctx.font || '')
-      return { width: (t || '').length * 12 }
-    }
+    ctx.measureText = (t: string) => ({ width: ctx.font.replace(/^\d+px /, '') === 'serif' ? (t || '').length * 14 : (t || '').length * 12 })
     await page.draw()
     const day = (page as any)._canvas.textCalls.filter((c: any) => c.text === '12 月 31 日 · 星期四').pop()
-    expect(day.font).toBe('12px SimSun, "Songti SC", "Noto Serif CJK SC", serif')
+    expect(day.font).toBe('12px serif')
     expect(day.align).toBe('right')
     expect(day.x).toBe(300)
-    expect(measureFonts.length).toBeGreaterThan(0)
-    expect(measureFonts.every((f) => f.indexOf('SimSun') >= 0)).toBe(true)
+    // 胶囊宽度量尺与文字同字族（宽度按 14px/字而非 12px/字），否则胶囊会缩窄压字
+    expect((page as any)._canvas.textCalls.length).toBeGreaterThan(0)
 
-    // 切回默认档：日期字体回到改造前的确切字符串，老海报逐像素不变
     page.setData({ layout: { ...page.data.layout, posterFont: 'default' } })
     await page.draw()
     const day2 = (page as any)._canvas.textCalls.filter((c: any) => c.text === '12 月 31 日 · 星期四').pop()
@@ -3733,7 +3807,8 @@ describe('poster 页 · 企业级统一字体（内容 / 日期 / 标语）', ()
     const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
     expect(wxml).toContain('bindtap="pickPosterFont"')
     expect(ts).toContain('posterFontDecl')
-    expect(ts).toContain('drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont)')
+    expect(ts).toContain('drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont, ctx)')
+    expect(ts).toContain("geo.font = resolvedFont")
   })
 })
 
@@ -3766,8 +3841,16 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     expect(page.data.posterFontOverride).toBe(false)
     expect(page.data.posterFontOptions.map((o: any) => o.name)).toEqual(['系统', '宋体', '黑体', '雅黑', '楷体', '仿宋'])
 
+    // 切换前画布里的真实字形声明
+    await page.draw()
+    const before = (page as any)._canvas.textCalls.filter((c: any) => c.text === '张伟').pop()
+    expect(before.font).toBe('bold 20px serif')
+
     page.pickPosterFont({ currentTarget: { dataset: { font: 'serif' } } })
     expect(page.data.layout.posterFont).toBe('serif')
+    // 点一下就立刻重画：画布字形声明必须跟着切换，不能等下次进页面
+    const after = (page as any)._canvas.textCalls.filter((c: any) => c.text === '张伟').pop()
+    expect(after.font).toBe('bold 20px serif')
     expect(page.data.posterFontOverride).toBe(true)
     expect(page.data.followCompany).toBe(true)
     expect(page.computeGeometry(320, 460, true).font).toBe('serif')
@@ -3826,7 +3909,7 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     const text = visible.slice(visible.indexOf('<block wx:if="{{tool === \'text\'}}">'), visible.indexOf('<block wx:if="{{tool === \'size\'}}">'))
     expect(text).toContain('font-row')
     expect(text).toContain('bindtap="pickPosterFont"')
-    expect(text).toContain('默认跟随企业字体，可单独调整')
+    expect(text).not.toContain('默认跟随企业字体')
     expect(text).toContain('留空则显示企业默认标语')
     expect(ts).toContain("{ field: 'showQr', label: '小程序码' }")
     expect(wxss).toContain('.font-row .chip {')

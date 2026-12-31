@@ -291,7 +291,6 @@
           bindtap="pickPosterFont"
         >{{item.name}}</view>
       </view>
-      <view class="opt-tip">默认跟随企业字体，可单独调整</view>
       <view class="custom-row">
         <text class="opt-sub">标语</text>
         <input

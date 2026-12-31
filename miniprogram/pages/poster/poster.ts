@@ -140,17 +140,47 @@ const DAILY_DATE_OPTIONS: Array<{ key: DailyDateStyle; name: string }> = [
 const DAILY_DATE_KEYS = DAILY_DATE_OPTIONS.map((o) => o.key)
 
 // 海报字体六档（与后台「外观风格 · 名称字体」及后端 model.CoverNameFont* 一一对应）：
-// 内容 / 日期 / 标语全部共用同一字体栈；后台设企业默认，员工在「文字」页可单独覆盖。
-// 默认档输出纯 'sans-serif'，与改造前逐像素一致；其余档位给出跨平台候选字族 +
-// 通用兜底，手机未安装时回退到系统相近字体（canvas 不能直接读 WXSS 的 class）。
-const POSTER_FONT_STACKS: Record<string, string> = {
-  default: 'sans-serif',
-  serif: 'SimSun, "Songti SC", "Noto Serif CJK SC", serif',
-  sans: 'SimHei, "Heiti SC", "Noto Sans CJK SC", sans-serif',
-  yahei: '"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif',
-  kai: 'KaiTi, "Kaiti SC", "STKaiti", serif',
-  fangsong: 'FangSong, STFangsong, "FangSong_GB2312", serif',
+// 内容 / 日期 / 标语全部共用同一字体；后台设企业默认，员工在「文字」页可单独覆盖。
+//
+// 真坑：微信小程序原生层 Canvas 2D 的 ctx.font 不认 CSS 风格的多字族逗号回退链
+// （尤其首位是 Windows 字族、或字族带引号时），会静默回退到系统默认无衬线字体，
+// 表现就是「点了切换，预览图纹丝不动」。所以这里只给**单个**系统字族名，
+// 并按平台 + measureText 探针选出当前设备真正命中的字族，最后落到 serif / sans-serif
+// 通用兜底——至少保证衬线 / 无衬线在真机上有肉眼可见的切换效果。
+// 候选按「无空格单字族 → 带空格字族 → 通用兜底」排序：微信原生 Canvas 的
+// font 解析对带空格 / 引号的字族更脆弱，能命中单字族就别用带空格的。
+const POSTER_FONT_CANDIDATES: Record<string, Record<string, string[]>> = {
+  ios: {
+    default: ['sans-serif'],
+    serif: ['STSong', 'SongtiSC', 'Songti SC', 'serif'],
+    sans: ['HeitiSC', 'Heiti SC', 'PingFangSC', 'PingFang SC', 'sans-serif'],
+    yahei: ['PingFangSC', 'PingFang SC', 'HiraginoSansGB', 'Hiragino Sans GB', 'sans-serif'],
+    kai: ['STKaiti', 'KaitiSC', 'Kaiti SC', 'serif'],
+    fangsong: ['STFangsong', 'FangSong', 'serif'],
+  },
+  android: {
+    default: ['sans-serif'],
+    serif: ['NotoSerifCJKsc', 'Noto Serif CJK SC', 'SourceHanSerifCN', 'serif'],
+    sans: ['NotoSansCJKsc', 'Noto Sans CJK SC', 'sans-serif'],
+    yahei: ['NotoSansCJKsc', 'Noto Sans CJK SC', 'sans-serif'],
+    kai: ['ARPLUKaiCN', 'AR PL UKai CN', 'serif'],
+    fangsong: ['ARPLFangSongCN', 'AR PL FangSong CN', 'serif'],
+  },
+  devtools: {
+    default: ['sans-serif'],
+    serif: ['SimSun', 'STSong', 'Songti SC', 'serif'],
+    sans: ['SimHei', 'HeitiSC', 'Heiti SC', 'sans-serif'],
+    yahei: ['MicrosoftYaHei', 'Microsoft YaHei', 'PingFangSC', 'PingFang SC', 'sans-serif'],
+    kai: ['KaiTi', 'STKaiti', 'Kaiti SC', 'serif'],
+    fangsong: ['FangSong', 'STFangsong', 'serif'],
+  },
 }
+const FONT_PROBE_TEXT = '字体Design01，。'
+// 探针宽度按 ctx 缓存（同一张画布 = 同一台设备同一套字库）；
+// 不跨 ctx 共享，避免不同画布 / 单测桩之间串味。
+const posterFontResolveCache = new WeakMap<any, Record<string, string>>()
+let posterFontFallbackCache: Record<string, string> = {}
+
 // 文字页的短标签：与后台「文字字体」六档一一对应，短名才塞得进一行胶囊
 const POSTER_FONT_OPTIONS = [
   { key: 'default', name: '系统' },
@@ -161,11 +191,65 @@ const POSTER_FONT_OPTIONS = [
   { key: 'fangsong', name: '仿宋' },
 ]
 const POSTER_FONT_KEYS = POSTER_FONT_OPTIONS.map((o) => o.key)
-export function posterFontStack(font?: string): string {
-  return POSTER_FONT_STACKS[font || 'default'] || 'sans-serif'
+function posterFontGeneric(key: string): string {
+  return key === 'serif' || key === 'kai' || key === 'fangsong' ? 'serif' : 'sans-serif'
 }
-export function posterFontDecl(size: number, weight?: string, font?: string): string {
-  return `${weight ? weight + ' ' : ''}${size}px ${posterFontStack(font)}`
+export function posterFontPlatform(): string {
+  if (typeof wx !== 'undefined' && wx.getSystemInfoSync) {
+    try {
+      const p = String((wx.getSystemInfoSync() as any).platform || 'devtools')
+      return p === 'ios' || p === 'android' ? p : 'devtools'
+    } catch (e) {
+      return 'devtools'
+    }
+  }
+  return 'devtools'
+}
+// 按平台 + 真机 measureText 探针选一个具体字族（不带逗号、不带引号）。
+// 探针宽度与 sans-serif 和通用兜底都不同，才判定该字族真被系统命中；
+// 否则回落通用兜底，避免「写了等于没写」。
+export function resolvePosterCanvasFont(font?: string, ctx?: any, platform?: string): string {
+  const key = font && POSTER_FONT_KEYS.indexOf(font) >= 0 ? font : 'default'
+  const plat = platform || posterFontPlatform()
+  const cacheKey = plat + ':' + key
+  const perCtx = !!(ctx && typeof WeakMap !== 'undefined')
+  const store = perCtx
+    ? posterFontResolveCache.get(ctx) || (posterFontResolveCache.set(ctx, {}), posterFontResolveCache.get(ctx)!)
+    : posterFontFallbackCache
+  if (store[cacheKey]) return store[cacheKey]
+  const generic = posterFontGeneric(key)
+  const candidates = (POSTER_FONT_CANDIDATES[plat] && POSTER_FONT_CANDIDATES[plat][key]) || [generic]
+  let chosen = generic
+  if (key !== 'default' && ctx && typeof ctx.measureText === 'function') {
+    const widthOf = (family: string) => {
+      ctx.font = '13px ' + family
+      return ctx.measureText(FONT_PROBE_TEXT).width
+    }
+    const wSans = widthOf('sans-serif')
+    const wGeneric = generic === 'sans-serif' ? wSans : widthOf(generic)
+    for (const c of candidates) {
+      const w = widthOf(c)
+      if (Math.abs(w - wSans) > 0.5 && Math.abs(w - wGeneric) > 0.5) {
+        chosen = c
+        break
+      }
+    }
+  } else {
+    chosen = key === 'default' ? 'sans-serif' : candidates[0]
+  }
+  store[cacheKey] = chosen
+  return chosen
+}
+export function clearPosterFontCache() {
+  posterFontFallbackCache = {}
+}
+export function posterFontStack(font?: string, ctx?: any): string {
+  // 已解析过的具体单字族（如 'Songti SC'）直接透传，别当成未知档位回落
+  if (font && POSTER_FONT_KEYS.indexOf(font) < 0 && font.indexOf(',') < 0) return font
+  return resolvePosterCanvasFont(font, ctx)
+}
+export function posterFontDecl(size: number, weight?: string, font?: string, ctx?: any): string {
+  return `${weight ? weight + ' ' : ''}${size}px ${posterFontStack(font, ctx)}`
 }
 
 const DEFAULT_LAYOUT = {
@@ -2423,10 +2507,14 @@ Page({
         // 量宽函数交给几何计算：夹紧要按真实字形宽度算，粗估会让「贴边」
         // 变成「差两个字出画」。measureText 只对当前 ctx.font 有效，
         // 所以每次量之前都要重设 font。
+        // 真机 Canvas 2D 只认单个系统字族：先按平台 + measureText 探针定档，
+        // 再把解析出的具体字族写进 geo.font，量宽与绘制全程同一个字族。
+        const resolvedFont = resolvePosterCanvasFont(that.data.layout.posterFont, ctx)
         const geo = that.computeGeometry(W, H, !!bgImg, (text: string, size: number, weight?: string, font?: string) => {
-          ctx.font = posterFontDecl(size, weight, font)
+          ctx.font = posterFontDecl(size, weight, font, ctx)
           return that.textWidth(ctx, text)
         })
+        geo.font = resolvedFont
         that._geo = geo
         that.reconcileOffsets(geo)
         that.syncQrRect(geo)
@@ -2441,7 +2529,7 @@ Page({
         // 当日风格：在顶部标题区现写日期（纯背景没有烧字，150px 留白正好）。
         // 节日/节气日不写——那些素材顶部已有标题，再叠会糊成一团。
         if (that.data.dailyLabel) {
-          drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont)
+          drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont, ctx)
         }
         if (avatarImg && geo.avatar) drawAvatar(ctx, avatarImg, geo.avatar)
 
@@ -2470,7 +2558,7 @@ Page({
           if (qrImg && geo.hint && geo.hint.show) {
             ctx.textAlign = 'center'
             ctx.fillStyle = geo.light ? 'rgba(255,255,255,0.78)' : '#666'
-            ctx.font = posterFontDecl(12, undefined, geo.font)
+            ctx.font = posterFontDecl(12, undefined, that.data.layout.posterFont, ctx)
             ctx.fillText('长按识别名片', geo.hint.x, geo.hint.y)
             ctx.textAlign = 'left'
           }
@@ -2624,7 +2712,7 @@ Page({
             : it.dim
               ? '#666666'
               : '#222222'
-      ctx.font = posterFontDecl(it.size, it.weight, geo.font)
+      ctx.font = posterFontDecl(it.size, it.weight, geo.font, ctx)
       ctx.textAlign = it.align || 'left'
       ctx.fillText(this.clip(ctx, it.text, it.maxWidth), it.x, it.y)
     }
@@ -3119,7 +3207,7 @@ export function dailyDateSpec(style: string, W: number) {
   return { size: 12, x: 20, y: 44, align: 'left' as const }
 }
 
-function drawDailyLabel(ctx: any, label: string, W: number, style: string, font?: string) {
+function drawDailyLabel(ctx: any, label: string, W: number, style: string, font?: string, fontCtx?: any) {
   if (!label) return
   const s = dailyDateSpec(style, W)
   ctx.save()
@@ -3128,7 +3216,7 @@ function drawDailyLabel(ctx: any, label: string, W: number, style: string, font?
   ctx.shadowBlur = 0
   ctx.shadowOffsetY = 0
   ctx.textAlign = s.align
-  ctx.font = posterFontDecl(s.size, undefined, font)
+  ctx.font = posterFontDecl(s.size, undefined, font, fontCtx)
   const tw = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * s.size
   const padX = 10
   const boxH = s.size + 12
