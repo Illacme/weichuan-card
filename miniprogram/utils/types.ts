@@ -239,7 +239,7 @@ export type HomeLayoutResp = Envelope & {
    * default=跟随当前风格，left/center/right 显式指定。
    */
   coverNameAlign?: string
-  /** 封面图名称字体档（0073）：default=系统字体，serif/sans/yahei/kai/fangsong 五款随包字体栈 */
+  /** 封面图名称字体档（0073）：default=系统字体，serif/sans/yahei/kai/fangsong/smiley/round 七款字体栈（后五款含动态子集） */
   coverNameFont?: string
   /** 封面图名称字重档（0073）：default=跟随风格，bold=加粗，normal=常规 */
   coverNameWeight?: string

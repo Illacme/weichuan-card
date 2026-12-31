@@ -749,7 +749,7 @@ paths:
                       显式指定。三处共用一套视觉语言。
                   coverNameFont:
                     type: string
-                    enum: [default, serif, sans, yahei, kai, fangsong]
+                    enum: [default, serif, sans, yahei, kai, fangsong, smiley, round]
                     default: default
                     description: >-
                       封面图名称的字体档（0073）。default = 不写 font-family，跟随系统；
@@ -3060,7 +3060,7 @@ paths:
                     showEmail: { type: boolean }
                     showQr: { type: boolean }
                     textColor: { type: string }
-                    posterFont: { type: string, enum: [default, serif, sans, yahei, kai, fangsong], description: 企业默认字体，与封面图名称字体同档；员工可在文字页覆盖，空串表示跟随企业 }
+                    posterFont: { type: string, enum: [default, serif, sans, yahei, kai, fangsong, smiley, round], description: 企业默认字体，与封面图名称字体同档；员工可在文字页覆盖，空串表示跟随企业 }
                     customText: { type: string, description: 企业默认标语；员工未填个人标语时生效 }
                     offsetX: { type: integer }
                     offsetY: { type: integer }
@@ -4861,7 +4861,7 @@ paths:
                           三处名称（业绩分类 / 精选案例 / 业务服务）共用一套。
                       coverNameFont:
                         type: string
-                        enum: [default, serif, sans, yahei, kai, fangsong]
+                        enum: [default, serif, sans, yahei, kai, fangsong, smiley, round]
                         default: default
                         description: >-
                           封面图名称字体档（0073）。default = 系统字体；serif=宋体 /
@@ -5163,7 +5163,7 @@ paths:
                     非法值归一 default，不拒整次保存。
                 coverNameFont:
                   type: string
-                  enum: [default, serif, sans, yahei, kai, fangsong]
+                  enum: [default, serif, sans, yahei, kai, fangsong, smiley, round]
                   description: >-
                     封面图名称字体档（0073）；指针语义，不传保持原值。
                     serif=宋体 / sans=黑体 / yahei=雅黑 / kai=楷体 / fangsong=仿宋，非法归一 default。
@@ -5954,11 +5954,11 @@ paths:
         按海报 / 首页封面名称实际文字切出 WOFF 子集，供小程序
         wx.loadFontFace({ scopes: ['native', 'webview'], global: true })
         注册到原生 Canvas 2D 与视图层 WXSS，解决 Android 无系统楷体 / 仿宋、
-        雅黑档与系统黑体同字形的问题。
-        原件为 SIL OFL 1.1（霞鹜文楷 / 寒蝉活仿宋）与 Apache 2.0
-        （Droid Sans Fallback，Google/Ascender 屏幕黑体）开源字体，
-        子集内字体族名改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei，
-        避开 OFL 保留字体名。
+        雅黑档与系统黑体同字形、以及得意黑 / 圆体本机无字库的问题。
+        原件为 SIL OFL 1.1（霞鹜文楷 / 寒蝉活仿宋 / 得意黑 / 寒蝉全圆体）
+        与 Apache 2.0（Droid Sans Fallback，Google/Ascender 屏幕黑体）开源字体，
+        子集内字体族名改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei /
+        WcPosterSmiley / WcPosterRound，避开 OFL 保留字体名。
         缓存键为「family + 有序去重字符集」SHA1，输出文件位于
         /poster-fonts/<sha1>.woff（nginx 静态路由：font/woff、CORS、长期缓存）。
         运行时依赖后端目录下 scripts/subset_poster_font.py 与 data/fonts/ 字体原件；
@@ -5967,10 +5967,10 @@ paths:
         - name: family
           in: query
           required: true
-          description: 字体档位；kai / fangsong / yahei 支持动态子集
+          description: 字体档位；kai / fangsong / yahei / smiley / round 支持动态子集
           schema:
             type: string
-            enum: [kai, fangsong, yahei]
+            enum: [kai, fangsong, yahei, smiley, round]
         - name: text
           in: query
           required: false
@@ -5996,8 +5996,8 @@ paths:
                     properties:
                       family:
                         type: string
-                        description: 子集字族名，WcPosterKai / WcPosterFangSong / WcPosterYaHei
-                        enum: [WcPosterKai, WcPosterFangSong, WcPosterYaHei]
+                        description: 子集字族名，WcPosterKai / WcPosterFangSong / WcPosterYaHei / WcPosterSmiley / WcPosterRound
+                        enum: [WcPosterKai, WcPosterFangSong, WcPosterYaHei, WcPosterSmiley, WcPosterRound]
                       path:
                         type: string
                         description: WOFF 静态路径，形如 /poster-fonts/<sha1>.woff
@@ -10388,7 +10388,7 @@ components:
           enum: [auto, light, dark]
         posterFont:
           type: string
-          enum: [default, serif, sans, yahei, kai, fangsong]
+          enum: [default, serif, sans, yahei, kai, fangsong, smiley, round]
           default: default
           description: 内容 / 日期 / 标语共用的字体，与封面图名称字体同档；企业模板给默认档，员工在文字页可覆盖，空串表示跟随企业
         customText:

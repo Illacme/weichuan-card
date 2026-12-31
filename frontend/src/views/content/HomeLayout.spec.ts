@@ -1256,7 +1256,7 @@ describe('content/HomeLayout', () => {
   //
   // 收敛的底线只有一条：**底层字段一个都不删，预设只是「一次填多档」**。
   // 因此这组守门盯的不是「预设好看不好看」，而是四件会静默出事的事：
-  //   ① 预设把某一档从表单里删掉（648 种组合里有一部分再也配不出来）；
+  //   ① 预设把某一档从表单里删掉（864 种组合里有一部分再也配不出来）；
   //   ② 载入时反过来「应用」了某个预设（客户自己存的组合被改写）；
   //   ③ 高亮不跟着手动改动掉（客户改了一档，界面还显示「海报标题」）；
   //   ④ 「自定义」做成按钮（一次误点把客户自己的组合重置掉）。
@@ -1454,7 +1454,7 @@ describe('content/HomeLayout', () => {
     }
     // 量尺自检：联合类型解析得出东西，否则下面的循环是空转
     expect(UNIONS.CoverNameAlign.length).toBe(4)
-    expect(UNIONS.CoverNameFont.length).toBe(6)
+    expect(UNIONS.CoverNameFont.length).toBe(8)
 
     const COVER_MAP: Record<string, string> = {
       align: 'CoverNameAlign', font: 'CoverNameFont', weight: 'CoverNameWeight',
@@ -1493,7 +1493,7 @@ describe('content/HomeLayout', () => {
     expect(checked, '一个预设取值都没校验到').toBeGreaterThan(30)
   })
 
-  it('收敛没有删档位：四组底层档位全在，组合数与文档一致（648 / 135 / 12 / 8）', () => {
+  it('收敛没有删档位：四组底层档位全在，组合数与文档一致（864 / 135 / 12 / 8）', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
 
     // 封面图名称五维：五组 radio 都还在，且每个允许值都能选到
@@ -1526,7 +1526,7 @@ describe('content/HomeLayout', () => {
       unionValues('CoverNameAlign').length * unionValues('CoverNameFont').length *
       unionValues('CoverNameWeight').length * unionValues('CoverNameStyle').length *
       unionValues('CoverNameSize').length
-    ).toBe(648)
+    ).toBe(864)
     expect(
       unionValues('FeatDotStyle').length * unionValues('FeatDotColor').length *
       unionValues('FeatDotSize').length * unionValues('FeatDotAlign').length

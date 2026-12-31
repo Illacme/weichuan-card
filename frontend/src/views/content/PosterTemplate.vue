@@ -128,7 +128,7 @@ const TEXT_COLORS = [
   { key: 'light', name: '浅色字' },
   { key: 'dark', name: '深色字' },
 ]
-// 与「外观风格」的封面图名称字体同一套六档，统一作用于海报的内容 / 日期 / 标语。
+// 与「外观风格」的封面图名称字体同一套八档，统一作用于海报的内容 / 日期 / 标语。
 const POSTER_FONTS = [
   { key: 'default', name: '系统字体（默认）' },
   { key: 'serif', name: '宋体' },
@@ -136,6 +136,8 @@ const POSTER_FONTS = [
   { key: 'yahei', name: '雅黑' },
   { key: 'kai', name: '楷体' },
   { key: 'fangsong', name: '仿宋' },
+  { key: 'smiley', name: '得意黑' },
+  { key: 'round', name: '圆体（寒蝉全圆体）' },
 ]
 // 默认值与后端 DefaultPosterLayout 一致：座机 / 邮箱默认关（以前从不出现在海报上），
 // 其余默认开（含小程序码——它是海报唯一的落地入口）。

@@ -1,12 +1,12 @@
-// 海报与首页封面名称的楷体 / 仿宋 / 雅黑动态子集加载器。
+// 海报与首页封面名称的楷体 / 仿宋 / 雅黑 / 得意黑 / 圆体动态子集加载器。
 //
 // 为什么按「实际文字」动态切 WOFF：完整中文字库几 MB~25MB，小程序不可能全量下发；
 // 按当前用到的字符集合切成几十~百来 KB 的 WOFF，
 // 再用 wx.loadFontFace({ scopes: ['native', 'webview'], global: true })
 // 同时注册到原生 Canvas 2D（海报）与视图层 WXSS（首页封面名称），
-// 就能让 Android / iOS 上都真正画出对应的楷书 / 仿宋 / 开源雅黑字形。
+// 就能让 Android / iOS 上都真正画出对应的楷书 / 仿宋 / 开源雅黑 / 得意黑 / 全圆体字形。
 //
-// 后端接口：GET /api/public/poster-font-subset?family=kai|fangsong|yahei&text=...
+// 后端接口：GET /api/public/poster-font-subset?family=kai|fangsong|yahei|smiley|round&text=...
 // 返回 { family: 'WcPosterKai', path: '/poster-fonts/<sha1>.woff' }，
 // 静态 WOFF 由 nginx 以 font/woff + 长期缓存 + CORS 吐出。
 // 原件为 SIL OFL 1.1 / Apache 2.0 开源字体，子集内字族名已改写，避开保留名。
@@ -23,6 +23,8 @@ export const POSTER_FONT_SUBSET_FAMILIES: Record<string, string> = {
   kai: 'WcPosterKai',
   fangsong: 'WcPosterFangSong',
   yahei: 'WcPosterYaHei',
+  smiley: 'WcPosterSmiley',
+  round: 'WcPosterRound',
 }
 export const POSTER_SUBSET_TEXT_MAX = 600
 // 海报固定文案与日期/联系方式标签基线；后端脚本也会补同一份基线，

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """按海报 / 首页封面名称实际文字生成 WOFF 字体子集（Python 3.6 兼容，fontTools 4.27）。
 
-用法：subset_poster_font.py <family:kai|fangsong|yahei> <text> <out.woff>
+用法：subset_poster_font.py <family:kai|fangsong|yahei|smiley|round> <text> <out.woff>
 字体原件放在 backend/data/fonts/，子集输出由后端指定路径，原子落盘。
 
 字体授权（均允许免费商用 / 嵌入 / 修改及子集再分发）：
@@ -14,10 +14,16 @@
               承袭 DFHeiW5-A 屏幕黑体风格，与 Android 自带思源黑体不同字形；
               Copyright 2008 The Android Open Source Project）
               https://www.apache.org/licenses/LICENSE-2.0.txt
-子集内字体族名一律改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei，
-避开 OFL 保留字体名，也不单独出售字体文件；Apache 2.0 许可文本随原件存放于
-data/fonts/LICENSE-DroidSansFallback-Apache-2.0.txt。
-字体原件（约 46MB）部署在后端 data/fonts/，不入库；服务器重建时须按上述来源
+  smiley   -> SmileySans-Oblique.ttf（得意黑，SIL OFL 1.1，Copyright 2022-2024 atelierAnchor；
+              保留字体名 Smiley / 得意黑；窄斜美术黑体，适合标题与标语，不宜排正文）
+              https://github.com/atelier-anchor/smiley-sans/blob/main/LICENSE
+  round    -> ChillRoundFRegular.ttf（寒蝉全圆体，SIL OFL 1.1，Copyright 2023 ChillType；
+              保留字体名 ChillRoundF / ChillRoundM；圆润亲和，与系统字库区分明显）
+              https://github.com/Warren2060/ChillRound/releases/tag/v3.200
+子集内字体族名一律改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei /
+WcPosterSmiley / WcPosterRound，避开 OFL 保留字体名，也不单独出售字体文件；
+各原件许可文本随原件存放于 data/fonts/LICENSE-*。
+字体原件（约 55MB）部署在后端 data/fonts/，不入库；服务器重建时须按上述来源
 重新下载并 pip install 'fonttools==4.27.1'（Python 3.6），否则子集接口回落失败。
 """
 import os
@@ -31,6 +37,8 @@ FONT_SOURCES = {
     'kai': ('LXGWWenKai-Regular.ttf', 'WcPosterKai'),
     'fangsong': ('ChillHuoFangSong_Regular.otf', 'WcPosterFangSong'),
     'yahei': ('DroidSansFallback.ttf', 'WcPosterYaHei'),
+    'smiley': ('SmileySans-Oblique.ttf', 'WcPosterSmiley'),
+    'round': ('ChillRoundFRegular.ttf', 'WcPosterRound'),
 }
 # 海报上的固定文案 + 数字/标点基线：让不同员工共用同一批基线条目，
 # 子集只额外携带姓名、公司、标语等动态字符，体积通常只有几十 KB。

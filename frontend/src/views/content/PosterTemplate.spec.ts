@@ -187,10 +187,10 @@ describe('content/PosterTemplate', () => {
     const tplNames = tplItem.findAll('.el-radio').map((b: any) => b.text())
     for (const n of ['居中', '双栏', '横幅', '环徽', '压卡']) expect(tplNames).toContain(n)
     expect(tplItem.findAll('.el-radio').length).toBe(12)
-    // 文字字体与封面图名称字体同档，六档齐全且默认档选中
+    // 文字字体与封面图名称字体同档，八档齐全且默认档选中
     const fontItem = formItem(w, '文字字体')
     const fontNames = fontItem.findAll('.el-radio').map((b: any) => b.text())
-    expect(fontNames).toEqual(['系统字体（默认）', '宋体', '黑体', '雅黑', '楷体', '仿宋'])
+    expect(fontNames).toEqual(['系统字体（默认）', '宋体', '黑体', '雅黑', '楷体', '仿宋', '得意黑', '圆体（寒蝉全圆体）'])
     expect(fontItem.find('.el-radio.on').text()).toBe('系统字体（默认）')
     // 手机开关为关（false），小程序码为开（true）
     expect(formItem(w, '手机').find('.el-switch').attributes('data-on')).toBe('false')
@@ -223,7 +223,7 @@ describe('content/PosterTemplate', () => {
     expect(w.find('.dirty-tag').exists()).toBe(false)
   })
 
-  it('文字字体可选六档：改字体出现未保存标记并随保存提交，回显企业已设字体', async () => {
+  it('文字字体可选八档：改字体出现未保存标记并随保存提交，回显企业已设字体', async () => {
     const w = await mountPage({})
     const kai = formItem(w, '文字字体').findAll('.el-radio').find((b: any) => b.text() === '楷体')
     await kai!.trigger('click')

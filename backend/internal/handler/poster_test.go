@@ -118,7 +118,7 @@ func TestPosterLayoutPatchWhitelist(t *testing.T) {
 }
 
 func TestPosterLayoutPatchFontWhitelist(t *testing.T) {
-	// 海报字体与封面图名称字体同一套六档，脏值落默认（不进画布）
+	// 海报字体与封面图名称字体同一套八档，脏值落默认（不进画布）
 	bad := "evil-font"
 	require.Equal(t, PosterFontDefault, posterLayoutPatch{PosterFont: &bad}.resolve().PosterFont)
 	// 没表态字体时留空串（合并时继承企业默认），与显式选「系统默认」区分
@@ -129,6 +129,7 @@ func TestPosterLayoutPatchFontWhitelist(t *testing.T) {
 	for _, f := range []string{
 		PosterFontDefault, PosterFontSerif, PosterFontSans,
 		PosterFontYaHei, PosterFontKai, PosterFontFangSong,
+		PosterFontSmiley, PosterFontRound,
 	} {
 		v := f
 		require.Equal(t, f, posterLayoutPatch{PosterFont: &v}.resolve().PosterFont)

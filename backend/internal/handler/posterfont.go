@@ -17,20 +17,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 海报与首页封面名称的动态字体子集（楷体 / 仿宋 / 雅黑）。
+// 海报与首页封面名称的动态字体子集（楷体 / 仿宋 / 雅黑 / 得意黑 / 圆体）。
 //
 // 为什么需要：Android AOSP 系统没有楷体/仿宋，雅黑档也只有思源黑体（与系统
 // 默认 / 黑体同字形），微信原生 Canvas 2D 的 ctx.font 对具名中文字族解析也不稳。
 // 用按「实际文字」动态切出的 WOFF 子集 + wx.loadFontFace(scopes:['native','webview'])，
-// 可以让这三档在所有机型上真正区分字形，同时子集只有几十到百来 KB，
+// 可以让这五档在所有机型上真正区分字形，同时子集只有几十到百来 KB，
 // 不必下发完整中文字库。
 //
 // 原件（均允许免费商用 / 嵌入 / 子集再分发）：
 //   kai      = 霞鹜文楷 LXGWWenKai-Regular.ttf（SIL OFL 1.1）
 //   fangsong = 寒蝉活仿宋 ChillHuoFangSong_Regular.otf（SIL OFL 1.1）
 //   yahei    = Droid Sans Fallback DroidSansFallback.ttf（Apache 2.0，Google/Ascender）
-// 子集内字体族名改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei，
-// 避开 OFL 保留字体名。
+//   smiley   = 得意黑 SmileySans-Oblique.ttf（SIL OFL 1.1，atelierAnchor）
+//   round    = 寒蝉全圆体 ChillRoundFRegular.ttf（SIL OFL 1.1，ChillType）
+// 子集内字体族名改写为 WcPosterKai / WcPosterFangSong / WcPosterYaHei /
+// WcPosterSmiley / WcPosterRound，避开 OFL 保留字体名。
 
 const (
 	posterSubsetMaxRunes = 600
@@ -44,11 +46,13 @@ var (
 		PosterFontKai:      "WcPosterKai",
 		PosterFontFangSong: "WcPosterFangSong",
 		PosterFontYaHei:    "WcPosterYaHei",
+		PosterFontSmiley:   "WcPosterSmiley",
+		PosterFontRound:    "WcPosterRound",
 	}
 )
 
 // RegisterPosterFont 注册公开只读子集接口；root 为后端目录（其下 data/fonts 与 scripts/）。
-// 支持 kai / fangsong / yahei 三档，与 model.CoverNameFont* 六档一一对应。
+// 支持 kai / fangsong / yahei / smiley / round 五档，与 model.CoverNameFont* 八档对应。
 func RegisterPosterFont(r *gin.Engine, root string) {
 	posterFontRoot = root
 	r.GET("/api/public/poster-font-subset", func(c *gin.Context) {

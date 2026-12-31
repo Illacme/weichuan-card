@@ -281,15 +281,17 @@
         <view class="chip {{layout.textColor === 'light' ? 'on' : ''}}" data-color="light" bindtap="pickTextColor">浅色</view>
         <view class="chip {{layout.textColor === 'dark' ? 'on' : ''}}" data-color="dark" bindtap="pickTextColor">深色</view>
       </view>
-      <view class="opt-chips font-row">
+      <view class="font-row">
         <text class="opt-sub">字体</text>
-        <view
-          wx:for="{{posterFontOptions}}"
-          wx:key="key"
-          class="chip {{layout.posterFont === item.key ? 'on' : ''}}"
-          data-font="{{item.key}}"
-          bindtap="pickPosterFont"
-        >{{item.name}}</view>
+        <view class="font-chips">
+          <view
+            wx:for="{{posterFontOptions}}"
+            wx:key="key"
+            class="chip {{layout.posterFont === item.key ? 'on' : ''}}"
+            data-font="{{item.key}}"
+            bindtap="pickPosterFont"
+          >{{item.name}}</view>
+        </view>
       </view>
       <view class="custom-row">
         <text class="opt-sub">标语</text>

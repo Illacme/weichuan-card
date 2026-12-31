@@ -92,6 +92,25 @@ describe('海报动态字体子集加载器', () => {
     expect(fontMod.resolvePosterCanvasFont('sans')).not.toContain('WcPosterYaHei')
   })
 
+  it('得意黑 / 圆体走 WcPosterSmiley / WcPosterRound 子集，与系统无衬线区分', async () => {
+    const loader = await import('../utils/posterFontLoader')
+    const fontMod = await import('../utils/posterFont')
+    const text = loader.collectPosterText(CARD, LAYOUT)
+    for (const tc of [
+      { key: 'smiley', family: 'WcPosterSmiley', path: '/poster-fonts/11223344.woff', label: '得意黑' },
+      { key: 'round', family: 'WcPosterRound', path: '/poster-fonts/55667788.woff', label: '圆体' },
+    ]) {
+      mocks.request.mockResolvedValueOnce({ code: 0, data: { family: tc.family, path: tc.path } })
+      const alias = await loader.ensurePosterFont(tc.key, text)
+      expect(alias).toBe(tc.family + '_' + tc.path.split('/').pop()!.slice(0, 8))
+      expect(mocks.request.mock.calls[mocks.request.mock.calls.length - 1][2].family).toBe(tc.key)
+      expect(fontMod.resolvePosterCanvasFont(tc.key)).toBe(alias)
+      expect(fontMod.diagnosePosterFonts().find((r) => r.k === tc.label)!.v).toContain('自托管' + tc.label + '子集已加载')
+    }
+    expect(fontMod.resolvePosterCanvasFont('sans')).not.toContain('WcPosterSmiley')
+    expect(fontMod.resolvePosterCanvasFont('sans')).not.toContain('WcPosterRound')
+  })
+
   it('相同字符集（顺序不同）复用同一份子集，不重复请求也不重复 loadFontFace', async () => {
     const loader = await import('../utils/posterFontLoader')
     expect(loader.posterTextKey('张伟ABC')).toBe(loader.posterTextKey('伟张CBA'))
@@ -209,6 +228,8 @@ describe('海报页接入动态子集', () => {
     const fontTs = readFileSync(resolve(base, 'utils/posterFont.ts'), 'utf8')
     expect(fontTs).toContain('if (custom) return custom')
     expect(fontTs).toContain("{ key: 'yahei', name: '雅黑' }")
+    expect(fontTs).toContain("{ key: 'smiley', name: '得意黑' }")
+    expect(fontTs).toContain("{ key: 'round', name: '圆体' }")
     expect(fontTs).not.toContain('微软雅黑')
   })
 })

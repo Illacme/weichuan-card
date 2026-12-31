@@ -67,4 +67,17 @@ func TestPosterFontSubsetEndpoint(t *testing.T) {
 	ydata, err := ioutil.ReadFile(filepath.Join(root, "data", "poster-fonts", subsetKey("yahei", "机电安装")+".woff"))
 	require.NoError(t, err)
 	require.Contains(t, string(ydata), "yahei|机电安装")
+
+	// 得意黑 / 圆体：两套新增开源子集同样走白名单并改写保留字体名
+	for _, tc := range []struct{ family, custom string }{
+		{PosterFontSmiley, "WcPosterSmiley"},
+		{PosterFontRound, "WcPosterRound"},
+	} {
+		w := get("/api/public/poster-font-subset?family=" + tc.family + "&text=" + url.QueryEscape("张伟机电"))
+		require.Contains(t, w.Body.String(), `"code":0`)
+		require.Contains(t, w.Body.String(), `"family":"`+tc.custom+`"`)
+		data, err := ioutil.ReadFile(filepath.Join(root, "data", "poster-fonts", subsetKey(tc.family, "张伟机电")+".woff"))
+		require.NoError(t, err)
+		require.Contains(t, string(data), tc.family+"|张伟机电")
+	}
 }

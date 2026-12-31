@@ -3663,7 +3663,7 @@ describe('poster 页 · 企业默认字体与真机单字族解析', () => {
     return page
   }
 
-  it('六档字体解析为单个系统字族（无逗号 / 引号），避开微信原生 Canvas 静默回退；脏值落默认', async () => {
+  it('八档字体解析为单个系统字族（无逗号 / 引号），避开微信原生 Canvas 静默回退；脏值落默认', async () => {
     const mod = await import('../pages/poster/poster')
     mod.clearPosterFontCache()
     expect(mod.posterFontStack('default')).toBe('sans-serif')
@@ -3695,7 +3695,7 @@ describe('poster 页 · 企业默认字体与真机单字族解析', () => {
     expect(mod.resolvePosterCanvasFont('fangsong', andCtx, 'android')).toBe('serif')
     expect(mod.resolvePosterCanvasFont('serif', andCtx, 'android')).toBe('serif')
 
-    for (const k of ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong']) {
+    for (const k of ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong', 'smiley', 'round']) {
       const fam = mod.posterFontStack(k, iosCtx)
       expect(fam).not.toContain(',')
       expect(fam).not.toContain('"')
@@ -3801,7 +3801,7 @@ describe('poster 页 · 企业默认字体与真机单字族解析', () => {
     expect(day2.font).toBe('12px sans-serif')
   })
 
-  it('静态守门：文字页提供六档字体覆盖，内容 / 日期 / 标语共用同一字体声明', async () => {
+  it('静态守门：文字页提供八档字体覆盖，内容 / 日期 / 标语共用同一字体声明', async () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
     const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
@@ -3828,7 +3828,7 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     return page
   }
 
-  it('文字页六档字体可独立设置：不退出跟随企业，绘制切换字体栈，保存带具体档位', async () => {
+  it('文字页八档字体可独立设置：不退出跟随企业，绘制切换字体栈，保存带具体档位', async () => {
     const page = await boot({
       code: 0,
       data: {
@@ -3839,7 +3839,7 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
       },
     })
     expect(page.data.posterFontOverride).toBe(false)
-    expect(page.data.posterFontOptions.map((o: any) => o.name)).toEqual(['系统', '宋体', '黑体', '雅黑', '楷体', '仿宋'])
+    expect(page.data.posterFontOptions.map((o: any) => o.name)).toEqual(['系统', '宋体', '黑体', '雅黑', '楷体', '仿宋', '得意黑', '圆体'])
 
     // 切换前画布里的真实字形声明
     await page.draw()

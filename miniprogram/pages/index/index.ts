@@ -84,7 +84,7 @@ export function introNeedsClamp(intro: string, clamp: number): boolean {
 // default 必须留在白名单里且是缺省：它表示「不加任何规则、跟随当前风格」，
 // 存量租户升级后逐像素不变；未知值归一到 default 而不是某个具体档，避免静默改版。
 const COVER_NAME_ALIGNS = ['default', 'left', 'center', 'right']
-const COVER_NAME_FONTS = ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong']
+const COVER_NAME_FONTS = ['default', 'serif', 'sans', 'yahei', 'kai', 'fangsong', 'smiley', 'round']
 const COVER_NAME_WEIGHTS = ['default', 'bold', 'normal']
 const COVER_NAME_STYLES = ['default', 'italic', 'normal']
 const COVER_NAME_SIZES = ['large', 'medium', 'small']
