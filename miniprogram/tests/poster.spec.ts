@@ -3915,6 +3915,10 @@ describe('poster 页 · 文字页字体设置与企业默认标语', () => {
     expect(text).toContain('bindtap="pickPosterFont"')
     expect(text).not.toContain('默认跟随企业字体')
     expect(text).toContain('留空则显示企业默认标语')
+    // 标语是员工最常改的个人内容，排在配色 / 字体之前（先写什么、再调外观）
+    expect(text.indexOf('custom-row')).toBeGreaterThanOrEqual(0)
+    expect(text.indexOf('custom-row')).toBeLessThan(text.indexOf('>配色</text>'))
+    expect(text.indexOf('custom-row')).toBeLessThan(text.indexOf('font-row'))
     expect(ts).toContain("{ field: 'showQr', label: '小程序码' }")
     expect(wxss).toContain('.font-row .chip {')
   })

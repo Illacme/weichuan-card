@@ -271,10 +271,26 @@
       <view class="empty-tip" wx:if="{{emptyFields.length}}">标「未填」的项目前资料为空，补充员工/企业资料后才会出现在海报上</view>
     </block>
 
-    <!-- 文字：整体明暗色系 + 一句话自定义文案。
-         配色是整张海报内容的明暗基调（企业模板管控）；标语是「我的签名」，
-         内容归员工个人。字号 / 字重属尺寸维度，放在「大小」页签。 -->
+    <!-- 文字：一句话自定义标语 + 整体明暗色系 + 字体。
+         标语是「我的签名」，归员工个人且最常改，放在最上面（先写什么、再调外观）；
+         配色是整张海报内容的明暗基调（企业模板管控）；
+         字号 / 字重属尺寸维度，放在「大小」页签。 -->
     <block wx:if="{{tool === 'text'}}">
+      <view class="custom-row">
+        <text class="opt-sub">标语</text>
+        <input
+          class="custom-input"
+          type="text"
+          value="{{layout.customText}}"
+          placeholder="{{companySlogan ? '留空则显示企业默认标语' : '加一句话，如「24 小时上门维修」'}}"
+          placeholder-class="custom-ph"
+          maxlength="{{customMax}}"
+          confirm-type="done"
+          bindinput="onCustomText"
+          bindblur="commitCustomText"
+        />
+        <text class="custom-clear" wx:if="{{layout.customText}}" bindtap="clearCustomText">清空</text>
+      </view>
       <view class="opt-chips">
         <text class="opt-sub">配色</text>
         <view class="chip {{layout.textColor === 'auto' ? 'on' : ''}}" data-color="auto" bindtap="pickTextColor">自动</view>
@@ -292,21 +308,6 @@
             bindtap="pickPosterFont"
           >{{item.name}}</view>
         </view>
-      </view>
-      <view class="custom-row">
-        <text class="opt-sub">标语</text>
-        <input
-          class="custom-input"
-          type="text"
-          value="{{layout.customText}}"
-          placeholder="{{companySlogan ? '留空则显示企业默认标语' : '加一句话，如「24 小时上门维修」'}}"
-          placeholder-class="custom-ph"
-          maxlength="{{customMax}}"
-          confirm-type="done"
-          bindinput="onCustomText"
-          bindblur="commitCustomText"
-        />
-        <text class="custom-clear" wx:if="{{layout.customText}}" bindtap="clearCustomText">清空</text>
       </view>
     </block>
 
