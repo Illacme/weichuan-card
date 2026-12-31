@@ -548,6 +548,59 @@ describe('驳回理由快捷模板', () => {
   })
 })
 
+describe('名片修改头像预览', () => {
+  const MOD_ROW = {
+    id: 9,
+    staffId: 4,
+    status: 'pending',
+    createdAt: '2027-01-01T07:38:00+08:00',
+    snapshot: JSON.stringify({ avatar: 't/7/avatar/abc.jpg', name: '笑忘书' }),
+    avatarUrl: '/uploads/t/7/avatar/abc.jpg',
+  }
+
+  it('decorateModify 把后端解析出的 avatarUrl 拼成端上可访问的绝对 URL', async () => {
+    const mod: any = await import('../pages/admin/apply/apply')
+    const view = mod.decorateModify(MOD_ROW)
+    expect(view.avatarUrl).toContain('/uploads/t/7/avatar/abc.jpg')
+    expect(view.avatarUrl.startsWith('https://') || view.avatarUrl.startsWith('http://')).toBe(true)
+    expect(view.lines).toContain('头像：已更换')
+    expect(view.lines.some((l: string) => l.includes('t/7/avatar'))).toBe(false,
+      '裸键路径绝不摊进文字行')
+  })
+
+  it('后端没给 avatarUrl（旧快照 / 引用非法）时退回纯文字，avatarUrl 为空串', async () => {
+    const mod: any = await import('../pages/admin/apply/apply')
+    const view = mod.decorateModify({ ...MOD_ROW, avatarUrl: '' })
+    expect(view.avatarUrl).toBe('')
+    expect(view.lines).toContain('头像：已更换')
+  })
+
+  it('列表链路落到卡片：avatarUrl 拼成绝对 URL；点预览调 wx.previewImage；裂图清空该行', async () => {
+    mocks.hasAdminToken.mockReturnValue(true)
+    // 首次 onShow 走 open 队列，切到 modify 页签后本行经 decorateModify 生成卡片
+    mocks.adminRequest.mockResolvedValue({ code: 0, data: [MOD_ROW], total: 1, page: 1, size: 20 })
+    const p = await page()
+    p.onShow()
+    await flush()
+    p.onTabChange({ currentTarget: { dataset: { tab: 'modify' } } })
+    await flush()
+
+    expect(p.data.list[0].avatarUrl).toContain('/uploads/t/7/avatar/abc.jpg')
+    expect(p.data.list[0].avatarUrl.startsWith('https://')).toBe(true)
+
+    wxStub.previewImage = vi.fn()
+    p.onPreviewAvatar({ currentTarget: { dataset: { url: p.data.list[0].avatarUrl } } })
+    expect(wxStub.previewImage).toHaveBeenCalledTimes(1)
+    expect(wxStub.previewImage.mock.calls[0][0].urls[0]).toContain('/uploads/t/7/avatar/abc.jpg')
+
+    // harness 的 setData 是 Object.assign 最小子集，不解析 'list[0].x' 路径键
+    // （与 img_fallback.spec 同口径）：这里钉住路径更新调用本身
+    const spy = vi.spyOn(p, 'setData')
+    p.onAvatarErr({ currentTarget: { dataset: { idx: 0 } } })
+    expect(spy).toHaveBeenCalledWith({ 'list[0].avatarUrl': '' })
+  })
+})
+
 describe('静态守门', () => {
   const appJSON = JSON.parse(readFileSync(resolve(HERE, '../app.json'), 'utf8'))
   const applyTS = code(readFileSync(resolve(HERE, '../pages/admin/apply/apply.ts'), 'utf8'))
@@ -569,7 +622,11 @@ describe('静态守门', () => {
 
   it('审核页用管理员通道，绝不混用员工 request（否则带的是 empToken，每条都 403）', () => {
     expect(applyTS).toContain("from '../../../utils/adminRequest'")
-    expect(applyTS).not.toMatch(/from '\.\.\/\.\.\/\.\.\/utils\/request'/)
+    // 员工 request 模块只允许取 assetUrl（纯 URL 拼接，不发请求，与 admin/home、
+    // admin/content 同模式）；request() 调用本身绝不能出现。
+    expect(applyTS).not.toMatch(/import\s*\{[^}]*\brequest\b[^}]*\}\s*from '\.\.\/\.\.\/\.\.\/utils\/request'/)
+    expect(applyTS).toContain("import { assetUrl } from '../../../utils/request'")
+    expect(applyTS).not.toMatch(/\brequest\s*[<(]/)
     expect(applyTS).toContain("'/api/admin/apply/'")
     // 自动微信免密是限流误伤的根因，只能存在于 utils/adminEntry.ts
     expect(applyTS).not.toContain('/api/admin/login/wechat')
@@ -590,6 +647,16 @@ describe('静态守门', () => {
     expect(applyWXML).toContain('<textarea')
     expect(applyWXML).toContain('onRejectInput')
     expect(applyTS).not.toContain('editable: true')
+  })
+
+  it('名片修改卡片渲染头像预览：bindtap 放大 + binderror 收图，缺图时纯文字兜底', () => {
+    expect(applyWXML).toContain('apv-avatar')
+    expect(applyWXML).toContain('wx:if="{{item.avatarUrl}}"')
+    expect(applyWXML).toContain('mode="aspectFill"')
+    expect(applyWXML).toContain('bindtap="onPreviewAvatar"')
+    expect(applyWXML).toContain('binderror="onAvatarErr"')
+    expect(applyTS).toContain('onPreviewAvatar')
+    expect(applyTS).toContain('onAvatarErr')
   })
 
   it('常用理由 chip 用短标签展示、dataset 传索引；填入的仍是长文案', () => {

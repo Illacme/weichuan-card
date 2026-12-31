@@ -635,7 +635,25 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		var list []model.CardModifyApply
 		total, page := pagedQuery(q, "created_at desc", &list, page, size)
-		pagedOK(c, list, total, page, size)
+		// 出参附加 avatarUrl：快照里的头像已归一成裸键（t/<cid>/...），审核人看到
+		// 「头像：已更换」却不知道换成了什么图，等于闭着眼审批。按后台出参纪律
+		// （model/refs.go 头注）传 PlatformOrigin：本地存储回相对 /uploads/...，
+		// 端上 assetUrl 自行拼基址；云存储回绝对 URL。只读不写库，符合出参解析纪律。
+		// 解析失败（脏快照 / 空头像）回空串：只损失预览，绝不让列表崩掉。
+		out := make([]gin.H, 0, len(list))
+		for i := range list {
+			b, err := json.Marshal(list[i])
+			var m map[string]any
+			if err == nil {
+				_ = json.Unmarshal(b, &m)
+			}
+			if m == nil {
+				m = gin.H{}
+			}
+			m["avatarUrl"] = modifySnapshotAvatarURL(list[i].Snapshot)
+			out = append(out, m)
+		}
+		pagedOK(c, out, total, page, size)
 	})
 
 	// 名片修改通过 → 应用快照到员工（按租户校验）
@@ -1501,4 +1519,22 @@ func genPassword() (string, error) {
 		b[i] = chars[n.Int64()]
 	}
 	return string(b), nil
+}
+
+// modifySnapshotAvatarURL 从名片修改快照 JSON 里取 avatar 并解析成端上可访问的 URL。
+//
+// 快照里的头像在提交时已归一成裸键（t/<cid>/...）：审核人只看到「头像：已更换」，
+// 却不知道换成了什么图，等于闭着眼审批——所以列表出参要把键还原成 URL。
+// 后台出参一律 PlatformOrigin（model/refs.go 头注）：后台跑在平台域名下，
+// /uploads/ 同源可达；本地存储返回相对路径，小程序 assetUrl 自行拼基址，
+// 云存储回绝对 URL（assetUrl 对 ^https?:// 原样返回）。
+//
+// 快照解析失败 / 头像为空 / 引用非法一律回空串：这里只服务于审核预览，
+// 绝不能因为一条脏数据让整个审核列表挂掉。
+func modifySnapshotAvatarURL(snapshot string) string {
+	var patch map[string]string
+	if json.Unmarshal([]byte(snapshot), &patch) != nil {
+		return ""
+	}
+	return model.ResolveResourceRef(patch["avatar"], model.PlatformOrigin())
 }

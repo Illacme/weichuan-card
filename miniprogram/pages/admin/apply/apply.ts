@@ -12,6 +12,7 @@
 //   3) 驳回理由用页内输入框而不是 wx.showModal 的 editable（后者要基础库 2.17.1，
 //      低版本会静默变普通弹窗，理由根本填不进去）。
 import { adminRequest, hasAdminToken, clearAdminAuth } from '../../../utils/adminRequest'
+import { assetUrl } from '../../../utils/request'
 import { LOGIN_PAGE, endAdminSession } from '../../../utils/adminEntry'
 import { latestGuard, isSuperseded, type RequestSignal } from '../../../utils/latest'
 import { accountShareText } from '../../../utils/accountShare'
@@ -91,6 +92,10 @@ export function buildAccountShare(staffId: any, name: any, phone: any, password:
 // 绝不让整个列表因为一条脏数据崩掉。
 export function decorateModify(row: any): any {
   let lines: string[] = []
+  // 头像预览：后端列表出参把快照里的裸键解析成可访问 URL（avatarUrl），
+  // 这里只过 assetUrl 拼基址。后端没给（旧快照没头像 / 引用非法）就为空串，
+  // 卡片退回纯文字「头像：已更换」，绝不因为预览缺失影响审核动作。
+  let avatarUrl = ''
   try {
     const patch = JSON.parse(row.snapshot || '{}')
     lines = Object.keys(patch).map((k) => {
@@ -99,6 +104,7 @@ export function decorateModify(row: any): any {
       if (k === 'avatar') return '头像：已更换'
       return `${label}：${patch[k] === '' ? '（清空）' : patch[k]}`
     })
+    if (row.avatarUrl) avatarUrl = assetUrl(row.avatarUrl)
   } catch (err) {
     lines = ['变更内容无法解析，请在电脑端查看']
   }
@@ -107,6 +113,7 @@ export function decorateModify(row: any): any {
     time: fmtTime(row.createdAt),
     name: '员工编号 ' + row.staffId,
     lines,
+    avatarUrl,
     status: row.status,
     statusText: STATUS_TEXT[row.status] || row.status,
     pending: row.status === 'pending',
@@ -245,6 +252,19 @@ Page({
 
   onRetry() {
     this.load(1, true)
+  },
+
+  // 点头像预览大图：审核的就是这张图，小图看不清细节时能放大确认。
+  onPreviewAvatar(e: any) {
+    const url = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.url
+    if (url) wx.previewImage({ urls: [url] })
+  },
+
+  // 预览裂图（令牌式 URL 过期 / 文件被清）就收掉图，卡片退回纯文字行，
+  // 不留一张系统裂图占位。
+  onAvatarErr(e: any) {
+    const idx = Number(e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.idx)
+    if (this.data.list[idx]) this.setData({ [`list[${idx}].avatarUrl`]: '' })
   },
 
   onRetryMore() {
