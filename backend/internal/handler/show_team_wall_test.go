@@ -35,8 +35,9 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, true, body["showTeamWall"])
 	require.Len(t, body["data"].([]interface{}), 1, "缺省应在门户展示员工名单")
 
-	// 2. 显式关闭：三个端点一律 false，/api/team 不吐任何员工名单，
-	// 但企业门面（抬头 / 电话 / 地址 / 简介 / 视频）照常下发。
+	// 2. 显式关闭：开关只管「企业门户页底部员工宫格」的露出（company-card 按
+	// showTeamWall 收起整块），/api/team 仍照常下发名单——小程序「我的 → 团队成员」
+	// 由员工级授权控制，不能因门户关闭把已授权员工拦成空白页。
 	_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
 		"showTeamWall": false,
 	}, adminToken)
@@ -47,10 +48,9 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, false, body["showTeamWall"])
 
 	_, body = anon.do("GET", "/api/team?companyId=1", nil, "")
-	require.EqualValues(t, false, body["showTeamWall"])
-	require.Empty(t, body["data"].([]interface{}), "关掉员工名片墙后 /api/team 不得泄露员工名单")
-	require.EqualValues(t, 0, body["total"])
-	require.EqualValues(t, false, body["hasMore"])
+	require.EqualValues(t, false, body["showTeamWall"], "门户宫格开关关闭")
+	require.Len(t, body["data"].([]interface{}), 1, "开关不拦名单：团队成员页仍要能展示全员")
+	require.EqualValues(t, 1, body["total"])
 	comp, ok := body["company"].(map[string]interface{})
 	require.True(t, ok, "企业门面字段必须照常下发")
 	for _, key := range []string{"tel", "address", "introText", "video"} {
@@ -64,7 +64,7 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	_, body = anon.do("GET", "/api/team?companyId=1", nil, "")
 	require.EqualValues(t, false, body["showTeamWall"])
-	require.Empty(t, body["data"].([]interface{}))
+	require.Len(t, body["data"].([]interface{}), 1)
 
 	// 4. 员工个人分享链不受影响：开关只管门户/名片墙的名单露出，
 	// 员工发给客户的个人名片仍照常打开。
@@ -98,7 +98,7 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company2), nil, "")
 	require.EqualValues(t, false, body["showTeamWall"])
-	require.Empty(t, body["data"].([]interface{}))
+	require.Len(t, body["data"].([]interface{}), 1, "开关只隐藏门户宫格，名单照常下发")
 	_, body = anon.do("GET", "/api/team?companyId=1", nil, "")
 	require.EqualValues(t, true, body["showTeamWall"])
 	require.Len(t, body["data"].([]interface{}), 1)
@@ -121,13 +121,13 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, true, body["showTeamWall"])
 }
 
-// 「我的 → 团队成员」入口必须与门户员工名片墙同口径。
+// 「我的 → 团队成员」入口只受员工级功能授权控制，与门户员工名片墙开关无关。
 //
-// 员工级 showTeamEntry 与企业级 showTeamWall 是两套开关：若企业关了名片墙而
-// 员工授权仍开着，/api/team 会按设计只回空名单且 showTeamWall=false，小程序
-// team.wxml 随即收掉整块内容，用户看到的就是一张只剩导航栏的空白页。
-// 因此 /api/employee/me 的 showTeamEntry 必须同时满足两个开关。
-func TestTeamEntryFollowsShowTeamWall(t *testing.T) {
+// 门户员工名片墙（showTeamWall）只管企业门户页底部的员工宫格是否露出；员工端
+// 菜单授权（showTeamEntry）由后台「员工管理 → 功能授权」逐人控制。两者是两套
+// 独立开关：企业关闭门户宫格时，已授权员工的入口仍须可见，且 /api/team 仍须
+// 返回名单，否则点进去只剩导航栏（空白页）。
+func TestTeamEntryIndependentOfPortalWall(t *testing.T) {
 	r, db := setupSQLiteEngineWithDB(t)
 	c := newTestClient(r, t)
 	adminToken := loginAdmin(t, c)
@@ -152,33 +152,35 @@ func TestTeamEntryFollowsShowTeamWall(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	empToken := body["token"].(string)
 
-	// 1. 名片墙缺省开启：入口可见，且 /api/team 确实下发名单。
+	// 1. 门户宫格缺省开启：入口可见，/api/team 下发名单。
 	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
 	require.EqualValues(t, 0, body["code"])
-	require.Equal(t, true, body["showTeamEntry"], "名片墙开启时授权员工应看到入口")
+	require.Equal(t, true, body["showTeamEntry"])
 	_, body = newTestClient(r, t).do("GET", "/api/team?companyId=1", nil, "")
 	require.EqualValues(t, true, body["showTeamWall"])
 	require.Len(t, body["data"].([]interface{}), 1)
 
-	// 2. 企业关闭门户名片墙：入口必须一起收掉，避免点进只剩导航栏的空白页。
+	// 2. 企业关闭门户员工名片墙：入口仍可见（只受员工级授权控制），且名单仍下发。
 	_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
 		"showTeamWall": false,
 	}, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
 	require.EqualValues(t, 0, body["code"])
-	require.Equal(t, false, body["showTeamEntry"], "名片墙关闭后入口必须隐藏")
-	// 员工级授权本身不被清掉，企业重新打开名片墙即恢复。
-	var e model.Employee
-	require.NoError(t, db.First(&e, staffID).Error)
-	require.True(t, e.ShowTeamEntry, "收紧入口不得改写员工授权列")
+	require.Equal(t, true, body["showTeamEntry"], "门户宫格关闭不影响员工端团队成员授权")
+	_, body = newTestClient(r, t).do("GET", "/api/team?companyId=1", nil, "")
+	require.EqualValues(t, false, body["showTeamWall"], "门户宫格按开关收起")
+	require.Len(t, body["data"].([]interface{}), 1, "团队成员页仍需拿到名单，不能空白")
 
-	// 3. 重新打开名片墙：入口自动恢复，无需管理员重新开关员工授权。
-	_, body = c.do("PUT", "/api/admin/home-layout", map[string]interface{}{
-		"showTeamWall": true,
+	// 3. 员工级授权关闭后入口才隐藏，与门户开关无关。
+	_, body = c.do("PUT", fmt.Sprintf("/api/admin/employees/%d/entries", staffID), map[string]interface{}{
+		"showTeamEntry": false,
 	}, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
 	require.EqualValues(t, 0, body["code"])
-	require.Equal(t, true, body["showTeamEntry"], "名片墙重新打开后入口应恢复")
+	require.Equal(t, false, body["showTeamEntry"], "关闭员工级授权后入口隐藏")
+	var e model.Employee
+	require.NoError(t, db.First(&e, staffID).Error)
+	require.False(t, e.ShowTeamEntry)
 }

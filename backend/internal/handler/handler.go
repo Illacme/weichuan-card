@@ -211,25 +211,20 @@ func New(db *gorm.DB) *gin.Engine {
 			size = repository.MaxTeamList
 		}
 		keyword := strings.TrimSpace(c.Query("keyword"))
-		// 0094：门户员工名片墙开关（按企业，缺省显示）。关闭时不查、不下发任何
-		// 员工名单，避免直接调本接口或直访名片墙绕过门户页的隐藏；企业抬头 /
-		// 电话 / 地址 / 简介 / 视频等门面字段照常下发，端上只画企业主体。
+		// 0094：门户员工名片墙开关（按企业，缺省显示）。它只控制「企业门户页底部
+		// 的员工名片宫格」是否展示（company-card 用回包里的 showTeamWall 收起整块），
+		// 不查询、不拦名单：小程序的「团队成员」入口由员工管理里的功能授权控制，
+		// 企业关闭门户宫格后，已授权员工从「我的 → 团队成员」仍要能看到全员名片。
 		// 用 Limit(1).Find 的正常三态：查不到配置行即缺省显示，不打 gorm First 日志。
 		var hlRow model.HomeLayout
 		showTeamWall := true
 		if res := db.Select("show_team_wall").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 		}
-		var list []model.Employee
-		var total int64
-		effPage := page
-		if showTeamWall {
-			var err error
-			list, total, effPage, err = repository.ListTeamPage(db, cid, keyword, page, size)
-			if err != nil {
-				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
-				return
-			}
+		list, total, effPage, err := repository.ListTeamPage(db, cid, keyword, page, size)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
 		}
 		data := make([]gin.H, 0, len(list))
 		for _, e := range list {

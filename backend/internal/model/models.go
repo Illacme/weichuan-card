@@ -949,8 +949,9 @@ type HomeLayout struct {
 	FeaturedSwipeEnabled bool `gorm:"column:featured_swipe_enabled" json:"featuredSwipeEnabled"`
 	// ShowTeamWall 门户员工名片墙开关（0094）：缺省 true，企业门户页展示
 	// 「员工名片」宫格与「查看全部同事」，/api/team 照常下发员工名单。
-	// 关闭后企业门户页收起整块，/api/team 下发空名单与 showTeamWall=false，
-	// 避免直接调接口或直访名片墙绕过。适合不希望对外列出员工个人名片的企业。
+	// 关闭后企业门户页收起整块（company-card 据回包 showTeamWall 隐藏宫格），
+	// 但 /api/team 仍照常下发员工名单——小程序「我的 → 团队成员」由员工级授权
+	// Employee.ShowTeamEntry 控制，企业关闭门户宫格不应把已授权员工拦成空白页。
 	// 与 Employee.ShowTeamEntry（员工「我的」页团队成员菜单授权）是两个概念：
 	// 那个管员工端菜单，这个管访客侧门户名片的露出。
 	// 刻意不写 gorm default:true tag，理由同 FeaturedSwipeEnabled。

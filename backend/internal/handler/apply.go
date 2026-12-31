@@ -219,16 +219,12 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		// 0096：企业是否开放员工自选名片样式（「我的」页据此显示「名片样式」入口）。
 		// 与 /api/employee/style-options 同一口径；查不到配置行即未开放。
-		// showTeamWall 同查：门户名片墙关闭时 /api/team 不吐任何名单，若「我的」仍显示
-		// 「团队成员」入口，点进去只能是一张空白页——入口与名片墙开关必须同口径。
 		staffStyleEnabled, staffCardBgEnabled := false, false
-		showTeamWall := true
 		if e.CompanyID > 0 {
 			var hl model.HomeLayout
-			if res := db.Select("staff_style_enabled", "staff_card_bg_enabled", "show_team_wall").Limit(1).
+			if res := db.Select("staff_style_enabled", "staff_card_bg_enabled").Limit(1).
 				Find(&hl, "company_id = ?", e.CompanyID); res.Error == nil && res.RowsAffected > 0 {
 				staffStyleEnabled, staffCardBgEnabled = hl.StaffStyleEnabled, hl.StaffCardBgEnabled
-				showTeamWall = hl.ShowTeamWall
 			}
 		}
 		// 出参解析：头像是资源引用，库里是裸键（t/<cid>/x）时必须补回 /uploads/ 前缀。
@@ -237,9 +233,6 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 这是**端上消费点**（小程序「我的」页），与 9 条公开 GET 一样按员工归属
 		// 企业选 origin；用平台零值会让「我的」页头像与其它页走不同域名。
 		e.ResolveRefs(publicOriginFor(e.CompanyID))
-		// 「团队成员」入口收紧：员工授权与企业名片墙开关必须同时满足。门户名片墙
-		// 关闭时 /api/team 按设计只回空名单，若入口仍在，点进去只剩导航栏（空白页）。
-		teamEntry := e.ShowTeamEntry && showTeamWall
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "data": e, "pendingModify": pending > 0,
 			// 是否已绑定微信：「我的」页据此显示「已绑定 / 点击绑定」。
@@ -256,7 +249,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 而不是塞进 data——data 是 Employee 契约，小程序端多页在消费它；
 			// 新增四个布尔不需要改动那个结构。前端按 true 才渲染。
 			"showPosterEntry": e.ShowPosterEntry,
-			"showTeamEntry":   teamEntry,
+			"showTeamEntry":   e.ShowTeamEntry,
 			"showStatEntry":   e.ShowStatEntry,
 			"showAdminEntry":  e.ShowAdminEntry,
 			"showLeadEntry":   e.ShowLeadEntry,

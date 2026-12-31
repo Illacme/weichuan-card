@@ -93,9 +93,9 @@
 
 <!-- 这里是 elif 而不是 else：改道中（redirecting）必须**什么都不画**，
      否则会在跳走前闪一下「还没有可展示的名片」。 -->
-<!-- 0094：企业关闭「门户员工名片墙」时整块抹除，不留任何空态 / 提示文案
-     （既不说「未开放」，也不说「还没有可展示的名片」）。 -->
-<view class="wc-theme {{themeClass}}" wx:elif="{{!redirecting && showTeamWall !== false}}">
+<!-- 0094：门户员工名片墙开关只隐藏企业门户页底部的员工宫格（pages/company-card），
+     不影响本页——「我的 → 团队成员」由员工级功能授权控制，进页必须有名单可看。 -->
+<view class="wc-theme {{themeClass}}" wx:elif="{{!redirecting}}">
   <!-- 宫格：三列，头像 + 姓名 + 职位 -->
   <view class="team-grid" wx:if="{{list.length}}">
     <view
