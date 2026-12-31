@@ -1,9 +1,10 @@
-// 海报楷体 / 仿宋动态子集加载器。
+// 海报与首页封面名称的楷体 / 仿宋动态子集加载器。
 //
-// 为什么按「海报实际文字」动态切 WOFF：完整中文字库 19~25MB，小程序不可能全量下发；
-// 按当前名片 + 标语 + 日期用到的字符集合切成几十~百来 KB 的 WOFF，
+// 为什么按「实际文字」动态切 WOFF：完整中文字库 19~25MB，小程序不可能全量下发；
+// 按当前用到的字符集合切成几十~百来 KB 的 WOFF，
 // 再用 wx.loadFontFace({ scopes: ['native', 'webview'], global: true })
-// 注册到原生 Canvas 2D，就能让 Android / iOS 上都真正画出楷书 / 仿宋字形。
+// 同时注册到原生 Canvas 2D（海报）与视图层 WXSS（首页封面名称），
+// 就能让 Android / iOS 上都真正画出楷书 / 仿宋字形。
 //
 // 后端接口：GET /api/public/poster-font-subset?family=kai|fangsong&text=...
 // 返回 { family: 'WcPosterKai', path: '/poster-fonts/<sha1>.woff' }，
@@ -66,6 +67,22 @@ export function isPosterFontReady(fontKey?: string, text?: string): boolean {
   return loadedKeys[(fontKey as string) + ':' + posterTextKey(text)] === family
 }
 
+// 只查「该字符集的子集是否已加载」，不看海报页当前激活字族。
+// 首页封面名称与海报文字集合不同，不能因为海报切了别名就反复重新加载。
+export function getPosterFontSubsetFamily(fontKey?: string, text?: string): string | null {
+  if (!fontKey || !POSTER_FONT_SUBSET_FAMILIES[fontKey]) return null
+  return loadedKeys[fontKey + ':' + posterTextKey(text || '')] || null
+}
+
+// 首页封面名称实际会渲染出来的文字（分类名 / 精选项目名 / 服务名）。
+export function collectCoverText(categories?: any[], featured?: any[], services?: any[]): string {
+  let out = ''
+  for (const c of categories || []) if (c && typeof c.name === 'string') out += c.name
+  for (const p of featured || []) if (p && typeof p.name === 'string') out += p.name
+  for (const s of services || []) if (s && typeof s.title === 'string') out += s.title
+  return out.slice(0, POSTER_SUBSET_TEXT_MAX)
+}
+
 export function resetPosterFontLoader() {
   for (const k of Object.keys(loadedKeys)) delete loadedKeys[k]
   for (const k of Object.keys(inflight)) delete inflight[k]
@@ -98,7 +115,11 @@ function loadFontFace(family: string, url: string): Promise<string | null> {
 
 // 确保该档位对应的动态子集已加载。永不 reject：任何失败都回落现有单字族探针，
 // 绝不能让字体下载拖垮海报生成。
-export function ensurePosterFont(fontKey?: string, text?: string): Promise<string | null> {
+//
+// registerAsActive=false 供首页封面名称使用：子集照样按字符集缓存并注册到
+// webview/native 两层，但不抢占海报页「当前激活字族」——首页与海报的字符集合
+// 不同，互相顶掉会导致来回切页时反复重切子集。
+export function ensurePosterFont(fontKey?: string, text?: string, registerAsActive = true): Promise<string | null> {
   const base = fontKey && POSTER_FONT_SUBSET_FAMILIES[fontKey]
   if (!base) return Promise.resolve(null)
   const key = fontKey as string
@@ -106,7 +127,7 @@ export function ensurePosterFont(fontKey?: string, text?: string): Promise<strin
   const cacheKey = key + ':' + posterTextKey(txt)
   const existing = loadedKeys[cacheKey]
   if (existing) {
-    setPosterCustomFont(key, existing)
+    if (registerAsActive) setPosterCustomFont(key, existing)
     return Promise.resolve(existing)
   }
   if (inflight[cacheKey]) return inflight[cacheKey]
@@ -124,8 +145,10 @@ export function ensurePosterFont(fontKey?: string, text?: string): Promise<strin
     .then((family) => {
       if (family) {
         loadedKeys[cacheKey] = family
-        setPosterCustomFont(key, family)
-        clearPosterFontCache()
+        if (registerAsActive) {
+          setPosterCustomFont(key, family)
+          clearPosterFontCache()
+        }
       }
       delete inflight[cacheKey]
       return family

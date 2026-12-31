@@ -88,6 +88,8 @@ Component({
     // 不加任何规则、跟随当前整体风格，存量租户升级后逐像素不变。
     coverNameAlign: { type: String, value: 'default' },
     coverNameFont: { type: String, value: 'default' },
+    // 楷体 / 仿宋动态子集加载成功后由首页下发 'font-family:WcPosterKai_xxxx;' 覆盖系统栈
+    coverNameFontStyle: { type: String, value: '' },
     coverNameWeight: { type: String, value: 'default' },
     coverNameStyle: { type: String, value: 'default' },
     coverNameSize: { type: String, value: 'medium' },

@@ -16,6 +16,12 @@ import type { AchievementsResp, CardResp, HomeLayoutResp, ServicesResp } from '.
 import { applyTheme, bindTheme, normalizeStyle, resolveTheme, variantClass } from '../../utils/theme'
 import { ensurePrivacy } from '../../utils/privacy'
 import { saveImageToAlbum } from '../../utils/albumSave'
+import {
+  POSTER_FONT_SUBSET_FAMILIES,
+  collectCoverText,
+  ensurePosterFont,
+  getPosterFontSubsetFamily,
+} from '../../utils/posterFontLoader'
 
 // 精选案例循环效果的端上白名单，与后端 model.FeaturedEffect* 一一对应。
 // 旧后端 / 脏数据下发未知值时必须回落 static，否则组件既不是静态也不进轮播，
@@ -147,6 +153,9 @@ Page({
     // 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：缺省 default = 跟随风格 / 系统字体 / 原字重
     coverNameAlign: 'default',
     coverNameFont: 'default',
+    // 楷体 / 仿宋子集加载成功后写入 'font-family:WcPosterKai_xxxx;' 覆盖 WXSS 系统栈；
+    // 空串时三个组件走原有静态 class，首屏零阻塞。
+    coverNameFontStyle: '',
     coverNameWeight: 'default',
     coverNameStyle: 'default',
     coverNameSize: 'medium',
@@ -653,6 +662,7 @@ Page({
         coverNameWeight,
         coverNameStyle,
         coverNameSize,
+        coverNameFontStyle: '',
         featDotStyle,
         featDotColor,
         featDotSize,
@@ -699,6 +709,14 @@ Page({
       // 后端 720h 内存缓存命中后仅一次轻量请求，用户点头像/Logo 时弹层秒开。
       // 不 await，绝不拖慢首屏；失败静默，下次点击仍按原链路重试。
       void this.warmCodes()
+      // 楷体 / 仿宋：按当前真正会渲染的名称文字切 WOFF 子集并注册到视图层，
+      // 加载成功后仅补一次 font-family 覆盖，不拖慢首屏也不抢占海报页激活字族。
+      void this.ensureCoverFont(
+        coverNameFont,
+        showCategoryName ? categories : [],
+        showFeaturedName ? featured : [],
+        showServiceName ? services : []
+      )
     } catch (e) {
       // 被后一轮请求取消：静默退出，不能把旧错误态写到新页面上。
       if (isSuperseded(e)) return
@@ -712,6 +730,26 @@ Page({
         errorDiag: apiDiagLines(e, '首页（名片）'),
       })
     }
+  },
+  // 封面名称楷体 / 仿宋：复用海报同一套动态 WOFF 子集接口，按当前实际会渲染的
+  // 分类名 / 精选项目名 / 服务名切字，用 wx.loadFontFace(webview+native) 注册后
+  // 通过内联 font-family 覆盖 app.wxss 的系统字体栈。失败静默回落系统栈。
+  ensureCoverFont(font: string, categories: any[], featured: any[], services: any[]) {
+    const that = this
+    if (!POSTER_FONT_SUBSET_FAMILIES[font]) return
+    const text = collectCoverText(categories, featured, services)
+    // 三个名称开关都关着、或压根没有名称：不渲染任何封面名称，不必白切一份子集
+    if (!text) return
+    const cached = getPosterFontSubsetFamily(font, text)
+    if (cached) {
+      this.setData({ coverNameFontStyle: 'font-family:' + cached + ';' })
+      return
+    }
+    ensurePosterFont(font, text, false).then((family) => {
+      if (family && that.data.coverNameFont === font) {
+        that.setData({ coverNameFontStyle: 'font-family:' + family + ';' })
+      }
+    })
   },
   // 下拉刷新：静默重拉，无论成败都收掉顶部指示器（不收会一直挂着转）。
   // 访问埋点不必额外处理——trackVisit 按 staffId 去重，同一张名片只记一次。
