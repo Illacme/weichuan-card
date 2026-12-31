@@ -8857,3 +8857,11 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 修复：`DRAWER_BOTTOM_PAD=0` + `.poster-drawer` 去掉底部 padding，`DRAWER_SCROLL_H` 158→190，展开抽屉高 242→266；底栏顶部 padding 8→4（`ACTIONS_BASE_H` 60→56、`ACTIONS_PAD_Y` 保持 8 作为底部安全呼吸），`padding: 4px 12px 8px`。底部空白条从 16px 降至 4px，背景页缩略图与「长按自己的背景可删除」提示完整露出，无需滚动。
 - 守门：`stageMetrics` 用例更新抽屉 76 / 展开 266 / 滚动区 190、背景内容 ≥186 断言；新增「展开档抽屉底部不留空白」用例与抽屉无底部 padding 静态守门；`poster.spec` 同步 `DRAWER_SCROLL_H=190`。小程序全量 **108 文件 / 1960 例**通过；本地按真实尺寸静态还原展开档截图确认背景页完整无裁切。
 - 提交 `0bd90e14`（`fix(poster): 去掉配置区与底栏间的空白条，展开滚动区完整容纳背景页内容`），盖章 `BUILD_HASH=0bd90e14`。三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.118`（id 231，首次撞静默超时后重传成功）、平台 `1.0.118`（id 232，首次撞静默超时后重传成功），均 `draft / 待提审`、`source=backend`。临时令牌与上传脚本已清理，工作区干净；待真机核对。 
+
+## 第一百九十四轮：员工名片首页底栏同步玻璃化，与海报页统一为悬浮操作层（2026-12-31）
+
+用户追问员工名片首页底部悬浮胶囊底栏是否也应为半透明底部层：
+
+- 改动：`miniprogram/app.wxss` 的 `.action-bar` 去掉实心白底与 `border-top`，改为 `linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.78))` + `backdrop-filter: blur(16px) saturate(140%)`（含 `-webkit-` 前缀，不支持端以渐变兜底），`padding: 4px 12px; padding-bottom: calc(8px + env(safe-area-inset-bottom))`，`z-index: 8` 不变；`.ab-btn` 改为 44px 高全圆角胶囊（`border-radius: 999rpx`、`::after { border: none; }`、flex 垂直居中、`margin: 0 5px`、`font-size: 28rpx`），`一键拨号` 保持主色实心 + 主色投影，`存入通讯录` 改为 `rgba(255,255,255,0.94)` 白底 + 主色描边 + 轻投影，与海报页底栏同一套「悬浮操作层」语言。
+- 守门：`tests/action_bar_zindex.spec.ts` 新增 `底栏玻璃化（与海报页悬浮操作层统一）` 2 例（渐变/毛玻璃/无顶边框/安全区；胶囊圆角/高度/flex 居中与三档层次）。小程序全量 **108 文件 / 1962 例**通过。
+- 提交 `ba2cbda5`（`feat(bottom-bar): 员工名片首页底栏改为半透明毛玻璃胶囊层，与海报页统一`），盖章 `BUILD_HASH=ba2cbda5`。三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.119`（id 233，两次静默超时后第三次成功）、平台 `1.0.119`（id 234，首次静默超时后重传成功），均 `draft / 待提审`、`source=backend`。临时令牌与上传脚本已清理；待真机核对。
