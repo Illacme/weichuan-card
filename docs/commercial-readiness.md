@@ -8884,3 +8884,15 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 顺手修高度：核对文字页实际高度时发现 每日条(60)+面板(139)=199px 超出 190px 滚动区约 9px，字体第二行下沿被裁；`.daily-bar`（margin-top 16→12rpx、padding 10→8rpx 18rpx）、`.poster-panel`（margin-top 16→12rpx）、`.custom-row`（margin-bottom 14→8rpx）、`.font-row`（margin-top 8→2rpx）共省 12px，本地无头 Chrome 实测 `scrollHeight=190=clientHeight`，标语 + 六档配色 + 两行字体完整露出无需滚动，背景页仍 181.5px 在 190px 内。
 - 守门：后端 `poster_test.go` 白名单循环 + 新增 `TestPosterTextColorNameCoversWhitelist`（6 档中文名/Valid/Normalize 对应）；后台 `PosterTemplate.spec.ts` 新增「文字配色可选六档色系」；小程序 `poster.spec.ts` 扩展 `light` 明暗归属断言、`normalizeLayout` 白名单循环、新增暖白/墨蓝墨绿绘制取色 2 例与文字页六档 + 网格顺序静态守门。小程序全量 **108 文件 / 1964 例**、后台前端 **195 文件 / 3421 例**、后端 model/handler/industrypack 测试与 `go build ./...`、OpenAPI 守门（194 paths / 193 路由）均通过；本地无头 Chrome 静态还原文字页确认六档一行排下、字体两行完整。
 - 线上：提交 `2c20319c`。后端交叉编译替换正式站（备份 `server-linux-amd64.bak-20261231175725`，旧 pid 1157147 → 新 pid 1200191，`listen :8081`、`/healthz/ready` ok、无待应用迁移）；后台前端部署正式站（壳 `index-BuN7gRpt.js` → `index-G8nGjh1q.js`，迁移清单一致：顶层 1 + history 109，自检通过）。盖章 `BUILD_HASH=2c20319c`；三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.121`（id 237，首次静默超时后重传成功）、平台 `1.0.121`（id 238，两次静默超时后第三次成功），均 `draft / 待提审`、`source=backend`。临时文件已清理；待真机核对六档取色与文字页无滚动。
+
+## 第一百九十七轮：配色按背景明暗分组并兜底，深色素材上不再露出看不清的深字（2026-12-31）
+
+用户反馈「海报背景大多都是深色的，深色字的都看不清」：
+
+- 根因：第一百九十六轮按「浅字系 3 档 + 深字系 3 档」平铺六档，但 59 张内置素材都是压深的深色底，深字系（深色 / 墨蓝 / 墨绿）在其上完全不可读；且选了深字后遇深色背景是强制覆盖 auto，直接画出糊字。`auto` 本来按背景明暗切换，但显式档位绕过了这一保护。
+- 修复（仅小程序端，后端白名单与后台六档配置沿用上一轮已上线版本）：
+  1. `poster.ts` 新增 `textColorFitsBg` / `effectiveTextColor`：浅字系（light / warm）只匹配有图底，深字系（dark / navy / forest）只匹配简洁白底，不匹配时**按 auto 兜底渲染**（存储值不改，切回匹配背景原色系恢复）；`computeGeometry`、`drawContent`、二维码提示色都走生效值。
+  2. 文字页配色按当前背景分组：有图底（`bgId` 非空，绝大多数情况）只列「自动 / 浅色 / 暖白」浅字系 3 档；只有简洁白底才列「自动 / 深色 / 墨蓝 / 墨绿」深字系 4 档；两组均为单行网格（3/4 列），高度不变，文字页仍在 190px 内不滚动。
+  3. 选中态改用新 data `colorTone`（实际生效档位，由 `renderNow` 按真实背景同步）：深色图上存了「墨蓝」时高亮「自动」且实际画白字；切回白底自动恢复高亮「墨蓝」。企业模板下发不匹配档位时同理兜底，界面不会出现「无选中」。
+- 守门：`poster.spec.ts` 重写文字配色几何用例（深字系图上兜底浅字 / 白底深字；浅字系图上浅字 / 白底兜底深字）、新增 `effectiveTextColor / textColorFitsBg` 纯函数用例、绘制新增「深色图选墨蓝兜底为白字」与「colorTone 选中态随背景切换恢复」用例、绘制墨蓝墨绿改为白底场景、静态守门断言两组选项边界与 `colorTone` 选中（禁止回退 `layout.textColor ===`）。小程序全量 **108 文件 / 1967 例**通过。
+- 提交 `68e6e290`（`fix(poster): 配色按背景明暗分组并兜底，深色素材上不再露出看不清的深字`），盖章 `BUILD_HASH=68e6e290`。三套包 208 个代码文件校验通过并同步平台版 / 朗汇版；体验版朗汇 `1.0.122`（id 239，首次静默超时后重传成功）、平台 `1.0.122`（id 240，一次成功），均 `draft / 待提审`、`source=backend`。临时文件已清理；待真机核对深色素材文字页只露浅字系、切换白底/图片时选中态与文字色自动切换。
