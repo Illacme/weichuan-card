@@ -286,6 +286,7 @@ type Geo = {
 // 只把舞台上 CSS 显示尺寸按「窗口剩余高度」等比缩放：导出清晰度不变，
 // 且预览与配置不再争抢同一条滚动轴——舞台固定在上方，抽屉固定在底栏之上。
 const STAGE_PAD_GAP = 4 // 画布下方呼吸空间（px）；上方留白按剩余空间对称下发
+const STAGE_PAD_X = 16 // 舞台左右合计留白（px）：收起档预览铺满可用宽度，两侧各 8px
 const STAGE_VISITOR_TIP_H = 24 // 只读态舞台内说明行（.visitor-tip）预算
 const DRAWER_HANDLE_H = 32 // 抽屉把手（px），与 .drawer-handle 同口径
 const DRAWER_TOOLS_H = 44 // 常驻工具条（px），与 .poster-tools 同口径
@@ -299,6 +300,10 @@ const DRAWER_SCROLL_H = 158
 const ACTIONS_BASE_H = 60 // 8px 上 + 44px 按钮 + 8px 下（不含安全区）
 const ACTIONS_PAD_Y = 8
 const MIN_STAGE_SCALE = 0.35
+// 预览允许等比放大超过 1:1，把收起档的可用宽度用满（原先封顶 1 导致宽屏两侧空出
+// 一大截）；上限 1.5 防止平板/折叠屏上画布被放得过大。canvas backing store 同步
+// 按放大倍数提升，避免 CSS 拉伸发虚。
+const MAX_STAGE_SCALE = 1.5
 // 跟手滑动：位移超过行程 40% 或速度超过 0.35px/ms 即吸附到该方向；
 // 小于 8px 视为点击，保留「点把手展开/收起」老路径。
 const SNAP_PROGRESS = 0.4
@@ -353,11 +358,11 @@ export function stageMetrics(info: any, expanded: boolean, canEdit = true, _tool
     }
   }
   const winW = Math.max(240, Number(info && info.windowWidth) || 375)
-  const pagePadX = 24 // .poster-page 左右 24rpx 合计 ≈ 24px @ 375 宽
+  const pagePadX = STAGE_PAD_X
   const availW = Math.max(160, winW - pagePadX)
   const availH = Math.max(120, stageAreaH - STAGE_PAD_GAP - (hasDrawer ? 0 : STAGE_VISITOR_TIP_H))
-  const raw = Math.min(1, availW / CANVAS_W, availH / CANVAS_H)
-  const scale = Math.max(MIN_STAGE_SCALE, Math.min(1, Math.round(raw * 10000) / 10000))
+  const raw = Math.min(MAX_STAGE_SCALE, availW / CANVAS_W, availH / CANVAS_H)
+  const scale = Math.max(MIN_STAGE_SCALE, Math.min(MAX_STAGE_SCALE, Math.round(raw * 10000) / 10000))
   const stageH = Math.round(CANVAS_H * scale)
   return {
     scale,
@@ -2464,9 +2469,13 @@ Page({
         const canvas: any = res[0].node
         const ctx = canvas.getContext('2d')
         const dpr = (wx.getSystemInfoSync() as any).pixelRatio || 2
-        canvas.width = CANVAS_W * dpr
-        canvas.height = CANVAS_H * dpr
-        ctx.scale(dpr, dpr)
+        // 预览可被放大到 1:1 以上（见 MAX_STAGE_SCALE），backing store 按实际显示
+        // 倍数同步加采样，避免 CSS 拉伸发虚；绘制坐标仍是 320×460 逻辑单位。
+        const stageW = Number(that.data.stageW) || CANVAS_W
+        const boost = Math.max(1, stageW / CANVAS_W)
+        canvas.width = Math.round(CANVAS_W * dpr * boost)
+        canvas.height = Math.round(CANVAS_H * dpr * boost)
+        ctx.scale(canvas.width / CANVAS_W, canvas.height / CANVAS_H)
         that._canvas = canvas
         that._ctx = ctx
         cb(canvas, ctx)

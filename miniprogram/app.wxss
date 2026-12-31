@@ -1160,12 +1160,14 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   transition: height 260ms cubic-bezier(.22,.61,.36,1);
 }
-.poster-canvas { width: 100%; height: 100%; display: block; background: #fff; border-radius: 12rpx; }
+.poster-canvas { width: 100%; height: 100%; display: block; background: #fff; border-radius: 16rpx; }
 /* canvas 与「生成中 / 失败」覆盖层叠在同一块舞台上。
    显示尺寸由页面按窗口算好后内联下发（stageW / stageH），
    画布内部绘制仍固定 320×460×dpr，缩小预览不影响导出清晰度。 */
 .poster-stage {
   position: relative; flex-shrink: 0; margin: 0 auto; transform-origin: center center;
+  border-radius: 16rpx;
+  box-shadow: 0 10rpx 36rpx rgba(15, 23, 42, 0.12);
   transition: transform 260ms cubic-bezier(.22,.61,.36,1);
 }
 
@@ -1176,10 +1178,10 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
   position: fixed; left: 0; right: 0; z-index: 7;
   box-sizing: border-box; padding: 0 24rpx 8px;
   display: flex; flex-direction: column;
-  background: rgba(255, 255, 255, 0.96);
-  border-top: 1rpx solid rgba(0, 0, 0, 0.06);
-  border-radius: 20rpx 20rpx 0 0;
-  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
+  background: rgba(255, 255, 255, 0.78);
+  border-top: 1rpx solid rgba(255, 255, 255, 0.62);
+  border-radius: 24rpx 24rpx 0 0;
+  box-shadow: 0 -8rpx 30rpx rgba(15, 23, 42, 0.10);
   transition: transform 260ms cubic-bezier(.22,.61,.36,1), height 260ms cubic-bezier(.22,.61,.36,1);
 }
 .poster-drawer.dragging, .poster-stage.dragging { transition: none; }
@@ -1193,24 +1195,26 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .drawer-scroll { width: 100%; box-sizing: border-box; overflow: hidden; }
 .poster-mask {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-  background: #fff; border-radius: 12rpx;
+  background: #fff; border-radius: 16rpx;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-/* 两个动作并排：分享是裂变主路径（发出去才有人扫码）→ 实心主色放右侧，
-   保存退为次要（描边，左侧）——微信习惯主操作在右 */
-/* 保存 / 发送是海报页的落脚点，固定在底部常驻可见，不用滑到页尾才够得着。
-   z-index 沿用 .action-bar 的 8：高于正文与横滑条，低于弹窗 .mask(10)，
-   隐私授权弹窗仍能盖住按钮。安全区留白避免全面屏底部被系统手势条遮挡。
-   半透明底 + 阴影：与上方抽屉之间有清晰的层次边界；不用 backdrop-filter
-   （小程序各端支持不一，毛玻璃失败会退回纯透明、按钮字压在图上更难读）。
+/* 保存 / 朋友圈文案 / 发送是海报页的落脚点，固定悬浮在底部。
+   视觉做「悬浮操作层」而不是一条白色横条：底栏自身只留自下而上渐淡的透明
+   过渡，不再有实心白底 / 顶边框 / 投影——收起档被压在按钮后面的配置内容会
+   隐约透出来，用户能一眼意识到下面还有可上滑展开的配置项；可读性由胶囊
+   按钮自身承载（半透明白 / 主色浅底 / 主色实心三层层次）。
+   z-index 沿用 8：高于抽屉(7)，低于弹窗(20)，隐私授权弹窗仍能盖住按钮。
+   安全区留白由 JS 算进 actionsH / actionsPadBottom。毛玻璃模糊只作增强：
+   不支持 backdrop-filter 的端仍有 0.28→0.72 的半透明渐变兜底，而可读性主要
+   由接近不透明的胶囊按钮自身保证。
    height 与 padding-bottom 由 JS 按 ACTIONS_BASE_H + 安全区下发（全 px，
    不混 rpx/calc），按钮固定 44px 不被 flex 拉伸。 */
 .actions {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.92);
-  border-top: 1rpx solid rgba(0, 0, 0, 0.06);
-  box-shadow: 0 -4rpx 20rpx rgba(0, 0, 0, 0.06);
+  background: linear-gradient(180deg, rgba(245, 245, 245, 0.28) 0%, rgba(245, 245, 245, 0.72) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
   padding: 8px 12px;
   z-index: 8;
 }
@@ -1219,11 +1223,27 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .actions button {
   flex: 1; height: 44px; line-height: 1; padding: 0; box-sizing: border-box;
   display: flex; align-items: center; justify-content: center;
-  align-self: center; margin: 0 8rpx; font-size: 30rpx;
+  align-self: center; margin: 0 5px; font-size: 28rpx; font-weight: 500; letter-spacing: 0.5rpx;
+  border-radius: 999rpx;
 }
-.save-btn { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
-.copy-btn { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
-.share-btn { background: var(--wc-primary); color: #fff; border: 1rpx solid var(--wc-primary); border-radius: var(--wc-r-control); }
+.actions button::after { border: none; }
+/* 胶囊自身接近不透明：按钮文字压在透出来的配置项上仍要清晰，
+   半透明底栏只负责在按钮缝隙与上下留白处露出「下面还有内容」的线索。 */
+.save-btn {
+  background: rgba(255, 255, 255, 0.94); color: #374151;
+  border: 1rpx solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.08);
+}
+.copy-btn {
+  background: rgba(255, 255, 255, 0.94); color: var(--wc-primary);
+  border: 1rpx solid rgba(var(--wc-primary-rgb), 0.22);
+  box-shadow: 0 4rpx 14rpx rgba(var(--wc-primary-rgb), 0.10);
+}
+.share-btn {
+  background: var(--wc-primary); color: #fff; border: 1rpx solid var(--wc-primary);
+  font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(var(--wc-primary-rgb), 0.28);
+}
 
 /* 海报背景选择条：横滑一排缩略图（海报是 640×920 竖幅，缩略图按 3:4.3 裁）。
    选中项用主色描边——44 张里挑一张，没有选中态的话根本看不出当前用的哪张。 */

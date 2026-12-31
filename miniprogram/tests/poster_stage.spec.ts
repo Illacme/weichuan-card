@@ -57,12 +57,12 @@ function inst(opts: any) {
 }
 
 describe('stageMetrics · 舞台与抽屉尺寸', () => {
-  it('大屏收起档：画布 1:1 完整可见，抽屉只留把手 + 工具条，三段严丝合缝', async () => {
+  it('大屏收起档：预览等比放大铺满可用宽度（两侧仅 8px），抽屉只留把手 + 工具条，三段严丝合缝', async () => {
     const { stageMetrics } = await load()
     const m = stageMetrics(winInfo, false)
-    expect(m.scale).toBe(1)
-    expect(m.stageW).toBe(320)
-    expect(m.stageH).toBe(460)
+    expect(m.scale).toBeGreaterThan(1)
+    expect(m.stageW).toBe(374) // 390 - 左右各 8px
+    expect(m.stageH).toBe(538)
     expect(m.actionsH).toBe(94) // 60 + (844 - 810)
     expect(m.actionsPadBottom).toBe(42) // 8 + 34
     expect(m.drawerH).toBe(84) // 把手 32 + 工具条 44 + 底部 8
@@ -77,10 +77,10 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     const info = { windowWidth: 384, windowHeight: 705, screenHeight: 792, safeArea: { bottom: 776 } }
     const collapsed = stageMetrics(info, false)
     const expanded = stageMetrics(info, true, true, 'bg')
-    expect(collapsed.scale).toBe(1)
-    expect(collapsed.stageW).toBe(320)
-    expect(collapsed.stageH).toBe(460)
-    expect(collapsed.stagePadTop).toBeGreaterThan(0)
+    expect(collapsed.scale).toBe(1.15)
+    expect(collapsed.stageW).toBe(368) // 384 - 16
+    expect(collapsed.stageH).toBe(529)
+    expect(collapsed.stagePadTop).toBeGreaterThanOrEqual(0)
     // 收起档画布面积显著大于展开档，展开/收起有真实意义
     expect(expanded.stageH).toBeLessThan(collapsed.stageH - 60)
     expect(expanded.drawerH).toBeGreaterThan(collapsed.drawerH + 150)
@@ -88,13 +88,13 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(expanded.stageAreaH + expanded.drawerH + expanded.actionsH).toBe(info.windowHeight)
   })
 
-  it('小屏收起档：抽屉收起后也能保持画布 1:1 完整高清，不超出可见区域', async () => {
+  it('小屏收起档：抽屉收起后画布放大铺满宽度且不超出可见区域', async () => {
     const { stageMetrics } = await load()
     const small = { windowWidth: 375, windowHeight: 667 }
     const m = stageMetrics(small, false)
-    expect(m.scale).toBe(1)
-    expect(m.stageW).toBe(320)
-    expect(m.stageH).toBe(460)
+    expect(m.scale).toBeGreaterThan(1)
+    expect(m.stageW).toBe(359) // 375 - 16
+    expect(m.stageH).toBe(516)
     expect(m.stagePadTop + m.stageH + 4).toBeLessThanOrEqual(m.stageAreaH)
   })
 
@@ -148,6 +148,35 @@ describe('stageMetrics · 舞台与抽屉尺寸', () => {
     expect(m.stageAreaH + m.actionsH).toBe(winInfo.windowHeight)
     expect(m.stagePadTop + m.stageH + 24 + 4).toBeLessThanOrEqual(m.stageAreaH)
   })
+
+  it('平板/超宽屏：放大倍率封顶 1.5，不把预览无限放大', async () => {
+    const { stageMetrics } = await load()
+    const m = stageMetrics({ windowWidth: 1024, windowHeight: 1366 }, false)
+    expect(m.scale).toBe(1.5)
+    expect(m.stageW).toBe(480)
+    expect(m.stageH).toBe(690)
+    expect(m.stageW).toBeLessThanOrEqual(1024 - 16)
+  })
+
+  it('预览放大后画布 backing store 同步提升分辨率，绘制仍用 320×460 逻辑坐标', async () => {
+    const opts = await load()
+    const page = inst(opts)
+    let scaled: number[] | null = null
+    const node = { getContext: () => ({ scale: (x: number, y: number) => { scaled = [x, y] } }) }
+    ;(globalThis as any).wx.createSelectorQuery = () => ({
+      select: () => ({ fields: () => ({ exec: (cb: any) => cb([{ node }]) }) }),
+    })
+    page.data.stageW = 374
+    let got: any = null
+    page.ensureCanvas((c: any, cx: any) => { got = { c, cx } })
+    expect(got).not.toBeNull()
+    expect(got.c.width).toBe(Math.round(320 * 3 * (374 / 320)))
+    expect(got.c.height).toBe(Math.round(460 * 3 * (374 / 320)))
+    // 变换矩阵 = 物理像素 / 逻辑宽度 = dpr × 放大倍数（3.5 左右），大于裸 dpr 3
+    expect(scaled![0]).toBeCloseTo(got.c.width / 320, 4)
+    expect(scaled![1]).toBeCloseTo(got.c.height / 460, 4)
+    expect(scaled![0] / 3).toBeGreaterThan(1)
+  })
 })
 
 describe('缩放坐标换算 · 热区与拖动', () => {
@@ -181,25 +210,28 @@ describe('缩放坐标换算 · 热区与拖动', () => {
 
   it('展开档热区不重复乘 stageK：与实际小程序码重合且可单独拖码', async () => {
     const opts = await load()
+    const { stageMetrics } = opts
     const page = inst(opts)
     page.data.canEdit = true
     winInfo = { windowWidth: 384, windowHeight: 705, screenHeight: 792, safeArea: { bottom: 776 } }
+    const mc = stageMetrics(winInfo, false)
+    const me = stageMetrics(winInfo, true, true, 'bg')
     page.applyStageFit()
     page._geo = {
       qr: { x: 108, y: 324, size: 104 },
       range: { qrXMin: -60, qrXMax: 60, qrYMin: -60, qrYMax: 60, contentXMin: -60, contentXMax: 60, contentYMin: -60, contentYMax: 60 },
     }
     page.syncQrRect(page._geo)
-    expect(page.data.qrRect).toEqual({ left: 108, top: 324, size: 104 })
+    expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, mc.scale))
 
     page.toggleDrawer()
     expect(page.data.drawerExpanded).toBe(true)
-    expect(page.data.stageScale).toBeLessThan(1)
+    expect(page.data.stageScale).toBeLessThan(mc.scale)
     expect(page.data.stageK).toBeLessThan(1)
+    expect(page.data.stageK).toBeCloseTo(me.stageH / mc.stageH, 4)
     // .qr-hit 在 .poster-stage 内，已随 stageK 一起缩放；热区坐标只能乘布局缩放 stageLayoutScale
-    expect(page.data.stageLayoutScale).toBe(1)
-    expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, page.data.stageLayoutScale))
-    expect(page.data.qrRect.size).toBe(104)
+    expect(page.data.stageLayoutScale).toBe(mc.scale)
+    expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, mc.scale))
     expect(page.data.scrollH).toBe(page.data.drawerH - 84)
     expect(page.data.drawerOffset).toBe(0)
     expect(page.data.stageAreaH + 84 + page.data.actionsH).toBe(winInfo.windowHeight)
@@ -217,8 +249,8 @@ describe('缩放坐标换算 · 热区与拖动', () => {
 
     page.toggleDrawer()
     expect(page.data.drawerExpanded).toBe(false)
-    expect(page.data.stageScale).toBe(1)
-    expect(page.data.qrRect).toEqual({ left: 108, top: 324, size: 104 })
+    expect(page.data.stageScale).toBe(mc.scale)
+    expect(page.data.qrRect).toEqual(scaleQrRectOf(page._geo, mc.scale))
     expect(page.data.drawerOffset).toBe(page.data.scrollH)
     expect(page.data.stageK).toBe(1)
     expect(page.data.stageShiftY).toBe(0)
@@ -436,6 +468,9 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     const drawer = css.slice(css.indexOf('.poster-drawer {'), css.indexOf('.drawer-handle {'))
     expect(drawer).toContain('position: fixed')
     expect(drawer).toMatch(/z-index:\s*7/)
+    // 底部层半透明：抽屉不再用 0.96 的近实心白，透出下方内容
+    expect(drawer).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\.\d+\)/)
+    expect(drawer).not.toContain('rgba(255, 255, 255, 0.96)')
     expect(drawer).toContain('transition: transform 260ms')
     expect(css).toContain('.poster-drawer.dragging, .poster-stage.dragging { transition: none; }')
     expect(css.slice(css.indexOf('.drawer-handle {'), css.indexOf('.drawer-handle-hover'))).toContain('height: 32px')
@@ -446,6 +481,11 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(actions).not.toContain('min-height')
     expect(actions).not.toContain('safe-area-inset-bottom')
     expect(actions).toContain('padding: 8px 12px')
+    // 底栏背景透明化 + 毛玻璃：能透出被压住的配置项，不给实心白底 / 顶边框 / 投影
+    expect(actions).toContain('linear-gradient(180deg, rgba(245, 245, 245, 0.28)')
+    expect(actions).toContain('backdrop-filter: blur(16px)')
+    expect(actions).not.toContain('border-top')
+    expect(actions).not.toContain('box-shadow')
     const btn = css.slice(css.indexOf('.actions button'), css.indexOf('.save-btn'))
     expect(btn).toContain('height: 44px')
     expect(btn).toContain('display: flex')
@@ -453,6 +493,19 @@ describe('poster.wxml / app.wxss · 视口分层结构', () => {
     expect(btn).toContain('justify-content: center')
     expect(btn).toContain('padding: 0')
     expect(btn).toContain('line-height: 1')
+    expect(btn).toContain('border-radius: 999rpx')
+    expect(css).toContain('.actions button::after { border: none; }')
+    // 三级层次：保存中性白、文案白底主色描边、发送主色实心 + 主色投影；
+    // 胶囊接近不透明，保证压在透出的配置项上文字仍清晰
+    const secondary = css.slice(css.indexOf('.save-btn {'), css.indexOf('.copy-btn {'))
+    const tonal = css.slice(css.indexOf('.copy-btn {'), css.indexOf('.share-btn {'))
+    const primary = css.slice(css.indexOf('.share-btn {'), css.indexOf('.bg-bar {'))
+    expect(secondary).toContain('rgba(255, 255, 255, 0.94)')
+    expect(tonal).toContain('rgba(255, 255, 255, 0.94)')
+    expect(tonal).toContain('color: var(--wc-primary)')
+    expect(tonal).toContain('rgba(var(--wc-primary-rgb), 0.22)')
+    expect(primary).toContain('background: var(--wc-primary)')
+    expect(primary).toContain('box-shadow: 0 8rpx 20rpx rgba(var(--wc-primary-rgb), 0.28)')
     const panel = css.slice(css.indexOf('.poster-panel {'), css.indexOf('.poster-panel {') + 320)
     expect(panel).toContain('justify-content: flex-start')
     expect(css).not.toContain('.drag-tip')

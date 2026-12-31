@@ -2906,10 +2906,11 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(block).toContain('position: fixed')
     expect(block).toContain('bottom: 0')
     expect(block).toMatch(/z-index:\s*8/)
-    // 半透明 + 阴影，不用支持不一的 backdrop-filter
-    expect(block).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\./)
-    expect(block).toContain('box-shadow')
-    expect(block).not.toContain('backdrop-filter')
+    // 底栏背景透明化（半透明渐变 + 毛玻璃），让用户能看出下方还压着配置项
+    expect(block).toContain('linear-gradient(180deg, rgba(245, 245, 245, 0.28)')
+    expect(block).toContain('-webkit-backdrop-filter: blur(16px)')
+    expect(block).toContain('backdrop-filter: blur(16px)')
+    expect(block).not.toContain('border-top')
     // 固定舞台 + 固定抽屉：整页一屏不滚动，抽屉 bottom / height 由 JS 按安全区下发
     const page = wxss.slice(wxss.indexOf('.poster-page {'), wxss.indexOf('.poster-stage-area {'))
     expect(page).toContain('height: 100vh')
@@ -2918,6 +2919,9 @@ describe('poster.wxml · 首屏布局与背景条续批', () => {
     expect(drawer).toContain('position: fixed')
     expect(drawer).toMatch(/z-index:\s*7/)
     expect(drawer).toContain('flex-direction: column')
+    // 抽屉也半透明，避免底部看起来是一整块实心白板
+    expect(drawer).toMatch(/background:\s*rgba\(255,\s*255,\s*255,\s*0\.\d+\)/)
+    expect(drawer).not.toContain('rgba(255, 255, 255, 0.96)')
     const wxml = readFileSync(wxmlPath, 'utf8')
     // 安全区由 JS 算进 actionsH / actionsPadBottom 内联下发（全 px，不混 calc）
     expect(wxml).toContain('style="height:{{actionsH}}px;padding-bottom:{{actionsPadBottom}}px"')
