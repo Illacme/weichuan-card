@@ -67,3 +67,34 @@ describe('底部操作栏与精选案例的层级', () => {
     expect(bar).toBeLessThan(z(NAVWXSS, '.custom-nav'))
   })
 })
+
+// 2026-12-31：海报页底栏已改为半透明玻璃悬浮层，员工名片首页底栏同步同一套
+// 视觉语言，避免两个页面的固定底栏一实一透、割裂。
+describe('底栏玻璃化（与海报页悬浮操作层统一）', () => {
+  it('操作栏为半透明渐变 + 毛玻璃，不再实心白底 + 顶边框', () => {
+    const bar = ruleBody(WXSS, '.action-bar') || ''
+    expect(decl(bar, 'background')).toContain('linear-gradient(180deg, rgba(255, 255, 255, 0.28)')
+    expect(bar).toContain('backdrop-filter: blur(16px)')
+    expect(bar).toContain('-webkit-backdrop-filter: blur(16px)')
+    expect(decl(bar, 'border-top')).toBe('')
+    expect(decl(bar, 'background')).not.toContain('#fff')
+    expect(decl(bar, 'padding-bottom')).toContain('env(safe-area-inset-bottom)')
+  })
+
+  it('两枚按钮为悬浮胶囊：拨号实心主色 + 投影，存入通讯录白底主色描边', () => {
+    const btn = ruleBody(WXSS, '.ab-btn') || ''
+    expect(decl(btn, 'border-radius')).toBe('999rpx')
+    expect(decl(btn, 'height')).toBe('44px')
+    expect(decl(btn, 'display')).toBe('flex')
+    expect(decl(btn, 'align-items')).toBe('center')
+    expect(decl(btn, 'justify-content')).toBe('center')
+    const call = ruleBody(WXSS, '.ab-btn.call') || ''
+    expect(decl(call, 'background')).toBe('var(--wc-primary)')
+    expect(decl(call, 'color')).toBe('#fff')
+    expect(decl(call, 'box-shadow')).toContain('rgba(var(--wc-primary-rgb)')
+    const save = ruleBody(WXSS, '.ab-btn.save') || ''
+    expect(decl(save, 'background')).toBe('rgba(255, 255, 255, 0.94)')
+    expect(decl(save, 'color')).toBe('var(--wc-primary)')
+    expect(WXSS).toContain('.ab-btn::after { border: none; }')
+  })
+})

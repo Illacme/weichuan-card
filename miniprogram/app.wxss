@@ -997,10 +997,36 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
    上下文，iOS 上滚动时它的合成层可能盖住没有 z-index 的 fixed 按钮。
    z-index 取 8：高于正文 / .pcat-bar 的 5，低于弹窗 .mask 的 10、
    .pwd-dialog 的 11 与顶栏 .custom-nav 的 100，弹窗仍能正常盖住按钮。 */
-.action-bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1rpx solid #eee; padding: 16rpx 24rpx; padding-bottom: calc(16rpx + env(safe-area-inset-bottom)); z-index: 8; }
-.ab-btn { flex: 1; margin: 0 12rpx; border-radius: var(--wc-r-control); font-size: 30rpx; }
-.ab-btn.call { background: var(--wc-primary); color: #fff; }
-.ab-btn.save { background: #fff; color: var(--wc-primary); border: 1rpx solid var(--wc-primary); }
+/* 底部操作栏：与海报页底栏同一套「悬浮操作层」语言——半透明渐变 + 毛玻璃，
+   不再用整条实心白底 + 顶边框；按钮自身是接近不透明的胶囊，压在内容上仍清晰。
+   不支持 backdrop-filter 的端由 0.28→0.78 的半透明白底兜底。
+   安全区用 env() 继续留在底部 padding 里，页面 .page 的 padding-bottom 已含避让。 */
+.action-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.78) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  padding: 4px 12px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 8;
+}
+.ab-btn {
+  flex: 1; height: 44px; margin: 0 5px; padding: 0; line-height: 1; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; align-self: center;
+  border-radius: 999rpx; font-size: 28rpx; font-weight: 500; letter-spacing: 0.5rpx;
+}
+.ab-btn::after { border: none; }
+.ab-btn.call {
+  background: var(--wc-primary); color: #fff; border: 1rpx solid var(--wc-primary);
+  font-weight: 600;
+  box-shadow: 0 8rpx 20rpx rgba(var(--wc-primary-rgb), 0.28);
+}
+.ab-btn.save {
+  background: rgba(255, 255, 255, 0.94); color: var(--wc-primary);
+  border: 1rpx solid rgba(var(--wc-primary-rgb), 0.22);
+  box-shadow: 0 4rpx 14rpx rgba(var(--wc-primary-rgb), 0.10);
+}
 
 /* 项目案例列表：业绩分类横向切换条（吸顶，点选即重载列表） */
 .pcat-bar {
