@@ -142,6 +142,24 @@ describe('apply/company 注册页', () => {
     expect(lastToast()).toContain('管理员账号')
   })
 
+  it('管理员密码超 72 字节（中文按 3 字节算）：端上拦住，不发请求', async () => {
+    const p = await page()
+    p.setData({ form: { ...fullForm(), adminPassword: '密'.repeat(25) }, agreed: true })
+    await p.onSubmit()
+    await flush()
+    expect(applyCall()).toEqual([])
+    expect(lastToast()).toBe('管理员密码过长（最多 72 字节），请缩短')
+  })
+
+  it('管理员密码 24 个中文 = 72 字节：放行提交', async () => {
+    const p = await page()
+    p.setData({ form: { ...fullForm(), adminPassword: '密'.repeat(24) }, agreed: true })
+    await p.onSubmit()
+    await flush()
+    expect(applyCall()[1]).toBe('/api/company-register/apply')
+    expect(p.data.submitted).toBe(true)
+  })
+
   it('正常提交：带全部字段与 openid，不带 companyId', async () => {
     const p = await page()
     p.setData({ form: fullForm(), agreed: true })

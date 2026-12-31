@@ -37,6 +37,17 @@ interface RegisterResult {
   autoApproved?: boolean
 }
 
+// 后端 auth.HashPassword 走 bcrypt，上限 72 字节（不是 72 个字符：中文一个字占 3 字节）。
+// 小程序不保证有 TextEncoder，按 UTF-8 码点逐字累加最稳。
+function utf8Bytes(s: string): number {
+  let n = 0
+  for (const ch of s) {
+    const c = ch.codePointAt(0) || 0
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4
+  }
+  return n
+}
+
 Page({
   data: {
     form: {
@@ -114,6 +125,10 @@ Page({
     // 管理员账号格式与后端一致（字母数字下划线连字符），端上先拦一道省一次往返。
     if (!/^[A-Za-z0-9_-]{3,32}$/.test(f.adminUsername.trim())) {
       wx.showToast({ title: '管理员账号需 3-32 位字母数字下划线连字符', icon: 'none' })
+      return
+    }
+    if (utf8Bytes(f.adminPassword) > 72) {
+      wx.showToast({ title: '管理员密码过长（最多 72 字节），请缩短', icon: 'none' })
       return
     }
     // 表单级明示同意：后端拿不到「用户是否真的勾了」，必须在端上拦。

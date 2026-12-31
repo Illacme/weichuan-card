@@ -13,6 +13,11 @@ const REVOKE_KEY = 'wc_lead_revoke_token'
 // 那时把旧的成功态摆出来会让他以为留错了人。
 const REVOKE_STAFF_KEY = 'wc_lead_revoke_staff'
 const PHONE_RE = /^1[3-9]\d{9}$/
+// 与后端 internal/handler/lead.go 的 leadMaxName / leadMaxCompany / leadMaxNeed 一致：
+// 端上先拦，别让访客填一大段才在提交时被后端拒。
+const NAME_MAX = 40
+const COMPANY_MAX = 80
+const NEED_MAX = 500
 // 与后端 statSourceTypes 一致：端上推导可能返回空串，留资必须带合法来源，
 // 识别不了就归 unknown，避免整条线索被后端归一逻辑悄悄改写。
 const SOURCE_WHITELIST = ['scan', 'share_card', 'search', 'poster', 'unknown', 'other']
@@ -155,6 +160,18 @@ Page({
     }
     if (!PHONE_RE.test(phone)) {
       wx.showToast({ title: '手机号格式不正确', icon: 'none' })
+      return
+    }
+    if (name.length > NAME_MAX) {
+      wx.showToast({ title: `姓名最多 ${NAME_MAX} 字`, icon: 'none' })
+      return
+    }
+    if (company.length > COMPANY_MAX) {
+      wx.showToast({ title: `来访单位最多 ${COMPANY_MAX} 字`, icon: 'none' })
+      return
+    }
+    if (need.length > NEED_MAX) {
+      wx.showToast({ title: `想了解的内容最多 ${NEED_MAX} 字`, icon: 'none' })
       return
     }
     if (!this.data.agreed) {

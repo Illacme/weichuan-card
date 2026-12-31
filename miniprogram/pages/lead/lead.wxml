@@ -15,7 +15,7 @@
 
     <view class="lead-field">
       <text class="lead-label">姓名</text>
-      <input class="lead-input" placeholder="请填写您的称呼" value="{{name}}"
+      <input class="lead-input" maxlength="40" placeholder="请填写您的称呼" value="{{name}}"
         data-field="name" bindinput="onInput" />
     </view>
     <view class="lead-field">
@@ -25,13 +25,14 @@
     </view>
     <view class="lead-field">
       <text class="lead-label">来访单位</text>
-      <input class="lead-input" placeholder="选填" value="{{company}}"
+      <input class="lead-input" maxlength="80" placeholder="选填" value="{{company}}"
         data-field="company" bindinput="onInput" />
     </view>
     <view class="lead-field lead-field-block">
       <text class="lead-label">想了解什么</text>
-      <textarea class="lead-textarea" placeholder="简单说说您的需求，方便我提前准备"
+      <textarea class="lead-textarea" maxlength="500" placeholder="简单说说您的需求，方便我提前准备"
         value="{{need}}" data-field="need" bindinput="onInput" />
+      <view class="lead-count" wx:if="{{need.length > 400}}">{{need.length}}/500</view>
     </view>
 
     <!-- 单独明示同意：未勾 / 已勾两态由 agreed 驱动，不依赖隐私政策的概括同意 -->

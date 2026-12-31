@@ -107,6 +107,10 @@ def check_static_codes(repo):
         ("0189", "行业包清单不叠第二条错误", "frontend/src/views/platform/IndustryPacks.vue", "不再弹第二条"),
         ("0189", "访客申请网络异常兜底", "miniprogram/pages/apply/open/open.ts", "网络异常，请稍后重试"),
         ("0189", "企业注册必填指明字段", "miniprogram/pages/apply/company/company.ts", "请填写必填项："),
+        ("0190", "留资输入框长度与后端一致", "miniprogram/pages/lead/lead.wxml", 'maxlength="40"'),
+        ("0190", "留资提交端上长度校验", "miniprogram/pages/lead/lead.ts", "NEED_MAX = 500"),
+        ("0190", "新建企业管理员账号密码配对校验", "frontend/src/views/Companies.vue", "管理员账号与密码需同时填写"),
+        ("0190", "管理员密码 72 字节上限前置校验", "miniprogram/pages/apply/company/company.ts", "utf8Bytes"),
     ]
     for code, name, rel, needle in checks:
         p = repo / rel

@@ -1275,14 +1275,26 @@ async function submitCreate() {
   if (!createFormRef.value) return
   const ok = await createFormRef.value.validate().catch(() => false)
   if (!ok) return
+  // 与后端 companies.go 的「管理员账号与密码需同时填写」和 bcrypt 72 字节上限对齐，
+  // 端上先拦，避免白跑一次请求或建出一个永远登不上的账号。
+  const adminUser = (createForm.adminUsername || '').trim()
+  const adminPass = createForm.adminPassword || ''
+  if ((adminUser === '') !== (adminPass === '')) {
+    ElMessage.warning('管理员账号与密码需同时填写')
+    return
+  }
+  if (adminPass && new TextEncoder().encode(adminPass).length > 72) {
+    ElMessage.warning('管理员密码过长（最多 72 字节），请缩短')
+    return
+  }
   creating.value = true
   try {
     await createCompany({
       name: createForm.name,
       shortName: createForm.shortName || undefined,
       loginCode: createForm.loginCode.trim() || undefined,
-      adminUsername: createForm.adminUsername || undefined,
-      adminPassword: createForm.adminPassword || undefined,
+      adminUsername: adminUser || undefined,
+      adminPassword: adminPass || undefined,
       seedCategories: createForm.seedCategories,
       // 不选包时不传这个字段（空串也行，但显式 undefined 更清楚：
       // 老后端不认识该字段时会忽略，不会因为多了个空串而报错）

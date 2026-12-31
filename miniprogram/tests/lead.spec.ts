@@ -99,6 +99,31 @@ describe('lead 页提交校验', () => {
     expect(mocks.request).not.toHaveBeenCalled()
   })
 
+  it('姓名 / 来访单位 / 需求超长：按后端上限端上拦住，不发请求', async () => {
+    const cases: [string, string, string][] = [
+      ['name', '张'.repeat(41), '姓名最多 40 字'],
+      ['company', '企'.repeat(81), '来访单位最多 80 字'],
+      ['need', '需'.repeat(501), '想了解的内容最多 500 字'],
+    ]
+    for (const [field, over, msg] of cases) {
+      const p = await loadPage()
+      fill(p)
+      p.setData({ [field]: over })
+      p.toggleAgree()
+      mocks.request.mockClear()
+      await p.onSubmit()
+      expect(lastToast()).toBe(msg)
+      expect(mocks.request).not.toHaveBeenCalled()
+    }
+  })
+
+  it('wxml 输入框 maxlength 与后端 leadMaxName / leadMaxCompany / leadMaxNeed 一致', () => {
+    const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
+    expect(wxml).toContain('maxlength="40"')
+    expect(wxml).toContain('maxlength="80"')
+    expect(wxml).toContain('maxlength="500"')
+  })
+
   it('提交携带 visitor / sessionId / staffId / consent 与白名单来源', async () => {
     const p = await loadPage(42)
     fill(p)

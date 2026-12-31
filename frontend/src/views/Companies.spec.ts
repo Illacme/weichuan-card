@@ -2657,3 +2657,50 @@ describe('企业管理 · 文件存储恢复继承', () => {
     expect(bindingApi.resetCompanyBinding).toHaveBeenCalledWith(1)
   })
 })
+
+describe('企业管理 · 管理员账号与密码规则前置校验', () => {
+  async function openCreate() {
+    const w = await setup()
+    await w.findAll('button.el-button').find((b: any) => b.text().includes('开通企业'))!.trigger('click')
+    await flush()
+    return w.find('.el-dialog')
+  }
+
+  it('管理员账号与密码只填一个：端上拦住并提示，不发创建请求', async () => {
+    const dlg = await openCreate()
+    const inputs = dlg.findAll('input.el-input')
+    await inputs[0].setValue('新公司')
+    await inputs[3].setValue('entadmin')
+    await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')
+    await flush()
+    expect(ElMessage.warning).toHaveBeenCalledWith('管理员账号与密码需同时填写')
+    expect(mocks.createCompany).not.toHaveBeenCalled()
+
+    await inputs[3].setValue('')
+    await inputs[4].setValue('Pass1234')
+    await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')
+    await flush()
+    expect(ElMessage.warning).toHaveBeenCalledWith('管理员账号与密码需同时填写')
+    expect(mocks.createCompany).not.toHaveBeenCalled()
+  })
+
+  it('管理员密码超过 bcrypt 72 字节上限：端上拦住并提示', async () => {
+    const dlg = await openCreate()
+    const inputs = dlg.findAll('input.el-input')
+    await inputs[0].setValue('新公司')
+    await inputs[3].setValue('entadmin')
+    // 25 个中文 = 75 字节，字符数却不到 72
+    await inputs[4].setValue('密'.repeat(25))
+    await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')
+    await flush()
+    expect(ElMessage.warning).toHaveBeenCalledWith('管理员密码过长（最多 72 字节），请缩短')
+    expect(mocks.createCompany).not.toHaveBeenCalled()
+
+    await inputs[4].setValue('P'.repeat(72))
+    await dlg.findAll('.el-button').find((b: any) => b.text().includes('开通'))!.trigger('click')
+    await flush()
+    expect(mocks.createCompany).toHaveBeenCalledWith(expect.objectContaining({
+      name: '新公司', adminUsername: 'entadmin', adminPassword: 'P'.repeat(72),
+    }))
+  })
+})
