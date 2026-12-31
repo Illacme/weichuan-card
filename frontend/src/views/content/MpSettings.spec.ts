@@ -962,9 +962,10 @@ describe('content/MpSettings', () => {
     expect(contentMocks.savePosterTemplate).toHaveBeenCalledTimes(1)
     const arg = contentMocks.savePosterTemplate.mock.calls[0][0]
     expect(arg).toMatchObject({
-      template: 'center', textColor: 'light', showPhone: false, avatarSize: 88, qrSize: 104,
+      template: 'center', textColor: 'light', posterFont: 'default', customText: '',
+      showPhone: false, avatarSize: 88, qrSize: 104,
     })
-    expect(arg).not.toHaveProperty('customText')
+    expect(arg).not.toHaveProperty('customTextSize')
     expect(arg).not.toHaveProperty('offsetX')
     expect(arg).not.toHaveProperty('dailyDateStyle')
   })

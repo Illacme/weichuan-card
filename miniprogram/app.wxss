@@ -1446,6 +1446,9 @@ page { background: #f5f5f5; font-size: 28rpx; color: #333; }
 .opt-sub { font-size: 22rpx; color: #909399; width: 108rpx; flex-shrink: 0; }
 /* 标语字重紧跟字号三档右侧：用一点额外留白区分两组档位，不另起一行 */
 .opt-weight-group { display: flex; align-items: center; gap: 12rpx; margin-left: 12rpx; }
+/* 文字页六档字体：短标签 + 紧凑胶囊，保证和配色、标语同处一屏配置区 */
+.font-row .opt-sub { width: 72rpx; }
+.font-row .chip { padding: 0 12rpx; font-size: 23rpx; }
 
 /* 自定义文案输入：一行搞定，右侧「清空」只在有内容时出现。
    放在配色胶囊下面而不是另开一个工具——两者都是「海报上这些字」。 */

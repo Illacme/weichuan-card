@@ -59,9 +59,10 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	_, body = c.do("PUT", "/api/admin/poster-template", map[string]interface{}{
 		"layout": map[string]interface{}{
 			"template": "center", "textColor": "light", "showPhone": false,
-			"avatarSize": 88, "qrSize": 104,
+			"avatarSize": 88, "qrSize": 104, "posterFont": "kai",
+			"customText": "企业默认标语",
 			// 个人项：企业模板不该收
-			"customText": "管理员标语", "customTextSize": 16, "customTextWeight": "bold",
+			"customTextSize": 16, "customTextWeight": "bold",
 			"offsetX": 50, "customTextOffsetX": 33, "customTextOffsetY": -24,
 			"dailyDateStyle": "bold",
 		},
@@ -75,7 +76,8 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, false, sl["showPhone"])
 	require.EqualValues(t, float64(88), sl["avatarSize"])
 	require.EqualValues(t, float64(104), sl["qrSize"])
-	require.EqualValues(t, "", sl["customText"], "企业模板不收个人标语")
+	require.EqualValues(t, "企业默认标语", sl["customText"], "企业默认标语作为员工未填时的兜底")
+	require.EqualValues(t, PosterFontKai, sl["posterFont"], "企业默认字体")
 	require.EqualValues(t, float64(13), sl["customTextSize"], "企业模板不收个人标语字号")
 	require.EqualValues(t, PosterCustomTextNormal, sl["customTextWeight"], "企业模板不收个人标语字重")
 	require.EqualValues(t, float64(0), sl["offsetX"], "企业模板不收个人位移")
@@ -263,57 +265,98 @@ func TestPosterTemplateAdminAndEffective(t *testing.T) {
 	require.EqualValues(t, 1, n, "没有模板行时重复删除不重复记审计")
 }
 
-// 海报字体属企业级统一口径：管理员可设六档，员工即便自定义版式也不能覆盖字体。
-func TestPosterFontEnterpriseOnly(t *testing.T) {
+// 企业默认标语 + 员工个人覆盖；海报字体企业默认 + 员工在「文字」页可覆盖。
+func TestPosterSloganAndFontDefaults(t *testing.T) {
 	r, db := setupEngineWithDB(t)
 	c := newTestClient(r, t)
 	adminToken := loginAdmin(t, c)
 	empToken := loginEmployee(t, c)
+	staff := empStaffID(t, db)
 
-	// 未配置时默认系统字体
+	// 未配置时默认系统字体、无默认标语
 	_, body := c.do("GET", "/api/employee/poster-prefs", nil, empToken)
 	require.EqualValues(t, 0, body["code"])
 	require.EqualValues(t, PosterFontDefault, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
 
-	// 管理员设「楷体」，并检验脏值落默认
+	// 管理员设六档字体 + 默认标语；脏字体落默认
 	_, body = c.do("PUT", "/api/admin/poster-template", map[string]interface{}{
-		"layout": map[string]interface{}{"posterFont": "evil-font"},
+		"layout": map[string]interface{}{"posterFont": "evil-font", "customText": "企业默认标语"},
 	}, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	require.EqualValues(t, PosterFontDefault, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
 
 	_, body = c.do("PUT", "/api/admin/poster-template", map[string]interface{}{
-		"layout": map[string]interface{}{"posterFont": "kai"},
+		"layout": map[string]interface{}{"posterFont": "kai", "customText": "企业默认标语"},
 	}, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	require.EqualValues(t, PosterFontKai, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
 
-	// 员工读到的生效版式跟随企业字体（公开快照同理）
+	// 员工未填标语 / 未表态字体 → 跟随企业默认（公开快照同理）
 	_, body = c.do("GET", "/api/employee/poster-prefs", nil, empToken)
-	require.EqualValues(t, PosterFontKai, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
-	_, body = c.do("GET", "/api/poster-prefs?staffId="+strconv.FormatInt(empStaffID(t, db), 10), nil, "")
-	require.EqualValues(t, PosterFontKai, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
+	el := body["data"].(map[string]interface{})["layout"].(map[string]interface{})
+	require.EqualValues(t, PosterFontKai, el["posterFont"])
+	require.EqualValues(t, "企业默认标语", el["customText"])
+	_, body = c.do("GET", "/api/poster-prefs?staffId="+strconv.FormatInt(staff, 10), nil, "")
+	require.EqualValues(t, "企业默认标语", body["data"].(map[string]interface{})["layout"].(map[string]interface{})["customText"])
 
-	// 员工保存时试图夹带别的字体 / 退出跟随并自定义版式：字体仍恒为楷体
+	// 老客户端/未表态保存（不带 posterFont）：库里留空串哨兵，企业之后换字体仍跟上
 	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
-		"followCompany": false,
-		"layout":        map[string]interface{}{"template": "card", "posterFont": "fangsong"},
+		"followCompany": true,
+		"layout":        map[string]interface{}{"template": "classic"},
 	}, empToken)
 	require.EqualValues(t, 0, body["code"])
-	require.EqualValues(t, false, body["data"].(map[string]interface{})["followCompany"])
-	require.EqualValues(t, PosterFontKai, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
-
 	var pref model.PosterPref
-	require.NoError(t, db.Where("staff_id = ?", empStaffID(t, db)).First(&pref).Error)
+	require.NoError(t, db.Where("staff_id = ?", staff).First(&pref).Error)
 	var stored posterLayoutPatch
 	require.NoError(t, json.Unmarshal([]byte(pref.Layout), &stored))
-	require.Equal(t, PosterFontKai, stored.resolve().PosterFont, "落库的员工版式也不能留个人字体")
+	require.Equal(t, "", stored.resolve().PosterFont, "未表态时落空串，不固化企业当前档")
 
-	// 企业恢复默认模板后，员工字体一并回落默认
+	_, body = c.do("PUT", "/api/admin/poster-template", map[string]interface{}{
+		"layout": map[string]interface{}{"posterFont": "serif", "customText": "企业默认标语"},
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = c.do("GET", "/api/employee/poster-prefs", nil, empToken)
+	require.EqualValues(t, PosterFontSerif, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
+
+	// 员工填个人标语 + 选个人字体（含显式选「系统默认」覆盖企业宋体）：个人优先，且不退出跟随
+	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"followCompany": true,
+		"layout":        map[string]interface{}{"customText": "我的标语", "posterFont": PosterFontDefault},
+	}, empToken)
+	require.EqualValues(t, 0, body["code"])
+	require.EqualValues(t, true, body["data"].(map[string]interface{})["followCompany"])
+	el = body["data"].(map[string]interface{})["layout"].(map[string]interface{})
+	require.EqualValues(t, "我的标语", el["customText"])
+	require.EqualValues(t, PosterFontDefault, el["posterFont"], "显式选系统默认应覆盖企业字体")
+
+	// 员工清空个人标语 + 发空串哨兵恢复企业默认：标语与字体都回到企业档
+	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"followCompany": true,
+		"layout":        map[string]interface{}{"customText": "", "posterFont": ""},
+	}, empToken)
+	require.EqualValues(t, 0, body["code"])
+	el = body["data"].(map[string]interface{})["layout"].(map[string]interface{})
+	require.EqualValues(t, "企业默认标语", el["customText"])
+	require.EqualValues(t, PosterFontSerif, el["posterFont"])
+
+	// 退出跟随（自定义版式）时，留空的标语 / 字体也从企业默认兜底
+	_, body = c.do("PUT", "/api/employee/poster-prefs", map[string]interface{}{
+		"followCompany": false,
+		"layout":        map[string]interface{}{"template": "card", "customText": "", "posterFont": ""},
+	}, empToken)
+	require.EqualValues(t, 0, body["code"])
+	el = body["data"].(map[string]interface{})["layout"].(map[string]interface{})
+	require.EqualValues(t, "card", el["template"])
+	require.EqualValues(t, "企业默认标语", el["customText"])
+	require.EqualValues(t, PosterFontSerif, el["posterFont"])
+
+	// 企业恢复默认模板后，员工标语与字体一并回落内置默认
 	_, body = c.do("DELETE", "/api/admin/poster-template", nil, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	_, body = c.do("GET", "/api/employee/poster-prefs", nil, empToken)
-	require.EqualValues(t, PosterFontDefault, body["data"].(map[string]interface{})["layout"].(map[string]interface{})["posterFont"])
+	el = body["data"].(map[string]interface{})["layout"].(map[string]interface{})
+	require.EqualValues(t, "", el["customText"])
+	require.EqualValues(t, PosterFontDefault, el["posterFont"])
 }
 
 func empStaffID(t *testing.T, db *gorm.DB) int64 {

@@ -372,27 +372,34 @@ describe('poster 页 · 企业海报模板（0097）', () => {
   })
 })
 
-describe('poster 页 · 企业统一字体随模板生效', () => {
-  it('跟随企业时布局与几何都带企业字体；恢复跟随后字体覆盖回企业档，个人标语保留', async () => {
+describe('poster 页 · 企业默认字体与标语，员工可覆盖', () => {
+  it('跟随企业时布局与几何都带企业默认；员工选字体不退出跟随，恢复跟随后回到企业档且保留个人标语', async () => {
+    const company = { ...COMPANY_LAYOUT, customText: '企业默认标语' }
     const page = await bootEmployee({
       code: 0,
       data: {
         exists: true, followCompany: true, companyTemplate: true,
-        layout: { ...COMPANY_LAYOUT, customText: '我的标语' },
-        companyLayout: COMPANY_LAYOUT,
+        layout: { ...company, customText: '企业默认标语' },
+        companyLayout: company,
         bgId: '', backgrounds: [],
       },
     })
     expect(page.data.layout.posterFont).toBe('serif')
+    expect(page.data.companySlogan).toBe('企业默认标语')
     expect(page.computeGeometry(320, 460, true).font).toBe('serif')
 
-    // 员工即便自定义了版式，后端仍强制企业字体；恢复跟随企业时企业字体一并盖回来
-    page.setData({
-      followCompany: false,
-      layout: { ...COMPANY_LAYOUT, template: 'card', posterFont: 'default', customText: '我的标语' },
-    })
+    // 员工单独选字体：不退出跟随企业，几何字体跟着改
+    page.pickPosterFont({ currentTarget: { dataset: { font: 'kai' } } })
+    expect(page.data.posterFontOverride).toBe(true)
+    expect(page.data.followCompany).toBe(true)
+    expect(page.computeGeometry(320, 460, true).font).toBe('kai')
+
+    // 恢复跟随企业：字体回到企业档，个人标语不丢
+    page.pickPosterFont({ currentTarget: { dataset: { font: 'serif' } } })
+    page.setData({ layout: { ...page.data.layout, customText: '我的标语' } })
     page.applyCompanyTemplate()
     expect(page.data.layout.posterFont).toBe('serif')
+    expect(page.data.posterFontOverride).toBe(false)
     expect(page.data.layout.template).toBe('center')
     expect(page.data.layout.customText).toBe('我的标语')
   })

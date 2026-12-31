@@ -139,8 +139,8 @@ const DAILY_DATE_OPTIONS: Array<{ key: DailyDateStyle; name: string }> = [
 ]
 const DAILY_DATE_KEYS = DAILY_DATE_OPTIONS.map((o) => o.key)
 
-// 海报字体六档（企业级统一，与后台「外观风格 · 名称字体」及
-// 后端 model.CoverNameFont* 一一对应）：内容 / 日期 / 标语全部共用同一字体栈。
+// 海报字体六档（与后台「外观风格 · 名称字体」及后端 model.CoverNameFont* 一一对应）：
+// 内容 / 日期 / 标语全部共用同一字体栈；后台设企业默认，员工在「文字」页可单独覆盖。
 // 默认档输出纯 'sans-serif'，与改造前逐像素一致；其余档位给出跨平台候选字族 +
 // 通用兜底，手机未安装时回退到系统相近字体（canvas 不能直接读 WXSS 的 class）。
 const POSTER_FONT_STACKS: Record<string, string> = {
@@ -151,7 +151,16 @@ const POSTER_FONT_STACKS: Record<string, string> = {
   kai: 'KaiTi, "Kaiti SC", "STKaiti", serif',
   fangsong: 'FangSong, STFangsong, "FangSong_GB2312", serif',
 }
-const POSTER_FONT_KEYS = Object.keys(POSTER_FONT_STACKS)
+// 文字页的短标签：与后台「文字字体」六档一一对应，短名才塞得进一行胶囊
+const POSTER_FONT_OPTIONS = [
+  { key: 'default', name: '系统' },
+  { key: 'serif', name: '宋体' },
+  { key: 'sans', name: '黑体' },
+  { key: 'yahei', name: '雅黑' },
+  { key: 'kai', name: '楷体' },
+  { key: 'fangsong', name: '仿宋' },
+]
+const POSTER_FONT_KEYS = POSTER_FONT_OPTIONS.map((o) => o.key)
 export function posterFontStack(font?: string): string {
   return POSTER_FONT_STACKS[font || 'default'] || 'sans-serif'
 }
@@ -426,7 +435,7 @@ export const ELEMENT_OPTIONS = [
   { field: 'showPhone', label: '手机' },
   { field: 'showLandline', label: '座机' },
   { field: 'showEmail', label: '邮箱' },
-  { field: 'showQr', label: '二维码' },
+  { field: 'showQr', label: '小程序码' },
 ]
 
 export function emptyElementFields(card: any, qrUrl: string): string[] {
@@ -539,6 +548,11 @@ Page({
     followCompany: false,
     companyTemplate: false,
     companyLayout: null as any,
+    // 字体默认跟随企业档；员工在「文字」页选过不同档位才置 true，
+    // 保存时发送空串哨兵表示「跟随企业」，恢复跟随企业时置回 false。
+    posterFontOverride: false,
+    // 企业模板的默认标语：员工未填个人标语时生效，输入框据此给提示
+    companySlogan: '',
     // 恢复企业模板前的自定义确认弹窗（右上角 × / 点遮罩 / 取消都可关闭）
     restoreConfirmVisible: false,
     // 底部面板：工具条（背景 / 版式 / 元素 / 配色 / 头像 / 位置）+ 只显示
@@ -553,6 +567,7 @@ Page({
     avatarOptions: AVATAR_OPTIONS,
     qrOptions: QR_OPTIONS,
     dailyDateOptions: DAILY_DATE_OPTIONS,
+    posterFontOptions: POSTER_FONT_OPTIONS,
     // 输入框 maxlength 由常量提供：两处各写一个 30，改了一边就会静默不一致
     customMax: CUSTOM_TEXT_MAX,
     customTextSizeOptions: CUSTOM_TEXT_SIZE_OPTIONS,
@@ -984,6 +999,8 @@ Page({
     const companyLayout = pd && pd.companyLayout ? normalizeLayout(pd.companyLayout) : null
     const useServerLayout = !!(pd && (pd.exists || followCompany))
     const layout = normalizeLayout(useServerLayout ? pd.layout : owner ? this.readLayout() : null)
+    // 员工生效字体与企业默认不同 → 说明员工已单独选过字体；相同则视为跟随企业
+    const posterFontOverride = !!(companyLayout && companyLayout.posterFont && layout.posterFont !== companyLayout.posterFont)
     const savedBg = pd && pd.exists ? pd.bgId || BG_NONE : owner ? this.readBg() : null
     // followDaily：后端有值用后端（含公开快照，保证访客看到的是员工的选择）；
     // 老后端没下发时保持端上默认 true，不能因为字段缺失就退出新行为。
@@ -1017,6 +1034,8 @@ Page({
       followCompany,
       companyTemplate,
       companyLayout,
+      posterFontOverride,
+      companySlogan: companyLayout ? companyLayout.customText || '' : '',
       // 只读态的一行说明：访客进来看见的是一整块海报加两个按钮，
       // 不写清楚「这是谁的、我能做什么」，他会以为这是个打不开的页面。
       visitorTip: owner || !cardResp ? '' : visitorTipOf(cardResp),
@@ -1364,6 +1383,20 @@ Page({
     if (CUSTOM_TEXT_WEIGHT_KEYS.indexOf(w) < 0) return
     this.applyLayout({ customTextWeight: w })
   },
+  // 文字页字体：企业模板给默认档，员工可单独覆盖；选回企业默认档即恢复跟随，
+  // 不会因此退出「跟随企业」（touchesCompanyLayout 不含 posterFont）。
+  pickPosterFont(e: any) {
+    const font = e.currentTarget.dataset.font
+    if (POSTER_FONT_KEYS.indexOf(font) < 0) return
+    const co = this.data.companyLayout
+    const override = !(co && co.posterFont === font)
+    const next = normalizeLayout({ ...this.data.layout, posterFont: font })
+    this.setData({ layout: next, posterFontOverride: override })
+    this.syncElementStatus()
+    this.saveLayout(next)
+    this.syncPrefs()
+    this.draw()
+  },
 
   // 按钮微调：每次 10px，按「上一次渲染算出的可拖区间」夹紧。
   // 不在 normalizeLayout 里夹：那里的上限是个防脏数据的粗框（±480），
@@ -1585,7 +1618,7 @@ Page({
       qrOffsetY: cur.qrOffsetY,
       dailyDateStyle: cur.dailyDateStyle,
     })
-    this.setData({ layout, followCompany: true, error: false, tempFilePath: '' })
+    this.setData({ layout, followCompany: true, posterFontOverride: false, error: false, tempFilePath: '' })
     this.saveLayout(layout)
     this.syncPrefs()
     this.draw()
@@ -1601,12 +1634,16 @@ Page({
   savePrefsNow() {
     if (!this.data.canEdit) return Promise.resolve(null)
     const that = this
+    // 字体未覆盖时发空串哨兵：后端存空串，合并时跟随企业默认字体，
+    // 企业之后换字体员工立即跟上；本地缓存仍存具体档位，保证出图不变。
+    const layoutToSave = { ...this.data.layout }
+    layoutToSave.posterFont = this.data.posterFontOverride ? layoutToSave.posterFont : ''
     const body = {
       // 自动挑的节气图不落库：写默认款（= 「没有自己的选择」）。
       // 写节气 id 会把偏好固化成那一张，一个月后进页面还在发上个月的节气图。
       bgId: this.data.bgAuto ? DEFAULT_BG : this.data.bgId,
       backgrounds: this.data.customs.map((b: any) => ({ id: b.id, name: b.name, file: b.raw || b.fileUrl })),
-      layout: this.data.layout,
+      layout: layoutToSave,
       followDaily: this.data.followDaily,
       followCompany: this.data.followCompany,
     }
@@ -2815,8 +2852,8 @@ function measureBox(
 }
 
 // touchesCompanyLayout 这次版式改动是否碰到「企业模板管控」的维度（0097）。
-// 版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸归企业模板；个人标语、位移与
-// 当日日期样式恒归员工自己，改它们不算退出跟随企业。
+// 版式 / 文字配色 / 元素显隐 / 头像与小程序码尺寸归企业模板；个人标语、字体、
+// 位移与当日日期样式恒归员工自己，改它们不算退出跟随企业。
 export function touchesCompanyLayout(patch: any): boolean {
   if (!patch || typeof patch !== 'object') return false
   const keys = [

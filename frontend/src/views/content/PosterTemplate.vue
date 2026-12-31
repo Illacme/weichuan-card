@@ -25,7 +25,7 @@
     </el-alert>
 
     <p class="pt-intro">
-      员工在小程序「生成海报」里默认套用这里的版式、配色、字体、显示元素与尺寸。员工自己改版式 / 配色 / 元素后转为「自定义」，可在海报页一键「恢复跟随企业」；字体始终由企业统一，个人标语、拖动位置与当日日期样式始终由员工自己设置，不受本模板影响。
+      员工在小程序「生成海报」里默认套用这里的版式、配色、默认字体、默认标语、显示元素与尺寸。员工自己改版式 / 配色 / 元素后转为「自定义」，可在海报页一键「恢复跟随企业」；个人标语与字体可覆盖企业默认，拖动位置与当日日期样式始终由员工自己设置，不受本模板影响。
     </p>
 
     <el-form label-width="120px" class="pt-form">
@@ -44,7 +44,16 @@
         <el-radio-group v-model="layout.posterFont" class="pt-radios">
           <el-radio v-for="f in POSTER_FONTS" :key="f.key" :value="f.key" :label="f.key">{{ f.name }}</el-radio>
         </el-radio-group>
-        <div class="pt-tip">与封面图名称字体同档；内容、日期与标语统一使用，员工端不单独设置。手机未安装时自动回退到系统相近字体。</div>
+        <div class="pt-tip">与封面图名称字体同档；内容、日期与标语统一使用，作为企业默认字体，员工可在小程序「文字」页单独调整。手机未安装时自动回退到系统相近字体。</div>
+      </el-form-item>
+      <el-form-item label="默认标语">
+        <el-input
+          v-model="layout.customText"
+          maxlength="30"
+          show-word-limit
+          placeholder="如「24 小时上门维修」，留空则不设默认标语"
+        />
+        <div class="pt-tip">员工未填个人标语时显示这里的内容；员工填了自己的标语就覆盖，清空后回到企业默认。</div>
       </el-form-item>
 
       <el-divider content-position="left">显示元素</el-divider>
@@ -59,7 +68,7 @@
           <el-radio v-for="a in AVATAR_SIZES" :key="a.value" :value="a.value" :label="a.value">{{ a.name }}</el-radio>
         </el-radio-group>
       </el-form-item>
-      <el-form-item label="二维码大小">
+      <el-form-item label="小程序码大小">
         <el-radio-group v-model="layout.qrSize" class="pt-radios">
           <el-radio v-for="q in QR_SIZES" :key="q.value" :value="q.value" :label="q.value">{{ q.name }}</el-radio>
         </el-radio-group>
@@ -205,13 +214,15 @@ function applyLayout(p: Partial<PosterLayoutData> | null | undefined) {
   }
 }
 
-// 只提交企业模板维度：个人项（customText / 位移 / dailyDateStyle）不随模板保存，
+// 只提交企业模板维度：默认标语作为员工未填时的兜底，随模板保存；
+// 个人项（位移 / 标语样式 / 员工字体 / dailyDateStyle）不随模板保存，
 // 后端也会把它们清回默认（员工自己的那几项从员工设置行读）。
 function payload(): Partial<PosterLayoutData> {
   return {
     template: layout.template,
     textColor: layout.textColor,
     posterFont: layout.posterFont,
+    customText: layout.customText,
     showAvatar: layout.showAvatar,
     showName: layout.showName,
     showTitle: layout.showTitle,

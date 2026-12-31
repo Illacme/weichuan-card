@@ -44,7 +44,7 @@ func TestDirtyJSONValidStaysQuiet(t *testing.T) {
 // 海报布局：纯函数，最容易直接验证「回缺省 + 留痕」。
 func TestDecodePosterLayoutLogsOnDirtyJSON(t *testing.T) {
 	out := captureLog(t, func() {
-		require.Equal(t, DefaultPosterLayout(), decodePosterLayout("{not json"))
+		require.Equal(t, defaultDecodedLayout(), decodePosterLayout("{not json"))
 	})
 	require.Contains(t, out, "[POSTER][WARN]", "脏 JSON 必须留痕：%q", out)
 	require.Contains(t, out, "缺省布局", "日志要说明降级成什么：%q", out)

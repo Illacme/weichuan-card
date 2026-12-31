@@ -1747,9 +1747,9 @@ paths:
       tags: [管理端]
       summary: 读取本企业海报模板（员工默认跟随的版式）
       description: |
-        企业级海报模板（0097）：管理员统一配置员工海报的版式 / 文字配色 / 元素显隐 /
-        头像与二维码尺寸，员工默认跟随；员工自己改版式后转为自定义，可在海报页
-        「恢复跟随企业」。个人标语（customText）、位移与当日日期样式恒归员工自己。
+        企业级海报模板（0097）：管理员统一配置员工海报的版式 / 文字配色 / 默认字体 /
+        默认标语 / 元素显隐 / 头像与小程序码尺寸，员工默认跟随；员工自己改版式后转为自定义，
+        可在海报页「恢复跟随企业」。员工个人标语与字体可覆盖企业默认，位移与当日日期样式恒归员工自己。
         未配置时回内置默认版式 + `configured=false`。按 `targetCompanyID` 隔离
         （企业管理员固定本企业，平台超管按 `?companyId=` 选企业）。
       security:
@@ -1779,8 +1779,9 @@ paths:
       summary: 保存本企业海报模板（整份版式覆盖写）
       description: |
         与员工端同一套白名单归一（非法模板 / 配色落默认、越界值夹紧、尺寸吸附档位）。
-        企业模板只管品牌级维度：版式 / 文字配色 / 文字字体 / 元素显隐 / 头像与二维码尺寸；
-        个人项（customText / 位移 / dailyDateStyle）一律清回默认后入库。
+        企业模板只管品牌级维度：版式 / 文字配色 / 默认字体 / 默认标语 / 元素显隐 / 头像与小程序码尺寸；
+        个人项（位移 / 标语样式 / 员工字体 / dailyDateStyle）一律清回默认后入库，
+        默认标语作为员工未填个人标语时的兜底（填了即覆盖）。
         成功记审计 `poster.template.save`。按 `targetCompanyID` 隔离。
       security:
         - bearerAuth: []
@@ -3059,8 +3060,8 @@ paths:
                     showEmail: { type: boolean }
                     showQr: { type: boolean }
                     textColor: { type: string }
-                    posterFont: { type: string, enum: [default, serif, sans, yahei, kai, fangsong], description: 企业级统一字体，与封面图名称字体同档 }
-                    customText: { type: string }
+                    posterFont: { type: string, enum: [default, serif, sans, yahei, kai, fangsong], description: 企业默认字体，与封面图名称字体同档；员工可在文字页覆盖，空串表示跟随企业 }
+                    customText: { type: string, description: 企业默认标语；员工未填个人标语时生效 }
                     offsetX: { type: integer }
                     offsetY: { type: integer }
                     qrOffsetX: { type: integer }
@@ -3072,7 +3073,7 @@ paths:
                   type: boolean
                   description: |
                     是否跟随企业海报模板（0097）。true = 版式 / 配色 / 元素 / 尺寸用企业模板
-                    （个人只保留 customText、位移与 dailyDateStyle）；false = 自定义，整份 layout 生效。
+                    （个人可覆盖 customText 与 posterFont，另保留位移与 dailyDateStyle）；false = 自定义，整份 layout 生效。
                     不传时：新行按 false（老客户端提交的版式照旧生效），已有行保持库里的值。
       responses:
         "200":
@@ -10333,14 +10334,14 @@ components:
           type: string
           enum: [default, serif, sans, yahei, kai, fangsong]
           default: default
-          description: 企业级统一字体（内容 / 日期 / 标语），与封面图名称字体同档；员工端不单独设置，员工自定义版式后仍随企业
+          description: 内容 / 日期 / 标语共用的字体，与封面图名称字体同档；企业模板给默认档，员工在文字页可覆盖，空串表示跟随企业
         customText:
           type: string
           maxLength: 30
-          description: 一句话宣传语，按 rune 截断，换行压成空格（canvas 不认 \n）
+          description: 一句话宣传语，按 rune 截断，换行压成空格（canvas 不认 \n）；企业模板里作为默认标语，员工未填个人标语时生效
         offsetX: { type: integer, description: 信息区横向位移，±480 夹紧 }
         offsetY: { type: integer }
-        qrOffsetX: { type: integer, description: 二维码位移，与信息区各自独立 }
+        qrOffsetX: { type: integer, description: 小程序码位移，与信息区各自独立 }
         qrOffsetY: { type: integer }
         qrSize:
           type: integer

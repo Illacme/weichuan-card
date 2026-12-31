@@ -845,7 +845,7 @@ ${tokens}
   <div class="section mp-poster-entry" data-sec="poster">
     <div class="mp-poster-txt">
       <div class="mp-poster-title">生成名片海报</div>
-      <div class="mp-poster-sub">带二维码的海报图，方便转发或打印</div>
+      <div class="mp-poster-sub">带小程序码的海报图，方便转发或打印</div>
     </div>
     <div class="mp-poster-chip">去生成</div>
   </div>

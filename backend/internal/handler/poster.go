@@ -64,8 +64,8 @@ const (
 )
 
 // 海报字体（与封面图名称字体同一套六档，见 model.CoverNameFont*）。
-// 属企业级品牌口径：由后台「海报模板」统一配置，员工端不给单独选择器，
-// 且员工自定义版式后依然跟随企业字体（见 effectivePosterLayout）。
+// 后台「海报模板」设企业默认字体；员工在小程序「文字」页可单独覆盖，
+// 未表态（空串）时跟随企业默认（见 mergePosterLayout）。
 // 画布依赖系统字库，未知档位归一到 default，老租户升级逐像素不变。
 const (
 	PosterFontDefault  = model.CoverNameFontDefault
@@ -112,7 +112,7 @@ const (
 	// 320px 宽的画布上 30 字已经要折两行，再长只能靠省略号收尾，不如从入口拦住。
 	maxPosterTextLen = 30
 	// 标语样式：字号三档 + 字重两档属员工个人项，不开放个人字体家族
-	// （跨机型字库不一致，也会破坏整张海报统一的字体层级）；字体族由企业统一 posterFont。
+	// （跨机型字库不一致，也会破坏整张海报统一的字体层级）；字体族走 posterFont 企业默认 + 员工覆盖。
 	posterCustomTextSizeDefault = 13
 	PosterCustomTextNormal      = "normal"
 	PosterCustomTextBold        = "bold"
@@ -152,7 +152,8 @@ type PosterLayout struct {
 	// 小程序码开关：关掉是纯形象海报，没有扫码入口。默认开。
 	ShowQr    bool   `json:"showQr"`
 	TextColor string `json:"textColor"`
-	// 海报字体（企业级统一，作用于内容 / 日期 / 标语全部文字）。
+	// 海报字体（内容 / 日期 / 标语全部文字共用）：企业默认 + 员工个人覆盖，
+	// 空串仅用于「员工未表态」，回传给客户端的生效版式总是具体档位。
 	PosterFont string `json:"posterFont"`
 	// 自定义文字：一句话宣传语 / 服务承诺 / 活动信息，画在名片信息下方。
 	// 存这里而不是每次现填——它更像「我的签名」，调好一次以后每张海报都带着。
@@ -258,8 +259,12 @@ func (p posterLayoutPatch) resolve() PosterLayout {
 			out.TextColor = *p.TextColor
 		}
 	}
-	if p.PosterFont != nil {
+	if p.PosterFont != nil && *p.PosterFont != "" {
 		out.PosterFont = normalizePosterFont(*p.PosterFont)
+	} else {
+		// 没表态 / 空串哨兵：合并时继承企业默认字体，
+		// 与员工显式选「系统默认」（'default'）区分开。
+		out.PosterFont = ""
 	}
 	if p.ShowAvatar != nil {
 		out.ShowAvatar = *p.ShowAvatar
@@ -613,10 +618,11 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 		}
 		bgs := normalizePosterBackgrounds(req.Backgrounds)
 		layout := req.Layout.resolve()
-		// 海报字体恒归企业：员工端不给字体选择器，即便老客户端/手工请求带了
-		// posterFont，也按企业模板纠正，避免个人留存一份与企业不一致的字体。
-		companyLayout, _ := companyPosterTemplate(db, companyID)
-		layout.PosterFont = companyLayout.PosterFont
+		// 老客户端 / 员工未表态字体：留空串表示「跟随企业默认字体」，
+		// 不把企业当前档固化进个人行，企业之后换字体员工仍能跟上。
+		if req.Layout.PosterFont == nil {
+			layout.PosterFont = ""
+		}
 
 		// 选中的背景必须真实存在：内置素材 id 客户端会自己回落到默认款，
 		// 但自定义背景被删了还留着 bgId，下次进页面就会渲染一张空背景。
@@ -733,18 +739,30 @@ func companyPosterTemplate(db *gorm.DB, companyID int64) (PosterLayout, bool) {
 		}
 		return DefaultPosterLayout(), false
 	}
-	return decodePosterLayout(tpl.Layout), true
+	layout := decodePosterLayout(tpl.Layout)
+	if layout.PosterFont == "" {
+		layout.PosterFont = PosterFontDefault // 历史模板行缺字体字段：补具体默认档
+	}
+	return layout, true
 }
 
 // mergePosterLayout 把「企业模板（或内置默认）」与「员工个人项」合成生效版式：
-// 版式 / 文字配色 / 元素显隐 / 头像与二维码尺寸取 base（企业统一品牌口径）；
-// 个人标语（customText）、位移与当日日期样式取 personal（员工自己的内容与微调）。
+// 版式 / 文字配色 / 元素显隐 / 头像与小程序码尺寸取 base（企业统一品牌口径）；
+// 个人标语（customText）、字体、位移与当日日期样式取 personal（员工自己的内容与微调）。
 //
-// 为什么个人项不跟着企业模板走：标语是员工的一句话签名、位移是他按自己姓名长度
-// 拖出来的安全位置——企业换一套模板就把这些冲掉，等于每次运营调版式员工都要重调。
+// 企业默认兜底：员工没填标语时沿用企业模板的默认标语（填了就覆盖）；
+// 员工没表态字体（空串哨兵）时沿用企业默认字体（明确选了档位就覆盖）。
+// 这样企业能给出品牌基调，又不必剥夺员工的一句话签名与字体偏好。
 func mergePosterLayout(base, personal PosterLayout) PosterLayout {
 	out := base
 	out.CustomText = personal.CustomText
+	if out.CustomText == "" {
+		out.CustomText = base.CustomText
+	}
+	out.PosterFont = personal.PosterFont
+	if out.PosterFont == "" {
+		out.PosterFont = base.PosterFont
+	}
 	out.CustomTextSize = personal.CustomTextSize
 	out.CustomTextWeight = personal.CustomTextWeight
 	out.OffsetX = personal.OffsetX
@@ -768,7 +786,9 @@ func mergePosterLayout(base, personal PosterLayout) PosterLayout {
 func effectivePosterLayout(db *gorm.DB, companyID int64, p *model.PosterPref) (layout PosterLayout, followCompany bool, companyLayout PosterLayout, configured bool) {
 	companyLayout, configured = companyPosterTemplate(db, companyID)
 	if p == nil {
-		layout = mergePosterLayout(companyLayout, DefaultPosterLayout())
+		personal := DefaultPosterLayout()
+		personal.CustomText, personal.PosterFont = "", ""
+		layout = mergePosterLayout(companyLayout, personal)
 		followCompany = true
 	} else {
 		personal := decodePosterLayout(p.Layout)
@@ -777,11 +797,15 @@ func effectivePosterLayout(db *gorm.DB, companyID int64, p *model.PosterPref) (l
 			layout = mergePosterLayout(companyLayout, personal)
 		} else {
 			layout = personal
+			// 员工自定义版式时，标语与字体仍从企业默认兜底（未填 / 未表态时）
+			if layout.CustomText == "" {
+				layout.CustomText = companyLayout.CustomText
+			}
+			if layout.PosterFont == "" {
+				layout.PosterFont = companyLayout.PosterFont
+			}
 		}
 	}
-	// 字体恒取企业模板：即使员工已经退出跟随、自定义了版式，海报内文字 /
-	// 日期 / 标语的字体仍随企业品牌口径统一（员工个人项里没有字体这一维）。
-	layout.PosterFont = companyLayout.PosterFont
 	return layout, followCompany, companyLayout, configured
 }
 

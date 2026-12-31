@@ -82,7 +82,7 @@
       <view wx:if="{{showPosterCard !== false}}" class="section mp-poster-entry" bindtap="goPoster" hover-class="mp-poster-entry-hover">
         <view class="mp-poster-txt">
           <view class="mp-poster-title">生成名片海报</view>
-          <view class="mp-poster-sub">带二维码的海报图，方便转发或打印</view>
+          <view class="mp-poster-sub">带小程序码的海报图，方便转发或打印</view>
         </view>
         <view class="mp-poster-chip">去生成</view>
       </view>

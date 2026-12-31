@@ -26,7 +26,8 @@ func TestPosterLayoutPatchDefaults(t *testing.T) {
 	// 新员工 / 从没调过设置的人必须拿到与改造前完全一致的海报，
 	// 否则升级当天所有人发现自己的海报变了样。
 	got := posterLayoutPatch{}.resolve()
-	require.Equal(t, DefaultPosterLayout(), got)
+	require.Equal(t, defaultDecodedLayout(), got)
+	require.Equal(t, "", got.PosterFont, "空补丁的字体留空，合并时跟随企业默认")
 	require.Equal(t, PosterTemplateClassic, got.Template)
 	require.Equal(t, 72, got.AvatarSize)
 	require.Equal(t, 0, got.OffsetY)
@@ -120,6 +121,10 @@ func TestPosterLayoutPatchFontWhitelist(t *testing.T) {
 	// 海报字体与封面图名称字体同一套六档，脏值落默认（不进画布）
 	bad := "evil-font"
 	require.Equal(t, PosterFontDefault, posterLayoutPatch{PosterFont: &bad}.resolve().PosterFont)
+	// 没表态字体时留空串（合并时继承企业默认），与显式选「系统默认」区分
+	require.Equal(t, "", posterLayoutPatch{}.resolve().PosterFont)
+	def := PosterFontDefault
+	require.Equal(t, PosterFontDefault, posterLayoutPatch{PosterFont: &def}.resolve().PosterFont)
 
 	for _, f := range []string{
 		PosterFontDefault, PosterFontSerif, PosterFontSans,
@@ -292,12 +297,19 @@ func TestValidPosterFile(t *testing.T) {
 	}
 }
 
+// defaultDecodedLayout 读库缺字段时的基准：字体留空串哨兵，合并时跟随企业默认。
+func defaultDecodedLayout() PosterLayout {
+	d := DefaultPosterLayout()
+	d.PosterFont = ""
+	return d
+}
+
 func TestDecodePosterLayoutFallsBack(t *testing.T) {
 	// 库里可能存着历史脏值（改过白名单 / 手工改库）：读取侧也要归一，
 	// 保证返回给客户端的永远合法。缺字段按默认值补，而不是当成「关闭」。
-	require.Equal(t, DefaultPosterLayout(), decodePosterLayout(""))
-	require.Equal(t, DefaultPosterLayout(), decodePosterLayout("{not json"))
-	require.Equal(t, DefaultPosterLayout(), decodePosterLayout(`{"template":"nope"}`))
+	require.Equal(t, defaultDecodedLayout(), decodePosterLayout(""))
+	require.Equal(t, defaultDecodedLayout(), decodePosterLayout("{not json"))
+	require.Equal(t, defaultDecodedLayout(), decodePosterLayout(`{"template":"nope"}`))
 
 	raw, _ := json.Marshal(PosterLayout{Template: PosterTemplateCard, AvatarSize: 88, ShowPhone: false})
 	got := decodePosterLayout(string(raw))

@@ -3727,12 +3727,108 @@ describe('poster 页 · 企业级统一字体（内容 / 日期 / 标语）', ()
     expect(day2.font).toBe('12px sans-serif')
   })
 
-  it('静态守门：字体是企业后台口径，海报页不给员工单独字体选择器', async () => {
+  it('静态守门：文字页提供六档字体覆盖，内容 / 日期 / 标语共用同一字体声明', async () => {
     const dir = dirname(fileURLToPath(import.meta.url))
     const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
     const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
-    expect(wxml).not.toContain('posterFont')
+    expect(wxml).toContain('bindtap="pickPosterFont"')
     expect(ts).toContain('posterFontDecl')
     expect(ts).toContain('drawDailyLabel(ctx, that.data.dailyLabel, W, that.data.layout.dailyDateStyle, that.data.layout.posterFont)')
+  })
+})
+
+describe('poster 页 · 文字页字体设置与企业默认标语', () => {
+  const CARD = {
+    employee: { name: '张伟', title: '销售总监', phone: '13800000000', avatar: '/uploads/a.png' },
+    company: { fullName: '北京某某科技有限公司', address: '北京市朝阳区建国路 88 号' },
+  }
+  async function boot(prefs?: any) {
+    const opts = await loadPage()
+    stubStorage({ empToken: 'tk-1' })
+    mockApis(CARD, undefined, { code: 0, data: { items: POSTER_LIST } }, prefs)
+    stubCanvasNode()
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+    return page
+  }
+
+  it('文字页六档字体可独立设置：不退出跟随企业，绘制切换字体栈，保存带具体档位', async () => {
+    const page = await boot({
+      code: 0,
+      data: {
+        exists: true, followCompany: true, companyTemplate: true,
+        companyLayout: { template: 'classic', posterFont: 'kai', customText: '' },
+        layout: { template: 'classic', posterFont: 'kai', customText: '' },
+        bgId: '', backgrounds: [],
+      },
+    })
+    expect(page.data.posterFontOverride).toBe(false)
+    expect(page.data.posterFontOptions.map((o: any) => o.name)).toEqual(['系统', '宋体', '黑体', '雅黑', '楷体', '仿宋'])
+
+    page.pickPosterFont({ currentTarget: { dataset: { font: 'serif' } } })
+    expect(page.data.layout.posterFont).toBe('serif')
+    expect(page.data.posterFontOverride).toBe(true)
+    expect(page.data.followCompany).toBe(true)
+    expect(page.computeGeometry(320, 460, true).font).toBe('serif')
+    await page.savePrefsNow()
+    const puts = mocks.request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/api/employee/poster-prefs')
+    expect(puts[puts.length - 1][2].layout.posterFont).toBe('serif')
+    expect(puts[puts.length - 1][2].followCompany).toBe(true)
+
+    // 选回企业默认档：恢复跟随企业，PUT 发空串哨兵
+    page.pickPosterFont({ currentTarget: { dataset: { font: 'kai' } } })
+    expect(page.data.posterFontOverride).toBe(false)
+    await page.savePrefsNow()
+    const puts2 = mocks.request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/api/employee/poster-prefs')
+    expect(puts2[puts2.length - 1][2].layout.posterFont).toBe('')
+  })
+
+  it('企业默认标语：员工未填时生效，填了覆盖；恢复跟随企业不丢个人标语', async () => {
+    const page = await boot({
+      code: 0,
+      data: {
+        exists: true, followCompany: true, companyTemplate: true,
+        companyLayout: { template: 'classic', posterFont: 'default', customText: '企业默认标语' },
+        layout: { template: 'classic', posterFont: 'default', customText: '企业默认标语' },
+        bgId: '', backgrounds: [],
+      },
+    })
+    expect(page.data.companySlogan).toBe('企业默认标语')
+    expect(page.computeGeometry(320, 460, true).items.some((i: any) => i.text === '企业默认标语')).toBe(true)
+
+    page.onCustomText({ detail: { value: '我的个人标语' } })
+    page.commitCustomText()
+    expect(page.data.layout.customText).toBe('我的个人标语')
+    expect(page.data.followCompany).toBe(true)
+    expect(page.computeGeometry(320, 460, true).items.some((i: any) => i.text === '我的个人标语')).toBe(true)
+    expect(page.computeGeometry(320, 460, true).items.some((i: any) => i.text === '企业默认标语')).toBe(false)
+
+    // 恢复跟随企业只换回企业模板维度，个人标语保留
+    page.applyCompanyTemplate()
+    expect(page.data.layout.customText).toBe('我的个人标语')
+    expect(page.data.posterFontOverride).toBe(false)
+
+    // 清空个人标语 → 回到企业默认
+    page.clearCustomText()
+    expect(page.data.layout.customText).toBe('')
+    expect(page.data.companySlogan).toBe('企业默认标语')
+  })
+
+  it('静态守门：用户可见文案统一「小程序码」，文字页含字体行与提示', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8')
+    const ts = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
+    const wxss = readFileSync(resolve(dir, '../app.wxss'), 'utf8')
+    const visible = wxml.replace(/<!--[\s\S]*?-->/g, '')
+    expect(visible).not.toContain('二维码')
+    expect(visible).toContain('>小程序码</text>')
+    const text = visible.slice(visible.indexOf('<block wx:if="{{tool === \'text\'}}">'), visible.indexOf('<block wx:if="{{tool === \'size\'}}">'))
+    expect(text).toContain('font-row')
+    expect(text).toContain('bindtap="pickPosterFont"')
+    expect(text).toContain('默认跟随企业字体，可单独调整')
+    expect(text).toContain('留空则显示企业默认标语')
+    expect(ts).toContain("{ field: 'showQr', label: '小程序码' }")
+    expect(wxss).toContain('.font-row .chip {')
   })
 })

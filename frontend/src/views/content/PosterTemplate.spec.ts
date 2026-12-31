@@ -7,8 +7,8 @@ import PosterTemplate from './PosterTemplate.vue'
 
 // 「海报模板」页（0097）：企业管理员统一配置员工默认海报的版式 / 配色 / 元素 / 尺寸。
 // 关键约束：
-//  1. 保存只提交企业模板维度（template / textColor / show* / avatarSize / qrSize），
-//     不带个人项（customText / 位移 / dailyDateStyle）——后端也会清掉；
+//  1. 保存只提交企业模板维度（template / textColor / posterFont / customText / show* / avatarSize / qrSize），
+//     不带个人项（位移 / 标语样式 / 员工字体 / dailyDateStyle）——后端也会清掉；
 //  2. 首次拉取失败时禁用保存，避免把内置默认值写回去覆盖企业已配好的模板；
 //  3. 恢复默认走确认框，取消时不发请求；
 //  4. 恢复默认按钮在「未配置且没有未保存修改」时禁用。
@@ -78,6 +78,13 @@ const ElRadio = defineComponent({
       )
   },
 })
+const ElInput = defineComponent({
+  name: 'ElInput',
+  props: ['modelValue', 'maxlength', 'placeholder'],
+  emits: ['update:modelValue'],
+  template: `<input class="el-input" :value="modelValue" :maxlength="maxlength"
+    @input="$emit('update:modelValue', $event.target.value)" />`,
+})
 const ElSwitch = defineComponent({
   name: 'ElSwitch',
   props: ['modelValue'],
@@ -97,6 +104,7 @@ const mountOpts = {
       'el-alert': ElAlert,
       'el-radio-group': ElRadioGroup,
       'el-radio': ElRadio,
+      'el-input': ElInput,
       'el-switch': ElSwitch,
     },
     directives: { loading: {} },
@@ -205,9 +213,9 @@ describe('content/PosterTemplate', () => {
     expect(mocks.savePosterTemplate).toHaveBeenCalledTimes(1)
     const arg = mocks.savePosterTemplate.mock.calls[0][0]
     expect(arg).toMatchObject({
-      template: 'card', textColor: 'light', posterFont: 'default', showPhone: false, avatarSize: 88, qrSize: 104,
+      template: 'card', textColor: 'light', posterFont: 'default', customText: '',
+      showPhone: false, avatarSize: 88, qrSize: 104,
     })
-    expect(arg).not.toHaveProperty('customText')
     expect(arg).not.toHaveProperty('offsetX')
     expect(arg).not.toHaveProperty('dailyDateStyle')
     expect(ElMessage.success).toHaveBeenCalled()
@@ -228,6 +236,23 @@ describe('content/PosterTemplate', () => {
     await (w.vm as any).load()
     await flush()
     expect(formItem(w, '文字字体').find('.el-radio.on').text()).toBe('宋体')
+  })
+
+  it('默认标语可配置并随模板保存，回显企业已设标语', async () => {
+    const w = await mountPage({})
+    const input = formItem(w, '默认标语').find('.el-input')
+    expect(input.attributes('maxlength')).toBe('30')
+    await input.setValue('企业默认标语')
+    await flush()
+    expect(w.find('.dirty-tag').exists()).toBe(true)
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.savePosterTemplate.mock.calls[0][0]).toMatchObject({ customText: '企业默认标语' })
+
+    mocks.getPosterTemplate.mockResolvedValueOnce({ layout: { ...LAYOUT, customText: '匠心品质，服务到家' }, configured: true })
+    await (w.vm as any).load()
+    await flush()
+    expect(formItem(w, '默认标语').find('.el-input').attributes('value')).toBe('匠心品质，服务到家')
   })
 
   it('保存失败：不叠第二条通用错误（拦截器弹后端原因），未保存状态与 loading 复位', async () => {
@@ -287,7 +312,9 @@ describe('content/PosterTemplate', () => {
     const end = src.indexOf('function formSnapshot()', start)
     const body = src.slice(start, end)
     expect(body).toContain('template: layout.template')
-    expect(body).not.toContain('customText')
+    expect(body).toContain('posterFont: layout.posterFont')
+    expect(body).toContain('customText: layout.customText')
+    expect(body).not.toContain('customTextSize')
     expect(body).not.toContain('offsetX')
     expect(body).not.toContain('dailyDateStyle')
     // 卡片外壳放开 overflow（同 HomeLayout / MpTheme：否则内部吸顶/布局被裁）
