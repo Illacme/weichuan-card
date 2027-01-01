@@ -13,10 +13,6 @@ const mocks = vi.hoisted(() => ({
     address: '上海市某路 1 号',
     tel: '021-12345678',
     logo: '/uploads/logo.png',
-    // 0117：门户卡片展示三项（空串 = 未配置）
-    portalIndustry: '',
-    portalTagline: '',
-    portalAddress: '',
   })),
   saveCompanyInfo: vi.fn(async (_payload: any) => ({ code: 0 })),
 }))
@@ -134,10 +130,10 @@ describe('content/CompanyInfo', () => {
     )
   })
 
-  // 只提交本页可编辑字段：id 混进 payload 会被后端当主键处理；
-  // 展示档位已迁到样式页签、门面副标题归「企业门面」页签，本页都不提交
-  //（后端指针部分更新，不传即不写，不会冲掉别页配置）。
-  it('保存只提交可编辑字段，不带 id、展示档位与门面副标题', async () => {
+  // 只提交 5 个可编辑字段：id 混进 payload 会被后端当主键处理；
+  // 展示档位已迁到样式页签、门面副标题与门户卡片三项归「小程序设置 → 企业门面」页签，
+  // 本页都不提交（后端指针部分更新，不传即不写，不会冲掉别页配置）。
+  it('保存只提交可编辑字段，不带 id、展示档位、门面副标题与门户卡片字段', async () => {
     const w = await mountPage()
 
     await w.findAll('.el-button')[1].trigger('click')
@@ -146,47 +142,14 @@ describe('content/CompanyInfo', () => {
     expect(mocks.saveCompanyInfo).toHaveBeenCalledTimes(1)
     const payload = mocks.saveCompanyInfo.mock.calls[0][0]
     expect(Object.keys(payload).sort()).toEqual([
-      'address', 'fullName', 'logo', 'portalAddress', 'portalIndustry',
-      'portalTagline', 'shortName', 'tel',
+      'address', 'fullName', 'logo', 'shortName', 'tel',
     ])
     expect(payload).not.toHaveProperty('id')
     expect(payload).not.toHaveProperty('companyNameScale')
     expect(payload).not.toHaveProperty('mpOrgTagline')
-  })
-
-  // 0117：平台门户卡片展示三项——回填、可编辑、随保存提交；留空提交空串（= 不展示）
-  it('门户卡片三项回填并随保存提交；留空提交空串', async () => {
-    mocks.getCompanyInfo.mockResolvedValueOnce({
-      id: 1,
-      fullName: '朗汇机电设备有限公司',
-      shortName: '朗汇机电',
-      address: '上海市某路 1 号',
-      tel: '021-12345678',
-      logo: '/uploads/logo.png',
-      portalIndustry: '工业除尘',
-      portalTagline: '专注车间除尘 20 年',
-      portalAddress: '江苏苏州',
-    })
-    const w = await mountPage()
-
-    expect(inputByPlaceholder(w, '如：工业除尘').element.value).toBe('工业除尘')
-    expect(inputByPlaceholder(w, '如：专注车间除尘 20 年').element.value).toBe('专注车间除尘 20 年')
-    expect(inputByPlaceholder(w, '如：江苏苏州').element.value).toBe('江苏苏州')
-
-    // 清空一句话简介，改行业标签 → 保存提交空串
-    await inputByPlaceholder(w, '如：专注车间除尘 20 年').setValue('')
-    await inputByPlaceholder(w, '如：工业除尘').setValue('环保设备')
-    await flush()
-    await w.findAll('.el-button')[1].trigger('click')
-    await flush()
-
-    expect(mocks.saveCompanyInfo).toHaveBeenCalledWith(
-      expect.objectContaining({
-        portalIndustry: '环保设备',
-        portalTagline: '',
-        portalAddress: '江苏苏州',
-      })
-    )
+    expect(payload).not.toHaveProperty('portalIndustry')
+    expect(payload).not.toHaveProperty('portalTagline')
+    expect(payload).not.toHaveProperty('portalAddress')
   })
 
   it('选中的 LOGO 随保存提交', async () => {

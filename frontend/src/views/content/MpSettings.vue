@@ -53,9 +53,9 @@
       <el-tab-pane label="访客先看到谁" name="entry" lazy>
         <MpEntry ref="entryRef" embedded />
       </el-tab-pane>
-      <!-- 企业门面（0113）：独立版「我的」首屏企业名下方的门面副标题。
-           与「公司信息」共用 company_infos.mp_org_tagline，但唯一编辑入口放在这里，
-           避免同一个字段在后台两处可改、互相覆盖。 -->
+      <!-- 企业门面（0113；0117 归并）：独立版「我的」首屏的门面副标题，加上平台版
+           门户首页「选择企业」列表的企业卡片展示三项（行业标签 / 一句话简介 / 区域地址）。
+           同属企业对外露出的门面信息，唯一编辑入口都放在这里，避免与「公司信息」页重复。 -->
       <el-tab-pane label="企业门面" name="org-identity" lazy>
         <MpOrgIdentity ref="orgIdentityRef" embedded />
       </el-tab-pane>
@@ -118,7 +118,7 @@ import MpOrgIdentity from './MpOrgIdentity.vue'
 //   ③ 外观风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）、
 //      模块变体、整页背景与名片卡背景、分享封面；
 //   ④ 我的行业包：开通时套用的只读预设与历史，低频但查客诉时要用；
-//   ⑤ 企业门面：独立版「我的」首屏企业名下方的门面副标题（0113）；
+//   ⑤ 企业门面：独立版「我的」首屏门面副标题（0113）+ 平台门户企业卡片展示三项（0117）；
 //   ⑥ 自定义字段：行业包带入或自建的字段及字段值，低频且不是写内容主流程。
 // 前三件各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
 // 而不是一个表单；第四件只读，不提供保存按钮；第五件的保存只提交当前范围的字段值。
@@ -194,8 +194,8 @@ const activeDisabled = computed(() => {
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
   // 「海报模板」页：与内容页同理，首次拉取失败时表单停在默认值上，保存会覆盖已有模板。
   if (tab.value === 'poster') return !((posterRef.value as any)?.canSave ?? true)
-  // 「企业门面」页：与公司信息共用全量覆盖写接口，首次拉取失败时禁止保存以免清空
-  // 企业全称 / LOGO / 地址等其它字段。
+  // 「企业门面」页：与公司信息共用 /admin/company-info，首次拉取失败时禁止保存，
+  // 以免表单停在空值上覆盖企业全称 / LOGO / 地址等其它字段。
   if (tab.value === 'org-identity') return !((orgIdentityRef.value as any)?.canSave ?? true)
   // 「内容与展示」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
   // 初始默认值上，此时保存会把企业已配好的板块顺序、LOGO 档位等覆盖成默认值。
