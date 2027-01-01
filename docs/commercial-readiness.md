@@ -9005,3 +9005,14 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 线上：功能提交 `fe87a916` → 后端交叉编译部署（sha256 `7639aea955d319b9…`，备份 `server-linux-amd64.bak-20270101083147`，旧 pid 1644760 → 新 pid 1654234，`/healthz/ready` 200）→ 盖章 `BUILD_HASH=fe87a916`（提交 `051462e0`）→ 三 profile 213 文件构建同步（远端核对 buildInfo=fe87a916）→ 体验版 `1.0.131`：朗汇 id=257（31s）、平台 id=258（29s），均第 1 次尝试成功。
 - **作废记录：1.0.130（id 255 朗汇 / 256 平台）不要用**——发版时漏跑了 `build_mp_package.py --all`（只有 `--check`），sync 在「产物目录不存在」处失败，但 `sync | tail` 管道吞掉退出码使 upload 继续执行，把远端仍是 6c98fc99 的旧代码包传成了 1.0.130，描述却写着本轮修复，内容与描述不符且不含本轮修复。后台无删除体验版接口，靠 1.0.131 取代。
 - 运维教训：①`python3 build.py --check && sync | tail && upload` 这类链里，管道末端的 `tail` 会吞掉 sync 的退出码——长链每一步都要独立核对，发版脚本应在 sync 成功后远端核对 `buildInfo.ts` 再上传；②本地 shell 的 `chain && nohup ... & sleep; echo $VAR` 会把整条 && 链丢进后台子 shell，前台 echo 拿不到变量且 ssh 因 setsid 子进程持管道而挂住，部署结果要单独 ssh 核对 pid/sha256/ready（已按此核实）。
+
+### 补充（同日 09:10）：访客态海报页开放「转发文案」入口（提交 1322ec10）
+
+用户在访客态打开别人的海报页反馈「底部缺少朋友圈文案按钮」——该按钮 0109 设计时 `wx:if="{{canEdit}}"` 仅本人显示（第一人称话术「我是…」访客复制会冒充员工）。经确认按「访客显示转发文案」放开：
+
+- 端上新增 `DEFAULT_POSTER_SHARE_COPYWRITING`（3 条第三人称推荐话术：推荐/联系/帮忙推荐，占位符仍按海报主人员工信息填充，复用 `buildCopywritingList`）；`copywritingList` 本人态仍用企业配置/默认第一人称文案，访客态用转发模板。
+- `poster.wxml` 按钮/弹层标题与说明按态区分：`wx:if="{{copywritingList.length}}"`（有文案即显示）、`{{canEdit ? '朋友圈文案' : '转发文案'}}`、访客说明「发朋友圈帮 TA 推荐即可」；`openCopywriting` 守卫从 `canEdit` 改为「列表为空」提示。
+- 企业自配转发文案（PosterTemplate 加列 + PC 编辑 + 行业包复制）本轮未做，记为后续项；访客暂用内置转发模板。
+- 测试：`poster.spec` 新增访客/本人文案档 2 例 + wxml 守门 1 例；`poster_copywriting.spec` 访客用例与 wxml 守门按新行为更新（旧断言「访客不生成文案」作废）。小程序 **109 文件 / 2016 例**、前端 198 文件 / 3498 例全绿。纯端上改动，后端未动。
+- 发版：体验版 `1.0.132`：朗汇 id=259（26s）、平台 id=260（28s），均一次成功，`BUILD_HASH=1322ec10`（远端已核对）。
+- 运维教训补一笔：本轮发版时「commit 失败被 && 短路 + 本地 outputs 残留旧产物」让 sync 传了旧包（远端 buildInfo 停在 fe87a916）——sync 自检只查 project.config.json/config.ts 不查 buildInfo。**发版脚本应在 sync 后强制远端核对 buildInfo 再上传**（本轮已人工核对 1322ec10 后才上传）。
