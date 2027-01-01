@@ -93,18 +93,21 @@ export function buildAccountShare(staffId: any, name: any, phone: any, password:
 export function decorateModify(row: any): any {
   let lines: string[] = []
   // 头像预览：后端列表出参把快照里的裸键解析成可访问 URL（avatarUrl），
-  // 这里只过 assetUrl 拼基址。后端没给（旧快照没头像 / 引用非法）就为空串，
-  // 卡片退回纯文字「头像：已更换」，绝不因为预览缺失影响审核动作。
+  // 并用 avatarChanged 标出快照头像是否真的是一次「更换」（存量申请是全量快照，
+  // avatar 可能与员工当前头像相同——根本没换）。两者都齐才渲染预览图；
+  // 后端没给（旧快照没头像 / 引用非法）就退回纯文字，绝不因为预览缺失影响审核。
   let avatarUrl = ''
+  let avatarChanged = false
   try {
     const patch = JSON.parse(row.snapshot || '{}')
     lines = Object.keys(patch).map((k) => {
       const label = MODIFY_LABELS[k] || k
       // 头像是对象键，直接摊开一串 uploads/xxx 对审核没有意义
-      if (k === 'avatar') return '头像：已更换'
+      if (k === 'avatar') return row.avatarChanged ? '头像：更换为新头像' : '头像：未更换'
       return `${label}：${patch[k] === '' ? '（清空）' : patch[k]}`
     })
-    if (row.avatarUrl) avatarUrl = assetUrl(row.avatarUrl)
+    avatarChanged = !!row.avatarChanged
+    if (row.avatarUrl && avatarChanged) avatarUrl = assetUrl(row.avatarUrl)
   } catch (err) {
     lines = ['变更内容无法解析，请在电脑端查看']
   }
@@ -114,6 +117,7 @@ export function decorateModify(row: any): any {
     name: '员工编号 ' + row.staffId,
     lines,
     avatarUrl,
+    avatarChanged,
     status: row.status,
     statusText: STATUS_TEXT[row.status] || row.status,
     pending: row.status === 'pending',

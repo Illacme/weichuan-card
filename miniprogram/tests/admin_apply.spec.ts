@@ -223,7 +223,10 @@ describe('列表与筛选', () => {
     expect(row.name).toBe('员工编号 12')
     expect(row.lines).toContain('姓名：王五')
     expect(row.lines).toContain('手机：（清空）')
-    expect(row.lines).toContain('头像：已更换')
+    // 后端没给 avatarChanged（旧响应 / 引用非法）→ 按未更换显示，不渲染预览图
+    expect(row.lines).toContain('头像：未更换')
+    expect(row.avatarUrl).toBe('')
+    expect(row.avatarChanged).toBe(false)
   })
 
   it('切页签 / 切筛选都会重置到第一页并带对参数', async () => {
@@ -556,6 +559,7 @@ describe('名片修改头像预览', () => {
     createdAt: '2027-01-01T07:38:00+08:00',
     snapshot: JSON.stringify({ avatar: 't/7/avatar/abc.jpg', name: '笑忘书' }),
     avatarUrl: '/uploads/t/7/avatar/abc.jpg',
+    avatarChanged: true,
   }
 
   it('decorateModify 把后端解析出的 avatarUrl 拼成端上可访问的绝对 URL', async () => {
@@ -563,16 +567,25 @@ describe('名片修改头像预览', () => {
     const view = mod.decorateModify(MOD_ROW)
     expect(view.avatarUrl).toContain('/uploads/t/7/avatar/abc.jpg')
     expect(view.avatarUrl.startsWith('https://') || view.avatarUrl.startsWith('http://')).toBe(true)
-    expect(view.lines).toContain('头像：已更换')
+    expect(view.lines).toContain('头像：更换为新头像')
+    expect(view.avatarChanged).toBe(true)
     expect(view.lines.some((l: string) => l.includes('t/7/avatar'))).toBe(false,
       '裸键路径绝不摊进文字行')
+  })
+
+  it('avatarChanged=false（存量全量快照，头像没换）：显示「未更换」，不渲染预览图', async () => {
+    const mod: any = await import('../pages/admin/apply/apply')
+    const view = mod.decorateModify({ ...MOD_ROW, avatarChanged: false })
+    expect(view.lines).toContain('头像：未更换')
+    expect(view.avatarUrl).toBe('')
+    expect(view.avatarChanged).toBe(false)
   })
 
   it('后端没给 avatarUrl（旧快照 / 引用非法）时退回纯文字，avatarUrl 为空串', async () => {
     const mod: any = await import('../pages/admin/apply/apply')
     const view = mod.decorateModify({ ...MOD_ROW, avatarUrl: '' })
     expect(view.avatarUrl).toBe('')
-    expect(view.lines).toContain('头像：已更换')
+    expect(view.lines).toContain('头像：更换为新头像')
   })
 
   it('列表链路落到卡片：avatarUrl 拼成绝对 URL；点预览调 wx.previewImage；裂图清空该行', async () => {
@@ -649,9 +662,9 @@ describe('静态守门', () => {
     expect(applyTS).not.toContain('editable: true')
   })
 
-  it('名片修改卡片渲染头像预览：bindtap 放大 + binderror 收图，缺图时纯文字兜底', () => {
+  it('名片修改卡片渲染头像预览：只在真更换（avatarChanged）时给图，bindtap 放大 + binderror 收图', () => {
     expect(applyWXML).toContain('apv-avatar')
-    expect(applyWXML).toContain('wx:if="{{item.avatarUrl}}"')
+    expect(applyWXML).toContain('wx:if="{{item.avatarUrl && item.avatarChanged}}"')
     expect(applyWXML).toContain('mode="aspectFill"')
     expect(applyWXML).toContain('bindtap="onPreviewAvatar"')
     expect(applyWXML).toContain('binderror="onAvatarErr"')

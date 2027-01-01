@@ -34,9 +34,9 @@
       </view>
       <view class="apv-time">提交时间：{{item.time}}</view>
       <view class="apv-line" wx:for="{{item.lines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
-      <!-- 头像预览：审核人要看到换成了什么图再决定过不过；点击放大，裂图自动收起。
-           data-arr 是 img_fallback 守门约定：处理器能从 data.idx 定位到要清的行。 -->
-      <image class="apv-avatar" wx:if="{{item.avatarUrl}}" src="{{item.avatarUrl}}" mode="aspectFill"
+      <!-- 头像预览：只在真的是一次「更换」（avatarChanged）时才渲染，没换的不给图；
+           点击放大，裂图自动收起。data-arr 是 img_fallback 守门约定。 -->
+      <image class="apv-avatar" wx:if="{{item.avatarUrl && item.avatarChanged}}" src="{{item.avatarUrl}}" mode="aspectFill"
         data-arr="list" data-idx="{{index}}" data-url="{{item.avatarUrl}}"
         binderror="onAvatarErr" bindtap="onPreviewAvatar" />
       <view class="apv-reason" wx:if="{{item.rejectReason}}">驳回理由：{{item.rejectReason}}</view>

@@ -334,6 +334,8 @@ describe('申请页提交时订阅审核结果', () => {
     const order: string[] = []
     const p = await applyPage(order)
     fillApply(p)
+    // 改一个字段再提交：无变更会被本地 diff 拦下（第二百零六轮），订阅也不会发生
+    p.data.form.title = '高级工程师'
     wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => {
       order.push('subscribe')
       if (o.success) o.success({})
@@ -380,6 +382,8 @@ describe('编辑名片页提交时订阅审核结果', () => {
     const p = makeInstance(capturedPage())
     p.onLoad()
     await flush()
+    // 改一个字段再提交：无变更会被本地 diff 拦下（第二百零六轮），订阅也不会发生
+    p.data.form.title = '高级工程师'
     wxStub.requestSubscribeMessage.mockImplementationOnce((o: any) => {
       order.push('subscribe')
       if (o.success) o.success({})

@@ -28,7 +28,10 @@ beforeEach(() => {
 })
 
 async function page(me: any = {}) {
-  mocks.request.mockResolvedValueOnce(me)
+  // meData 是模块级共享对象：loadMe 会原地改写 data.avatar，上传用例更会经
+  // form（同一引用）改写它——必须深拷贝隔离，否则跨用例污染（orig 变脏，
+  // 「无变更」diff 判定失真）。
+  mocks.request.mockResolvedValueOnce(JSON.parse(JSON.stringify(me)))
   await import('../pages/employee/edit/edit')
   const p = makeInstance(capturedPage())
   p.onLoad()
@@ -176,9 +179,24 @@ describe('employee/edit 页', () => {
     expect(wxStub.hideLoading).toHaveBeenCalled()
   })
 
+  it('没有修改任何内容：不发请求，本地直接提示「没有修改」（第二百零六轮）', async () => {
+    const p = await page(meData)
+
+    await p.onSubmit()
+
+    expect(mocks.request).not.toHaveBeenCalledWith('PUT', '/api/employee/me', expect.anything())
+    expect(lastToast()).toBe('没有修改任何内容')
+    expect(p.data.pendingModify).toBe(false)
+  })
+
   it('提交成功：标 pendingModify 并提示等待审核', async () => {
     const p = await page(meData)
-    mocks.request.mockResolvedValueOnce({ code: 0 })
+    // 改一个字段再提交：无变更会被本地 diff 拦下（见上一条用例）
+    p.data.form.title = '高级工程师'
+    // requestAuditSubscribe 也会发 GET /api/subscribe/config：按路径区分，
+    // 保证 PUT 稳定拿到 code:0（once 队列会被 subscribe 的 GET 抢先消费）
+    mocks.request.mockImplementation(async (m: string, path: string) =>
+      path === '/api/subscribe/config' ? {} : { code: 0 })
 
     await p.onSubmit()
 
@@ -189,11 +207,29 @@ describe('employee/edit 页', () => {
 
   it('提交失败：提示后端 msg，不改 pendingModify', async () => {
     const p = await page(meData)
-    mocks.request.mockResolvedValueOnce({ code: 1, msg: '手机号已被占用' })
+    p.data.form.title = '高级工程师'
+    mocks.request.mockImplementation(async (m: string, path: string) =>
+      path === '/api/subscribe/config' ? {} : { code: 1, msg: '手机号已被占用' })
 
     await p.onSubmit()
 
     expect(lastToast()).toBe('手机号已被占用')
     expect(p.data.pendingModify).toBe(false)
+  })
+
+  it('清空备用手机号（togglePhone2）算真实变更：可以提交', async () => {
+    const p = await page({
+      code: 0,
+      pendingModify: false,
+      data: { staffId: 42, name: '张伟', phone: '138', phone2: '13900000222', avatar: '' },
+    })
+    p.togglePhone2() // 收起 → 清空 phone2
+    mocks.request.mockImplementation(async (m: string, path: string) =>
+      path === '/api/subscribe/config' ? {} : { code: 0 })
+
+    await p.onSubmit()
+
+    expect(mocks.request).toHaveBeenCalledWith('PUT', '/api/employee/me', p.data.form)
+    expect(lastToast()).toBe('已提交，等待审核')
   })
 })

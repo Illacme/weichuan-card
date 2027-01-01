@@ -6,6 +6,11 @@ import { loadAuditTemplate, requestAuditSubscribe } from '../../../utils/subscri
 Page({
   data: {
     form: { avatar: '', name: '', title: '', phone: '', phone2: '', landline: '', email: '' },
+    // 载入时的原值快照：提交前据此 diff，没改任何东西就不许提交——
+    // 全量 PUT 会原样打包所有字段，旧实现会生成一条「看起来什么都变了」
+    // 的申请（快照里头像还是当前头像，审核端显示「已更换」实际没换），
+    // 给管理员添噪音单。
+    orig: null as any,
     // 头像预览加载失败的地址：WXML 用 `form.avatar && avatarFail !== form.avatar` 判断，
     // 失败时占位文案改成「加载失败」而不是「未设置」（见 utils/thumb.ts onImgFail）。
     // 记 URL 而不是布尔标记：重新选一张图后地址变了，预览自动恢复。
@@ -39,6 +44,7 @@ Page({
       data.avatar = assetUrl(data.avatar)
       this.setData({
         form: data,
+        orig: JSON.parse(JSON.stringify(data)),
         loading: false,
         pendingModify: !!r.pendingModify,
         // 已有备用号就展开，避免「存了值却看不到输入框」的困惑
@@ -115,11 +121,22 @@ Page({
     })
   },
   async onSubmit() {
+    // 没改任何东西就不发请求：后端也会兜底拒绝（快照只收真正变更的字段），
+    // 但让用户在本地就看到「没有修改」，比提交后再弹错误提示体验好。
+    // orig 是 loadMe 时的原值；avatar 两边都经 assetUrl 拼过，字符串可比。
+    const orig = (this.data.orig || {}) as any
+    const form = this.data.form as any
+    const FIELDS = ['avatar', 'name', 'title', 'phone', 'phone2', 'landline', 'email']
+    const changed = FIELDS.some((f) => (form[f] || '') !== (orig[f] || ''))
+    if (!changed) {
+      wx.showToast({ title: '没有修改任何内容', icon: 'none' })
+      return
+    }
     // 订阅「审核结果通知」：审核在 PC 后台做，员工当时不在小程序里，
     // 不订阅就永远不知道自己通过没通过。必须在第一个 await 之前调
     //（微信要求由用户手势同步触发）；不同意也不影响提交。
     requestAuditSubscribe()
-    const r = await request('PUT', '/api/employee/me', this.data.form)
+    const r = await request('PUT', '/api/employee/me', form)
     if (r.code === 0) {
       // 本地立即置位：后端此时只落待审申请，再次进入本页时由 loadMe 回读同样为 true
       this.setData({ pendingModify: true })

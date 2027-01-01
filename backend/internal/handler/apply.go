@@ -281,13 +281,6 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到"})
 			return
 		}
-		// 内容安全：名片上的姓名 / 职位是员工自己填的 UGC，审核通过后会对外展示。
-		// 在**提交时**拦，而不是等审核时人工发现——否则违规内容会先在待审队列里
-		// 躺几天，期间还可能被别的管理员一键通过。
-		if d := contentSecText(db, cfg, me.CompanyID, me.OpenID, patch.Name, patch.Title); !d.Allowed {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": d.Reason})
-			return
-		}
 		// 写入侧归一（第五十九轮）：头像是快照 JSON 里的一个字段，必须在**序列化之前**
 		// 归一，否则 pending 阶段的 snapshot 里又是历史形态。
 		// 审批侧还会再归一一次——本轮之前存下的历史快照里仍是 /uploads/... 或裸键混合。
@@ -297,7 +290,47 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		} else {
 			patch.Avatar = v
 		}
-		snap, _ := json.Marshal(patch)
+		// 【第二百零六轮】逐字段与现状 diff，只把真正变更的字段写进快照。
+		// 旧实现全量打包：没改任何东西也生成一条申请，且快照里的 avatar 是
+		// **当前头像**——审核端显示「头像：已更换」实际根本没换；管理员还得
+		// 逐字段对出哪些是真变更。与现值相同的字段剔除后，没有任何变更就直接
+		// 拒绝，不再进审核队列（PUT 是全字段 PATCH：空串=清空，语义不变，
+		// 只剔除「与现值相同」的字段）。
+		changes := map[string]string{}
+		if patch.Avatar != me.Avatar {
+			changes["avatar"] = patch.Avatar
+		}
+		if patch.Name != me.Name {
+			changes["name"] = patch.Name
+		}
+		if patch.Title != me.Title {
+			changes["title"] = patch.Title
+		}
+		if patch.Phone != me.Phone {
+			changes["phone"] = patch.Phone
+		}
+		if patch.Phone2 != me.Phone2 {
+			changes["phone2"] = patch.Phone2
+		}
+		if patch.Landline != me.Landline {
+			changes["landline"] = patch.Landline
+		}
+		if patch.Email != me.Email {
+			changes["email"] = patch.Email
+		}
+		if len(changes) == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "没有修改任何内容"})
+			return
+		}
+		// 内容安全：名片上的姓名 / 职位是员工自己填的 UGC，审核通过后会对外展示。
+		// 在**提交时**拦，而不是等审核时人工发现——否则违规内容会先在待审队列里
+		// 躺几天，期间还可能被别的管理员一键通过。
+		// 只送检真正要变更的文案：未变的字段早已过审，重复送检只是烧配额。
+		if d := contentSecText(db, cfg, me.CompanyID, me.OpenID, changes["name"], changes["title"]); !d.Allowed {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": d.Reason})
+			return
+		}
+		snap, _ := json.Marshal(changes)
 		apply := model.CardModifyApply{CompanyID: me.CompanyID, StaffID: staffID, Snapshot: string(snap), Status: "pending"}
 		if err := db.Create(&apply).Error; err != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "提交失败"})
@@ -635,11 +668,26 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		var list []model.CardModifyApply
 		total, page := pagedQuery(q, "created_at desc", &list, page, size)
-		// 出参附加 avatarUrl：快照里的头像已归一成裸键（t/<cid>/...），审核人看到
-		// 「头像：已更换」却不知道换成了什么图，等于闭着眼审批。按后台出参纪律
-		// （model/refs.go 头注）传 PlatformOrigin：本地存储回相对 /uploads/...，
-		// 端上 assetUrl 自行拼基址；云存储回绝对 URL。只读不写库，符合出参解析纪律。
-		// 解析失败（脏快照 / 空头像）回空串：只损失预览，绝不让列表崩掉。
+		// 员工当前头像（批量取，避免逐行查询）：存量申请是全量快照，快照里的
+		// avatar 可能与员工当前头像相同——那不是一次「更换」，端上要显示成
+		// 「头像：未更换」而不是「已更换」。
+		curAvatar := map[int64]string{}
+		if len(list) > 0 {
+			ids := make([]int64, 0, len(list))
+			for i := range list {
+				ids = append(ids, list[i].StaffID)
+			}
+			var emps []model.Employee
+			db.Select("staff_id", "avatar").Where("staff_id IN ?", ids).Find(&emps)
+			for _, e := range emps {
+				curAvatar[e.StaffID] = e.Avatar
+			}
+		}
+		// 出参附加 avatarUrl / avatarChanged：快照里的头像已归一成裸键（t/<cid>/...），
+		// 审核人看到「头像：已更换」却不知道换成了什么图，等于闭着眼审批。
+		// URL 按后台出参纪律（model/refs.go 头注）传 PlatformOrigin：本地存储回相对
+		// /uploads/...，端上 assetUrl 自行拼基址；云存储回绝对 URL。只读不写库。
+		// 解析失败（脏快照 / 空头像）回空串，只损失预览，绝不让列表崩掉。
 		out := make([]gin.H, 0, len(list))
 		for i := range list {
 			b, err := json.Marshal(list[i])
@@ -650,7 +698,10 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if m == nil {
 				m = gin.H{}
 			}
+			var patch map[string]string
+			hasAvatar := json.Unmarshal([]byte(list[i].Snapshot), &patch) == nil && patch["avatar"] != ""
 			m["avatarUrl"] = modifySnapshotAvatarURL(list[i].Snapshot)
+			m["avatarChanged"] = hasAvatar && patch["avatar"] != curAvatar[list[i].StaffID]
 			out = append(out, m)
 		}
 		pagedOK(c, out, total, page, size)
