@@ -116,6 +116,14 @@ for p in $PROFILES_LIST; do
     [ -d "$src" ] || die "产物目录不存在：$src"
     [ -f "$src/manifest.json" ] || die "$src 缺少 manifest.json，不是 build_mp_package.py 生成的产物"
     [ -f "$src/project.config.json" ] || die "$src 缺少 project.config.json，miniprogram-ci 无法识别为小程序工程"
+    # buildInfo 一致性（第二百零七轮教训）：产物必须与源码同一版（盖章值）。
+    # outputs 残留旧产物时（忘了重跑 build），sync 会忠实把旧包传上去——
+    # 1.0.130 就是这么发出去的。在这里就拦住，不等远端自检。
+    src_bi=$(grep "export const BUILD_HASH" "$src/utils/buildInfo.ts" 2>/dev/null | tail -1)
+    repo_bi=$(grep "export const BUILD_HASH" "$SCRIPT_DIR/../miniprogram/utils/buildInfo.ts" 2>/dev/null | tail -1)
+    [ -n "$src_bi" ] || die "$src 缺少 buildInfo.ts（旧产物？重跑 python3 scripts/build_mp_package.py --all）"
+    [ -n "$repo_bi" ] || die "源码 miniprogram/utils/buildInfo.ts 缺少 BUILD_HASH（没盖章？跑 bash scripts/stamp_mp_version.sh）"
+    [ "$src_bi" = "$repo_bi" ] || die "$src 的 buildInfo 与源码不一致（产物=${src_bi#export const } 源码=${repo_bi#export const }）——outputs 是旧包，先重跑 python3 scripts/build_mp_package.py --all"
     # 从 manifest 读回配置，核对 profile 与目录一致（防止把 A 的产物传进 B 目录）
     read -r mf_profile mf_cid mf_appid mf_baseurl < <(python3 -c "
 import json,sys
@@ -294,6 +302,19 @@ if [ "$DRY_RUN" != 1 ]; then
                 warn "  ✗ ${p}：远端 config.ts 未找到期望基址 $baseurl（可能串站或文件缺失）"
                 exit 1
             fi
+        fi
+        # buildInfo 核对（第二百零七轮教训）：自检原先只查 appid/baseUrl，曾把上一轮
+        # 的旧产物原样传上去（outputs 残留旧包 + 管道吞错），远端代码旧了却显示
+        # 「✓ 完成」，要等真机长按版本号才发现。这里强制比对本地产物与远端
+        # buildInfo.ts 的 BUILD_HASH 整行：不一致 = 传的是旧包，立刻失败。
+        # 用裸词 grep（不引 pattern），避免引号穿过 ssh 两层破坏配对。
+        local_bi=$(grep "export const BUILD_HASH" "$src/utils/buildInfo.ts" 2>/dev/null | tail -1)
+        remote_bi=$(remote "grep 'export const BUILD_HASH' '$MP_REMOTE_DIR/$p/utils/buildInfo.ts' 2>/dev/null" | tail -1)
+        if [ -n "$local_bi" ] && [ "$local_bi" = "$remote_bi" ]; then
+            echo "  ✓ ${p}：buildInfo ${local_bi#export const }"
+        else
+            warn "  ✗ ${p}：远端 buildInfo 与本地产物不一致（本地=${local_bi:-缺失} 远端=${remote_bi:-缺失}）——同步到的是旧包？先重跑 build_mp_package.py --all"
+            exit 1
         fi
     done
     if [ -n "$DEPLOY_CHOWN" ]; then
