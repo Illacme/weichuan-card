@@ -9041,3 +9041,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **踩坑：群机器人摘要被截断**——`buildWecomReminderMarkdown` 把 Summary 裁到 60 字，周报一行已 64 字，「发起分享 3 次」被切掉尾。Summary 上限 60→80（其余提醒远低于 60 不受影响），测试断言当场抓到，这也是先写断言的价值。
 - 基线守门 111→112。CI success（85f10556）。
 - 部署：sha256 `4553399a0c27ecc148c4…`，备份 `bak-20270101-shares`，pid 1680857 → 1684825；**本次吸取 0111 教训，二进制与迁移 SQL 一起 scp**，启动即 `[MIGRATE] 已应用 1 个迁移：0112_weekly_report_shares.sql`，ready 200。
+
+## 第二百零九轮：员工端「每日换一张」提醒（2027-01-01）
+
+用户确认「员工端海报提醒」方向。核对基建后的形态取舍：微信订阅消息是一次性授权（每周推要员工每周重新授权），不适合周期提醒；企业微信定向应用消息受限于企业是否配了自建应用。结合「每日换一张」本身是端上按日期轮换背景（`dailyPoster.ts`），最终采用**零推送、零授权负担的端上提醒**：
+
+- 平台设置新增 `poster_remind_enabled`（功能开关组，默认 true，可一键关停）。
+- `GET /api/employee/me` 根级下发 `posterRemind`：员工当天尚未保存海报（`stat_events.poster_save` 且 `stat_date` = 服务端本地当天，与周报海报统计同口径）、`showPosterEntry` 为真、平台开关开 → true；查库异常按不提醒处理，不阻断名片读取。
+- 小程序「我的」页「生成海报」单元格在 `posterRemind` 时显示「今日新」主题色角标，点击照旧 `goPoster` 直达海报页；退出登录 / 令牌失效时同步清掉状态，不残留给下一个登录的人。
+- 测试：后端 `employee_me_poster_remind_test.go` 5 分支（未保存提醒 / 昨天保存不压今天 / 今天保存收起 / 平台开关关 / 无海报权限）；小程序 `employee_me.spec.ts` +2 例（true 才亮、缺字段/字符串 true 不亮、退出清状态）与 WXML 守门。前端 `Settings.spec.ts` 契约夹具同步新 setting（契约守门 `settings_contract.spec.ts` 当场抓到漏登记）。全量：后端 handler/setting/migrate 绿、小程序 **109 文件 / 2017 例**、前端 **198 文件 / 3499 例** 全绿。
+- 线上：功能提交 `a3beb352` → `scripts/deploy_backend.sh` 一键部署（sha256 `b1aec89c004f0989…`，pid 1698889，迁移 112 个一致、备份保留 10 个、ready 200）→ 盖章 `06835cda` → 体验版 **1.0.133**：朗汇 id=261（28s）、平台 id=262（30s）。上传脚本新加的远端 buildInfo 核对首次实战通过（两 profile 均为 a3beb352）。平台版第 1 次遇编译子进程 OOM SIGKILL（内存/swap 正常、无残留 node，偶发），单传 `--cid 0` 第 1 次即成功。
