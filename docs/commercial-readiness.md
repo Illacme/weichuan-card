@@ -9095,3 +9095,8 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 盖章 `d1d5d33b` → 体验版 **1.0.137**：朗汇 id=269（28s）、平台 id=270（28s），上传前 buildInfo 核对两 profile 一致，均第 1 次成功。
 
 > 提审提示：两个小程序为第三方平台代开发，后台提审仍受 86000 阻塞；需在 mp.weixin.qq.com 网页以最终版本（1.0.137 或更新）人工提交审核与发布。
+
+### 补充（同日 13:37）：管理后台前端补发版，门面副标题入口上线
+用户反馈「后台管理后台也加个副标题配置入口」——代码上轮已加在「企业内容 → 公司信息」，但上轮只部署了后端与小程序，**管理后台前端仍是旧壳 `index-D3OPOEa3.js`**，线上自然看不到新字段。
+按 `DEPLOY_PATH=/www/wwwroot/wecard.ziyuanxingqiu.cn/frontend DEPLOY_URL=https://wecard.ziyuanxingqiu.cn ./scripts/deploy_frontend.sh` 发版：先 assets 后换壳，自检壳切到 `index-DdbRRwU3.js`，线上 `CompanyInfo-6W54CVEh.js` 实测含「门面副标题」与 `mpOrgTagline`。
+**教训**：后台表单新增配置项属于前端产物改动，后端/小程序发版不会带上它；每次涉及后台页面，必须额外跑一次 `deploy_frontend.sh`。
