@@ -9214,3 +9214,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **测试**：`company_card.spec.ts` 用例重写为「左上角『我的』始终展示；从平台门户进来时返回箭头与它并排，标题对称避让」（断言 `.cc-nav-back` 仍受 `canBack` 控制、`.cc-nav-me` 不再带 `wx:if` 且 `bindtap="goMe"`、三者顺序 back < me < title、`.cc-nav-back` 含 `translateY(8rpx)`、wxml 含 `has-back` 条件类、`.cc-nav-title.has-back` 左右留白 `240rpx`）；同步修正另一条精确匹配标题 class 的旧断言以容纳 `has-back`。共享 Vitest 全量 **201 文件 / 3542 例**全绿。
 - **发版**：功能提交 `e700a5f1` → 盖章 `e700a5f1`（提交 `31c9b95a`）→ 重建三份包并 `PROFILES=platform,langhui` 同步 → 体验版 **1.0.142**：朗汇 id=279（28s）一次成功；平台首次上传服务器 OOM（编译子进程 SIGKILL）失败，单独重传 id=280（27s）成功。
 - 线上前端与后端未动（无 0119 后端字段 / 路由变更）；提审提示：1.0.142（朗汇 279 / 平台 280）及 1.0.139–1.0.141 均须在 mp.weixin.qq.com 网页人工提审发布。
+
+## 第二百二十一轮：「我的」入口图标化收窄（0119 续，2027-01-01）
+
+用户追问：有返回箭头时「我的」只显示图标会不会更美观，并要产品视角的更现代呈现。采纳**渐进式披露**方案，而不是全场景图标化：
+
+- **决策**：从平台门户进来（返回箭头与「我的」并排、空间紧张）时，「我的」收窄为**圆形图标钮**——只保留全局通用的用户图标（`.wc-user-icon`），摘掉文字；扫码 / 分享落地页（无上一页）仍保留完整「我的」文字胶囊，与首页 / 门户页同款，保证首访客入口语义明确。不采用两处全图标化（降低落地页可发现性）与右上角入口（与微信原生胶囊打架）。
+- **实现（仅小程序）**：`company-card.wxml` 的 `.cc-nav-me` 加 `{{canBack ? 'cc-nav-me-compact' : ''}}`，文字节点 `wx:if="{{!canBack}}"`；`company-card.wxss` 新增 `.cc-nav-me.cc-nav-me-compact { padding: 10rpx; border-radius: 50%; background: rgba(255,255,255,0.8); }` 与 `.cc-nav-me.cc-nav-me-compact .wc-user-icon { margin-right: 0; }`（40rpx 图标 + 10rpx 内边距的正圆，视觉重量与返回箭头平衡）。
+- **测试**：`company_card.spec.ts` 用例升级——断言胶囊 class 带 compact 条件、文字仅 `!canBack` 渲染、正圆样式与图标去间距；修正否定断言正则避免 `cc-nav-me-text` 的 `wx:if` 误报。全量 Vitest **201 文件 / 3542 例**全绿。
+- **发版**：功能提交 `b81474a7` → 盖章 `b81474a7`（提交 `a0f5d9bc`）→ 重建三份包 + `PROFILES=platform,langhui` 同步 → 体验版 **1.0.143**：朗汇 id=281（29s）、平台 id=282（28s），一次成功（上一轮的平台 OOM 未复现）。
+- 提审提示：1.0.143（朗汇 281 / 平台 282）及 1.0.139–1.0.142 均须在 mp.weixin.qq.com 网页人工提审发布。
