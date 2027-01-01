@@ -320,6 +320,10 @@ func TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList(t *testing.T) {
 		"pages/admin/sec/sec.ts":         true,
 		"pages/admin/style/style.ts":     true,
 		"pages/apply/open/open.ts":       true,
+		// 第二百零六轮：管理员名片修改审核卡片预览头像。后端 GET /api/admin/apply/modify
+		// 出参已把快照里的裸键经 ResolveResourceRef(PlatformOrigin) 解析成 avatarUrl
+		// （相对 /uploads/...），端上过 assetUrl 拼绝对地址给 <image>；绝对 URL 原样返回。
+		"pages/admin/apply/apply.ts": true,
 		// 企业码独立企业名片页：/api/team 的 company.logo 与员工 avatar
 		// 在本地存储驱动下是 /uploads/... 相对路径，<image> 必须过 assetUrl
 		// 拼绝对地址（与 pages/team/team.ts 同一口径）。
