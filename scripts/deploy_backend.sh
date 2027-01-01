@@ -86,7 +86,7 @@ else
     # 远端没有 rsync（2027-01-01 实测），用 tar 管道：SQL 都很小，全量覆盖成本可忽略。
     # --no-xattrs 消掉 macOS provenance 扩展头在 GNU tar 上的告警（不支持时忽略）。
     TAR_XOPT=""
-    tar --no-xattrs -cf /dev/null -C "$BACKEND_DIR" go >/dev/null 2>&1 && TAR_XOPT="--no-xattrs"
+    tar --no-xattrs -cf /dev/null -C "$BACKEND_DIR/migrations/history" . >/dev/null 2>&1 && TAR_XOPT="--no-xattrs"
     COPYFILE_DISABLE=1 tar $TAR_XOPT -czf - -C "$BACKEND_DIR/migrations/history" . \
         | ssh -o ConnectTimeout=10 $SSH_OPTS "$DEPLOY_HOST" \
             "tar -xzf - -C $REMOTE_BACKEND/migrations/history/" \
