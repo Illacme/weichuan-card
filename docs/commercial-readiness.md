@@ -9016,3 +9016,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 测试：`poster.spec` 新增访客/本人文案档 2 例 + wxml 守门 1 例；`poster_copywriting.spec` 访客用例与 wxml 守门按新行为更新（旧断言「访客不生成文案」作废）。小程序 **109 文件 / 2016 例**、前端 198 文件 / 3498 例全绿。纯端上改动，后端未动。
 - 发版：体验版 `1.0.132`：朗汇 id=259（26s）、平台 id=260（28s），均一次成功，`BUILD_HASH=1322ec10`（远端已核对）。
 - 运维教训补一笔：本轮发版时「commit 失败被 && 短路 + 本地 outputs 残留旧产物」让 sync 传了旧包（远端 buildInfo 停在 fe87a916）——sync 自检只查 project.config.json/config.ts 不查 buildInfo。**发版脚本应在 sync 后强制远端核对 buildInfo 再上传**（本轮已人工核对 1322ec10 后才上传）。
+
+### 补充（同日 09:30）：sync 脚本加 buildInfo 双向核对（提交 b03f34fe）
+
+`scripts/sync_mp_packages.sh` 加两道防线，堵死「sync 静默传旧包」：①「校验本地产物」阶段强制产物 `utils/buildInfo.ts` 的 `BUILD_HASH` 与源码一致——outputs 残留旧产物（1.0.130 事故根因）在这里直接失败，提示重跑 `build_mp_package.py --all`；②远端自检阶段核对远端 `buildInfo.ts` 与本地产物一致——抓 rsync/tar 传输不完整。grep 用裸词避免引号穿过 ssh 两层。反向验证：产物改旧值 → `✗ …outputs 是旧包，先重跑 build_mp_package.py --all` 并退出；正向 platform/langhui 全 ✓。已知边界：远端旧值核对对「刚 rsync 完」的场景必然一致（抓不住本地产物旧包），所以①才是主防线；`PROFILES` 不传时会带上 weichuan-test 被串站防护拒绝，发版始终 `PROFILES=platform,langhui`。
