@@ -9059,3 +9059,9 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - `index.ts` data 加 `posterRemind`，`loadMeInfo()` 同步维护（无 token / 取资料失败 / 非本人均置 false）；`index.wxml` 在 `.mp-poster-title-row` 内加 `<text class="mp-poster-badge" wx:if="{{posterRemind}}">今日新</text>`，不改动海报卡外层属性（0108 与主题守门原样通过）；`index.wxss` 用主色浅底 pill。
 - 测试：`index_home.spec.ts` +3 例（本人亮 / 看别人与访客不亮 / WXML 守门）。小程序全量 **109 文件 / 2020 例**全绿。
 - 发版：功能提交 `77034770` → 盖章 `16caaf6f` → 体验版 **1.0.134**：朗汇 id=263（30s）、平台 id=264（27s），上传前 buildInfo 核对两 profile 均为 77034770，一次成功。
+
+## 第二百一十一轮：「今日新」文字角标换成星光 icon（2027-01-01）
+
+用户要求把文字角标换成 icon。「我的」页与首页海报入口两处统一换成 26rpx 四角星光图标：`clip-path: polygon(...)` + `background: var(--wc-primary)`，跟随 10 款主题色自动适配，不引入图片资源（避开 img_fallback 守门与裂图风险）；保留 `aria-label="今日有新海报"` 无障碍语义。两处 WXML 守门同步更新，小程序全量 **109 文件 / 2020 例**全绿。
+
+- 提交 `61722c36` → 盖章 `0633ff74` → 体验版 **1.0.135**：朗汇 id=265（28s）、平台 id=266（31s），上传前 buildInfo 核对均为 61722c36，一次成功。
