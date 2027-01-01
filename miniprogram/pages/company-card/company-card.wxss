@@ -47,11 +47,13 @@
 }
 /* 返回箭头与「我的」同为 flex 项（与首页 .nav-me 完全相同的高度计算方式）。
    历史教训：曾用 position:absolute; top:0; bottom:0 把胶囊拉满 44px 导航条，
-   比首页内容高度的胶囊高出约一截，真机对照一眼看出「我的太高」。 */
+   比首页内容高度的胶囊高出约一截，真机对照一眼看出「我的太高」。
+   箭头与「我的」胶囊并排时同步下移 8rpx，两者垂直中心对齐微信胶囊。 */
 .cc-nav-back {
   display: flex;
   align-items: center;
   padding-right: 16rpx;
+  transform: translateY(8rpx);
 }
 .cc-nav-back-hover { opacity: .55; }
 .cc-nav-back-arrow {
@@ -102,6 +104,11 @@
   transform: translateY(8rpx);
 }
 .cc-nav-title.scrolled { color: #333; }
+/* 从平台门户点进来时左侧是「返回箭头 + 我的」两个控件：左右对称加大留白，
+   保持标题在屏幕绝对居中，同时给双控件让位（8 字内企业简称仍完整显示）。 */
+.cc-nav-title.has-back {
+  padding: 0 240rpx;
+}
 .cc-nav-spacer {
   background: transparent;
 }

@@ -23,14 +23,15 @@
       hover-class="cc-nav-back-hover" aria-label="返回">
       <view class="cc-nav-back-arrow"></view>
     </view>
-    <!-- 扫码直接落地（无上一级页面）时左上角提供「我的」入口，
-         与首页 / 门户页同款胶囊、同高度对齐右侧微信胶囊；站内跳转进来时
-         左侧让位给返回箭头，上一级页面已有「我的」，不挤两个控件。 -->
-    <view class="cc-nav-me" wx:if="{{!canBack}}" bindtap="goMe" hover-class="cc-nav-me-hover" aria-label="我的">
+    <!-- 「我的」始终展示：扫码 / 分享落地页（无上一页）左上角只有它；
+         从平台门户点进来时返回箭头在左、「我的」紧随其右——员工不必先退回平台门户
+         再找「我的」，也不再假设访客知道上一级有入口。胶囊与首页 / 门户页同款、
+         同高度对齐右侧微信胶囊。 -->
+    <view class="cc-nav-me" bindtap="goMe" hover-class="cc-nav-me-hover" aria-label="我的">
       <view class="wc-user-icon"></view>
       <text class="cc-nav-me-text">我的</text>
     </view>
-    <view class="cc-nav-title {{navMask >= 0.5 ? 'scrolled' : ''}}" wx:if="{{!booting && navTitle}}">{{navTitle}}</view>
+    <view class="cc-nav-title {{canBack ? 'has-back' : ''}} {{navMask >= 0.5 ? 'scrolled' : ''}}" wx:if="{{!booting && navTitle}}">{{navTitle}}</view>
   </view>
 </view>
 <view class="cc-nav-spacer" style="height: {{navHeight}}px;"></view>

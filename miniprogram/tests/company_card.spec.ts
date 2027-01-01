@@ -224,7 +224,7 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     expect(ts).toContain('navMask: 0')
     expect(ts).toContain('onPageScroll(')
     expect(wxml).toContain('class="cc-nav-mask" style="opacity: {{navMask}}"')
-    expect(wxml).toMatch(/class="cc-nav-title \{\{navMask >= 0\.5 \? 'scrolled' : ''\}\}"[^>]*wx:if="\{\{!booting && navTitle\}\}"/)
+    expect(wxml).toMatch(/class="cc-nav-title \{\{canBack \? 'has-back' : ''\}\} \{\{navMask >= 0\.5 \? 'scrolled' : ''\}\}"[^>]*wx:if="\{\{!booting && navTitle\}\}"/)
     expect(wxss).toMatch(/\.cc-custom-nav\s*\{[^}]*background:\s*transparent/)
     expect(wxss).toMatch(/\.cc-nav-mask\s*\{[^}]*rgba\(255,255,255,0\.98\)/)
     expect(wxss).toMatch(/\.cc-nav-title\s*\{[^}]*color:\s*#fff/)
@@ -264,20 +264,37 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     expect(wxss).toMatch(/\.cc-nav-spacer\s*\{[^}]*background:\s*transparent/)
   })
 
-  it('左上角「我的」与首页/门户同款胶囊，仅在无返回键的扫码落地页出现', () => {
+  it('左上角「我的」始终展示；从平台门户进来时返回箭头与它并排，标题对称避让', () => {
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
     const ts = read('pages/company-card/company-card.ts')
+    // 返回箭头仍只在栈里有上一页时出现（扫码落地页不出现无意义返回）
     expect(wxml).toMatch(/class="cc-nav-back[^"]*"[^>]*wx:if="\{\{canBack\}\}"/)
-    expect(wxml).toMatch(/class="cc-nav-me"[^>]*wx:if="\{\{!canBack\}\}"[^>]*bindtap="goMe"/)
+    // 「我的」不再受 canBack 约束：扫码落地与从平台门户进入都能直接点
+    expect(wxml).not.toMatch(/class="cc-nav-me"[^>]*wx:if/)
+    expect(wxml).toMatch(/class="cc-nav-me"[^>]*bindtap="goMe"/)
     expect(wxml).toContain('wc-user-icon')
     expect(wxml).toContain('>我的<')
+    // 顺序：返回箭头 → 我的 → 标题（我的紧随箭头右侧，标题绝对居中不参与 flex 挤压）
+    const backIdx = wxml.indexOf('class="cc-nav-back')
+    const meIdx = wxml.indexOf('class="cc-nav-me"')
+    const titleIdx = wxml.indexOf('class="cc-nav-title')
+    expect(backIdx).toBeGreaterThan(-1)
+    expect(meIdx).toBeGreaterThan(backIdx)
+    expect(titleIdx).toBeGreaterThan(meIdx)
     const navMe = /\.cc-nav-me\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
     expect(navMe).toContain('transform: translateY(8rpx)')
     expect(navMe).toContain('border: 1rpx solid rgba(var(--wc-primary-rgb), 0.45)')
     // 胶囊必须走内容高度的 flex 项居中，不能被 absolute top/bottom 拉满整条 44px 导航条
     expect(navMe).not.toContain('position: absolute')
     expect(navMe).not.toContain('top: 0')
+    // 箭头与胶囊并排时同步下移 8rpx，两者垂直中心对齐右侧微信胶囊
+    const navBack = /\.cc-nav-back\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    expect(navBack).toContain('transform: translateY(8rpx)')
+    // 有返回箭头时标题左右对称加大留白（240rpx），保持屏幕绝对居中并给左侧双控件让位
+    expect(wxml).toContain("{{canBack ? 'has-back' : ''}}")
+    const hasBack = /\.cc-nav-title\.has-back\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    expect(hasBack).toMatch(/padding:\s*0\s+240rpx/)
     expect(wxss).toMatch(/\.cc-nav-title\s*\{[^}]*transform:\s*translateY\(8rpx\)/)
     expect(ts).toContain("goMe() {")
     expect(ts).toContain("'/pages/employee/me/me'")
