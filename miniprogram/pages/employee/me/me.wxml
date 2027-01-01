@@ -24,7 +24,8 @@
         <view class="me-org-logo me-org-logo-ph" wx:else>{{orgInitial}}</view>
         <view class="me-org-info">
           <view class="me-org-name">{{orgName}}</view>
-          <view class="me-org-sub">企业专属名片小程序</view>
+          <view class="me-org-sub">企业专属数字名片</view>
+          <view class="me-org-tagline">以官方身份，连接每一次商务相遇</view>
         </view>
       </view>
 

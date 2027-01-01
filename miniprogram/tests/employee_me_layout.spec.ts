@@ -180,8 +180,9 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     expect(guest).toContain('{{orgName}}')
     expect(guest).toContain('{{orgInitial}}')
     // 定位说明而非「欢迎回来」：未登录首屏可能是首次访问，不对访客预设复访，
-    // 且要讲清这是该企业的专属名片小程序（与平台版门户文案区分）
-    expect(guest).toContain('企业专属名片小程序')
+    // 且企业身份门面用「企业专属数字名片 + 商务价值收尾」（与平台版门户文案区分）
+    expect(guest).toContain('企业专属数字名片')
+    expect(guest).toContain('以官方身份，连接每一次商务相遇')
     expect(guest).not.toContain('欢迎回来')
     const orgAt = guest.indexOf('class="me-org"')
     expect(orgAt).toBeGreaterThan(guest.indexOf('<company-switch'))
@@ -192,7 +193,7 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     const css = readFileSync(WXSS_PATH, 'utf-8')
     for (const sel of ['.me-brand', '.me-brand-sub', '.me-card', '.me-card-register',
       '.me-register-icon', '.me-actions', '.me-apply-btn', '.me-privacy',
-      '.me-org', '.me-org-logo', '.me-org-logo-ph', '.me-org-name', '.me-org-sub']) {
+      '.me-org', '.me-org-logo', '.me-org-logo-ph', '.me-org-name', '.me-org-sub', '.me-org-tagline']) {
       expect(css, `缺少 ${sel}`).toContain(sel)
     }
     // 1. 栅格统一：页面左右 20rpx，嵌入的 .guest 不再叠一层横向 padding；已登录 .section 改圆角卡
