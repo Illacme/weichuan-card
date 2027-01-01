@@ -131,7 +131,7 @@ describe('content/MpOrgIdentity', () => {
     const w = page()
     await Promise.resolve()
     await nextTick()
-    expect(w.find('input.el-input').element.value).toBe('朗汇官方数字名片')
+    expect((w.find('input.el-input').element as HTMLInputElement).value).toBe('朗汇官方数字名片')
     expect(w.find('.preview-sub').text()).toBe('朗汇官方数字名片')
     await w.find('input.el-input').setValue('')
     expect(w.find('.preview-sub').text()).toBe(DEFAULT_TAGLINE)
