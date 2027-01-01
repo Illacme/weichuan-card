@@ -84,6 +84,7 @@ type weeklyReportStats struct {
 	Lost        int64
 	PosterSaves int64 // 区间海报保存次数（员工发朋友圈前最后一步的代理信号）
 	PosterUsers int64 // 区间保存过海报的去重员工数（功能渗透率）
+	Shares      int64 // 区间发起分享次数（share 事件，含名片转发与海报分享，分不出渠道故合并）
 }
 
 // weeklyReportSchedule 判断 now 是否已到本周的周报发送时间，并给出报告周期
@@ -184,14 +185,34 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 			Joins("JOIN employees ON employees.staff_id = stat_events.staff_id").
 			Where("stat_events.event_type = ?", "poster_save").
 			Where("stat_events.stat_date >= ? AND stat_events.stat_date <= ?", startDate, endInclDate).
-			Select("employees.company_id AS company_id, COUNT(*) AS "+sqlQuote(db, "saves")+
-				", COUNT(DISTINCT stat_events.staff_id) AS "+sqlQuote(db, "users")).
+			Select("employees.company_id AS company_id, COUNT(*) AS " + sqlQuote(db, "saves") +
+				", COUNT(DISTINCT stat_events.staff_id) AS " + sqlQuote(db, "users")).
 			Group("employees.company_id").Scan(&rows).Error; err != nil {
 			log.Printf("[WEEKLY][REPORT] 统计区间海报保存失败：%v", err)
 			return
 		}
 		for _, r := range rows {
 			posterMap[r.CompanyID] = r
+		}
+	}
+
+	// 1.6 区间发起分享（0112，第二百零八轮）：share 事件含名片转发与海报分享
+	//     （showShareImageMenu 只回「面板打开」，微信不回传用户最终选项，分不出
+	//     发给朋友 / 朋友圈 / 收藏，故合并按次计）。与海报保存同构聚合。
+	shareCnt := map[int64]int64{}
+	{
+		var rows []weeklyReportCntRow
+		if err := db.Table("stat_events").
+			Joins("JOIN employees ON employees.staff_id = stat_events.staff_id").
+			Where("stat_events.event_type = ?", "share").
+			Where("stat_events.stat_date >= ? AND stat_events.stat_date <= ?", startDate, endInclDate).
+			Select("employees.company_id AS company_id, COUNT(*) AS " + sqlQuote(db, "cnt")).
+			Group("employees.company_id").Scan(&rows).Error; err != nil {
+			log.Printf("[WEEKLY][REPORT] 统计区间发起分享失败：%v", err)
+			return
+		}
+		for _, r := range rows {
+			shareCnt[r.CompanyID] = r.Cnt
 		}
 	}
 
@@ -230,6 +251,7 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 			Lost:        lr.Lost,
 			PosterSaves: pr.Saves,
 			PosterUsers: pr.Users,
+			Shares:      shareCnt[comp.ID],
 		}
 		platformStats.Visitors += st.Visitors
 		platformStats.Leads += st.Leads
@@ -238,6 +260,7 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 		platformStats.Lost += st.Lost
 		platformStats.PosterSaves += st.PosterSaves
 		platformStats.PosterUsers += st.PosterUsers
+		platformStats.Shares += st.Shares
 
 		// 停用企业不提醒：它本来就不提供服务，发周报只会制造噪音。
 		if comp.Status != "" && comp.Status != "enabled" {
@@ -275,8 +298,8 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 		dispatchWecomReminder(db, wecomReminderNotice{
 			CompanyID: comp.ID,
 			Title:     "上周经营周报",
-			Summary: fmt.Sprintf("%s~%s 访客 %d · 线索 %d · 已跟进 %d · 成交 %d · 海报保存 %d 次/%d 人",
-				startDate[5:], endInclDate[5:], st.Visitors, st.Leads, st.Contacted, st.Won, st.PosterSaves, st.PosterUsers),
+			Summary: fmt.Sprintf("%s~%s 访客 %d · 线索 %d · 已跟进 %d · 成交 %d · 海报保存 %d 次/%d 人 · 发起分享 %d 次",
+				startDate[5:], endInclDate[5:], st.Visitors, st.Leads, st.Contacted, st.Won, st.PosterSaves, st.PosterUsers, st.Shares),
 			Hint: "登录管理后台或小程序「线索转化」查看明细",
 		})
 	}
@@ -326,6 +349,7 @@ func claimWeeklyReport(db *gorm.DB, companyID int64, period, startDate, endExclD
 		Lost:        int(st.Lost),
 		PosterSaves: int(st.PosterSaves),
 		PosterUsers: int(st.PosterUsers),
+		Shares:      int(st.Shares),
 		SentAt:      now,
 	}
 	if err := db.Create(&row).Error; err != nil {

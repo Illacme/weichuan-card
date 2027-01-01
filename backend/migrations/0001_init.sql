@@ -845,5 +845,6 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
   PRIMARY KEY (id),
   UNIQUE KEY uniq_weekly_report_company_period (company_id, period),
   poster_saves INT NOT NULL DEFAULT 0 COMMENT '区间海报保存次数（poster_save 事件数）',
-  poster_users INT NOT NULL DEFAULT 0 COMMENT '区间保存过海报的去重员工数'
+  poster_users INT NOT NULL DEFAULT 0 COMMENT '区间保存过海报的去重员工数',
+  shares INT NOT NULL DEFAULT 0 COMMENT '区间发起分享次数（share 事件数，含名片转发与海报分享）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='每周经营周报快照与去重（C2，0110）';

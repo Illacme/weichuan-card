@@ -475,10 +475,13 @@ type wecomReminderNotice struct {
 }
 
 // buildWecomReminderMarkdown 组装无 PII 的群提醒 markdown。
+// Summary 上限 80 字（第二百零八轮从 60 放开）：经营周报的聚合计数一行已经
+// 到 64 字（访客/线索/跟进/成交/海报保存/发起分享），60 会把「发起分享 N 次」
+// 截掉尾。其余提醒（跟进/SLA/线索）都远低于 60，不受影响。
 func buildWecomReminderMarkdown(n wecomReminderNotice) string {
 	var b strings.Builder
 	b.WriteString("### " + clipRunes(n.Title, 20) + "\n")
-	b.WriteString("> " + clipRunes(n.Summary, 60) + "\n")
+	b.WriteString("> " + clipRunes(n.Summary, 80) + "\n")
 	if hint := strings.TrimSpace(n.Hint); hint != "" {
 		b.WriteString("\n" + clipRunes(hint, 60))
 	}

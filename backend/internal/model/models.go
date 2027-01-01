@@ -1437,24 +1437,28 @@ func (NotifyDeliveryState) TableName() string { return "notify_delivery_states" 
 // 只存聚合计数（访客 / 线索 / 已跟进 / 成交 / 放弃），绝不含访客姓名、手机号
 // 等 PII；仅作发送去重与留档，不参与权限 / 计费判断，也不对外暴露接口。
 type WeeklyReport struct {
-	ID          int64     `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
-	CompanyID   int64     `gorm:"column:company_id;uniqueIndex:uniq_weekly_report_company_period;not null;default:0" json:"companyId"`
-	Period      string    `gorm:"column:period;uniqueIndex:uniq_weekly_report_company_period;size:16;not null;default:''" json:"period"`
-	PeriodStart string    `gorm:"column:period_start;size:10;not null;default:''" json:"periodStart"`
-	PeriodEnd   string    `gorm:"column:period_end;size:10;not null;default:''" json:"periodEnd"`
-	Visitors    int       `gorm:"column:visitors;not null;default:0" json:"visitors"`
-	Leads       int       `gorm:"column:leads;not null;default:0" json:"leads"`
-	Contacted   int       `gorm:"column:contacted;not null;default:0" json:"contacted"`
-	Won         int       `gorm:"column:won;not null;default:0" json:"won"`
-	Lost        int       `gorm:"column:lost;not null;default:0" json:"lost"`
+	ID          int64  `gorm:"primaryKey;autoIncrement;column:id" json:"id"`
+	CompanyID   int64  `gorm:"column:company_id;uniqueIndex:uniq_weekly_report_company_period;not null;default:0" json:"companyId"`
+	Period      string `gorm:"column:period;uniqueIndex:uniq_weekly_report_company_period;size:16;not null;default:''" json:"period"`
+	PeriodStart string `gorm:"column:period_start;size:10;not null;default:''" json:"periodStart"`
+	PeriodEnd   string `gorm:"column:period_end;size:10;not null;default:''" json:"periodEnd"`
+	Visitors    int    `gorm:"column:visitors;not null;default:0" json:"visitors"`
+	Leads       int    `gorm:"column:leads;not null;default:0" json:"leads"`
+	Contacted   int    `gorm:"column:contacted;not null;default:0" json:"contacted"`
+	Won         int    `gorm:"column:won;not null;default:0" json:"won"`
+	Lost        int    `gorm:"column:lost;not null;default:0" json:"lost"`
 	// PosterSaves / PosterUsers 海报使用统计（0111，第二百零七轮）：区间内
 	// poster_save 事件次数与去重员工数，从 stat_events 聚合写入快照。
 	// 「保存海报」是员工发朋友圈前最后一步，是海报功能使用率最强的代理信号。
-	PosterSaves int       `gorm:"column:poster_saves;not null;default:0" json:"posterSaves"`
-	PosterUsers int       `gorm:"column:poster_users;not null;default:0" json:"posterUsers"`
-	SentAt      time.Time `gorm:"column:sent_at" json:"sentAt"`
-	CreatedAt   time.Time `gorm:"column:created_at" json:"createdAt"`
-	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updatedAt"`
+	PosterSaves int `gorm:"column:poster_saves;not null;default:0" json:"posterSaves"`
+	PosterUsers int `gorm:"column:poster_users;not null;default:0" json:"posterUsers"`
+	// Shares 发起分享次数（0112，第二百零八轮）：区间内 share 事件总数。
+	// 含名片转发与海报分享（showShareImageMenu 只回「面板打开」，微信不回传
+	// 用户最终选项，分不出渠道，故合并按次计）。
+	Shares    int       `gorm:"column:shares;not null;default:0" json:"shares"`
+	SentAt    time.Time `gorm:"column:sent_at" json:"sentAt"`
+	CreatedAt time.Time `gorm:"column:created_at" json:"createdAt"`
+	UpdatedAt time.Time `gorm:"column:updated_at" json:"updatedAt"`
 }
 
 // TableName 显式指定表名，与 migrations/history/0110 对齐。

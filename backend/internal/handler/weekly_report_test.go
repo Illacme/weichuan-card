@@ -94,6 +94,13 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	mkStatEvent(t, db, s1, "poster_save", "2026-01-05") // 区间外（本周一）
 	mkStatEvent(t, db, 0, "video_play", "2025-12-30")   // 企业视频，JOIN 归企业后不该混进海报统计
 
+	// 发起分享（0112，第二百零八轮）：企业 1 区间内 3 次（share 事件合并名片
+	// 转发与海报分享，分不出渠道）；区间外（01-05）落入下一周。企业 2 无分享 → 0。
+	mkStatEvent(t, db, s1, "share", "2025-12-29")
+	mkStatEvent(t, db, s1, "share", "2025-12-30")
+	mkStatEvent(t, db, s2, "share", "2025-12-31")
+	mkStatEvent(t, db, s1, "share", "2026-01-05") // 区间外（本周一）
+
 	// 企业 1 线索 5 条（另加 2 条区间外诱饵）：
 	//  A 待联系未跟进       → 计入线索，不计已跟进
 	//  B 跟进中 + 最近跟进 → 已跟进
@@ -163,6 +170,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Contains(t, w.content, "### 上周经营周报")
 	require.Contains(t, w.content, "12-29~01-04 访客 2 · 线索 5 · 已跟进 4 · 成交 1")
 	require.Contains(t, w.content, "海报保存 3 次/2 人", "群机器人摘要含海报使用统计（0111，第二百零七轮）")
+	require.Contains(t, w.content, "发起分享 3 次", "群机器人摘要含发起分享统计（0112，第二百零八轮）")
 	require.Contains(t, w.content, "线索转化")
 
 	// 隐私：所有通知内容只有聚合计数，不带访客姓名 / 手机号 / 需求
@@ -190,6 +198,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 1, rows[0].Lost)
 	require.Equal(t, 3, rows[0].PosterSaves, "平台行累计区间内全部海报保存（企业 1 的 3 次）")
 	require.Equal(t, 2, rows[0].PosterUsers)
+	require.Equal(t, 3, rows[0].Shares, "平台行累计区间内全部发起分享")
 	require.Equal(t, int64(1), rows[1].CompanyID)
 	require.Equal(t, 2, rows[1].Visitors)
 	require.Equal(t, 5, rows[1].Leads)
@@ -198,6 +207,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 1, rows[1].Lost)
 	require.Equal(t, 3, rows[1].PosterSaves, "企业 1：张三 2 次 + 李四 1 次")
 	require.Equal(t, 2, rows[1].PosterUsers, "按去重员工数，不是按次数")
+	require.Equal(t, 3, rows[1].Shares, "企业 1：张三 2 次 + 李四 1 次")
 	require.False(t, rows[1].SentAt.IsZero())
 	require.Equal(t, int64(2), rows[2].CompanyID)
 	require.Equal(t, 1, rows[2].Visitors)
@@ -205,6 +215,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 0, rows[2].Contacted)
 	require.Equal(t, 0, rows[2].PosterSaves, "企业 2 无海报保存 → 快照正确落 0")
 	require.Equal(t, 0, rows[2].PosterUsers)
+	require.Equal(t, 0, rows[2].Shares, "企业 2 无分享 → 快照正确落 0")
 
 	// 同一周再次扫描（模拟 ticker 下一次 / 重启补扫）：不重复发、不新增占位行
 	CheckWeeklyReport(db, config.Config{}, now.Add(time.Hour))
@@ -247,6 +258,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 1, nextRows[0].Won)
 	require.Equal(t, 1, nextRows[0].PosterSaves, "上周一 01-05 的海报保存落入下一周区间（左闭右开边界）")
 	require.Equal(t, 1, nextRows[0].PosterUsers)
+	require.Equal(t, 1, nextRows[0].Shares, "01-05 的发起分享同样落入下一周区间")
 	require.Equal(t, int64(1), nextRows[1].CompanyID)
 	require.Equal(t, 1, nextRows[1].Visitors)
 	require.Equal(t, 1, nextRows[1].Leads)
@@ -255,6 +267,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 0, nextRows[1].Lost)
 	require.Equal(t, 1, nextRows[1].PosterSaves)
 	require.Equal(t, 1, nextRows[1].PosterUsers)
+	require.Equal(t, 1, nextRows[1].Shares)
 }
 
 func TestWeeklyReportRespectsDisabledSetting(t *testing.T) {
