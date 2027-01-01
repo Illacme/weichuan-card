@@ -93,6 +93,33 @@ fi
 
 say "[ upload ] 上传体验版 ${VERSION} → companyId=${CIDS}（描述：${DESC}）"
 
+# 上传前核对（第二百零八轮补最后一道防线）：远端每个 profile 的代码包必须与
+# 本地源码同一版（BUILD_HASH 整行一致）。sync 有两道核对，但人工绕过 sync 直接
+# 上传、或 sync 之后本地又改了代码的场景抓不住——1.0.130 的教训是「上传的包
+# 与描述不符」，这道核对保证上传那一刻包仍然是刚 build 的版本。
+LOCAL_BI=$(grep "export const BUILD_HASH" "$ROOT/miniprogram/utils/buildInfo.ts" 2>/dev/null | tail -1)
+[ -n "$LOCAL_BI" ] || die "源码 miniprogram/utils/buildInfo.ts 缺少 BUILD_HASH（没盖章？跑 bash scripts/stamp_mp_version.sh）"
+REMOTE_BIS=$(ssh -o ConnectTimeout=15 $SSH_OPTS "$DEPLOY_HOST" \
+  "grep -H 'export const BUILD_HASH' $WECARD_SITE/miniprogram/*/utils/buildInfo.ts 2>/dev/null" || true)
+[ -n "$REMOTE_BIS" ] || die "远端 $WECARD_SITE/miniprogram/ 下没有任何 buildInfo.ts（还没 sync 过？先跑 build_mp_package.py --all + sync_mp_packages.sh）"
+STALE=""
+while IFS= read -r line; do
+  p=$(printf '%s' "$line" | sed -E "s|$WECARD_SITE/miniprogram/([^/]+)/utils/buildInfo.ts:.*|\1|")
+  case "$p" in
+    *.bak-*|*.bak) echo "[ upload ] - ${p}：历史备份目录，跳过核对"; continue ;;
+  esac
+  bi=$(printf '%s' "$line" | cut -d: -f2-)
+  if [ "$bi" = "$LOCAL_BI" ]; then
+    echo "[ upload ] ✓ ${p}：buildInfo ${bi#export const }"
+  else
+    STALE="$STALE $p"
+    echo "[ upload ] ✗ ${p}：远端 buildInfo 与源码不一致（远端=${bi#export const } 源码=${LOCAL_BI#export const }）"
+  fi
+done <<EOF
+$REMOTE_BIS
+EOF
+[ -z "$STALE" ] || die "远端代码包是旧版（${STALE} ）——先 python3 scripts/build_mp_package.py --all && PROFILES=platform,langhui ./scripts/sync_mp_packages.sh 再上传"
+
 DESC_B64="$(printf '%s' "$DESC" | base64 | tr -d '\n')"
 REMOTE_ENV="${WECARD_SITE}/backend/data/runtime.env"
 
