@@ -154,12 +154,16 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 		}
 
-		// ?q= 搜索 + ?page=&size= 服务端分页，始终返回当前页 + 顶层 total/page/size/hasMore。
+		// ?q= 搜索 + ?industry= 行业筛选 + ?page=&size= 服务端分页，始终返回当前页 + 顶层
+		// total/page/size/hasMore/industries。
 		// 搜索与分页在已按「ci.ShortName 优先、缺行回退 comp.ShortName」组装好的行上做：
 		// 既保证「搜到的名字 == 界面显示的名字」，又避开 SQLite/MySQL/PostgreSQL
 		// 的 LIKE 大小写与排序差异；ResolveResourceRef 只对当前页执行。
 		// 0117 起 q 同时匹配门户卡片上的行业标签（搜「环保」列出环保类企业）。
 		q := strings.ToLower(strings.TrimSpace(c.Query("q")))
+		// 0118：行业胶囊筛选。?industry= 按行业标签精确匹配（去首尾空白、大小写不敏感；
+		// 空串 = 不限行业），可与 q 叠加，分页 total 反映叠加后的命中数。
+		industryFilter := strings.TrimSpace(c.Query("industry"))
 		page, size := pageParams(c)
 		rows := make([]portalCompanyRow, 0, len(comps))
 		for _, comp := range comps {
@@ -173,13 +177,30 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				industry: ci.PortalIndustry, tagline: ci.PortalTagline, address: ci.PortalAddress,
 			})
 		}
+		// 行业胶囊数据源：当前范围（不限 q / industry）里出现过的非空行业标签，去重后按
+		// 企业家数降序、同数按首次出现顺序（custom 白名单保留展示顺序，其余按 id 升序）。
+		// 与筛选无关是刻意的：访客点开一个行业后，其它行业胶囊不能从界面上消失。
+		rawIndustries := make([]string, 0, len(rows))
+		for _, r := range rows {
+			rawIndustries = append(rawIndustries, r.industry)
+		}
+		industries := portalIndustryFacets(rawIndustries)
 		if q != "" {
-			matched := rows[:0]
+			matched := make([]portalCompanyRow, 0, len(rows))
 			for _, r := range rows {
 				if strings.Contains(strings.ToLower(r.shortName), q) ||
 					strings.Contains(strings.ToLower(r.comp.Name), q) ||
 					strings.Contains(strings.ToLower(r.industry), q) ||
 					strconv.FormatInt(r.comp.ID, 10) == q {
+					matched = append(matched, r)
+				}
+			}
+			rows = matched
+		}
+		if industryFilter != "" {
+			matched := make([]portalCompanyRow, 0, len(rows))
+			for _, r := range rows {
+				if strings.EqualFold(strings.TrimSpace(r.industry), industryFilter) {
 					matched = append(matched, r)
 				}
 			}
@@ -215,6 +236,7 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "data": out,
 			"total": total, "page": page, "size": size, "hasMore": hasMore,
+			"industries": industries,
 		})
 	})
 
@@ -338,6 +360,38 @@ func parsePortalCompanyIDs(raw string) []int64 {
 			seen[n] = true
 			out = append(out, n)
 		}
+	}
+	return out
+}
+
+// portalIndustryFacets 汇总门户可见企业里出现过的非空行业标签（0118），作为门户
+// 首页行业胶囊的数据源：空串 / 纯空白不列入；大小写不敏感去重并保留首次出现的写法；
+// 按企业家数降序，同数保持首次出现顺序（调用方已按门户展示顺序传入，结果确定可复现）。
+func portalIndustryFacets(industries []string) []string {
+	type stat struct {
+		name  string
+		count int
+	}
+	stats := make([]stat, 0)
+	index := make(map[string]int)
+	for _, raw := range industries {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if i, ok := index[key]; ok {
+			stats[i].count++
+			continue
+		}
+		index[key] = len(stats)
+		stats = append(stats, stat{name: name, count: 1})
+	}
+	// SliceStable：企业家数相同的行业保持首次出现顺序
+	sort.SliceStable(stats, func(i, j int) bool { return stats[i].count > stats[j].count })
+	out := make([]string, len(stats))
+	for i, s := range stats {
+		out[i] = s.name
 	}
 	return out
 }

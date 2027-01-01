@@ -66,7 +66,8 @@ afterEach(() => {
 function makePortalInstance() {
   const inst: any = {
     data: {
-      companies: [], keyword: '', page: 1, total: 0, hasMore: false, loadingMore: false,
+      companies: [], keyword: '', industries: [], activeIndustry: '',
+      page: 1, total: 0, hasMore: false, loadingMore: false,
       logoFail: [], loading: true, error: false,
     },
     setData(patch: any) { Object.assign(this.data, patch) },
@@ -139,6 +140,49 @@ describe('共享门户企业分页缓存（按 cv / q / page / size）', () => {
     expect(cachedPortalCompaniesPage({ page: 1, size: 2 })).toBeNull()
   })
 
+  it('0118：industry 进入请求参数与缓存键，顶层 industries 随分页结果透传', async () => {
+    const { fetchPortalCompaniesPage, cachedPortalCompaniesPage, clearPortalCompaniesCache } =
+      await import('../utils/portalCompanies')
+    clearPortalCompaniesCache()
+    mocks.request.mockResolvedValueOnce({
+      code: 0, total: 1, page: 1, size: 50, hasMore: false,
+      industries: ['工业除尘', '环保设备', ''],
+      data: [{ id: 101, name: '朗汇机电有限公司', shortName: '朗汇机电', logo: '/uploads/a.png', industry: '工业除尘' }],
+    })
+    const res = await fetchPortalCompaniesPage({ page: 1, size: 50, industry: '工业除尘' })
+    expect(mocks.request.mock.calls[0][1]).toContain('industry=' + encodeURIComponent('工业除尘'))
+    // 空串行业被过滤掉，只留下有效标签
+    expect(res.industries).toEqual(['工业除尘', '环保设备'])
+    expect(res.list[0].industry).toBe('工业除尘')
+
+    // 同 q/page/size 但不带 industry：缓存键不同，不能命中行业筛选页的缓存
+    mocks.request.mockResolvedValueOnce({
+      code: 0, total: 2, page: 1, size: 50, hasMore: false,
+      industries: ['工业除尘'],
+      data: [
+        { id: 101, name: '朗汇机电有限公司', shortName: '朗汇机电', logo: '', industry: '工业除尘' },
+        { id: 102, name: '星辰智能', shortName: '星辰智能', logo: '' },
+      ],
+    })
+    const all = await fetchPortalCompaniesPage({ page: 1, size: 50 })
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+    expect(mocks.request.mock.calls[1][1]).not.toContain('industry=')
+    expect(all.list).toHaveLength(2)
+    expect(all.list[1].industry).toBe('')
+    expect(cachedPortalCompaniesPage({ page: 1, size: 50, industry: '工业除尘' })?.total).toBe(1)
+    expect(cachedPortalCompaniesPage({ page: 1, size: 50 })?.total).toBe(2)
+  })
+
+  it('0118：老后端没有 industries 字段时按空数组回落', async () => {
+    const { fetchPortalCompaniesPage, clearPortalCompaniesCache } = await import('../utils/portalCompanies')
+    clearPortalCompaniesCache()
+    mocks.request.mockResolvedValueOnce({
+      code: 0, total: 0, page: 1, size: 50, hasMore: false, data: [],
+    })
+    const res = await fetchPortalCompaniesPage({ page: 1, size: 50 })
+    expect(res.industries).toEqual([])
+  })
+
   it('空结果与「无缓存」可区分，且缓存条目有界不随关键词无限增长', async () => {
     const { fetchPortalCompaniesPage, cachedPortalCompaniesPage, clearPortalCompaniesCache } =
       await import('../utils/portalCompanies')
@@ -167,6 +211,7 @@ describe('门户页服务端分页与防抖搜索', () => {
       return {
         code: 0, data: matched.slice(start, start + size),
         total: matched.length, page, size, hasMore: start + size < matched.length,
+        industries: ['工业除尘', '环保设备'],
       }
     })
   })
@@ -190,6 +235,43 @@ describe('门户页服务端分页与防抖搜索', () => {
     inst.onReachBottom()
     await flush()
     expect(mocks.request).toHaveBeenCalledTimes(2)
+  })
+
+  it('0118：点行业胶囊按 industry 重拉第一页；重复点当前行业不重拉；清除筛选清掉关键词与行业', async () => {
+    vi.useFakeTimers()
+    await import('../pages/portal/portal')
+    const inst = makePortalInstance()
+    inst.load()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.industries).toEqual(['工业除尘', '环保设备'])
+    expect(inst.data.activeIndustry).toBe('')
+    expect(mocks.request).toHaveBeenCalledTimes(1)
+    expect(mocks.request.mock.calls[0][1]).not.toContain('industry=')
+
+    inst.onTapIndustry({ currentTarget: { dataset: { industry: '工业除尘' } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.activeIndustry).toBe('工业除尘')
+    expect(inst.data.page).toBe(1)
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+    expect(mocks.request.mock.calls[1][1]).toContain('industry=' + encodeURIComponent('工业除尘'))
+
+    // 重复点已选中的胶囊：不重拉
+    inst.onTapIndustry({ currentTarget: { dataset: { industry: '工业除尘' } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+
+    // 点「全部」：回到无行业筛选（该查询在缓存里，零网络）
+    inst.onTapIndustry({ currentTarget: { dataset: { industry: '' } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.activeIndustry).toBe('')
+    expect(mocks.request).toHaveBeenCalledTimes(2)
+
+    // 搜索 + 行业叠加后点「清除筛选」：关键词与行业一起清掉，回到全部企业
+    inst.setData({ keyword: '企205', activeIndustry: '工业除尘' })
+    inst.onClearFilters()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(inst.data.keyword).toBe('')
+    expect(inst.data.activeIndustry).toBe('')
   })
 
   it('输入防抖 180ms 后按 q 重拉首页，清空搜索恢复全量', async () => {

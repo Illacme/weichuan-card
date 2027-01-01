@@ -309,6 +309,29 @@ describe('门户首页：页面与构建注入', () => {
     }
   })
 
+  // 0118：门户首页行业胶囊筛选——数据来自接口顶层 industries，空串 = 全部，
+  // 点击按行业重拉；搜索提示与空态支持清除筛选。
+  it('行业胶囊横滑筛选：全部 + 各行业、选中态切换、空态可清除筛选', () => {
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    const wxss = read('miniprogram/pages/portal/portal.wxss')
+    const ts = read('miniprogram/pages/portal/portal.ts')
+    const shared = read('miniprogram/utils/portalCompanies.ts')
+    expect(wxml).toContain('class="portal-industry-bar" scroll-x')
+    expect(wxml).toContain('bindtap="onTapIndustry" data-industry=""')
+    expect(wxml).toContain('bindtap="onTapIndustry" data-industry="{{item}}"')
+    expect(wxml).toContain('portal-industry-chip-active')
+    expect(wxml).toContain('清除行业筛选')
+    expect(wxml).toContain('该行业下暂无企业，换个行业试试')
+    expect(ts).toContain('activeIndustry')
+    expect(ts).toContain('onTapIndustry')
+    expect(ts).toContain('industry: this.data.activeIndustry')
+    expect(ts).toContain('onClearFilters')
+    expect(shared).toContain("'&industry=' + encodeURIComponent(industry)")
+    expect(shared).toContain('industries:')
+    expect(wxss).toMatch(/\.portal-industry-chip\s*\{[^}]*border-radius:\s*999rpx/)
+    expect(wxss).toMatch(/\.portal-industry-chip-active\s*\{[^}]*color:\s*#fff/)
+  })
+
   // 0117：平台门户企业卡片展示企业自配的行业 / 一句话简介 / 区域地址，
   // 每项独立条件渲染（空串不画该节点，卡片退回「名称 + LOGO」原形态）；
   // 搜索框提示同步带上「行业」，与后端 q 可匹配行业标签一致。

@@ -6142,6 +6142,10 @@ paths:
         始终执行服务端搜索与分页（data 是当前页数组，顶层固定附带
         total / page / size / hasMore；缺省 page=1 / size=20，上限 100；
         q 匹配简称、全称、行业标签或企业 ID，大小写不敏感）。
+        0118 起支持 ?industry= 行业筛选（按行业标签精确匹配，去首尾空白、大小写不敏感，
+        可与 q 叠加，total 为叠加后的命中数）；顶层同时下发 industries（当前门户范围内
+        出现过的非空行业标签，去重后按企业家数降序、同数按首次出现顺序），供端上渲染
+        行业胶囊，且不受 q / industry 影响（选中某行业后其它胶囊不消失）。
       tags: [设置]
       parameters:
         - name: q
@@ -6150,6 +6154,12 @@ paths:
           schema:
             type: string
           description: 搜索企业简称、全称、行业标签或 ID（大小写不敏感）
+        - name: industry
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 行业标签精确筛选（0118，去首尾空白、大小写不敏感；空串=不限行业）
         - name: page
           in: query
           required: false
@@ -6187,6 +6197,13 @@ paths:
                   hasMore:
                     type: boolean
                     description: 是否还有下一页
+                  industries:
+                    type: array
+                    description: >-
+                      当前门户范围内出现过的非空行业标签（0118，去重、按企业家数降序、同数按首次出现顺序），
+                      用于行业胶囊筛选；不受 q / industry 影响
+                    items:
+                      type: string
                   data:
                     type: array
                     items:

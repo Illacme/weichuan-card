@@ -298,6 +298,35 @@
   color: #a9b4c0;
 }
 
+/* ===== 0118 行业胶囊：横滑一行，选中主色实底白字 ===== */
+.portal-industry-bar {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20rpx 40rpx 0;
+  white-space: nowrap;
+}
+.portal-industry-chip {
+  display: inline-block;
+  margin-right: 16rpx;
+  padding: 10rpx 28rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  border: 1rpx solid #e3e9ef;
+  color: #4a5563;
+  font-size: 24rpx;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.portal-industry-chip:last-child {
+  margin-right: 0;
+}
+.portal-industry-chip-active {
+  background: var(--wc-primary);
+  border-color: var(--wc-primary);
+  color: #fff;
+  font-weight: 600;
+}
+
 /* ===== 状态：加载 / 错误 / 空 ===== */
 .portal-state {
   display: flex;

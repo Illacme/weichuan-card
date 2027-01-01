@@ -64,6 +64,17 @@
   </view>
   <view class="portal-search-status" wx:if="{{searching}}">正在搜索…</view>
 
+  <!-- 0118 行业胶囊：数据来自 /api/public/portal-companies 顶层 industries（当前范围
+       出现过的非空行业标签，按企业家数降序）。不受搜索 / 行业筛选影响——选中某行业后
+       其它胶囊不消失。首批完成后出现；范围内没有企业配过行业则整条不渲染。
+       「全部」= activeIndustry 空串；与搜索框关键词可叠加。 -->
+  <scroll-view class="portal-industry-bar" scroll-x wx:if="{{!loading && !error && industries.length}}">
+    <view class="portal-industry-chip {{activeIndustry === '' ? 'portal-industry-chip-active' : ''}}"
+      bindtap="onTapIndustry" data-industry="">全部</view>
+    <view class="portal-industry-chip {{activeIndustry === item ? 'portal-industry-chip-active' : ''}}"
+      wx:for="{{industries}}" wx:key="*this" bindtap="onTapIndustry" data-industry="{{item}}">{{item}}</view>
+  </scroll-view>
+
   <!-- 分区标题：企业入口。加载完且有数据时才画，避免空标题悬在加载动画上。 -->
   <view class="portal-section-title" wx:if="{{!loading && !error && companies.length}}">选择企业<text class="portal-section-count" wx:if="{{total > 0}}"> · 共 {{total}} 家</text></view>
 
@@ -79,12 +90,12 @@
     <button class="portal-retry" bindtap="onRetry">重新加载</button>
   </view>
 
-  <!-- 白名单为空 / 搜索无结果：给对应的下一步，而不是让用户对着空白 -->
+  <!-- 白名单为空 / 搜索或行业筛选无结果：给对应的下一步，而不是让用户对着空白 -->
   <view class="portal-state" wx:elif="{{!companies.length}}">
-    <view class="portal-state-text">{{keyword ? '没有匹配的企业' : '暂无可选企业'}}</view>
-    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称、行业或 ID 试试' : '企业列表由平台后台配置，也可直接扫码或注册企业名片'}}</view>
+    <view class="portal-state-text">{{keyword || activeIndustry ? '没有匹配的企业' : '暂无可选企业'}}</view>
+    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称、行业或 ID 试试' : (activeIndustry ? '该行业下暂无企业，换个行业试试' : '企业列表由平台后台配置，也可直接扫码或注册企业名片')}}</view>
     <view class="portal-state-actions">
-      <button class="portal-state-btn" wx:if="{{keyword}}" bindtap="onClearSearch">清空搜索</button>
+      <button class="portal-state-btn" wx:if="{{keyword || activeIndustry}}" bindtap="onClearFilters">{{keyword ? '清空搜索' : '清除行业筛选'}}</button>
       <block wx:else>
         <button class="portal-state-btn portal-state-btn-primary" bindtap="scan">扫码进入企业</button>
         <button class="portal-state-btn" bindtap="goMe">注册我的企业名片</button>

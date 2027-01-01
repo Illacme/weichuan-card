@@ -52,6 +52,10 @@ Page({
     brandMark: startupBrandName().slice(0, 1) || '微',
     companies: [] as PortalCompanyView[],
     keyword: '',
+    // 0118：行业胶囊筛选。industries 来自接口顶层（当前范围出现过的行业标签），
+    // activeIndustry 空串 = 全部；与 keyword 可叠加（搜索在所选行业里继续筛）。
+    industries: [] as string[],
+    activeIndustry: '',
     page: 1,
     total: 0,
     hasMore: false,
@@ -155,6 +159,7 @@ Page({
     try {
       const res = await fetchPortalCompaniesPage({
         q: this.data.keyword,
+        industry: this.data.activeIndustry,
         page,
         size: PORTAL_PAGE_SIZE,
         force,
@@ -167,6 +172,8 @@ Page({
         page: res.page,
         total: res.total,
         hasMore: res.hasMore,
+        // 胶囊数据源随响应刷新（范围 / 后台改行业后下拉刷新即可同步）；老后端返回空数组时不渲染胶囊
+        industries: res.industries || [],
         loading: false,
         loadingMore: false,
         searching: false,
@@ -201,6 +208,30 @@ Page({
       searchTimer = null
     }
     this.setData({ keyword: '' })
+    this.load(false, true)
+  },
+  // 0118：点行业胶囊。空串 = 「全部」；重复点已选中的胶囊不重拉。
+  // 走 silent 模式保留旧列表、只亮局部状态，不在搜索/切换时闪全屏 spinner；
+  // 若刚输入关键词还在防抖计时里，先取消它，避免旧关键词的定时刷新盖掉本次切换。
+  onTapIndustry(e: any) {
+    const raw = String((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.industry) || '')
+    const next = raw.trim()
+    if (next === this.data.activeIndustry) return
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    this.setData({ activeIndustry: next })
+    this.load(false, true)
+  },
+  // 空态里的「清空搜索 / 清除行业筛选」：搜索词与行业一起清掉，回到全部企业。
+  // 行业胶囊由响应下发，不需要另外清 industries。
+  onClearFilters() {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    this.setData({ keyword: '', activeIndustry: '' })
     this.load(false, true)
   },
   // 触底加载更多（仅在有下一页且未在途时触发）
