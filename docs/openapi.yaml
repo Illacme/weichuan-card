@@ -687,9 +687,12 @@ paths:
                     type: boolean
                     default: true
                     description: >-
-                      门户员工名片墙开关（0094）。缺省 true；false 时企业门户页（company-card）隐藏
-                      「员工名片」宫格与「查看全部同事」。/api/team 名单照常下发（小程序「我的 →
-                      团队成员」由员工级功能授权控制），不影响员工个人分享的名片页。
+                      门户员工名片墙开关（0094，0114 语义收口）。缺省 true。它只管**企业门户页
+                      是否对匿名访客露出员工名单**：false 时门户页隐藏「员工名片」宫格与「查看全部
+                      同事」，且匿名访客调 `/api/team` 拿不到名单（`data=[]`、`total=0`、`hasMore=false`，
+                      门面字段照常）。本企业在职员工（带员工令牌）始终能看全员名单，与小程序「我的 →
+                      团队成员」无关——那个菜单只由员工级功能授权（`showTeamEntry`）控制。
+                      不影响员工个人分享的名片页（`/api/card`）。
                   featuredRatio:
                     type: string
                     enum: [none, "16:9", "4:3", "2:1", "1:1"]
@@ -983,7 +986,7 @@ paths:
   /api/team:
     get:
       tags: [公开内容]
-      summary: 名片墙（企业全员）
+      summary: 企业员工列表（门户名片墙 / 员工内部团队成员，双口径）
       description: |
         小程序**裸启动**（扫微信「体验版二维码」/ 直接打开）时的落地页数据源。
         裸启动不会带任何参数，页面拿不到 staffId——此前这种情况会弹一个「输入员工编号」
@@ -998,10 +1001,16 @@ paths:
         「该员工名片已停用」）。`total` 是启用员工总数，与 `data` 长度不等时说明被上限截断
         （`repository.MaxTeamList`）。
 
-        企业可在后台关闭「门户员工名片墙」（0094）：此时 `showTeamWall=false`，企业门户页
-        据此收起底部员工宫格；`data` 与 `total` 仍照常下发——小程序「我的 → 团队成员」由员工级
-        功能授权（`showTeamEntry`）控制，不能因门户宫格关闭而变成空白页；
-        员工个人分享的名片页（`/api/card`）不受此项影响。
+        **0114 起按访问者分两种口径**（看回包 `viewerIsStaff`）：
+        - 匿名访客：名单受企业「门户员工名片墙」开关约束。`showTeamWall=false` 时
+          `data=[]`、`total=0`、`hasMore=false`（企业门面字段照常返回，门户页仍能渲染）；
+          开启时正常下发。
+        - 本企业在职员工（Bearer 员工令牌，需同时满足 `Typ=access`、`Role=employee`、
+          同 `CompanyID`、`TokenVersion` 一致、会话未吊销、员工仍可用）：始终拿全员名单，
+          与 `showTeamWall` 无关——小程序「我的 → 团队成员」是员工内部页，菜单显隐由员工级
+          功能授权（`showTeamEntry`）控制。
+        鉴权失败（坏令牌 / 管理员令牌 / 跨租户 / 已停用 / 无令牌）一律按匿名处理，不返 401，
+        免得访客态页面被登录错误打断。员工个人分享的名片页（`/api/card`）不受此项影响。
       parameters:
         - $ref: "#/components/parameters/CompanyScope"
       responses:
@@ -1071,15 +1080,21 @@ paths:
                     type: boolean
                     default: true
                     description: >-
-                      门户员工名片墙开关（0094）。缺省 true；false 时仅企业门户页收起底部员工宫格，
-                      `data` / `total` 仍返名单供小程序团队成员页使用。
+                      门户员工名片墙开关（0094，0114 语义收口）。缺省 true；false 时匿名访客拿不到
+                      名单（`data=[]`、`total=0`），本企业在职员工不受影响。
+                  viewerIsStaff:
+                    type: boolean
+                    description: >-
+                      当前请求是否被识别为本企业在职员工令牌（0114）。false 时 `data` 已按门户
+                      名片墙开关过滤过；老后端不下发本字段，端上缺失时不据此拦人。
                   entry:
                     type: object
                     description: |
-                      该企业配置的「裸启动默认入口」（迁移 0034）。`mode=staff` 时端上会把访客
-                      直接改道到该员工的名片，不再渲染名片墙。
+                      该企业配置的「裸启动默认入口」（迁移 0034，0114 收口为 portal / staff）。
+                      `mode=staff` 时端上会把裸启动访客直接改道到该员工的名片；`portal`（缺省）
+                      先落企业门户页，由门户页决定是否展示员工名片墙。
 
-                      这里是**生效值**：指定员工被停用或删除时服务端已回落 `wall`，
+                      这里是**生效值**：指定员工被停用或删除时服务端已回落 `portal`，
                       因此不会出现「`mode=staff` 但员工不可用」的组合——管理端看到的是
                       配置原值（另一个接口），两者不一致本身就是要提示给管理员的信息。
 
@@ -1088,12 +1103,12 @@ paths:
                     properties:
                       mode:
                         type: string
-                        enum: [wall, staff]
-                        description: wall=名片墙；staff=指定员工的名片
+                        enum: [portal, staff]
+                        description: portal=企业门户页（缺省）；staff=指定员工的名片
                       staffId:
                         type: integer
                         format: int64
-                        description: mode=wall 时为 0
+                        description: mode=portal 时为 0
                   data:
                     type: array
                     items:
@@ -2785,7 +2800,7 @@ paths:
                   showTeamEntry:
                     type: boolean
                     description: |
-                      本人在小程序「我的」页是否显示「团队成员」（名片墙）入口（根级，
+                      本人在小程序「我的」页是否显示「团队成员」（员工内部列表）入口（根级，
                       不在 data 内）。按员工逐个授权，**默认 false = 不显示**（额外能力）；
                       由后台「员工管理 → 操作 → 功能授权」勾选。端上按 `=== true`
                       判断，字段缺失一律按不显示处理。
@@ -4861,7 +4876,7 @@ paths:
                       showTeamWall:
                         type: boolean
                         default: true
-                        description: 门户员工名片墙开关（0094），缺省 true；false 时门户企业名片页不展示员工宫格
+                        description: 门户员工名片墙开关（0094，0114 收口），缺省 true；false 时门户页不展示员工宫格且匿名访客拿不到 /api/team 名单，在职员工仍可见全员
                       featuredRatio:
                         type: string
                         enum: [none, "16:9", "4:3", "2:1", "1:1"]
@@ -5095,9 +5110,10 @@ paths:
         指针语义，不传保持原值；枚举外的值直接拒绝（code=1），不静默兜底。
         `featuredSwipeEnabled`（0093）同属本页签，管精选多页轮播时访客能否左右手势滑动翻页：
         缺省 true（纯增量交互，不改动版式与自动轮播），指针语义，不传保持原值。
-        `showTeamWall`（0094）管门户员工名片墙是否露出：缺省 true，关闭后企业门户页收起
-        「员工名片」宫格与「查看全部同事」；`/api/team` 仍照常下发名单（小程序团队成员页
-        与员工端「我的」入口受员工级功能授权控制）；不影响员工个人分享的名片页。
+        `showTeamWall`（0094，0114 语义收口）管门户员工名片墙是否对匿名访客露出：缺省 true，
+        关闭后企业门户页收起「员工名片」宫格与「查看全部同事」，且匿名访客调 `/api/team`
+        拿不到名单（`data=[]`、`total=0`）；本企业在职员工令牌仍可见全员（小程序「我的 →
+        团队成员」由员工级功能授权控制）；不影响员工个人分享的名片页。
         指针语义，不传保持原值。
         **P5 全叉乘**：`styleId` 与 `brandColorId` 可任意组合（4 × 11 = 44 种），
         不再校验「色系属于哪个风格」；只拒绝未知风格 / 未知色系。
@@ -5170,8 +5186,9 @@ paths:
                 showTeamWall:
                   type: boolean
                   description: >-
-                    门户员工名片墙开关（0094）；指针语义，不传保持原值。
-                    缺省 true，传 false 让企业门户页不展示员工宫格；不影响 /api/team 名单与员工个人分享链。
+                    门户员工名片墙开关（0094，0114 收口）；指针语义，不传保持原值。
+                    缺省 true，传 false 让企业门户页不展示员工宫格且匿名访客拿不到 /api/team 名单
+                    （在职员工令牌不受影响）；不影响员工个人分享链。
                 featuredRatio:
                   type: string
                   enum: [none, "16:9", "4:3", "2:1", "1:1"]
@@ -5392,15 +5409,20 @@ paths:
       tags: [超管-内容管理]
       summary: 小程序默认入口（配置原值 + 生效值）
       description: |
-        裸启动（扫微信「体验版二维码」/ 在微信里直接打开）时访客先看到什么：
-        `wall`=企业名片墙，`staff`=指定员工的名片。
+        裸启动（扫微信「体验版二维码」/ 在微信里直接打开）时访客先看到什么（0114 收口）：
+        `portal`=企业门户页（新企业缺省），`staff`=指定员工的名片。历史值 `wall` 已退役，
+        读侧按 `portal` 归一、写侧兼容但不再落库。
 
         只影响裸启动。员工自己的小程序码（`scene=staffId=`）与转发的名片卡片
         （`?staffId=`）永远进对应员工的名片，与本设置无关。
 
         同时返回 `mode`（管理员设的）与 `effectiveMode`（访客实际看到的）：
-        指定员工被停用/删除时服务端回落 `wall`，两者不一致正是要提示管理员的信号。
+        指定员工被停用/删除时服务端回落 `portal`，两者不一致正是要提示管理员的信号。
         回落**不改配置原值**——员工重新启用后设置自动恢复生效。
+
+        与「门户员工名片墙」（`showTeamWall`）的分工：本设置只决定**裸启动第一屏**是门户页
+        还是某个员工名片；门户页底部是否列出员工名片墙、匿名访客能否从 `/api/team` 拿到
+        名单，由 `showTeamWall` 单独控制。
       security:
         - cookieAuth: []
       responses:
@@ -5421,7 +5443,8 @@ paths:
       tags: [超管-内容管理]
       summary: 设置小程序默认入口
       description: |
-        - `mode=wall` 时 `staffId` 忽略并归零（**必须提交 `staffId:0`**，前端切回名片墙时显式传 0）。
+        - `mode=portal` 时 `staffId` 忽略并归零（**必须提交 `staffId:0`**，前端切回门户页时显式传 0）。
+        - 历史值 `wall` 仍接受并归一按 `portal` 保存（老后台页面壳尚未刷新时会提交它），但读取一律是 `portal`。
         - `mode=staff` 时 `staffId` 必填，且必须是**本企业**的员工；跨租户员工与不存在
           的员工一律 `code=1`（否则能把别家销售挂到自己小程序首页）。
         - 目标员工必须 `status=enabled`：入口指向停用员工，访客点进去只会看到
@@ -5439,11 +5462,11 @@ paths:
               properties:
                 mode:
                   type: string
-                  enum: [wall, staff]
+                  enum: [portal, staff]
                 staffId:
                   type: integer
                   format: int64
-                  description: mode=staff 时必填；mode=wall 时传 0
+                  description: mode=staff 时必填；mode=portal 时传 0
       responses:
         "200":
           description: code=0 成功；code=1 参数错误 / 员工不属于本企业 / 员工已停用
@@ -9745,18 +9768,18 @@ components:
       properties:
         mode:
           type: string
-          enum: [wall, staff]
-          description: 配置原值——管理员设的
+          enum: [portal, staff]
+          description: 配置原值——管理员设的（portal=企业门户页，缺省；staff=指定员工名片）
         staffId:
           type: integer
           format: int64
           description: mode=staff 时指定的员工；0 表示未指定
         effectiveMode:
           type: string
-          enum: [wall, staff]
+          enum: [portal, staff]
           description: |
             生效值——访客实际看到的。与 `mode` 不一致说明指定员工已停用/被删除，
-            服务端回落到了名片墙；界面必须把这件事说出来。
+            服务端回落到了企业门户页；界面必须把这件事说出来。
         staffName:
           type: string
           description: 指定员工的姓名（明文；员工 PII 列由服务端解密）
