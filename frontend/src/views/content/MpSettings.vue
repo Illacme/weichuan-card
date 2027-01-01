@@ -53,6 +53,12 @@
       <el-tab-pane label="访客先看到谁" name="entry" lazy>
         <MpEntry ref="entryRef" embedded />
       </el-tab-pane>
+      <!-- 企业门面（0113）：独立版「我的」首屏企业名下方的门面副标题。
+           与「公司信息」共用 company_infos.mp_org_tagline，但唯一编辑入口放在这里，
+           避免同一个字段在后台两处可改、互相覆盖。 -->
+      <el-tab-pane label="企业门面" name="org-identity" lazy>
+        <MpOrgIdentity ref="orgIdentityRef" embedded />
+      </el-tab-pane>
       <!-- 两个页签按用户心智切分（2026-12-28 收敛重复配置）：
            「内容与展示」= 放什么、显示哪些、怎么排（HomeLayout）；
            「外观风格」= 长什么样（MpTheme：风格 / 配色 / 变体 / 背景 / 分享封面）。
@@ -104,6 +110,7 @@ import MpTheme from './MpTheme.vue'
 import PosterTemplate from './PosterTemplate.vue'
 import MyIndustryPack from './MyIndustryPack.vue'
 import CustomFields from './CustomFields.vue'
+import MpOrgIdentity from './MpOrgIdentity.vue'
 
 // 小程序端「访客第一眼」的三件事 + 两项低频配置：
 //   ① 入口：扫体验版二维码 / 直接打开（裸启动）时，先看到名片墙还是某位员工的名片；
@@ -111,13 +118,14 @@ import CustomFields from './CustomFields.vue'
 //   ③ 外观风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）、
 //      模块变体、整页背景与名片卡背景、分享封面；
 //   ④ 我的行业包：开通时套用的只读预设与历史，低频但查客诉时要用；
-//   ⑤ 自定义字段：行业包带入或自建的字段及字段值，低频且不是写内容主流程。
+//   ⑤ 企业门面：独立版「我的」首屏企业名下方的门面副标题（0113）；
+//   ⑥ 自定义字段：行业包带入或自建的字段及字段值，低频且不是写内容主流程。
 // 前三件各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
 // 而不是一个表单；第四件只读，不提供保存按钮；第五件的保存只提交当前范围的字段值。
 // 菜单只留「小程序设置」一项——客户配的是「我的小程序长什么样」与这两项低频配置，
 // 不该由他去猜「首页布局」「自定义字段」其实也是小程序的事。
 
-const TABS = ['entry', 'appearance', 'theme', 'poster', 'industry-pack', 'custom-fields'] as const
+const TABS = ['entry', 'appearance', 'theme', 'poster', 'org-identity', 'industry-pack', 'custom-fields'] as const
 type TabName = (typeof TABS)[number]
 
 const TABS_META: { name: TabName; label: string }[] = [
@@ -125,13 +133,14 @@ const TABS_META: { name: TabName; label: string }[] = [
   { name: 'appearance', label: '内容与展示' },
   { name: 'theme', label: '外观风格' },
   { name: 'poster', label: '海报模板' },
+  { name: 'org-identity', label: '企业门面' },
   { name: 'industry-pack', label: '我的行业包' },
   { name: 'custom-fields', label: '自定义字段' },
 ]
 
 const route = useRoute()
 const router = useRouter()
-// 手机端（<768）：页签栏横滑、操作按钮另起一行均分，避免 6 个页签 + 3 个按钮挤出屏幕。
+// 手机端（<768）：页签栏横滑、操作按钮另起一行均分，避免 7 个页签 + 3 个按钮挤出屏幕。
 const { isPhone } = useBreakpoint()
 
 // 页签写进 URL（?tab=appearance）：
@@ -160,6 +169,7 @@ const themeRef = ref<InstanceType<typeof MpTheme> | null>(null)
 const posterRef = ref<InstanceType<typeof PosterTemplate> | null>(null)
 const packRef = ref<InstanceType<typeof MyIndustryPack> | null>(null)
 const fieldsRef = ref<InstanceType<typeof CustomFields> | null>(null)
+const orgIdentityRef = ref<InstanceType<typeof MpOrgIdentity> | null>(null)
 
 // 当前激活页签对应的子组件实例：切换栏按钮只操作「当前页」，与是否首次激活无关。
 const activeRef = computed(() => {
@@ -167,6 +177,7 @@ const activeRef = computed(() => {
   if (tab.value === 'appearance') return appearanceRef.value
   if (tab.value === 'theme') return themeRef.value
   if (tab.value === 'poster') return posterRef.value
+  if (tab.value === 'org-identity') return orgIdentityRef.value
   if (tab.value === 'custom-fields') return fieldsRef.value
   return packRef.value
 })
@@ -183,18 +194,22 @@ const activeDisabled = computed(() => {
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
   // 「海报模板」页：与内容页同理，首次拉取失败时表单停在默认值上，保存会覆盖已有模板。
   if (tab.value === 'poster') return !((posterRef.value as any)?.canSave ?? true)
+  // 「企业门面」页：与公司信息共用全量覆盖写接口，首次拉取失败时禁止保存以免清空
+  // 企业全称 / LOGO / 地址等其它字段。
+  if (tab.value === 'org-identity') return !((orgIdentityRef.value as any)?.canSave ?? true)
   // 「内容与展示」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
   // 初始默认值上，此时保存会把企业已配好的板块顺序、LOGO 档位等覆盖成默认值。
   // 故未成功加载过就禁用保存；HomeLayout 内部同样有守卫，这里是让禁用态看得见。
   return !((appearanceRef.value as any)?.canSave ?? true)
 })
-// 可写页签里会做脏检查的两页：「内容与展示」（HomeLayout）与「海报模板」
-// （PosterTemplate），各自暴露 dirty。有未保存修改时保存按钮旁给出提示，
-// 切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签保持直接切换。
+// 可写页签里会做脏检查的三页：「内容与展示」（HomeLayout）、「海报模板」
+// （PosterTemplate）、「企业门面」（MpOrgIdentity），各自暴露 dirty。有未保存修改时
+// 保存按钮旁给出提示，切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签保持直接切换。
 const pageDirty = computed(
   () =>
     (tab.value === 'appearance' && (appearanceRef.value as any)?.dirty === true) ||
-    (tab.value === 'poster' && (posterRef.value as any)?.dirty === true)
+    (tab.value === 'poster' && (posterRef.value as any)?.dirty === true) ||
+    (tab.value === 'org-identity' && (orgIdentityRef.value as any)?.dirty === true)
 )
 async function confirmDiscard(): Promise<boolean> {
   try {

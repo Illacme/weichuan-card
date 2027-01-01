@@ -141,7 +141,7 @@ describe('content/CompanyInfo', () => {
     expect(mocks.saveCompanyInfo).toHaveBeenCalledTimes(1)
     const payload = mocks.saveCompanyInfo.mock.calls[0][0]
     expect(Object.keys(payload).sort()).toEqual([
-      'address', 'fullName', 'logo', 'mpOrgTagline', 'shortName', 'tel',
+      'address', 'fullName', 'logo', 'shortName', 'tel',
     ])
     expect(payload).not.toHaveProperty('id')
     expect(payload).not.toHaveProperty('companyNameScale')
