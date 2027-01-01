@@ -1044,10 +1044,12 @@ type HomeLayout struct {
 	// GORM 会省略带 default 的 bool 零值(false)，导致客户关掉的开关存不进 false。
 	// 缺省 true 由迁移 DEFAULT 1 + 读取侧初始化 + 新行 created 显式赋值三处保证。
 	FeaturedSwipeEnabled bool `gorm:"column:featured_swipe_enabled" json:"featuredSwipeEnabled"`
-	// ShowTeamWall 门户员工名片墙开关（0094，0114 起语义收口）：缺省 true，
+	// ShowTeamWall 门户员工名片墙开关（0094，0114 语义收口，0115 起新企业默认关闭）：
 	// 只控制「企业门户页（pages/company-card）是否展示员工名片宫格」与随之而来的
 	// 「匿名访客能不能拿到全员名单」——关着时 /api/team 对匿名访客也不吐名单
 	// （只回门面字段），否则绕过页面直接调接口照样能拿到全员名录。
+	// 新企业由 defaultHomeLayout 建行时显式写 false（不公开全员名单是隐私默认），
+	// 管理员在后台开启后才露出；0094 之前没有布局行的历史企业读侧仍按 true 回落。
 	//
 	// 与 Employee.ShowTeamEntry（员工「我的」页「团队成员」菜单授权）是两个概念：
 	// 那个管员工端菜单：有菜单就能看到全员（/api/team 对员工令牌始终放行），

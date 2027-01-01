@@ -224,7 +224,9 @@ func New(db *gorm.DB) *gin.Engine {
 		// 名单不下发（company-card 同时按 showTeamWall 收起整块宫格）。
 		// 员工令牌放行：员工从「我的 → 团队成员」进员工内部页要能看到全员，
 		// 那是员工级授权（ShowTeamEntry）的范围，跟门户开关无关。
-		// 用 Limit(1).Find 的正常三态：查不到配置行即缺省显示，不打 gorm First 日志。
+		// 用 Limit(1).Find 的正常三态：查不到配置行（0094 之前建的老企业、从未保存过
+		// 首页布局）即按历史默认 true 处理，不打 gorm First 日志；0115 起新企业开通时
+		// 由 defaultHomeLayout 显式建行写 false，所以不会走到这个回落。
 		var hlRow model.HomeLayout
 		showTeamWall := true
 		if res := db.Select("show_team_wall").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
@@ -499,7 +501,8 @@ func New(db *gorm.DB) *gin.Engine {
 		featuredRatio := model.DefaultFeaturedRatio
 		// 0093：精选案例手势滑动缺省开启，纯增量交互；仅多页非 static 时生效。
 		featuredSwipeEnabled := true
-		// 0094：门户员工名片墙开关缺省开启（存量企业行为不变）。
+		// 0094 / 0115：无布局行时回落 true（0094 之前的老企业一直按开启生效，
+		// 存量不变）；新企业开通时 defaultHomeLayout 已显式建行写 false。
 		showTeamWall := true
 		// 封面图下方是否再显示名称：缺省 false（名称已画进封面图）。
 		showCategoryName, showServiceName, showFeaturedName := false, false, false

@@ -51,6 +51,13 @@ func TestPublicTeamWall(t *testing.T) {
 	})
 	require.EqualValues(t, 0, body["code"])
 
+	// 乙公司是新企业，门户员工名片墙默认关闭（0115）；本用例验证的是租户隔离的
+	// 公开名单，先由管理员显式开启乙公司的名片墙。
+	_, body = c.doWithCookie("PUT", fmt.Sprintf("/api/admin/home-layout?companyId=%d", company2), map[string]interface{}{
+		"showTeamWall": true,
+	})
+	require.EqualValues(t, 0, body["code"])
+
 	// 访客视角：不带任何登录态
 	anon := newTestClient(r, t)
 	_, body = anon.do("GET", "/api/team?companyId=1", nil, "")

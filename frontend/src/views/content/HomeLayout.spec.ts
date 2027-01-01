@@ -543,7 +543,8 @@ describe('content/HomeLayout', () => {
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
-      showTeamWall: true,
+      // 0115：新企业门户员工名片墙默认关闭（mock 未下发该字段 → 按关闭提交）
+      showTeamWall: false,
       featuredRatio: 'none',
       showCategoryName: false,
       showFeaturedName: false,
@@ -637,21 +638,22 @@ describe('content/HomeLayout', () => {
     )
   })
 
-  // 0094 门户员工名片墙开关：缺省开启；后端显式 false 能回显、能切换并随保存提交。
-  it('门户员工名片墙开关：缺省显示，隐藏态可回显并切换提交', async () => {
+  // 0094 / 0115 门户员工名片墙开关：新企业默认关闭（隐私默认）；后端显式 true 能回显、
+  // 能切换并随保存提交，旧后端不下发该字段时按关闭处理（不能静默公开全员名单）。
+  it('门户员工名片墙开关：缺省关闭，开启态可回显并切换提交', async () => {
     const def = await mountPage()
-    expect((def.vm as any).showTeamWall).toBe(true)
+    expect((def.vm as any).showTeamWall).toBe(false)
 
-    const w = await mountPage({ showTeamWall: false })
-    expect((w.vm as any).showTeamWall).toBe(false)
-    expect(formItemByLabel(w, '员工名片墙').find('.el-switch').attributes('data-on')).toBe('false')
+    const w = await mountPage({ showTeamWall: true })
+    expect((w.vm as any).showTeamWall).toBe(true)
+    expect(formItemByLabel(w, '员工名片墙').find('.el-switch').attributes('data-on')).toBe('true')
 
     await formItemByLabel(w, '员工名片墙').find('.el-switch').trigger('click')
     await flush()
     await saveButton(w).trigger('click')
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ showTeamWall: true })
+      expect.objectContaining({ showTeamWall: false })
     )
   })
 

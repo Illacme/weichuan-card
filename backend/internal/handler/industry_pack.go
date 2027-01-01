@@ -65,8 +65,11 @@ func defaultHomeLayout(companyID int64) model.HomeLayout {
 		ShowCardCodeEntry: true,
 		// 0108：名片首页海报卡片缺省显示（与加开关前一致）。
 		ShowPosterCard: true,
-		// 0094：门户员工名片墙缺省开启（无 gorm default tag，建行点必须显式 true）。
-		ShowTeamWall: true,
+		// 0094 / 0115：门户员工名片墙对新企业**默认关闭**——新企业开通时不把全员名单
+		// 对匿名访客公开，管理员在后台显式开启后才在门户页露出（0114 后该开关同时决定
+		// /api/team 给不给匿名访客名单）。该列无 gorm default tag，bool 零值即 false；
+		// 这里显式写出来，与上面九项显式写 true 同一目的：让默认口径一眼可见。
+		ShowTeamWall: false,
 	}
 }
 

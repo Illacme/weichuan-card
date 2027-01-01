@@ -693,7 +693,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		featuredRatio := model.DefaultFeaturedRatio
 		// 0093：精选案例手势滑动开关缺省 true（纯增量交互，存量零视觉突变）。
 		featuredSwipeEnabled := true
-		// 0094：门户员工名片墙开关缺省 true（存量企业行为不变）。
+		// 0094 / 0115：无布局行时读侧回落 true——0094 之前建的老企业本来就没有这一行，
+		// 生效口径一直是「开启」，不能因为读不到行就突然藏掉名单。新企业开通时
+		// defaultHomeLayout 已显式建行写 false，不会走到这个回落分支。
 		showTeamWall := true
 		// 封面图下方是否再显示名称：缺省 false（名称已画进封面图，再渲染就重复）。
 		// 零值 false 与缺省一致，所以新租户 / 存量行不写这三列也是对的。
@@ -895,8 +897,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0093：精选案例手势滑动开关，指针语义——只改风格的保存不能把客户关掉的
 			// 滑动开关重新打开；缺省 true，用 bool 会让局部更新把它写成 false。
 			FeaturedSwipeEnabled *bool `json:"featuredSwipeEnabled"`
-			// 0094：门户员工名片墙开关，指针语义同上；缺省 true，局部保存不能把
-			// 客户关掉的员工名片墙重新打开。
+			// 0094 / 0115：门户员工名片墙开关，指针语义同上；不传保持库里原值，
+			// 局部保存不能把客户关掉（或刚打开）的员工名片墙冲回缺省。
 			ShowTeamWall *bool `json:"showTeamWall"`
 			// 封面图下方是否再显示名称（0050）。指针语义同上：只改数量的请求不能把
 			// 这两个开关冲回 false——那会让客户刚打开的「显示名称」莫名失效。
@@ -1275,8 +1277,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				ShowCardCodeEntry:    true,
 				ShowPosterCard:       true,
 				FeaturedSwipeEnabled: true,
-				ShowTeamWall:         true,
-				IntroClamp:           0, LeadEntryTitle: "",
+				// 0094 / 0115：PUT 建行通常发生在 0094 之前建的老企业身上（从来没保存过
+				// 首页布局，读侧一直按开启回落）。建行时保持开启，绝不能因为管理员第一次
+				// 进来改个样式就把存量企业的员工名片墙关掉；新企业的行由 defaultHomeLayout
+				// 建行时显式写 false。下面 req.ShowTeamWall != nil 时仍按请求覆盖。
+				ShowTeamWall: true,
+				IntroClamp:   0, LeadEntryTitle: "",
 			}
 			if req.BgImage != nil {
 				created.BgImage = *req.BgImage

@@ -564,8 +564,8 @@
       <el-form-item label="员工名片墙">
         <el-switch v-model="showTeamWall" active-text="显示" inactive-text="隐藏" />
         <div class="bg-hint">
-          关闭后门户页不再展示员工名单（匿名访客也拿不到名单），企业简介、电话、地址等门面信息照常展示。
-          不影响员工个人名片页，也不影响员工在「我的 → 团队成员」里查看全员（那由员工管理里的功能授权控制）。
+          新企业默认关闭：关闭后门户页不再展示员工名单（匿名访客也拿不到名单），企业简介、电话、地址等门面信息照常展示；
+          需要向访客展示团队时再手动开启。不影响员工个人名片页，也不影响员工在「我的 → 团队成员」里查看全员（那由员工管理里的功能授权控制）。
         </div>
       </el-form-item>
 
@@ -660,8 +660,9 @@ const featuredEffect = ref<FeaturedEffect>('static')
 // 精选案例手势滑动翻页开关（0093）：缺省 true = 多页轮播可直接左右滑动，
 // 纯增量交互，关掉后退回自动轮播 + 分页指示条。
 const featuredSwipeEnabled = ref(true)
-// 0094：门户员工名片墙开关，缺省 true（存量企业零突变），只有后端显式 false 才算关闭。
-const showTeamWall = ref(true)
+// 0094 / 0115：门户员工名片墙开关，新企业默认关闭（隐私默认）；随后端下发的值回显，
+// 只有后端显式 true 才算开启（旧后端不下发该字段时按关闭处理，不再静默公开名单）。
+const showTeamWall = ref(false)
 // 精选案例封面裁切比例：缺省 none = 按原图比例（加配置前行为），四档比例走固定容器 + 居中裁切
 const featuredRatio = ref<FeaturedRatio>('none')
 // 封面图下方是否再显示名称（0050）。缺省 false = 名称已在图内，与升级前完全一致。
@@ -1159,7 +1160,8 @@ async function load() {
     featuredEffect.value = d?.featuredEffect || 'static'
     // 缺省 true：只有后端明确下发 false 才算关闭，旧后端不下发时仍保持开启
     featuredSwipeEnabled.value = d?.featuredSwipeEnabled !== false
-    showTeamWall.value = d?.showTeamWall !== false
+    // 0115：门户员工名片墙默认关闭，只有后端明确下发 true 才算开启
+    showTeamWall.value = d?.showTeamWall === true
     featuredRatio.value = d?.featuredRatio || 'none'
     // 用 === true 而不是 ||：后端可能下发 false，|| 会把它当假值再兜一遍虽然结果相同，
     // 但显式比较能挡住字符串 "false" 被当真值的情况。

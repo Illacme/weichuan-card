@@ -277,7 +277,7 @@ export interface HomeLayoutData {
   featuredRatio: FeaturedRatio
   /** 精选案例多页轮播时是否允许访客左右手势滑动翻页，默认 true（0093） */
   featuredSwipeEnabled: boolean
-  /** 门户员工名片墙是否显示，默认 true（0094）；false 时企业门户页与 /api/team 不列员工名单 */
+  /** 门户员工名片墙是否显示（0094 / 0115）；新企业默认关闭，false 时企业门户页与 /api/team 不列员工名单 */
   showTeamWall: boolean
   /**
    * 业绩分类封面图**下方**是否再显示名称，默认 false。
@@ -398,7 +398,8 @@ export function getHomeLayout() {
           featuredEffect: 'static',
           featuredRatio: 'none' as FeaturedRatio,
           featuredSwipeEnabled: true,
-          showTeamWall: true,
+          // 0115：新企业门户员工名片墙默认关闭，与后端 defaultHomeLayout 口径一致
+          showTeamWall: false,
           projectTimeMode: 'date',
           serviceTimeMode: 'date',
           styleId: 'default',

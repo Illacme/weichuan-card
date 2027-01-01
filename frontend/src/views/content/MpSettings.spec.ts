@@ -765,7 +765,8 @@ describe('content/MpSettings', () => {
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
-      showTeamWall: true,
+      // 0115：门户员工名片墙对新建企业默认关闭（mock 未下发 → 按关闭提交）
+      showTeamWall: false,
       featuredRatio: 'none',
       // 0050 两个名称开关 + 0065 精选案例名称缺省 false：封面图里已经画了名称，再渲染一行就是重复
       showCategoryName: false,

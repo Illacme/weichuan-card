@@ -29,7 +29,9 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	staffID := int64(body["staffId"].(float64))
 
-	// 1. 缺省开启：两个 home-layout 端点与 /api/team 都报 true，且员工名单可见。
+	// 1. 存量企业（没有布局行，0094 之前建的老企业形态）：两个 home-layout 端点与
+	// /api/team 仍按历史口径回落 true，员工名单可见——0115 改新企业默认关闭，但不能
+	// 让这些无行老企业突然从「公开」变「隐藏」。
 	_, body = c.do("GET", "/api/admin/home-layout", nil, adminToken)
 	require.EqualValues(t, true, body["data"].(map[string]interface{})["showTeamWall"])
 	_, body = c.do("GET", "/api/home-layout", nil, "")
@@ -77,7 +79,8 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	require.Equal(t, "张员工", body["employee"].(map[string]interface{})["name"])
 
-	// 5. 租户隔离：另一家企业开着自己的员工名片墙，不受 1 号企业关闭影响。
+	// 5. 新企业默认关闭 + 租户隔离：POST 新建的企业布局行显式落 false（0115），
+	// 匿名访客拿不到名单；显式开启后只影响它自己，不受 1 号企业状态影响。
 	_, body = c.do("POST", "/api/admin/companies", map[string]interface{}{
 		"name": "乙公司", "seedCategories": false,
 	}, adminToken)
@@ -89,8 +92,20 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 
 	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company2), nil, "")
-	require.EqualValues(t, true, body["showTeamWall"])
-	require.Len(t, body["data"].([]interface{}), 1, "别家企业的员工名片墙不应被连带关闭")
+	require.EqualValues(t, false, body["showTeamWall"], "新企业门户员工名片墙默认关闭")
+	require.Len(t, body["data"].([]interface{}), 0, "默认关闭时匿名访客拿不到名单")
+	require.EqualValues(t, false, body["viewerIsStaff"])
+
+	// 显式开启乙公司：只有乙公司公开名单，1 号企业保持关闭
+	_, body = c.do("PUT", fmt.Sprintf("/api/admin/home-layout?companyId=%d", company2), map[string]interface{}{
+		"showTeamWall": true,
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company2), nil, "")
+	require.EqualValues(t, true, body["showTeamWall"], "管理员显式开启后生效")
+	require.Len(t, body["data"].([]interface{}), 1, "开启后匿名访客可见员工")
+	_, body = anon.do("GET", "/api/team?companyId=1", nil, "")
+	require.EqualValues(t, false, body["showTeamWall"], "1 号企业不受乙公司开启影响")
 
 	// 按企业单独关闭乙公司，同时打开 1 号企业，验证互不影响。
 	_, body = c.do("PUT", fmt.Sprintf("/api/admin/home-layout?companyId=%d", company2), map[string]interface{}{
@@ -108,22 +123,41 @@ func TestShowTeamWallRoundTrip(t *testing.T) {
 	require.EqualValues(t, true, body["showTeamWall"])
 	require.Len(t, body["data"].([]interface{}), 1)
 
-	// 6. 新开通企业（defaultHomeLayout 建行点）缺省显示；删掉配置行后的无行分支
-	// 同样缺省显示，避免新企业一开通就「员工名单凭空消失」。
+	// 6. 新开通企业（defaultHomeLayout 建行点）默认关闭：即使有在职员工，匿名访客也
+	// 拿不到名单，管理员显式开启后才公开。删掉配置行后的无行分支是历史企业形态，
+	// 仍按历史口径回落开启（0115 只影响新建行，不改变存量无行企业）。
 	_, body = c.do("POST", "/api/admin/companies", map[string]interface{}{
 		"name": "丙公司", "seedCategories": false,
 	}, adminToken)
 	require.EqualValues(t, 0, body["code"])
 	company3 := int64(body["data"].(map[string]interface{})["id"].(float64))
+	_, body = c.do("POST", fmt.Sprintf("/api/admin/employees?companyId=%d", company3), map[string]interface{}{
+		"name": "丙员工", "phone": "13900000031", "title": "丙岗位",
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
+
 	var row model.HomeLayout
 	require.NoError(t, db.Where("company_id = ?", company3).First(&row).Error)
-	require.True(t, row.ShowTeamWall, "defaultHomeLayout 建行点必须显式 true")
+	require.False(t, row.ShowTeamWall, "defaultHomeLayout 建行点必须显式关闭（0115 新企业默认）")
+	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company3), nil, "")
+	require.EqualValues(t, false, body["showTeamWall"], "新企业默认关闭门户员工名片墙")
+	require.Len(t, body["data"].([]interface{}), 0, "默认关闭时匿名访客拿不到名单")
+	require.EqualValues(t, 0, body["total"])
+	require.EqualValues(t, false, body["hasMore"])
+	require.EqualValues(t, false, body["viewerIsStaff"])
+
+	// 管理员显式开启后生效
+	_, body = c.do("PUT", fmt.Sprintf("/api/admin/home-layout?companyId=%d", company3), map[string]interface{}{
+		"showTeamWall": true,
+	}, adminToken)
+	require.EqualValues(t, 0, body["code"])
 	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company3), nil, "")
 	require.EqualValues(t, true, body["showTeamWall"])
+	require.Len(t, body["data"].([]interface{}), 1, "开启后匿名访客可见员工")
 
 	require.NoError(t, db.Where("company_id = ?", company3).Delete(&model.HomeLayout{}).Error)
 	_, body = anon.do("GET", fmt.Sprintf("/api/team?companyId=%d", company3), nil, "")
-	require.EqualValues(t, true, body["showTeamWall"])
+	require.EqualValues(t, true, body["showTeamWall"], "历史无行企业仍按开启回落，存量不变")
 }
 
 // 「我的 → 团队成员」入口只受员工级功能授权控制，与门户员工名片墙开关无关。
@@ -157,7 +191,7 @@ func TestTeamEntryIndependentOfPortalWall(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	empToken := body["token"].(string)
 
-	// 1. 门户宫格缺省开启：入口可见，匿名访客也拿到名单（viewerIsStaff=false）。
+	// 1. 存量企业（无布局行）门户宫格按历史口径回落开启：入口可见，匿名访客也拿到名单。
 	_, body = emp.do("GET", "/api/employee/me", nil, empToken)
 	require.EqualValues(t, 0, body["code"])
 	require.Equal(t, true, body["showTeamEntry"])
@@ -309,7 +343,8 @@ func TestTeamViewerScope(t *testing.T) {
 	require.EqualValues(t, false, body["viewerIsStaff"], "跨租户令牌不得套出别家名单")
 	require.Len(t, body["data"].([]interface{}), 0)
 
-	// 反向：乙公司门户开着，乙员工用本企业令牌看乙公司 → 放行
+	// 反向：乙公司是新企业、门户名片墙默认关闭，但乙员工用本企业令牌看乙公司仍放行
+	// 全员（员工口径与匿名口径相互独立，viewerIsStaff 不受门户开关影响）
 	_, body = empC.do("GET", fmt.Sprintf("/api/team?companyId=%d", company2), nil, tokenC)
 	require.EqualValues(t, 0, body["code"])
 	require.EqualValues(t, true, body["viewerIsStaff"])
