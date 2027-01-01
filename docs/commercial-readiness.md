@@ -9080,3 +9080,18 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - `employee_me_layout.spec.ts` 文案与样式守门同步更新，小程序全量 **109 文件 / 2020 例**全绿。
 - 提交 `8f1efc2b` → 盖章 `7e4f66a8` → 体验版 **1.0.136**：朗汇 id=267（27s）、平台 id=268（29s），上传前 buildInfo 核对均为 8f1efc2b，一次成功，CI success。
 - 提示：若用户已在网页提审 1.0.135，这条文案改动需以 1.0.136 再提审一次才会上线。
+
+## 第二百一十三轮：门面副标题恢复一行版 + 管理后台可配置（2027-01-01）
+
+用户决定把两行版收回到一行「企业专属数字名片 · 连接每一次商务相遇」，并要求管理后台能自行设置这一句。落地为按企业可配、空值回落默认的门面副标题：
+
+- 迁移 `0113_company_org_tagline.sql`：`company_infos` 加 `mp_org_tagline VARCHAR(80) NOT NULL DEFAULT ''`；基线 0001_init.sql 与 manifest 同步重生成，基线守门 112→113。
+- 模型 `model.DefaultMPOrgTagline` / `EffectiveMPOrgTagline`：空配置回落默认一句，存量租户升级零视觉突变。
+- 后台「公司信息」新增「门面副标题」输入框（`maxlength=40` + `show-word-limit`），`PUT /api/admin/company-info` trim + 不超过 40 字符，新建/更新两条分支均落库；公开 `GET /api/company` 白名单出参 `orgTagline`（企业未配时下发默认文案）。
+- 小程序 `me.wxml` 恢复 `<view class="me-org-sub">{{orgSubtitle}}</view>` 一行，删掉 `.me-org-tagline`；`me.ts` 从 `orgTagline` 取值，空/老后端回落 `DEFAULT_ORG_SUBTITLE`。`CompanyInfo` TS 契约同步 `mpOrgTagline`（`types_contract.spec.ts` 当场抓到漏同步）、`frontend/src/api/content.ts` 入参同步类型。
+- 测试：`company_org_tagline_test.go` 4 段（默认 / 自定义 / 41 字拒绝且不落库 / 清空回落）；`employee_me_layout.spec.ts` 更新默认文案、新增配置优先与空值回落、样式守门移除 `.me-org-tagline`。全量：后端 `go test ./...` 全绿；前端 + 小程序共享 Vitest **198 文件 / 3503 例**全绿；`npm run build` 通过。
+- 线上：功能提交 `d1d5d33b` → `deploy_backend.sh`（sha256 `81166baf1495…`，pid 1698889 → 1743310，迁移 113 个一致、`[MIGRATE] 已应用 1 个迁移：0113_company_org_tagline.sql`、ready 200）；公开接口实测已下发默认副标题。
+- **踩坑：部署脚本第 6 步误报「核对信息读取失败」**——重启瞬间 `ss` / MIGRATE 日志尚未落齐会让远端整条命令返回非零，而 ssh stderr 被吞。实际远端已就绪（sha256 一致、迁移已应用）。已给核对命令末尾补 `true` 并加 3 次重试，避免误报。
+- 盖章 `d1d5d33b` → 体验版 **1.0.137**：朗汇 id=269（28s）、平台 id=270（28s），上传前 buildInfo 核对两 profile 一致，均第 1 次成功。
+
+> 提审提示：两个小程序为第三方平台代开发，后台提审仍受 86000 阻塞；需在 mp.weixin.qq.com 网页以最终版本（1.0.137 或更新）人工提交审核与发布。
