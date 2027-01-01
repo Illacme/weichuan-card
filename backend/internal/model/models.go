@@ -186,9 +186,9 @@ const (
 	MpEntryPortal = "portal"
 	// MpEntryStaff 直接进指定员工的名片（「一张名片打天下」的用法）
 	MpEntryStaff = "staff"
-	// mpEntryLegacyWall 0034 的历史值：当时落地页是名片墙（pages/team/team）。
+	// MpEntryLegacyWall 0034 的历史值：当时落地页是名片墙（pages/team/team）。
 	// 只用于读侧归一与写侧兼容（老后台壳仍会提交 wall），不再写回库。
-	mpEntryLegacyWall = "wall"
+	MpEntryLegacyWall = "wall"
 )
 
 // NormalizeMpEntryMode 归一 mp_entry_mode：空串（历史行）/ 旧值 wall 一律按 portal。

@@ -195,7 +195,7 @@ func RegisterMPEntry(r *gin.Engine, db *gorm.DB) {
 		//
 		// 唯一例外是旧值 wall：0114 之前后台提交的就是它，语义已收口成「企业门户页」，
 		// 还没刷新后台页面壳的管理员仍会提交它，按门户页存即可。
-		if req.Mode == "wall" {
+		if req.Mode == model.MpEntryLegacyWall {
 			req.Mode = model.MpEntryPortal
 		}
 		if req.Mode != model.MpEntryPortal && req.Mode != model.MpEntryStaff {
