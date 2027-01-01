@@ -577,10 +577,27 @@ describe('poster 页', () => {
     const share = page.onShareAppMessage()
 
     expect(share.path).toBe('/pages/poster/poster?staffId=42')
-    expect(share.title).toBe('张伟的名片')
+    // 0116：与名片首页共用转发标题模板（默认「姓名 · 职位 | 企业简称」）：
+    // 本夹具只给了姓名，职位与企业为空会被自动收敛，只剩姓名。
+    expect(share.title).toBe('张伟')
     const tracks = mocks.request.mock.calls.filter((c) => c[1] === '/api/stat/track')
     expect(tracks).toHaveLength(1)
     expect(trackPayload(tracks[0][2])).toEqual({ staffId: 42, eventType: 'share' })
+  })
+
+  // 0116：海报页转发标题按企业模板渲染（模板随 /api/card 根级下发）
+  it('右上角转发：按企业配置的转发标题模板渲染', async () => {
+    const opts = await loadPage()
+    mockApis({
+      employee: { name: '张伟', title: '业务经理', phone: '13800000000', avatar: '' },
+      company: { shortName: '朗汇机电', fullName: '朗汇机电有限公司' },
+      shareTitleTemplate: '{{company}} · {{name}} {{title}}',
+    })
+    const page = instance(opts)
+    await page.onLoad({ staffId: '42' })
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(page.onShareAppMessage().title).toBe('朗汇机电 · 张伟 业务经理')
   })
 
   // ---- 海报背景（二十四节气 / 商务场景）----

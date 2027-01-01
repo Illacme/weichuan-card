@@ -681,6 +681,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		cardBgMask := 40
 		// 0096：分享封面与员工自助白名单开关。缺省空串 / false = 沿用微信默认截屏、员工端不出现自助入口。
 		shareCover := ""
+		// 0116：转发标题模板。缺省空串 = 端上使用内置默认模板（姓名 · 职位 | 企业简称）。
+		shareTitleTemplate := ""
 		staffStyleEnabled, staffCardBgEnabled := false, false
 		// 无配置行（新租户）时浓度回默认 100（原色），与模型 tag / 迁移默认值一致，
 		// 前端滑杆才不会落在 0（几乎不显主色）却无从解释。
@@ -755,6 +757,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			bgImage, bgMask = hl.BgImage, hl.BgMask
 			cardBgImage, cardBgMask = hl.CardBgImage, clampMask(hl.CardBgMask)
 			shareCover = hl.ShareCover
+			shareTitleTemplate = model.NormalizeShareTitleTemplate(hl.ShareTitleTemplate)
 			staffStyleEnabled, staffCardBgEnabled = hl.StaffStyleEnabled, hl.StaffCardBgEnabled
 			bgGradient = clampMask(hl.BgGradientStrength)
 			categoryLimit = clampInt(hl.CategoryLimit, 0, 20)
@@ -822,6 +825,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"order": order, "bgImage": model.ResolveResourceRef(bgImage, model.PlatformOrigin()), "bgMask": bgMask,
 			"cardBgImage": model.ResolveResourceRef(cardBgImage, model.PlatformOrigin()), "cardBgMask": cardBgMask,
 			"shareCover":         model.ResolveResourceRef(shareCover, model.PlatformOrigin()),
+			"shareTitleTemplate": shareTitleTemplate,
 			"staffStyleEnabled":  staffStyleEnabled,
 			"staffCardBgEnabled": staffCardBgEnabled,
 			"bgGradientStrength": bgGradient,
@@ -882,6 +886,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0096：分享封面（微信转发封面，5:4 居中裁切）；指针语义同上。
 			// 与 CardBgImage 同一规则：内置素材 /api/assets/file/... 不归一，其余走资源归一。
 			ShareCover *string `json:"shareCover"`
+			// 0116：转发标题模板（占位符 {{name}} / {{title}} / {{company}}）；指针语义，
+			// nil = 本次不提交、空串 = 清空回默认模板。写入侧做空白折叠与 60 字截断。
+			ShareTitleTemplate *string `json:"shareTitleTemplate"`
 			// 0096：员工自助白名单开关（是否允许员工自选整体风格 / 名片卡背景）。
 			// 指针语义：nil = 本次不提交；缺省 false 用 *bool 才能如实存 false。
 			StaffStyleEnabled  *bool `json:"staffStyleEnabled"`
@@ -1017,6 +1024,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				v = nv
 			}
 			req.ShareCover = &v
+		}
+		// 0116：转发标题模板是纯文本（不是资源引用，不走 URL 归一），只做空白清洗与长度截断。
+		// 空串合法（= 清空回端上默认模板），是否提交看指针而不是看内容。
+		if req.ShareTitleTemplate != nil {
+			v := model.NormalizeShareTitleTemplate(*req.ShareTitleTemplate)
+			req.ShareTitleTemplate = &v
 		}
 		// 枚举值非法一律拒绝，不做「静默兜底成 date」：后台是唯一写入方，
 		// 存进一个不认识的档位只会让端上渲染出不显示也不报错的空白。
@@ -1302,6 +1315,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.ShareCover != nil {
 				created.ShareCover = *req.ShareCover
 			}
+			// 0116：转发标题模板缺省空串（端上用内置默认模板），只有显式提交才覆盖。
+			if req.ShareTitleTemplate != nil {
+				created.ShareTitleTemplate = *req.ShareTitleTemplate
+			}
 			if req.StaffStyleEnabled != nil {
 				created.StaffStyleEnabled = *req.StaffStyleEnabled
 			}
@@ -1467,6 +1484,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0096：分享封面与员工自助开关只在显式提交时写，局部保存不能冲掉。
 			if req.ShareCover != nil {
 				upd["share_cover"] = *req.ShareCover
+			}
+			// 0116：转发标题模板同样只在显式提交时写（空串 = 显式清空回默认模板）。
+			if req.ShareTitleTemplate != nil {
+				upd["share_title_template"] = *req.ShareTitleTemplate
 			}
 			if req.StaffStyleEnabled != nil {
 				upd["staff_style_enabled"] = *req.StaffStyleEnabled

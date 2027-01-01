@@ -148,8 +148,20 @@ func New(db *gorm.DB) *gin.Engine {
 		// 时不带这个键，旧端 / 存量行为零变化。放在 /api/card 而不是 /api/home-layout：
 		// 后者按企业缓存（同企业所有员工共享同一 URL），按员工变化的覆盖不能进那份缓存。
 		cardStyle := effectiveCardStyle(c, db, staffID, e.CompanyID, origin)
+		// 0116：企业级转发标题模板随 /api/card 根级下发（海报页要拼转发标题，但那一页只打
+		// /api/card 等几个接口、且更认 staffId 而不是粘滞 companyId）。它只按企业取值、
+		// 同企业所有员工相同，放进按 staffId 缓存的响应不会出现同一 URL 两种值。
+		// 空串 = 端上用内置默认模板。
+		var shareHL model.HomeLayout
+		shareTitleTemplate := ""
+		if res := db.Select("share_title_template").Limit(1).Find(&shareHL, "company_id = ?", e.CompanyID); res.Error == nil && res.RowsAffected > 0 {
+			shareTitleTemplate = model.NormalizeShareTitleTemplate(shareHL.ShareTitleTemplate)
+		}
 		cdnCache(c)
-		resp := gin.H{"code": 0, "employee": e, "company": ci, "profile": cp, "fields": fields}
+		resp := gin.H{
+			"code": 0, "employee": e, "company": ci, "profile": cp, "fields": fields,
+			"shareTitleTemplate": shareTitleTemplate,
+		}
 		if cardStyle != nil {
 			resp["cardStyle"] = cardStyle
 		}
@@ -229,9 +241,12 @@ func New(db *gorm.DB) *gin.Engine {
 		// 由 defaultHomeLayout 显式建行写 false，所以不会走到这个回落。
 		var hlRow model.HomeLayout
 		showTeamWall := true
-		if res := db.Select("show_team_wall").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		if res := db.Select("show_team_wall, share_title_template").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 		}
+		// 0116：转发标题模板随 /api/team.company 一并下发：门户页与团队成员页本来就打这一趟，
+		// 不额外多一次请求；空串 = 端上用内置默认模板。
+		shareTitleTemplate := model.NormalizeShareTitleTemplate(hlRow.ShareTitleTemplate)
 		staffViewer := teamViewerIsStaff(c, db, cid)
 		list := []model.Employee{}
 		var total int64
@@ -300,6 +315,8 @@ func New(db *gorm.DB) *gin.Engine {
 				"id": cid, "fullName": fullName,
 				"shortName": shortName, "logo": model.ResolveResourceRef(ci.Logo, origin),
 				"tel": ci.Tel, "address": ci.Address, "introText": cp.IntroText,
+				// 0116：企业级转发标题模板（空串 = 端上用内置默认模板）
+				"shareTitleTemplate": shareTitleTemplate,
 				"video": gin.H{
 					"videoSource": cp.VideoSource,
 					"cover":       cp.Cover,
@@ -492,6 +509,8 @@ func New(db *gorm.DB) *gin.Engine {
 		cardBgMask := 40
 		// 0096：分享封面（转发名片给好友时的封面图）。无配置行时缺省空串 = 微信默认截屏。
 		shareCover := ""
+		// 0116：转发标题模板。无配置行 / 未配置时缺省空串 = 端上使用内置默认模板。
+		shareTitleTemplate := ""
 		// 无配置行时浓度回默认 100（原色），与 admin GET / 模型 tag / 迁移一致。
 		bgGradient := 100
 		// 首页业绩分类 / 精选案例展示配置，缺省同迁移默认值（20 / 3 / static），
@@ -556,6 +575,7 @@ func New(db *gorm.DB) *gin.Engine {
 			bgImage, bgMask = l.BgImage, l.BgMask
 			cardBgImage, cardBgMask = l.CardBgImage, clampMask(l.CardBgMask)
 			shareCover = l.ShareCover
+			shareTitleTemplate = model.NormalizeShareTitleTemplate(l.ShareTitleTemplate)
 			bgGradient = clampMask(l.BgGradientStrength)
 			categoryLimit = clampInt(l.CategoryLimit, 0, 20)
 			featuredCount = clampInt(l.FeaturedCount, 0, 3)
@@ -610,6 +630,7 @@ func New(db *gorm.DB) *gin.Engine {
 			"code": 0, "order": order, "bgImage": model.ResolveResourceRef(bgImage, origin), "bgMask": bgMask,
 			"cardBgImage": model.ResolveResourceRef(cardBgImage, origin), "cardBgMask": cardBgMask,
 			"shareCover":            model.ResolveResourceRef(shareCover, origin),
+			"shareTitleTemplate":    shareTitleTemplate,
 			"bgGradientStrength":    bgGradient,
 			"categoryLimit":         categoryLimit,
 			"featuredCount":         featuredCount,

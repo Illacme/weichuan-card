@@ -311,3 +311,32 @@ describe('team/all 请求竞态守门', () => {
     expect(p.data.loadingMore).toBe(false)
   })
 })
+
+// 0116：团队成员页转发标题模板（随 /api/team.company 下发）
+describe('查看全部 · 转发标题模板（0116）', () => {
+  it('未配置模板：保持原默认「我们的团队 / 团队成员」', async () => {
+    mocks.request.mockResolvedValueOnce(resp())
+    const p = await page({ companyId: '7' })
+
+    expect(p.onShareAppMessage().title).toBe('我们的团队')
+    expect(p.onShareAppMessage().path).toBe('/pages/company-card/company-card?companyId=7')
+  })
+
+  it('配置了默认样式模板：本页没有员工上下文，自动收敛成企业名', async () => {
+    mocks.request.mockResolvedValueOnce(resp({
+      company: { id: 7, shortName: '朗汇机电', fullName: '朗汇机电有限公司', logo: '', shareTitleTemplate: '{{name}} · {{title}} | {{company}}' },
+    }))
+    const p = await page({ companyId: '7' })
+
+    expect(p.onShareAppMessage().title).toBe('朗汇机电')
+  })
+
+  it('配置了自定义模板：按模板渲染企业名', async () => {
+    mocks.request.mockResolvedValueOnce(resp({
+      company: { id: 7, shortName: '朗汇机电', logo: '', shareTitleTemplate: '{{company}} · 团队成员' },
+    }))
+    const p = await page({ companyId: '7' })
+
+    expect(p.onShareAppMessage().title).toBe('朗汇机电 · 团队成员')
+  })
+})

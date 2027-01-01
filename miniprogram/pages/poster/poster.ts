@@ -6,6 +6,8 @@ import { pickDailyBackground, type DailyBackground } from '../../utils/dailyPost
 import { ensurePrivacy } from '../../utils/privacy'
 import { saveImageToAlbum } from '../../utils/albumSave'
 import { applyBrandTitle } from '../../utils/brand'
+// 0116：企业级转发标题模板（海报页转发时按模板渲染，模板取自 /api/card 根级）
+import { renderShareTitle, shareCompanyName } from '../../utils/share'
 import { onImgFail } from '../../utils/thumb'
 import { readPosterSnap, writePosterSnap } from '../../utils/postersnap'
 import { resolveThumb, syncPosterAssets } from '../../utils/posterAssetCache'
@@ -3078,13 +3080,21 @@ Page({
   // 可继续保存或直接转发，是裂变链路的下一段（此前这一页没有转发出口，
   // 从海报页点右上角转发拿不到任何分享配置）。
   onShareAppMessage() {
-    const emp = this.data.card && this.data.card.employee
-    const comp = this.data.card && this.data.card.company
+    const card: any = this.data.card || {}
+    const emp = card.employee
+    const comp = card.company
     const name = (emp && emp.name) || ''
     // 与分享图片同口径：发起转发即计一次 share（targetId=0，名片级转发）
     track('share', this.data.staffId)
+    // 0116：与名片首页共用转发标题模板（默认「姓名 · 职位 | 企业简称」，企业可在后台配置）；
+    // 卡片还没加载 / 字段全空时回落到企业简称/全称，再兜底「电子名片」。
+    const rendered = renderShareTitle(card.shareTitleTemplate, {
+      name,
+      title: (emp && emp.title) || '',
+      company: shareCompanyName(comp),
+    })
     return {
-      title: (name ? name + '的名片' : '') || (comp && (comp.shortName || comp.fullName)) || '电子名片',
+      title: rendered || (comp && (comp.shortName || comp.fullName)) || '电子名片',
       path: '/pages/poster/poster?staffId=' + this.data.staffId,
     }
   },

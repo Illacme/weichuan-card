@@ -237,6 +237,8 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   COMMENT '名片卡背景遮罩浓度 0~100：背景图上叠黑色蒙层保证卡上白字可读，缺省 40',
   share_cover VARCHAR(512) NOT NULL DEFAULT ''
   COMMENT '分享封面图：空串=微信默认截屏；内置素材 /api/assets/file/... 或上传后的资源引用',
+  share_title_template VARCHAR(60) NOT NULL DEFAULT ''
+  COMMENT '转发标题模板（0116）：占位符 {{name}} 姓名 / {{title}} 职位 / {{company}} 企业简称（无简称回落全称）；空串=端上使用内置默认模板「{{name}} · {{title}} | {{company}}」',
   staff_style_enabled TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '是否允许员工在员工端自选整体风格（品牌配色仍跟随企业），缺省 0',
   staff_card_bg_enabled TINYINT(1) NOT NULL DEFAULT 0

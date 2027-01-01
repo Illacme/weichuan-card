@@ -1068,6 +1068,13 @@ type HomeLayout struct {
 	// ShareCover 分享封面（0096）：转发名片给微信好友时的封面图（微信按 5:4 居中裁切）。
 	// 空串 = 沿用微信默认（截取当前页面）；支持内置素材与运营上传后的资源引用。
 	ShareCover string `gorm:"column:share_cover;size:512;default:''" json:"shareCover"`
+	// ShareTitleTemplate 转发标题模板（0116）：员工名片首页 / 海报页 / 企业门户页 /
+	// 团队成员页转发给微信好友时的标题模板，支持占位符 {{name}} 姓名、{{title}} 职位、
+	// {{company}} 企业简称（无简称回落全称）。空串 = 端上使用内置默认模板
+	// 「{{name}} · {{title}} | {{company}}」，缺字段自动收敛多余分隔符。
+	// 写入侧走 model.NormalizeShareTitleTemplate（去首尾空白、折叠空白、按 rune 截 60 字），
+	// 读侧同样归一一次，挡住绕过后台直接写库的脏值把标题撑爆。
+	ShareTitleTemplate string `gorm:"column:share_title_template;size:60;default:''" json:"shareTitleTemplate"`
 	// StaffStyleEnabled 是否允许员工在员工端自选「整体风格」（0096），缺省 false。
 	// 品牌配色不在员工可改范围：VI 主色由企业统一控制，员工只能换版式族。
 	// 刻意不写 gorm default:true tag（缺省 false 与零值一致，无历史包袱）。

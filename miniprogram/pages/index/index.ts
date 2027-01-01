@@ -4,6 +4,8 @@ import { bindCompanyFromScene, getCompanyId } from '../../utils/tenant'
 import { clearEntryStaff, entryLandingUrl } from '../../utils/entry'
 import { track, deriveSource } from '../../utils/track'
 import { FALLBACK_BRAND, startupBrandName } from '../../utils/brand'
+// 0116：转发标题模板（企业可配，占位符 {{name}} / {{title}} / {{company}}）
+import { renderShareTitle, shareCompanyName } from '../../utils/share'
 // 0067：后台保存展示配置后，端上靠版本探针检测变化并自动刷新（见 utils/configVersion.ts）。
 import { configVersionChanged } from '../../utils/configVersion'
 import { latestGuard, isSuperseded } from '../../utils/latest'
@@ -132,6 +134,8 @@ Page({
     // 0096：转发分享封面（后台「名片页面样式 → 分享封面」配置）。空串 = 未配置，
     // onShareAppMessage 不传 imageUrl，沿用微信默认截图。
     shareCover: '',
+    // 0116：转发标题模板（空串 = 用内置默认模板「姓名 · 职位 | 企业简称」）
+    shareTitleTemplate: '',
     // 顶部品牌主色浓度 0~100（默认 100=原色）。两个 alpha 供 wxml 内联进渐变：
     // bgGradientAlpha=浓度/100，bgGradientFadeAlpha=前者×0.9（保证 12% 处比顶部淡）。
     // 缺省 1 / 0.9 与 wxss fallback 一致，兼容旧后端未下发字段的情况。
@@ -633,6 +637,8 @@ Page({
       }
       // 0096：分享封面（后台配置，空串 = 未配置）
       const shareCover = assetUrl(layout.shareCover || '')
+      // 0116：转发标题模板（后台配置，空串 = 未配置，分享时用内置默认模板）
+      const shareTitleTemplate = String(layout.shareTitleTemplate || '')
       this.setData({
         employee: cardData.employee,
         company: cardData.company,
@@ -654,6 +660,8 @@ Page({
         cardBgMask,
         // 0096：转发分享封面（空串 = 沿用微信默认截图）
         shareCover,
+        // 0116：转发标题模板（空串 = 分享时用内置默认模板）
+        shareTitleTemplate,
         // 顶部主色浓度：?? 而非 ||，让 0（几乎不显主色）成为合法值而非被当缺省弹回 100。
         // 服务端的 clampMask 已钳制 0~100，端上再兜一次防旧后端下发脏值。
         bgGradientStrength: strength,
@@ -835,10 +843,17 @@ Page({
     // 转发名片埋点（targetId=0，区别于案例/服务详情的转发）。
     // 转发量是「员工愿不愿意把这张名片推出去」的直接信号——销售动力指标。
     track('share', this.data.staffId)
+    // 0116：转发标题默认「姓名 · 职位 | 企业简称」（企业可在后台配置模板），
+    // 字段缺失时自动收敛多余分隔符；名片还没加载出来 / 全部字段为空时用产品名兜底——
+    // 一套代码多租户，**不能**写死任何具体企业名（对第二个客户就是错的）。
+    const emp: any = this.data.employee || {}
+    const titleText = renderShareTitle(this.data.shareTitleTemplate, {
+      name: emp.name,
+      title: emp.title,
+      company: shareCompanyName(c),
+    })
     const payload: { title: string; path: string; imageUrl?: string } = {
-      // 名片还没加载出来时的兜底标题：用产品名，**不能**用任何具体企业名——
-      // 一套代码多租户，写死某个客户名对第二个客户就是错的。
-      title: (c && (c.shortName || c.fullName)) || FALLBACK_BRAND,
+      title: titleText || FALLBACK_BRAND,
       path:
         '/pages/index/index?staffId=' +
         this.data.staffId +

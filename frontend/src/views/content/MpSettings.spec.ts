@@ -645,6 +645,8 @@ describe('content/MpSettings', () => {
       bgImage: '', bgMask: 0,
       cardBgImage: '', cardBgMask: 40,
       shareCover: '',
+      // 0116：转发标题模板（空串 = 端上用内置默认模板）
+      shareTitleTemplate: '',
     })
   })
 

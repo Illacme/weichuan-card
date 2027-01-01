@@ -21,6 +21,8 @@
 import { request, assetUrl } from '../../utils/request'
 import { thumbnailURL, onThumbError, onImgFail } from '../../utils/thumb'
 import { FALLBACK_BRAND, applyBrandTitle, startupBrandName } from '../../utils/brand'
+// 0116：企业级转发标题模板（门户页没有员工上下文，模板只替换企业名）
+import { fillShareTitleTemplate, shareCompanyName } from '../../utils/share'
 import { mapTeamList, teamParams } from '../../utils/team'
 import { getCompanyId, isPinned, setCompanyId } from '../../utils/tenant'
 import { clearEntryStaff, entryLandingUrl, readEntryStaff, writeEntryStaff } from '../../utils/entry'
@@ -122,6 +124,8 @@ Page({
     hasMore: false,
     // 0094：门户员工名片墙开关，缺省 true；仅后端显式 false 时收起员工宫格整块。
     showTeamWall: true,
+    // 0116：企业级转发标题模板（空串 = 未配置，转发标题保持「企业简称 || 全称 || 企业名片」）。
+    shareTitleTemplate: '',
     companyId: 0,
     loading: true,
     booting: true,
@@ -361,6 +365,8 @@ Page({
         total: Number(r.total) || 0,
         hasMore: !!r.hasMore,
         showTeamWall: r.showTeamWall !== false,
+        // 0116：企业级转发标题模板随 /api/team.company 一并下发（空串 = 未配置）
+        shareTitleTemplate: String(comp.shareTitleTemplate || ''),
         loading: false,
       })
       applyBrandTitle({ shortName: company.shortName, fullName: company.fullName })
@@ -445,8 +451,13 @@ Page({
   onShareAppMessage() {
     const c = this.data.company || {}
     const cid = this.data.companyId
+    // 0116：企业配置了转发标题模板就套用（门户页没有员工上下文，{{name}}/{{title}} 为空
+    // 会被收敛掉，只留企业名等可用字段）；没配或模板渲染为空时保持原行为：企业简称/全称。
+    const fallback = c.shortName || c.fullName || '企业名片'
+    const custom = String(this.data.shareTitleTemplate || '').trim()
+    const title = (custom && fillShareTitleTemplate(custom, { company: shareCompanyName(c) })) || fallback
     return {
-      title: c.shortName || c.fullName || '企业名片',
+      title,
       path:
         '/pages/company-card/company-card' +
         (cid > 0 ? '?companyId=' + cid + '&from=company' : ''),

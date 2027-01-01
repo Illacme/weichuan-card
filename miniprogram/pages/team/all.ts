@@ -24,6 +24,8 @@ import { request } from '../../utils/request'
 import { onThumbError } from '../../utils/thumb'
 import { latestGuard, isSuperseded } from '../../utils/latest'
 import { applyBrandTitle } from '../../utils/brand'
+// 0116：企业级转发标题模板（团队成员页没有员工上下文，模板只替换企业名）
+import { fillShareTitleTemplate, shareCompanyName } from '../../utils/share'
 import { mapTeamList, mergeTeam, teamParams, hasMoreOf } from '../../utils/team'
 import { bindTheme } from '../../utils/theme'
 
@@ -45,6 +47,9 @@ Page({
     // 空态要显示「企业未公开展示员工名单」，不能与「还没有可展示的名片」混为一谈。
     showTeamWall: true,
     viewerIsStaff: false,
+    // 0116：企业级转发标题模板与企业展示名（转发时渲染标题用；空串 = 未配置模板）
+    shareTitleTemplate: '',
+    companyName: '',
     // 加载更多中 / 加载更多失败（底部提示用，不影响已渲染内容）
     loadingMore: false,
     moreError: false,
@@ -118,6 +123,9 @@ Page({
         companyId: Number(comp.id) || this.data.companyId,
         showTeamWall: r.showTeamWall !== false,
         viewerIsStaff: r.viewerIsStaff === true,
+        // 0116：企业级转发标题模板与企业展示名（随 /api/team.company 下发）
+        shareTitleTemplate: String(comp.shareTitleTemplate || ''),
+        companyName: shareCompanyName(comp),
         loading: false,
         loadingMore: false,
       })
@@ -196,8 +204,13 @@ Page({
     // 转发落点必须是企业门户页（而不是员工内部页 pages/team/team，匿名访客
     // 进那页会被送回门户）。带上 companyId，平台模式才不会落错企业。
     const cid = this.data.companyId
+    // 0116：企业配置了转发标题模板就套用（本页没有员工上下文，只替换企业名；
+    // 渲染为空时回落到原默认标题「团队成员 / 我们的团队」）。
+    const fallback = this.data.activeKeyword ? '团队成员' : '我们的团队'
+    const custom = String(this.data.shareTitleTemplate || '').trim()
+    const title = (custom && fillShareTitleTemplate(custom, { company: this.data.companyName })) || fallback
     return {
-      title: this.data.activeKeyword ? '团队成员' : '我们的团队',
+      title,
       path: '/pages/company-card/company-card' + (cid > 0 ? '?companyId=' + cid : ''),
     }
   },

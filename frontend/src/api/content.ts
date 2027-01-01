@@ -261,6 +261,11 @@ export interface HomeLayoutData {
    * 微信按 5:4 裁切；内置素材 /api/assets/file/... 或上传资源。
    */
   shareCover: string
+  /**
+   * 0116 转发标题模板（占位符 {{name}} 姓名 / {{title}} 职位 / {{company}} 企业简称）。
+   * 空串 = 端上使用内置默认模板「{{name}} · {{title}} | {{company}}」。
+   */
+  shareTitleTemplate: string
   /** 0096 是否允许员工自选整体风格（4 套整体风格之一；品牌配色仍由企业统一控制） */
   staffStyleEnabled: boolean
   /** 0096 是否允许员工自选名片卡背景（跟随企业 / 无背景 / 内置 cardbg 素材 + 遮罩） */
@@ -390,6 +395,8 @@ export function getHomeLayout() {
           cardBgMask: 40,
           // 0096：兜底与后端缺省一致（未配置分享封面 / 员工自助默认关闭）
           shareCover: '',
+          // 0116：未配置转发标题模板 → 端上使用内置默认模板
+          shareTitleTemplate: '',
           staffStyleEnabled: false,
           staffCardBgEnabled: false,
           bgGradientStrength: 100,

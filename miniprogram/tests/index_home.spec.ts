@@ -682,14 +682,15 @@ describe('index 首页', () => {
 
   // ---- 分享 ----
 
-  it('分享：标题优先简称，路径带 staffId 与 companyId', async () => {
+  // 0116：默认转发标题改为「姓名 · 职位 | 企业简称」，聊天列表里一眼认出是谁发的
+  it('分享：标题按默认模板「姓名 · 职位 | 企业简称」渲染，路径带 staffId 与 companyId', async () => {
     mockApis()
     mocks.companyId = 5
     const p = await page({ staffId: '42' })
 
     const share = p.onShareAppMessage()
 
-    expect(share.title).toBe('朗汇机电')
+    expect(share.title).toBe('张伟 · 工程师 | 朗汇机电')
     expect(share.path).toBe('/pages/index/index?staffId=42&companyId=5')
   })
 
@@ -699,7 +700,40 @@ describe('index 首页', () => {
     })
     const p = await page({ staffId: '42' })
 
-    expect(p.onShareAppMessage().title).toBe('朗汇机电设备有限公司')
+    expect(p.onShareAppMessage().title).toBe('张伟 · 工程师 | 朗汇机电设备有限公司')
+  })
+
+  it('职位缺失时收敛分隔符（不留「张伟 ·  | 朗汇机电」）', async () => {
+    mockApis({
+      card: card({ employee: { staffId: 42, name: '张伟', avatar: '' } }),
+    })
+    const p = await page({ staffId: '42' })
+
+    expect(p.onShareAppMessage().title).toBe('张伟 | 朗汇机电')
+  })
+
+  it('企业缺失时只留姓名与职位', async () => {
+    mockApis({
+      card: card({ company: {} }),
+    })
+    const p = await page({ staffId: '42' })
+
+    expect(p.onShareAppMessage().title).toBe('张伟 · 工程师')
+  })
+
+  it('企业配置了转发标题模板：按模板渲染（占位符替换）', async () => {
+    mockApis({ layout: { ...layout, shareTitleTemplate: '{{company}}｜{{name}}（{{title}}）' } })
+    const p = await page({ staffId: '42' })
+
+    expect(p.data.shareTitleTemplate).toBe('{{company}}｜{{name}}（{{title}}）')
+    expect(p.onShareAppMessage().title).toBe('朗汇机电｜张伟（工程师）')
+  })
+
+  it('模板为空串 / 旧后端不下发时回落默认模板', async () => {
+    mockApis({ layout: { ...layout, shareTitleTemplate: '' } })
+    const p = await page({ staffId: '42' })
+
+    expect(p.onShareAppMessage().title).toBe('张伟 · 工程师 | 朗汇机电')
   })
 
   it('名片未加载时分享用产品名兜底（不是任何具体企业名）', async () => {

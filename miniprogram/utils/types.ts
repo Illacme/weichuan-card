@@ -138,6 +138,8 @@ export type CardResp = Envelope & {
   fields?: CardField[]
   /** 0096：员工覆盖生效的整体风格 / 名片卡背景 */
   cardStyle?: CardStyle
+  /** 0116：企业级转发标题模板（空串 = 未配置，端上用内置默认模板）；海报页转发标题用 */
+  shareTitleTemplate?: string
 }
 
 /** /api/achievements 的 categories 元素（model.AchievementCategory） */
@@ -211,6 +213,8 @@ export type HomeLayoutResp = Envelope & {
   cardBgMask?: number
   /** 0096：转发分享封面图（空串 = 未配置，沿用微信默认截图）；微信按 5:4 裁切 */
   shareCover?: string
+  /** 0116：转发标题模板（占位符 {{name}} / {{title}} / {{company}}）；空串 = 用内置默认模板 */
+  shareTitleTemplate?: string
   /**
    * 业绩分类封面图**下方**是否再显示一行名称，缺省 false。
    * 设计稿把名称画进了封面图（「居住住宅」这类带字方图），再渲染就重复；

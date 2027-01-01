@@ -53,6 +53,8 @@ const CARD_DEFAULTS = {
   bgImage: '', bgMask: 0,
   cardBgImage: '', cardBgMask: 40,
   shareCover: '',
+  // 0116：转发标题模板（空串 = 端上用内置默认模板）
+  shareTitleTemplate: '',
 }
 
 const DEFAULT_LAYOUT = {
@@ -154,6 +156,13 @@ const ElSwitch = defineComponent({
   emits: ['update:modelValue'],
   template: `<input type="checkbox" class="el-switch" :checked="modelValue" @change="$emit('update:modelValue', $event.target.checked)" />`,
 })
+// 0116：转发标题模板输入（el-input）桩：原生 input，setValue 驱动 v-model。
+const ElInput = defineComponent({
+  name: 'ElInput',
+  props: ['modelValue', 'placeholder', 'maxlength', 'showWordLimit'],
+  emits: ['update:modelValue'],
+  template: `<input class="el-input-stub" :value="modelValue" :placeholder="placeholder" :maxlength="maxlength" @input="$emit('update:modelValue', $event.target.value)" />`,
+})
 
 const mountOpts = {
   global: {
@@ -166,6 +175,7 @@ const mountOpts = {
       'el-select': ElSelect,
       'el-option': ElOption,
       'el-switch': ElSwitch,
+      'el-input': ElInput,
     },
     directives: { loading: {} },
   },
@@ -1066,7 +1076,7 @@ describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('页面共 6 步：第 5 步背景（整页背景 + 名片卡背景同区）、第 6 步分享封面（转发缩略图）', async () => {
+  it('页面共 6 步：第 5 步背景（整页背景 + 名片卡背景同区）、第 6 步分享设置（封面 + 转发标题模板）', async () => {
     const w = await mountPage()
     await flush()
     expect(w.findAll('.picker-step')).toHaveLength(6)
@@ -1074,7 +1084,10 @@ describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
     expect(steps[4].find('h4').text()).toBe('背景')
     expect(steps[4].text()).toContain('整页背景（铺满名片页）')
     expect(steps[4].text()).toContain('名片卡背景（只铺在卡片里）')
-    expect(steps[5].find('h4').text()).toBe('分享封面（转发缩略图）')
+    expect(steps[5].find('h4').text()).toBe('分享设置（转发缩略图与标题）')
+    // 0116：转发标题模板与分享封面同在第 6 步
+    expect(steps[5].find('.share-cover-field').exists()).toBe(true)
+    expect(steps[5].find('.share-title-field .el-input-stub').exists()).toBe(true)
     // 展示信息与员工自助不再出现在外观页：唯一入口分别是「内容与展示」页与「员工管理」页
     expect(w.findAll('.field-chip')).toHaveLength(0)
     expect(w.findAll('.staff-switch-row')).toHaveLength(0)
@@ -1365,6 +1378,44 @@ describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
     await flush()
     expect(coverInput(w).attributes('value')).toBe(SHARE_URL)
     expect(w.find('.pane-combo-line').text()).toContain('使用中')
+  })
+
+  // 0116：转发标题模板（与分享封面同一步）
+  it('转发标题模板缺省：输入为空、示例按默认模板渲染，保存提交空串', async () => {
+    const w = await mountPage()
+    await flush()
+    const input = w.find('.share-title-field .el-input-stub')
+    expect(input.attributes('value')).toBe('')
+    expect(input.attributes('placeholder')).toContain('{{name}} · {{title}} | {{company}}')
+    expect(w.find('.share-title-preview').text()).toContain('张伟 · 销售总监 | 朗汇机电')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      shareTitleTemplate: '',
+    }))
+  })
+
+  it('转发标题模板：填写后示例即时更新，保存提交并回显已保存值', async () => {
+    const w = await mountPage()
+    await flush()
+    const input = w.find('.share-title-field .el-input-stub')
+    await input.setValue('{{company}} · {{name}}')
+    await flush()
+    expect(w.find('.share-title-preview').text()).toContain('朗汇机电 · 张伟')
+    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
+      shareTitleTemplate: '{{company}} · {{name}}',
+    }))
+
+    const w2 = await mountPage({ ...DEFAULT_LAYOUT, shareTitleTemplate: '{{company}} · {{name}}' })
+    await flush()
+    expect(w2.find('.share-title-field .el-input-stub').attributes('value')).toBe('{{company}} · {{name}}')
+    expect(w2.find('.share-title-preview').text()).toContain('朗汇机电 · 张伟')
+    expect(w2.find('.pane-combo-line').text()).toContain('使用中')
   })
 
   it('员工自助开关不在外观页：不渲染两个开关，保存也不提交 staff* 字段', async () => {

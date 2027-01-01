@@ -193,3 +193,34 @@ describe('企业门户页 · 裸启动入口（0114）', () => {
     expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/company-card/company-card' })
   })
 })
+
+// 0116：门户页转发标题模板（随 /api/team.company 下发）
+describe('企业门户页 · 转发标题模板（0116）', () => {
+  it('未配置模板：保持原默认「企业简称 || 全称 || 企业名片」', async () => {
+    mockApi(teamResp())
+    const p = await page({ companyId: '7' })
+
+    const share = p.onShareAppMessage()
+
+    expect(share.title).toBe('朗汇机电')
+    expect(share.path).toBe('/pages/company-card/company-card?companyId=7&from=company')
+  })
+
+  it('配置了默认样式模板：门户页没有员工上下文，自动收敛成企业名', async () => {
+    mockApi(teamResp({
+      company: { ...teamResp().company, shareTitleTemplate: '{{name}} · {{title}} | {{company}}' },
+    }))
+    const p = await page({ companyId: '7' })
+
+    expect(p.onShareAppMessage().title).toBe('朗汇机电')
+  })
+
+  it('配置了自定义模板：按模板渲染企业名', async () => {
+    mockApi(teamResp({
+      company: { ...teamResp().company, shareTitleTemplate: '{{company}} · 官方数字名片' },
+    }))
+    const p = await page({ companyId: '7' })
+
+    expect(p.onShareAppMessage().title).toBe('朗汇机电 · 官方数字名片')
+  })
+})
