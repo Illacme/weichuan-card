@@ -18,6 +18,12 @@ export interface PortalCompany {
   name: string
   shortName: string
   logo: string
+  /** 平台门户卡片·行业标签（0117）：企业后台自行配置，空串 = 不展示 */
+  industry?: string
+  /** 平台门户卡片·一句话简介（0117）：空串 = 不展示 */
+  tagline?: string
+  /** 平台门户卡片·区域/地址（0117）：空串 = 不展示 */
+  address?: string
 }
 
 export interface PortalCompaniesPage {
@@ -81,7 +87,14 @@ export async function fetchPortalCompaniesPage(
     throw new Error('portal companies unavailable')
   }
   const result: PortalCompaniesPage = {
-    list: r.data.map((c: PortalCompany) => ({ ...c, logo: assetUrl(c.logo) })),
+    // 0117 三项做一次兜底：老后端没有这三个字段，统一成空串让 WXML 的 wx:if 判断稳定
+    list: r.data.map((c: PortalCompany) => ({
+      ...c,
+      logo: assetUrl(c.logo),
+      industry: String(c.industry || ''),
+      tagline: String(c.tagline || ''),
+      address: String(c.address || ''),
+    })),
     total: Number(r.total) || 0,
     page: Number(r.page) || page,
     size: Number(r.size) || size,

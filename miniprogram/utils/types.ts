@@ -70,6 +70,12 @@ export interface CompanyInfo {
   mpEntryStaffId: number
   /** 独立版「我的」页企业门面副标题，空=默认文案 */
   mpOrgTagline: string
+  /** 平台门户卡片·行业标签（0117），空=不展示 */
+  portalIndustry: string
+  /** 平台门户卡片·一句话简介（0117），空=不展示 */
+  portalTagline: string
+  /** 平台门户卡片·区域/地址（0117），空=不展示 */
+  portalAddress: string
 }
 
 /**

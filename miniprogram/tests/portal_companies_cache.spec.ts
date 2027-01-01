@@ -101,6 +101,26 @@ describe('共享门户企业分页缓存（按 cv / q / page / size）', () => {
     expect(mocks.request.mock.calls[2][1]).toContain('q=%E6%98%9F%E8%BE%B0')
   })
 
+  it('0117：行业 / 一句话简介 / 区域地址随分页缓存透传，缺省回落空串', async () => {
+    const { fetchPortalCompaniesPage, clearPortalCompaniesCache } =
+      await import('../utils/portalCompanies')
+    clearPortalCompaniesCache()
+    mocks.request.mockResolvedValueOnce({
+      code: 0, total: 2, page: 1, size: 50, hasMore: false,
+      data: [
+        { id: 101, name: '朗汇机电有限公司', shortName: '朗汇机电', logo: '/uploads/a.png',
+          industry: '工业除尘', tagline: '专注车间除尘 20 年', address: '江苏苏州' },
+        // 老后端 / 未配置企业：三项缺省，端上统一成空串（WXML wx:if 稳定判假）
+        { id: 102, name: '星辰智能科技有限公司', shortName: '星辰智能', logo: '' },
+      ],
+    })
+    const res = await fetchPortalCompaniesPage({ page: 1, size: 50 })
+    expect(res.list[0]).toMatchObject({
+      industry: '工业除尘', tagline: '专注车间除尘 20 年', address: '江苏苏州',
+    })
+    expect(res.list[1]).toMatchObject({ industry: '', tagline: '', address: '' })
+  })
+
   it('cv 递增自动失效；force 强制绕过；失败不污染缓存', async () => {
     const { fetchPortalCompaniesPage, cachedPortalCompaniesPage, clearPortalCompaniesCache } =
       await import('../utils/portalCompanies')

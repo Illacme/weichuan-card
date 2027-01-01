@@ -176,6 +176,13 @@ type CompanyInfo struct {
 	// 这个值由 NormalizeMpEntryMode 按 portal 读，存量企业升级不需要迁移配置。
 	MpEntryMode    string `gorm:"column:mp_entry_mode;default:portal" json:"mpEntryMode"`
 	MpEntryStaffID int64  `gorm:"column:mp_entry_staff_id;default:0" json:"mpEntryStaffId"`
+
+	// ---- 平台门户企业卡片展示字段（0117，见 model/portal_card.go） ----
+	// 三项都只用于平台版小程序门户首页「选择企业」列表的企业卡片；
+	// 企业在后台「公司信息」配置，空串 = 不展示该项，存量企业升级零视觉突变。
+	PortalIndustry string `gorm:"column:portal_industry;size:20;not null;default:''" json:"portalIndustry"`
+	PortalTagline  string `gorm:"column:portal_tagline;size:40;not null;default:''" json:"portalTagline"`
+	PortalAddress  string `gorm:"column:portal_address;size:40;not null;default:''" json:"portalAddress"`
 }
 
 // 小程序裸启动落地页的两种取值（company_infos.mp_entry_mode，0114 起）。

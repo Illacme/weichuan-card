@@ -83,18 +83,23 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	})
 
 	// 平台门户首页的企业入口（公开，无需登录）。
-	// 字段限定为四个：门户卡片只需要名字与 LOGO，status / mp_mode / login_code 一律不外泄。
+	// 字段限定为七个（0117 起）：id / name / shortName / logo 是卡片身份，industry /
+	// tagline / address 是企业在后台「公司信息」自配的卡片展示字段（空串=不展示该项）；
+	// status / mp_mode / login_code 等经营与凭据字段一律不外泄。
 	//
 	// 范围由 portal_company_scope 决定（all / platform / custom，缺省 custom）：
 	//   - custom 只列白名单，白名单为空 = 空数组。绝不自动全列——正式站有 100 个空占位企业；
 	//   - all / platform 是运营显式选的，按 id 升序返回全部 / 平台统一版企业；
 	//   - 三种范围都强制 status=enabled：保存时校验过不代表后来没被停用。
 	// 未知范围（老库写入了拼错的值）按 custom 处理——宁可不列，也不能误列全部。
-	// 搜索/分页在组装好的这四项行上做，ResolveResourceRef 只跑当前页。
+	// 搜索/分页在组装好的行上做，ResolveResourceRef 只跑当前页。
 	type portalCompanyRow struct {
 		comp      model.Company
 		shortName string
 		logo      string
+		industry  string
+		tagline   string
+		address   string
 	}
 	r.GET("/api/public/portal-companies", func(c *gin.Context) {
 		scope := strings.TrimSpace(setting.GetString("portal_company_scope", "custom"))
@@ -153,6 +158,7 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 搜索与分页在已按「ci.ShortName 优先、缺行回退 comp.ShortName」组装好的行上做：
 		// 既保证「搜到的名字 == 界面显示的名字」，又避开 SQLite/MySQL/PostgreSQL
 		// 的 LIKE 大小写与排序差异；ResolveResourceRef 只对当前页执行。
+		// 0117 起 q 同时匹配门户卡片上的行业标签（搜「环保」列出环保类企业）。
 		q := strings.ToLower(strings.TrimSpace(c.Query("q")))
 		page, size := pageParams(c)
 		rows := make([]portalCompanyRow, 0, len(comps))
@@ -162,13 +168,17 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if shortName == "" {
 				shortName = comp.ShortName
 			}
-			rows = append(rows, portalCompanyRow{comp: comp, shortName: shortName, logo: ci.Logo})
+			rows = append(rows, portalCompanyRow{
+				comp: comp, shortName: shortName, logo: ci.Logo,
+				industry: ci.PortalIndustry, tagline: ci.PortalTagline, address: ci.PortalAddress,
+			})
 		}
 		if q != "" {
 			matched := rows[:0]
 			for _, r := range rows {
 				if strings.Contains(strings.ToLower(r.shortName), q) ||
 					strings.Contains(strings.ToLower(r.comp.Name), q) ||
+					strings.Contains(strings.ToLower(r.industry), q) ||
 					strconv.FormatInt(r.comp.ID, 10) == q {
 					matched = append(matched, r)
 				}
@@ -195,6 +205,10 @@ func RegisterSettings(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"name":      r.comp.Name,
 				"shortName": r.shortName,
 				"logo":      model.ResolveResourceRef(r.logo, publicOriginFor(r.comp.ID)),
+				// 0117：门户卡片展示字段（企业自配，空串=端上不展示该项）
+				"industry": r.industry,
+				"tagline":  r.tagline,
+				"address":  r.address,
 			})
 		}
 		cdnCache(c)

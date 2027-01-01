@@ -6134,12 +6134,14 @@ paths:
         - all：列出全部运营中的企业（含自有小程序企业）；
         - platform：只列接入方式为平台统一版（company.mp_mode=platform）的运营中企业。
         无论哪一档都强制 status=enabled——企业保存后被停用也会当场从门户消失；
-        未知范围按 custom 处理，绝不误列全部。返回字段只有四项（id / name /
-        shortName / logo），不泄露管理员、凭据、企业 ID 之外的经营数据；logo
+        未知范围按 custom 处理，绝不误列全部。返回字段固定七项：身份四项 id / name /
+        shortName / logo，以及 0117 门户卡片展示三项 industry（行业标签）/ tagline
+        （一句话简介）/ address（区域地址）——后三项由企业在后台「公司信息」自配，
+        空串表示不展示该项，不泄露管理员、凭据、企业 ID 之外的经营数据；logo
         已按企业归属解析为可直出的绝对 URL。空数组时端上画「暂无可选企业」空态。
         始终执行服务端搜索与分页（data 是当前页数组，顶层固定附带
         total / page / size / hasMore；缺省 page=1 / size=20，上限 100；
-        q 匹配简称、全称或企业 ID，大小写不敏感）。
+        q 匹配简称、全称、行业标签或企业 ID，大小写不敏感）。
       tags: [设置]
       parameters:
         - name: q
@@ -6147,7 +6149,7 @@ paths:
           required: false
           schema:
             type: string
-          description: 搜索企业简称、全称或 ID（大小写不敏感）
+          description: 搜索企业简称、全称、行业标签或 ID（大小写不敏感）
         - name: page
           in: query
           required: false
@@ -6203,6 +6205,15 @@ paths:
                         logo:
                           type: string
                           description: 企业 LOGO 绝对 URL（按企业归属解析）
+                        industry:
+                          type: string
+                          description: 门户卡片·行业标签（0117，企业自配，空串=不展示）
+                        tagline:
+                          type: string
+                          description: 门户卡片·一句话简介（0117，企业自配，空串=不展示）
+                        address:
+                          type: string
+                          description: 门户卡片·区域/地址（0117，企业自配，空串=不展示）
 
   /api/admin/settings:
     get:
@@ -9850,6 +9861,18 @@ components:
             small=24rpx（ink/teal 22rpx）、hidden=不渲染公司名行
             （小程序端移除节点，不占屏幕空间）。历史行空串或脏值按 large 处理，升级零视觉突变；
             `/api/card` 的 company 里同名字段是小程序唯一读取口径。
+        portalIndustry:
+          type: string
+          maxLength: 20
+          description: 平台门户企业卡片·行业标签（0117），空串=不展示；仅用于平台版小程序「选择企业」列表
+        portalTagline:
+          type: string
+          maxLength: 40
+          description: 平台门户企业卡片·一句话简介（0117），空串=不展示
+        portalAddress:
+          type: string
+          maxLength: 40
+          description: 平台门户企业卡片·区域/地址（0117），空串=不展示
 
     CompanyInfoInput:
       type: object
@@ -9870,6 +9893,26 @@ components:
             兼容旧调用的可选字段：控件已迁到「内容与展示」页签，走 home-layout PUT 提交。
             本接口不传即不写这列（保持原值）；若显式传入，非法值按 large 处理。
             hidden=关闭后首页不再渲染公司名行。
+        mpOrgTagline:
+          type: string
+          maxLength: 40
+          description: >-
+            独立版「我的」页企业门面副标题（0113）。指针语义（0117 起）：不传=保持原值，
+            空串=显式清空回落默认文案，≤40 字符。
+        portalIndustry:
+          type: string
+          maxLength: 20
+          description: >-
+            平台门户企业卡片·行业标签（0117）。指针语义：不传=保持原值，空串=显式清空（不展示），
+            去首尾空白且连续空白压成单空格，>20 字符整单拒绝。
+        portalTagline:
+          type: string
+          maxLength: 40
+          description: 平台门户企业卡片·一句话简介（0117），指针语义同上，>40 字符整单拒绝
+        portalAddress:
+          type: string
+          maxLength: 40
+          description: 平台门户企业卡片·区域/地址（0117），指针语义同上，>40 字符整单拒绝
 
     CompanyProfile:
       type: object

@@ -59,7 +59,7 @@
     <view class="portal-search-icon"></view>
     <input class="portal-search-input" value="{{keyword}}" bindinput="onSearchInput"
       bindconfirm="onSearchConfirm" confirm-type="search"
-      placeholder="搜索企业简称、名称或 ID" placeholder-class="portal-search-ph" />
+      placeholder="搜索企业简称、名称、行业或 ID" placeholder-class="portal-search-ph" />
     <view class="portal-search-clear" wx:if="{{keyword}}" bindtap="onClearSearch">×</view>
   </view>
   <view class="portal-search-status" wx:if="{{searching}}">正在搜索…</view>
@@ -82,7 +82,7 @@
   <!-- 白名单为空 / 搜索无结果：给对应的下一步，而不是让用户对着空白 -->
   <view class="portal-state" wx:elif="{{!companies.length}}">
     <view class="portal-state-text">{{keyword ? '没有匹配的企业' : '暂无可选企业'}}</view>
-    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称或 ID 试试' : '企业列表由平台后台配置，也可直接扫码或注册企业名片'}}</view>
+    <view class="portal-state-hint">{{keyword ? '换个企业简称、名称、行业或 ID 试试' : '企业列表由平台后台配置，也可直接扫码或注册企业名片'}}</view>
     <view class="portal-state-actions">
       <button class="portal-state-btn" wx:if="{{keyword}}" bindtap="onClearSearch">清空搜索</button>
       <block wx:else>
@@ -93,7 +93,10 @@
   </view>
 
   <!-- 企业列表：完全信任后端白名单接口，页面不做任何二次过滤。
-       一行一个企业：LOGO + 名称（有简称优先简称）+ 右箭头。 -->
+       一行一个企业：LOGO + 名称（有简称优先简称）+ 右箭头。
+       0117 起卡片可再带三项企业自配信息（空串不展示）：行业标签（名称右侧小徽标）、
+       一句话简介（名称下方）、区域地址（最下一行弱化展示），
+       让访客不进企业也能快速判断「这家做什么、在哪」。 -->
   <view class="portal-list" wx:else>
     <view
       class="portal-item"
@@ -110,8 +113,13 @@
         <view class="portal-item-logo-line" wx:for="{{item.logoLines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
       </view>
       <view class="portal-item-body">
-        <view class="portal-item-name">{{item.shortName || item.name}}</view>
+        <view class="portal-item-head">
+          <view class="portal-item-name">{{item.shortName || item.name}}</view>
+          <view class="portal-item-industry" wx:if="{{item.industry}}">{{item.industry}}</view>
+        </view>
+        <view class="portal-item-tagline" wx:if="{{item.tagline}}">{{item.tagline}}</view>
         <view class="portal-item-sub" wx:if="{{item.shortName && item.name && item.name !== item.shortName}}">{{item.name}}</view>
+        <view class="portal-item-address" wx:if="{{item.address}}">{{item.address}}</view>
       </view>
       <view class="portal-item-arrow">›</view>
     </view>

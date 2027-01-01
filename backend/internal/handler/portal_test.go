@@ -2,7 +2,7 @@ package handler
 
 // 平台门户首页的守门（方向 2 + 3）：
 //   - 企业入口列表只放「平台后台勾白名单」的企业，不把正式站那 100 个空占位企业漏出去；
-//   - 公开接口只回四个白名单字段，不泄露 login_code / status / 管理员等；
+//   - 公开接口只回白名单字段（身份四项 + 0117 门户卡片展示三项），不泄露 login_code / status / 管理员等；
 //   - 白名单里填不存在 / 停用的企业，保存时就被拒——否则门户点进去全是空页。
 //   - 平台介绍文案通过公开设置下发，运营改文案不用重发小程序。
 
@@ -58,8 +58,8 @@ func TestPortalCompaniesWhitelist(t *testing.T) {
 	require.Equal(t, "甲公司", row["name"])
 	require.Equal(t, "甲", row["shortName"])
 
-	// 字段白名单：这四个键是门户卡片真正要用的，其余一律不许出现
-	require.ElementsMatch(t, []string{"id", "name", "shortName", "logo"}, keysOfMap(row))
+	// 字段白名单：身份四项 + 0117 门户卡片展示三项，其余一律不许出现
+	require.ElementsMatch(t, []string{"id", "name", "shortName", "logo", "industry", "tagline", "address"}, keysOfMap(row))
 	for _, k := range []string{"loginCode", "status", "mpMode", "industryPackCode"} {
 		_, leaked := row[k]
 		require.False(t, leaked, "公开接口泄露了 %s", k)

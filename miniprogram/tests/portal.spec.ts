@@ -308,4 +308,25 @@ describe('门户首页：页面与构建注入', () => {
       for (const line of lines) expect(Array.from(line).length, `${n} 字单行长度`).toBeLessThanOrEqual(3)
     }
   })
+
+  // 0117：平台门户企业卡片展示企业自配的行业 / 一句话简介 / 区域地址，
+  // 每项独立条件渲染（空串不画该节点，卡片退回「名称 + LOGO」原形态）；
+  // 搜索框提示同步带上「行业」，与后端 q 可匹配行业标签一致。
+  it('企业卡片展示行业标签 / 一句话简介 / 区域地址（空串不展示），搜索提示含行业', () => {
+    const wxml = read('miniprogram/pages/portal/portal.wxml')
+    const wxss = read('miniprogram/pages/portal/portal.wxss')
+    const shared = read('miniprogram/utils/portalCompanies.ts')
+    expect(wxml).toContain('class="portal-item-industry" wx:if="{{item.industry}}">{{item.industry}}')
+    expect(wxml).toContain('class="portal-item-tagline" wx:if="{{item.tagline}}">{{item.tagline}}')
+    expect(wxml).toContain('class="portal-item-address" wx:if="{{item.address}}">{{item.address}}')
+    expect(wxml).toContain('搜索企业简称、名称、行业或 ID')
+    expect(wxml).toContain('换个企业简称、名称、行业或 ID 试试')
+    expect(shared).toMatch(/industry\?:\s*string/)
+    expect(shared).toMatch(/tagline\?:\s*string/)
+    expect(shared).toMatch(/address\?:\s*string/)
+    expect(wxss).toMatch(/\.portal-item-head\s*\{[^}]*display:\s*flex/)
+    expect(wxss).toMatch(/\.portal-item-industry\s*\{[^}]*white-space:\s*nowrap/)
+    expect(wxss).toMatch(/\.portal-item-tagline\s*\{[^}]*text-overflow:\s*ellipsis/)
+    expect(wxss).toMatch(/\.portal-item-address\s*\{[^}]*text-overflow:\s*ellipsis/)
+  })
 })

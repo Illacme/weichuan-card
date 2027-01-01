@@ -426,6 +426,47 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* 0117：名称行改为「名称 + 行业标签」横排。名称占满剩余宽度并保留省略号，
+   行业标签不参与压缩（超长自身省略），没有行业标签时名称仍是一整行。 */
+.portal-item-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.portal-item-head .portal-item-name {
+  flex: 1;
+  min-width: 0;
+}
+.portal-item-industry {
+  flex: none;
+  max-width: 40%;
+  margin-left: 12rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: var(--wc-primary-soft);
+  color: var(--wc-primary);
+  font-size: 20rpx;
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.portal-item-tagline {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: #4a5563;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.portal-item-address {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: #8b98a6;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .portal-item-sub {
   margin-top: 8rpx;
   font-size: 24rpx;

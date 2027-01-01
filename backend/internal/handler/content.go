@@ -94,6 +94,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	})
 	r.PUT("/api/admin/company-info", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
 		cid := targetCompanyID(c)
+		// 指针语义（0117）：nil = 本次不提交该列，保持原值；空串 = 显式清空。
+		// 本接口被「公司信息」与「小程序设置 → 企业门面」两页共用，两页各自只编辑
+		// 自己关心的字段；若非指针全量覆盖写，后保存的一页会把另一页刚配好的字段
+		// 静默清空（mpOrgTagline 与 0117 的门户卡片三项都踩这个坑）。
 		var req struct {
 			FullName  string `json:"fullName"`
 			ShortName string `json:"shortName"`
@@ -102,15 +106,51 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			Tel     string `json:"tel"`
 			Logo    string `json:"logo"`
 			// 0113：独立版「我的」页企业门面副标题；空串=回落默认，≤40 字符。
-			MPOrgTagline string `json:"mpOrgTagline"`
+			MPOrgTagline *string `json:"mpOrgTagline"`
+			// 0117：平台门户企业卡片展示字段（行业标签 / 一句话简介 / 区域地址），
+			// 空串=不展示该项；长度上限见 model.MaxPortal*Runes。
+			PortalIndustry *string `json:"portalIndustry"`
+			PortalTagline  *string `json:"portalTagline"`
+			PortalAddress  *string `json:"portalAddress"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
-		req.MPOrgTagline = strings.TrimSpace(req.MPOrgTagline)
-		if utf8.RuneCountInString(req.MPOrgTagline) > 40 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "门面副标题最多 40 字"})
+		// 门面副标题沿用 0113 的语义：只去首尾空白，不压中间空白。
+		if req.MPOrgTagline != nil {
+			v := strings.TrimSpace(*req.MPOrgTagline)
+			if utf8.RuneCountInString(v) > 40 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "门面副标题最多 40 字"})
+				return
+			}
+			req.MPOrgTagline = &v
+		}
+		// 门户卡片三项：空白归一（换行 / 连续空白压成单空格）+ 长度校验；
+		// 超长整单拒绝、不静默截断，前端有 maxlength 与字数提示。
+		normalizePortalField := func(p *string, max int, label string) (string, string) {
+			if p == nil {
+				return "", ""
+			}
+			v := model.NormalizePortalCardText(*p)
+			if utf8.RuneCountInString(v) > max {
+				return "", label + "最多 " + strconv.Itoa(max) + " 字"
+			}
+			return v, ""
+		}
+		portalIndustry, msg := normalizePortalField(req.PortalIndustry, model.MaxPortalIndustryRunes, "行业标签")
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		portalTagline, msg := normalizePortalField(req.PortalTagline, model.MaxPortalTaglineRunes, "一句话简介")
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		portalAddress, msg := normalizePortalField(req.PortalAddress, model.MaxPortalAddressRunes, "区域地址")
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
 			return
 		}
 		// 写入侧归一（第五十九轮）：落库前把资源字段收敛成带归属前缀的裸键。
@@ -124,8 +164,15 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		var ci model.CompanyInfo
 		if db.First(&ci, "company_id = ?", cid).Error != nil {
-			// 新建：档位缺省 large，展示档位由样式页维护。
-			ci = model.CompanyInfo{CompanyID: cid, FullName: req.FullName, ShortName: req.ShortName, CompanyNameScale: model.DefaultTextScale, Address: req.Address, Tel: req.Tel, Logo: req.Logo, MPOrgTagline: req.MPOrgTagline}
+			// 新建：档位缺省 large，展示档位由样式页维护；指针字段未提交时落零值（空串）。
+			ci = model.CompanyInfo{
+				CompanyID: cid, FullName: req.FullName, ShortName: req.ShortName,
+				CompanyNameScale: model.DefaultTextScale, Address: req.Address, Tel: req.Tel, Logo: req.Logo,
+				PortalIndustry: portalIndustry, PortalTagline: portalTagline, PortalAddress: portalAddress,
+			}
+			if req.MPOrgTagline != nil {
+				ci.MPOrgTagline = *req.MPOrgTagline
+			}
 			if err := db.Create(&ci).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（新建）", "保存失败，请稍后重试", err)
 				return
@@ -134,7 +181,19 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			updates := map[string]interface{}{
 				"full_name": req.FullName, "short_name": req.ShortName,
 				"address": req.Address, "tel": req.Tel, "logo": req.Logo,
-				"mp_org_tagline": req.MPOrgTagline,
+			}
+			// 指针字段只在显式提交时写库；显式空串即清空，未提交保持原值。
+			if req.MPOrgTagline != nil {
+				updates["mp_org_tagline"] = *req.MPOrgTagline
+			}
+			if req.PortalIndustry != nil {
+				updates["portal_industry"] = portalIndustry
+			}
+			if req.PortalTagline != nil {
+				updates["portal_tagline"] = portalTagline
+			}
+			if req.PortalAddress != nil {
+				updates["portal_address"] = portalAddress
 			}
 			if err := db.Model(&ci).Updates(updates).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（更新）", "保存失败，请稍后重试", err)
@@ -147,7 +206,24 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			ci.Address = req.Address
 			ci.Tel = req.Tel
 			ci.Logo = req.Logo
-			ci.MPOrgTagline = req.MPOrgTagline
+			if req.MPOrgTagline != nil {
+				ci.MPOrgTagline = *req.MPOrgTagline
+			}
+			if req.PortalIndustry != nil {
+				ci.PortalIndustry = portalIndustry
+			}
+			if req.PortalTagline != nil {
+				ci.PortalTagline = portalTagline
+			}
+			if req.PortalAddress != nil {
+				ci.PortalAddress = portalAddress
+			}
+		}
+		// 门户企业列表（/api/public/portal-companies）可挂 CDN 缓存，出参里的简称 / LOGO /
+		// 门户卡片三项都来自 company_infos：保存公司信息后递增公开缓存版本，端上下次请求
+		// 带新 ?cv=N 直接回源拿新卡片，不必等 TTL 到期。
+		if _, err := setting.Bump(setting.KeyPublicCacheVersion); err != nil {
+			log.Printf("[CONTENT][ERROR] 公司信息保存后刷新公开缓存版本失败：%v", err)
 		}
 		// 已经落库了，这里解析的是**副本**：直接改 ci 再 Save 会把 /uploads/t/5/x.jpg
 		// 写回库，形态从裸键退回历史形态且无任何报错（见 model/refs.go 的落地纪律）。

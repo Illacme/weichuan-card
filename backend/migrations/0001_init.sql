@@ -69,7 +69,13 @@ CREATE TABLE IF NOT EXISTS company_infos (
   mp_entry_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT 'mode=staff 时的员工 staff_id；0 表示未指定（回落企业门户页）',
   company_name_scale VARCHAR(16) NOT NULL DEFAULT 'large' COMMENT '首页公司名展示档位 large/medium/small/hidden',
   mp_org_tagline VARCHAR(80) NOT NULL DEFAULT ''
-  COMMENT '独立版我的页企业门面副标题，空=默认文案（0113）'
+  COMMENT '独立版我的页企业门面副标题，空=默认文案（0113）',
+  portal_industry VARCHAR(20) NOT NULL DEFAULT ''
+  COMMENT '平台门户卡片·行业标签，空=不展示（0117）',
+  portal_tagline VARCHAR(40) NOT NULL DEFAULT ''
+  COMMENT '平台门户卡片·一句话简介，空=不展示（0117）',
+  portal_address VARCHAR(40) NOT NULL DEFAULT ''
+  COMMENT '平台门户卡片·区域/地址，空=不展示（0117）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_profiles (
