@@ -31,6 +31,9 @@ Page({
     // 默认两组相反——海报/统计开（本职功能），团队/管理员登录/访客线索关（额外能力）。
     // 用 showXxxEntry 而不是塞进 me：授权是根级配置，不动 Employee 契约。
     showPosterEntry: true,
+    // 「每日换一张」提醒（第二百零九轮）：/api/employee/me 根级 posterRemind，
+    // 当天尚未保存海报时为 true，「生成海报」单元格旁显示「今日新」。
+    posterRemind: false,
     showTeamEntry: false,
     showStatEntry: true,
     showAdminEntry: false,
@@ -170,7 +173,7 @@ Page({
     if (!token) {
       this.setData({
         me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
-        showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        showPosterEntry: true, posterRemind: false, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
         staffStyleEnabled: false, staffCardBgEnabled: false,
       })
       return
@@ -190,6 +193,7 @@ Page({
         // 用 === true 而不是 !!：字符串 'false' 在 !! 下是 true，会把没授权的人放进来。
         // 显式 false 一律尊重——关掉就是关掉，不因为"默认开"而被覆盖。
         showPosterEntry: r.showPosterEntry === undefined ? true : r.showPosterEntry === true,
+        posterRemind: r.posterRemind === true,
         showTeamEntry: r.showTeamEntry === true,
         showStatEntry: r.showStatEntry === undefined ? true : r.showStatEntry === true,
         showAdminEntry: r.showAdminEntry === true,
@@ -206,7 +210,7 @@ Page({
       // token 失效（拦截器已清 storage）：回到未登录态
       this.setData({
         me: null, pendingModify: false, wechatBound: false, leadNew: 0, leadCountFailed: false,
-        showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+        showPosterEntry: true, posterRemind: false, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
         staffStyleEnabled: false, staffCardBgEnabled: false,
       })
     }
@@ -473,7 +477,7 @@ Page({
     // 下一个在本机登录的人（可能是另一个员工）会看到不属于他的入口。
     this.setData({
       me: null, pendingModify: false, pwdVisible: false, leadNew: 0, leadCountFailed: false,
-      showPosterEntry: true, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
+      showPosterEntry: true, posterRemind: false, showTeamEntry: false, showStatEntry: true, showAdminEntry: false, showLeadEntry: false,
         staffStyleEnabled: false, staffCardBgEnabled: false,
     })
     if (!silent) wx.showToast({ title: '已退出登录' })

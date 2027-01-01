@@ -202,3 +202,9 @@
   font-size: 24rpx;
   color: #8a94a0;
 }
+
+/* 「每日换一张」提醒：沿用 .cell-value 度量，只提亮到主题色，避免与右侧箭头抢视线 */
+.cell-value.poster-remind {
+  color: var(--wc-primary);
+  font-weight: 600;
+}

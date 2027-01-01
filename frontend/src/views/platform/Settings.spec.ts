@@ -114,6 +114,7 @@ const items: SettingItem[] = [
   { key: 'weekly_report_enabled', name: '每周经营周报', group: 'leads', type: 'bool', value: 'true', description: '每周经营周报开关', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'weekly_report_weekday', name: '周报发送星期', group: 'leads', type: 'int', value: '1', description: '1=周一 … 7=周日', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'weekly_report_hour', name: '周报发送时间（时）', group: 'leads', type: 'int', value: '9', description: '0~23 整点', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
+  { key: 'poster_remind_enabled', name: '每日换一张提醒', group: 'feature', type: 'bool', value: 'true', description: '员工当天未保存海报时在我的页显示「今日新」', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_token_ttl_days', name: '免登录保持时长', group: 'auth', type: 'int', value: '30', description: '刷新凭证有效期', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'refresh_rate_limit_per_min', name: '凭证刷新频率限制', group: 'auth', type: 'int', value: '60', description: '刷新限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },
   { key: 'upload_rate_limit_per_min', name: '匿名上传频率限制', group: 'auth', type: 'int', value: '20', description: '匿名上传限流', secret: false, restart: false, readOnly: false, envVar: '', configured: true },

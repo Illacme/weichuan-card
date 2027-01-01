@@ -233,8 +233,23 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 这是**端上消费点**（小程序「我的」页），与 9 条公开 GET 一样按员工归属
 		// 企业选 origin；用平台零值会让「我的」页头像与其它页走不同域名。
 		e.ResolveRefs(publicOriginFor(e.CompanyID))
+		// 「每日换一张」提醒（第二百零九轮）：员工当天还没保存过海报、且本人有海报
+		// 入口权限、平台开关未关时，小程序「我的」页海报入口显示「今日新」。
+		// 与周报海报统计同一口径（stat_events.poster_save），stat_date 与埋点落库
+		// 同用服务端本地当天；查库异常按不提醒处理，不阻断名片读取。
+		posterRemind := false
+		if e.ShowPosterEntry && setting.GetBool("poster_remind_enabled", true) {
+			today := time.Now().Format("2006-01-02")
+			var todaySaves int64
+			if err := db.Model(&model.StatEvent{}).
+				Where("staff_id = ? AND event_type = ? AND stat_date = ?", staffID, "poster_save", today).
+				Count(&todaySaves).Error; err == nil && todaySaves == 0 {
+				posterRemind = true
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0, "data": e, "pendingModify": pending > 0,
+			"posterRemind": posterRemind,
 			// 是否已绑定微信：「我的」页据此显示「已绑定 / 点击绑定」。
 			// 单独给一个布尔值，而不是让前端去判 data.openid 是否为空——
 			// 「有没有绑定」是产品语义，前端不该知道它是由 openid 这个字段承载的。

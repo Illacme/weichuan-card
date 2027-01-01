@@ -365,20 +365,52 @@ describe('employee/me 页', () => {
       .toEqual([false, false, false, false])
   })
 
+  // 「每日换一张」提醒（第二百零九轮）：/api/employee/me 根级 posterRemind，
+  // 当天尚未保存海报时为 true，「生成海报」单元格旁显示「今日新」。
+  it('每日换一张提醒：后端回 true 才亮，false / 缺字段 / 字符串 true 都不亮', async () => {
+    storage.set('empToken', 'emp-token')
+    mocks.request.mockResolvedValueOnce({ ...meData, posterRemind: true })
+    let p = await page()
+    await p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(true)
+
+    mocks.request.mockResolvedValueOnce({ ...meData, posterRemind: false })
+    p = await page()
+    await p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(false)
+
+    mocks.request.mockResolvedValueOnce({ ...meData })
+    p = await page()
+    await p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(false)
+
+    mocks.request.mockResolvedValueOnce({ ...meData, posterRemind: 'true' })
+    p = await page()
+    await p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(false)
+  })
+
   it('退出登录 / 令牌失效：四项授权状态一起清掉，不残留给下一个人', async () => {
     storage.set('empToken', 'emp-token')
     mocks.request.mockResolvedValueOnce({
       ...meData,
+      posterRemind: true,
       showPosterEntry: false, showTeamEntry: true, showStatEntry: false, showAdminEntry: true,
     })
     const p = await page()
     await p.onShow()
     await flush()
     expect(p.data.showTeamEntry).toBe(true)
+    expect(p.data.posterRemind).toBe(true)
 
     p.onLogoutTap()
     expect([p.data.showPosterEntry, p.data.showTeamEntry, p.data.showStatEntry, p.data.showAdminEntry])
       .toEqual([true, false, true, false])
+    expect(p.data.posterRemind).toBe(false)
   })
 
   it('「团队成员」只出现在已登录分组里，未登录看不到（不渲染给自己登录访客）', () => {
@@ -402,6 +434,8 @@ describe('employee/me 页', () => {
       'utf-8',
     )
     expect(wxml).toMatch(/bindtap="goPoster"[^>]*wx:if="\{\{showPosterEntry\}\}"/)
+    // 第二百零九轮：「今日新」提示受 posterRemind 控制，不是常驻角标
+    expect(wxml).toMatch(/class="cell-value poster-remind" wx:if="\{\{posterRemind\}\}">今日新</)
     expect(wxml).toMatch(/bindtap="goTeam"[^>]*wx:if="\{\{showTeamEntry\}\}"/)
     // 数据统计：wx:if 挂在各自的 cell 上，不能整组隐藏——整组隐藏会把线索一起藏掉。
     expect(wxml).toMatch(/bindtap="goStat"[^>]*wx:if="\{\{showStatEntry\}\}"/)
