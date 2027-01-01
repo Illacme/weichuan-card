@@ -9051,3 +9051,11 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 小程序「我的」页「生成海报」单元格在 `posterRemind` 时显示「今日新」主题色角标，点击照旧 `goPoster` 直达海报页；退出登录 / 令牌失效时同步清掉状态，不残留给下一个登录的人。
 - 测试：后端 `employee_me_poster_remind_test.go` 5 分支（未保存提醒 / 昨天保存不压今天 / 今天保存收起 / 平台开关关 / 无海报权限）；小程序 `employee_me.spec.ts` +2 例（true 才亮、缺字段/字符串 true 不亮、退出清状态）与 WXML 守门。前端 `Settings.spec.ts` 契约夹具同步新 setting（契约守门 `settings_contract.spec.ts` 当场抓到漏登记）。全量：后端 handler/setting/migrate 绿、小程序 **109 文件 / 2017 例**、前端 **198 文件 / 3499 例** 全绿。
 - 线上：功能提交 `a3beb352` → `scripts/deploy_backend.sh` 一键部署（sha256 `b1aec89c004f0989…`，pid 1698889，迁移 112 个一致、备份保留 10 个、ready 200）→ 盖章 `06835cda` → 体验版 **1.0.133**：朗汇 id=261（28s）、平台 id=262（30s）。上传脚本新加的远端 buildInfo 核对首次实战通过（两 profile 均为 a3beb352）。平台版第 1 次遇编译子进程 OOM SIGKILL（内存/swap 正常、无残留 node，偶发），单传 `--cid 0` 第 1 次即成功。
+
+## 第二百一十轮：首页海报入口加「今日新」角标（2027-01-01）
+
+用户要求把「今日新」角标也加到小程序首页海报入口（`pages/index/index` 的 0108 海报卡）。首页是公开名片页，访客与员工都会看到，直接照搬「我的」页的 `posterRemind` 会误导访客——所以复用首页已有的 `loadMeInfo()` 请求（`/api/employee/me`），用接口下发的 `staffId` 与当前名片 `staffId` 比对，**仅登录员工本人看自己名片且当天未保存海报时**显示「今日新」；访客态、看别人名片、退出登录一律不亮。零后端改动。
+
+- `index.ts` data 加 `posterRemind`，`loadMeInfo()` 同步维护（无 token / 取资料失败 / 非本人均置 false）；`index.wxml` 在 `.mp-poster-title-row` 内加 `<text class="mp-poster-badge" wx:if="{{posterRemind}}">今日新</text>`，不改动海报卡外层属性（0108 与主题守门原样通过）；`index.wxss` 用主色浅底 pill。
+- 测试：`index_home.spec.ts` +3 例（本人亮 / 看别人与访客不亮 / WXML 守门）。小程序全量 **109 文件 / 2020 例**全绿。
+- 发版：功能提交 `77034770` → 盖章 `16caaf6f` → 体验版 **1.0.134**：朗汇 id=263（30s）、平台 id=264（27s），上传前 buildInfo 核对两 profile 均为 77034770，一次成功。
