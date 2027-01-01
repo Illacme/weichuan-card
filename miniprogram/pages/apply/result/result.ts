@@ -10,6 +10,7 @@
 //   company-register → companyRegisterProgressToken → /api/company-register/progress
 // 缺省按 open 处理，兼容不带 kind 的历史通知。
 import { request } from '../../../utils/request'
+import { entryLandingUrl } from '../../../utils/entry'
 
 const KIND_CONFIG: Record<string, { storageKey: string; path: string }> = {
   open: { storageKey: 'applyProgressToken', path: '/api/apply/progress' },
@@ -81,6 +82,7 @@ Page({
   },
 
   backMe() {
-    wx.reLaunch({ url: '/pages/team/team' })
+    // 裸启动落点：独立版 → 企业门户页；平台版 → 门户企业列表（见 utils/entry.ts）
+    wx.reLaunch({ url: entryLandingUrl() })
   },
 })

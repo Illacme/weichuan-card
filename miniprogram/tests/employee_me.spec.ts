@@ -296,15 +296,25 @@ describe('employee/me 页', () => {
 
   // 团队入口只在登录后的「我的」里，名片页（访客分享链路）不放——企业要传播的是
   // 销售自己的名片，不该让访客顺手看见全公司还有谁。
-  // 带 skipEntryCache=1 是必须的：后台可能配了「访客直接进指定员工名片」，不带标记
-  // 名片墙会按缓存立刻改道，点进来又被弹回同一张名片，等于没反应。
-  it('点「团队成员」：navigateTo 名片墙并带 skipEntryCache，避免被默认入口弹回', async () => {
+  // 0114 起这页是员工内部页（无令牌直接送客），不再需要 skipEntryCache 之类的防改道标记。
+  it('点「团队成员」：navigateTo 员工内部页（无租户信息时不带 companyId）', async () => {
     const p = await page()
 
     p.goTeam()
 
-    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/team/team?skipEntryCache=1' })
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/team/team' })
     expect(wxStub.reLaunch).not.toHaveBeenCalled()
+  })
+
+  // 平台版「我的」页可能落在缺省租户，必须显式带员工归属的 companyId：
+  // 否则后端按匿名口径降级，team 页会把员工送回门户页（点进去像没反应）。
+  it('点「团队成员」：带上员工归属的 companyId', async () => {
+    const p = await page()
+    p.setData({ me: { ...meData.data, companyId: 7 } })
+
+    p.goTeam()
+
+    expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/team/team?companyId=7' })
   })
 
   // 四项菜单授权按员工下发，默认两组相反：海报/统计开（本职功能），

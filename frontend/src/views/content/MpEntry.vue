@@ -11,8 +11,10 @@
       <template #title>只影响「裸启动」</template>
       <div class="scope-tip-body">
         扫微信「体验版二维码」、或在微信里直接打开小程序时，微信不带任何参数，本页决定访客先看到什么。
-        员工自己的小程序码（<code>scene=staffId=</code>）与员工转发的名片卡片不受此设置影响，
-        永远进对应员工的名片。
+        员工自己的小程序码（<code>scene=staffId=</code>）、企业二维码与员工转发的名片卡片不受此设置影响，
+        永远进对应的员工名片 / 企业门户页。
+        门户页底部是否列出员工名片，由「企业首页 → 门户员工名片墙」开关单独控制；
+        员工端「我的 → 团队成员」是否显示，由「员工管理 → 功能授权」逐人控制，两者互不影响。
       </div>
     </el-alert>
 
@@ -27,20 +29,20 @@
     >
       <div class="scope-tip-body">
         {{ mismatchBody }}
-        <el-button link type="primary" @click="fixMismatch">改为名片墙</el-button>
+        <el-button link type="primary" @click="fixMismatch">改为企业门户页</el-button>
       </div>
     </el-alert>
 
     <el-form label-width="120px" style="max-width: 720px">
       <el-form-item label="默认进入">
         <el-radio-group v-model="form.mode" :disabled="saving">
-          <el-radio value="wall">企业名片墙</el-radio>
-          <el-radio value="staff">直接进入指定员工的名片</el-radio>
+          <el-radio value="portal">企业门户页</el-radio>
+          <el-radio value="staff">指定员工名片页</el-radio>
         </el-radio-group>
         <div class="field-tip">
-          {{ form.mode === 'wall'
-            ? '访客先看到公司抬头 + 全员名片宫格，点谁看谁。适合有多名销售的企业。'
-            : '访客扫码/打开就直接进这位员工的名片，省掉一层宫格。适合「一张名片打天下」的用法。' }}
+          {{ form.mode === 'portal'
+            ? '访客先看到企业门户页（企业简介、电话、地址、精选项目等）。门户底部是否列出员工名片宫格，由「门户员工名片墙」开关单独控制。'
+            : '访客扫码/打开就直接进这位员工的名片，省掉企业门户页。适合「一张名片打天下」的用法。' }}
         </div>
       </el-form-item>
 
@@ -64,7 +66,7 @@
           />
         </el-select>
         <div class="field-tip">
-          只能选本企业启用中的员工。员工停用后，访客会自动回到名片墙（不会看到一张停用的废页）。
+          只能选本企业启用中的员工。员工停用后，访客会自动回到企业门户页（不会看到一张停用的废页）。
         </div>
       </el-form-item>
 
@@ -101,9 +103,9 @@ const searching = ref(false)
 
 // form 只放「可编辑的两项」。其余（staffName / effectiveMode）是服务端算出来的，
 // 不放进表单，避免误以为它们能提交。
-const form = reactive<{ mode: MpEntryMode; staffId: number }>({ mode: 'wall', staffId: 0 })
+const form = reactive<{ mode: MpEntryMode; staffId: number }>({ mode: 'portal', staffId: 0 })
 const snap = reactive({
-  effectiveMode: 'wall' as MpEntryMode,
+  effectiveMode: 'portal' as MpEntryMode,
   staffName: '',
   staffTitle: '',
   staffStatus: '',
@@ -111,7 +113,7 @@ const snap = reactive({
 })
 const candidates = ref<any[]>([])
 
-const canSave = computed(() => form.mode === 'wall' || form.staffId > 0)
+const canSave = computed(() => form.mode === 'portal' || form.staffId > 0)
 
 // 配置的 staff 没能生效（员工被停用 / 被删除）
 const mismatch = computed(() => form.mode === 'staff' && snap.effectiveMode !== 'staff')
@@ -126,12 +128,12 @@ const mismatchTitle = computed(() => {
 const mismatchBody = computed(() => {
   if (!mismatch.value) return ''
   if (snap.staffMissing) {
-    return '这位员工已被删除，访客现在看到的是企业名片墙。请重新选择一位员工，或改回名片墙。'
+    return '这位员工已被删除，访客现在看到的是企业门户页。请重新选择一位员工，或改回企业门户页。'
   }
   if (snap.staffStatus === 'disabled') {
-    return '这位员工已停用，访客现在看到的是企业名片墙。可以启用该员工，或换一位、或改回名片墙。'
+    return '这位员工已停用，访客现在看到的是企业门户页。可以启用该员工，或换一位、或改回企业门户页。'
   }
-  return '访客现在看到的是企业名片墙。'
+  return '访客现在看到的是企业门户页。'
 })
 
 // 两路查询互不干扰：配置重载与员工远程搜索都可能连续触发，
@@ -145,9 +147,9 @@ async function load() {
   try {
     const d = await getMpEntry({ signal })
     if (!loadGuard.isCurrent(signal)) return
-    form.mode = d.mode === 'staff' ? 'staff' : 'wall'
+    form.mode = d.mode === 'staff' ? 'staff' : 'portal'
     form.staffId = Number(d.staffId) || 0
-    snap.effectiveMode = d.effectiveMode === 'staff' ? 'staff' : 'wall'
+    snap.effectiveMode = d.effectiveMode === 'staff' ? 'staff' : 'portal'
     snap.staffName = d.staffName || ''
     snap.staffTitle = d.staffTitle || ''
     snap.staffStatus = d.staffStatus || ''
@@ -199,7 +201,7 @@ async function save() {
   saving.value = true
   try {
     await saveMpEntry(
-      form.mode === 'staff' ? { mode: 'staff', staffId: form.staffId } : { mode: 'wall', staffId: 0 }
+      form.mode === 'staff' ? { mode: 'staff', staffId: form.staffId } : { mode: 'portal', staffId: 0 }
     )
     ElMessage.success('已保存')
     // 重新拉一次：生效值 / 员工状态都要刷新（保存后 mismatch 可能已消失）
@@ -212,7 +214,7 @@ async function save() {
 }
 
 function fixMismatch() {
-  form.mode = 'wall'
+  form.mode = 'portal'
 }
 
 onMounted(load)

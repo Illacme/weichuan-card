@@ -1,12 +1,17 @@
-// 查看全部同事（pages/team/all）——名片墙的「第二层」。
+// 查看全部同事（pages/team/all）——企业门户页员工宫格的「第二层」。
 //
-// 为什么单独一页：名片墙首屏只拉一页（60）就出画面，500 人的企业不必等
-// 300 条 JSON 解析完；剩下的人在这个页面滚动加载。
+// 为什么单独一页：门户页（pages/company-card）首屏只拉一页（60）就出画面，
+// 500 人的企业不必等 300 条 JSON 解析完；剩下的人在这个页面滚动加载。
 //
-// 与落地页的分工：
-//   · pages/team/team  抬头 + 搜索 + 首屏一页 + 「查看全部 N 位同事」入口
-//   · pages/team/all   搜索 + 滚动加载（onReachBottom）+ 到底提示
+// 分工（0114 收口后）：
+//   · pages/company-card  企业门户页：企业门面 + 员工宫格首屏 + 「查看全部 N 位同事」
+//   · pages/team/all      搜索 + 滚动加载（onReachBottom）+ 到底提示（匿名访客可进）
+//   · pages/team/team     员工内部页（「我的 → 团队成员」），非员工会被送回门户页
 // 两页共用 utils/team.ts 的参数与整形，避免「一页 60、另一页 20」这种漂移。
+//
+// 门户员工名片墙关闭时（showTeamWall=false 且非员工口径），后端 /api/team 对匿名访客
+// 不再下发名单（data 空 / total 0）。这种情况下不能显示「还没有可展示的名片」——
+// 那是「企业还没人开通」的文案，会把「有意不展示」说成「还没配置」，必须分开说。
 //
 // 三个必须做对的细节：
 //  1. 滚动加载要**防重入**：onReachBottom 在惯性滚动中会连触发多次，
@@ -36,6 +41,10 @@ Page({
     loading: true,
     error: false,
     unavailable: false,
+    // 门户员工名片墙开关（0114）：false 且非员工口径时后端不再下发名单，
+    // 空态要显示「企业未公开展示员工名单」，不能与「还没有可展示的名片」混为一谈。
+    showTeamWall: true,
+    viewerIsStaff: false,
     // 加载更多中 / 加载更多失败（底部提示用，不影响已渲染内容）
     loadingMore: false,
     moreError: false,
@@ -107,6 +116,8 @@ Page({
         hasMore: hasMoreOf(r),
         page: Number(r.page) || nextPage,
         companyId: Number(comp.id) || this.data.companyId,
+        showTeamWall: r.showTeamWall !== false,
+        viewerIsStaff: r.viewerIsStaff === true,
         loading: false,
         loadingMore: false,
       })
@@ -182,7 +193,13 @@ Page({
   },
 
   onShareAppMessage() {
-    return { title: this.data.activeKeyword ? '团队成员' : '我们的团队', path: '/pages/team/team' }
+    // 转发落点必须是企业门户页（而不是员工内部页 pages/team/team，匿名访客
+    // 进那页会被送回门户）。带上 companyId，平台模式才不会落错企业。
+    const cid = this.data.companyId
+    return {
+      title: this.data.activeKeyword ? '团队成员' : '我们的团队',
+      path: '/pages/company-card/company-card' + (cid > 0 ? '?companyId=' + cid : ''),
+    }
   },
 
   onImgErr: onThumbError,

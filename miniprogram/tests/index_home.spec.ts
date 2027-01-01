@@ -40,6 +40,7 @@ vi.mock('../utils/request', () => ({
 }))
 vi.mock('../utils/tenant', () => ({
   getCompanyId: () => mocks.companyId,
+  isPinned: () => false,
   bindCompanyFromScene: (...args: any[]) => mocks.bindScene(...args),
 }))
 vi.mock('../utils/configVersion', () => ({ configVersionChanged: () => mocks.configChanged() }))
@@ -188,15 +189,16 @@ describe('index 首页', () => {
     expect(wxStub.showModal).not.toHaveBeenCalled()
   })
 
-  // 裸启动（扫体验版二维码 / 直接打开）：微信不带任何参数。这里**绝不能**弹
-  // 「输入员工编号」——那是开发期联调兜底，访客第一次打开这家公司的小程序
-  // 看到的会是一个要他输入数字的弹窗。落点应该是名片墙。
-  it('既无参数也无登录态：跳名片墙，不弹输入框', async () => {
+  // 无参数也无登录态（0114）：这里**绝不能**弹「输入员工编号」——那是开发期联调兜底。
+  // 落点是裸启动落点：平台版 → 门户企业列表；独立版 → 企业门户页（utils/entry.entryLandingUrl）。
+  // 名片墙 pages/team/team 已降级为员工内部页，匿名进去会被送回，不能再往那儿送。
+  it('既无参数也无登录态：回裸启动落点（门户页），不弹输入框', async () => {
     mockApis()
     const p = await page({})
 
     expect(p.data.loading).toBe(false)
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/team/team' })
+    // 本用例把租户桩成平台版（isPinned=false）→ 落门户企业列表
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
     expect(wxStub.showModal).not.toHaveBeenCalled()
     // 没有 staffId 就不该去拉名片（否则会打一个 staffId=0 的请求回来）
     expect(mocks.request).not.toHaveBeenCalled()
@@ -769,9 +771,9 @@ describe('index 首页', () => {
 
 // ---- 默认入口缓存失效的自愈（2026-11-04）----
 //
-// 名片墙会凭「本地缓存的默认入口」直接跳进名片页（省掉一次 /api/team 往返）。
+// 企业门户页会凭「本地缓存的默认入口」直接跳进名片页（省掉一次 /api/team 往返）。
 // 代价是缓存可能指向一个已经不可用的员工。这条路径必须自己收尾：
-// 清缓存 + 退回名片墙，名片墙带 skipEntryCache=1 重新问后端。
+// 清缓存 + 退回企业门户页（独立版）/ 门户企业列表（平台版），由落点页重新问后端。
 //
 // 没有它的话有两个后果，都很糟：
 //   1. 访客停在一句「员工不存在」上，而这页没有返回入口；
@@ -779,14 +781,14 @@ describe('index 首页', () => {
 describe('index 首页 · 默认入口缓存失效的自愈', () => {
   const cacheKey = 'entryStaff:0' // mocks.companyId = 0
 
-  it('缓存指向的员工已不存在：清缓存并退回名片墙，且不弹「员工不存在」', async () => {
+  it('缓存指向的员工已不存在：清缓存并退回裸启动落点，且不弹「员工不存在」', async () => {
     storage.set(cacheKey, JSON.stringify({ staffId: 42, at: Date.now() }))
     mockApis({ card: { code: 1 } })
 
     await page({ staffId: '42', fromEntryCache: '1' })
 
     expect(storage.get(cacheKey)).toBeUndefined()
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/team/team?skipEntryCache=1' })
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
     // 访客从没输过编号，跟他说「员工不存在」只会更困惑
     expect(wxStub.showToast).not.toHaveBeenCalled()
   })
@@ -798,7 +800,7 @@ describe('index 首页 · 默认入口缓存失效的自愈', () => {
     await page({ staffId: '42', fromEntryCache: '1' })
 
     expect(storage.get(cacheKey)).toBeUndefined()
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/team/team?skipEntryCache=1' })
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
   })
 
   // 不是凭缓存跳进来的（扫码 / 分享链接指到一个失效员工）：保持原样，
@@ -842,15 +844,25 @@ describe('index 首页 · 默认入口缓存失效的自愈', () => {
     expect(storage.get(cacheKey)).toBeUndefined()
   })
 
-  // 管理员关掉了「默认进某位员工的名片」：访客该看到名片墙，而不是被旧缓存按在某人名片上
-  it('后台取消了默认入口：回名片墙', async () => {
+  // 管理员关掉了「指定员工名片页」：访客该看到企业门户页，而不是被旧缓存按在某人名片上
+  it('后台取消了默认入口：回企业门户页 / 门户列表', async () => {
+    storage.set(cacheKey, JSON.stringify({ staffId: 42, at: Date.now() }))
+    mockApis({ card: card({ company: { ...card().company, mpEntryMode: 'portal', mpEntryStaffId: 0 } }) })
+
+    await page({ staffId: '42', fromEntryCache: '1' })
+
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
+    expect(storage.get(cacheKey)).toBeUndefined()
+  })
+
+  // 历史数据 / 旧后台留下的 mpEntryMode='wall'：等价于企业门户页，同样把人送回落点页
+  it('历史值 mpEntryMode=wall 按企业门户页处理', async () => {
     storage.set(cacheKey, JSON.stringify({ staffId: 42, at: Date.now() }))
     mockApis({ card: card({ company: { ...card().company, mpEntryMode: 'wall', mpEntryStaffId: 0 } }) })
 
     await page({ staffId: '42', fromEntryCache: '1' })
 
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/team/team?skipEntryCache=1' })
-    expect(storage.get(cacheKey)).toBeUndefined()
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
   })
 
   // 扫码进来直接看某个人（staffId 明显不是默认入口）：绝不能把人纠正走。

@@ -630,7 +630,8 @@ describe('静态守门', () => {
   it('两个新页面已注册，且默认入口没被改动', () => {
     expect(appJSON.pages).toContain('pages/admin/login/login')
     expect(appJSON.pages).toContain('pages/admin/apply/apply')
-    expect(appJSON.entryPagePath).toBe('pages/team/team')
+    // 0114 语义收口：独立版裸启动落点是企业门户页（原名片墙已降级为员工内部页）
+    expect(appJSON.entryPagePath).toBe('pages/company-card/company-card')
   })
 
   it('审核页用管理员通道，绝不混用员工 request（否则带的是 empToken，每条都 403）', () => {

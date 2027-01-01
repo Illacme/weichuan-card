@@ -68,6 +68,9 @@ export function installWx(overrides: WxStub = {}) {
     redirectTo: vi.fn(),
     switchTab: vi.fn(),
     setNavigationBarTitle: vi.fn(),
+    // 转发菜单：员工内部页（团队成员）进页会主动隐藏，缺了调用会抛 TypeError
+    hideShareMenu: vi.fn(),
+    showShareMenu: vi.fn(),
     // 下拉刷新收尾：内容页的 onPullDownRefresh 一定会调，缺了会直接 TypeError
     stopPullDownRefresh: vi.fn(),
     pageScrollTo: vi.fn(),

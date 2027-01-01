@@ -22,7 +22,8 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(go).toContain('page = "pages/company-card/company-card"')
     const app = JSON.parse(read('app.json'))
     expect(app.pages).toContain('pages/company-card/company-card')
-    expect(app.entryPagePath).not.toBe('pages/company-card/company-card')
+    // 0114：独立版裸启动落点就是本页（企业门户页）
+    expect(app.entryPagePath).toBe('pages/company-card/company-card')
   })
 
   it('页面渲染企业 LOGO（含简称兜底）/ 全称 / 简介 / 电话 / 地址，并挂 binderror', () => {
@@ -92,18 +93,26 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{showVideo \|\| company\.introText\}\}">/)
   })
 
-  it('员工入口与查看全部都透传 from=company，且不做默认员工改道', () => {
+  it('员工入口与查看全部都透传 from=company；改道只在裸启动 + 独立版发生', () => {
     const ts = read('pages/company-card/company-card.ts')
     expect(ts).toContain("'/pages/index/index?staffId='")
     expect(ts).toContain('&from=company')
     expect(ts).toContain("'/pages/team/all?companyId='")
     const code = ts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-    expect(code, '不得自动改道到默认员工名片').not.toMatch(/wx\.reLaunch\(\{[^{}]*staffId=/)
-    expect(code).not.toContain('entry.mode')
+    // 0114：裸启动（无 companyId / 无 scene / 非 from=company）+ 独立版，才按后台
+    // 「访客先看到谁」改道去指定员工名片；企业码、门户点企业一律留在本页
+    expect(code).toContain(
+      "const bareStart = cid <= 0 && !rawScene && !(query && query.from === 'company') && isPinned()"
+    )
+    expect(code).toContain('if ((this as any)._bareStart) {')
+    // entry.mode 只能在 _bareStart 分支里被读——企业码落点不能被改道成员工名片
+    const bareAt = code.lastIndexOf('if ((this as any)._bareStart) {')
+    expect(bareAt).toBeGreaterThan(0)
+    expect(code.indexOf('entry.mode')).toBeGreaterThan(bareAt)
     const teamAll = read('pages/team/all.ts')
     expect(teamAll, '查看全部页点员工时也要保留 from=company').toContain('&from=company')
     const team = read('pages/team/team.ts')
-    expect(team, '名片墙点员工时也要保留 from=company').toContain('&from=company')
+    expect(team, '团队成员页点员工时也要保留 from=company').toContain('&from=company')
   })
 
   it('一次请求拉企业信息 + 员工列表，绑定主题与租户，诊断可见', () => {

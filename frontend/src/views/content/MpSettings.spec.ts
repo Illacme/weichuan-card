@@ -66,9 +66,9 @@ vi.mock('element-plus', () => ({
 vi.mock('@element-plus/icons-vue', () => ({ Refresh: {}, Plus: {} }))
 
 const wallCfg = {
-  mode: 'wall',
+  mode: 'portal',
   staffId: 0,
-  effectiveMode: 'wall',
+  effectiveMode: 'portal',
   staffName: '',
   staffTitle: '',
   staffAvatar: '',
@@ -716,7 +716,7 @@ describe('content/MpSettings', () => {
     expect(save).toBeDefined()
     await save!.trigger('click')
     await flush()
-    expect(mpMocks.saveMpEntry).toHaveBeenCalledWith({ mode: 'wall', staffId: 0 })
+    expect(mpMocks.saveMpEntry).toHaveBeenCalledWith({ mode: 'portal', staffId: 0 })
   })
 
   it('点切换栏上的「重新加载」会重新拉取首页样式（名片页面样式页）', async () => {

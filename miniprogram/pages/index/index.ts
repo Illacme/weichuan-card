@@ -1,7 +1,7 @@
 import { request, assetUrl } from '../../utils/request'
 import { thumbnailURL, onImgFail } from '../../utils/thumb'
 import { bindCompanyFromScene, getCompanyId } from '../../utils/tenant'
-import { clearEntryStaff } from '../../utils/entry'
+import { clearEntryStaff, entryLandingUrl } from '../../utils/entry'
 import { track, deriveSource } from '../../utils/track'
 import { FALLBACK_BRAND, startupBrandName } from '../../utils/brand'
 // 0067：后台保存展示配置后，端上靠版本探针检测变化并自动刷新（见 utils/configVersion.ts）。
@@ -311,19 +311,21 @@ Page({
       this.setData({ staffId, source: deriveSource(sceneNum, query) })
       this.loadAll()
     } else {
-      // 既没有 staffId 参数、也没有登录态：**不弹输入框**，直接去名片墙。
+      // 既没有 staffId 参数、也没有登录态：**不弹输入框**，直接回裸启动落点。
       //
       // 这里原先是一个 wx.showModal 让访客「输入员工编号」——它是开发期联调用的
-      // 兜底，但裸启动（扫体验版二维码 / 直接打开小程序）恰好就是这条路径，
-      // 于是真实访客打开这家公司的小程序，看到的第一个界面是一个要他输入数字的弹窗。
-      // 名片墙（pages/team/team）才是自然的落点：先看「这家公司有谁」，点谁看谁。
+      // 兜底，但裸启动恰好就是这条路径，于是真实访客打开这家公司的小程序，
+      // 看到的第一个界面是一个要他输入数字的弹窗。
+      // 0114 收口后落点是：独立版 → 企业门户页（pages/company-card，按后台
+      // 「访客先看到谁」决定是否改道指定员工名片）；平台版 → 门户企业列表。
+      // （以前统一去名片墙 pages/team/team，那页已降级为员工内部页，匿名进去会被送回。）
       //
       // 为什么是 reLaunch 而不是 redirectTo：index 有可能是页面栈里唯一一页
-      // （直接打开），也可能是从名片墙 navigateTo 过来的（那种一定带 staffId，
+      // （直接打开），也可能是从别的页 navigateTo 过来的（那种一定带 staffId，
       // 走不到这里）；reLaunch 一律清栈重建，不会留下一个「返回还是空名片页」的栈。
       // 不淡出：目标页会显示同一帧遮罩，reLaunch 期间保持视觉连续。
       this.setData({ loading: false })
-      wx.reLaunch({ url: '/pages/team/team' })
+      wx.reLaunch({ url: entryLandingUrl() })
     }
   },
   // 淡出结束才撤节点；transitionend 不触发时它只是透明空壳，不挡交互。
@@ -342,9 +344,9 @@ Page({
   // 「企业管理」里配的那两个字段），所以核对**不需要额外请求，也不用改后端**。
   //
   // 三种不一致，全部当场纠正（都先清缓存，否则下次冷启动又是同样错法）：
-  //   1. 那位员工已不存在 / 已停用（card 拿不到 employee）→ 回名片墙
+  //   1. 那位员工已不存在 / 已停用（card 拿不到 employee）→ 回企业门户页
   //   2. 后台把默认员工换成了别人 → 直接去后台现在指定的那位
-  //   3. 后台取消了默认入口 → 回名片墙
+  //   3. 后台取消了默认入口 → 回企业门户页
   //
   // 返回是否已接手跳转：调用方据此决定「还要不要弹员工不存在 / 要不要继续渲染」。
   // 只在 fromEntryCache 为真时生效——扫码进来看某个人（staffId 明显不是默认入口）
@@ -376,9 +378,10 @@ Page({
       })
       return true
     }
-    // 取消了默认入口，或那位员工已经不可用：回名片墙按最新配置重新决定。
-    // skipEntryCache=1 让名片墙这一次不走缓存、也不再改道（见 pages/team/team.ts）。
-    wx.reLaunch({ url: '/pages/team/team?skipEntryCache=1' })
+    // 取消了默认入口，或那位员工已经不可用：回企业门户页（独立版）/ 门户企业列表
+    // （平台版）。缓存已在上方清掉，门户页不会再按旧缓存改道；若是企业门户页且
+    // 后台此刻仍配了指定员工，它会按最新配置重新决定（见 pages/company-card）。
+    wx.reLaunch({ url: entryLandingUrl(cid) })
     return true
   },
   onUnload() {

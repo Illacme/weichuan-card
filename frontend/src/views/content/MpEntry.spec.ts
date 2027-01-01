@@ -3,12 +3,13 @@ import { mount } from '@vue/test-utils'
 import { nextTick, defineComponent } from 'vue'
 import MpEntry from './MpEntry.vue'
 
-// 小程序入口设置页：裸启动（扫体验版二维码 / 直接打开）落到名片墙还是某个员工的名片。
+// 小程序入口设置页：裸启动（扫体验版二维码 / 直接打开）落到企业门户页还是某个员工的名片。
 //
 // 这页的价值全在「保存到底提交了什么」和「配置没生效时有没有说出来」：
-// ① 切回名片墙必须提交 staffId:0（漏成 undefined 时后端按零值处理，是巧合才正确；
+// ① 切回企业门户页必须提交 staffId:0（漏成 undefined 时后端按零值处理，是巧合才正确；
 //    而结构体写库会跳过零值 → 旧 staff_id 永远清不掉）；
-// ② 指定员工被停用/删除时服务端会静默回落名片墙，界面不说，管理员会以为设置生效了。
+// ② 指定员工被停用/删除时服务端会静默回落企业门户页，界面不说，管理员会以为设置生效了；
+// ③ 0114 语义收口：值是 portal（不是旧值 wall）；选项与回落文案都必须是「企业门户页」。
 const mocks = vi.hoisted(() => ({
   getMpEntry: vi.fn(),
   saveMpEntry: vi.fn(),
@@ -31,9 +32,9 @@ const SIGNAL = expect.objectContaining({
 })
 
 const wallCfg = {
-  mode: 'wall',
+  mode: 'portal',
   staffId: 0,
-  effectiveMode: 'wall',
+  effectiveMode: 'portal',
   staffName: '',
   staffTitle: '',
   staffAvatar: '',
@@ -151,7 +152,7 @@ function warnAlert(w: any) {
 }
 
 // 切换「默认进入」单选：直接让 group 抛 update:modelValue，等价于管理员点了另一项
-async function pickMode(w: any, mode: 'wall' | 'staff') {
+async function pickMode(w: any, mode: 'portal' | 'staff') {
   w.findComponent({ name: 'ElRadioGroup' }).vm.$emit('update:modelValue', mode)
   await flush()
 }
@@ -179,18 +180,22 @@ describe('content/MpEntry', () => {
     vi.useRealTimers()
   })
 
-  it('挂载即拉取，缺省按名片墙回填', async () => {
+  it('挂载即拉取，缺省按企业门户页回填', async () => {
     const w = await mountPage()
 
     expect(mocks.getMpEntry).toHaveBeenCalledTimes(1)
-    expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('wall')
-    // 名片墙模式下不该出现员工下拉（选了谁都没意义）
+    expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('portal')
+    // 门户页模式下不该出现员工下拉（选了谁都没意义）
     expect(w.find('.el-select').exists()).toBe(false)
-    // 单选「名片墙」时保存按钮可用
+    // 单选「企业门户页」时保存按钮可用
     expect(btn(w, '保存').attributes(DISABLED)).toBeUndefined()
     // 作用域提示必须写清「只影响裸启动」，否则管理员会以为员工小程序码也变了
     expect(alerts(w)[0].text()).toContain('只影响「裸启动」')
     expect(warnAlert(w)).toBeUndefined()
+    // 选项文案与说明说清「门户页」与「门户员工名片墙」开关的边界
+    expect(w.text()).toContain('企业门户页')
+    expect(w.text()).toContain('指定员工名片页')
+    expect(w.text()).toContain('门户员工名片墙')
   })
 
   it('切到员工名片：未选人时不让保存', async () => {
@@ -223,36 +228,36 @@ describe('content/MpEntry', () => {
     expect(mocks.getMpEntry).toHaveBeenCalledTimes(2)
   })
 
-  it('切回名片墙保存：staffId 显式提交 0，而不是 undefined', async () => {
+  it('切回企业门户页保存：提交 portal 且 staffId 显式提交 0，而不是 undefined', async () => {
     const w = await mountPage(staffCfg())
 
-    await pickMode(w, 'wall')
+    await pickMode(w, 'portal')
     await btn(w, '保存').trigger('click')
     await flush()
 
-    expect(mocks.saveMpEntry).toHaveBeenCalledWith({ mode: 'wall', staffId: 0 })
+    expect(mocks.saveMpEntry).toHaveBeenCalledWith({ mode: 'portal', staffId: 0 })
   })
 
-  it('指定员工已停用：告警说清「现在看到的是名片墙」，并可一键改回', async () => {
-    const w = await mountPage(staffCfg({ effectiveMode: 'wall', staffStatus: 'disabled' }))
+  it('指定员工已停用：告警说清「现在看到的是企业门户页」，并可一键改回', async () => {
+    const w = await mountPage(staffCfg({ effectiveMode: 'portal', staffStatus: 'disabled' }))
 
     const alert = warnAlert(w)
     expect(alert).toBeDefined()
     expect(alert.text()).toContain('指定的员工已停用')
-    expect(alert.text()).toContain('访客现在看到的是企业名片墙')
+    expect(alert.text()).toContain('访客现在看到的是企业门户页')
     // 配置原值仍是 staff——不能因为回落了就把管理员的设置悄悄改掉
     expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('staff')
 
-    await btn(w, '改为名片墙').trigger('click')
+    await btn(w, '改为企业门户页').trigger('click')
     await flush()
 
     expect(warnAlert(w)).toBeUndefined()
-    expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('wall')
+    expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('portal')
   })
 
   it('指定员工已被删除：文案与「停用」分开', async () => {
     const w = await mountPage(
-      staffCfg({ effectiveMode: 'wall', staffStatus: '', staffMissing: true })
+      staffCfg({ effectiveMode: 'portal', staffStatus: '', staffMissing: true })
     )
 
     const alert = warnAlert(w)
@@ -296,8 +301,8 @@ describe('content/MpEntry', () => {
 
     expect(w.find('.el-card').exists()).toBe(true)
     expect(btn(w, '重新加载').exists()).toBe(true)
-    // 失败后退回缺省 wall，不能留一个「staff 但没选人」的死状态
-    expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('wall')
+    // 失败后退回缺省 portal，不能留一个「staff 但没选人」的死状态
+    expect(w.findComponent({ name: 'ElRadioGroup' }).props('modelValue')).toBe('portal')
   })
 
   it('保存失败：不崩、不提示成功、loading 落下', async () => {

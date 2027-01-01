@@ -1,5 +1,5 @@
 // 平台版小程序门户首页（方向 2 + 3）的守门：
-//  - 平台包裸启动进门户，企业包仍进名片墙（构建期 entryPagePath 分流）；
+//  - 平台包裸启动进门户，企业包进企业门户页（构建期 entryPagePath 分流）；
 //  - 门户只列白名单企业，点击写粘滞再跳名片墙；
 //  - 扫码入口复用既有绑定函数，不另造一套租户解析；
 //  - 介绍文案从公开设置读，空串有端上兜底，不把后台的空值直接显示给访客。
@@ -21,12 +21,12 @@ const ROOT = resolve(HERE, '../..')
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8')
 
 describe('门户首页：页面与构建注入', () => {
-  it('真源码含 portal 页面四件套且 entryPagePath 仍是名片墙（客户化在产物里）', () => {
+  it('真源码含 portal 页面四件套且 entryPagePath 是企业门户页（客户化在产物里）', () => {
     for (const ext of ['ts', 'wxml', 'wxss', 'json']) {
       expect(() => read(`miniprogram/pages/portal/portal.${ext}`), `缺 portal.${ext}`).not.toThrow()
     }
     const app = JSON.parse(read('miniprogram/app.json'))
-    expect(app.entryPagePath).toBe('pages/team/team')
+    expect(app.entryPagePath).toBe('pages/company-card/company-card')
     expect(app.pages).toContain('pages/portal/portal')
   })
 
@@ -38,8 +38,8 @@ describe('门户首页：页面与构建注入', () => {
 
     const profiles = JSON.parse(read('config/mp-profiles.json'))
     expect(profiles.platform.entryPagePath).toBe('pages/portal/portal')
-    expect(profiles.langhui.entryPagePath).toBe('pages/team/team')
-    expect(profiles['weichuan-test'].entryPagePath).toBe('pages/team/team')
+    expect(profiles.langhui.entryPagePath).toBe('pages/company-card/company-card')
+    expect(profiles['weichuan-test'].entryPagePath).toBe('pages/company-card/company-card')
   })
 
   it('门户页读共享白名单缓存、写粘滞、再跳企业名片页', () => {

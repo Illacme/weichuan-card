@@ -54,6 +54,12 @@
     <view class="team-hint">换个姓名或职位关键词试试。</view>
   </view>
 
+  <!-- 门户员工名片墙关闭（且不是员工口径）：不是「还没人开通」，是「有意不展示」 -->
+  <view class="team-empty" wx:elif="{{!showTeamWall && !viewerIsStaff}}">
+    <view class="team-empty-title">企业未公开展示员工名单</view>
+    <view class="team-hint">如需联系，请通过企业名片页上的电话或地址联系我们。</view>
+  </view>
+
   <view class="team-empty" wx:else>
     <view class="team-empty-title">该公司还没有可展示的名片</view>
     <view class="team-hint">员工开通名片后会出现在这里。</view>

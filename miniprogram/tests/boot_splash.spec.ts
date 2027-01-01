@@ -86,10 +86,12 @@ describe('启动遮罩 · 两页同源（源码级）', () => {
     expect(indexNav).toMatch(/z-index:\s*100/)
   })
 
-  it('缓存快路径在量状态栏 / 绑主题之前就改道', () => {
-    const atCached = TEAM_TS.indexOf('const cached = kw || skipEntryCache')
-    const atBindTheme = TEAM_TS.indexOf('bindTheme(this)')
-    const atSystemInfo = TEAM_TS.indexOf('wx.getSystemInfoSync()')
+  // 0114：裸启动落点改到企业门户页，缓存快路径也跟着搬过去（team 页已无入口改道）。
+  it('门户页缓存快路径在量状态栏 / 绑主题之前就改道', () => {
+    const CARD_TS = stripComments(read('pages/company-card/company-card.ts'))
+    const atCached = CARD_TS.indexOf('const cached = readEntryStaff(entryKey)')
+    const atBindTheme = CARD_TS.indexOf('bindTheme(this)')
+    const atSystemInfo = CARD_TS.indexOf('wx.getSystemInfoSync()')
     expect(atCached).toBeGreaterThanOrEqual(0)
     expect(atBindTheme).toBeGreaterThan(atCached)
     expect(atSystemInfo).toBeGreaterThan(atCached)

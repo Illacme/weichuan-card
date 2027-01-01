@@ -12,7 +12,7 @@
 // 边界用例，过了那天必红，而且看起来像新引入的 bug）。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { installWx } from './helpers/harness'
-import { readEntryStaff, writeEntryStaff, clearEntryStaff, ENTRY_TTL_MS } from '../utils/entry'
+import { readEntryStaff, writeEntryStaff, clearEntryStaff, entryLandingUrl, ENTRY_TTL_MS } from '../utils/entry'
 
 // 固定基准时刻（2023-11-14T22:13:20Z），与真实当前时间无关
 const T0 = 1700000000000
@@ -110,5 +110,16 @@ describe('默认入口缓存', () => {
     writeEntryStaff(2, 99, T0)
     clearEntryStaff(1)
     expect(readEntryStaff(2, T0)).toBe(99)
+  })
+})
+
+
+describe('裸启动落点地址（entryLandingUrl）', () => {
+  // 真源码按企业独立版打包（SOURCE_COMPANY_ID=0 视为平台基线）：平台版落门户企业列表。
+  // 独立版的落点（企业门户页）由 build_mp_package.py 注入 companyId 后成立，
+  // 运行时用例见 company_entry.spec.ts（把 tenant 桩成 isPinned=true）。
+  it('平台版：无论带不带 companyId 都回门户企业列表', () => {
+    expect(entryLandingUrl()).toBe('/pages/portal/portal')
+    expect(entryLandingUrl(7)).toBe('/pages/portal/portal')
   })
 })

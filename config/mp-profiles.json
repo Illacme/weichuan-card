@@ -13,7 +13,7 @@
     "companyId": 101,
     "projectname": "wecard-langhui",
     "baseUrl": "https://wecard.ziyuanxingqiu.cn",
-    "entryPagePath": "pages/team/team"
+    "entryPagePath": "pages/company-card/company-card"
   },
   "weichuan-test": {
     "name": "朗汇机电",
@@ -21,6 +21,6 @@
     "companyId": 1,
     "projectname": "weichuan-langhui-test",
     "baseUrl": "https://weichuan.ziyuanxingqiu.cn",
-    "entryPagePath": "pages/team/team"
+    "entryPagePath": "pages/company-card/company-card"
   }
 }

@@ -8,9 +8,13 @@
 //
 // 数据只打一趟 /api/team：后端在同一响应里下发 company（含 tel/address/introText/video）
 // 与首屏员工名单，一次往返画完，不多发一个请求。视频与封面占位复用 <company-video>，
-// 播放埋点走企业维度（staffId=0 + companyId），不借默认员工的账。刻意不读 entry.mode：
-// 企业后台配了「默认进入某位员工名片」只影响小程序裸启动（名片墙），
-// 不影响企业码落点，否则企业码又会被改道成员工名片。
+// 播放埋点走企业维度（staffId=0 + companyId），不借默认员工的账。
+//
+// 裸启动（0114 语义收口）：独立版小程序入口也落本页（entryPagePath）。**只有**
+// 裸启动（无 query.companyId、无 scene、非 from=company）才按后台「访客先看到谁」
+// 决定要不要改道去指定员工名片；企业码（scene 带 companyId）与门户点企业进来
+// 都必须留在本页，否则企业码会被改道成员工名片，线下分发的意义就没了。
+// 门户底部是否展示员工宫格由「门户员工名片墙」开关（showTeamWall）单独决定。
 //
 // 来源归因：进入员工名片 / 查看全部时一路透传 from=company，
 // 让访客后续在任一员工名片上的 visit 仍归入「企业码」渠道。
@@ -18,7 +22,8 @@ import { request, assetUrl } from '../../utils/request'
 import { thumbnailURL, onThumbError, onImgFail } from '../../utils/thumb'
 import { FALLBACK_BRAND, applyBrandTitle, startupBrandName } from '../../utils/brand'
 import { mapTeamList, teamParams } from '../../utils/team'
-import { setCompanyId } from '../../utils/tenant'
+import { getCompanyId, isPinned, setCompanyId } from '../../utils/tenant'
+import { clearEntryStaff, entryLandingUrl, readEntryStaff, writeEntryStaff } from '../../utils/entry'
 import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded, type RequestSignal } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
@@ -162,7 +167,9 @@ Page({
   goBack() {
     wx.navigateBack({
       delta: 1,
-      fail: () => wx.reLaunch({ url: '/pages/team/team' }),
+      // 兜底：栈里其实没有上一页（极少数与渲染时机错位的场景）→ 回裸启动落点。
+      // 不再回名片墙（pages/team/team 已降级为员工内部页，匿名访客进去会被送回门户）。
+      fail: () => wx.reLaunch({ url: entryLandingUrl() }),
     })
   },
 
@@ -172,13 +179,41 @@ Page({
 
   onLoad(query: any) {
     // 扫码参数可能在 query.companyId，也可能整体编码在 query.scene 里
-    const scene = decodeScene(query && query.scene)
+    const rawScene = String((query && query.scene) || '')
+    const scene = decodeScene(rawScene)
     const m = /(?:^|[?&])companyId=(\d+)/.exec(scene)
     const cid = parseInt((query && query.companyId) || (m && m[1]) || '0', 10)
     // 平台模式下把扫码企业写粘滞，后续「我的」登录 / 申请都落这家企业；
     // 独立版内部忽略，不受影响（见 utils/tenant.ts）。
     if (cid > 0) setCompanyId(cid)
     ;(this as any)._cid = cid
+
+    // 裸启动判据：微信按 entryPagePath 打开、不带任何参数。企业码（scene 里带
+    // companyId&from=company）、门户点企业（query.companyId）、分享卡片（from=company）
+    // 全部不算裸启动——那些路径必须老老实实停在企业门户页。
+    // 平台版 entryPagePath 是门户企业列表，本页只是它的下级页，不参与裸启动决策。
+    const bareStart = cid <= 0 && !rawScene && !(query && query.from === 'company') && isPinned()
+    ;(this as any)._bareStart = bareStart
+
+    // 上次结果还在有效期内（后台配了「指定员工名片页」）：直接改道，一次请求都不发。
+    // 必须排在量状态栏 / 绑主题之前：本页注定要被 reLaunch 掉，那些都是白花钱。
+    const entryKey = getCompanyId()
+    if (bareStart && entryKey > 0) {
+      const cached = readEntryStaff(entryKey)
+      if (cached > 0) {
+        this.setData({ loading: false })
+        wx.reLaunch({
+          url:
+            '/pages/index/index?staffId=' +
+            cached +
+            '&companyId=' +
+            entryKey +
+            // 告诉名片页这次是凭缓存跳的：员工已失效时由它清缓存并把人送回来
+            '&fromEntryCache=1',
+        })
+        return
+      }
+    }
 
     bindTheme(this)
     setNavTitle('')
@@ -283,6 +318,28 @@ Page({
         }))
         .filter((s: any) => s.id > 0 && s.title)
       const title = company.shortName || company.fullName || FALLBACK_BRAND
+      // 裸启动才按后台「访客先看到谁」决定要不要改道去指定员工名片（见文件头注释）。
+      // 指定员工停用 / 删除时后端已回落 portal，端上再兜一层 staffId > 0。
+      if ((this as any)._bareStart) {
+        const entry = r.entry || {}
+        const entryStaff = Number(entry.staffId) || 0
+        const key = getCompanyId() || company.id
+        if (entry.mode === 'staff' && entryStaff > 0) {
+          // 记住这次结果：下次裸启动直接进名片页，不必再等这一趟往返
+          if (key > 0) writeEntryStaff(key, entryStaff)
+          // 保持启动遮罩不淡出：改道前不能露出企业门户页的任何一段
+          wx.reLaunch({
+            url:
+              '/pages/index/index?staffId=' +
+              entryStaff +
+              (company.id > 0 ? '&companyId=' + company.id : ''),
+          })
+          return
+        }
+        // 没配指定员工（或后端回落成门户页）：清掉可能残留的旧缓存，
+        // 否则管理员取消配置后访客还会一直被默默改道。
+        if (key > 0) clearEntryStaff(key)
+      }
       this.setData({
         booting: false,
         bootFade: true,

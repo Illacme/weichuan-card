@@ -7,6 +7,7 @@
 //    不塞进埋点；撤回成功立刻清掉，失败则保留以便重试。
 import { request } from '../../utils/request'
 import { anonymousVisitorId, SESSION_ID, currentSource } from '../../utils/track'
+import { entryLandingUrl } from '../../utils/entry'
 
 const REVOKE_KEY = 'wc_lead_revoke_token'
 // 撤回凭据必须同时记住「是谁的名片」：访客可能给另一位员工留资，
@@ -265,7 +266,9 @@ Page({
 
   backCard() {
     wx.navigateBack({
-      fail: () => wx.reLaunch({ url: '/pages/team/team' }),
+      // 兜底回裸启动落点（独立版企业门户页 / 平台版门户企业列表）：
+      // 名片墙已降级为员工内部页，不能再把人送去那里
+      fail: () => wx.reLaunch({ url: entryLandingUrl() }),
     })
   },
 })

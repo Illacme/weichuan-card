@@ -1,15 +1,18 @@
-// 名片墙（pages/team/team）：小程序**裸启动**时的落地页。
+// 团队成员（pages/team/team）：员工内部页（0114 起从「我的 → 团队成员」进入）。
 //
-// 这一页要解决的具体事故：扫「体验版二维码」进入小程序属于裸启动，微信不带任何
-// 参数，首页拿不到 staffId，于是弹出一个「输入员工编号」的输入框（开发期兜底）。
-// 客户第一次打开自家小程序，看到的就是一个要求输入数字的弹窗。
+// 0114 语义收口后，这一页不再是小程序裸启动落地页（落点已是企业门户页
+// pages/company-card），也不再承担「默认入口改道 / 本地缓存」的职责——那些随裸启动
+// 落点一起搬到了 company-card（守门见 company_card.spec.ts 与 company_entry.spec.ts）。
 //
-// 所以测试要钉住三件事：
+// 所以这里的测试要钉住：
 //  1. 四种状态各自画对（有内容 / 公司没人 / 企业不可用 / 网络失败）——
 //     混在一起会让访客误以为系统坏了；
 //  2. 点某人跳名片页**必须带 companyId**，不传就落到平台缺省的 1 号企业，
 //     点进去看到的是别家公司的人；
-//  3. 后端只回公开字段，端上不得凭空补 phone 之类（这里只验证透传不改写）。
+//  3. 后端只回公开字段，端上不得凭空补 phone 之类（这里只验证透传不改写）；
+//  4. 员工内部页对非员工不可见：没有员工令牌 / 后端 viewerIsStaff=false 时
+//     直接 reLaunch 回裸启动落点，不把名单停在屏幕上；
+//  5. 员工内部页不提供转发（无 onShareAppMessage + hideShareMenu）。
 //
 // 2026-10-30 增加分页与搜索后，另钉两件事（见下方「搜索」「查看全部」两组）：
 //  4. 首屏只拉一页 60，hasMore 以后端为准（不是用 total - list.length 推）；
@@ -64,8 +67,11 @@ beforeEach(() => {
   wxStub = installed.wx
   storage = installed.storage
   installApp({ myStaffId: 0 })
-  // 默认按裸启动装页面栈（长度 1）。名片墙的返回按钮只在栈里真有上一页时出现，
-  // 让默认值等于「扫码 / 直接打开」这个最常见场景，少数用例自己覆写。
+  // 本页只服务在职员工：默认带上员工令牌（请求层会自动放进 Authorization 头）。
+  // 没有令牌的匿名场景由下方「匿名访客」用例自己清掉它。
+  storage.set('empToken', 'emp-token-for-test')
+  // 默认按裸启动装页面栈（长度 1）。团队成员页的返回按钮只在栈里真有上一页时出现，
+  // 让默认值等于「直接打开 / reLaunch 进来」这个最常见场景，少数用例自己覆写。
   installPageStack()
   mocks.request.mockClear()
 })
@@ -81,7 +87,8 @@ async function page(query: any = {}) {
 const teamResp = (extra: any = {}) => ({
   code: 0,
   company: { id: 7, fullName: '廊坊市朗汇机电设备有限公司', shortName: '朗汇机电', logo: '/uploads/logo.png' },
-  entry: { mode: 'wall', staffId: 0 },
+  entry: { mode: 'portal', staffId: 0 },
+  viewerIsStaff: true,
   data: [
     { staffId: 11, name: '高立新', title: '销售经理', avatar: '/uploads/a1.png' },
     { staffId: 12, name: '张三', title: '', avatar: '' },
@@ -181,9 +188,9 @@ describe('名片墙 · 状态与数据', () => {
     expect(p.data.loading).toBe(false)
   })
 
-  // 0094 口径：门户员工名片墙只管企业门户页底部的员工宫格（company-card），
-  // 名片墙（团队成员页）照常展示；否则已授权员工从「我的 → 团队成员」进来
-  // 只剩导航栏，成为空白页。
+  // 0094 + 0114 口径：门户员工名片墙只管企业门户页是否对匿名访客露出名单；
+  // 员工内部页凭员工令牌拿全员名单（后端 viewerIsStaff 放行），不受该开关影响——
+  // 否则已授权员工从「我的 → 团队成员」进来只剩空白页。
   it('门户员工名片墙关闭（showTeamWall=false）：团队成员页仍正常展示名单', async () => {
     mocks.request.mockResolvedValueOnce(teamResp({ showTeamWall: false }))
     const p = await page()
@@ -380,17 +387,18 @@ describe('名片墙 · 搜索', () => {
     expect(p.data.error).toBe(false)
   })
 
-  // 用户在墙上搜人时突然被弹进某个人的名片，会觉得「我搜的人呢」
-  it('搜索态下不走「默认进入指定员工」的改道', async () => {
+  // 员工内部页对非员工不可见：即便在搜索中途，后端复核不是员工口径也要送回门户页
+  it('搜索时后端复核非员工（viewerIsStaff=false）：同样送回门户页', async () => {
     mocks.request.mockResolvedValueOnce(teamResp())
     const p = await page()
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'staff', staffId: 11 } }))
+    mocks.request.mockResolvedValueOnce(teamResp({ viewerIsStaff: false, data: [], total: 0 }))
 
     p.onKeywordInput({ detail: { value: '张' } })
     p.onSearch()
     await flush()
 
-    expect(wxStub.reLaunch).not.toHaveBeenCalled()
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
+    expect(p.data.redirecting).toBe(true)
   })
 })
 
@@ -420,178 +428,9 @@ describe('名片墙 · 查看全部', () => {
   })
 })
 
-describe('名片墙 · 企业配置的默认入口', () => {
-  it('entry.mode=staff：直接改道到该员工名片，不渲染名片墙', async () => {
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'staff', staffId: 11 } }))
-    const p = await page()
-
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({
-      url: '/pages/index/index?staffId=11&companyId=7',
-    })
-    // 关键：不能先把名片墙画出来再跳——那样访客会看到宫格闪一下
-    expect(p.data.list).toEqual([])
-    // 决策态保持 true：启动提示一直盖到名片页接手，绝不放出墙的任一段
-    expect(p.data.booting).toBe(true)
-    expect(p.data.bootFade).toBe(false)
-    expect(p.data.bootVisible).toBe(true)
-  })
-
-  it('entry.mode=staff 但 staffId 为 0：按名片墙处理（后端已回落，端上再兜一层）', async () => {
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'staff', staffId: 0 } }))
-    const p = await page()
-
-    expect(wxStub.reLaunch).not.toHaveBeenCalled()
-    expect(p.data.list).toHaveLength(2)
-  })
-
-  it('entry.mode=wall：正常渲染名片墙', async () => {
-    mocks.request.mockResolvedValueOnce(teamResp())
-    const p = await page()
-
-    expect(wxStub.reLaunch).not.toHaveBeenCalled()
-    expect(p.data.list).toHaveLength(2)
-  })
-})
-
-describe('名片墙 · 默认入口的本地缓存（2026-11-04 提速）', () => {
-  // 背景：企业配了「默认进某位员工名片」时，这一页只是个中转站。
-  // 原来每一轮冷启动都得先等 /api/team 往返（弱网 1~3 秒），
-  // 访客盯着「微传名片 + 加载中」看半天才被 reLaunch 走。
-  // 记住上次的结果，下次直接跳。
-
-  const cacheKey = 'entryStaff:0' // companyId=0（未绑定租户）
-
-  it('缓存还在有效期内：直接跳名片页，一次请求都不发', async () => {
-    wxStub.setStorageSync(cacheKey, JSON.stringify({ staffId: 11, at: Date.now() }))
-    // 首帧标题必须在模块求值阶段就拿到，不能等 onLoad 再 setData；
-    // 后台 brand_name 是诱饵，配置名必须赢。
-    wxStub.setStorageSync('publicSettingsCache', JSON.stringify({ brand_name: '部署方品牌' }))
-
-    const p = await page()
-
-    expect(mocks.request).not.toHaveBeenCalled()
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({
-      url: '/pages/index/index?staffId=11&fromEntryCache=1',
-    })
-    // 跳转中整页不渲染，否则会先闪一下名片墙（含那个漏过 redirecting 判断的搜索框）
-    expect(p.data.redirecting).toBe(true)
-    expect(p.data.booting).toBe(true)
-    expect(p.data.bootTitle).toBe(CONFIGURED_APP_NAME)
-    // 性能快路径：这一页注定要被 reLaunch 掉，量状态栏 / 绑主题都是白花钱；
-    // 保留初值 20 / '' 就证明这两步确实被跳过了。
-    expect(p.data.statusBarHeight).toBe(20)
-    expect(p.data.themeClass).toBe('')
-    // 转场期间遮罩保持不透明，由目标页的同款首帧接手。
-    expect(p.data.bootVisible).toBe(true)
-    expect(p.data.bootFade).toBe(false)
-  })
-
-  // fromEntryCache=1 是给名片页的自愈线索：那位员工要是已经停用了，
-  // 名片页负责清缓存并把访客送回来。这一格漏了，缓存就会把人锁死在死名片上。
-  it('凭缓存跳转时必须带上 fromEntryCache 标记', async () => {
-    wxStub.setStorageSync(cacheKey, JSON.stringify({ staffId: 11, at: Date.now() }))
-
-    await page()
-
-    const url = wxStub.reLaunch.mock.calls[0][0].url
-    expect(url).toContain('fromEntryCache=1')
-  })
-
-  it('缓存已过期：照常请求后端，不跳', async () => {
-    // at=1 → 1970 年，必然过期
-    wxStub.setStorageSync(cacheKey, JSON.stringify({ staffId: 11, at: 1 }))
-    mocks.request.mockResolvedValueOnce(teamResp())
-
-    const p = await page()
-
-    expect(mocks.request).toHaveBeenCalled()
-    expect(wxStub.reLaunch).not.toHaveBeenCalled()
-    expect(p.data.list).toHaveLength(2)
-  })
-
-  it('带关键字进入（搜索）：不凭缓存跳，直接查', async () => {
-    wxStub.setStorageSync(cacheKey, JSON.stringify({ staffId: 11, at: Date.now() }))
-    mocks.request.mockResolvedValueOnce(teamResp())
-
-    const p = await page({ keyword: '张' })
-
-    expect(mocks.request).toHaveBeenCalled()
-    expect(wxStub.reLaunch).not.toHaveBeenCalled()
-    // 关键字要带回搜索框，不能因为跳转逻辑把它吃掉
-    expect(p.data.activeKeyword).toBe('张')
-  })
-
-  it('后端确认要改道：把结果记进缓存，下次才能直接跳', async () => {
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'staff', staffId: 11 } }))
-
-    await page()
-
-    const rec = JSON.parse(wxStub.getStorageSync(cacheKey))
-    expect(rec.staffId).toBe(11)
-  })
-
-  // 管理员取消「默认入口」后，旧缓存必须清掉——不清的话访客还会被默默跳到那位员工
-  it('后端说不需要改道：清掉残留的旧缓存', async () => {
-    wxStub.setStorageSync(cacheKey, JSON.stringify({ staffId: 99, at: 1 })) // 已过期，会走网络
-    mocks.request.mockResolvedValueOnce(teamResp()) // entry.mode = wall
-
-    await page()
-
-    expect(wxStub.getStorageSync(cacheKey)).toBe('')
-  })
-
-  // 读写必须落在同一个键上。这条踩过一次：读用 query 的 companyId、
-  // 写用 getCompanyId()，两者不同时缓存「写得进、读不到」，而且完全不报错。
-  it('query 带 companyId 时按它分键写入', async () => {
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'staff', staffId: 11 } }))
-
-    await page({ companyId: '7' })
-
-    // 分开断言：键写错时 getStorageSync 回空串，直接 JSON.parse 只会抛
-    // 「Unexpected end of JSON input」，看不出是哪儿错了
-    const raw = wxStub.getStorageSync('entryStaff:7')
-    expect(raw).toBeTruthy()
-    expect(JSON.parse(raw).staffId).toBe(11)
-    expect(wxStub.getStorageSync('entryStaff:0')).toBe('')
-  })
-
-  it('下次带同一个 companyId 裸启动：命中同一份缓存直接跳', async () => {
-    wxStub.setStorageSync('entryStaff:7', JSON.stringify({ staffId: 11, at: Date.now() }))
-
-    await page({ companyId: '7' })
-
-    expect(mocks.request).not.toHaveBeenCalled()
-    expect(wxStub.reLaunch).toHaveBeenCalledWith({
-      url: '/pages/index/index?staffId=11&companyId=7&fromEntryCache=1',
-    })
-  })
-
-  // 缓存按租户分键，A 企业的默认员工不会被套到 B 企业头上
-  it('别的租户的缓存不会串过来', async () => {
-    wxStub.setStorageSync('entryStaff:7', JSON.stringify({ staffId: 11, at: Date.now() }))
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'wall', staffId: 0 } }))
-
-    const p = await page({ companyId: '8' })
-
-    expect(mocks.request).toHaveBeenCalled()
-    expect(wxStub.reLaunch).not.toHaveBeenCalled()
-    expect(p.data.list).toHaveLength(2)
-  })
-
-  // 名片页发现缓存里的员工已失效，会带 skipEntryCache=1 把人送回来。
-  // 这一次必须清缓存 + 老实走网络 + 不再改道，否则会两边来回跳成死循环。
-  it('skipEntryCache：清缓存、走网络、这次不再改道', async () => {
-    wxStub.setStorageSync(cacheKey, JSON.stringify({ staffId: 11, at: Date.now() }))
-    // 后端仍然说「要改道」——正是这种矛盾才会形成死循环
-    mocks.request.mockResolvedValueOnce(teamResp({ entry: { mode: 'staff', staffId: 11 } }))
-
-    const p = await page({ skipEntryCache: '1' })
-
-    expect(wxStub.getStorageSync(cacheKey)).toBe('') // 缓存已清
-    expect(mocks.request).toHaveBeenCalled()
-    expect(wxStub.reLaunch).not.toHaveBeenCalled() // 不再跳
-  })
-})
+// 0114：裸启动入口改道与本地缓存已随落点一起搬到企业门户页
+// （pages/company-card）。运行时用例见 company_entry.spec.ts，
+// 这里不再保留「在名片墙页改道」的旧契约用例。
 
 describe('名片墙 · 点人进名片', () => {
   it('跳名片页带 staffId 与 companyId（不带 companyId 会落到别家公司）', async () => {
@@ -625,13 +464,13 @@ describe('名片墙 · 点人进名片', () => {
     expect(wxStub.navigateTo).not.toHaveBeenCalled()
   })
 
-  it('转发名片墙：落点回到名片墙本身', async () => {
+  // 员工内部页不能被整包转发：转发出去的应该只有企业门户页（含 companyId）
+  it('员工内部页不提供转发：没有 onShareAppMessage，并主动隐藏转发菜单', async () => {
     mocks.request.mockResolvedValueOnce(teamResp())
     const p = await page()
 
-    const share = p.onShareAppMessage()
-    expect(share.path).toBe('/pages/team/team')
-    expect(share.title).toBe('朗汇机电')
+    expect((p as any).onShareAppMessage).toBeUndefined()
+    expect(wxStub.hideShareMenu).toHaveBeenCalled()
   })
 })
 
@@ -687,7 +526,7 @@ describe('名片墙 · 返回按钮（按页面栈决定有无）', () => {
     installPageStack(['pages/employee/me/me', 'pages/team/team'])
     mocks.request.mockResolvedValueOnce(teamResp())
 
-    const p = await page({ skipEntryCache: '1' })
+    const p = await page()
 
     expect(p.data.canBack).toBe(true)
   })
@@ -704,7 +543,7 @@ describe('名片墙 · 返回按钮（按页面栈决定有无）', () => {
   it('点返回走 navigateBack；栈里其实没有上一页时兜底 reLaunch 回名片页', async () => {
     installPageStack(['pages/employee/me/me', 'pages/team/team'])
     mocks.request.mockResolvedValueOnce(teamResp())
-    const p = await page({ skipEntryCache: '1' })
+    const p = await page()
 
     p.goBack()
     expect(wxStub.navigateBack).toHaveBeenCalledWith(expect.objectContaining({ delta: 1 }))
@@ -804,5 +643,48 @@ describe('名片墙 · 空态页（无名片可展示）', () => {
   it('空态文案说清「不是坏了，是还没人」，不用「该公司」这种疏离说法', () => {
     expect(WXML).toContain('还没有可展示的名片')
     expect(WXML).not.toContain('该公司还没有可展示的名片')
+  })
+})
+
+
+// 员工内部页对非员工不可见（0114）：没有员工令牌直接送客，令牌失效由后端复核兜住。
+describe('团队成员 · 匿名访客送客', () => {
+  it('没有员工令牌：不发请求，直接 reLaunch 回裸启动落点', async () => {
+    storage.delete('empToken')
+
+    const p = await page()
+
+    expect(mocks.request).not.toHaveBeenCalled()
+    // 平台版（本文件 tenant 桩 companyId=0、isPinned=false）→ 门户企业列表
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
+    // 送客态整页不渲染、启动遮罩不淡出，避免先闪一下名单
+    expect(p.data.redirecting).toBe(true)
+    expect(p.data.loading).toBe(false)
+    expect(p.data.booting).toBe(true)
+    expect(p.data.list).toEqual([])
+  })
+
+  it('有令牌但后端复核不是员工口径（过期 / 停用 / 跨租户）：同样送客且不落名单', async () => {
+    mocks.request.mockResolvedValueOnce(
+      teamResp({ viewerIsStaff: false, data: [], total: 0 })
+    )
+
+    const p = await page()
+
+    expect(wxStub.reLaunch).toHaveBeenCalledWith({ url: '/pages/portal/portal' })
+    expect(p.data.redirecting).toBe(true)
+    expect(p.data.list).toEqual([])
+    expect(p.data.booting).toBe(true)
+  })
+
+  it('旧后端没有 viewerIsStaff 字段：保持原行为（不让在职员工进不来）', async () => {
+    const resp = teamResp()
+    delete (resp as any).viewerIsStaff
+    mocks.request.mockResolvedValueOnce(resp)
+
+    const p = await page()
+
+    expect(wxStub.reLaunch).not.toHaveBeenCalled()
+    expect(p.data.list).toHaveLength(2)
   })
 })

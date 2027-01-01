@@ -2,15 +2,18 @@ import type { AxiosRequestConfig } from 'axios'
 import http from './request'
 import { listEmployees } from './employees'
 
-// 小程序「默认进入」设置（0034）：裸启动落到名片墙还是某个员工的名片。
+// 小程序「默认进入」设置（0034 / 0114 语义收口）：裸启动落到企业门户页还是某个员工的名片。
 //
 // 裸启动 = 扫微信「体验版二维码」/ 直接打开小程序，微信不带任何参数，
 // 端上只能靠服务端告诉它该去哪个页面。所以这一项直接决定**所有访客**的第一眼。
+//
+// 0114：选项收口为「企业门户页（portal）/ 指定员工名片页（staff）」——
+// 原来的 wall（名片墙）已降级为员工内部页，服务端把历史值 wall 也读成 portal。
 
-export type MpEntryMode = 'wall' | 'staff'
+export type MpEntryMode = 'portal' | 'staff'
 
 export interface MpEntry {
-  /** 配置原值：管理员设的（wall / staff） */
+  /** 配置原值：管理员设的（portal / staff） */
   mode: MpEntryMode
   /** mode=staff 时指定的员工；0 表示未指定 */
   staffId: number

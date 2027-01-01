@@ -166,34 +166,40 @@ type CompanyInfo struct {
 	// 空串 = 用 DefaultMPOrgTagline，存量租户升级零视觉突变。
 	MPOrgTagline string `gorm:"column:mp_org_tagline;size:80;not null;default:''" json:"mpOrgTagline"`
 
-	// ---- 小程序「默认进入」（0034）：裸启动落到名片墙还是某个员工的名片 ----
+	// ---- 小程序「默认进入」（0034 / 0114 语义收口）：裸启动落到企业门户页还是某个员工的名片 ----
 	//
 	// 裸启动 = 扫微信「体验版二维码」/ 直接打开小程序，微信不带任何参数，
 	// 端上拿不到 staffId，只能由服务端告诉它该去哪个页面。
 	//
-	// 缺省 wall（名片墙）：存量企业升级后行为必须不变——否则所有租户会突然
-	// 跳到某个员工（还可能是已停用的那个）。
-	MpEntryMode    string `gorm:"column:mp_entry_mode;default:wall" json:"mpEntryMode"`
+	// 缺省 portal（企业门户页，0114 起）：先看企业门面，点谁看谁。
+	// 历史值 wall（0034 的「名片墙」）：名片墙已降级为员工内部页，
+	// 这个值由 NormalizeMpEntryMode 按 portal 读，存量企业升级不需要迁移配置。
+	MpEntryMode    string `gorm:"column:mp_entry_mode;default:portal" json:"mpEntryMode"`
 	MpEntryStaffID int64  `gorm:"column:mp_entry_staff_id;default:0" json:"mpEntryStaffId"`
 }
 
-// 小程序裸启动落地页的两种取值（company_info.mp_entry_mode）。
+// 小程序裸启动落地页的两种取值（company_infos.mp_entry_mode，0114 起）。
 const (
-	// MpEntryWall 名片墙：先看「这家公司有谁」，点谁看谁（缺省）
-	MpEntryWall = "wall"
+	// MpEntryPortal 企业门户页：先看企业门面（LOGO / 简介 / 电话 / 地址 / 精选项目），
+	// 门户底部是否展示员工宫格由「门户员工名片墙」开关（show_team_wall）单独决定。
+	// 缺省值。
+	MpEntryPortal = "portal"
 	// MpEntryStaff 直接进指定员工的名片（「一张名片打天下」的用法）
 	MpEntryStaff = "staff"
+	// mpEntryLegacyWall 0034 的历史值：当时落地页是名片墙（pages/team/team）。
+	// 只用于读侧归一与写侧兼容（老后台壳仍会提交 wall），不再写回库。
+	mpEntryLegacyWall = "wall"
 )
 
-// NormalizeMpEntryMode 归一 mp_entry_mode：空串（历史行）一律按 wall。
+// NormalizeMpEntryMode 归一 mp_entry_mode：空串（历史行）/ 旧值 wall 一律按 portal。
 //
 // 不做「未知值报错」而是回落：这一列只影响落地页，遇到脏数据时把访客
-// 送到名片墙（总能打开）比让他看到错误页合理。
+// 送到企业门户页（总能打开）比让他看到错误页合理。
 func NormalizeMpEntryMode(mode string) string {
 	if mode == MpEntryStaff {
 		return MpEntryStaff
 	}
-	return MpEntryWall
+	return MpEntryPortal
 }
 
 // CompanyProfile 公司简介 + 视频（按租户隔离，company_id 唯一）
@@ -1038,13 +1044,15 @@ type HomeLayout struct {
 	// GORM 会省略带 default 的 bool 零值(false)，导致客户关掉的开关存不进 false。
 	// 缺省 true 由迁移 DEFAULT 1 + 读取侧初始化 + 新行 created 显式赋值三处保证。
 	FeaturedSwipeEnabled bool `gorm:"column:featured_swipe_enabled" json:"featuredSwipeEnabled"`
-	// ShowTeamWall 门户员工名片墙开关（0094）：缺省 true，企业门户页展示
-	// 「员工名片」宫格与「查看全部同事」，/api/team 照常下发员工名单。
-	// 关闭后企业门户页收起整块（company-card 据回包 showTeamWall 隐藏宫格），
-	// 但 /api/team 仍照常下发员工名单——小程序「我的 → 团队成员」由员工级授权
-	// Employee.ShowTeamEntry 控制，企业关闭门户宫格不应把已授权员工拦成空白页。
-	// 与 Employee.ShowTeamEntry（员工「我的」页团队成员菜单授权）是两个概念：
-	// 那个管员工端菜单，这个管访客侧门户名片的露出。
+	// ShowTeamWall 门户员工名片墙开关（0094，0114 起语义收口）：缺省 true，
+	// 只控制「企业门户页（pages/company-card）是否展示员工名片宫格」与随之而来的
+	// 「匿名访客能不能拿到全员名单」——关着时 /api/team 对匿名访客也不吐名单
+	// （只回门面字段），否则绕过页面直接调接口照样能拿到全员名录。
+	//
+	// 与 Employee.ShowTeamEntry（员工「我的」页「团队成员」菜单授权）是两个概念：
+	// 那个管员工端菜单：有菜单就能看到全员（/api/team 对员工令牌始终放行），
+	// 跟门户宫格开关无关。员工从「我的 → 团队成员」进的是员工内部页，
+	// 不受本开关影响；门户宫格关闭时，已授权员工的入口与名单都不受影响。
 	// 刻意不写 gorm default:true tag，理由同 FeaturedSwipeEnabled。
 	ShowTeamWall bool `gorm:"column:show_team_wall" json:"showTeamWall"`
 	// CardBgImage 名片卡背景图（0095）：空串 = 无背景（白底卡片，存量默认）。

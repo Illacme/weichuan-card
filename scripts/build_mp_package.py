@@ -6,14 +6,16 @@
 企业自有小程序与平台级小程序的**代码完全一样**，差异只有六个编译期配置点：
   - project.config.json 的 appid / projectname（微信强制，运行时改不了）
   - app.json 的 window.navigationBarTitleText（首帧品牌）
-  - app.json 的 entryPagePath（首屏落点：平台包进门户 portal，企业包进名片墙 team）
+  - app.json 的 entryPagePath（首屏落点：平台包进门户 portal，企业包进企业门户页 company-card）
   - utils/sourceConfig.ts 的 SOURCE_COMPANY_ID（租户锁定值）
   - utils/brand.ts 的 CONFIGURED_APP_NAME（app.json 标题的运行时镜像）
   - utils/config.ts 的 DEFAULT_BASE_URL（接口基址：测试站包注入 weichuan、正式包注入 wecard）
 
 为什么 entryPagePath 也要按包注入：平台包 companyId=0 裸启动不传租户，后端会落缺省
 租户（正式站 101=朗汇），访客直接看到朗汇的内容——对「一个平台服务多家企业」是错的。
-平台包首屏改落门户页，让访客自己选企业或扫码；企业包仍锁名片墙，不受影响。
+平台包首屏改落门户页，让访客自己选企业或扫码；企业包首屏是企业门户页
+（pages/company-card，0114 语义收口：原先是名片墙 pages/team/team，现在名片墙已降级
+为员工内部页，只从「我的 → 团队成员」进入）。
 这里让 `miniprogram/` 成为唯一真源码（去客户化模板），客户差异只写在
 `config/mp-profiles.json`，构建时注入到输出目录。生成器同时守门：
   - 真源码不得出现客户名 / 客户 AppID（防止有人直接改真源码）
@@ -24,8 +26,9 @@
       会被 profile 的 AppID 覆盖，不参与上传。
   - 平台 profile 必须 companyId=0，企业 profile 必须 >0 且配 AppID
   - 平台 profile 首屏必须进门户（entryPagePath=pages/portal/portal），企业 profile
-    必须进名片墙（pages/team/team）——反过来会让企业客户看到门户选企业页，或让
-    平台访客直接落缺省租户（又是「怎么每次都是朗汇」）
+    必须进企业门户页（pages/company-card/company-card）——反过来会让企业客户看到
+    门户选企业页，或让平台访客直接落缺省租户（又是「怎么每次都是朗汇」）；
+    企业包也不能落名片墙（pages/team/team 已降级为员工内部页，匿名进去会被送回门户）
   - 每个 profile 必须配 baseUrl（https 公网域名；禁止明文 http / 内网 / 回环），
     否则测试站包会连正式站、触发微信「url not in domain list」——多站串号
   - 所有产物的代码文件逐字节一致（只有六个配置点允许不同）
@@ -64,10 +67,10 @@ CONFIG_FILES = {
     "utils/brand.ts",
     "utils/config.ts",
 }
-# 首屏落点白名单：平台包进门户，企业包进名片墙。写死两个值，不让它变成任意字符串。
+# 首屏落点白名单：平台包进门户企业列表，企业包进企业门户页。写死两个值，不让它变成任意字符串。
 PORTAL_ENTRY = "pages/portal/portal"
-TEAM_ENTRY = "pages/team/team"
-ENTRY_PAGES = {PORTAL_ENTRY, TEAM_ENTRY}
+COMPANY_ENTRY = "pages/company-card/company-card"
+ENTRY_PAGES = {PORTAL_ENTRY, COMPANY_ENTRY}
 EXCLUDE_DIRS = {"tests", "node_modules", "__pycache__"}
 # README.md 等说明文档不属于小程序运行包，也不该进产物（还会触发沙箱敏感读拦截）。
 EXCLUDE_NAMES = {".DS_Store", "README.md"}
@@ -138,11 +141,11 @@ def validate_profile(key: str, raw: dict, profiles: dict) -> dict:
         raise BuildError(f"profile {key} 的 baseUrl 不能是内网 / 回环地址：{base_url}")
     entry = str(raw.get("entryPagePath", "")).strip()
     if entry not in ENTRY_PAGES:
-        raise BuildError(f"profile {key} 的 entryPagePath 必须是 {PORTAL_ENTRY} 或 {TEAM_ENTRY} 之一，实际 {entry!r}")
+        raise BuildError(f"profile {key} 的 entryPagePath 必须是 {PORTAL_ENTRY} 或 {COMPANY_ENTRY} 之一，实际 {entry!r}")
     if key == "platform" and entry != PORTAL_ENTRY:
         raise BuildError(f"平台 profile 的 entryPagePath 必须是 {PORTAL_ENTRY}（进门户选企业），实际 {entry}")
-    if key != "platform" and entry != TEAM_ENTRY:
-        raise BuildError(f"企业 profile {key} 的 entryPagePath 必须是 {TEAM_ENTRY}（进名片墙），实际 {entry}")
+    if key != "platform" and entry != COMPANY_ENTRY:
+        raise BuildError(f"企业 profile {key} 的 entryPagePath 必须是 {COMPANY_ENTRY}（进企业门户页），实际 {entry}")
     return {
         "name": name,
         "appid": appid,
@@ -367,12 +370,13 @@ def check_all(profiles: dict, cfg_map: dict) -> None:
 def selftest() -> None:
     good = {
         "platform": {"name": "微传名片", "appid": "", "companyId": 0, "projectname": "wecard-platform", "baseUrl": "https://wecard.example.com", "entryPagePath": PORTAL_ENTRY},
-        "alpha": {"name": "甲公司", "appid": "wx" + "a" * 16, "companyId": 7, "projectname": "mp-alpha", "baseUrl": "https://alpha.example.com", "entryPagePath": TEAM_ENTRY},
+        "alpha": {"name": "甲公司", "appid": "wx" + "a" * 16, "companyId": 7, "projectname": "mp-alpha", "baseUrl": "https://alpha.example.com", "entryPagePath": COMPANY_ENTRY},
     }
     bad_cases = [
         ("平台 profile 锁定企业", {**good, "platform": {**good["platform"], "companyId": 9}}),
-        ("平台 profile 首屏进名片墙", {**good, "platform": {**good["platform"], "entryPagePath": TEAM_ENTRY}}),
+        ("平台 profile 首屏进企业门户页", {**good, "platform": {**good["platform"], "entryPagePath": COMPANY_ENTRY}}),
         ("企业 profile 首屏进门户", {**good, "alpha": {**good["alpha"], "entryPagePath": PORTAL_ENTRY}}),
+        ("企业 profile 首屏落名片墙（已降级为员工内部页）", {**good, "alpha": {**good["alpha"], "entryPagePath": "pages/team/team"}}),
         ("entryPagePath 非法值", {**good, "platform": {**good["platform"], "entryPagePath": "pages/index/index"}}),
         ("entryPagePath 缺失", {**good, "platform": {k: v for k, v in good["platform"].items() if k != "entryPagePath"}}),
         ("企业 profile 未锁企业", {**good, "alpha": {**good["alpha"], "companyId": 0}}),

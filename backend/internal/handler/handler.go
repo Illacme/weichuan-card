@@ -180,12 +180,18 @@ func New(db *gorm.DB) *gin.Engine {
 		}})
 	})
 
-	// 名片墙（企业全员）：小程序裸启动时的落地页数据源。
+	// 企业门户 / 员工团队名单（企业全员）：企业门户页（pages/company-card）与
+	// 员工内部页「团队成员」（pages/team/team）共用同一个数据源。
 	//
-	// 为什么需要它：扫体验版二维码 / 直接打开小程序是「裸启动」，微信不会带任何参数，
-	// 页面拿不到 staffId。原先那种情况会弹「输入员工编号」的输入框（开发期兜底），
-	// 真实访客看到的是一个要求输入数字的弹窗。名片墙给了一个自然的落点：
-	// 「这家公司有谁」，点谁看谁的名片。
+	// 一次请求同时下发企业门面（company：名称 / LOGO / 电话 / 地址 / 简介 / 视频）
+	// 与员工名单（data），门户页首屏一次往返画完。
+	//
+	// 两种口径（0114）：
+	//   - 匿名访客：名单受「门户员工名片墙」开关（show_team_wall）约束——开着照常下发，
+	//     关着只回门面字段（data 空 / total 0），避免绕过门户页直接调接口拿全员名录；
+	//   - 员工令牌（Authorization: Bearer empToken，本企业在职员工）：始终下发全员名单，
+	//     不受门户开关影响——员工端「我的 → 团队成员」由员工级授权（ShowTeamEntry）单独控制。
+	//   回包字段 viewerIsStaff 告诉端上这次是哪一种口径（team 页据此把匿名访客送回门户页）。
 	//
 	// **只输出白名单字段**（staffId / name / title / avatar）：model.Employee 上还挂着
 	// Phone / Phone2 / Email / Landline / OpenID，把结构体直接序列化给公开接口，
@@ -213,20 +219,28 @@ func New(db *gorm.DB) *gin.Engine {
 			size = repository.MaxTeamList
 		}
 		keyword := strings.TrimSpace(c.Query("keyword"))
-		// 0094：门户员工名片墙开关（按企业，缺省显示）。它只控制「企业门户页底部
-		// 的员工名片宫格」是否展示（company-card 用回包里的 showTeamWall 收起整块），
-		// 不查询、不拦名单：小程序的「团队成员」入口由员工管理里的功能授权控制，
-		// 企业关闭门户宫格后，已授权员工从「我的 → 团队成员」仍要能看到全员名片。
+		// 0094 + 0114：门户员工名片墙开关（按企业，缺省显示）。它管「企业门户页
+		// 是否对匿名访客露出员工名单」：开着照常下发；关着时匿名访客只拿到门面字段，
+		// 名单不下发（company-card 同时按 showTeamWall 收起整块宫格）。
+		// 员工令牌放行：员工从「我的 → 团队成员」进员工内部页要能看到全员，
+		// 那是员工级授权（ShowTeamEntry）的范围，跟门户开关无关。
 		// 用 Limit(1).Find 的正常三态：查不到配置行即缺省显示，不打 gorm First 日志。
 		var hlRow model.HomeLayout
 		showTeamWall := true
 		if res := db.Select("show_team_wall").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 		}
-		list, total, effPage, err := repository.ListTeamPage(db, cid, keyword, page, size)
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
-			return
+		staffViewer := teamViewerIsStaff(c, db, cid)
+		list := []model.Employee{}
+		var total int64
+		effPage := page
+		if staffViewer || showTeamWall {
+			var err error
+			list, total, effPage, err = repository.ListTeamPage(db, cid, keyword, page, size)
+			if err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+				return
+			}
 		}
 		data := make([]gin.H, 0, len(list))
 		for _, e := range list {
@@ -260,9 +274,9 @@ func New(db *gorm.DB) *gin.Engine {
 				fullName = comp.Name
 			}
 		}
-		// 落地页策略（谁来决定裸启动去哪个页面）：企业可以在后台选「名片墙」或
+		// 落地页策略（谁来决定裸启动去哪个页面）：企业可以在后台选「企业门户页」或
 		// 「直接进某个员工的名片」，见 handler/mp_entry.go。端上拿到 entry 后若为
-		// staff 就 reLaunch 到该员工名片，不再渲染这一页。
+		// staff 就 reLaunch 到该员工名片；否则留在企业门户页。
 		//
 		// **这里刻意不设 Cache-Control**：其它公开内容接口都挂了 cdnCache(c)，
 		// 但这一条是路由决策——管理员改完设置立刻扫码验证，若被缓存，
@@ -298,9 +312,10 @@ func New(db *gorm.DB) *gin.Engine {
 					"vid":         cp.VideoVid,
 				},
 			},
-			"entry":        gin.H{"mode": entryMode, "staffId": entryStaffID},
-			"showTeamWall": showTeamWall,
-			"data":         data, "total": total,
+			"entry":         gin.H{"mode": entryMode, "staffId": entryStaffID},
+			"showTeamWall":  showTeamWall,
+			"viewerIsStaff": staffViewer,
+			"data":          data, "total": total,
 			// 分页元信息：hasMore 由端上决定「要不要显示加载更多 / 查看全部」，
 			// 不要让它自己用 total 与已加载条数去推——搜索场景下 total 是匹配总数，
 			// 而 data 是当前页，两者相减会得出错误的剩余数。

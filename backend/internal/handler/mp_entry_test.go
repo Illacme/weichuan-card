@@ -7,13 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMPEntry 小程序「默认进入」设置：名片墙 / 指定员工名片。
+// TestMPEntry 小程序「默认进入」设置：企业门户页 / 指定员工名片（0114 起）。
 //
 // 这个设置为**所有访客**决定第一眼看到谁，所以三类错误都不能容忍：
 //  1. 校验漏了租户 → A 企业能把落地页指向 B 企业的员工，访客扫 A 的码看到 B 的人；
 //  2. 指定的员工后来停用了 → 访客被送到一张「该员工名片已停用」的空页，
-//     而不是回落名片墙（宁可看全员，也不给一张废页）；
-//  3. 切回名片墙时 staff_id 没归零 → 下次切回 staff 会拿旧值，落到一个
+//     而不是回落企业门户页（宁可看企业门面，也不给一张废页）；
+//  3. 切回企业门户页时 staff_id 没归零 → 下次切回 staff 会拿旧值，落到一个
 //     管理员早就不想要的人身上（GORM 结构体写库写不掉零值，必须用 map）。
 func TestMPEntry(t *testing.T) {
 	r := setupSQLiteEngine(t)
@@ -42,15 +42,15 @@ func TestMPEntry(t *testing.T) {
 	require.EqualValues(t, 0, body["code"])
 	otherStaff := int64(body["staffId"].(float64))
 
-	// 默认：名片墙（存量企业升级后行为不变）
+	// 默认：企业门户页（0114：新企业默认进门户页；历史值 wall 也归一到 portal）
 	_, body = plat.doWithCookie("GET", "/api/admin/mp-entry", nil)
 	require.EqualValues(t, 0, body["code"])
 	data := body["data"].(map[string]interface{})
-	require.Equal(t, "wall", data["mode"])
+	require.Equal(t, "portal", data["mode"])
 	require.EqualValues(t, 0, data["staffId"])
 
 	_, body = plat.do("GET", "/api/team?companyId=1", nil, "")
-	require.EqualValues(t, "wall", body["entry"].(map[string]interface{})["mode"], "默认落地页应是名片墙")
+	require.EqualValues(t, "portal", body["entry"].(map[string]interface{})["mode"], "默认落地页应是企业门户页")
 
 	// 设为「指定员工」
 	_, body = plat.doWithCookie("PUT", "/api/admin/mp-entry", map[string]interface{}{
@@ -70,19 +70,19 @@ func TestMPEntry(t *testing.T) {
 	require.Equal(t, "staff", entry["mode"])
 	require.EqualValues(t, staffID, entry["staffId"], "公开接口要告诉端上跳给谁")
 
-	// 员工停用 → 公开接口回落名片墙，但管理端仍显示「你设的是张三这种人」的原值
+	// 员工停用 → 公开接口回落企业门户页，但管理端仍显示「你设的是张三这种人」的原值
 	_, body = plat.doWithCookie("POST", fmt.Sprintf("/api/admin/employees/%d/disable", staffID), nil)
 	require.EqualValues(t, 0, body["code"])
 
 	_, body = plat.do("GET", "/api/team?companyId=1", nil, "")
 	entry = body["entry"].(map[string]interface{})
-	require.Equal(t, "wall", entry["mode"], "指定员工停用后必须回落名片墙，不能给访客一张废页")
+	require.Equal(t, "portal", entry["mode"], "指定员工停用后必须回落企业门户页，不能给访客一张废页")
 	require.EqualValues(t, 0, entry["staffId"])
 
 	_, body = plat.doWithCookie("GET", "/api/admin/mp-entry", nil)
 	data = body["data"].(map[string]interface{})
 	require.Equal(t, "staff", data["mode"], "管理端应回配置原值，而不是被静默归一后的生效值")
-	require.Equal(t, "wall", data["effectiveMode"], "生效值与配置值不一致必须能看出来")
+	require.Equal(t, "portal", data["effectiveMode"], "生效值与配置值不一致必须能看出来")
 	require.Equal(t, "disabled", data["staffStatus"])
 
 	// 校验：跨租户指定员工 / 不存在 / 未选 / 非法 mode
@@ -106,15 +106,23 @@ func TestMPEntry(t *testing.T) {
 	_, body = plat.doWithCookie("PUT", "/api/admin/mp-entry", map[string]interface{}{
 		"mode": "wal",
 	})
-	require.EqualValues(t, 1, body["code"], "拼错的 mode 必须拒绝，不能静默归一成名片墙")
+	require.EqualValues(t, 1, body["code"], "拼错的 mode 必须拒绝，不能静默归一成企业门户页")
 
-	// 切回名片墙：staff_id 必须真的归零（用 map 写库才做得到）
-	_, body = plat.doWithCookie("PUT", "/api/admin/mp-entry", map[string]interface{}{"mode": "wall"})
+	// 切回企业门户页：staff_id 必须真的归零（用 map 写库才做得到）
+	_, body = plat.doWithCookie("PUT", "/api/admin/mp-entry", map[string]interface{}{"mode": "portal"})
 	require.EqualValues(t, 0, body["code"])
 	_, body = plat.doWithCookie("GET", "/api/admin/mp-entry", nil)
 	data = body["data"].(map[string]interface{})
-	require.Equal(t, "wall", data["mode"])
-	require.EqualValues(t, 0, data["staffId"], "切回名片墙时 staff_id 应归零，否则下次切回会落到旧员工")
+	require.Equal(t, "portal", data["mode"])
+	require.EqualValues(t, 0, data["staffId"], "切回企业门户页时 staff_id 应归零，否则下次切回会落到旧员工")
+
+	// 旧值 wall 兼容：0114 之前后台提交的就是它（语义=名片墙，现已收口成企业门户页）。
+	// 尚未刷新后台页面壳的管理员仍会提交 wall，必须按 portal 落库，不能当成非法值拒掉。
+	_, body = plat.doWithCookie("PUT", "/api/admin/mp-entry", map[string]interface{}{"mode": "wall"})
+	require.EqualValues(t, 0, body["code"], "旧后台壳仍可能提交 wall，必须兼容")
+	_, body = plat.doWithCookie("GET", "/api/admin/mp-entry", nil)
+	data = body["data"].(map[string]interface{})
+	require.Equal(t, "portal", data["mode"], "wall 落库后按 portal 读出，库里不再写回旧值")
 }
 
 // TestMPEntryTenantAdmin 企业管理员只能改自己企业的设置，且不需要知道企业 ID。
@@ -158,7 +166,7 @@ func TestMPEntryTenantAdmin(t *testing.T) {
 	_, body = plat.do("GET", fmt.Sprintf("/api/team?companyId=%d", companyIDs[0]), nil, "")
 	require.Equal(t, "staff", body["entry"].(map[string]interface{})["mode"])
 	_, body = plat.do("GET", fmt.Sprintf("/api/team?companyId=%d", companyIDs[1]), nil, "")
-	require.Equal(t, "wall", body["entry"].(map[string]interface{})["mode"], "别家企业不应被牵连")
+	require.Equal(t, "portal", body["entry"].(map[string]interface{})["mode"], "别家企业不应被牵连")
 
 	// 乙公司管理员想指定甲公司的员工 → 拒绝（租户以服务端解析为准）
 	boss2 := newTestClient(r, t)
