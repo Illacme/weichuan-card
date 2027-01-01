@@ -9121,3 +9121,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **打包**：`build_mp_package.py` 常量 `TEAM_ENTRY` → `COMPANY_ENTRY = pages/company-card/company-card`，平台 profile 必须门户页、企业 profile 必须名片门户页；自检 15 个坏样本（新增「企业 profile 首屏落名片墙」）全判红。
 - **测试**：后端 `show_team_wall_test.go` 关闭口径改写 + 新增 `TestTeamViewerScope`（匿名 / 在职员工 / 管理员 / 坏令牌 / 停用旧令牌 / 跨租户 / 本企业反向，7 类）；`mp_entry_test.go` 全改 `portal` 并补旧值 `wall` 兼容段；小程序 `team.spec.ts` 重写为员工内部页契约（含匿名送客 3 例）+ 新增 `company_entry.spec.ts` 8 例（改道+缓存 / portal 清缓存 / 缓存快路径 / 企业码·门户·平台版不改道 / showTeamWall 关 / goBack 兜底）；`employee_me.spec.ts` 补带 `companyId` 断言。全量：后端 `go test ./...` 全绿；前端 + 小程序 Vitest **310 文件 / 5531 例**（后台 200 / 3509、小程序 110 / 2022）全绿；`vue-tsc` 与 `npm run build` 通过；打包 `--check` / `--selftest` 通过。
 - **线上**：功能提交 `1f0aaa27` → `deploy_backend.sh`（sha256 `177a4410c48022a5…`，pid 1743310 → 1816286，迁移 114 个一致、`[MIGRATE] 已应用 1 个迁移：0114_mp_entry_portal.sql`、ready 200）→ `deploy_frontend.sh`（壳 `index-BviIAjhb.js` → `index-D-fiGbpb.js`，线上 `MpSettings-BGiQSMPM.js` 实测含「指定员工名片页」）→ 盖章 `1f0aaa27` → 同步 platform/langhui → 体验版 **1.0.138**：朗汇 id=271（28s）、平台 id=272（28s），均一次成功。线上匿名实测 `GET /api/team?companyId=101`：`showTeamWall=false`、`data=[]`、`total=0`、`viewerIsStaff=false`。
+
+## 第二百一十五轮：新企业默认关闭门户员工名片墙（0115，2027-01-01）
+
+承接 0114 语义收口，用户确认下一步把新企业的隐私默认收紧：新开通企业默认不公开全员名单，由管理员在后台「企业内容 → 首页布局」显式开启。
+
+- **新企业默认关闭**：`defaultHomeLayout`（企业创建/注册两条路径共用）显式落 `ShowTeamWall=false`；管理员显式开启后才在企业门户页露出员工宫格、`/api/team` 才对匿名访客下发名单。
+- **存量不受影响**（关键边界）：
+  - 0094 之前建、没有 `home_layouts` 行的历史企业，读侧仍按 `true` 回落（公开页、`/api/team`、后台 GET 三处）；
+  - 后台首次保存为无行老企业建行（`content.go` PUT）时保持 `true`，避免管理员只是改个样式就把老企业名片墙关掉；只有请求显式传 `showTeamWall` 才按请求覆盖；
+  - 演示种子保持开启（演示环境要开箱展示员工宫格，与 seed 定位一致）。
+- **迁移 `0115_new_company_team_wall_default_off.sql`**：只改 `home_layouts.show_team_wall` 列默认 `0` 与注释，不动任何存量行；基线 `0001_init.sql` 同步、保真计数 114→115。
+- **后台**：`HomeLayout.vue` 开关初值改 `false`、回显改 `=== true`（旧后端不下发时按关闭处理，不再静默公开名单），说明文案写明「新企业默认关闭」；`api/content.ts` 缺省对象同步 `false`；两个 spec 断言更新。
+- **契约**：`docs/openapi.yaml` 三处 `showTeamWall` schema 默认改 `false` 并写明「无布局行历史企业回落 true」，后台 GET/PUT 描述同步；`scripts/check_openapi.py` 通过。
+- 测试：后端 `show_team_wall_test.go` 覆盖新企业默认关闭（有在职员工匿名仍拿空名单）/ 显式开启 / 无行回落三段，`public_team_test.go` 显式开启新企业后再验租户隔离；`go test ./...` 全绿（handler 177s）；前端 200 文件 / 3509 例、小程序 110 文件 / 2022 例全绿；`vue-tsc`、`npm run build` 通过。
+- 线上：功能提交 `ec281509` → `deploy_backend.sh`（sha256 `c2571d131cd51dbe…`，pid 1858792，迁移 115 个一致、`[MIGRATE] 已应用 1 个迁移：0115_new_company_team_wall_default_off.sql`、ready 200）→ `deploy_frontend.sh`（显式正式站路径，壳 `index-D-fiGbpb.js` → `index-CtQO2i9J.js`，线上 `MpSettings-CRdBz9jr.js` 实测含「新企业默认关闭」）。线上接口核对：companyId 1（无布局行）`/api/home-layout` 仍返 `showTeamWall=true`，companyId 101 `false`。
+- 本轮小程序源码未变，不重发体验版；1.0.138（朗汇 271 / 平台 272）仍待网页人工提审发布。
