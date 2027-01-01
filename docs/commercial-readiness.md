@@ -9020,3 +9020,14 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 ### 补充（同日 09:30）：sync 脚本加 buildInfo 双向核对（提交 b03f34fe）
 
 `scripts/sync_mp_packages.sh` 加两道防线，堵死「sync 静默传旧包」：①「校验本地产物」阶段强制产物 `utils/buildInfo.ts` 的 `BUILD_HASH` 与源码一致——outputs 残留旧产物（1.0.130 事故根因）在这里直接失败，提示重跑 `build_mp_package.py --all`；②远端自检阶段核对远端 `buildInfo.ts` 与本地产物一致——抓 rsync/tar 传输不完整。grep 用裸词避免引号穿过 ssh 两层。反向验证：产物改旧值 → `✗ …outputs 是旧包，先重跑 build_mp_package.py --all` 并退出；正向 platform/langhui 全 ✓。已知边界：远端旧值核对对「刚 rsync 完」的场景必然一致（抓不住本地产物旧包），所以①才是主防线；`PROFILES` 不传时会带上 weichuan-test 被串站防护拒绝，发版始终 `PROFILES=platform,langhui`。
+
+## 第二百零八轮：周报新增海报使用统计——把「每日换一张」用起来（2027-01-01）
+
+产品分析轮结论：名片海报的核心增长杠杆是把「每日换一张 → 发朋友圈 → 访客扫码」闭环跑起来，先让员工持续使用海报。本轮把它落进每周经营周报，让管理员每周看到「员工有没有在用海报」。
+
+- 口径：`poster_save` 事件（员工把海报存进相册，发朋友圈前最后一步，埋点已存在于 stat 白名单与 poster.ts 上报）作为海报使用率的代理信号。聚合与访客同构：`stat_events JOIN employees` 归企业（stat_events 直写测试 company_id=0，不能用 company_id 直分组），`COUNT(*)` 按次 + `COUNT(DISTINCT staff_id)` 去重员工数（渗透率），`stat_date` 闭区间；staff_id=0 的企业视频播放被 JOIN 天然排除。
+- 迁移 `0111_weekly_report_poster.sql`：weekly_reports 加 `poster_saves` / `poster_users` 两列；重生成 0001 纯净基线与 manifest（41 表不变）；基线守门 110→111。
+- `weekly_report.go`：新增按企业海报聚合段（编号 1.5）；群机器人 Summary 追加「· 海报保存 %d 次/%d 人」；平台运营周报 thing3 改「活跃企业 %d 家 · 海报保存 %d 次」（实测 17 字 ≤20）；`claimWeeklyReport` 快照落库两列。快照只存聚合计数无 PII，隐私不变。
+- 测试：区间内企业 1 三次（张三 2 次 + 李四 1 次 → 去重 2 人）、企业 2 落 0、区间外 01-05 那次落入下一周（左闭右开边界）、staff_id=0 video_play 诱饵排除；快照行与通知文案断言全量更新。`go test ./internal/handler/`（149s）与 migrate 守门全绿，CI success。
+- 线上：提交 `709c15c8` → 交叉编译部署（sha256 `229814158fb77cf1…`，vcs.revision=709c15c8，备份 `server-linux-amd64.bak-20270101-posterstat`，pid 1654234 → 1679868 → 重启后 1680857）。**部署踩坑一次**：二进制换了但远端 `migrations/history/` 没有 0111，启动日志仍是「数据库已是最新」——迁移文件是独立交付物，换二进制必须同步带上；补传 0111 后重启，`[MIGRATE] 已应用 1 个迁移：0111_weekly_report_poster.sql`，ready 200。
+- 小程序代码零改动，体验版维持 1.0.132 不重发。
