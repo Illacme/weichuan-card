@@ -9107,3 +9107,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 页内给出默认文案说明与「我的」首屏实时预览；空输入预览回落默认文案。
 - 测试：新增 `MpOrgIdentity.spec.ts` 5 例（默认预览 / 全量字段提交 / 自定义与清空 / 加载失败禁保存 / 唯一入口与页签守门），全量 **199 文件 / 3508 例**绿、`npm run build` 通过。
 - 提交 `9864b462` → 前端发版壳 `index-BviIAjhb.js`，线上 `MpSettings-NdsNmO30.js` 含「企业门面」，新壳引用的 `CompanyInfo-CbKODFo8.js` 已无该字段。
+
+## 第二百一十四轮：门户名片墙与裸启动入口语义收口（0114，2027-01-01）
+
+产品评估后收口两处长期混在一起的开关语义，避免「关了开关访客还能看全员」「改了入口员工点团队成员像没反应」这类歧义：
+
+- **「门户员工名片墙」只管门户页露出**：`/api/team` 按访客口径双轨——匿名访客名单受 `showTeamWall` 约束（关闭时 `data=[]`、`total=0`、`hasMore=false`，门户门面字段照常），本企业在职员工令牌（`Typ=access` + `Role=employee` + 同 `CompanyID` + `TokenVersion` 一致 + 会话未吊销 + 员工仍可用）始终放行全员；回包新增 `viewerIsStaff`，鉴权失败一律按匿名处理不返 401。
+- **`pages/team/team` 降级为员工内部页**：无 `empToken` 直接送客，后端 `viewerIsStaff=false` 也送客（老后端无该字段不拦）；关闭分享菜单；移除全部「默认入口改道 / entryStaff 缓存」逻辑。
+- **裸启动入口收口为 `portal`（企业门户页）/ `staff`（指定员工名片页）**，新企业默认 `portal`；历史 `wall` 读侧归一为 `portal`，写侧兼容老后台但仍校验并落 `portal`；`resolveMPEntry` 回落改 `portal`。迁移 `0114_mp_entry_portal.sql`（先回填再改列默认），基线同步、保真计数 113→114。
+- **独立版 `entryPagePath` 改 `pages/company-card/company-card`**：由门户页承接裸启动判据（`cid<=0 && 无 scene && 非 from=company && 已粘滞企业`）、`entryStaff` 缓存快路径与改道；企业码 / 门户点企业 / 平台版一律留门户页。新增 `utils/entry.ts#entryLandingUrl`，所有回落点（index / team / apply-result / lead / goBack）统一走它。`me.ts#goTeam` 显式带 `companyId`（平台版否则落缺省租户，令牌租户不匹配被降级后像点了没反应）。
+- **团队全员页 `pages/team/all`**：空态拆三态（搜不到 / 未公开且非员工 / 无名片），分享落点改 `company-card`。
+- **后台**：`MpEntryMode` 类型与 `MpEntry.vue` / `HomeLayout.vue` / `MpSettings.vue` 文案同步，补「门户名片墙控制门户页露出、员工端团队成员由功能授权控制」的边界说明。
+- **打包**：`build_mp_package.py` 常量 `TEAM_ENTRY` → `COMPANY_ENTRY = pages/company-card/company-card`，平台 profile 必须门户页、企业 profile 必须名片门户页；自检 15 个坏样本（新增「企业 profile 首屏落名片墙」）全判红。
+- **测试**：后端 `show_team_wall_test.go` 关闭口径改写 + 新增 `TestTeamViewerScope`（匿名 / 在职员工 / 管理员 / 坏令牌 / 停用旧令牌 / 跨租户 / 本企业反向，7 类）；`mp_entry_test.go` 全改 `portal` 并补旧值 `wall` 兼容段；小程序 `team.spec.ts` 重写为员工内部页契约（含匿名送客 3 例）+ 新增 `company_entry.spec.ts` 8 例（改道+缓存 / portal 清缓存 / 缓存快路径 / 企业码·门户·平台版不改道 / showTeamWall 关 / goBack 兜底）；`employee_me.spec.ts` 补带 `companyId` 断言。全量：后端 `go test ./...` 全绿；前端 + 小程序 Vitest **310 文件 / 5531 例**（后台 200 / 3509、小程序 110 / 2022）全绿；`vue-tsc` 与 `npm run build` 通过；打包 `--check` / `--selftest` 通过。
+- **线上**：功能提交 `1f0aaa27` → `deploy_backend.sh`（sha256 `177a4410c48022a5…`，pid 1743310 → 1816286，迁移 114 个一致、`[MIGRATE] 已应用 1 个迁移：0114_mp_entry_portal.sql`、ready 200）→ `deploy_frontend.sh`（壳 `index-BviIAjhb.js` → `index-D-fiGbpb.js`，线上 `MpSettings-BGiQSMPM.js` 实测含「指定员工名片页」）→ 盖章 `1f0aaa27` → 同步 platform/langhui → 体验版 **1.0.138**：朗汇 id=271（28s）、平台 id=272（28s），均一次成功。线上匿名实测 `GET /api/team?companyId=101`：`showTeamWall=false`、`data=[]`、`total=0`、`viewerIsStaff=false`。
