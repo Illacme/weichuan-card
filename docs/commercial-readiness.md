@@ -9202,3 +9202,15 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **契约**：`docs/openapi.yaml` 的 `/api/public/portal-companies` 补 `industry` query 参数、顶层 `industries` 数组与筛选语义说明。
 - **线上**：功能提交 `8780bd07` → `deploy_backend.sh`（sha256 `8ba786ef4fcdf246…`，pid 1881134 → 1906415，迁移 117 个一致、`[MIGRATE] 数据库已是最新（无待应用迁移）`、ready 200）→ 盖章 `b5c08b05` → 重建同步 platform/langhui → 体验版 **1.0.141**：朗汇 id=277（28s）、平台 id=278（29s），一次成功。线上实测 `GET /api/public/portal-companies`：顶层 `industries:["电梯服务"]`，企业 101（朗汇机电）已带 `industry=电梯服务 / tagline / address=河北廊坊`；`?industry=电梯服务` 命中 1 家、`?industry=工业除尘` 返回空列表且 `industries` 仍保留。
 - 本轮后台前端未改动（不重发前端）；提审提示：1.0.141（朗汇 277 / 平台 278）及 1.0.139 / 1.0.140 均须在 mp.weixin.qq.com 网页人工提审发布。
+
+## 第二百二十轮：企业门户页左上角「我的」入口常显（0119，2027-01-01）
+
+用户问「企业门户页左上角是不是也需要有『我的』入口呢」：企业门户页（`pages/company-card`）此前只有扫码 / 分享直接落地（栈内无上一页、`!canBack`）时才显示「我的」；从平台门户点进来时左上角是返回箭头、没有「我的」，员工想登录 / 查看自己名片得先退回平台门户再找入口。本轮把「我的」改为始终展示。
+
+- **顶栏调整（仅小程序，无后端 / 后台改动、无需部署）**：
+  - `company-card.wxml`：`.cc-nav-me` 去掉 `wx:if="{{!canBack}}"`，位置仍在返回箭头之后、标题之前——扫码落地（无上一页）时左上角只有「我的」，从平台门户进来时返回箭头在左、「我的」紧随其右；`.cc-nav-title` class 增加 `{{canBack ? 'has-back' : ''}}`。
+  - `company-card.wxss`：`.cc-nav-back` 补 `transform: translateY(8rpx)` 与「我的」胶囊同高对齐微信系统胶囊；新增 `.cc-nav-title.has-back { padding: 0 240rpx; }`——标题仍绝对居中，左右对称加大留白，右侧避让微信胶囊、左侧给「返回箭头 + 我的」双控件让位（8 字内企业简称仍完整显示）。
+  - 交互不变：点「我的」跳 `/pages/employee/me/me`（`goMe`），滚动后返回箭头与标题仍随 `navMask` 切深色。
+- **测试**：`company_card.spec.ts` 用例重写为「左上角『我的』始终展示；从平台门户进来时返回箭头与它并排，标题对称避让」（断言 `.cc-nav-back` 仍受 `canBack` 控制、`.cc-nav-me` 不再带 `wx:if` 且 `bindtap="goMe"`、三者顺序 back < me < title、`.cc-nav-back` 含 `translateY(8rpx)`、wxml 含 `has-back` 条件类、`.cc-nav-title.has-back` 左右留白 `240rpx`）；同步修正另一条精确匹配标题 class 的旧断言以容纳 `has-back`。共享 Vitest 全量 **201 文件 / 3542 例**全绿。
+- **发版**：功能提交 `e700a5f1` → 盖章 `e700a5f1`（提交 `31c9b95a`）→ 重建三份包并 `PROFILES=platform,langhui` 同步 → 体验版 **1.0.142**：朗汇 id=279（28s）一次成功；平台首次上传服务器 OOM（编译子进程 SIGKILL）失败，单独重传 id=280（27s）成功。
+- 线上前端与后端未动（无 0119 后端字段 / 路由变更）；提审提示：1.0.142（朗汇 279 / 平台 280）及 1.0.139–1.0.141 均须在 mp.weixin.qq.com 网页人工提审发布。
