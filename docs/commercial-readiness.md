@@ -9100,3 +9100,10 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 用户反馈「后台管理后台也加个副标题配置入口」——代码上轮已加在「企业内容 → 公司信息」，但上轮只部署了后端与小程序，**管理后台前端仍是旧壳 `index-D3OPOEa3.js`**，线上自然看不到新字段。
 按 `DEPLOY_PATH=/www/wwwroot/wecard.ziyuanxingqiu.cn/frontend DEPLOY_URL=https://wecard.ziyuanxingqiu.cn ./scripts/deploy_frontend.sh` 发版：先 assets 后换壳，自检壳切到 `index-DdbRRwU3.js`，线上 `CompanyInfo-6W54CVEh.js` 实测含「门面副标题」与 `mpOrgTagline`。
 **教训**：后台表单新增配置项属于前端产物改动，后端/小程序发版不会带上它；每次涉及后台页面，必须额外跑一次 `deploy_frontend.sh`。
+
+### 补充（同日 13:48）：副标题入口迁到「小程序设置 → 企业门面」
+用户要求把副标题入口挪进「小程序设置」。新增内嵌组件 `MpOrgIdentity.vue` 与第 7 个页签「企业门面」（`org-identity`），从「公司信息」页移除该字段，保持唯一编辑入口：
+- 与 `company_infos.mp_org_tagline` 同源；`GET/PUT /admin/company-info` 是全量覆盖写，所以本页保存时把 `fullName/shortName/address/tel/logo` 原样带回，只改 `mpOrgTagline`（与 `canSave`/`dirty` 守卫配套，首次加载失败禁止保存，避免空表单冲掉企业资料）。
+- 页内给出默认文案说明与「我的」首屏实时预览；空输入预览回落默认文案。
+- 测试：新增 `MpOrgIdentity.spec.ts` 5 例（默认预览 / 全量字段提交 / 自定义与清空 / 加载失败禁保存 / 唯一入口与页签守门），全量 **199 文件 / 3508 例**绿、`npm run build` 通过。
+- 提交 `9864b462` → 前端发版壳 `index-BviIAjhb.js`，线上 `MpSettings-NdsNmO30.js` 含「企业门面」，新壳引用的 `CompanyInfo-CbKODFo8.js` 已无该字段。
