@@ -9031,3 +9031,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 测试：区间内企业 1 三次（张三 2 次 + 李四 1 次 → 去重 2 人）、企业 2 落 0、区间外 01-05 那次落入下一周（左闭右开边界）、staff_id=0 video_play 诱饵排除；快照行与通知文案断言全量更新。`go test ./internal/handler/`（149s）与 migrate 守门全绿，CI success。
 - 线上：提交 `709c15c8` → 交叉编译部署（sha256 `229814158fb77cf1…`，vcs.revision=709c15c8，备份 `server-linux-amd64.bak-20270101-posterstat`，pid 1654234 → 1679868 → 重启后 1680857）。**部署踩坑一次**：二进制换了但远端 `migrations/history/` 没有 0111，启动日志仍是「数据库已是最新」——迁移文件是独立交付物，换二进制必须同步带上；补传 0111 后重启，`[MIGRATE] 已应用 1 个迁移：0111_weekly_report_poster.sql`，ready 200。
 - 小程序代码零改动，体验版维持 1.0.132 不重发。
+
+### 补充（同日 10:06）：周报加「发起分享」统计（0112，提交 85f10556）
+
+用户追问「发送给好友面板里的发送给朋友/朋友圈/收藏有没有统计」——核对结论：都有，但微信 `showShareImageMenu` 只回「面板打开」，不回传用户最终选项，所以名片转发 + 海报分享（含朋友圈/收藏）只能合并成一个 `share` 事件按「发起分享」计数（分渠道是微信 API 硬限制）。按用户指示把这项加进周报：
+
+- 迁移 `0112_weekly_report_shares.sql`：weekly_reports 加 `shares` 列；聚合与海报保存同构（stat_events.share JOIN employees 归企业，stat_date 闭区间）；群机器人摘要追加「· 发起分享 %d 次」；快照落库。
+- 订阅消息 thing3 维持「活跃企业 N 家 · 海报保存 N 次」不动（20 字上限已 19 字，放不下第三项）；企业订阅消息本来就不含海报/分享，群机器人是唯一露出渠道。
+- **踩坑：群机器人摘要被截断**——`buildWecomReminderMarkdown` 把 Summary 裁到 60 字，周报一行已 64 字，「发起分享 3 次」被切掉尾。Summary 上限 60→80（其余提醒远低于 60 不受影响），测试断言当场抓到，这也是先写断言的价值。
+- 基线守门 111→112。CI success（85f10556）。
+- 部署：sha256 `4553399a0c27ecc148c4…`，备份 `bak-20270101-shares`，pid 1680857 → 1684825；**本次吸取 0111 教训，二进制与迁移 SQL 一起 scp**，启动即 `[MIGRATE] 已应用 1 个迁移：0112_weekly_report_shares.sql`，ready 200。
