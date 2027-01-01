@@ -181,12 +181,20 @@ done
 [ -n "$READY" ] || die "$RESTART_WAIT 秒内 /healthz/ready 未就绪——查 $REMOTE_LOG"
 
 say "== 6/6 核对 =="
-CHECK=$(ssh -o ConnectTimeout=10 $SSH_OPTS "$DEPLOY_HOST" "
-    sha256sum $REMOTE_BACKEND/server-linux-amd64 | awk '{print \$1}';
-    ss -ltnp 2>/dev/null | grep ':8081 ' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2;
-    grep MIGRATE $REMOTE_LOG | tail -1;
-    readlink /proc/\$(ss -ltnp 2>/dev/null | grep ':8081 ' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)/cwd 2>/dev/null
-" 2>/dev/null) || die "核对信息读取失败"
+# 重启瞬间 ss / MIGRATE 日志可能还没落齐，任何一项取空都会让整条 ssh 返回非零；
+# 给末尾补 true 并在本地逐项校验，最多重试 3 次，避免误报「核对信息读取失败」。
+CHECK=""
+for _ in 1 2 3; do
+    CHECK=$(ssh -o ConnectTimeout=10 $SSH_OPTS "$DEPLOY_HOST" "
+        sha256sum $REMOTE_BACKEND/server-linux-amd64 | awk '{print \$1}';
+        ss -ltnp 2>/dev/null | grep ':8081 ' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2;
+        grep MIGRATE $REMOTE_LOG | tail -1;
+        readlink /proc/\$(ss -ltnp 2>/dev/null | grep ':8081 ' | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)/cwd 2>/dev/null;
+        true
+    " 2>/dev/null) || true
+    [ "$(printf '%s\n' "$CHECK" | sed -n '2p')" != "" ] && break
+done
+[ -n "$CHECK" ] || die "核对信息读取失败"
 REMOTE_SHA=$(printf '%s\n' "$CHECK" | sed -n '1p')
 NEW_PID=$(printf '%s\n' "$CHECK" | sed -n '2p')
 MIGRATE_LINE=$(printf '%s\n' "$CHECK" | sed -n '3p')

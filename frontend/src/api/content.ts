@@ -7,6 +7,8 @@ export function getCompanyInfo() {
 export function saveCompanyInfo(p: {
   fullName: string
   shortName: string
+  /** 独立版「我的」页企业门面副标题（0113），空串=回落默认文案 */
+  mpOrgTagline?: string
   address: string
   tel: string
   logo: string
