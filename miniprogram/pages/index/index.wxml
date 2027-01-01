@@ -83,7 +83,7 @@
         <view class="mp-poster-txt">
           <view class="mp-poster-title-row">
             <text class="mp-poster-title">生成名片海报</text>
-            <text class="mp-poster-badge" wx:if="{{posterRemind}}">今日新</text>
+            <view class="mp-poster-new-icon" wx:if="{{posterRemind}}" aria-label="今日有新海报" />
           </view>
           <view class="mp-poster-sub">带小程序码的海报图，方便转发或打印</view>
         </view>

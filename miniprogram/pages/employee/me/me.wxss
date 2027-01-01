@@ -203,8 +203,12 @@
   color: #8a94a0;
 }
 
-/* 「每日换一张」提醒：沿用 .cell-value 度量，只提亮到主题色，避免与右侧箭头抢视线 */
-.cell-value.poster-remind {
-  color: var(--wc-primary);
-  font-weight: 600;
+/* 「每日换一张」提醒图标：四角星光，沿用主题主色，不抢右侧箭头 */
+.poster-remind-icon {
+  flex: none;
+  width: 26rpx;
+  height: 26rpx;
+  margin-right: 12rpx;
+  background: var(--wc-primary);
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
 }

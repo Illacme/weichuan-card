@@ -638,7 +638,7 @@ describe('index 首页', () => {
       wxml.indexOf('class="section mp-poster-entry"'),
       wxml.indexOf('<!-- P2 自定义字段'),
     )
-    expect(posterCard).toContain('wx:if="{{posterRemind}}">今日新</text>')
+    expect(posterCard).toContain('wx:if="{{posterRemind}}" aria-label="今日有新海报"')
     expect(posterCard).not.toContain('goTeam')
   })
 

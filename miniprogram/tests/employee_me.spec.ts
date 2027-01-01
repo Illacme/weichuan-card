@@ -434,8 +434,8 @@ describe('employee/me 页', () => {
       'utf-8',
     )
     expect(wxml).toMatch(/bindtap="goPoster"[^>]*wx:if="\{\{showPosterEntry\}\}"/)
-    // 第二百零九轮：「今日新」提示受 posterRemind 控制，不是常驻角标
-    expect(wxml).toMatch(/class="cell-value poster-remind" wx:if="\{\{posterRemind\}\}">今日新</)
+    // 第二百零九轮 / 第二百一十一轮：星光 icon 受 posterRemind 控制，不是常驻角标
+    expect(wxml).toMatch(/class="poster-remind-icon" wx:if="\{\{posterRemind\}\}" aria-label="今日有新海报"/)
     expect(wxml).toMatch(/bindtap="goTeam"[^>]*wx:if="\{\{showTeamEntry\}\}"/)
     // 数据统计：wx:if 挂在各自的 cell 上，不能整组隐藏——整组隐藏会把线索一起藏掉。
     expect(wxml).toMatch(/bindtap="goStat"[^>]*wx:if="\{\{showStatEntry\}\}"/)

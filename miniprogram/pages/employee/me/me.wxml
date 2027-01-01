@@ -76,10 +76,10 @@
         <text class="cell-arrow">›</text>
       </view>
       <!-- 生成海报：本职功能，默认显示；可按员工单独关闭。
-           「每日换一张」提醒：当天还没保存过海报时显示「今日新」，点击直达海报页 -->
+           「每日换一张」提醒：当天还没保存过海报时显示星光 icon，点击直达海报页 -->
       <view class="cell" bindtap="goPoster" hover-class="cell-hover" wx:if="{{showPosterEntry}}">
         <text class="cell-label">生成海报</text>
-        <text class="cell-value poster-remind" wx:if="{{posterRemind}}">今日新</text>
+        <view class="poster-remind-icon" wx:if="{{posterRemind}}" aria-label="今日有新海报" />
         <text class="cell-arrow">›</text>
       </view>
       <!-- 0096：名片样式（员工端有限自助）。企业开了整体风格 / 名片卡背景任一开关才出现，
