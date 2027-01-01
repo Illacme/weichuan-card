@@ -9185,3 +9185,20 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **无后端 / 小程序改动**：0117 接口字段与指针语义、`/api/public/portal-companies` 7 项出参、小程序门户卡片渲染均不变；本轮仅后台前端，不重新上传体验版。
 - **测试**：`CompanyInfo.spec.ts` 还原 5 字段 payload 断言并显式断言不提交 `mpOrgTagline / portalIndustry / portalTagline / portalAddress`；`MpOrgIdentity.spec.ts` 新增 2 例（门户三项回填 + 预览联动 + 仅改门户字段也 dirty + 清空节点消失 + 保存提交空串；缺省按空串回显）；共享 Vitest 全量 **201 文件 / 3538 例**全绿，`vue-tsc`、`npm run build` 通过。
 - **线上**：提交 `946dfee5` → `deploy_frontend.sh`（壳 `index-D6APm11l.js` → `index-CiK7GUK3.js`，线上 `MpSettings-1rKzS25c.js` 含「平台门户企业卡片展示」与卡片预览文案，`CompanyInfo` 分块已不再含该分组）；后端仍 pid 1881134 / sha256 `4870a63ba589bd51…` 未动；体验版仍为 1.0.140（朗汇 275 / 平台 276，待网页人工提审）。
+
+## 第二百一十九轮：门户首页行业胶囊筛选（0118，2027-01-01）
+
+用户选定「门户行业筛选」：承接 0117 上线的门户卡片行业标签，门户首页从只能靠搜索，升级为可按行业胶囊一键筛选，企业多起来时选择更快。
+
+- **后端（`GET /api/public/portal-companies`）**：
+  - 新增 `?industry=` 行业筛选：按行业标签精确匹配，去首尾空白、大小写不敏感（`strings.EqualFold`），空串 = 不限行业；可与 `?q=` 叠加，`total` 为叠加后的命中数，分页与 `hasMore` 照常。
+  - 顶层新增 `industries`：当前门户范围（不限 q / industry）里出现过的非空行业标签，大小写不敏感去重并保留首次出现写法，按企业家数降序、同数保持首次出现顺序；刻意与筛选解耦——选中某个行业后其它胶囊不消失。不新增 SQL（仍 2 条 SELECT），不改表结构、无迁移。
+  - 新增 `portal_industry_filter_test.go`：胶囊排序与空行业排除 / 行业精确筛选与 total / 大小写与空白容错 / 无匹配行业胶囊仍全量 / q+industry 叠加 / 行业筛选+分页与 hasMore；`go test ./...` 全绿（handler 154s）。
+- **小程序门户页**：
+  - `utils/portalCompanies.ts`：`PortalCompaniesPage` 增加 `industries`；请求参数与缓存键加入 `industry`（键含归一后的行业，避免切行业命中其它行业缓存页）；老后端无 `industries` 按空数组回落、行业标签过滤空串。
+  - `pages/portal/portal.ts`：`data` 增 `industries / activeIndustry`；`fetchPage` 带 `industry` 并把响应 `industries` 写回；新增 `onTapIndustry`（重复点当前项不重拉、取消在途搜索防抖、silent 模式保留旧列表不闪 spinner 与 `onClearFilters`（关键词与行业一起清掉）。
+  - `portal.wxml`：搜索框下方新增横滑行业胶囊条「全部 + 各行业」，选中态高亮；空态区分「搜索无结果 / 该行业暂无企业 / 暂无可选企业」，按钮按场景显示「清空搜索 / 清除行业筛选」，文案与后端能力一致。`portal.wxss` 新增胶囊条与选中态样式（主色实底白字）。
+  - 测试：`portal.spec.ts` 新增胶囊结构与交互守门；`portal_companies_cache.spec.ts` 新增 `industry` 进请求与缓存键、`industries` 透传与空串过滤、老后端回落、点胶囊重拉/重复点不重拉/点「全部」走缓存/清除筛选清关键词与行业；共享 Vitest 全量 **201 文件 / 3542 例**全绿，`vue-tsc`、`npm run build`、`check_openapi.py` 通过。
+- **契约**：`docs/openapi.yaml` 的 `/api/public/portal-companies` 补 `industry` query 参数、顶层 `industries` 数组与筛选语义说明。
+- **线上**：功能提交 `8780bd07` → `deploy_backend.sh`（sha256 `8ba786ef4fcdf246…`，pid 1881134 → 1906415，迁移 117 个一致、`[MIGRATE] 数据库已是最新（无待应用迁移）`、ready 200）→ 盖章 `b5c08b05` → 重建同步 platform/langhui → 体验版 **1.0.141**：朗汇 id=277（28s）、平台 id=278（29s），一次成功。线上实测 `GET /api/public/portal-companies`：顶层 `industries:["电梯服务"]`，企业 101（朗汇机电）已带 `industry=电梯服务 / tagline / address=河北廊坊`；`?industry=电梯服务` 命中 1 家、`?industry=工业除尘` 返回空列表且 `industries` 仍保留。
+- 本轮后台前端未改动（不重发前端）；提审提示：1.0.141（朗汇 277 / 平台 278）及 1.0.139 / 1.0.140 均须在 mp.weixin.qq.com 网页人工提审发布。
