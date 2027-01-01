@@ -582,6 +582,66 @@ describe('index 首页', () => {
     expect(wxStub.showToast).not.toHaveBeenCalled()
   })
 
+  // ---- 首页海报入口「今日新」角标（第二百一十轮）----
+  // 复用 loadMeInfo 的 /api/employee/me：只在登录员工本人看自己名片、且当天
+  // 未保存海报时亮；访客态 / 看别人名片 / 退出登录都不亮，避免语义误导。
+  const mockMePosterRemind = (posterRemind: boolean) => {
+    mocks.request.mockImplementation(async (_m: string, path: string): Promise<any> => {
+      if (path === '/api/employee/me') {
+        return { code: 0, data: { staffId: 42, avatar: '/uploads/a.png' }, posterRemind }
+      }
+      if (path.startsWith('/api/card')) return card()
+      if (path === '/api/achievements') return ach()
+      if (path === '/api/services') return services
+      if (path === '/api/home-layout') return layout
+      return { code: 0 }
+    })
+  }
+
+  it('本人看自己名片 + 当天未保存海报 → 首页海报入口亮「今日新」', async () => {
+    mockMePosterRemind(true)
+    storage.set('empToken', 'tk-1')
+    const p = await page({ staffId: '42' })
+    p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(true)
+  })
+
+  it('访客态 / 看别人名片 / 后端 posterRemind=false → 首页角标不亮', async () => {
+    mockMePosterRemind(true)
+    storage.set('empToken', 'tk-1')
+    let p = await page({ staffId: '99' }) // 登录了，但看的是别人名片
+    p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(false)
+
+    mockMePosterRemind(false)
+    p = await page({ staffId: '42' }) // 看自己，但今天已经保存过海报
+    p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(false)
+
+    storage.delete('empToken')
+    mockMePosterRemind(true)
+    p = await page({ staffId: '42' }) // 未登录访客
+    p.onShow()
+    await flush()
+    expect(p.data.posterRemind).toBe(false)
+  })
+
+  it('首页「今日新」角标受 posterRemind 控制，且只在海报入口卡内（源码级）', () => {
+    const wxml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', 'pages/index/index.wxml'),
+      'utf-8',
+    )
+    const posterCard = wxml.slice(
+      wxml.indexOf('class="section mp-poster-entry"'),
+      wxml.indexOf('<!-- P2 自定义字段'),
+    )
+    expect(posterCard).toContain('wx:if="{{posterRemind}}">今日新</text>')
+    expect(posterCard).not.toContain('goTeam')
+  })
+
   // ---- 「查看案例」 ----
 
   it('没有分类：提示暂无案例，不跳转', async () => {

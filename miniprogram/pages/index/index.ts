@@ -239,6 +239,9 @@ Page({
     navHeight: 64,
     // 左上角「我的」入口：已登录显示头像，未登录显示默认用户图标；文字固定「我的」
     meAvatar: '',
+    // 「每日换一张」提醒（第二百一十轮）：首页海报入口「今日新」角标。
+    // 仅当登录员工正在看自己名片且当天未保存海报时为 true，访客态恒 false。
+    posterRemind: false,
     // 顶部滚动遮罩透明度：随 scrollTop 连续渐显，滚过顶栏下沿（navHeight）时恰好为 1；
     // 初始 0 让顶栏透明融入背景，滚动后平滑浮现（见 onPageScroll）
     navMask: 0,
@@ -412,18 +415,25 @@ Page({
   loadMeInfo() {
     const token = wx.getStorageSync('empToken')
     if (!token) {
-      this.setData({ meAvatar: '' })
+      this.setData({ meAvatar: '', posterRemind: false })
       return
     }
     request('GET', '/api/employee/me')
       .then((r: any) => {
         if (r && r.code === 0 && r.data) {
-          this.setData({ meAvatar: assetUrl(r.data.avatar) || '' })
+          // 「今日新」只对「员工本人看自己名片」显示：首页是公开名片页，
+          // 访客看别人名片不该看到属于名片主人的提醒。本人身份用接口下发的
+          // staffId 与当前名片 staffId 比对，绝不靠本地缓存猜。
+          const ownCard = Number(r.data.staffId) === Number(this.data.staffId)
+          this.setData({
+            meAvatar: assetUrl(r.data.avatar) || '',
+            posterRemind: ownCard && r.posterRemind === true,
+          })
         } else {
-          this.setData({ meAvatar: '' })
+          this.setData({ meAvatar: '', posterRemind: false })
         }
       })
-      .catch(() => this.setData({ meAvatar: '' }))
+      .catch(() => this.setData({ meAvatar: '', posterRemind: false }))
   },
   // 访问埋点：带 lastVisitStaffId 去重（见 data 注释）。
   // loadAll 成功后也会调一次——onLoad 走弹窗输编号时，onShow 早于 staffId 就绪，
