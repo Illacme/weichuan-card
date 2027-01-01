@@ -69,6 +69,7 @@ backend/license
 # 必须用 `**/` 而不是 `/`：原件写在 backend/ 下，`/server-*` 只匹配仓库根目录，
 # 2026-11-19 就是这样把 43MB 的 backend/server-linux-amd64 提交进了仓库。
 **/server-linux-amd64
+**/server-linux-amd64.new
 **/server-linux-arm64
 **/server-darwin-amd64
 **/server-darwin-arm64
