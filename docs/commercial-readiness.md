@@ -9156,3 +9156,20 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **线上**：功能提交 `b864bc7e` → `deploy_backend.sh`（sha256 `9e364666e8725a4b…`，pid 1858792 → 1871457，迁移 116 个一致、`[MIGRATE] 已应用 1 个迁移：0116_home_share_title_template.sql`、ready 200）→ `deploy_frontend.sh`（壳 `index-CtQO2i9J.js` → `index-vsiz1EQf.js`，线上 `MpSettings-Ocsn7kO6.js` 实测含「转发标题模板」）→ 盖章 `ed4d47e7` → 重建同步 platform/langhui → 体验版 **1.0.139**：朗汇 id=273（28s）、平台 id=274（28s），一次成功。线上实测 `/api/home-layout`、`/api/team.company`、`/api/card` 均已下发 `shareTitleTemplate`（缺省空串）。
 - 契约 `docs/openapi.yaml` 四处同步 `shareTitleTemplate`（`/api/card`、公开 `/api/home-layout`、`/api/team.company`、后台 GET/PUT），随本记录提交。
 - 提审提示：1.0.139（朗汇 273 / 平台 274）待网页人工提审发布；1.0.138 及之后的版本均须在 mp.weixin.qq.com 后台操作。
+
+## 第二百一十七轮：平台门户企业卡片展示行业 / 一句话简介 / 区域地址（0117，2027-01-01）
+
+小程序待完善项盘点后，用户选定「平台门户企业卡片增强」：平台版小程序门户首页「选择企业」列表此前只有 LOGO + 简称 + 全称，企业多起来时访客只能逐家点进去才知道谁做什么；本轮补充三项由企业自配的卡片展示字段，提升多企业列表的选择效率。
+
+- **后端（0117）**：`company_infos` 新增三列（迁移 `0117_company_portal_card_fields.sql`，基线 `0001_init.sql` 同步、保真计数 116→117）：`portal_industry VARCHAR(20)`（行业标签）、`portal_tagline VARCHAR(40)`（一句话简介）、`portal_address VARCHAR(40)`（区域/地址）；全部 `NOT NULL DEFAULT ''`，空串 = 不展示该项，存量企业升级零视觉突变。刻意不复用 `company_infos.address` / `company_profiles.intro_text`（名片页内容，长度与口径都不同），企业自己决定给不给横向对比信息。
+  - 新增 `model/portal_card.go`：`MaxPortalIndustryRunes=20 / MaxPortalTaglineRunes=40 / MaxPortalAddressRunes=40`、`NormalizePortalCardText`（去首尾空白 + 连续空白含换行/制表符/全角空格压成单空格）。
+  - `PUT /api/admin/company-info` 改为**指针语义**：`mpOrgTagline` 与门户卡片三项均 nil=不提交不写、空串=显式清空；超长（21/41/41 字符）整单拒绝并回明确文案，不静默截断。顺带修掉存量隐患：此前「公司信息」页保存不提交 `mpOrgTagline` 却按全量覆盖写，会把「企业门面」页刚配好的副标题静默清空。
+  - 保存公司信息后递增 `public_cache_version`：门户企业列表可挂 CDN 缓存，出参里的简称 / LOGO / 卡片三项都来自 `company_infos`，端上下次带新 `?cv=N` 立即拿到新卡片。
+  - `GET /api/public/portal-companies` 出参从 4 项扩为 7 项：身份四项 + `industry / tagline / address`（空串原样下发）；`?q=` 搜索新增匹配行业标签（搜「工业除尘」可列出该行业企业），仍强制 `status=enabled`、不泄露 status / mp_mode / login_code 等经营与凭据字段；无 N+1（仍 2 条 SELECT）。
+  - 测试 `portal_card_fields_test.go`：缺省空串 / 空白归一 / 公开列表下发 / q 搜行业命中与不命中 / 只提交公司信息页字段不清空门面副标题与三项 / 超长整单拒绝且不落库且不递增缓存版本 / 显式空串清空；`portal_test.go` 字段白名单断言同步 7 项。
+- **后台**：`CompanyInfo.vue` 新增「平台门户卡片展示」分组（行业标签 maxlength=20、一句话简介 maxlength=40、区域地址 maxlength=40，均带字数与填写提示），`api/content.ts` 类型同步；保存只提交本页可编辑字段，门面副标题不提交（依赖后端指针语义保持）。`CompanyInfo.spec.ts` 新增回填 / 编辑 / 留空提交空串 1 例并更新 payload 键断言；`MpOrgIdentity.spec.ts` 不变仍通过。
+- **小程序**：`utils/portalCompanies.ts` 的 `PortalCompany` 扩 `industry / tagline / address`（可选），分页缓存结果统一兜底成空串（老后端 / 未配置都稳定判假）；`pages/portal/portal.wxml` 卡片新增名称行右侧行业小徽标、名称下方一句话简介、最下一行弱化区域地址，三项各自 `wx:if`（空串不渲染，卡片退回原「名称 + LOGO」形态）；`portal.wxss` 补三块样式（徽标主题色浅底、简介与地址单行省略）；搜索 placeholder 与空态提示改为「企业简称、名称、行业或 ID」。`utils/types.ts` 的 `CompanyInfo` 登记三项，`types_contract.spec.ts` 对账通过；新增 `portal.spec.ts` 卡片字段与提示断言、`portal_companies_cache.spec.ts` 字段透传与缺省回落用例。
+- **契约**：`docs/openapi.yaml` 同步 `/api/public/portal-companies`（说明 + `industry / tagline / address` schema + q 行业搜索）、`CompanyInfo` 与 `CompanyInfoInput`（三项 maxLength + 指针语义 + `mpOrgTagline` 40 字说明）；`check_openapi.py` 通过（196 paths / 195 路由全覆盖）。
+- **验收**：后端 `go test ./...` 全绿（handler 177s）；共享 Vitest 全量 **201 文件 / 3537 例**全绿；`vue-tsc`、`npm run build`、打包 `--check / --selftest` 通过。
+- **线上**：功能提交 `da0d6671` → `deploy_backend.sh`（sha256 `4870a63ba589bd51…`，pid 1871457 → 1881134，迁移 117 个一致、`[MIGRATE] 已应用 1 个迁移：0117_company_portal_card_fields.sql`、ready 200）→ `deploy_frontend.sh`（壳 `index-vsiz1EQf.js` → `index-D6APm11l.js`，线上 `CompanyInfo-zDhBtoJb.js` 实测含「平台门户卡片展示」）→ 盖章 `cce7c980` → 重建同步 platform/langhui → 体验版 **1.0.140**：朗汇 id=275（29s）、平台 id=276（30s），一次成功。线上匿名实测 `GET /api/public/portal-companies` 三条企业均返回 `industry / tagline / address`（未配置为空串，端上不展示，回归零变化）。
+- 提审提示：1.0.140（朗汇 275 / 平台 276）及 1.0.138 之后版本仍须在 mp.weixin.qq.com 后台人工提审发布。
