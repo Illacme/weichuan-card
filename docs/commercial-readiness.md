@@ -9137,3 +9137,22 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - 测试：后端 `show_team_wall_test.go` 覆盖新企业默认关闭（有在职员工匿名仍拿空名单）/ 显式开启 / 无行回落三段，`public_team_test.go` 显式开启新企业后再验租户隔离；`go test ./...` 全绿（handler 177s）；前端 200 文件 / 3509 例、小程序 110 文件 / 2022 例全绿；`vue-tsc`、`npm run build` 通过。
 - 线上：功能提交 `ec281509` → `deploy_backend.sh`（sha256 `c2571d131cd51dbe…`，pid 1858792，迁移 115 个一致、`[MIGRATE] 已应用 1 个迁移：0115_new_company_team_wall_default_off.sql`、ready 200）→ `deploy_frontend.sh`（显式正式站路径，壳 `index-D-fiGbpb.js` → `index-CtQO2i9J.js`，线上 `MpSettings-CRdBz9jr.js` 实测含「新企业默认关闭」）。线上接口核对：companyId 1（无布局行）`/api/home-layout` 仍返 `showTeamWall=true`，companyId 101 `false`。
 - 本轮小程序源码未变，不重发体验版；1.0.138（朗汇 271 / 平台 272）仍待网页人工提审发布。
+
+## 第二百一十六轮：名片转发标题默认「姓名 · 职位 | 企业简称」+ 企业可配模板（0116，2027-01-01）
+
+小程序待完善项盘点后，用户选定「名片转发标题与可配文案」：把员工转发名片时只显示企业名的弱标题，升级为聊天列表里一眼认出「谁发的、什么岗位」的卡片标题，并允许企业自定义措辞。
+
+- **后端（0116）**：`home_layouts` 新增 `share_title_template VARCHAR(60) NOT NULL DEFAULT ''`（迁移 `0116_home_share_title_template.sql`，基线 `0001_init.sql` 同步、保真计数 115→116）。空串 = 端上用内置默认模板，存量企业零改动即生效。
+  - 新增 `model/share_title.go`：`DefaultShareTitleTemplate = "{{name}} · {{title}} | {{company}}"`、`NormalizeShareTitleTemplate`（去首尾空白 + 空白折叠 + 按 rune 截 60 字）。
+  - 四个出口统一下发：`GET/PUT /api/admin/home-layout`（指针语义，局部保存不冲掉已配模板；空串可显式清空）、公开 `GET /api/home-layout` 根级、`GET /api/team` 的 `company.shareTitleTemplate`（门户页 / 团队成员页本来只打这一趟）、`GET /api/card` 根级（海报页只认 staffId，不能依赖粘滞 companyId，且模板按企业取值、同企业员工一致，放入按 staffId 的缓存不会出现同 URL 两值）。
+  - 测试 `share_title_template_test.go`：缺省空串四处一致 / 写入空白清洗 / 局部保存不丢 / 超长按 rune 截 60 / 空串清空；`go test ./...` 全绿（handler 186s）。
+- **后台**：「外观风格」第 6 步改名「分享设置（转发缩略图与标题）」，在分享封面下新增「转发标题模板」输入框（`maxlength=60`、占位符说明 `{{name}} / {{title}} / {{company}}`、按示例值的实时预览），`api/content.ts` 类型与兜底对象同步；`MpTheme.spec.ts` 新增缺省/回显/保存 2 例并同步 `CARD_DEFAULTS`，`MpSettings.spec.ts` 整包 payload 断言补字段。
+- **小程序**：新增 `utils/share.ts`（`DEFAULT_SHARE_TITLE_TEMPLATE` / `fillShareTitleTemplate` / `renderShareTitle` / `shareCompanyName`）：占位符替换 + 字段缺失时连同相邻分隔符（及空括号）一起收敛，避免「张伟 ·  | 朗汇机电」这种半截标题。
+  - 员工名片首页：默认标题改为「姓名 · 职位 | 企业简称」，企业配了模板按模板渲染；全空仍回落产品名（不写死任何客户名）。
+  - 海报页：与首页共用同一模板与默认（取自 `/api/card` 根级）。
+  - 企业门户页 / 团队成员页：无员工上下文，模板里只替换企业名（默认模板自动收敛为企业名）；未配置模板时保持原默认（企业简称/全称、我们的团队/团队成员），零回归。
+  - `types.ts` 的 `CardResp` / `HomeLayoutResp` 登记 `shareTitleTemplate`，`types_contract.spec.ts` 同步；新增 `share.spec.ts` 12 例，首页/海报/门户页/团队成员页分享用例更新与新增；共享 Vitest 全量 **201 文件 / 3534 例**全绿（后台 90 文件 + 小程序 111 文件），`vue-tsc`、`npm run build`、打包 `--check/--selftest`、`check_openapi.py`（196 paths）通过。
+- **踩坑**：`utils/share.ts` 注释里举了客户名「朗汇机电」，被 `build_mp_package.py --check` 的「真源码出现客户名」守门拦下——源码注释也不能出现任何客户名，示例改用「某某公司」。
+- **线上**：功能提交 `b864bc7e` → `deploy_backend.sh`（sha256 `9e364666e8725a4b…`，pid 1858792 → 1871457，迁移 116 个一致、`[MIGRATE] 已应用 1 个迁移：0116_home_share_title_template.sql`、ready 200）→ `deploy_frontend.sh`（壳 `index-CtQO2i9J.js` → `index-vsiz1EQf.js`，线上 `MpSettings-Ocsn7kO6.js` 实测含「转发标题模板」）→ 盖章 `ed4d47e7` → 重建同步 platform/langhui → 体验版 **1.0.139**：朗汇 id=273（28s）、平台 id=274（28s），一次成功。线上实测 `/api/home-layout`、`/api/team.company`、`/api/card` 均已下发 `shareTitleTemplate`（缺省空串）。
+- 契约 `docs/openapi.yaml` 四处同步 `shareTitleTemplate`（`/api/card`、公开 `/api/home-layout`、`/api/team.company`、后台 GET/PUT），随本记录提交。
+- 提审提示：1.0.139（朗汇 273 / 平台 274）待网页人工提审发布；1.0.138 及之后的版本均须在 mp.weixin.qq.com 后台操作。

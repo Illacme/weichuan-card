@@ -414,6 +414,13 @@ paths:
                         type: { type: string, enum: [text, single_select, multi_select, date, number] }
                         scope: { type: string, enum: [company, employee] }
                         value: { description: multi_select 为字符串数组，其余为字符串 }
+                  shareTitleTemplate:
+                    type: string
+                    description: |
+                      0116 企业级转发标题模板（取自员工所属企业的 home_layouts.share_title_template）。
+                      占位符 {{name}} 姓名 / {{title}} 职位 / {{company}} 企业简称（无简称回落全称）；
+                      空串 = 端上使用内置默认模板「{{name}} · {{title}} | {{company}}」。
+                      海报页转发标题用（该页只打 /api/card 等接口、更认 staffId 而非粘滞 companyId）。
                   cardStyle:
                     type: object
                     description: |
@@ -654,6 +661,13 @@ paths:
                       0096 转发分享封面图（后台「外观风格 → 分享封面（转发缩略图）」配置），空串=未配置。
                       小程序 onShareAppMessage 在非空时带上 imageUrl（绝对地址），微信按 5:4 裁切；
                       未配置时不传 imageUrl，沿用微信默认页面截图。员工自选样式不覆盖它。
+                  shareTitleTemplate:
+                    type: string
+                    description: |
+                      0116 企业级转发标题模板（后台「外观风格 → 分享设置」配置），空串=未配置。
+                      占位符 {{name}} 姓名 / {{title}} 职位 / {{company}} 企业简称（无简称回落全称）；
+                      未配置时小程序端使用内置默认模板「{{name}} · {{title}} | {{company}}」，
+                      某字段为空时自动收敛多余分隔符（不会出现「张伟 ·  | 朗汇机电」）。
                   bgGradientStrength:
                     type: integer
                     minimum: 0
@@ -1048,6 +1062,12 @@ paths:
                       introText:
                         type: string
                         description: 企业简介（企业名片页展示）
+                      shareTitleTemplate:
+                        type: string
+                        description: |
+                          0116 企业级转发标题模板（空串=未配置，端上用内置默认模板）。
+                          门户页 / 团队成员页转发时按此模板渲染，这些页面没有员工上下文，
+                          模板里的 {{name}} / {{title}} 为空会被自动收敛掉，只保留企业名等可用字段。
                       video:
                         type: object
                         description: |
@@ -4835,6 +4855,9 @@ paths:
                       shareCover:
                         type: string
                         description: 0096 转发分享封面图 URL，空串=未配置（沿用微信默认截图）
+                      shareTitleTemplate:
+                        type: string
+                        description: 0116 转发标题模板（占位符 {{name}} 姓名 / {{title}} 职位 / {{company}} 企业简称）；空串=端上用内置默认模板「{{name}} · {{title}} | {{company}}」
                       staffStyleEnabled:
                         type: boolean
                         description: 0096 是否允许员工自选整体风格（4 套整体风格之一；后台「员工管理 → 员工自助样式」配置）；默认 false
@@ -5157,6 +5180,13 @@ paths:
                 shareCover:
                   type: string
                   description: 0096 转发分享封面图，空串=清空；内置素材 /api/assets/file/... 只读直连，其余走资源归一；指针语义，未提供保持原值
+                shareTitleTemplate:
+                  type: string
+                  maxLength: 60
+                  description: >-
+                    0116 转发标题模板，占位符 {{name}} 姓名 / {{title}} 职位 / {{company}} 企业简称；
+                    空串=清空回端上内置默认模板。写入侧去首尾空白、折叠连续空白并按 rune 截 60 字；
+                    指针语义，未提供保持原值（局部保存不会冲掉已配模板）。
                 staffStyleEnabled:
                   type: boolean
                   description: 0096 是否允许员工自选整体风格（后台「员工管理 → 员工自助样式」）；指针语义，未提供保持原值。关闭后员工覆盖保留但不生效
