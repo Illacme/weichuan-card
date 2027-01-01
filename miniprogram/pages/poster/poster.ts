@@ -520,6 +520,16 @@ export const DEFAULT_POSTER_COPYWRITING = [
   '交个朋友，我是{{name}}（{{company}}），电话 {{phone}}，需要时找我。',
 ]
 
+// 访客态的转发文案（第二百零七轮）：收到别人海报的人在访客态也能一键复制，
+// 但文案必须是**第三人称推荐**——第一人称「我是…」让访客以自己的名义发出
+// 写着员工信息的话术，等于冒充员工。占位符仍替换成海报主人员工的信息，
+// 由 fillPosterCopywriting 统一填充（与本人文案同一套约定）。
+export const DEFAULT_POSTER_SHARE_COPYWRITING = [
+  '推荐一位靠谱的朋友：{{company}} {{title}} {{name}}，电话 {{phone}}，有需要可以找他。',
+  '我的朋友 {{name}}（{{company}}{{title}}）专业靠谱，有需要可以联系 {{phone}}。',
+  '身边有需要的朋友可以找 {{company}} 的{{title}}{{name}}，联系方式 {{phone}}，帮忙推荐一下。',
+]
+
 // 把一条文案模板里的占位符替换成当前员工信息；缺失字段替换为空串。
 export function fillPosterCopywriting(tpl: string, card: any): string {
   const emp = (card && card.employee) || {}
@@ -1138,10 +1148,14 @@ Page({
     // 0097：跟随企业的员工即使没有设置行（exists=false），也以服务端下发的生效版式
     // （企业模板）为准——否则新员工永远看不到企业模板，只有自己改过的人看得到。
     // 朋友圈文案（0109）：仅本人端计算并展示入口；公开快照不下发文案，访客也不需要。
+    // 第二百零七轮：访客态改用**第三人称转发文案**（内置模板），收到海报的人
+    // 也能一键复制帮员工转发——第一人称「我是…」让访客冒充员工，不合适。
     const rawCopy = pd && Array.isArray(pd.copywriting) && pd.copywriting.length
       ? pd.copywriting
       : DEFAULT_POSTER_COPYWRITING
-    const copywritingList = owner ? buildCopywritingList(rawCopy, cardResp) : []
+    const copywritingList = owner
+      ? buildCopywritingList(rawCopy, cardResp)
+      : buildCopywritingList(DEFAULT_POSTER_SHARE_COPYWRITING, cardResp)
     const followCompany = !!(pd && pd.followCompany === true)
     const companyTemplate = !!(pd && pd.companyTemplate === true)
     const companyLayout = pd && pd.companyLayout ? normalizeLayout(pd.companyLayout) : null
@@ -1813,8 +1827,9 @@ Page({
   stopModalMove() {},
   // 朋友圈文案（0109）：海报页底部入口打开弹层，列出自定义/通用文案（已填好
   // 当前员工姓名、公司、电话），点「一键复制」写入剪贴板后引导去朋友圈粘贴。
+  // 第二百零七轮：访客态也开放（按钮显示「转发文案」，列表是第三人称推荐话术），
+  // 守卫从 canEdit 改为「列表为空」——数据还没回来时提示稍候。
   openCopywriting() {
-    if (!this.data.canEdit) return
     if (!(this.data.copywritingList || []).length) {
       wx.showToast({ title: '文案生成中，请稍候', icon: 'none' })
       return

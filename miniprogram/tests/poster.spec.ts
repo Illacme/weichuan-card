@@ -2412,6 +2412,30 @@ describe('poster 页 · 公开快照与只读态', () => {
     expect(page.data.visitorTip).toContain('张伟')
   })
 
+  it('访客：朋友圈文案换第三人称转发话术，按钮显示「转发文案」（第二百零七轮）', async () => {
+    const page = await bootVisitor() // 无 empToken
+    expect(page.data.canEdit).toBe(false)
+    // 访客也有可复制文案——但必须是第三人称推荐话术：不含第一人称「我是…」，
+    // 占位符替换的是海报主人的信息（帮 TA 转发，不是冒充 TA）
+    expect(page.data.copywritingList.length).toBeGreaterThan(0)
+    for (const t of page.data.copywritingList) {
+      expect(t.startsWith('我是')).toBe(false)
+      expect(t).toContain('张伟')
+    }
+    // 弹层能打开（旧实现 canEdit 守卫会直接 return）
+    page.openCopywriting()
+    expect(page.data.copywritingOpen).toBe(true)
+    page.closeCopywriting()
+    expect(page.data.copywritingOpen).toBe(false)
+  })
+
+  it('本人：文案仍是第一人称企业/默认话术（不受访客转发档影响）', async () => {
+    const page = await bootVisitor({ empToken: 'tk-1' }, null, '42', SNAPSHOT)
+    expect(page.data.canEdit).toBe(true)
+    expect(page.data.copywritingList.length).toBeGreaterThan(0)
+    expect(page.data.copywritingList.some((t: string) => t.startsWith('我是'))).toBe(true)
+  })
+
   // 访客手机上的本机缓存跟员工排的版式无关：读它会让「别人看到的」
   // 和「员工排的」对不上（员工自己那份存在他自己手机 + 服务端账号里）
   it('访客：本机缓存不生效（别人手机上的偏好与我无关）', async () => {
@@ -3495,6 +3519,18 @@ describe('poster 页 · 自定义文字独立拖动', () => {
       expect(hits[0].text).toBe('一句话标语')
       expect(geo.customText).toBeTruthy()
     }
+  })
+
+  it('静态守门：文案按钮按「有文案」渲染、两态各自标题（访客转发档，第二百零七轮）', () => {
+    const dir = dirname(fileURLToPath(import.meta.url))
+    const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    // 条件从 canEdit 放宽为「有文案可复制」：访客态也有转发文案列表
+    expect(wxml).toContain('wx:if="{{copywritingList.length}}"')
+    expect(wxml).toContain("{{canEdit ? '朋友圈文案' : '转发文案'}}")
+    // 本人入口文案与访客转发话术两套模板并存
+    const src = readFileSync(resolve(dir, '../pages/poster/poster.ts'), 'utf8')
+    expect(src).toContain('DEFAULT_POSTER_SHARE_COPYWRITING')
+    expect(src).toMatch(/推荐一位靠谱的朋友/)
   })
 
   it('静态守门：WXML 热区在二维码之后、位置页签含标语行，CSS 有显形样式', () => {

@@ -4,8 +4,9 @@
 //  1. 占位符按当前员工姓名 / 公司 / 电话 / 职位替换；多条时去重、过滤非字符串；
 //  2. 员工端从 /api/employee/poster-prefs 拿到企业文案；没下发时回落通用模板；
 //  3. 点「一键复制」把替换好的文案写进剪贴板、关闭弹层并提示去朋友圈；
-//  4. 访客只读态不展示入口、不预生成文案；弹层支持 × / 遮罩关闭；
-//  5. wxml / wxss 守门：入口在底栏且仅在 canEdit 时显示，弹层层级高于底栏。
+//  4. 访客只读态（第二百零七轮改）也有入口与文案——但换**第三人称转发话术**，
+//     不再是第一人称「我是…」（访客复制发朋友圈帮 TA 推荐，不冒充员工）；
+//  5. wxml / wxss 守门：入口在底栏且按「有文案」渲染，两态各自标题，弹层层级高于底栏。
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -219,14 +220,21 @@ describe('poster 页 · 朋友圈文案入口与一键复制', () => {
     expect(page.data.copywritingList[1]).toContain('微传科技有限公司')
   })
 
-  it('访客只读态（未登录 / 打开别人的海报）：不展示入口、不生成文案', async () => {
+  it('访客只读态（未登录 / 打开别人的海报）：有入口与文案，但换成第三人称转发话术', async () => {
     const page = await boot({
       code: 0,
       data: { exists: false, staffId: 99, layout: LAYOUT, companyLayout: LAYOUT, bgId: '', backgrounds: [] },
     }, { token: false })
     expect(page.data.canEdit).toBe(false)
-    expect(page.data.copywritingList).toEqual([])
+    expect(page.data.copywritingList.length).toBeGreaterThan(0)
+    // 第三人称推荐话术：绝不出现第一人称「我是…」（那是员工自己的朋友圈话术）
+    for (const t of page.data.copywritingList) {
+      expect(t.startsWith('我是')).toBe(false)
+      expect(t.length).toBeGreaterThan(0)
+    }
     page.openCopywriting()
+    expect(page.data.copywritingOpen).toBe(true)
+    page.closeCopywriting()
     expect(page.data.copywritingOpen).toBe(false)
   })
 })
@@ -236,14 +244,16 @@ describe('poster 朋友圈文案 · wxml / wxss 守门', () => {
   const wxml = readFileSync(resolve(dir, '../pages/poster/poster.wxml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '')
   const css = readFileSync(resolve(dir, '../app.wxss'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
-  it('底栏有「朋友圈文案」入口，仅本人可编辑时显示，点击打开弹层', () => {
+  it('底栏有文案入口：按「有文案」渲染，本人「朋友圈文案」/ 访客「转发文案」两态标题', () => {
     const actions = wxml.slice(wxml.indexOf('<view class="actions"'))
     expect(actions).toContain('bindtap="openCopywriting"')
-    expect(actions).toContain('wx:if="{{canEdit}}"')
-    expect(actions).toContain('朋友圈文案')
+    expect(actions).toContain('wx:if="{{copywritingList.length}}"')
+    expect(actions).toContain("{{canEdit ? '朋友圈文案' : '转发文案'}}")
     expect(wxml).toContain('class="copy-modal-mask" wx:if="{{copywritingOpen}}" catchtap="closeCopywriting"')
     expect(wxml).toContain('catchtap="copyPosterCopywriting"')
     expect(wxml).toContain('wx:for="{{copywritingList}}"')
+    // 弹层标题/说明也按态区分
+    expect(wxml).toContain("{{canEdit ? '选一条一键复制，打开朋友圈粘贴发布即可' : '选一条一键复制，发朋友圈帮 TA 推荐即可'}}")
   })
 
   it('弹层层级高于底栏（z-index 20）且按钮样式与主色一致', () => {
