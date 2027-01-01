@@ -8,6 +8,10 @@ import { SOURCE_COMPANY_ID } from '../../../utils/sourceConfig'
 import { BUILD_HASH, BUILD_TIME } from '../../../utils/buildInfo'
 import { probePosterFontsOnPage } from '../../../utils/posterFontDiag'
 
+// 独立版企业门面副标题缺省文案（0113，与后端 model.DefaultMPOrgTagline 同文案）：
+// 后台未配置或老后端未下发 orgTagline 时用这一句，升级零视觉突变。
+const DEFAULT_ORG_SUBTITLE = '企业专属数字名片 · 连接每一次商务相遇'
+
 // 员工「我的」页（tabBar）：未登录给登录 / 申请开通入口，已登录给名片与账号操作。
 // 数据在 onShow 拉取而非 onLoad——从登录页 / 编辑页返回时需要刷新登录态与资料。
 Page({
@@ -70,6 +74,8 @@ Page({
     // 平台版由企业切换条承担身份选择，不读这一份（避免与用户粘滞选择打架）。
     isStandalone: SOURCE_COMPANY_ID !== 0,
     orgName: '',
+    // 企业门面副标题（0113）：/api/company.orgTagline，空回落默认一行文案。
+    orgSubtitle: DEFAULT_ORG_SUBTITLE,
     orgLogo: '',
     orgInitial: '',
     // LOGO 加载失败记 URL（见 utils/thumb.ts onImgFail），失败退到首字占位
@@ -120,6 +126,7 @@ Page({
       ;(this as any)._orgLoaded = true
       this.setData({
         orgName: name,
+        orgSubtitle: String(d.orgTagline || '').trim() || DEFAULT_ORG_SUBTITLE,
         orgLogo: d.logo ? assetUrl(d.logo) : '',
         orgInitial: name.slice(0, 1),
         orgLogoFail: '',

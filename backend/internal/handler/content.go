@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"weichuan/internal/audit"
 	"weichuan/internal/config"
@@ -100,9 +101,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			Address string `json:"address"`
 			Tel     string `json:"tel"`
 			Logo    string `json:"logo"`
+			// 0113：独立版「我的」页企业门面副标题；空串=回落默认，≤40 字符。
+			MPOrgTagline string `json:"mpOrgTagline"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		req.MPOrgTagline = strings.TrimSpace(req.MPOrgTagline)
+		if utf8.RuneCountInString(req.MPOrgTagline) > 40 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "门面副标题最多 40 字"})
 			return
 		}
 		// 写入侧归一（第五十九轮）：落库前把资源字段收敛成带归属前缀的裸键。
@@ -117,7 +125,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		var ci model.CompanyInfo
 		if db.First(&ci, "company_id = ?", cid).Error != nil {
 			// 新建：档位缺省 large，展示档位由样式页维护。
-			ci = model.CompanyInfo{CompanyID: cid, FullName: req.FullName, ShortName: req.ShortName, CompanyNameScale: model.DefaultTextScale, Address: req.Address, Tel: req.Tel, Logo: req.Logo}
+			ci = model.CompanyInfo{CompanyID: cid, FullName: req.FullName, ShortName: req.ShortName, CompanyNameScale: model.DefaultTextScale, Address: req.Address, Tel: req.Tel, Logo: req.Logo, MPOrgTagline: req.MPOrgTagline}
 			if err := db.Create(&ci).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（新建）", "保存失败，请稍后重试", err)
 				return
@@ -126,6 +134,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			updates := map[string]interface{}{
 				"full_name": req.FullName, "short_name": req.ShortName,
 				"address": req.Address, "tel": req.Tel, "logo": req.Logo,
+				"mp_org_tagline": req.MPOrgTagline,
 			}
 			if err := db.Model(&ci).Updates(updates).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（更新）", "保存失败，请稍后重试", err)
@@ -138,6 +147,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			ci.Address = req.Address
 			ci.Tel = req.Tel
 			ci.Logo = req.Logo
+			ci.MPOrgTagline = req.MPOrgTagline
 		}
 		// 已经落库了，这里解析的是**副本**：直接改 ci 再 Save 会把 /uploads/t/5/x.jpg
 		// 写回库，形态从裸键退回历史形态且无任何报错（见 model/refs.go 的落地纪律）。

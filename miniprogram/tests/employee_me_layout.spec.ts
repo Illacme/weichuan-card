@@ -146,6 +146,7 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     expect(p.data.isStandalone).toBe(true)
     expect(p.data.showCompanyRegister).toBe(false)
     expect(p.data.orgName).toBe('朗汇机电')
+    expect(p.data.orgSubtitle).toBe('企业专属数字名片 · 连接每一次商务相遇')
     expect(p.data.orgLogo).toBe('https://cdn.test/p/logo.png')
     expect(p.data.orgInitial).toBe('朗')
     expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/company').length).toBe(1)
@@ -156,6 +157,31 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     p.onShow()
     await flush()
     expect(mocks.request.mock.calls.filter((c: any[]) => c[1] === '/api/company').length).toBe(1)
+  })
+
+  it('独立版门面副标题优先取后台配置的 orgTagline，空/缺失回落默认一行文案', async () => {
+    vi.doMock('../utils/sourceConfig', () => ({ SOURCE_COMPANY_ID: 101 }))
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/company') {
+        return { code: 0, data: { shortName: '朗汇机电', orgTagline: '朗汇官方商务名片门户' } }
+      }
+      return {}
+    })
+    let p = await page()
+    p.onShow()
+    await flush()
+    expect(p.data.orgSubtitle).toBe('朗汇官方商务名片门户')
+
+    mocks.request.mockImplementation(async (_m: string, path: string) => {
+      if (path === '/api/company') {
+        return { code: 0, data: { shortName: '朗汇机电', orgTagline: '   ' } }
+      }
+      return {}
+    })
+    p = await page()
+    p.onShow()
+    await flush()
+    expect(p.data.orgSubtitle).toBe('企业专属数字名片 · 连接每一次商务相遇')
   })
 
   it('独立版企业身份读取失败时静默隐藏身份行，不阻塞登录/申请入口', async () => {
@@ -180,9 +206,9 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     expect(guest).toContain('{{orgName}}')
     expect(guest).toContain('{{orgInitial}}')
     // 定位说明而非「欢迎回来」：未登录首屏可能是首次访问，不对访客预设复访，
-    // 且企业身份门面用「企业专属数字名片 + 商务价值收尾」（与平台版门户文案区分）
-    expect(guest).toContain('企业专属数字名片')
-    expect(guest).toContain('以官方身份，连接每一次商务相遇')
+    // 副标题可后台配置（orgSubtitle），默认「企业专属数字名片 · 连接每一次商务相遇」
+    expect(guest).toContain('class="me-org-sub">{{orgSubtitle}}</view>')
+    expect(guest).not.toContain('以官方身份，连接每一次商务相遇')
     expect(guest).not.toContain('欢迎回来')
     const orgAt = guest.indexOf('class="me-org"')
     expect(orgAt).toBeGreaterThan(guest.indexOf('<company-switch'))
@@ -193,7 +219,7 @@ describe('未登录态按身份分卡（平台版 / 独立版）', () => {
     const css = readFileSync(WXSS_PATH, 'utf-8')
     for (const sel of ['.me-brand', '.me-brand-sub', '.me-card', '.me-card-register',
       '.me-register-icon', '.me-actions', '.me-apply-btn', '.me-privacy',
-      '.me-org', '.me-org-logo', '.me-org-logo-ph', '.me-org-name', '.me-org-sub', '.me-org-tagline']) {
+      '.me-org', '.me-org-logo', '.me-org-logo-ph', '.me-org-name', '.me-org-sub']) {
       expect(css, `缺少 ${sel}`).toContain(sel)
     }
     // 1. 栅格统一：页面左右 20rpx，嵌入的 .guest 不再叠一层横向 padding；已登录 .section 改圆角卡

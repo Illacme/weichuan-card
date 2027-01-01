@@ -67,7 +67,9 @@ CREATE TABLE IF NOT EXISTS company_infos (
   UNIQUE INDEX uk_company_info_company (company_id),
   mp_entry_mode VARCHAR(16) NOT NULL DEFAULT 'wall' COMMENT '小程序裸启动落地页：wall=名片墙 / staff=指定员工名片',
   mp_entry_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT 'mode=staff 时的员工 staff_id；0 表示未指定（回落名片墙）',
-  company_name_scale VARCHAR(16) NOT NULL DEFAULT 'large' COMMENT '首页公司名展示档位 large/medium/small/hidden'
+  company_name_scale VARCHAR(16) NOT NULL DEFAULT 'large' COMMENT '首页公司名展示档位 large/medium/small/hidden',
+  mp_org_tagline VARCHAR(80) NOT NULL DEFAULT ''
+  COMMENT '独立版我的页企业门面副标题，空=默认文案（0113）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_profiles (

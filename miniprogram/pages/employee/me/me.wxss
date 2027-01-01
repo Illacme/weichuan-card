@@ -97,17 +97,11 @@
   white-space: nowrap;
 }
 
+/* 企业门面副标题：管理后台「公司信息 → 门面副标题」可配，留空回落默认一行文案 */
 .me-org-sub {
   margin-top: 6rpx;
   font-size: 24rpx;
   color: #8a94a0;
-}
-
-/* 副标题收尾句：比定位行再淡一档、再小一号，形成「企业名 → 定位 → 价值」层次 */
-.me-org-tagline {
-  margin-top: 2rpx;
-  font-size: 20rpx;
-  color: #a3acb8;
 }
 
 .me-entry > .me-card {

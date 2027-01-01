@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -131,6 +132,18 @@ type Company struct {
 	IndustryPackSnapshot *string `gorm:"column:industry_pack_snapshot;type:text" json:"-"`
 }
 
+// DefaultMPOrgTagline 独立版「我的」页企业门面副标题缺省文案（0113）。
+// 与小程序端缺省值同文案：老后端 / 未配置企业都落这一句，后台留空即恢复默认。
+const DefaultMPOrgTagline = "企业专属数字名片 · 连接每一次商务相遇"
+
+// EffectiveMPOrgTagline 返回实际展示的门面副标题，空配置回落默认。
+func EffectiveMPOrgTagline(custom string) string {
+	if s := strings.TrimSpace(custom); s != "" {
+		return s
+	}
+	return DefaultMPOrgTagline
+}
+
 // TableName 显式指定单数表名：GORM 默认会把 Company 复数化为 companies，
 // 与 migrations/0011 的 company 表不一致（开发/生产两张名）。
 func (Company) TableName() string { return "company" }
@@ -149,6 +162,9 @@ type CompanyInfo struct {
 	Address          string `gorm:"column:address" json:"address"`
 	Tel              string `gorm:"column:tel" json:"tel"`
 	Logo             string `gorm:"column:logo" json:"logo"`
+	// MPOrgTagline 独立版小程序「我的」未登录首屏的企业门面副标题（0113）。
+	// 空串 = 用 DefaultMPOrgTagline，存量租户升级零视觉突变。
+	MPOrgTagline string `gorm:"column:mp_org_tagline;size:80;not null;default:''" json:"mpOrgTagline"`
 
 	// ---- 小程序「默认进入」（0034）：裸启动落到名片墙还是某个员工的名片 ----
 	//

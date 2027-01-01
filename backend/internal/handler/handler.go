@@ -175,6 +175,8 @@ func New(db *gorm.DB) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{
 			"id": comp.ID, "name": comp.Name, "status": comp.Status,
 			"shortName": ci.ShortName, "logo": model.ResolveResourceRef(ci.Logo, origin),
+			// 0113：独立版「我的」页企业门面副标题，企业未配置时回落默认文案。
+			"orgTagline": model.EffectiveMPOrgTagline(ci.MPOrgTagline),
 		}})
 	})
 

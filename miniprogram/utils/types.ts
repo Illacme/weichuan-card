@@ -68,6 +68,8 @@ export interface CompanyInfo {
   /** 裸启动落地：wall（名片墙，缺省）/ staff（直接进指定员工名片） */
   mpEntryMode: string
   mpEntryStaffId: number
+  /** 独立版「我的」页企业门面副标题，空=默认文案 */
+  mpOrgTagline: string
 }
 
 /**

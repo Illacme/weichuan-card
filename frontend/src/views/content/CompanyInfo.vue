@@ -13,6 +13,12 @@
         <el-input v-model="form.shortName" placeholder="小程序顶栏居中展示，留空则显示企业全称" />
         <div class="field-tip">仅作为小程序中的显示值使用，和后台左边栏顶部标识没有关联</div>
       </el-form-item>
+      <!-- 0113：独立版小程序「我的」页企业名下方门面副标题，留空回落默认文案 -->
+      <el-form-item label="门面副标题">
+        <el-input v-model="form.mpOrgTagline" maxlength="40" show-word-limit
+          placeholder="默认：企业专属数字名片 · 连接每一次商务相遇" />
+        <div class="field-tip">独立版小程序「我的」页企业 LOGO 与企业名下方展示；留空使用默认文案</div>
+      </el-form-item>
       <!-- 首页公司名 / 简介文字的展示档位（大/中/小/关闭）已迁到
            「小程序设置 → 名片页面样式」页签，与首页背景、板块顺序等版式配置放一起。 -->
       <el-form-item label="地址">
@@ -51,6 +57,7 @@ const form = reactive({
   id: 1,
   fullName: '',
   shortName: '',
+  mpOrgTagline: '',
   address: '',
   tel: '',
   logo: '',
@@ -75,6 +82,7 @@ async function save() {
     await saveCompanyInfo({
       fullName: form.fullName,
       shortName: form.shortName,
+      mpOrgTagline: form.mpOrgTagline,
       address: form.address,
       tel: form.tel,
       logo: form.logo,
