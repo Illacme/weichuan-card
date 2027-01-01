@@ -9173,3 +9173,15 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **验收**：后端 `go test ./...` 全绿（handler 177s）；共享 Vitest 全量 **201 文件 / 3537 例**全绿；`vue-tsc`、`npm run build`、打包 `--check / --selftest` 通过。
 - **线上**：功能提交 `da0d6671` → `deploy_backend.sh`（sha256 `4870a63ba589bd51…`，pid 1871457 → 1881134，迁移 117 个一致、`[MIGRATE] 已应用 1 个迁移：0117_company_portal_card_fields.sql`、ready 200）→ `deploy_frontend.sh`（壳 `index-vsiz1EQf.js` → `index-D6APm11l.js`，线上 `CompanyInfo-zDhBtoJb.js` 实测含「平台门户卡片展示」）→ 盖章 `cce7c980` → 重建同步 platform/langhui → 体验版 **1.0.140**：朗汇 id=275（29s）、平台 id=276（30s），一次成功。线上匿名实测 `GET /api/public/portal-companies` 三条企业均返回 `industry / tagline / address`（未配置为空串，端上不展示，回归零变化）。
 - 提审提示：1.0.140（朗汇 275 / 平台 276）及 1.0.138 之后版本仍须在 mp.weixin.qq.com 后台人工提审发布。
+
+## 第二百一十八轮：门户企业卡片配置并入「小程序设置 → 企业门面」（2027-01-01）
+
+上线后用户反馈：平台门户卡片展示内容应该和小程序设置中的「企业门面」合并到一起。两者都是「企业对外露出的门面信息」，分处「公司信息」与「小程序设置」两个菜单不符合配置心智，本轮做后台信息架构收口。
+
+- **后台合并**：
+  - `CompanyInfo.vue`（公司信息）移除「平台门户卡片展示」分组，回到全称 / 简称 / 地址 / 座机 / LOGO 五个字段；保存不提交门面字段（后端指针语义 nil=不写，不会冲掉）。
+  - `MpOrgIdentity.vue`（小程序设置 → 企业门面）扩为两块：「独立版『我的』首屏」门面副标题（原样）+「平台门户企业卡片展示」行业标签（≤20 字）/ 一句话简介（≤40 字）/ 区域地址（≤40 字），每项留空不显示。新增与小程序门户卡片同构的**实时预览**（首字 LOGO 占位 + 名称 + 行业徽标 + 简介 + 简称不同时回退全称 + 区域地址，空值节点不渲染）。
+  - 脏检查覆盖 4 个门面字段（只改门户三项也算未保存修改，切换页签 / 离开页面照常确认）；保存整单带回其余公司信息字段 + 4 个门面字段；成功提示改为「已保存企业门面设置，访客下次进入小程序即可看到」。`MpSettings.vue` 页签注释与脏检查说明同步。
+- **无后端 / 小程序改动**：0117 接口字段与指针语义、`/api/public/portal-companies` 7 项出参、小程序门户卡片渲染均不变；本轮仅后台前端，不重新上传体验版。
+- **测试**：`CompanyInfo.spec.ts` 还原 5 字段 payload 断言并显式断言不提交 `mpOrgTagline / portalIndustry / portalTagline / portalAddress`；`MpOrgIdentity.spec.ts` 新增 2 例（门户三项回填 + 预览联动 + 仅改门户字段也 dirty + 清空节点消失 + 保存提交空串；缺省按空串回显）；共享 Vitest 全量 **201 文件 / 3538 例**全绿，`vue-tsc`、`npm run build` 通过。
+- **线上**：提交 `946dfee5` → `deploy_frontend.sh`（壳 `index-D6APm11l.js` → `index-CiK7GUK3.js`，线上 `MpSettings-1rKzS25c.js` 含「平台门户企业卡片展示」与卡片预览文案，`CompanyInfo` 分块已不再含该分组）；后端仍 pid 1881134 / sha256 `4870a63ba589bd51…` 未动；体验版仍为 1.0.140（朗汇 275 / 平台 276，待网页人工提审）。
