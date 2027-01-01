@@ -843,5 +843,7 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
   created_at    DATETIME    NULL,
   updated_at    DATETIME    NULL,
   PRIMARY KEY (id),
-  UNIQUE KEY uniq_weekly_report_company_period (company_id, period)
+  UNIQUE KEY uniq_weekly_report_company_period (company_id, period),
+  poster_saves INT NOT NULL DEFAULT 0 COMMENT '区间海报保存次数（poster_save 事件数）',
+  poster_users INT NOT NULL DEFAULT 0 COMMENT '区间保存过海报的去重员工数'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='每周经营周报快照与去重（C2，0110）';

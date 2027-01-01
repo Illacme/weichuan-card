@@ -67,13 +67,23 @@ type weeklyReportLeadRow struct {
 	Lost      int64 `gorm:"column:lost"`
 }
 
+// weeklyReportPosterRow 按企业分组的海报保存聚合行（0111，第二百零七轮）。
+// stat_events 进水口已按员工归属企业落好 company_id，直接分组即可。
+type weeklyReportPosterRow struct {
+	CompanyID int64 `gorm:"column:company_id"`
+	Saves     int64 `gorm:"column:saves"`
+	Users     int64 `gorm:"column:users"`
+}
+
 // weeklyReportStats 一份周报快照（企业 / 平台汇总共用）。
 type weeklyReportStats struct {
-	Visitors  int64
-	Leads     int64
-	Contacted int64
-	Won       int64
-	Lost      int64
+	Visitors    int64
+	Leads       int64
+	Contacted   int64
+	Won         int64
+	Lost        int64
+	PosterSaves int64 // 区间海报保存次数（员工发朋友圈前最后一步的代理信号）
+	PosterUsers int64 // 区间保存过海报的去重员工数（功能渗透率）
 }
 
 // weeklyReportSchedule 判断 now 是否已到本周的周报发送时间，并给出报告周期
@@ -163,6 +173,28 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 		}
 	}
 
+	// 1.5 区间海报保存（0111，第二百零七轮）：员工把海报存进相册 = 发朋友圈前
+	//     最后一步，是「每日换一张」功能使用率最强的代理信号。按次数与去重
+	//     员工数两个口径聚合。与访客统计同构：stat_events 只存 staff_id，
+	//     经 employees 归到企业再聚合（企业视频 staff_id=0 是 video_play 不混）。
+	posterMap := map[int64]weeklyReportPosterRow{}
+	{
+		var rows []weeklyReportPosterRow
+		if err := db.Table("stat_events").
+			Joins("JOIN employees ON employees.staff_id = stat_events.staff_id").
+			Where("stat_events.event_type = ?", "poster_save").
+			Where("stat_events.stat_date >= ? AND stat_events.stat_date <= ?", startDate, endInclDate).
+			Select("employees.company_id AS company_id, COUNT(*) AS "+sqlQuote(db, "saves")+
+				", COUNT(DISTINCT stat_events.staff_id) AS "+sqlQuote(db, "users")).
+			Group("employees.company_id").Scan(&rows).Error; err != nil {
+			log.Printf("[WEEKLY][REPORT] 统计区间海报保存失败：%v", err)
+			return
+		}
+		for _, r := range rows {
+			posterMap[r.CompanyID] = r
+		}
+	}
+
 	// 2. 区间线索：按提交时间（created_at）收窄，与线索转化看板同一口径。
 	//    已跟进 = 状态非待联系，或已记最近跟进时间，或存在跟进记录（EXISTS 兜底
 	//    跟进后未改状态的旧数据），与 lead_funnel.go 的 isContacted 同义。
@@ -189,18 +221,23 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 	var platformStats weeklyReportStats
 	for _, comp := range comps {
 		lr := leadMap[comp.ID]
+		pr := posterMap[comp.ID]
 		st := weeklyReportStats{
-			Visitors:  visitorCnt[comp.ID],
-			Leads:     lr.Leads,
-			Contacted: lr.Contacted,
-			Won:       lr.Won,
-			Lost:      lr.Lost,
+			Visitors:    visitorCnt[comp.ID],
+			Leads:       lr.Leads,
+			Contacted:   lr.Contacted,
+			Won:         lr.Won,
+			Lost:        lr.Lost,
+			PosterSaves: pr.Saves,
+			PosterUsers: pr.Users,
 		}
 		platformStats.Visitors += st.Visitors
 		platformStats.Leads += st.Leads
 		platformStats.Contacted += st.Contacted
 		platformStats.Won += st.Won
 		platformStats.Lost += st.Lost
+		platformStats.PosterSaves += st.PosterSaves
+		platformStats.PosterUsers += st.PosterUsers
 
 		// 停用企业不提醒：它本来就不提供服务，发周报只会制造噪音。
 		if comp.Status != "" && comp.Status != "enabled" {
@@ -233,11 +270,13 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 		})
 		// 企业微信群机器人（企微 / 钉钉 / 飞书）：同一条周报推群，不占管理员的
 		// 微信一次性订阅配额；内容只有聚合计数与日期区间，不带任何访客 PII。
+		// 海报统计（第二百零七轮）：让管理员每周看到海报功能的渗透与活跃——
+		// 使用率是整个获客闭环的引擎。
 		dispatchWecomReminder(db, wecomReminderNotice{
 			CompanyID: comp.ID,
 			Title:     "上周经营周报",
-			Summary: fmt.Sprintf("%s~%s 访客 %d · 线索 %d · 已跟进 %d · 成交 %d",
-				startDate[5:], endInclDate[5:], st.Visitors, st.Leads, st.Contacted, st.Won),
+			Summary: fmt.Sprintf("%s~%s 访客 %d · 线索 %d · 已跟进 %d · 成交 %d · 海报保存 %d 次/%d 人",
+				startDate[5:], endInclDate[5:], st.Visitors, st.Leads, st.Contacted, st.Won, st.PosterSaves, st.PosterUsers),
 			Hint: "登录管理后台或小程序「线索转化」查看明细",
 		})
 	}
@@ -253,7 +292,7 @@ func CheckWeeklyReport(db *gorm.DB, cfg config.Config, now time.Time) {
 			dispatchPlatformAdminTodo(db, cfg, adminTodoNotice{
 				Subject: "平台运营周报",
 				Summary: fmt.Sprintf("访客%d 线索%d 成交%d", platformStats.Visitors, platformStats.Leads, platformStats.Won),
-				Remark:  fmt.Sprintf("活跃企业 %d 家", active),
+				Remark:  fmt.Sprintf("活跃企业 %d 家 · 海报保存 %d 次", active, platformStats.PosterSaves),
 				Page:    "pages/admin/home/home",
 			})
 		}
@@ -285,6 +324,8 @@ func claimWeeklyReport(db *gorm.DB, companyID int64, period, startDate, endExclD
 		Contacted:   int(st.Contacted),
 		Won:         int(st.Won),
 		Lost:        int(st.Lost),
+		PosterSaves: int(st.PosterSaves),
+		PosterUsers: int(st.PosterUsers),
 		SentAt:      now,
 	}
 	if err := db.Create(&row).Error; err != nil {

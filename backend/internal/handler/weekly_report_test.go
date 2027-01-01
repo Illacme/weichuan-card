@@ -85,6 +85,15 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	// 企业 2 访客 1 人
 	mkStatEventWithVisitor(t, db, s3, "visit", "2025-12-31", "wr-v6", "scan")
 
+	// 海报保存（0111，第二百零七轮）：企业 1 区间内 3 次（张三 2 次 + 李四 1 次
+	// → 去重 2 人）；区间外（01-05）不计、企业视频 video_play 不是海报保存。
+	// 企业 2 无海报保存 → 0 次 / 0 人（快照与文案都要正确落 0）。
+	mkStatEvent(t, db, s1, "poster_save", "2025-12-29")
+	mkStatEvent(t, db, s1, "poster_save", "2025-12-31")
+	mkStatEvent(t, db, s2, "poster_save", "2026-01-02")
+	mkStatEvent(t, db, s1, "poster_save", "2026-01-05") // 区间外（本周一）
+	mkStatEvent(t, db, 0, "video_play", "2025-12-30")   // 企业视频，JOIN 归企业后不该混进海报统计
+
 	// 企业 1 线索 5 条（另加 2 条区间外诱饵）：
 	//  A 待联系未跟进       → 计入线索，不计已跟进
 	//  B 跟进中 + 最近跟进 → 已跟进
@@ -145,7 +154,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, "pages/admin/home/home", mp.Page)
 	require.Equal(t, "平台运营周报", mp.Data["thing1"])
 	require.Equal(t, "访客3 线索6 成交1", mp.Data["thing2"])
-	require.Equal(t, "活跃企业 2 家", mp.Data["thing3"])
+	require.Equal(t, "活跃企业 2 家 · 海报保存 3 次", mp.Data["thing3"])
 
 	// 群机器人：只有配了机器人的企业 1 收到一条，内容是日期区间 + 聚合计数
 	require.Len(t, *wecomSent, 1, "只有配了群机器人的企业 1 收到周报")
@@ -153,6 +162,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, testWecomWebhook, w.webhook)
 	require.Contains(t, w.content, "### 上周经营周报")
 	require.Contains(t, w.content, "12-29~01-04 访客 2 · 线索 5 · 已跟进 4 · 成交 1")
+	require.Contains(t, w.content, "海报保存 3 次/2 人", "群机器人摘要含海报使用统计（0111，第二百零七轮）")
 	require.Contains(t, w.content, "线索转化")
 
 	// 隐私：所有通知内容只有聚合计数，不带访客姓名 / 手机号 / 需求
@@ -178,17 +188,23 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 4, rows[0].Contacted)
 	require.Equal(t, 1, rows[0].Won)
 	require.Equal(t, 1, rows[0].Lost)
+	require.Equal(t, 3, rows[0].PosterSaves, "平台行累计区间内全部海报保存（企业 1 的 3 次）")
+	require.Equal(t, 2, rows[0].PosterUsers)
 	require.Equal(t, int64(1), rows[1].CompanyID)
 	require.Equal(t, 2, rows[1].Visitors)
 	require.Equal(t, 5, rows[1].Leads)
 	require.Equal(t, 4, rows[1].Contacted)
 	require.Equal(t, 1, rows[1].Won)
 	require.Equal(t, 1, rows[1].Lost)
+	require.Equal(t, 3, rows[1].PosterSaves, "企业 1：张三 2 次 + 李四 1 次")
+	require.Equal(t, 2, rows[1].PosterUsers, "按去重员工数，不是按次数")
 	require.False(t, rows[1].SentAt.IsZero())
 	require.Equal(t, int64(2), rows[2].CompanyID)
 	require.Equal(t, 1, rows[2].Visitors)
 	require.Equal(t, 1, rows[2].Leads)
 	require.Equal(t, 0, rows[2].Contacted)
+	require.Equal(t, 0, rows[2].PosterSaves, "企业 2 无海报保存 → 快照正确落 0")
+	require.Equal(t, 0, rows[2].PosterUsers)
 
 	// 同一周再次扫描（模拟 ticker 下一次 / 重启补扫）：不重复发、不新增占位行
 	CheckWeeklyReport(db, config.Config{}, now.Add(time.Hour))
@@ -213,7 +229,7 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, "访客1 线索1 成交1", lastC1.Data["thing2"], "区间左闭右开：01-05 00:00 的线索计入下一周")
 	lastPlatform := byOpenid["o-wr-platform"][len(byOpenid["o-wr-platform"])-1]
 	require.Equal(t, "访客1 线索1 成交1", lastPlatform.Data["thing2"])
-	require.Equal(t, "活跃企业 1 家", lastPlatform.Data["thing3"], "停用企业不计入活跃企业")
+	require.Equal(t, "活跃企业 1 家 · 海报保存 1 次", lastPlatform.Data["thing3"], "停用企业不计入活跃企业；01-05 的海报保存计入下一周")
 
 	rows = nil
 	require.NoError(t, db.Order("company_id asc, period asc").Find(&rows).Error)
@@ -229,12 +245,16 @@ func TestWeeklyReportSendsAndDedupes(t *testing.T) {
 	require.Equal(t, 1, nextRows[0].Visitors)
 	require.Equal(t, 1, nextRows[0].Leads)
 	require.Equal(t, 1, nextRows[0].Won)
+	require.Equal(t, 1, nextRows[0].PosterSaves, "上周一 01-05 的海报保存落入下一周区间（左闭右开边界）")
+	require.Equal(t, 1, nextRows[0].PosterUsers)
 	require.Equal(t, int64(1), nextRows[1].CompanyID)
 	require.Equal(t, 1, nextRows[1].Visitors)
 	require.Equal(t, 1, nextRows[1].Leads)
 	require.Equal(t, 1, nextRows[1].Contacted)
 	require.Equal(t, 1, nextRows[1].Won)
 	require.Equal(t, 0, nextRows[1].Lost)
+	require.Equal(t, 1, nextRows[1].PosterSaves)
+	require.Equal(t, 1, nextRows[1].PosterUsers)
 }
 
 func TestWeeklyReportRespectsDisabledSetting(t *testing.T) {

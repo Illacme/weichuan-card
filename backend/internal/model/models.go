@@ -1447,6 +1447,11 @@ type WeeklyReport struct {
 	Contacted   int       `gorm:"column:contacted;not null;default:0" json:"contacted"`
 	Won         int       `gorm:"column:won;not null;default:0" json:"won"`
 	Lost        int       `gorm:"column:lost;not null;default:0" json:"lost"`
+	// PosterSaves / PosterUsers 海报使用统计（0111，第二百零七轮）：区间内
+	// poster_save 事件次数与去重员工数，从 stat_events 聚合写入快照。
+	// 「保存海报」是员工发朋友圈前最后一步，是海报功能使用率最强的代理信号。
+	PosterSaves int       `gorm:"column:poster_saves;not null;default:0" json:"posterSaves"`
+	PosterUsers int       `gorm:"column:poster_users;not null;default:0" json:"posterUsers"`
 	SentAt      time.Time `gorm:"column:sent_at" json:"sentAt"`
 	CreatedAt   time.Time `gorm:"column:created_at" json:"createdAt"`
 	UpdatedAt   time.Time `gorm:"column:updated_at" json:"updatedAt"`
