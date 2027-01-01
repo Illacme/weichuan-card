@@ -264,20 +264,22 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     expect(wxss).toMatch(/\.cc-nav-spacer\s*\{[^}]*background:\s*transparent/)
   })
 
-  it('左上角「我的」始终展示；从平台门户进来时返回箭头与它并排，标题对称避让', () => {
+  it('左上角「我的」始终展示；从平台门户进来时返回箭头与它并排、「我的」收窄为圆形图标钮，标题对称避让', () => {
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
     const ts = read('pages/company-card/company-card.ts')
     // 返回箭头仍只在栈里有上一页时出现（扫码落地页不出现无意义返回）
     expect(wxml).toMatch(/class="cc-nav-back[^"]*"[^>]*wx:if="\{\{canBack\}\}"/)
-    // 「我的」不再受 canBack 约束：扫码落地与从平台门户进入都能直接点
-    expect(wxml).not.toMatch(/class="cc-nav-me"[^>]*wx:if/)
-    expect(wxml).toMatch(/class="cc-nav-me"[^>]*bindtap="goMe"/)
+    // 「我的」胶囊本身不再受 canBack 约束（文字节点的 wx:if 是图标收窄逻辑，不算）
+    expect(wxml).not.toMatch(/class="cc-nav-me(?: \{\{|")[^"]*"[^>]*wx:if/)
+    expect(wxml).toMatch(/class="cc-nav-me \{\{canBack \? 'cc-nav-me-compact' : ''\}\}"[^>]*bindtap="goMe"/)
     expect(wxml).toContain('wc-user-icon')
+    // 文字只在无返回箭头的落地页渲染；并排时收窄为圆形图标钮（渐进式披露）
+    expect(wxml).toMatch(/class="cc-nav-me-text" wx:if="\{\{!canBack\}\}"/)
     expect(wxml).toContain('>我的<')
     // 顺序：返回箭头 → 我的 → 标题（我的紧随箭头右侧，标题绝对居中不参与 flex 挤压）
     const backIdx = wxml.indexOf('class="cc-nav-back')
-    const meIdx = wxml.indexOf('class="cc-nav-me"')
+    const meIdx = wxml.indexOf('class="cc-nav-me')
     const titleIdx = wxml.indexOf('class="cc-nav-title')
     expect(backIdx).toBeGreaterThan(-1)
     expect(meIdx).toBeGreaterThan(backIdx)
@@ -288,6 +290,11 @@ describe('企业名片页：高端品牌头、克制头像兜底与播放键收�
     // 胶囊必须走内容高度的 flex 项居中，不能被 absolute top/bottom 拉满整条 44px 导航条
     expect(navMe).not.toContain('position: absolute')
     expect(navMe).not.toContain('top: 0')
+    // 并排时的圆形图标钮：正圆 + 白色半透明底，图标不再带右侧间距
+    const compact = /\.cc-nav-me\.cc-nav-me-compact\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
+    expect(compact).toContain('padding: 10rpx')
+    expect(compact).toContain('border-radius: 50%')
+    expect(wxss).toContain('.cc-nav-me.cc-nav-me-compact .wc-user-icon { margin-right: 0; }')
     // 箭头与胶囊并排时同步下移 8rpx，两者垂直中心对齐右侧微信胶囊
     const navBack = /\.cc-nav-back\s*\{([^}]*)\}/.exec(wxss)?.[1] || ''
     expect(navBack).toContain('transform: translateY(8rpx)')

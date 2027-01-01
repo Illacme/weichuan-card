@@ -80,6 +80,15 @@
   transform: translateY(8rpx);
 }
 .cc-nav-me-hover { opacity: 0.8; }
+/* 与返回箭头并排时收窄为圆形图标钮：40rpx 图标 + 10rpx 内边距的正圆，
+   摘掉「我的」二字——空间紧张时图标 + 白色半透明圆底已足够自明，
+   视觉重量也与左侧返回箭头更平衡；落地页（无返回箭头）仍是文字胶囊。 */
+.cc-nav-me.cc-nav-me-compact {
+  padding: 10rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+}
+.cc-nav-me.cc-nav-me-compact .wc-user-icon { margin-right: 0; }
 .cc-nav-me-text {
   font-size: 26rpx;
   color: var(--wc-primary);
