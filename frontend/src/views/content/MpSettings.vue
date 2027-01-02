@@ -73,7 +73,7 @@
            HomeLayout.spec.ts 用源码 indexOf 钉死了，插一块就得改约定。
            页内再按服务端下发的 series 分「整体风格」与「品牌配色」两组。 -->
       <el-tab-pane label="外观风格" name="theme" lazy>
-        <p class="tab-intro">决定小程序长什么样：整体风格、品牌配色、模块变体、整页背景与名片卡背景、分享封面（转发缩略图）。</p>
+        <p class="tab-intro">决定员工名片页长什么样：整体风格、品牌配色、模块变体、整页背景与名片卡背景、分享封面（转发缩略图）。企业门户页统一采用企业门面形象，不随这里的设置或员工个人选择变化。</p>
         <MpTheme ref="themeRef" embedded />
       </el-tab-pane>
       <!-- 海报模板（0097）：企业统一员工「生成海报」的版式 / 配色 / 元素 / 尺寸。

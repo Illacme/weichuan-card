@@ -266,4 +266,15 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(maskAlpha, '启动遮罩应轻于 0.15').toBeTruthy()
     expect(Number(maskAlpha![1])).toBeLessThanOrEqual(0.15)
   })
+
+  it('视觉归属：企业门户页只沿用企业统一主题，不读取员工自选风格', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const indexTs = read('pages/index/index.ts')
+    for (const kw of ['staffStyle', 'staffCardBg', 'styleOverride', 'StaffStyleOverride']) {
+      expect(ts, `门户页不应读取员工自选样式 ${kw}`).not.toContain(kw)
+    }
+    // 员工名片页才按 /api/card 下发的自选覆盖套用主题
+    expect(indexTs).toContain('cs.styleId')
+    expect(indexTs).toContain('normalizeStyle(cs.styleId)')
+  })
 })
