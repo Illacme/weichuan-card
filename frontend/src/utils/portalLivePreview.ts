@@ -31,9 +31,12 @@ export interface PortalPreviewFace {
   showHonors: boolean
   showProjects: boolean
   showServices: boolean
+  /** 0130：方案 1 精选案例卡内分类胶囊；方案 2 独立业绩分类导航单元 */
+  showProjectCategories?: boolean
+  showCategories?: boolean
   blocks: string[]
-  /** 0128：四块标题的显示与改名 */
-  titles?: Partial<Record<'honors' | 'projects' | 'services' | 'staff', PortalPreviewTitle>>
+  /** 0128 / 0130：五块标题的显示与改名 */
+  titles?: Partial<Record<'honors' | 'projects' | 'services' | 'staff' | 'categories', PortalPreviewTitle>>
 }
 
 export interface PortalPreviewCompany {
@@ -61,7 +64,11 @@ export const PORTAL_PREVIEW_DEFAULT_TITLES = {
   projects: '精选案例',
   services: '业务服务',
   staff: '员工名片墙',
+  categories: '业绩分类',
 } as const
+
+/** 预览里的分类名仅示意结构，真机以 /api/achievements.categories 为准 */
+const PREVIEW_CATEGORY_NAMES = ['工程案例', '设备制造', '技术服务']
 
 function escapeHtml(s: unknown): string {
   return String(s ?? '')
@@ -95,7 +102,7 @@ function titleHtml(
 
 /** 与真机一致：资质荣誉 / 业务服务隐藏标题时连头节点一起收起，不留空白。 */
 function headHtml(
-  key: 'honors' | 'services',
+  key: 'honors' | 'services' | 'categories',
   titles?: PortalPreviewInput['face']['titles']
 ): string {
   const inner = titleHtml(key, titles)
@@ -124,8 +131,13 @@ function blockHtml(key: string, input: PortalPreviewInput): string {
     }
     case 'projects': {
       if (!face.showProjects) return ''
+      const chips = face.showProjectCategories
+        ? `<div class="cc-cat-chips"><span class="cc-cat-chip on">全部</span>${PREVIEW_CATEGORY_NAMES
+            .map((n) => `<span class="cc-cat-chip">${escapeHtml(n)}</span>`).join('')}</div>`
+        : ''
       return `<div class="cc-projects"><div class="cc-block">
         <div class="cc-block-head">${titleHtml('projects', face.titles)}<div class="cc-block-more">查看全部</div></div>
+        ${chips}
         <div class="cc-project"><div class="cc-project-cover cc-project-cover-ph">精选案例</div><div class="cc-project-body"><div class="cc-project-name">项目案例</div><div class="cc-project-summary">这里显示企业精选案例摘要</div></div><div class="cc-project-arrow"></div></div>
       </div></div>`
     }
@@ -149,6 +161,15 @@ function blockHtml(key: string, input: PortalPreviewInput): string {
           <div class="cc-cell"><div class="cc-avatar cc-avatar-ph">同事</div><div class="cc-cell-name">员工姓名</div></div>
         </div>
       </div>`
+    }
+    case 'categories': {
+      if (!face.showCategories) return ''
+      return `<div class="cc-categories"><div class="cc-block">
+        ${headHtml('categories', face.titles)}
+        <div class="cc-cat-grid">${PREVIEW_CATEGORY_NAMES
+          .map((n) => `<div class="cc-cat-item"><span class="cc-cat-dot"></span><span class="cc-cat-name">${escapeHtml(n)}</span><span class="cc-cat-arrow"></span></div>`)
+          .join('')}</div>
+      </div></div>`
     }
     default:
       return ''
@@ -211,6 +232,15 @@ ${tokens}
 .cc-service{display:flex;align-items:center;gap:8px;background:#fafbfc;border-radius:8px;padding:10px 8px}
 .cc-service-ph{width:20px;height:20px;border-radius:50%;flex:none;background:var(--wc-primary-chip,#e8f3ff)}
 .cc-service-title{font-size:12px;color:#2b3745}
+.cc-cat-chips{display:flex;gap:6px;overflow:hidden;padding:0 0 10px}
+.cc-cat-chip{flex:none;padding:5px 10px;border-radius:999px;background:#f5f7fa;color:#5c6b7a;font-size:11px;border:1px solid #e8edf3}
+.cc-cat-chip.on{background:var(--wc-primary-chip,#e8f3ff);color:var(--wc-primary-deep,#1b66df);border-color:var(--wc-primary-border,#b3d9ff);font-weight:600}
+.cc-categories{margin-top:20px}
+.cc-cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cc-cat-item{display:flex;align-items:center;gap:8px;background:#fafbfc;border-radius:8px;padding:11px 10px}
+.cc-cat-dot{width:18px;height:18px;border-radius:50%;flex:none;background:var(--wc-primary-chip,#e8f3ff);border:2px solid var(--wc-primary)}
+.cc-cat-name{flex:1;font-size:12px;color:#2b3745;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cc-cat-arrow{width:7px;height:7px;border-top:2px solid #c5ced8;border-right:2px solid #c5ced8;transform:rotate(45deg);flex:none}
 .cc-staff{margin-top:20px;padding:0 10px}
 .cc-staff-head{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px 10px}
 .cc-staff-title{font-size:16px;font-weight:700;color:#1b2a3a;padding-left:8px;border-left:3px solid var(--wc-primary)}

@@ -47,6 +47,20 @@ async function softGet(path: string, sig?: RequestSignal): Promise<any> {
   }
 }
 
+/** 精选案例行统一映射（方案 1 分类切换与首屏共用同一口径） */
+function mapFeatured(raw: any[]): any[] {
+  return (Array.isArray(raw) ? raw : []).slice(0, 3).map((p: any) => {
+    const cover = assetUrl(p && p.cover)
+    return {
+      id: Number(p && p.id) || 0,
+      name: (p && p.name) || '',
+      summary: (p && p.summary) || '',
+      cover,
+      coverThumb: thumbnailURL(cover),
+    }
+  }).filter((p: any) => p.id > 0 && p.name)
+}
+
 function setNavTitle(title: string) {
   try {
     wx.setNavigationBarTitle({ title })
@@ -127,6 +141,9 @@ Page({
     // 空数组时整块不渲染，企业名片主体保持干净。
     featured: [],
     featuredHasMore: false,
+    // 0130：方案 1 精选案例卡内分类胶囊（0 = 全部）与方案 2 独立分类导航数据源
+    featuredCategoryId: 0,
+    portalCategories: [],
     // 0122：资质荣誉证书墙——来自独立接口 /api/honors，与业绩分类 / 项目案例
     // 彻底解耦（不会在经典业绩里重复）。空数组整块收起，加载失败静默降级。
     honors: [],
@@ -151,6 +168,10 @@ Page({
       projectsTitle: '精选案例',
       servicesTitle: '业务服务',
       staffTitle: '员工名片墙',
+      showProjectCategories: false,
+      showCategories: false,
+      showCategoriesTitle: true,
+      categoriesTitle: '业绩分类',
       blocks: DEFAULT_PORTAL_BLOCKS.slice(),
     },
     // 0124：企业门户页留资入口与承接方（来自 /api/team.leadEntry）。
@@ -346,16 +367,17 @@ Page({
       }
       const showVideo = video.videoSource !== 'none' || !!video.cover
       const rawFeatured = Array.isArray(ach && ach.featured) ? ach.featured : []
-      const featured = rawFeatured.slice(0, 3).map((p: any) => {
-        const cover = assetUrl(p && p.cover)
-        return {
-          id: Number(p && p.id) || 0,
-          name: (p && p.name) || '',
-          summary: (p && p.summary) || '',
-          cover,
-          coverThumb: thumbnailURL(cover),
-        }
-      })
+      const featured = mapFeatured(rawFeatured)
+      // 0130：/api/achievements 已返回的 categories 此时一并落库，两个方案共用，
+      // 不多发一趟请求；空数组时胶囊行 / 分类导航白卡自然收起。
+      const portalCategories = (Array.isArray(ach && ach.categories) ? ach.categories : [])
+        .slice(0, 12)
+        .map((c: any) => ({
+          id: Number(c && c.id) || 0,
+          name: (c && c.name) || '',
+        }))
+        .filter((c: any) => c.id > 0 && c.name)
+      ;(this as any)._defaultFeatured = featured
       const services = (Array.isArray(svc && svc.data) ? svc.data : [])
         .slice(0, 6)
         .map((s: any) => ({
@@ -406,6 +428,10 @@ Page({
         projectsTitle: resolvePortalTitle(pf.showProjectsTitle, pf.projectsTitle, '精选案例'),
         servicesTitle: resolvePortalTitle(pf.showServicesTitle, pf.servicesTitle, '业务服务'),
         staffTitle: resolvePortalTitle(pf.showStaffTitle, pf.staffTitle, '员工名片墙'),
+        showProjectCategories: pf.showProjectCategories === true,
+        showCategories: pf.showCategories === true,
+        showCategoriesTitle: pf.showCategoriesTitle !== false,
+        categoriesTitle: resolvePortalTitle(pf.showCategoriesTitle, pf.categoriesTitle, '业绩分类'),
         blocks: normalizePortalBlocks(pf.blocks),
       }
       const title = company.shortName || company.fullName || FALLBACK_BRAND
@@ -443,6 +469,8 @@ Page({
         showVideo,
         featured,
         featuredHasMore: featured.length > 0,
+        featuredCategoryId: 0,
+        portalCategories,
         honors,
         honorImgsFail: '',
         heroFail: '',
@@ -566,8 +594,39 @@ Page({
     wx.navigateTo({ url: '/pages/service/detail/detail?id=' + id + '&from=company' })
   },
 
+  // 0130 方案 1：精选案例卡内点分类胶囊，按分类切换本卡前 3 条，不离开门户页；
+  // 点「全部」直接回到首屏 /api/achievements 的精选案例，不多发请求。
+  async onProjectCategoryTap(e: any) {
+    const catId = parseInt(e.currentTarget.dataset.id, 10) || 0
+    if (catId === Number(this.data.featuredCategoryId) || !this.data.portalFace.showProjectCategories) return
+    if (catId === 0) {
+      this.setData({ featuredCategoryId: 0, featured: (this as any)._defaultFeatured || [] })
+      return
+    }
+    if (!this.guard) this.guard = latestGuard()
+    const sig = this.guard.next()
+    this.setData({ featuredCategoryId: catId })
+    try {
+      const r = await request('GET', '/api/projects', { categoryId: catId }, sig)
+      if (!this.guard.isCurrent(sig)) return
+      if (r && r.code === 0) {
+        this.setData({ featured: mapFeatured(r.data || []) })
+      }
+    } catch (err) {
+      if (isSuperseded(err) || !this.guard.isCurrent(sig)) return
+      // 查询失败静默保持当前卡片内容，不把门户主体打成错误页
+    }
+  },
+
+  // 0130 方案 2：点独立业绩分类导航，进入带分类切换的全部案例列表
+  onCategoryNavTap(e: any) {
+    const catId = parseInt(e.currentTarget.dataset.id, 10) || 0
+    wx.navigateTo({ url: '/pages/project/list/list?categoryId=' + catId + '&from=company' })
+  },
+
   goProjectList() {
-    wx.navigateTo({ url: '/pages/project/list/list?categoryId=0&from=company' })
+    const catId = Number(this.data.featuredCategoryId) || 0
+    wx.navigateTo({ url: '/pages/project/list/list?categoryId=' + catId + '&from=company' })
   },
 
 

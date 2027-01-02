@@ -1077,7 +1077,14 @@ type HomeLayout struct {
 	PortalServicesTitle     string `gorm:"column:portal_services_title;size:32;default:''" json:"portalServicesTitle"`
 	PortalShowStaffTitle    bool   `gorm:"column:portal_show_staff_title" json:"portalShowStaffTitle"`
 	PortalStaffTitle        string `gorm:"column:portal_staff_title;size:32;default:''" json:"portalStaffTitle"`
-	// 0126 / 0127：门户页中间五块顺序（JSON 数组）；空串 = 默认 intro→honors→projects→services→staff。
+	// 0130：方案 1 精选案例白卡内分类胶囊；方案 2 独立业绩分类导航单元及标题。
+	// 两项均默认关闭，存量企业零突变。
+	PortalShowProjectCategories bool   `gorm:"column:portal_show_project_categories" json:"portalShowProjectCategories"`
+	PortalShowCategories        bool   `gorm:"column:portal_show_categories" json:"portalShowCategories"`
+	PortalShowCategoriesTitle   bool   `gorm:"column:portal_show_categories_title" json:"portalShowCategoriesTitle"`
+	PortalCategoriesTitle       string `gorm:"column:portal_categories_title;size:32;default:''" json:"portalCategoriesTitle"`
+	// 0126 / 0127 / 0130：门户页中间六块顺序（JSON 数组）；空串 = 默认
+	// intro→honors→projects→services→staff→categories（categories 默认关闭）。
 	PortalOrder string `gorm:"column:portal_order;size:128;default:''" json:"portalOrder"`
 	// FeaturedSwipeEnabled 精选案例多页轮播时是否允许访客左右手势滑动翻页（0093）。
 	// 缺省 true：纯增量交互，只在 cycleOn（多页且非 static）时生效，不改版式与

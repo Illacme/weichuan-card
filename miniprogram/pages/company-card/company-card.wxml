@@ -64,12 +64,19 @@
 
 <template name="cc-block-projects">
   <!-- 精选案例白卡：复用首页公开接口，有内容才画，空数组整块收掉。 -->
-  <view class="cc-projects" wx:if="{{portalFace.showProjects && featured.length}}">
+  <view class="cc-projects" wx:if="{{portalFace.showProjects && (featured.length || (portalFace.showProjectCategories && portalCategories.length))}}">
     <view class="cc-block">
       <view class="cc-block-head">
         <view class="cc-block-title" wx:if="{{portalFace.projectsTitle}}">{{portalFace.projectsTitle}}</view>
         <view class="cc-block-more" wx:if="{{featuredHasMore}}" bindtap="goProjectList" hover-class="cc-more-hover">查看全部</view>
       </view>
+      <!-- 0130 方案 1：企业开启后在精选案例白卡内按业绩分类就地筛选，不新增板块 -->
+      <scroll-view class="cc-cat-chips" scroll-x wx:if="{{portalFace.showProjectCategories && portalCategories.length}}">
+        <view class="cc-cat-chip {{featuredCategoryId === 0 ? 'on' : ''}}" data-id="0" bindtap="onProjectCategoryTap" hover-class="cc-chip-hover">全部</view>
+        <view class="cc-cat-chip {{featuredCategoryId === item.id ? 'on' : ''}}" wx:for="{{portalCategories}}" wx:key="id"
+          data-id="{{item.id}}" bindtap="onProjectCategoryTap" hover-class="cc-chip-hover">{{item.name}}</view>
+      </scroll-view>
+      <view class="cc-project-empty" wx:if="{{!featured.length}}">该分类下暂无精选案例</view>
       <view class="cc-project" wx:for="{{featured}}" wx:key="id"
         data-id="{{item.id}}" bindtap="onProjectTap" hover-class="cc-row-hover">
         <image class="cc-project-cover" src="{{item.coverThumb}}" mode="aspectFill" wx:if="{{item.cover}}"
@@ -130,6 +137,26 @@
     </view>
     <view class="cc-more" wx:if="{{hasMore}}" bindtap="goAll" hover-class="cc-more-hover">
       查看全部 {{total}} 位同事
+    </view>
+  </view>
+</template>
+
+<template name="cc-block-categories">
+  <!-- 0130 方案 2：独立业绩分类导航白卡，与精选案例各自独立显隐与排序；
+       默认关闭，开启后点分类直达带分类切换的全部案例列表。 -->
+  <view class="cc-categories" wx:if="{{portalFace.showCategories && portalCategories.length}}">
+    <view class="cc-block">
+      <view class="cc-block-head" wx:if="{{portalFace.categoriesTitle}}">
+        <view class="cc-block-title">{{portalFace.categoriesTitle}}</view>
+      </view>
+      <view class="cc-cat-grid">
+        <view class="cc-cat-item" wx:for="{{portalCategories}}" wx:key="id"
+          data-id="{{item.id}}" bindtap="onCategoryNavTap" hover-class="cc-row-hover">
+          <view class="cc-cat-dot"></view>
+          <view class="cc-cat-name">{{item.name}}</view>
+          <view class="cc-cat-arrow"></view>
+        </view>
+      </view>
     </view>
   </view>
 </template>
@@ -228,10 +255,10 @@
     </view>
   </view>
 
-  <!-- 0126 / 0127：中间五块按 portalFace.blocks 顺序渲染；缺省顺序与升级前逐字一致。
-       每块自身的显隐条件留在各自模板内，隐藏不占位、顺序不变。 -->
+  <!-- 0126 / 0127 / 0130：中间六块按 portalFace.blocks 顺序渲染；categories 默认关闭，
+       缺省可见顺序与升级前逐字一致。每块自身的显隐条件留在各自模板内，隐藏不占位、顺序不变。 -->
   <block wx:for="{{portalFace.blocks}}" wx:key="*this">
-    <template is="cc-block-{{item}}" data="{{portalFace: portalFace, showVideo: showVideo, video: video, company: company, companyId: companyId, honors: honors, honorImgsFail: honorImgsFail, featured: featured, featuredHasMore: featuredHasMore, services: services, serviceIconsFail: serviceIconsFail, showTeamWall: showTeamWall, total: total, list: list, hasMore: hasMore}}" />
+    <template is="cc-block-{{item}}" data="{{portalFace: portalFace, showVideo: showVideo, video: video, company: company, companyId: companyId, honors: honors, honorImgsFail: honorImgsFail, featured: featured, featuredHasMore: featuredHasMore, featuredCategoryId: featuredCategoryId, portalCategories: portalCategories, services: services, serviceIconsFail: serviceIconsFail, showTeamWall: showTeamWall, total: total, list: list, hasMore: hasMore}}" />
   </block>
 
   <!-- 0124：访客留资入口放在内容流末尾的独立底部卡片，与员工名片页同款

@@ -74,9 +74,17 @@
             <span class="show-label">业务服务</span>
             <el-switch v-model="form.portalShowServices" active-text="显示" inactive-text="隐藏" />
           </div>
+          <div class="show-row">
+            <span class="show-label">精选案例分类胶囊</span>
+            <el-switch v-model="form.portalShowProjectCategories" active-text="显示" inactive-text="隐藏" />
+          </div>
+          <div class="show-row">
+            <span class="show-label">业绩分类导航</span>
+            <el-switch v-model="form.portalShowCategories" active-text="显示" inactive-text="隐藏" />
+          </div>
         </div>
         <div class="bg-hint">
-          六项默认全部显示，联系电话与企业地址各自独立；隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
+          前六项默认全部显示，联系电话与企业地址各自独立；「精选案例分类胶囊」在精选案例卡内按分类筛选案例，「业绩分类导航」是可单独排序的独立板块，两项默认关闭、互不联动，可按客户需要任选其一或都开。隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
         </div>
       </el-form-item>
 
@@ -94,7 +102,7 @@
           />
         </div>
         <div class="bg-hint">
-          四块标题可改名或单独隐藏；留空使用默认名，隐藏只收标题、内容照常显示。企业身份信息与底部留资卡片标题固定不参与。
+          五块标题可改名或单独隐藏；留空使用默认名，隐藏只收标题、内容照常显示。企业身份信息与底部留资卡片标题固定不参与。
         </div>
       </el-form-item>
 
@@ -129,7 +137,7 @@
           </div>
         </div>
         <div class="bg-hint">
-          决定企业门户页上「企业视频与简介」「资质荣誉」「精选案例」「业务服务」「员工名片墙」这五块的上下顺序；精选案例与业务服务各自独立，可分别排序与显示。企业身份信息始终在首屏，底部留资卡片始终在页尾，不参与排序。隐藏的板块不占位，重新显示时回到原来的位置。员工名片墙的显示开关在下方「访客留资」区。
+          决定企业门户页上「企业视频与简介」「资质荣誉」「精选案例」「业务服务」「员工名片墙」「业绩分类导航」这六块的上下顺序；精选案例与业务服务各自独立，可分别排序与显示。企业身份信息始终在首屏，底部留资卡片始终在页尾，不参与排序。隐藏的板块不占位，重新显示时回到原来的位置。业绩分类导航默认关闭，开启后可拖到任意位置；员工名片墙的显示开关在下方「访客留资」区。
         </div>
       </el-form-item>
     </el-form>
@@ -188,26 +196,27 @@ type PresetKey = 'default' | 'projects-first' | 'staff-first' | 'custom'
 
 const ORDER_PRESETS: { key: Exclude<PresetKey, 'custom'>; label: string; order: PortalBlockKey[] }[] = [
   { key: 'default', label: '默认顺序', order: [...DEFAULT_PORTAL_ORDER] },
-  { key: 'projects-first', label: '案例优先', order: ['projects', 'honors', 'intro', 'services', 'staff'] },
-  { key: 'staff-first', label: '团队优先', order: ['staff', 'projects', 'services', 'honors', 'intro'] },
+  { key: 'projects-first', label: '案例优先', order: ['projects', 'categories', 'honors', 'intro', 'services', 'staff'] },
+  { key: 'staff-first', label: '团队优先', order: ['staff', 'projects', 'services', 'categories', 'honors', 'intro'] },
 ]
 
 type TitleField = {
   key: keyof typeof PORTAL_PREVIEW_DEFAULT_TITLES
   label: string
   defaultName: string
-  showKey: 'portalShowHonorsTitle' | 'portalShowProjectsTitle' | 'portalShowServicesTitle' | 'portalShowStaffTitle'
-  textKey: 'portalHonorsTitle' | 'portalProjectsTitle' | 'portalServicesTitle' | 'portalStaffTitle'
+  showKey: 'portalShowHonorsTitle' | 'portalShowProjectsTitle' | 'portalShowServicesTitle' | 'portalShowStaffTitle' | 'portalShowCategoriesTitle'
+  textKey: 'portalHonorsTitle' | 'portalProjectsTitle' | 'portalServicesTitle' | 'portalStaffTitle' | 'portalCategoriesTitle'
 }
 const TITLE_FIELDS: TitleField[] = [
   { key: 'honors', label: '资质荣誉', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.honors, showKey: 'portalShowHonorsTitle', textKey: 'portalHonorsTitle' },
   { key: 'projects', label: '精选案例', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.projects, showKey: 'portalShowProjectsTitle', textKey: 'portalProjectsTitle' },
   { key: 'services', label: '业务服务', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.services, showKey: 'portalShowServicesTitle', textKey: 'portalServicesTitle' },
   { key: 'staff', label: '员工名片墙', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.staff, showKey: 'portalShowStaffTitle', textKey: 'portalStaffTitle' },
+  { key: 'categories', label: '业绩分类导航', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.categories, showKey: 'portalShowCategoriesTitle', textKey: 'portalCategoriesTitle' },
 ]
 
-// 企业门户页专属门面与中间五块顺序 / 标题：与「访客留资」各自独立保存，
-// 仅提交本组件持有的十九项（后端指针语义），不冲掉其它页签的任何配置。
+// 企业门户页专属门面与中间六块顺序 / 标题：与「访客留资」各自独立保存，
+// 仅提交本组件持有的二十三项（后端指针语义），不冲掉其它页签的任何配置。
 // 联系两开关与案例/服务两开关各自独立，兼容列由后端按相与维护。
 const props = defineProps<{ company?: PortalPreviewCompany; companyName?: string }>()
 
@@ -240,6 +249,10 @@ const form = reactive({
   portalServicesTitle: '',
   portalShowStaffTitle: true,
   portalStaffTitle: '',
+  portalShowProjectCategories: false,
+  portalShowCategories: false,
+  portalShowCategoriesTitle: true,
+  portalCategoriesTitle: '',
   portalOrder: [...DEFAULT_PORTAL_ORDER] as PortalBlockKey[],
 })
 const savedSnapshot = ref('')
@@ -263,6 +276,10 @@ function snapshot(): string {
     portalServicesTitle: form.portalServicesTitle,
     portalShowStaffTitle: form.portalShowStaffTitle,
     portalStaffTitle: form.portalStaffTitle,
+    portalShowProjectCategories: form.portalShowProjectCategories,
+    portalShowCategories: form.portalShowCategories,
+    portalShowCategoriesTitle: form.portalShowCategoriesTitle,
+    portalCategoriesTitle: form.portalCategoriesTitle,
     portalOrder: form.portalOrder,
   })
 }
@@ -293,6 +310,8 @@ const liveHtml = computed(() => buildPortalPreviewHtml({
     showHonors: form.portalShowHonors,
     showProjects: form.portalShowProjects,
     showServices: form.portalShowServices,
+    showProjectCategories: form.portalShowProjectCategories,
+    showCategories: form.portalShowCategories,
     blocks: form.portalOrder,
     titles: TITLE_FIELDS.reduce((acc, t) => {
       acc[t.key] = { visible: form[t.showKey], text: form[t.textKey] }
@@ -314,7 +333,7 @@ function onPreviewFrameLoad(e: Event): void {
   const frame = e.target as HTMLIFrameElement | null
   let doc: Document | null = null
   try { doc = frame?.contentDocument || null } catch { return }
-  const blocks = Array.from(doc?.querySelectorAll('.cc-hero, .cc-profile, .cc-honors, .cc-projects, .cc-services, .cc-staff, .cc-lead-entry') || [])
+  const blocks = Array.from(doc?.querySelectorAll('.cc-hero, .cc-profile, .cc-honors, .cc-projects, .cc-services, .cc-staff, .cc-categories, .cc-lead-entry') || [])
   const bottom = blocks.reduce((max, el) => Math.max(max, (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight), 0)
   if (!bottom || !doc) return
   const height = Math.ceil(bottom + 28)
@@ -366,6 +385,10 @@ async function load() {
     form.portalServicesTitle = layout?.portalServicesTitle || ''
     form.portalShowStaffTitle = layout?.portalShowStaffTitle !== false
     form.portalStaffTitle = layout?.portalStaffTitle || ''
+    form.portalShowProjectCategories = layout?.portalShowProjectCategories === true
+    form.portalShowCategories = layout?.portalShowCategories === true
+    form.portalShowCategoriesTitle = layout?.portalShowCategoriesTitle !== false
+    form.portalCategoriesTitle = layout?.portalCategoriesTitle || ''
     form.portalOrder = normalizePortalOrder(layout?.portalOrder)
     // 只读的预览上下文：不进入保存 payload，只让预览与真机同色、同员工墙与留资卡片口径
     previewStyleId.value = layout?.styleId || 'default'
@@ -408,6 +431,10 @@ async function save(silent = false) {
       portalServicesTitle: form.portalServicesTitle,
       portalShowStaffTitle: form.portalShowStaffTitle,
       portalStaffTitle: form.portalStaffTitle,
+      portalShowProjectCategories: form.portalShowProjectCategories,
+      portalShowCategories: form.portalShowCategories,
+      portalShowCategoriesTitle: form.portalShowCategoriesTitle,
+      portalCategoriesTitle: form.portalCategoriesTitle,
       portalOrder: [...form.portalOrder],
     })
     savedSnapshot.value = snapshot()

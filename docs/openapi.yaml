@@ -1257,14 +1257,32 @@ paths:
                         maxLength: 32
                         default: ''
                         description: 员工名片墙自定义标题，空串 = 默认名（0128）
+                      showProjectCategories:
+                        type: boolean
+                        default: false
+                        description: 精选案例白卡内是否展示业绩分类胶囊（0130，方案 1，默认关闭）
+                      showCategories:
+                        type: boolean
+                        default: false
+                        description: 是否展示独立业绩分类导航单元（0130，方案 2，默认关闭）
+                      showCategoriesTitle:
+                        type: boolean
+                        default: true
+                        description: 是否展示业绩分类导航标题（0130，隐藏只收标题、内容照常显示）
+                      categoriesTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 业绩分类导航自定义标题，空串 = 默认名（0130）
                       blocks:
                         type: array
                         items:
                           type: string
-                          enum: [intro, honors, projects, services, staff]
-                        default: [intro, honors, projects, services, staff]
+                          enum: [intro, honors, projects, services, staff, categories]
+                        default: [intro, honors, projects, services, staff, categories]
                         description: >-
-                          门户页中间五块顺序（0126 / 0127），恒为五个合法 key 的全排列；
+                          门户页中间六块顺序（0126 / 0127 / 0130），恒为六个合法 key 的全排列；
+                          categories 默认关闭，旧五键在读侧末尾补 categories，存量渲染零突变；
                           首屏身份卡与页尾留资卡片固定不参与排序。
                   entry:
                     type: object
@@ -5414,13 +5432,30 @@ paths:
                         maxLength: 32
                         default: ''
                         description: 门户页员工名片墙自定义标题，空串 = 默认名（0128）
+                      portalShowProjectCategories:
+                        type: boolean
+                        default: false
+                        description: 门户页精选案例白卡内是否展示业绩分类胶囊（0130，默认关闭）
+                      portalShowCategories:
+                        type: boolean
+                        default: false
+                        description: 门户页是否展示独立业绩分类导航（0130，默认关闭）
+                      portalShowCategoriesTitle:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示业绩分类导航标题（0130）
+                      portalCategoriesTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 门户页业绩分类导航自定义标题，空串 = 默认名（0130）
                       portalOrder:
                         type: array
                         items:
                           type: string
-                          enum: [intro, honors, projects, services, staff]
-                        default: [intro, honors, projects, services, staff]
-                        description: 门户页中间五块顺序（0126 / 0127）；空数组表示恢复默认顺序
+                          enum: [intro, honors, projects, services, staff, categories]
+                        default: [intro, honors, projects, services, staff, categories]
+                        description: 门户页中间六块顺序（0126 / 0127 / 0130）；空数组表示恢复默认顺序
                       styleId:
                         type: string
                         enum: [default, ink, warm, teal]
@@ -5871,14 +5906,27 @@ paths:
                   type: string
                   maxLength: 32
                   description: 门户页员工名片墙自定义标题（0128），空串 = 默认名，最多 32 字；指针语义
+                portalShowProjectCategories:
+                  type: boolean
+                  description: 门户页精选案例卡内是否展示业绩分类胶囊（0130），默认 false；指针语义
+                portalShowCategories:
+                  type: boolean
+                  description: 门户页是否展示独立业绩分类导航（0130），默认 false；指针语义
+                portalShowCategoriesTitle:
+                  type: boolean
+                  description: 门户页是否展示业绩分类导航标题（0130），默认 true；隐藏只收标题、内容照常显示；指针语义
+                portalCategoriesTitle:
+                  type: string
+                  maxLength: 32
+                  description: 门户页业绩分类导航自定义标题（0130），空串 = 默认名，最多 32 字；指针语义
                 portalOrder:
                   type: array
                   items:
                     type: string
-                    enum: [intro, honors, projects, services, staff]
+                    enum: [intro, honors, projects, services, staff, categories]
                   description: >-
-                    门户页中间五块顺序（0126 / 0127）；指针语义，不传保持原值，
-                    传空数组恢复默认顺序；必须是五个合法 key 各出现一次，否则整单拒绝。
+                    门户页中间六块顺序（0126 / 0127 / 0130）；指针语义，不传保持原值，
+                    传空数组恢复默认顺序；必须是六个合法 key 各出现一次，否则整单拒绝。
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

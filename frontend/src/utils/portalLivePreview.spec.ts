@@ -17,7 +17,7 @@ function make(
       showHonors: true,
       showProjects: true,
       showServices: true,
-      blocks: ['intro', 'honors', 'projects', 'services', 'staff'],
+      blocks: ['intro', 'honors', 'projects', 'services', 'staff', 'categories'],
       ...faceOverride,
     },
     company: {
@@ -102,6 +102,36 @@ describe('utils/portalLivePreview', () => {
     expect(buildPortalPreviewHtml(make())).toContain('想进一步了解？留个电话，我会尽快联系您')
     expect(buildPortalPreviewHtml(make({ leadPromiseDays: 3 })))
       .toContain('想进一步了解？留个电话，我会在 3 天内联系您')
+  })
+
+  it('0130：方案 1 精选案例分类胶囊与方案 2 独立业绩分类导航，均默认关闭、可独立开启并改名/隐藏标题', () => {
+    const off = buildPortalPreviewHtml(make())
+    expect(off).not.toContain('<div class="cc-cat-chips">')
+    expect(off).not.toContain('class="cc-categories"')
+
+    const chipsOnly = buildPortalPreviewHtml(make({}, {
+      showProjectCategories: true,
+    }))
+    expect(chipsOnly).toContain('class="cc-cat-chips"')
+    expect(chipsOnly).not.toContain('class="cc-categories"')
+
+    const navOnly = buildPortalPreviewHtml(make({}, {
+      blocks: ['categories', 'projects', 'intro', 'honors', 'services', 'staff'],
+      showCategories: true,
+      titles: { categories: { visible: true, text: '按行业找案例' } },
+    }))
+    expect(navOnly).not.toContain('<div class="cc-cat-chips">')
+    expect(navOnly).toContain('class="cc-categories"')
+    expect(navOnly).toContain('<div class="cc-block-title">按行业找案例</div>')
+    expect(navOnly.indexOf('class="cc-categories"')).toBeLessThan(navOnly.indexOf('class="cc-projects"'))
+
+    const navNoTitle = buildPortalPreviewHtml(make({}, {
+      showCategories: true,
+      titles: { categories: { visible: false } },
+    }))
+    expect(navNoTitle).toContain('class="cc-categories"')
+    expect(navNoTitle).not.toContain('<div class="cc-block-title">业绩分类</div>')
+    expect(navNoTitle).not.toMatch(/<div class="cc-block-head">\s*<\/div>/)
   })
 
   it('用户文本转义、非法图片地址不进入 srcdoc', () => {

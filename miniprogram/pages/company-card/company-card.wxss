@@ -416,7 +416,8 @@
 }
 
 .cc-projects,
-.cc-services {
+.cc-services,
+.cc-categories {
   margin-top: 20rpx;
 }
 .cc-block {
@@ -453,6 +454,69 @@
   font-size: 24rpx;
   color: var(--wc-primary);
   padding: 8rpx 0 8rpx 24rpx;
+}
+/* 0130：精选案例卡内分类胶囊与独立业绩分类导航 */
+.cc-cat-chips {
+  display: flex;
+  white-space: nowrap;
+  padding: 0 0 20rpx;
+}
+.cc-cat-chip {
+  flex: none;
+  margin-right: 12rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #f5f7fa;
+  border: 2rpx solid #e8edf3;
+  color: #5c6b7a;
+  font-size: 24rpx;
+}
+.cc-cat-chip.on {
+  background: var(--wc-primary-chip);
+  border-color: var(--wc-primary-border);
+  color: var(--wc-primary-deep);
+  font-weight: 600;
+}
+.cc-chip-hover { opacity: .8; }
+.cc-project-empty { padding: 12rpx 0 20rpx; font-size: 24rpx; color: #9aa7b4; }
+.cc-cat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  padding-bottom: 12rpx;
+}
+.cc-cat-item {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  background: #fafbfc;
+  border-radius: 16rpx;
+  padding: 22rpx 20rpx;
+}
+.cc-cat-dot {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 50%;
+  flex: none;
+  background: var(--wc-primary-chip);
+  border: 4rpx solid var(--wc-primary);
+}
+.cc-cat-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  color: #2b3745;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cc-cat-arrow {
+  width: 14rpx;
+  height: 14rpx;
+  border-top: 4rpx solid #c5ced8;
+  border-right: 4rpx solid #c5ced8;
+  transform: rotate(45deg);
+  flex: none;
 }
 .cc-project {
   display: flex;

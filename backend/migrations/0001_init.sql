@@ -261,7 +261,7 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   portal_show_intro TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示企业视频与简介',
   portal_show_honors TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示资质荣誉',
   portal_show_showcase TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示精选案例与服务',
-  portal_order VARCHAR(128) NOT NULL DEFAULT '' COMMENT '门户页中间板块顺序 JSON 数组；空串=默认（intro→honors→projects→services→staff）',
+  portal_order VARCHAR(128) NOT NULL DEFAULT '' COMMENT '门户页中间板块顺序 JSON 数组；空串=默认（intro→honors→projects→services→staff→categories）',
   portal_show_projects TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示精选案例，默认 1',
   portal_show_services TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示业务服务，默认 1',
   portal_show_tel TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示联系电话，默认 1',
@@ -273,7 +273,11 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   portal_show_services_title TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示业务服务标题，默认 1',
   portal_services_title VARCHAR(32) NOT NULL DEFAULT '' COMMENT '门户页业务服务自定义标题，空串=默认名',
   portal_show_staff_title TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示员工名片墙标题，默认 1',
-  portal_staff_title VARCHAR(32) NOT NULL DEFAULT '' COMMENT '门户页员工名片墙自定义标题，空串=默认名'
+  portal_staff_title VARCHAR(32) NOT NULL DEFAULT '' COMMENT '门户页员工名片墙自定义标题，空串=默认名',
+  portal_show_project_categories TINYINT(1) NOT NULL DEFAULT 0 COMMENT '门户页精选案例白卡内是否展示业绩分类胶囊，默认 0',
+  portal_show_categories TINYINT(1) NOT NULL DEFAULT 0 COMMENT '门户页是否展示独立业绩分类导航，默认 0',
+  portal_show_categories_title TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示业绩分类导航标题，默认 1',
+  portal_categories_title VARCHAR(32) NOT NULL DEFAULT '' COMMENT '门户页业绩分类导航自定义标题，空串=默认名'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

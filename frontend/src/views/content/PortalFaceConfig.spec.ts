@@ -141,7 +141,11 @@ function defaultPayload(): Record<string, any> {
     portalServicesTitle: '',
     portalShowStaffTitle: true,
     portalStaffTitle: '',
-    portalOrder: ['intro', 'honors', 'projects', 'services', 'staff'],
+    portalShowProjectCategories: false,
+    portalShowCategories: false,
+    portalShowCategoriesTitle: true,
+    portalCategoriesTitle: '',
+    portalOrder: ['intro', 'honors', 'projects', 'services', 'staff', 'categories'],
   }
 }
 
@@ -150,7 +154,7 @@ function srcdoc(w: any): string {
 }
 
 function blockOrder(html: string): string[] {
-  return ['cc-profile', 'cc-honors', 'cc-projects', 'cc-services', 'cc-staff']
+  return ['cc-profile', 'cc-honors', 'cc-projects', 'cc-services', 'cc-staff', 'cc-categories']
     .filter((c) => html.includes(`class="${c}"`))
     .sort((a, b) => html.indexOf(`class="${a}"`) - html.indexOf(`class="${b}"`))
 }
@@ -178,10 +182,14 @@ describe('content/PortalFaceConfig', () => {
       portalServicesTitle: '',
       portalShowStaffTitle: true,
       portalStaffTitle: '',
+      portalShowProjectCategories: false,
+      portalShowCategories: false,
+      portalShowCategoriesTitle: true,
+      portalCategoriesTitle: '',
     })
   })
 
-  it('缺省回显与升级前一致，375px 真实预览按默认五块顺序与企业信息渲染', async () => {
+  it('缺省回显与升级前一致，375px 真实预览按默认六块顺序与企业信息渲染', async () => {
     const w = mount(PortalFaceConfig, {
       ...mountOpts,
       props: { company: previewCompany, companyName: '朗汇机电' },
@@ -200,18 +208,23 @@ describe('content/PortalFaceConfig', () => {
     expect(html).toContain('<div class="cc-block-title">精选案例</div>')
     expect(html).toContain('<div class="cc-block-title">业务服务</div>')
     expect(html).toContain('<div class="cc-block-title">员工名片墙</div>')
+    expect(html).not.toContain('class="cc-categories"')
+    expect(html).not.toContain('<div class="cc-cat-chips">')
     expect(w.findAll('.show-switches .show-label').map((s) => s.text())).toEqual([
       '联系电话', '企业地址', '企业视频与简介', '资质荣誉', '精选案例', '业务服务',
+      '精选案例分类胶囊', '业绩分类导航',
     ])
     expect(w.findAll('.title-row .show-label').map((s) => s.text())).toEqual([
-      '资质荣誉', '精选案例', '业务服务', '员工名片墙',
+      '资质荣誉', '精选案例', '业务服务', '员工名片墙', '业绩分类导航',
     ])
-    expect(switches(w).every((s) => s.attributes('data-on') === 'true')).toBe(true)
+    expect(switches(w).map((s) => s.attributes('data-on'))).toEqual([
+      'true', 'true', 'true', 'true', 'true', 'true', 'false', 'false',
+    ])
     expect(titleSwitches(w).every((s) => s.attributes('data-on') === 'true')).toBe(true)
     w.unmount()
   })
 
-  it('头图、遮罩、标语、六个开关与板块顺序均回填并驱动实时预览；保存只提交本页十九项', async () => {
+  it('头图、遮罩、标语、八个开关与板块顺序均回填并驱动实时预览；保存只提交本页二十三项', async () => {
     mocks.getHomeLayout.mockResolvedValue({
       portalHero: '/uploads/t/1/portal/hero.jpg',
       portalHeroMask: 60,
@@ -230,7 +243,8 @@ describe('content/PortalFaceConfig', () => {
       portalServicesTitle: '',
       portalShowStaffTitle: true,
       portalStaffTitle: '我们的团队',
-      portalOrder: ['projects', 'honors', 'intro', 'services', 'staff'],
+      portalShowCategories: true,
+      portalOrder: ['projects', 'honors', 'intro', 'services', 'staff', 'categories'],
     })
     const w = mount(PortalFaceConfig, { ...mountOpts, props: { company: previewCompany } })
     await flush()
@@ -244,17 +258,17 @@ describe('content/PortalFaceConfig', () => {
     expect(html).not.toContain('联系电话')
     expect(html).not.toContain('企业地址')
     // 与真机同序：隐藏块不输出 DOM、不占位
-    expect(blockOrder(html)).toEqual(['cc-profile', 'cc-services', 'cc-staff'])
+    expect(blockOrder(html)).toEqual(['cc-profile', 'cc-services', 'cc-staff', 'cc-categories'])
     expect(html).toContain('<div class="cc-block-title">业务服务</div>')
     expect(html).toContain('<div class="cc-block-title">我们的团队</div>')
     expect(w.findAll('.order-row .order-label').map((r) => r.text())).toEqual([
-      '精选案例', '资质荣誉', '企业视频与简介', '业务服务', '员工名片墙',
+      '精选案例', '资质荣誉', '企业视频与简介', '业务服务', '员工名片墙', '业绩分类导航',
     ])
     expect(switches(w).map((s: any) => s.attributes('data-on'))).toEqual([
-      'false', 'false', 'true', 'false', 'false', 'true',
+      'false', 'false', 'true', 'false', 'false', 'true', 'false', 'true',
     ])
     expect(titleSwitches(w).map((s: any) => s.attributes('data-on'))).toEqual([
-      'false', 'true', 'true', 'true',
+      'false', 'true', 'true', 'true', 'true',
     ])
 
     await (w.vm as any).save()
@@ -273,7 +287,8 @@ describe('content/PortalFaceConfig', () => {
       portalShowHonorsTitle: false,
       portalProjectsTitle: '工程案例',
       portalStaffTitle: '我们的团队',
-      portalOrder: ['projects', 'honors', 'intro', 'services', 'staff'],
+      portalShowCategories: true,
+      portalOrder: ['projects', 'honors', 'intro', 'services', 'staff', 'categories'],
     })
     expect((w.vm as any).dirty).toBe(false)
     w.unmount()
@@ -306,7 +321,7 @@ describe('content/PortalFaceConfig', () => {
     // 「企业视频与简介」属可排序板块，隐藏后预览按真实 DOM 收起该块
     await switches(w)[2].trigger('click')
     expect(srcdoc(w)).not.toContain('class="cc-profile"')
-    expect(blockOrder(srcdoc(w))).toHaveLength(4)
+    expect(blockOrder(srcdoc(w))).toHaveLength(4) // honors / projects / services / staff（categories 默认关）
     w.unmount()
   })
 
@@ -317,14 +332,14 @@ describe('content/PortalFaceConfig', () => {
     await flush()
     expect(blockOrder(srcdoc(w))).toEqual(['cc-profile', 'cc-honors', 'cc-services', 'cc-staff'])
     expect(switches(w).map((s: any) => s.attributes('data-on'))).toEqual([
-      'true', 'true', 'true', 'true', 'false', 'true',
+      'true', 'true', 'true', 'true', 'false', 'true', 'false', 'false',
     ])
 
     // 把「业务服务」提到「精选案例」前面，两块可分别调序
     await w.findAll('.order-row')[3].findAll('.order-move')[0].trigger('click')
     await flush()
     expect(w.findAll('.order-row .order-label').map((r) => r.text())).toEqual([
-      '企业视频与简介', '资质荣誉', '业务服务', '精选案例', '员工名片墙',
+      '企业视频与简介', '资质荣誉', '业务服务', '精选案例', '员工名片墙', '业绩分类导航',
     ])
     expect(blockOrder(srcdoc(w))).toEqual(['cc-profile', 'cc-honors', 'cc-services', 'cc-staff'])
 
@@ -333,12 +348,12 @@ describe('content/PortalFaceConfig', () => {
     const payload = mocks.saveHomeLayout.mock.calls[0][0]
     expect(payload.portalShowProjects).toBe(false)
     expect(payload.portalShowServices).toBe(true)
-    expect(payload.portalOrder).toEqual(['intro', 'honors', 'services', 'projects', 'staff'])
+    expect(payload.portalOrder).toEqual(['intro', 'honors', 'services', 'projects', 'staff', 'categories'])
     expect(payload.portalShowShowcase).toBeUndefined()
     w.unmount()
   })
 
-  it('0128：联系电话与企业地址独立开关、四块标题改名与隐藏均驱动实时预览，保存十九项', async () => {
+  it('0128：联系电话与企业地址独立开关、四块标题改名与隐藏均驱动实时预览，保存二十三项', async () => {
     const w = mount(PortalFaceConfig, { ...mountOpts, props: { company: previewCompany } })
     await flush()
     // 只关联系电话，企业地址照常显示在预览里
@@ -395,7 +410,7 @@ describe('content/PortalFaceConfig', () => {
     w.unmount()
   })
 
-  it('0127：三套预设、上下移与恢复默认均驱动实时预览，且只提交精确十九项', async () => {
+  it('0127 / 0130：三套预设、上下移与恢复默认均驱动实时预览，且只提交精确二十三项', async () => {
     const w = mount(PortalFaceConfig, mountOpts)
     await flush()
     expect(w.find('.order-preset.active').text()).toBe('默认顺序')
@@ -403,7 +418,7 @@ describe('content/PortalFaceConfig', () => {
     await w.findAll('.order-preset')[1].trigger('click')
     await flush()
     expect(w.findAll('.order-row .order-label').map((r) => r.text())).toEqual([
-      '精选案例', '资质荣誉', '企业视频与简介', '业务服务', '员工名片墙',
+      '精选案例', '业绩分类导航', '资质荣誉', '企业视频与简介', '业务服务', '员工名片墙',
     ])
     expect(blockOrder(srcdoc(w))).toEqual(['cc-projects', 'cc-honors', 'cc-profile', 'cc-services', 'cc-staff'])
     expect(w.find('.order-preset.active').text()).toBe('案例优先')
@@ -411,10 +426,10 @@ describe('content/PortalFaceConfig', () => {
 
     // 首行上移禁用，末行下移禁用；把「员工名片墙」上移一格
     expect(w.findAll('.order-move')[0].attributes('disabled')).toBeDefined()
-    await w.findAll('.order-row')[4].findAll('.order-move')[0].trigger('click')
+    await w.findAll('.order-row')[5].findAll('.order-move')[0].trigger('click')
     await flush()
     expect(w.findAll('.order-row .order-label').map((r) => r.text())).toEqual([
-      '精选案例', '资质荣誉', '企业视频与简介', '员工名片墙', '业务服务',
+      '精选案例', '业绩分类导航', '资质荣誉', '企业视频与简介', '员工名片墙', '业务服务',
     ])
     expect(w.find('.order-preset.active').exists()).toBe(false)
     expect(blockOrder(srcdoc(w))).toEqual(['cc-projects', 'cc-honors', 'cc-profile', 'cc-staff', 'cc-services'])
@@ -430,12 +445,12 @@ describe('content/PortalFaceConfig', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
       ...defaultPayload(),
-      portalOrder: ['staff', 'projects', 'services', 'honors', 'intro'],
+      portalOrder: ['staff', 'projects', 'services', 'categories', 'honors', 'intro'],
     })
     w.unmount()
   })
 
-  it('0127：接口返回脏顺序时回落默认五键，0126 四键旧值原位展开且不把旧值提交回后端', async () => {
+  it('0127 / 0130：接口返回脏顺序时回落默认六键，旧四键旧值原位展开且不把旧值提交回后端', async () => {
     mocks.getHomeLayout.mockResolvedValue({
       portalHero: '',
       portalHeroMask: 40,
@@ -450,7 +465,7 @@ describe('content/PortalFaceConfig', () => {
     const w = mount(PortalFaceConfig, mountOpts)
     await flush()
     expect(w.findAll('.order-row .order-label').map((r) => r.text())).toEqual([
-      '企业视频与简介', '资质荣誉', '精选案例', '业务服务', '员工名片墙',
+      '企业视频与简介', '资质荣誉', '精选案例', '业务服务', '员工名片墙', '业绩分类导航',
     ])
     expect((w.vm as any).dirty).toBe(false)
     w.unmount()
@@ -462,10 +477,46 @@ describe('content/PortalFaceConfig', () => {
     const w2 = mount(PortalFaceConfig, mountOpts)
     await flush()
     expect(w2.findAll('.order-row .order-label').map((r) => r.text())).toEqual([
-      '精选案例', '业务服务', '资质荣誉', '企业视频与简介', '员工名片墙',
+      '精选案例', '业务服务', '资质荣誉', '企业视频与简介', '员工名片墙', '业绩分类导航',
     ])
     expect((w2.vm as any).dirty).toBe(false)
     w2.unmount()
+  })
+
+  it('0130：精选案例分类胶囊与独立业绩分类导航各自独立、默认关闭，开启后预览同显隐并支持导航标题改名', async () => {
+    const w = mount(PortalFaceConfig, { ...mountOpts, props: { company: previewCompany } })
+    await flush()
+    // 方案 1 单独开启：案例卡内出现分类胶囊，独立板块不出现
+    await switches(w)[6].trigger('click')
+    await flush()
+    expect(srcdoc(w)).toContain('<div class="cc-cat-chips">')
+    expect(srcdoc(w)).not.toContain('class="cc-categories"')
+    // 方案 2 单独开启：独立板块出现，且默认标题「业绩分类」；两开关互不联动
+    await switches(w)[7].trigger('click')
+    await flush()
+    expect(srcdoc(w)).toContain('class="cc-categories"')
+    expect(srcdoc(w)).toContain('<div class="cc-block-title">业绩分类</div>')
+    expect(switches(w).map((s: any) => s.attributes('data-on')).slice(6)).toEqual(['true', 'true'])
+    // 导航标题改名与隐藏
+    const titleInputs = w.findAll('.title-row input.el-input')
+    await titleInputs[4].setValue('按业务找案例')
+    await flush()
+    expect(srcdoc(w)).toContain('<div class="cc-block-title">按业务找案例</div>')
+    await titleSwitches(w)[4].trigger('click')
+    await flush()
+    expect(srcdoc(w)).not.toContain('<div class="cc-block-title">按业务找案例</div>')
+    expect(srcdoc(w)).toContain('class="cc-categories"')
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      ...defaultPayload(),
+      portalShowProjectCategories: true,
+      portalShowCategories: true,
+      portalShowCategoriesTitle: false,
+      portalCategoriesTitle: '按业务找案例',
+    })
+    w.unmount()
   })
 
   it('首次加载失败时禁止保存，防止把已有门户页形象冲成缺省', async () => {

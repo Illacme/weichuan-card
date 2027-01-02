@@ -974,6 +974,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		portalShowTel, portalShowAddress := true, true
 		portalShowHonorsTitle, portalShowProjectsTitle, portalShowServicesTitle, portalShowStaffTitle := true, true, true, true
 		portalHonorsTitle, portalProjectsTitle, portalServicesTitle, portalStaffTitle := "", "", "", ""
+		// 0130：两项业绩分类能力默认关闭、分类导航标题默认显示（存量零突变）
+		portalShowProjectCategories, portalShowCategories, portalShowCategoriesTitle := false, false, true
+		portalCategoriesTitle := ""
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
@@ -1011,6 +1014,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			portalProjectsTitle = normalizeModuleTitle(hl.PortalProjectsTitle)
 			portalServicesTitle = normalizeModuleTitle(hl.PortalServicesTitle)
 			portalStaffTitle = normalizeModuleTitle(hl.PortalStaffTitle)
+			portalShowProjectCategories = hl.PortalShowProjectCategories
+			portalShowCategories = hl.PortalShowCategories
+			portalShowCategoriesTitle = hl.PortalShowCategoriesTitle
+			portalCategoriesTitle = normalizeModuleTitle(hl.PortalCategoriesTitle)
 			portalBlocks = model.ResolvePortalBlocks(hl.PortalOrder)
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
@@ -1101,8 +1108,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"portalShowProjectsTitle": portalShowProjectsTitle, "portalProjectsTitle": portalProjectsTitle,
 			"portalShowServicesTitle": portalShowServicesTitle, "portalServicesTitle": portalServicesTitle,
 			"portalShowStaffTitle": portalShowStaffTitle, "portalStaffTitle": portalStaffTitle,
-			"portalOrder":    portalBlocks,
-			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
+			"portalShowProjectCategories": portalShowProjectCategories,
+			"portalShowCategories":        portalShowCategories,
+			"portalShowCategoriesTitle":   portalShowCategoriesTitle,
+			"portalCategoriesTitle":       portalCategoriesTitle,
+			"portalOrder":                 portalBlocks,
+			"coverNameAlign":              coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
 			"coverNameSize": coverNameSize,
 			"featDotStyle":  featDotStyle, "featDotColor": featDotColor,
@@ -1229,7 +1240,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			PortalServicesTitle     *string `json:"portalServicesTitle"`
 			PortalShowStaffTitle    *bool   `json:"portalShowStaffTitle"`
 			PortalStaffTitle        *string `json:"portalStaffTitle"`
-			// 0126 / 0127：门户页中间五块顺序，指针语义同上——nil=本次不提交，
+			// 0130：方案 1 精选案例卡内分类胶囊；方案 2 独立业绩分类导航与标题。
+			PortalShowProjectCategories *bool   `json:"portalShowProjectCategories"`
+			PortalShowCategories        *bool   `json:"portalShowCategories"`
+			PortalShowCategoriesTitle   *bool   `json:"portalShowCategoriesTitle"`
+			PortalCategoriesTitle       *string `json:"portalCategoriesTitle"`
+			// 0126 / 0127 / 0130：门户页中间六块顺序，指针语义同上——nil=本次不提交，
 			// 空数组 = 恢复默认；非法排列整单拒绝，不静默回落。
 			PortalOrder *[]string `json:"portalOrder"`
 			// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），同属「名片页面样式」页签。
@@ -1518,7 +1534,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 空串合法（= 回落默认名），是否提交看指针。
 		for _, p := range []*string{
 			req.PortalHonorsTitle, req.PortalProjectsTitle,
-			req.PortalServicesTitle, req.PortalStaffTitle,
+			req.PortalServicesTitle, req.PortalStaffTitle, req.PortalCategoriesTitle,
 		} {
 			if p != nil {
 				v := normalizeModuleTitle(*p)
@@ -1656,6 +1672,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				PortalShowProjectsTitle: true,
 				PortalShowServicesTitle: true,
 				PortalShowStaffTitle:    true,
+				// 0130：新行显式落两项默认关闭、分类导航标题默认显示。
+				PortalShowCategoriesTitle: true,
 				// 0073：新行显式带缺省档，避免 tag 被改后静默变成空串。
 				CoverNameAlign:  model.CoverNameAlignDefault,
 				CoverNameFont:   model.CoverNameFontDefault,
@@ -1767,6 +1785,18 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.PortalStaffTitle != nil {
 				created.PortalStaffTitle = *req.PortalStaffTitle
+			}
+			if req.PortalShowProjectCategories != nil {
+				created.PortalShowProjectCategories = *req.PortalShowProjectCategories
+			}
+			if req.PortalShowCategories != nil {
+				created.PortalShowCategories = *req.PortalShowCategories
+			}
+			if req.PortalShowCategoriesTitle != nil {
+				created.PortalShowCategoriesTitle = *req.PortalShowCategoriesTitle
+			}
+			if req.PortalCategoriesTitle != nil {
+				created.PortalCategoriesTitle = *req.PortalCategoriesTitle
 			}
 			if req.PortalOrder != nil {
 				created.PortalOrder = portalOrderDB
@@ -2100,6 +2130,18 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalStaffTitle != nil {
 				upd["portal_staff_title"] = *req.PortalStaffTitle
 			}
+			if req.PortalShowProjectCategories != nil {
+				upd["portal_show_project_categories"] = *req.PortalShowProjectCategories
+			}
+			if req.PortalShowCategories != nil {
+				upd["portal_show_categories"] = *req.PortalShowCategories
+			}
+			if req.PortalShowCategoriesTitle != nil {
+				upd["portal_show_categories_title"] = *req.PortalShowCategoriesTitle
+			}
+			if req.PortalCategoriesTitle != nil {
+				upd["portal_categories_title"] = *req.PortalCategoriesTitle
+			}
 			if req.PortalOrder != nil {
 				upd["portal_order"] = portalOrderDB
 			}
@@ -2263,6 +2305,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 					req.PortalShowProjectsTitle != nil || req.PortalProjectsTitle != nil ||
 					req.PortalShowServicesTitle != nil || req.PortalServicesTitle != nil ||
 					req.PortalShowStaffTitle != nil || req.PortalStaffTitle != nil ||
+					req.PortalShowProjectCategories != nil || req.PortalShowCategories != nil ||
+					req.PortalShowCategoriesTitle != nil || req.PortalCategoriesTitle != nil ||
 					req.PortalOrder != nil,
 			},
 		})

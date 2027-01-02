@@ -247,7 +247,7 @@ func New(db *gorm.DB) *gin.Engine {
 		portalLeadStaffID := int64(0)
 		// 0125：门户页专属门面；无布局行时按 DefaultPortalFace 回落，零突变。
 		portalFace := model.DefaultPortalFace()
-		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id, portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_tel, portal_show_address, portal_show_intro, portal_show_honors, portal_show_honors_title, portal_honors_title, portal_show_projects, portal_show_projects_title, portal_projects_title, portal_show_services, portal_show_services_title, portal_services_title, portal_show_staff_title, portal_staff_title, portal_show_showcase, portal_order").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id, portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_tel, portal_show_address, portal_show_intro, portal_show_honors, portal_show_honors_title, portal_honors_title, portal_show_projects, portal_show_projects_title, portal_projects_title, portal_show_services, portal_show_services_title, portal_services_title, portal_show_staff_title, portal_staff_title, portal_show_project_categories, portal_show_categories, portal_show_categories_title, portal_categories_title, portal_show_showcase, portal_order").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 			showLeadEntry = hlRow.ShowLeadEntry
 			leadPromiseDays = model.ClampLeadPromiseDays(hlRow.LeadPromiseDays)
@@ -256,26 +256,30 @@ func New(db *gorm.DB) *gin.Engine {
 			}
 			portalLeadStaffID = hlRow.PortalLeadStaffID
 			portalFace = gin.H{
-				"hero":              model.ResolveResourceRef(hlRow.PortalHero, publicOriginFor(cid)),
-				"heroMask":          model.ClampPortalHeroMask(hlRow.PortalHeroMask),
-				"headline":          hlRow.PortalHeadline,
-				"showContact":       hlRow.PortalShowTel && hlRow.PortalShowAddress,
-				"showTel":           hlRow.PortalShowTel,
-				"showAddress":       hlRow.PortalShowAddress,
-				"showIntro":         hlRow.PortalShowIntro,
-				"showHonors":        hlRow.PortalShowHonors,
-				"showHonorsTitle":   hlRow.PortalShowHonorsTitle,
-				"honorsTitle":       normalizeModuleTitle(hlRow.PortalHonorsTitle),
-				"showProjects":      hlRow.PortalShowProjects,
-				"showProjectsTitle": hlRow.PortalShowProjectsTitle,
-				"projectsTitle":     normalizeModuleTitle(hlRow.PortalProjectsTitle),
-				"showServices":      hlRow.PortalShowServices,
-				"showServicesTitle": hlRow.PortalShowServicesTitle,
-				"servicesTitle":     normalizeModuleTitle(hlRow.PortalServicesTitle),
-				"showStaffTitle":    hlRow.PortalShowStaffTitle,
-				"staffTitle":        normalizeModuleTitle(hlRow.PortalStaffTitle),
-				"showShowcase":      hlRow.PortalShowProjects && hlRow.PortalShowServices,
-				"blocks":            model.ResolvePortalBlocks(hlRow.PortalOrder),
+				"hero":                  model.ResolveResourceRef(hlRow.PortalHero, publicOriginFor(cid)),
+				"heroMask":              model.ClampPortalHeroMask(hlRow.PortalHeroMask),
+				"headline":              hlRow.PortalHeadline,
+				"showContact":           hlRow.PortalShowTel && hlRow.PortalShowAddress,
+				"showTel":               hlRow.PortalShowTel,
+				"showAddress":           hlRow.PortalShowAddress,
+				"showIntro":             hlRow.PortalShowIntro,
+				"showHonors":            hlRow.PortalShowHonors,
+				"showHonorsTitle":       hlRow.PortalShowHonorsTitle,
+				"honorsTitle":           normalizeModuleTitle(hlRow.PortalHonorsTitle),
+				"showProjects":          hlRow.PortalShowProjects,
+				"showProjectsTitle":     hlRow.PortalShowProjectsTitle,
+				"projectsTitle":         normalizeModuleTitle(hlRow.PortalProjectsTitle),
+				"showProjectCategories": hlRow.PortalShowProjectCategories,
+				"showCategories":        hlRow.PortalShowCategories,
+				"showCategoriesTitle":   hlRow.PortalShowCategoriesTitle,
+				"categoriesTitle":       normalizeModuleTitle(hlRow.PortalCategoriesTitle),
+				"showServices":          hlRow.PortalShowServices,
+				"showServicesTitle":     hlRow.PortalShowServicesTitle,
+				"servicesTitle":         normalizeModuleTitle(hlRow.PortalServicesTitle),
+				"showStaffTitle":        hlRow.PortalShowStaffTitle,
+				"staffTitle":            normalizeModuleTitle(hlRow.PortalStaffTitle),
+				"showShowcase":          hlRow.PortalShowProjects && hlRow.PortalShowServices,
+				"blocks":                model.ResolvePortalBlocks(hlRow.PortalOrder),
 			}
 		}
 		leadEntryTitle := normalizeModuleTitle(hlRow.LeadEntryTitle)

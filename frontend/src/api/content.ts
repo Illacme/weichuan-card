@@ -449,7 +449,12 @@ export interface HomeLayoutData {
   portalServicesTitle: string
   portalShowStaffTitle: boolean
   portalStaffTitle: string
-  /** 0126 / 0127：门户页中间五块顺序，恒为五个合法 key 的全排列 */
+  /** 0130：方案 1 精选案例卡内分类胶囊；方案 2 独立业绩分类导航与标题（均默认关闭） */
+  portalShowProjectCategories: boolean
+  portalShowCategories: boolean
+  portalShowCategoriesTitle: boolean
+  portalCategoriesTitle: string
+  /** 0126 / 0127 / 0130：门户页中间六块顺序，恒为六个合法 key 的全排列 */
   portalOrder: PortalBlockKey[]
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
@@ -543,6 +548,10 @@ export function getHomeLayout() {
           portalServicesTitle: '',
           portalShowStaffTitle: true,
           portalStaffTitle: '',
+          portalShowProjectCategories: false,
+          portalShowCategories: false,
+          portalShowCategoriesTitle: true,
+          portalCategoriesTitle: '',
           portalOrder: [...DEFAULT_PORTAL_ORDER],
           templates: [],
           templateEntitled: true,
