@@ -366,7 +366,7 @@
         description="p/ 平台对象（素材采用 / 小程序码 / 访客头像）与尚未单独指定存储的企业用它。改完先点「自检」确认凭据与桶可达，保存后新文件立即写入新配置，无需重启。它不可删除、不能绑定给企业、也不能参与迁移。本地盘模式下的目录继承自「服务器与上传 → 服务器上传目录」（upload_dir），目录改动仍需重启。" />
       <el-alert v-else-if="storageForm.builtin" type="info" :closable="false" show-icon class="dialog-alert"
         title="这是系统自带的文件存储，通常不用改动"
-        description="「应急存储」平时不用，只有云端存储出问题时才顶上，保证还能上传和显示图片。「备份存储」图片成功传到云端后，系统自动在这里留一份副本，只进不出。两者都由系统自动运行，不可删除、不能改驱动。目录也不在这里改：租户退路的目录继承自「主存储（启动配置）→ 服务器上传目录」（upload_dir），备份存储的目录继承自「主存储（启动配置）→ 备份存储目录」（mirror_dir）——两处改动都要到那里改并重启服务才生效。你一般只需要改下面的展示名，其他保持默认即可。" />
+        description="「应急存储」平时不用，只有云端存储出问题时才顶上，保证还能上传和显示图片。「备份存储」图片成功传到云端后，系统自动在这里留一份副本，只进不出。两者都由系统自动运行，不可删除、不能改驱动。目录也不在这里改：应急存储的目录继承自「主存储（启动配置）→ 服务器上传目录」（upload_dir），备份存储的目录继承自「主存储（启动配置）→ 备份存储目录」（mirror_dir）——两处改动都要到那里改并重启服务才生效。你一般只需要改下面的展示名，其他保持默认即可。" />
       <!-- 跟着当前驱动变的小抄：默认收起，已经知道去哪拿凭据的人不用看 -->
       <VendorGuide v-if="currentDriverGuide" :guide="currentDriverGuide">
         <table v-if="storageForm.driver === 's3'" class="variant-table">
@@ -429,7 +429,7 @@
               平台自身存放的是所有企业共用的素材与小程序码，必须允许匿名读取。
             </span>
             <span v-else-if="!storageForm.publicRead" class="field-note">
-              私有桶已开启：访客地址不变，取图时由后端临时签名跳转。切换后请重新生成并 reload nginx 回源配置；小程序还要把桶域名加入 downloadFile 合法域名，否则海报取不到图。
+              私有桶已开启：访客地址不变，取图时由后端临时签名跳转。切换后请重新生成并 重新加载 nginx 回源配置；小程序还要把桶域名加入 downloadFile 合法域名，否则海报取不到图。
             </span>
           </el-form-item>
           <el-form-item>
@@ -448,7 +448,7 @@
             <el-input v-model="storageForm.localDir" :disabled="storageForm.builtin" placeholder="留空使用平台 uploads 目录" />
             <span v-if="storageForm.builtin && storageForm.purpose === 'platform_mirror'" class="field-note">
               这是备份存储：备份目录继承自「主存储 → 备份存储目录」（mirror_dir），改那里后需重启才生效；图片传到云端后系统自动在这里留一份副本。
-              它不参与任何租户绑定，也不能用于迁移——也就是说它只做备份、不会被当成正式的存取盘。要换位置请改系统设置后重启。
+              它不参与任何企业绑定，也不能用于迁移——也就是说它只做备份、不会被当成正式的存取盘。要换位置请改系统设置后重启。
             </span>
             <span v-else-if="storageForm.builtin" class="field-note">
               系统自带文件存储的目录继承自「主存储（启动配置）→ 服务器上传目录」（upload_dir），网站的图片读取用的也是这个位置。
@@ -1045,7 +1045,7 @@ async function saveGlobal() {
     // 强制切换是「一次性放行」，用完立刻复位：留着勾选会让下一次切换也静默跳过核对。
     forceGlobal.value = false
     ElMessage.success({
-      message: '全局默认已切换：新上传下一个请求即生效、走新存储。若这家企业首次接云、换了桶或域名、或切换公开读，还需重新生成并 reload nginx 回源配置，否则访客取图仍走旧地址。',
+      message: '全局默认已切换：新上传下一个请求即生效、走新存储。若这家企业首次接云、换了桶或域名、或切换公开读，还需重新生成并 重新加载 nginx 回源配置，否则访客取图仍走旧地址。',
       duration: 6000,
     })
     await load()

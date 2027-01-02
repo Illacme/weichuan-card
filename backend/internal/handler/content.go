@@ -2035,7 +2035,7 @@ func registerSortRoute(r *gin.Engine, db *gorm.DB, path string, dest interface{}
 		cid := companyID(c)
 		tx := db.Begin()
 		if tx.Error != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "数据库错误"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "保存失败，请稍后重试"})
 			return
 		}
 		for _, it := range items {

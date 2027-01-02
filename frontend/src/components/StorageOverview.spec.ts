@@ -223,8 +223,9 @@ describe('存储总览页', () => {
     const text = w.text()
     expect(text).toContain('访问基址')
     expect(text).toContain('公开域名')
-    // 上一版写「公开域名盖过访问基址」是错的：两者一个管写入剥键、一个管出参
-    expect(text).toContain('剥成对象键')
+    // 上一版写「公开域名盖过访问基址」是错的：两者一个管写入识别、一个管出参；
+    // 面向管理员也不该讲「剥成对象键 / 裸键」这种库内实现
+    expect(text).toContain('识别文件属于哪套存储')
     expect(text).toContain('不决定后台展示给访客的地址')
     expect(text).toContain('私有桶')
     expect(text).not.toContain('盖过访问基址')

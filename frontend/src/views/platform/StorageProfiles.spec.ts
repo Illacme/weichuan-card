@@ -322,7 +322,7 @@ describe('存储与分发模块', () => {
     await buttons[1].trigger('click')
     await flush()
     expect(w.text()).toContain('备份存储目录')
-    expect(w.text()).toContain('不参与任何租户绑定')
+    expect(w.text()).toContain('不参与任何企业绑定')
     // 详情必写清目录继承自哪个配置项、改后要重启（链接名也要点名具体设置项）
     expect(w.text()).toContain('mirror_dir')
     expect(w.text()).toContain('重启')
@@ -477,7 +477,7 @@ describe('存储与分发模块', () => {
     const saved = profiles.match(/ElMessage\.success\(\{[\s\S]*?\}\)/)?.[0] ?? ''
     expect(saved, '全局默认成功提示没找到，守门空转').toBeTruthy()
     expect(saved).toContain('新上传下一个请求即生效')
-    expect(saved).toContain('reload nginx 回源配置')
+    expect(saved).toContain('重新加载 nginx 回源配置')
     expect(saved).not.toContain('全局默认已切换，下一个请求即生效')
     expect(profiles).not.toContain('当前只支持公开读桶')
     expect(profiles).not.toContain('后端会拒绝 publicRead=false')

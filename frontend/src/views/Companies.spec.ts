@@ -1271,7 +1271,7 @@ describe('企业管理 · 授权与存储配额', () => {
 
     await dlg.findAll('.el-button').find((b: any) => b.text() === '保存')!.trigger('click')
     await flush()
-    expect(ElMessage.warning).toHaveBeenCalledWith('已开启独立版企业锁定，当前为只读')
+    expect(ElMessage.warning).toHaveBeenCalledWith('已锁定企业信息，当前为只读')
     expect(mocks.saveCompanyLicense).not.toHaveBeenCalled()
     localStorage.removeItem('admin_independent_lock')
   })

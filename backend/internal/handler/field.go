@@ -156,7 +156,7 @@ func RegisterFields(r *gin.Engine, db *gorm.DB) {
 			return
 		}
 		if !customfield.ValidType(req.Type) || !customfield.ValidScope(req.Scope) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "字段类型或范围不在白名单里"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "字段类型或可选范围不受支持"})
 			return
 		}
 		if _, err := customfield.EncodeOptions(customfield.Type(req.Type), req.Options); err != nil {

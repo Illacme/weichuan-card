@@ -8,7 +8,7 @@
           <el-button type="primary" :icon="Plus" @click="openCreate">新增字段</el-button>
         </div>
       </div>
-      <p class="page-hint">这里定义访客名片上「补充信息」的字段。字段由行业包首次带入，也可以自己新增；字段名称随时可改，字段标识创建后固定；已填写的值不会因为改名或行业包升级而丢失。</p>
+      <p class="page-hint">这里定义访客名片上「补充信息」的字段。可直接使用行业包自带的字段，也可以自己新增；字段名称随时可改，字段标识创建后固定；已填写的值不会因为改名或行业包升级而丢失。</p>
 
       <div v-if="loading && defs.length === 0" class="empty">正在加载字段…</div>
       <div v-if="!loading && defs.length === 0" class="empty">当前企业还没有字段，访客名片上不会出现「补充信息」。点「新增字段」定义一项（如「主营区域」「服务承诺」），再到下方填值。</div>

@@ -51,8 +51,8 @@
         type="warning"
         :closable="false"
         show-icon
-        title="已开启独立版企业锁定，当前为只读"
-        description="不能新建/编辑企业、启停企业或添加企业管理员。如需修改，请到「平台管理 → 系统设置 → 功能开关」关闭 independent_lock。"
+        title="已锁定企业信息，当前为只读"
+        description="不能新建/编辑企业、启停企业或添加企业管理员。如需修改，请到「平台管理 → 系统设置 → 功能开关」关闭「独立小程序锁定」。"
         style="margin-bottom: 14px"
       />
 
@@ -1950,7 +1950,7 @@ async function reloadLicense(id: number) {
 async function submitLicense() {
   if (!licCompany.value) return
   if (locked.value) {
-    ElMessage.warning('已开启独立版企业锁定，当前为只读')
+    ElMessage.warning('已锁定企业信息，当前为只读')
     return
   }
   // 到期填在过去 = 保存后立刻降级只读。这种"点一下就把客户停服"的操作必须二次确认，

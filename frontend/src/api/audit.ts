@@ -128,7 +128,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'storage.binding.update': '修改存储绑定（全局或企业）',
   'storage.binding.rollback': '一键回滚存储绑定（切回切换前的文件存储）',
   'storage.migration': '存储迁移任务（创建 / 启动 / 取消）',
-  'storage.config.rekey': '租户存储凭据轮换',
+  'storage.config.rekey': '企业存储凭据轮换',
   'mp_release.create': '登记小程序版本',
   'mp_release.upload': '后台上传小程序代码',
   'mp_release.submit_audit': '提交小程序审核',
@@ -146,7 +146,7 @@ export const ACTION_LABELS: Record<string, string> = {
   // 必须留痕（谁测过哪个 host / 被拦下过几次）；审计里只记 host，不带签名 query。
   'url_probe.check': '测试视频地址可达性',
   // 按保留期清理埋点原始数据（后台定时任务）。删统计原始数据不可逆，必须留痕
-  'stat.purge': '按保留期清理埋点数据',
+  'stat.purge': '按保留期清理访问统计数据',
   // CDN 缓存刷新失败（覆盖写后让边缘旧缓存失效）。异步 best-effort，失败不阻断主流程，
   // 但「文件改了 CDN 却没刷」会让线上仍是旧图，故失败单独留痕；Detail 只记 url_count，不写错误原文或 URL
   'cdn.refresh': 'CDN 缓存刷新失败',

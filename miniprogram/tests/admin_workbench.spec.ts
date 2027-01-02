@@ -560,7 +560,7 @@ describe('工作台首页', () => {
     ])
     // 副文案随 count 变化：有单才说「谁在等」驱动点击，0 条不说会造成误导的紧迫话术。
     // 这里 modify=0，应是中性文案；其余 >0 保留 urgency。
-    expect(p.data.todos.map((t: any) => t.desc)).toEqual(['客户在等', '暂无待处理', '商机会流失', '合规兜底'])
+    expect(p.data.todos.map((t: any) => t.desc)).toEqual(['客户在等', '暂无待处理', '商机会流失', '需及时处理'])
     p.onCardTap({ currentTarget: { dataset: { url: '/pages/admin/apply/apply?tab=modify' } } })
     expect(wxStub.navigateTo).toHaveBeenCalledWith({ url: '/pages/admin/apply/apply?tab=modify' })
   })

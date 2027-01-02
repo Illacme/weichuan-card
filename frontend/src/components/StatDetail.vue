@@ -65,7 +65,7 @@
         </template>
       </el-table-column>
     </el-table>
-    <p v-if="!loading && !list.length" class="detail-empty">当前条件下暂无埋点记录</p>
+    <p v-if="!loading && !list.length" class="detail-empty">当前条件下暂无访问记录</p>
 
     <el-pagination
       class="table-pager"

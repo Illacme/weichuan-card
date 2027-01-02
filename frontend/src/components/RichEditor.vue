@@ -46,11 +46,11 @@
               <el-radio-button value="redirect" :disabled="!canRedirect">跳转打开</el-radio-button>
             </el-radio-group>
             <div class="field-hint">
-              <b>内嵌播放</b>：<code>&lt;channel-video&gt;</code> 在详情页原位播放，读者不离开小程序。
-              <b>跳转打开</b>：<code>wx.openChannelsActivity</code> 打开视频号视频页，无主体限制但会离开小程序。
+              <b>内嵌播放</b>：在详情页原位播放，读者不离开小程序。
+              <b>跳转打开</b>：跳到视频号视频页观看，不限账号主体，但会离开小程序。
             </div>
             <div v-if="!canRedirect" class="field-hint field-warn">
-              跳转需要同时填写<b>视频号 ID</b>与<b>feedId</b>（该接口不认 feed-token）。
+              跳转需要同时填写<b>视频号 ID</b>与<b>feedId</b>，不支持 feed-token。
             </div>
           </el-form-item>
           <el-form-item label="feedId">
@@ -70,13 +70,12 @@
           <el-form-item label="视频号 ID">
             <el-input v-model="videoForm.channelId" placeholder="sph 开头，可留空" />
             <div class="field-hint">
-              <b>跳转播放必填</b>（<code>finderUserName</code>）；<b>内嵌播放也建议填</b>——
-              它会作为 <code>&lt;channel-video&gt;</code> 的 <code>finder-user-name</code> 透传，
-              官方属性表把这一项标为必填（与 feedId 同组）。视频号 ID 是 <b>sph</b> 开头
+              <b>跳转播放必填</b>；<b>内嵌播放也建议填</b>——
+              微信要求它与 feedId 一起提供，所以内嵌播放也建议填。视频号 ID 是 <b>sph</b> 开头
               （<code>gh_</code> 是公众号 ID）。
               <span class="field-warn">
-                只填它、不填 feedId / feed-token 时<b>播不了视频</b>：channel-video 是「视频号视频」
-                组件，没有视频标识就没有播放对象，官方也没有「只传视频号 ID 就能展示视频号主页」这个能力。
+                只填它、不填 feedId / feed-token 时<b>播不了视频</b>：视频号 ID 只定位账号，
+                具体播放哪条视频还需要 feedId 或 feed-token，也不能只凭它展示视频号主页。
               </span>
             </div>
           </el-form-item>

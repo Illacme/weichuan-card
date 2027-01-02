@@ -1261,7 +1261,7 @@ func RegisterApply(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		var e model.Employee
 		if err := db.Model(&model.Employee{}).Where("staff_id = ?", id).Scopes(scopeCond(c)).First(&e).Error; err != nil {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到（或不在本租户）"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到（或不属于本企业）"})
 			return
 		}
 		audit.Record(db, c, audit.Entry{

@@ -222,7 +222,7 @@ func RegisterWechat(r *gin.Engine, db *gorm.DB, cfg config.Config, res storage.R
 		// 两种码互斥且必填其一：同时传会让 scene / page / 对象键取哪种产生歧义，
 		// 曾经那类「两个参数都在、静默优先某一个」的坑最容易让来源统计失真。
 		if (staffID <= 0) == (companyID <= 0) {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请提供 staffId 或 companyId（二选一）"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请提供员工编号或企业编号（二选一）"})
 			return
 		}
 		isCompany := companyID > 0

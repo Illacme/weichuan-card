@@ -21,7 +21,7 @@
         />
         <div class="field-tip">
           企业 LOGO 与企业名下方的一行副标题，用于交代企业身份。留空使用默认文案
-          <code>{{ DEFAULT_ORG_TAGLINE }}</code>；平台版由企业切换条承担身份选择，不展示这一行。
+          <code>{{ DEFAULT_ORG_TAGLINE }}</code>；在平台门户里，访客身份由顶部企业切换条承担，不展示这一行。
         </div>
       </el-form-item>
     </el-form>
@@ -66,7 +66,7 @@
     </el-form>
 
     <div class="preview-box">
-      <div class="preview-label">平台版「选择企业」列表里的企业卡片效果（仅平台版小程序展示）</div>
+      <div class="preview-label">平台门户「选择企业」列表里的企业卡片效果</div>
       <div class="portal-card">
         <div class="portal-card-logo">{{ logoMark }}</div>
         <div class="portal-card-body">

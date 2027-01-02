@@ -106,7 +106,7 @@ describe('存储模块的产品化事实表', () => {
     expect(text).toContain('可关闭')
     expect(text).toContain('/uploads/')
     expect(text).toContain('现签后跳转')
-    expect(text).toContain('reload nginx')
+    expect(text).toContain('重新加载 nginx')
     // 私有桶的读侧 302 会跳到桶域名：小程序海报取图要 downloadFile 白名单，
     // 手册早就写了但用户配置现场看不到，漏配的表现只是海报空白。
     expect(text).toContain('downloadFile 合法域名')
@@ -235,13 +235,27 @@ describe('存储模块的产品化事实表', () => {
     }
   })
 
-  it('菜单说明只讲用户价值与操作，不泄漏内部迭代号、架构名或实现细节', () => {
-    for (const [path, g] of Object.entries(MENU_GUIDES)) {
-      const copy = `${g.desc}\n${g.detail}`
-      expect(copy, `${path} 的说明里混入了内部迭代号`).not.toMatch(/01\d{2}/)
-      expect(copy, `${path} 的说明里混入了工程实现术语`).not.toMatch(
-        /独立证书墙|互不重复|经典业绩|全屏看大图|企业门户页|接口|模块|底层/,
-      )
+  it('菜单与字段说明只讲用户价值与操作，不泄漏内部迭代号、架构名或实现细节', () => {
+    const copies: [string, string][] = Object.entries(MENU_GUIDES).map(
+      ([path, g]) => [`菜单 ${path}`, `${g.desc}\n${g.detail}`],
+    )
+    for (const [key, g] of Object.entries(TAB_GUIDES)) copies.push([`页签 ${key}`, g.desc])
+    for (const [key, g] of Object.entries(STORAGE_FIELD_GUIDES)) {
+      copies.push([`字段 ${key}`, [g.usage, g.source, g.rules, g.note].filter(Boolean).join('\n')])
+    }
+    for (const [key, g] of Object.entries(DELIVERY_FIELD_GUIDES)) {
+      copies.push([`字段 ${key}`, [g.usage, g.source, g.rules, g.note].filter(Boolean).join('\n')])
+    }
+    for (const g of STORAGE_GLOSSARY) copies.push([`名词 ${g.term}`, g.meaning])
+    // 菜单说明绝不写接口/模块这类架构词；字段帮助允许「刷新接口地址」这类真实配置项名称
+    const menuJargon = /接口|模块|底层/
+    const sharedJargon = /01\d{2}|独立证书墙|互不重复|经典业绩|全屏看大图|企业门户页|裸键|埋点|租户|scene=|staffId=|companyId|reload/
+    for (const [where, copy] of copies) {
+      expect(copy, `${where} 的说明里混入了内部迭代号`).not.toMatch(/01\d{2}/)
+      expect(copy, `${where} 的说明里混入了工程实现术语`).not.toMatch(sharedJargon)
+      if (where.startsWith('菜单 ')) {
+        expect(copy, `${where} 的说明里混入了架构词`).not.toMatch(menuJargon)
+      }
     }
   })
 })

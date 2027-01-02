@@ -218,7 +218,7 @@ Page({
         todo('modify', '名片修改', counts.modify, '客户在等', '/pages/admin/apply/apply?tab=modify'),
         todo('lead', '访客线索', counts.leads, '商机会流失', '/pages/admin/leads/leads', leadUnread),
         // 总闸关掉后不列入口；counts.sec 也已归零，todoTotal 自然不含它。
-        ...(secOff ? [] : [todo('sec', '违规图片', counts.sec, '合规兜底', '/pages/admin/sec/sec')]),
+        ...(secOff ? [] : [todo('sec', '违规图片', counts.sec, '需及时处理', '/pages/admin/sec/sec')]),
       ]
       const todoTotal = counts.pending + counts.modify + counts.leads + counts.sec
       const error = ok === 0 ? '工作台数据加载失败，请下拉重试' : ''

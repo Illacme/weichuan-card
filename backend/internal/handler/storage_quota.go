@@ -198,7 +198,7 @@ func storageGetHandler(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		cid := resolveTenantForLicense(c)
 		if cid <= 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "无法确定租户（平台超管请指定 companyId）"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "无法确定所属企业（平台超管请先选择企业）"})
 			return
 		}
 		row, err := storageUsageOf(db, cid)

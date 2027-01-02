@@ -78,7 +78,7 @@ func writeLocked(c *gin.Context) bool {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"code": 403,
-		"msg":  "已开启独立版企业锁定（系统设置 independent_lock），企业管理为只读",
+		"msg":  "已锁定企业信息，企业管理为只读",
 	})
 	return true
 }

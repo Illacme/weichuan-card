@@ -532,7 +532,7 @@ func RegisterPoster(r *gin.Engine, db *gorm.DB) {
 	r.GET("/api/poster-prefs", publicLimiter.Handler(), func(c *gin.Context) {
 		staffID, _ := strconv.ParseInt(c.Query("staffId"), 10, 64)
 		if staffID <= 0 {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少 staffId"})
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "缺少员工编号"})
 			return
 		}
 		// 存在性与停用判定与 /api/card 同一口径（code:1 不存在 / code:2 停用）：

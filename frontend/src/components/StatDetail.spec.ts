@@ -368,7 +368,7 @@ describe('StatDetail', () => {
   it('空结果显示空态文案（不当成加载失败）', async () => {
     const w = mountDetail()
     await flush(w)
-    expect(w.text()).toContain('当前条件下暂无埋点记录')
+    expect(w.text()).toContain('当前条件下暂无访问记录')
   })
 
   it('只有单边日期时范围文案给出明确口径（不显示 undefined）', async () => {
