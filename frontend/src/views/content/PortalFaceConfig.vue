@@ -22,7 +22,7 @@
         <el-slider v-model="form.portalHeroMask" :min="0" :max="80" :step="5" style="flex: 1; max-width: 360px" />
         <span class="mask-val">{{ form.portalHeroMask }}%</span>
         <div class="bg-hint">
-          图片上叠一层深色蒙层，方便白色企业名称与标语清晰可读；0% 为原图，数值越大越暗。
+          图片上叠一层深色蒙层，调节头图明暗使其与页面自然融合；0% 为原图，数值越大越暗。头图只加在身份卡上方，不会隐藏 LOGO、企业全称与一句话介绍。
         </div>
       </el-form-item>
 
@@ -67,9 +67,11 @@
     <div class="preview-box">
       <div class="preview-label">企业门户页首屏效果示意</div>
       <div class="face-preview">
-        <img v-if="form.portalHero" class="face-hero" :src="form.portalHero" alt="门户页头图预览" />
-        <div v-if="form.portalHero" class="face-mask" :style="{ background: maskColor }"></div>
-        <div class="face-body" :class="{ 'has-hero': !!form.portalHero }">
+        <div v-if="form.portalHero" class="face-banner">
+          <img class="face-hero" :src="form.portalHero" alt="门户页头图预览" />
+          <div class="face-mask" :style="{ background: maskColor }"></div>
+        </div>
+        <div class="face-body">
           <div class="face-name">{{ companyName }}</div>
           <div v-if="form.portalHeadline.trim()" class="face-headline">{{ form.portalHeadline.trim() }}</div>
           <div class="face-tags">
@@ -235,8 +237,14 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
 .face-preview {
   position: relative;
   overflow: hidden;
-  min-height: 120px;
   border-radius: 10px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+}
+.face-banner {
+  position: relative;
+  height: 96px;
+  overflow: hidden;
   background: linear-gradient(135deg, #1d4b78, #2c6da8);
 }
 .face-hero,
@@ -251,11 +259,8 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
 }
 .face-body {
   position: relative;
-  padding: 20px;
-  color: #fff;
-}
-.face-body.has-hero {
-  padding-top: 44px;
+  padding: 16px 20px;
+  color: #222;
 }
 .face-name {
   font-size: 18px;
@@ -264,18 +269,19 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
 .face-headline {
   margin-top: 6px;
   font-size: 13px;
-  opacity: 0.92;
+  color: #7a8491;
 }
 .face-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 14px;
+  margin-top: 12px;
 }
 .face-tag {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
+  background: #f2f6fa;
+  color: #5c6b7a;
   font-size: 11px;
 }
 </style>

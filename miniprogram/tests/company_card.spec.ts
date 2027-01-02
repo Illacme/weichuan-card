@@ -299,13 +299,15 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(ts).toContain('hero: assetUrl(pf.hero)')
     expect(ts).toContain('portalFace,')
 
-    // 头图 + 遮罩 + 白字企业名 / 一句话介绍；无头图时不渲染横幅，
-    // 身份卡企业名与标语照常展示，缺省逐字同升级前，且两处不重复企业名
+    // 头图 + 遮罩只作顶部品牌横幅；身份卡企业全称与一句话介绍始终保留，
+    // 不因头图隐藏、也不在横幅上用简称覆盖，缺省逐字同升级前
     expect(wxml).toMatch(/<view class="cc-face-banner" wx:if="\{\{portalFace\.hero\}\}">/)
     expect(wxml).toContain('style="background: rgba(0, 0, 0, {{portalFace.maskRatio}})"')
-    expect(wxml).toContain('class="cc-face-banner-headline" wx:if="{{portalFace.headline}}"')
-    expect(wxml).toContain('class="cc-fullname" wx:if="{{!portalFace.hero}}"')
-    expect(wxml).toContain('class="cc-headline" wx:if="{{!portalFace.hero && portalFace.headline}}"')
+    expect(wxml).toContain(`<view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>`)
+    expect(wxml).toContain('class="cc-headline" wx:if="{{portalFace.headline}}"')
+    expect(wxml).not.toContain('!portalFace.hero')
+    expect(wxml).not.toContain('cc-face-banner-name')
+    expect(wxml).not.toContain('cc-face-banner-headline')
     expect(wxss).toContain('.cc-face-banner {')
     expect(wxss).toContain('.cc-headline {')
 

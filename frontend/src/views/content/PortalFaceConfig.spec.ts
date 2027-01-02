@@ -105,6 +105,7 @@ describe('content/PortalFaceConfig', () => {
     await flush()
     expect((w.vm as any).dirty).toBe(false)
     expect(w.find('.face-name').text()).toBe('朗汇机电')
+    expect(w.find('.face-banner').exists()).toBe(false)
     expect(w.find('.face-hero').exists()).toBe(false)
     expect(w.find('.face-headline').exists()).toBe(false)
     expect(w.findAll('.face-tag').map((t) => t.text())).toEqual([
@@ -124,10 +125,13 @@ describe('content/PortalFaceConfig', () => {
       portalShowHonors: false,
       portalShowShowcase: true,
     })
-    const w = mount(PortalFaceConfig, mountOpts)
+    const w = mount(PortalFaceConfig, { ...mountOpts, props: { companyName: '廊坊市朗汇机电设备有限公司' } })
     await flush()
+    expect(w.find('.face-banner').exists()).toBe(true)
     expect(w.find('img.face-hero').attributes('src')).toBe('/uploads/t/1/portal/hero.jpg')
     expect(w.find('.face-mask').attributes('style')).toContain('0.6)')
+    // 头图只加不替：预览里企业全称与标语仍完整显示，不会因配置头图而消失
+    expect(w.find('.face-name').text()).toBe('廊坊市朗汇机电设备有限公司')
     expect(w.find('.face-headline').text()).toBe('专注车间除尘 20 年')
     expect(w.findAll('.face-tag').map((t) => t.text())).toEqual([
       '企业视频与简介', '精选案例与服务',

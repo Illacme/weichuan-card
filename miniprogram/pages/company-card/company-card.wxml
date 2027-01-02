@@ -54,18 +54,15 @@
 </view>
 
 <view wx:elif="{{!booting}}" class="cc-page wc-theme {{themeClass}}">
-  <!-- 0125：企业门户页专属头图。配置了头图时在身份卡上方铺一幅带遮罩的横幅，
-       企业名与一句话介绍覆在横幅底部；此时身份卡不再重复渲染企业名。
+  <!-- 0125 / 第二百三十八轮：企业门户页专属头图只在身份卡上方铺一幅带遮罩的品牌横幅，
+       只加视觉、不替换内容；身份卡里的 LOGO、企业全称与一句话介绍始终照常展示，
+       避免「加了头图反而把公司全称弄没了」或横幅简称与身份卡全称重复。
        未配置头图时不渲染本块，身份卡与升级前逐字一致。 -->
   <view class="cc-face-banner" wx:if="{{portalFace.hero}}">
     <image class="cc-face-banner-img" src="{{portalFace.hero}}" mode="aspectFill"
       wx:if="{{heroFail !== portalFace.hero}}" binderror="onImgFail"
       data-fail="heroFail" data-src="{{portalFace.hero}}" />
     <view class="cc-face-banner-mask" style="background: rgba(0, 0, 0, {{portalFace.maskRatio}})"></view>
-    <view class="cc-face-banner-body">
-      <view class="cc-face-banner-name">{{company.shortName || company.fullName || ''}}</view>
-      <view class="cc-face-banner-headline" wx:if="{{portalFace.headline}}">{{portalFace.headline}}</view>
-    </view>
   </view>
 
   <!-- 第一张卡：企业身份 + 联系方式，与员工名片页 .emp-card 同距、同高、同白卡质感：
@@ -78,8 +75,8 @@
         <view class="cc-logo-line" wx:for="{{company.logoLines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
       </view>
     </view>
-    <view class="cc-fullname" wx:if="{{!portalFace.hero}}">{{company.fullName || company.shortName || ''}}</view>
-    <view class="cc-headline" wx:if="{{!portalFace.hero && portalFace.headline}}">{{portalFace.headline}}</view>
+    <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
+    <view class="cc-headline" wx:if="{{portalFace.headline}}">{{portalFace.headline}}</view>
 
     <view class="cc-contact" wx:if="{{portalFace.showContact && (company.tel || company.address)}}">
       <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">

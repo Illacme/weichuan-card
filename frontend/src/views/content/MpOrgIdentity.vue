@@ -11,7 +11,7 @@
 
     <!-- 访客第一眼优先：门面形象 → 访客留资 → 员工名片墙；
          低频的员工「我的」页首屏与平台门户企业卡片收进页末折叠区。 -->
-    <PortalFaceConfig ref="faceRef" :company-name="form.shortName || form.fullName" />
+    <PortalFaceConfig ref="faceRef" :company-name="form.fullName || form.shortName" />
     <PortalVisitorConfig ref="visitorRef" embedded />
 
     <div class="other-fold">

@@ -128,9 +128,10 @@
   z-index: 1;
 }
 
-/* 0125：门户页专属头图横幅（仅配置了头图才渲染，零配置时页面逐字同升级前）。
-   头图通栏铺满，深色遮罩夹在图片与白色文字之间，企业名 / 一句话介绍压在左下角；
-   下方身份卡以 24rpx 圆角轻轻叠住横幅下沿，与整页卡片语汇保持一致。 */
+/* 0125 / 第二百三十八轮：门户页专属头图横幅（仅配置了头图才渲染，零配置时页面逐字同升级前）。
+   头图通栏铺满、只负责品牌视觉，深色遮罩调节明暗；不压企业名与标语，
+   下方身份卡的 LOGO、企业全称与一句话介绍始终完整保留，加头图不导致信息消失。
+   身份卡以 24rpx 圆角轻轻叠住横幅下沿，与整页卡片语汇保持一致。 */
 .cc-face-banner {
   position: relative;
   height: 320rpx;
@@ -148,34 +149,12 @@
 .cc-face-banner-img {
   object-fit: cover;
 }
-.cc-face-banner-body {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 40rpx;
-  padding: 0 32rpx;
-  z-index: 1;
-  color: #fff;
-}
-.cc-face-banner-name {
-  font-size: 38rpx;
-  font-weight: 700;
-  line-height: 1.35;
-  text-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.25);
-}
-.cc-face-banner-headline {
-  margin-top: 8rpx;
-  font-size: 24rpx;
-  line-height: 1.5;
-  opacity: 0.94;
-  text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.25);
-}
 .cc-face-banner + .cc-hero {
   margin-top: -24rpx;
   position: relative;
   z-index: 2;
 }
-/* 无头图时的一句话介绍：紧跟企业全称，字号克制、颜色退后一层 */
+/* 一句话介绍：紧跟企业全称，字号克制、颜色退后一层；有无头图均一致 */
 .cc-headline {
   margin-top: 8rpx;
   font-size: 24rpx;
