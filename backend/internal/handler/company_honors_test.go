@@ -110,7 +110,7 @@ func TestCompanyHonors(t *testing.T) {
 		{strings.Repeat("荣", 61), "", "", "", "资质荣誉名称最多 60 字"},
 		{"名称", strings.Repeat("机", 61), "", "", "颁发机构最多 60 字"},
 		{"名称", "", strings.Repeat("2", 21), "", "获得时间最多 20 字"},
-		{"名称", "", "", "/uploads/legacy/cert.png", "证书图片地址不合法，请重新上传"},
+		{"名称", "", "", "/uploads/legacy/cert.png", "证书图片无法识别，请重新上传"},
 	} {
 		_, b := c.do("POST", "/api/admin/honors", map[string]interface{}{
 			"name": tc.name, "issuer": tc.issuer, "issuedAt": tc.issuedAt, "certificate": tc.cert,

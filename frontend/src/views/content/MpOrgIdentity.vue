@@ -3,13 +3,13 @@
     <el-alert type="info" :closable="false" show-icon class="scope-tip">
       <template #title>企业门面展示</template>
       <div class="scope-tip-body">
-        这一页集中配置企业对外露出的门面信息：独立版小程序「我的」首屏的一行门面副标题，
-        以及平台版小程序门户首页「选择企业」列表里的企业卡片展示（行业标签 / 一句话简介 /
-        区域地址）。两部分各自独立生效，留空都有兜底或隐藏处理。
+        这一页集中配置企业对外展示的门面信息：员工打开小程序时「我的」页首屏的一行门面副标题，
+        以及平台门户企业卡片上的行业标签、一句话简介和区域地址。副标题留空会用默认文案，
+        企业卡片的三项留空则不展示。
       </div>
     </el-alert>
 
-    <h4 class="section-title">独立版「我的」首屏</h4>
+    <h4 class="section-title">小程序「我的」页首屏</h4>
     <el-form :model="form" label-width="110px" style="max-width: 640px">
       <el-form-item label="门面副标题">
         <el-input

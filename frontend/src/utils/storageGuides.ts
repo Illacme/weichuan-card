@@ -218,8 +218,8 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
     detail: '服务条目按拖拽顺序展示，数量有界不分页。',
   },
   '/content/honors': {
-    desc: '管资质荣誉证书，展示在企业门户页',
-    detail: '0122 独立证书墙：与业绩分类 / 项目案例彻底分开，证书不会在经典业绩里重复出现；按拖拽顺序展示，点击证书可全屏看大图。',
+    desc: '维护展示在企业主页的资质与荣誉',
+    detail: '填写证书名称、颁发机构和获得时间并上传证书照片，访客可在小程序企业主页「资质荣誉」板块滑动查看、点开看大图；拖动行可调整展示顺序。',
   },
   '/content/mp-settings': {
     desc: '设访客先看到谁、名片长什么样',
@@ -248,7 +248,7 @@ export const MENU_GUIDES: Record<string, { desc: string; detail: string }> = {
   },
   '/platform/storage-profiles': {
     desc: '图片视频存哪、怎么加速访问',
-    detail: '总览一句话说清现在存哪、CDN 开没开；要接云时点「展开帮助」看五步流程与各家官方地址。文件存储、CDN 分发、缓存刷新、迁移、绑定都在这个模块里。',
+    detail: '总览一句话说清现在存哪、CDN 开没开；要接云时点「展开帮助」看五步流程与各家官方地址。文件存储、CDN 分发、缓存刷新、迁移、绑定都在本页的页签里。',
   },
   '/platform/backup': {
     desc: '检查数据库和文件备份是否齐全',

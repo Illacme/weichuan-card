@@ -768,7 +768,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 	normalizeHonorCert := func(cid int64, cert string) (string, string) {
 		v, err := normalizeResourceRef(cfg, cid, "honor.certificate", cert)
 		if err != nil {
-			return "", "证书图片地址不合法，请重新上传"
+			return "", "证书图片无法识别，请重新上传"
 		}
 		return v, ""
 	}

@@ -234,4 +234,14 @@ describe('存储模块的产品化事实表', () => {
       expect(src, `说明里没提 ${vendor}，用它的人会以为不支持`).toContain(vendor)
     }
   })
+
+  it('菜单说明只讲用户价值与操作，不泄漏内部迭代号、架构名或实现细节', () => {
+    for (const [path, g] of Object.entries(MENU_GUIDES)) {
+      const copy = `${g.desc}\n${g.detail}`
+      expect(copy, `${path} 的说明里混入了内部迭代号`).not.toMatch(/01\d{2}/)
+      expect(copy, `${path} 的说明里混入了工程实现术语`).not.toMatch(
+        /独立证书墙|互不重复|经典业绩|全屏看大图|企业门户页|接口|模块|底层/,
+      )
+    }
+  })
 })

@@ -127,7 +127,7 @@ const mountOpts = {
   },
 }
 
-describe('content/Honors（0122 独立资质荣誉证书墙）', () => {
+describe('content/Honors（企业资质荣誉管理）', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.listHonors.mockImplementation(async () => [
@@ -145,8 +145,13 @@ describe('content/Honors（0122 独立资质荣誉证书墙）', () => {
     expect(text).toContain('ISO 9001 认证')
     expect(text).toContain('中国质量认证中心')
     expect(text).toContain('2024-06')
-    expect(text).toContain('独立证书墙')
-    expect(text).toContain('互不重复')
+    // 页面说明必须是企业客户视角：讲清做什么、展示在哪、怎么填，
+    // 不出现内部迭代号、架构名或「修过的 bug」这类工程描述
+    expect(text).toContain('资质证书与荣誉奖项')
+    expect(text).toContain('小程序企业主页')
+    expect(text).toContain('名称必填')
+    expect(text).toContain('暂未上传时以文字卡片展示')
+    expect(text).not.toMatch(/0122|独立证书墙|互不重复|经典业绩|全屏看大图|企业门户页/)
     w.unmount()
   })
 
