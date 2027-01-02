@@ -199,7 +199,8 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
     // 后端按默认进入员工 / 首个启用员工选定唯一承接人，受 showLeadEntry 控制，不带 PII
     expect(go).toMatch(/"leadReceiver":\s+leadReceiver/)
-    expect(go).toContain('show_lead_entry, lead_promise_days')
+    expect(go).toContain('show_lead_entry, lead_promise_days, lead_entry_title')
+    expect(go).toContain('"entryTitle": leadEntryTitle')
     expect(go).toContain('"staff_id = ? AND company_id = ? AND status = ?"')
     // 不多发一趟请求，从主体响应透传并校验 staffId
     expect(ts).toContain('leadReceiver: null as any')
@@ -213,7 +214,7 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxml).toMatch(/wx:if="\{\{leadReceiver && leadReceiver\.staffId\}\}" bindtap="onLeadTap"/)
     expect(wxml).toContain('class="cc-contact-icon cc-icon-lead"')
     expect(wxml).toContain('class="cc-contact-act cc-act-arrow"')
-    expect(wxml).toContain('留下联系方式')
+    expect(wxml).toContain("{{leadReceiver.entryTitle || '留下联系方式'}}")
     expect(wxss).toContain('.cc-icon-lead')
     expect(wxss).toContain('.cc-act-arrow')
     // 后台沿用既有「留资入口」开关，文案点明两页同控

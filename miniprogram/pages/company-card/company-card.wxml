@@ -87,7 +87,7 @@
       <view class="cc-contact-row" wx:if="{{leadReceiver && leadReceiver.staffId}}" bindtap="onLeadTap" hover-class="cc-row-hover">
         <view class="cc-contact-icon cc-icon-lead"></view>
         <view class="cc-contact-body">
-          <view class="cc-contact-label">留下联系方式</view>
+          <view class="cc-contact-label">{{leadReceiver.entryTitle || '留下联系方式'}}</view>
           <view class="cc-contact-value">{{leadReceiver.promiseDays > 0 ? '我们会在 ' + leadReceiver.promiseDays + ' 天内联系您' : '我们会尽快与您联系'}}</view>
         </view>
         <view class="cc-contact-act cc-act-arrow" aria-label="留下联系方式"></view>

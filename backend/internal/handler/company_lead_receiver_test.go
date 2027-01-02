@@ -3,8 +3,8 @@ package handler
 // 0123 企业门户页留资承接人：
 //   - 门户页没有员工上下文，线索必须落到具体员工才能进既有「访客线索 → 跟进 / 提醒 / 撤回」闭环；
 //   - 优先用「默认进入员工」，否则取本企业第一个启用员工，停用员工绝不承接；
-//   - 沿用 home_layouts.show_lead_entry 与 lead_promise_days 口径，关闭即不下发；
-//   - 只出 staffId / name / title / promiseDays，不带手机号等 PII，也不泄露员工名单。
+//   - 沿用 home_layouts.show_lead_entry / lead_promise_days / lead_entry_title 口径，关闭即不下发；
+//   - 只出 staffId / name / title / promiseDays / entryTitle，不带手机号等 PII，也不泄露员工名单。
 
 import (
 	"testing"
@@ -53,6 +53,7 @@ func TestCompanyLeadReceiver(t *testing.T) {
 	require.Equal(t, "甲员工", got["name"])
 	require.Equal(t, "销售经理", got["title"])
 	require.EqualValues(t, 0, got["promiseDays"])
+	require.Equal(t, "", got["entryTitle"])
 	// 只出承接人必要信息，绝不带手机号
 	_, hasPhone := got["phone"]
 	require.False(t, hasPhone)
@@ -69,11 +70,12 @@ func TestCompanyLeadReceiver(t *testing.T) {
 	}, admin)
 	require.EqualValues(t, 0, body["code"], "%v", body)
 	require.NoError(t, db.Model(&model.HomeLayout{}).Where("company_id = ?", 1).
-		Updates(map[string]interface{}{"show_lead_entry": true, "lead_promise_days": 3}).Error)
+		Updates(map[string]interface{}{"show_lead_entry": true, "lead_promise_days": 3, "lead_entry_title": " 获取工程报价 "}).Error)
 	got = receiver("?companyId=1")
 	require.EqualValues(t, 9002, got["staffId"])
 	require.Equal(t, "乙员工", got["name"])
 	require.EqualValues(t, 3, got["promiseDays"])
+	require.Equal(t, "获取工程报价", got["entryTitle"])
 
 	// 4) 默认进入员工被停用 → 回落到首个启用员工，不给停用员工派线索
 	require.NoError(t, db.Model(&model.Employee{}).Where("staff_id = ?", 9002).

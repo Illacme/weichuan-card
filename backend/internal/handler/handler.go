@@ -243,11 +243,12 @@ func New(db *gorm.DB) *gin.Engine {
 		showTeamWall := true
 		showLeadEntry := true
 		leadPromiseDays := 0
-		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 			showLeadEntry = hlRow.ShowLeadEntry
 			leadPromiseDays = model.ClampLeadPromiseDays(hlRow.LeadPromiseDays)
 		}
+		leadEntryTitle := normalizeModuleTitle(hlRow.LeadEntryTitle)
 		// 0116：转发标题模板随 /api/team.company 一并下发：门户页与团队成员页本来就打这一趟，
 		// 不额外多一次请求；空串 = 端上用内置默认模板。
 		shareTitleTemplate := model.NormalizeShareTitleTemplate(hlRow.ShareTitleTemplate)
@@ -336,7 +337,7 @@ func New(db *gorm.DB) *gin.Engine {
 			if found {
 				leadReceiver = gin.H{
 					"staffId": receiver.StaffID, "name": receiver.Name, "title": receiver.Title,
-					"promiseDays": leadPromiseDays,
+					"promiseDays": leadPromiseDays, "entryTitle": leadEntryTitle,
 				}
 			}
 		}

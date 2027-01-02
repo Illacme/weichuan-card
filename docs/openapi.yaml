@@ -1151,7 +1151,7 @@ paths:
                       但线索必须落到具体员工才能进既有跟进 / 提醒 / 撤回闭环：优先取 `entry`
                       指定的默认员工，否则取本企业第一个启用员工；`showLeadEntry=false` 或
                       无可用员工时为 null（端上不展示入口）。只出 staffId / name / title /
-                      promiseDays，不含手机号等 PII，也不因它泄露员工名单。
+                      promiseDays / entryTitle，不含手机号等 PII，也不因它泄露员工名单。
                     properties:
                       staffId:
                         type: integer
@@ -1163,6 +1163,9 @@ paths:
                       promiseDays:
                         type: integer
                         description: 与员工名片页同口径的对外联系承诺天数（0 = 不承诺具体天数）
+                      entryTitle:
+                        type: string
+                        description: 与员工名片页同口径的入口标题（空串 = 端上用默认「留下联系方式」）
                   entry:
                     type: object
                     description: |

@@ -388,6 +388,7 @@ Page({
                 name: String(r.leadReceiver.name || ''),
                 title: String(r.leadReceiver.title || ''),
                 promiseDays: Math.max(0, Math.min(30, Math.floor(Number(r.leadReceiver.promiseDays) || 0))),
+                entryTitle: String(r.leadReceiver.entryTitle || ''),
               }
             : null,
         services,
