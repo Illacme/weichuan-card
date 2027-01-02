@@ -9252,3 +9252,20 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **上线**：功能提交 `809ba59d` → `deploy_backend.sh`（sha256 `d22ca4cc…`，pid 1906415 → 2105763，**迁移 0121 已应用**、迁移 118 个一致、ready 200）→ `deploy_frontend.sh` 壳 `index-DaXseWZ_.js` → 盖章 `809ba59d`（提交 `7bf97fee`）→ 体验版 **1.0.145**：朗汇 id=285（28s）、平台 id=286（27s），一次成功。线上实测 `/api/team?companyId=101` 已带 `portalHonorCategoryID=0`（自动识别）。
 - 发版踩坑复现：盖章命令疑似被执行两轮，出现两个同消息盖章提交且 BUILD_HASH 指向盖章提交而非功能提交——`git reset --soft` 回退后手工把 `BUILD_HASH` 写为功能提交 `809ba59d` 再提交一次修正，与 0118 的重复章同源，后续考虑给 stamp 脚本加幂等保护（检测已盖章则跳过）。
 - 提审提示：1.0.145（朗汇 285 / 平台 286）及 1.0.139–1.0.144 均须在 mp.weixin.qq.com 网页人工提审发布。
+
+## 第二百二十四轮：资质荣誉独立证书墙（0122，2027-01-02）
+
+用户继续指出 0121 的根本产品错误：「资质荣誉复用原来业绩分类的话，在经典业绩中的显示就重复了吧……并且布局呈现结构还是和经典业绩一样的方式，这咋能让客户接受呢」。复盘承认 0121 只是把「猜分类」改成「选分类」，**根因未动**：资质荣誉是「凭证」而不是「项目案例」，塞进业绩分类必然与「经典业绩」重复，且复用项目行样式没有独立视觉语言。本轮彻底重构为独立实体与独立证书墙，并下线 0121 的分类配置列。
+
+- **产品定位**：资质荣誉 = 企业凭证（认证 / 资质 / 奖项），与项目案例 / 业绩分类彻底解耦。后台独立维护、门户页独立横滑证书卡（证书图为主 + 名称 / 颁发机构 / 获得时间 + 文字徽章兜底，点击 `wx.previewImage` 全屏看大图），不跳项目详情、不复用 `.cc-project` 行样式；员工名片页「经典业绩」不再出现任何重复。
+- **后端**：
+  - 迁移 `0122_company_honors.sql`：`ALTER TABLE company_infos DROP COLUMN portal_honor_category_id`（上线当日全为默认值 0，无数据损失）+ 新建 `company_honors(id, company_id, name, issuer, issued_at, certificate, sort, created_at, updated_at, deleted_at)`；基线与保真同步（119 个 history 增量、42 张表）。`updated_at` 故意不带 `ON UPDATE CURRENT_TIMESTAMP`，避免迁移表名守门正则误判。
+  - 模型 `CompanyHonor` 注册进 `model.All()`，实现 `ResolveRefs(origin)` 归一 `certificate`；新增 `audit.ActionContentHonor = "content.honor"`。
+  - `repository.ListHonors(db, companyID, limit)` 按 `sort asc, id asc`，`MaxHonorsList=24`，与业绩分类零关联。
+  - 新增后台 CRUD：`GET/POST /api/admin/honors`、`PUT /api/admin/honors/sort`、`PUT/DELETE /api/admin/honors/:id`；名称必填 ≤60 字、颁发机构 ≤60 字、获得时间 ≤20 字，证书图经 `normalizeResourceRef(cfg, cid, "honor.certificate", cert)` 归一，非法引用整单拒绝；写入后 `setting.Bump(setting.KeyPublicCacheVersion)`。
+  - 新增公开 `GET /api/honors`：租户隔离、`publicOriginFor(cid)`、`ResolveRefs(origin)`、`cdnCache(c)`，纳入三层缓存清单与资源边界清单。
+  - 测试：新增 `company_honors_test.go`（8 段，含「公开 `/api/honors` 有数据但 `/api/achievements` 仍空」的解耦硬守门 + 跨企业隔离 + 非法输入整单拒绝）、`db_write_test.go` 增 2 条写库失败守门；同步 `resourceref_test.go`（`content.go` 归一调用点 10→11）、`ref_boundaries_test.go`（公开路由 9→10、cdnCache 5→6）、`public_origin_wiring_test.go`（9→10）、`refmigrate/plan.go`（盘点「资质荣誉证书」）。`go test ./...` 全绿。
+- **后台**：还原 0121 在「企业门面」的分类下拉（`MpOrgIdentity.vue/.spec.ts` 回到 9 键 payload，7 例全绿）；新增独立菜单「企业内容 → 资质荣誉」`Honors.vue` + `Honors.spec.ts`（列表搜索 / 新增编辑含证书图上传 / 删除二次确认 / 拖拽与上下排序）；`content.ts` 新增 5 个 API；`audit.ts` 补 `'content.honor': '编辑资质荣誉'`；`AdminLayout.spec.ts` 菜单计数 24→25，`storageGuides.ts` 补悬停说明。
+- **小程序**：`company-card.ts` 并行 `softGet('/api/honors', sig)`，映射前 12 条到 `honors`（含 `certificateThumb`），新增 `onHonorTap` 调 `wx.previewImage`；`company-card.wxml` 在摘要卡前新增独立 `.cc-honors` 横滑证书墙（`.cc-showcase` 的 `wx:if` 回到 `featured.length || services.length`）；`company-card.wxss` 新增证书托与文字徽章样式；`request.ts` 的 `CACHED_GET_PREFIXES` 与 `apply_public_api_cache.py` 的 `PUBLIC_PATHS` 同步加 `/api/honors`；`types.ts` 移除 `portalHonorCategoryID`、新增 `Honor` interface。全量 Vitest **202 文件 / 3538 例**全绿，`vue-tsc`、`vite build` 通过；`check_openapi.py` **200 paths**、199 条后端路由全有契约。
+- **上线**：功能提交 `1469fd66` → `deploy_backend.sh`（sha256 `16e00dc7…`，pid 2105763 → 2119875，**迁移 0122 已应用**、119 迁移一致、ready 200）→ `deploy_frontend.sh` 壳 `index-DaXseWZ_.js` → `index-Cim5Cko5.js` → `apply_public_api_cache.py --apply`（两站 nginx 生效，新增 `/api/honors` 精确缓存 location；顺带支持 SSH 密钥认证，无口令时不再强依赖 `DEPLOY_PASSWORD`）→ 盖章 `BUILD_HASH=1469fd66`（提交 `04499045`）→ 重建同步 platform/langhui → 体验版 **1.0.146**：朗汇 id=287（28s）、平台 id=288（27s），一次成功。线上实测 `/api/honors?companyId=101` 返回空列表且 `Cache-Control: public, max-age=60, s-maxage=60`，`/api/achievements` 分类原样保留（零回归、彻底解耦）；`/api/admin/honors` 未登录返回 401。
+- 提审提示：1.0.146（朗汇 287 / 平台 288）及 1.0.139–1.0.145 均须在 mp.weixin.qq.com 网页人工提审发布。
