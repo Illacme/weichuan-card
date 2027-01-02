@@ -314,6 +314,8 @@ const (
 	ActionContentCategory = "content.category"
 	ActionContentProject  = "content.project"
 	ActionContentService  = "content.service"
+	// 0122：企业资质荣誉（独立证书墙，与业绩分类解耦）
+	ActionContentHonor = "content.honor"
 	ActionContentLayout   = "content.layout"
 	// ActionContentSort 批量排序（三个资源共用 /sort 路由），TargetID 记完整路由。
 	ActionContentSort = "content.sort"

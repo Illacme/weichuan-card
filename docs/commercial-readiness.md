@@ -12,8 +12,9 @@
 > **本轮末尾已按本报告实施修复**：A4 / A5 / A6 / A7 / A1-b / B1-a 六项全部落地并有测试。  
 > 实施过程中**回到微信官方文档核实了本报告初稿的三处事实错误**，见下方「实施记录与事实订正」。
 
-> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **196 paths**，最后同步 2026-12-31。  
+> **当前 API 契约基线（CI 守门）**：`docs/openapi.yaml` = **200 paths**，最后同步 2027-01-02。  
 > 这是 `scripts/check_openapi.py` 唯一的路径数真值源：新增 / 删除接口必须同步改契约和这一行。  
+> 200 paths 含资质荣誉独立证书墙的公开接口 `/api/honors`（get，0122）与后台管理 `/api/admin/honors`（get / post）、`/api/admin/honors/sort`（put）、`/api/admin/honors/{id}`（put / delete）——与业绩分类、项目案例彻底解耦。  
 > 196 paths 含平台超管跨企业运营看板 `/api/admin/platform/overview`（get，第二百零三轮：按企业聚合区间访客 / 线索 / 成交 / 授权剩余天数 / 存储，只读、仅平台超管）。  
 > 195 paths 含小程序管理员端线索转化看板 `/api/admin/leads/funnel`（get，第二百轮：访客 → 留资 → 跟进 → 成交四步漏斗与按来源 / 员工 / 趋势拆分）。  
 > 193 paths 含本人提醒偏好 `/api/me/notify-preference`（get / put，0106：员工与管理员各自开关企微 / 钉钉 / 飞书定向提醒；0107 飞书复用既有 `/api/admin/wecom-app` 四条接口，只扩展 `provider` 与 `feishuUserid`，paths 数不变）。  

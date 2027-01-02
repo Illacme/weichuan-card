@@ -78,6 +78,8 @@ func contentWriteCases() []writeCase {
 			map[string]interface{}{"name": "案例", "categoryId": 1}, &model.ProjectCase{}},
 		{"业务服务", "POST", "/api/admin/services",
 			map[string]interface{}{"title": "运维服务"}, &model.BizService{}},
+		{"资质荣誉", "POST", "/api/admin/honors",
+			map[string]interface{}{"name": "ISO 9001"}, &model.CompanyHonor{}},
 		{"首页布局", "PUT", "/api/admin/home-layout",
 			map[string]interface{}{"order": []string{"achievement", "service"}}, &model.HomeLayout{}},
 	}
@@ -142,6 +144,8 @@ func TestContentUpdateFailureIsReported(t *testing.T) {
 			map[string]interface{}{"name": "新分类", "icon": "", "sort": 0, "isLocked": false}},
 		{"业务服务", "PUT", "/api/admin/services/1",
 			map[string]interface{}{"title": "新服务", "icon": "", "content": "", "sort": 0}},
+		{"资质荣誉", "PUT", "/api/admin/honors/1",
+			map[string]interface{}{"name": "新资质", "issuer": "", "issuedAt": "", "certificate": "", "sort": 0}},
 		{"首页布局", "PUT", "/api/admin/home-layout",
 			map[string]interface{}{"order": []string{"service", "achievement"}}},
 	}

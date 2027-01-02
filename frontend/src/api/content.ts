@@ -18,8 +18,6 @@ export function saveCompanyInfo(p: {
   portalTagline?: string
   /** 平台门户企业卡片·区域/地址（0117），不传=保持原值，空串=不展示 */
   portalAddress?: string
-  /** 企业门户页「资质荣誉」区块分类（0121）：0=自动识别 / -1=关闭 / >0=指定分类 ID；不传=保持原值 */
-  portalHonorCategoryID?: number
 }) {
   return http.put('/admin/company-info', p).then((r: any) => r.data as any)
 }
@@ -176,6 +174,30 @@ export function deleteService(id: number) {
 // 批量保存排序（拖拽 / 上下箭头调整顺序后一次性提交）
 export function sortServices(items: { id: number; sort: number }[]) {
   return http.put('/admin/services/sort', items)
+}
+
+
+// ===== 企业资质荣誉（0122，独立证书墙，与业绩分类 / 项目案例彻底解耦） =====
+export function listHonors() {
+  return http.get('/admin/honors').then((r: any) => (r.data ?? []) as any[])
+}
+export function createHonor(p: {
+  name: string
+  issuer?: string
+  issuedAt?: string
+  certificate?: string
+  sort?: number
+}) {
+  return http.post('/admin/honors', p).then((r: any) => r.data as any)
+}
+export function updateHonor(id: number, p: any) {
+  return http.put(`/admin/honors/${id}`, p)
+}
+export function deleteHonor(id: number) {
+  return http.delete(`/admin/honors/${id}`)
+}
+export function sortHonors(items: { id: number; sort: number }[]) {
+  return http.put('/admin/honors/sort', items)
 }
 
 // ===== 首页布局（板块顺序 + 首页背景 + 详情页时间档位 + 整体风格模板） =====

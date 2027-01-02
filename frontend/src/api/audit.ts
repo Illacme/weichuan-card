@@ -163,6 +163,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'content.category': '编辑业绩分类',
   'content.project': '编辑项目案例',
   'content.service': '编辑业务服务',
+  'content.honor': '编辑资质荣誉',
   'content.layout': '修改首页布局',
   'content.sort': '调整内容排序',
   // 访客线索闭环：留资（明示同意）、后台跟进、访客撤回（物理删除）各自留痕

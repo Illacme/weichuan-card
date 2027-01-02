@@ -103,6 +103,12 @@ export const routes = [
         meta: { title: '业务服务', group: '企业内容' },
       },
       {
+        path: 'content/honors',
+        name: 'honors',
+        component: () => import('@/views/content/Honors.vue'),
+        meta: { title: '资质荣誉', group: '企业内容' },
+      },
+      {
         // 旧路径「自定义字段」已并入小程序设置第五页签：低频配置不占一级菜单，
         // 文档 / 收藏 / 聊天记录里的旧链接仍要能落到对应页签。不带 meta.group。
         path: 'content/custom-fields',

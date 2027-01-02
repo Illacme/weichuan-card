@@ -42,6 +42,7 @@ PUBLIC_PATHS = [
     '/api/services',
     '/api/home-layout',
     '/api/public/portal-companies',
+    '/api/honors',
 ]
 
 COMMON_TEMPLATE = """# 公开只读接口共享反代与缓存参数（由 public-api-cache.conf 内各 location include）

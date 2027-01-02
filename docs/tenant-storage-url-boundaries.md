@@ -1,6 +1,6 @@
 # 多租户自有存储 · P0b 业务 URL 边界清单
 
-> **状态：清单 + 源码级守门已落地；出参侧（9 条公开 GET + signHandler + R11–R15 后台出口）
+> **状态：清单 + 源码级守门已落地；出参侧（10 条公开 GET + signHandler + R11–R15 后台出口）
 > 已全部接入；写入侧（W1 上传 / W2 素材 / W3 小程序码 / W5 预签名）已接入带归属前缀的对象键
 > （`t/<cid>/...` / `p/...`；本地驱动仍存驱动返回的相对 URL，严格裸键 + nginx R1
 > 属云驱动阶段）。**
@@ -14,7 +14,7 @@
 >
 > **私有桶不改变本清单的出参契约（2026-11-23 / 第八十七轮）**：`public_read=false` 时
 > 公开 GET 仍返回稳定的 `/uploads/t/<cid>/...`；`OriginFor` 继续回落平台统一入口，
-> 只是读侧由 nginx 交给后端现签后 302。9 条公开 GET、后台出口与 `ResolveRef` 均不改。
+> 只是读侧由 nginx 交给后端现签后 302。10 条公开 GET（0122 增 `/api/honors`）、后台出口与 `ResolveRef` 均不改。
 
 ---
 
@@ -28,8 +28,8 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 **本轮最重要的发现**：P1 加的边缘缓存只覆盖 **5 条**公开只读接口
 （`cdnCache(c)` 在 `handler/handler.go` 出现 5 次，TTL 现在由后台
 「系统设置 → 小程序 → 公开接口缓存时长」配置，默认 0 = 关闭、可显式开启），
-但 `handler.go` 里下发资源 URL 的公开 GET 有 **9 条**。
-若照着「那五条缓存接口」去接 `ResolveRef`，会直接漏掉 4 条：
+但 `handler.go` 里下发资源 URL 的公开 GET 有 **10 条**（0122 起）。
+若照着「那五条缓存接口」去接 `ResolveRef`，会直接漏掉 5 条：
 
 | 漏掉的接口 | 下发的资源字段 | 证据 |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `/api/projects/:id` | `cover`、`album`（JSON 数组） | `handler.go:278-293` |
 | `/api/services/:id` | 内嵌整个 `model.BizService`（含 `icon`） | `handler.go:326-329` |
 
-所以设计稿 §3.1「`Resolve` 必须覆盖五条缓存接口」那句**不够**，
+所以设计稿 §3.1「`Resolve` 必须覆盖六条缓存接口」那句**不够**，
 正确口径是：**所有出参序列化点**都要过，缓存只是其中一层的时序约束。
 
 ---
@@ -151,9 +151,9 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 
 ## 3. 出参侧：URL 从哪里离开系统
 
-### 3.1 公开只读接口（`handler/handler.go`，守门精确对账 9 条出参路由）
+### 3.1 公开只读接口（`handler/handler.go`，守门精确对账 10 条出参路由；0122 新增 `/api/honors`）
 
-> 守门的 `want` 集合是**这 9 条下发资源 URL 的路由**。0067 新增的第 10 条公开 GET
+> 守门的 `want` 集合是**这 10 条下发资源 URL 的路由**。0067 新增的第 11 条公开 GET
 > `/api/home-layout/version`（展示配置版本探针）只回一个整数版本号、不携带任何资源 URL，
 > 故刻意不进这张表；守门另用 `require.True(got["/api/home-layout/version"])` + 检查
 > `no-store` / 不含 `bgImage` 单独钉住它（往探针里塞资源字段会立刻变红，逼着补 ResolveRef 与登记）。
@@ -169,8 +169,9 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | `/api/services` | `data: s` 模型数组 | ✅ `:308` |
 | `/api/services/:id` | 内嵌 `model.BizService` + `timeMode` | ❌ |
 | `/api/home-layout` | 根级 `bgImage` / `cardBgImage` / `shareCover` | ✅ `:361` |
+| `/api/honors` | `data: hs` 模型数组（0122，含 `certificate`） | ✅ |
 
-**时序约束**：带缓存的 5 条，解析必须在 `cdnCache(c)` **之前**完成；
+**时序约束**：带缓存的 6 条（0122 新增 `/api/honors`），解析必须在 `cdnCache(c)` **之前**完成；
 错误分支仍不许带缓存头（`public_list_test.go` 已钉）。
 **第六十九轮起响应不再是「统一入口 URL」**：按租户选 origin 后，同一条路由对不同企业
 可能返回不同域名的绝对 URL。缓存键必须能区分租户——小程序对这批 GET 都会带
@@ -178,15 +179,15 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 若 CDN 配成忽略 query string 缓存，A 企业的客户域名响应会被发给 B 企业访客；
 这是**绑定客户分发域名**之前必须确认的接入层项（设计稿 §3.8）。
 
-> **接入状态（2026-11-13 实装 / 2026-11-14 第六十九轮升级）**：上表 9 条路由**已全部接入**
+> **接入状态（2026-11-13 实装 / 2026-11-14 第六十九轮升级）**：上表 10 条路由**已全部接入**
 > `model/refs.go` 的出参侧解析（整模型路由调 `ResolveRefs(o)`、内联 `gin.H` 路由调
 > `model.ResolveResourceRef(raw, o)`），对现行生产数据零行为变更。
 > 第六十九轮把 `o` 从平台零值升级为按 `company_id` 取的 `model.Origin`：
-> `/api/card` 用 `e.CompanyID`，其余 8 条用 `publicCompanyID(c, db)`；
+> `/api/card` 用 `e.CompanyID`，其余 9 条用 `publicCompanyID(c, db)`；
 > 判定单点在 `handler/publicorigin.go`（`profileOriginResolver` + `profileOriginDiag`
 > 两个注入点，薄封装 `publicOriginFor(cid)` / `publicOriginDiagnosis(cid)`）。
 > 第七十五轮删除开关后，没有绑定档案的企业 `o` 仍是平台零值，出参与第六十八轮一致。
-> 接线守门见 `TestPublicOriginWiringGate`（按路由块逐个对账 + 至少 9 条读数兜底）。
+> 接线守门见 `TestPublicOriginWiringGate`（按路由块逐个对账 + 至少 10 条读数兜底）。
 
 ### 3.2 其它出参出口
 
@@ -203,7 +204,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 
 **第六十九轮：出参 origin 在 §3.1 与 §3.2 之间刻意不同**（不是漏点）：
 
-- §3.1 的 9 条公开 GET，以及 R14 的 `/api/employee/me`（小程序「我的」页，端上消费），
+- §3.1 的 10 条公开 GET，以及 R14 的 `/api/employee/me`（小程序「我的」页，端上消费），
   传 `publicOriginFor(db, cid)`；
 - §3.2 里所有 `/api/admin/*` 后台出口（含员工导出、`projectToMap` 的 album 展开），
   一律传 `model.PlatformOrigin()`。管理端跑在平台域名下、`/uploads/` 同源可达；
@@ -262,7 +263,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
 | --- | --- |
 | `TestP0bBoundaryTokensStillExist` | 清单里每个文件 + 标识符必须真实存在；代码挪走 / 改名后清单不许腐 |
 | `TestP0bUploaderWriteSitesMatchBoundaryList` | `handler/*.go` 中含 `up.Save(` / `up.SaveBytes(` 的**文件集合**必须等于 W1–W4；新增写入点必红 |
-| `TestP0bPublicGetRoutesMatchBoundaryList` | `handler.go` 的公开 GET 路由集合必须等于 §3.1 的 9 条；`cdnCache(c)` 必须恰好 5 处（TTL 已后台可配，不许写死 60）；新增公开接口必红 |
+| `TestP0bPublicGetRoutesMatchBoundaryList` | `handler.go` 的公开 GET 路由集合必须等于 §3.1 的 10 条；`cdnCache(c)` 必须恰好 6 处（TTL 已后台可配，不许写死 60）；新增公开接口必红 |
 | `TestP0bResourceJSONFieldsMatchBoundaryList` | model 包里所有「名字含 url/image/logo/cover/avatar/icon/bg/file/album」的 json 字段集合必须等于 §2 的 8 个 + 4 个白名单；新增资源字段必红。另单独钉住 `album` / `object_key` 两个隐藏边界 |
 | `TestP0bMiniProgramAssetUrlConsumersMatchBoundaryList` | 小程序里含 `assetUrl(` 的 `.ts` 文件集合必须等于 15 个；端上新增消费点必红 |
 
@@ -303,7 +304,7 @@ P0a 已经把纯函数写好了，但真正接入时最容易出事的**不是�
   - 六个模型的 `ResolveRefs()`：`Employee.Avatar` / `CompanyInfo.Logo` /
     `CompanyProfile.Cover,VideoURL,VideoBackupURL` / `AchievementCategory.Icon` /
     `ProjectCase.Cover` / `BizService.Icon`；字段集合严格对齐 §2。
-- **`handler/handler.go` 接入 9 条公开 GET**：
+- **`handler/handler.go` 接入 10 条公开 GET**：
   - 整模型序列化路由（`/api/card`、`/api/achievements`、`/api/projects`、`/api/services`、
     `/api/services/:id`）在 `cdnCache(c)` **之前**调 `ResolveRefs()`；
   - 内联 `gin.H` 路由（`/api/company`、`/api/team`、`/api/projects/:id`、`/api/home-layout`）

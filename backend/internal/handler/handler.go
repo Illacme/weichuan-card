@@ -317,8 +317,6 @@ func New(db *gorm.DB) *gin.Engine {
 				"tel": ci.Tel, "address": ci.Address, "introText": cp.IntroText,
 				// 0116：企业级转发标题模板（空串 = 端上用内置默认模板）
 				"shareTitleTemplate": shareTitleTemplate,
-				// 0121：企业门户页「资质荣誉」区块的分类配置（0=自动识别 / -1=关闭 / >0=分类 ID）
-				"portalHonorCategoryID": ci.PortalHonorCategoryID,
 				"video": gin.H{
 					"videoSource": cp.VideoSource,
 					"cover":       cp.Cover,
@@ -486,6 +484,26 @@ func New(db *gorm.DB) *gin.Engine {
 			model.BizService
 			TimeMode string `json:"timeMode"`
 		}{BizService: s, TimeMode: detailTimeMode(db, cid, true)}})
+	})
+
+	// 0122：企业资质荣誉（独立证书墙，与 /api/achievements 的经典业绩彻底解耦）
+	r.GET("/api/honors", func(c *gin.Context) {
+		cid, ok := publicCompanyID(c, db)
+		if !ok {
+			return
+		}
+		origin := publicOriginFor(cid)
+		limit := limitParam(c, repository.MaxHonorsList, repository.MaxHonorsList)
+		hs, err := repository.ListHonors(db, cid, limit)
+		if err != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "查询失败"})
+			return
+		}
+		for i := range hs {
+			hs[i].ResolveRefs(origin)
+		}
+		cdnCache(c)
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": hs})
 	})
 
 	// 首页布局：板块顺序 + 首页背景 + 整体风格模板（按租户）

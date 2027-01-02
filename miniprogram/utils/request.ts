@@ -118,6 +118,7 @@ const CACHED_GET_PREFIXES = [
   '/api/services',
   '/api/home-layout',
   '/api/public/portal-companies',
+  '/api/honors',
 ]
 function cachedGetPath(path: string): boolean {
   const bare = path.split('?')[0]

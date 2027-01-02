@@ -426,6 +426,7 @@ describe('⑤ 缓存版本号端到端契约：下发 → 端上接收 → 请�
       '/api/achievements',
       '/api/card',
       '/api/home-layout',
+      '/api/honors',
       '/api/projects',
       '/api/public/portal-companies',
       '/api/services',

@@ -115,3 +115,8 @@ func (p *ProjectCase) ResolveRefs(o Origin) {
 func (s *BizService) ResolveRefs(o Origin) {
 	s.Icon = ResolveResourceRef(s.Icon, o)
 }
+
+// 0122：资质荣誉证书图片走与业务服务图标同一套资源引用解析。
+func (h *CompanyHonor) ResolveRefs(o Origin) {
+	h.Certificate = ResolveResourceRef(h.Certificate, o)
+}

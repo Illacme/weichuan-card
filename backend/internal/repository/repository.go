@@ -33,6 +33,7 @@ const (
 	MaxProjectsList = 200 // 案例列表（含分类筛选）
 	MaxFeaturedList = 20  // 首页精选：首页只画得下这么多个
 	MaxServicesList = 50  // 业务服务：实际业务量级在个位数到十几个
+	MaxHonorsList   = 24  // 0122 资质荣誉：证书墙，实际业务量级在个位数到十几个
 
 	// MaxTeamList 名片墙单页条数上限（2026-10-30 起改为**分页**，不再是一次全量）。
 	//
@@ -63,6 +64,7 @@ const (
 const (
 	projectBriefCols = "id, category_id, name, summary, cover"
 	serviceBriefCols = "id, title, icon, sort"
+	honorBriefCols   = "id, name, issuer, issued_at, certificate, sort"
 	// teamBriefCols 名片墙的列裁剪。**name 必须在里面**：员工姓名是 PII 密文列
 	// （见 model.Employee.NameEnc），AfterFind 钩子要靠它解密出明文。裁掉 name
 	// 不会报错，只会让宫格上每个人都没有名字——一个 200 却全空白的接口最难查。
@@ -301,6 +303,19 @@ func ListServices(db *gorm.DB, companyID int64, limit int) ([]model.BizService, 
 		Select(serviceBriefCols).
 		Order("sort asc").Limit(limit).Find(&s).Error
 	return s, err
+}
+
+// ListHonors 资质荣誉列表（0122，按租户）：独立证书墙数据，不走业绩分类，
+// 因此不会在员工名片页「经典业绩」里重复出现。
+func ListHonors(db *gorm.DB, companyID int64, limit int) ([]model.CompanyHonor, error) {
+	var hs []model.CompanyHonor
+	if limit <= 0 || limit > MaxHonorsList {
+		limit = MaxHonorsList
+	}
+	err := db.Where("company_id = ?", companyID).
+		Select(honorBriefCols).
+		Order("sort asc, id asc").Limit(limit).Find(&hs).Error
+	return hs, err
 }
 
 func GetService(db *gorm.DB, companyID int64, id int64) (model.BizService, error) {

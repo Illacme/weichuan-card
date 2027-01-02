@@ -537,6 +537,39 @@ paths:
                   data:
                     $ref: "#/components/schemas/ProjectDetail"
 
+  /api/honors:
+    get:
+      tags: [公开内容]
+      summary: 企业资质荣誉列表（独立证书墙，0122）
+      description: >-
+        与业绩分类 / 项目案例彻底解耦——本接口只返回企业在后台「资质荣誉」独立维护的
+        证书数据（id / name / issuer / issuedAt / certificate / sort），不会在员工名片页
+        「经典业绩」重复出现。条数上限 24，可用 limit 调小，按 sort asc, id asc 排序；
+        certificate 已按租户解析为可访问图片地址，空串表示用文字徽章卡呈现。
+        默认 no-store；显式开启公开接口缓存后带 Cache-Control: public, max-age=<TTL>。
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+        - name: limit
+          in: query
+          required: false
+          description: 返回条数上限，默认 24、最大 24
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: code=0 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CompanyHonor"
+
   /api/services:
     get:
       tags: [公开内容]
@@ -4702,6 +4735,108 @@ paths:
       responses:
         "200":
           description: code=0 成功；code=1 不存在
+
+  /api/admin/honors:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      tags: [超管-内容管理]
+      summary: 资质荣誉列表（0122，独立证书墙）
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: code=0 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    $ref: "#/components/schemas/Code"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CompanyHonor"
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CompanyScope"
+      tags: [超管-内容管理]
+      summary: 新增资质荣誉
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyHonorInput"
+      responses:
+        "200":
+          description: code=0 成功；name 必填且 ≤60 字，issuer ≤60 字，issuedAt ≤20 字；certificate 走资源引用归一，非法整单拒绝
+
+  /api/admin/honors/sort:
+    put:
+      tags: [超管-内容管理]
+      summary: 资质荣誉排序
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [id, sort]
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  sort:
+                    type: integer
+      responses:
+        "200":
+          description: code=0 成功
+
+  /api/admin/honors/{id}:
+    put:
+      tags: [超管-内容管理]
+      summary: 更新资质荣誉
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyHonorInput"
+      responses:
+        "200":
+          description: code=0 成功；按租户查存在性，校验规则同新增
+    delete:
+      tags: [超管-内容管理]
+      summary: 删除资质荣誉（软删除）
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: code=0 成功
 
   /api/admin/services:
     get:
@@ -9890,9 +10025,6 @@ components:
           type: string
           maxLength: 40
           description: 平台门户企业卡片·区域/地址（0117），空串=不展示
-        portalHonorCategoryID:
-          type: integer
-          description: 企业门户页「资质荣誉」区块的分类配置（0121）。0=自动识别（分类名含「资质 / 荣誉」关键词，0120 行为）；-1=关闭；>0=指定本企业业绩分类 ID
 
     CompanyInfoInput:
       type: object
@@ -9933,11 +10065,64 @@ components:
           type: string
           maxLength: 40
           description: 平台门户企业卡片·区域/地址（0117），指针语义同上，>40 字符整单拒绝
-        portalHonorCategoryID:
-          type: integer
-          description: 企业门户页「资质荣誉」区块的分类配置（0121）。指针语义：不传=保持原值；
             0=自动识别；-1=关闭；>0 必须是本企业已存在的业绩分类 ID（防串企业、防悬空 ID），
             否则整单拒绝；<-1 整单拒绝
+
+    CompanyHonor:
+      type: object
+      description: 企业资质荣誉（0122；独立证书墙，与业绩分类解耦）
+      properties:
+        id:
+          type: integer
+          format: int64
+        companyId:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 60
+          description: 资质 / 荣誉名称
+        issuer:
+          type: string
+          maxLength: 60
+          description: 颁发机构 / 评定单位
+        issuedAt:
+          type: string
+          maxLength: 20
+          description: 获得时间（自由文本，如 2024 / 2024-06；空=不展示）
+        certificate:
+          type: string
+          description: 证书图片地址（已按租户解析；空=文字徽章卡）
+        sort:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CompanyHonorInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 60
+          description: 必填；首尾空白裁掉，超 60 字整单拒绝
+        issuer:
+          type: string
+          maxLength: 60
+          description: 颁发机构，超 60 字整单拒绝
+        issuedAt:
+          type: string
+          maxLength: 20
+          description: 获得时间，超 20 字整单拒绝
+        certificate:
+          type: string
+          description: 证书图片资源引用（写入侧归一，空串=不传证书图）
+        sort:
+          type: integer
 
     CompanyProfile:
       type: object

@@ -76,8 +76,6 @@ export interface CompanyInfo {
   portalTagline: string
   /** 平台门户卡片·区域/地址（0117），空=不展示 */
   portalAddress: string
-  /** 企业门户页「资质荣誉」区块分类（0121）：0=自动识别 / -1=关闭 / >0=指定分类 ID */
-  portalHonorCategoryID: number
 }
 
 /**
@@ -148,6 +146,21 @@ export type CardResp = Envelope & {
   cardStyle?: CardStyle
   /** 0116：企业级转发标题模板（空串 = 未配置，端上用内置默认模板）；海报页转发标题用 */
   shareTitleTemplate?: string
+}
+
+/** 0122：/api/honors 的企业资质荣誉元素（独立证书墙，与业绩分类解耦） */
+export interface Honor {
+  id: number
+  companyId: number
+  /** 资质 / 荣誉名称 */
+  name: string
+  /** 颁发机构 / 评定单位 */
+  issuer: string
+  /** 获得时间（自由文本，空=不展示） */
+  issuedAt: string
+  /** 证书图片地址（空=文字徽章卡） */
+  certificate: string
+  sort: number
 }
 
 /** /api/achievements 的 categories 元素（model.AchievementCategory） */

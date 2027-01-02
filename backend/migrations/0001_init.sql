@@ -75,9 +75,7 @@ CREATE TABLE IF NOT EXISTS company_infos (
   portal_tagline VARCHAR(40) NOT NULL DEFAULT ''
   COMMENT '平台门户卡片·一句话简介，空=不展示（0117）',
   portal_address VARCHAR(40) NOT NULL DEFAULT ''
-  COMMENT '平台门户卡片·区域/地址，空=不展示（0117）',
-  portal_honor_category_id BIGINT NOT NULL DEFAULT 0
-  COMMENT '企业门户页资质荣誉区块：0=自动识别（0120 关键词回落）/-1=关闭/>0=指定业绩分类 ID（0121）'
+  COMMENT '平台门户卡片·区域/地址，空=不展示（0117）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_profiles (
@@ -860,3 +858,19 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
   poster_users INT NOT NULL DEFAULT 0 COMMENT '区间保存过海报的去重员工数',
   shares INT NOT NULL DEFAULT 0 COMMENT '区间发起分享次数（share 事件数，含名片转发与海报分享）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='每周经营周报快照与去重（C2，0110）';
+
+-- 0122：资质荣誉独立表（与业绩分类解耦，门户页专属证书墙）
+CREATE TABLE IF NOT EXISTS company_honors (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  company_id BIGINT NOT NULL COMMENT '所属企业 ID（与 companies.id 同口径）',
+  name VARCHAR(60) NOT NULL DEFAULT '' COMMENT '资质 / 荣誉名称',
+  issuer VARCHAR(60) NOT NULL DEFAULT '' COMMENT '颁发机构 / 评定单位',
+  issued_at VARCHAR(20) NOT NULL DEFAULT '' COMMENT '获得时间（自由文本，如 2024 / 2024-06；空=不展示）',
+  certificate VARCHAR(500) NOT NULL DEFAULT '' COMMENT '证书图片资源引用（空=文字徽章卡）',
+  sort INT NOT NULL DEFAULT 0 COMMENT '展示顺序，升序',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  deleted_at DATETIME NULL DEFAULT NULL,
+  INDEX idx_company_honors_company (company_id),
+  INDEX idx_company_honors_deleted (deleted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='企业资质荣誉（独立证书墙，与业绩分类解耦）';

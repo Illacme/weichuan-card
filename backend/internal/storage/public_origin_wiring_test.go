@@ -42,13 +42,13 @@ func TestPublicOriginWiringGate(t *testing.T) {
 		return goCodeWithoutLineComments(string(b))
 	}
 
-	// ① 9 条公开 GET：凡下发资源引用，就必须按租户取 origin。
+	// ① 10 条公开 GET（0122 新增 /api/honors）：凡下发资源引用，就必须按租户取 origin。
 	handlerSrc := read("handler", "handler.go")
 	routeRe := regexp.MustCompile(`r\.GET\("(/api/[^"]+)"`)
 	resolveCallRe := regexp.MustCompile(`\.ResolveRefs\(|model\.ResolveResourceRefs?\(`)
 	locs := routeRe.FindAllStringSubmatchIndex(handlerSrc, -1)
-	require.GreaterOrEqual(t, len(locs), 9,
-		"量尺要有读数：handler.go 里连 9 条 /api/ GET 都没抓到，检查正则或文件是否挪走")
+	require.GreaterOrEqual(t, len(locs), 10,
+		"量尺要有读数：handler.go 里连 10 条 /api/ GET 都没抓到，检查正则或文件是否挪走")
 
 	wired := 0
 	for i, loc := range locs {
@@ -67,8 +67,8 @@ func TestPublicOriginWiringGate(t *testing.T) {
 		require.NotContains(t, block, "model.PlatformOrigin()",
 			"公开路由 %s 用了平台零值：后台出口才该这么传", route)
 	}
-	require.Equal(t, 9, wired,
-		"9 条公开 GET 都必须接按租户 origin；数量变了要同步 docs/tenant-storage-url-boundaries.md")
+	require.Equal(t, 10, wired,
+		"10 条公开 GET 都必须接按租户 origin；数量变了要同步 docs/tenant-storage-url-boundaries.md")
 
 	// ② /api/card 只能按员工归属取租户，绝不能读访客可改的 ?companyId=。
 	require.Contains(t, handlerSrc, "origin := publicOriginFor(e.CompanyID)")

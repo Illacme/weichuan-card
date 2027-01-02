@@ -531,6 +531,7 @@ const allMenuGroups = [
       { path: '/content/categories', title: '业绩分类' },
       { path: '/content/projects', title: '项目案例' },
       { path: '/content/services', title: '业务服务' },
+      { path: '/content/honors', title: '资质荣誉' },
       // 小程序设置：访客第一眼看到什么、名片长什么样，合成一页五页签——
       // 访客先看到谁 / 名片页面样式 / 风格模板 / 我的行业包 / 自定义字段。
       // 前三者接口与保存各自独立；后两者低频，其中行业包只读。对客户是同一件事

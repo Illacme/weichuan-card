@@ -119,6 +119,7 @@ func TestP0bPublicGetRoutesMatchBoundaryList(t *testing.T) {
 	for _, m := range routeRe.FindAllStringSubmatch(src, -1) {
 		got[m[1]] = true
 	}
+	// 0122 资质荣誉 /api/honors 也下发证书资源 URL，纳入边界清单。
 	// 0067 版本探针是第 10 条公开 GET，但只回整数、无资源 URL，刻意不进 §3.1
 	// 的「下发资源 URL 9 条」清单；先摘出来，下面单独钉它的存在与 no-store。
 	probeInSrc := got["/api/home-layout/version"]
@@ -132,11 +133,13 @@ func TestP0bPublicGetRoutesMatchBoundaryList(t *testing.T) {
 		"/api/projects/:id": true,
 		"/api/services":     true,
 		"/api/services/:id": true,
+		"/api/honors":       true,
 		"/api/home-layout":  true,
 	}
 	require.Equal(t, want, got,
 		"公开 GET 路由集合变了：新增公开接口必须确认是否下发资源 URL，并登记到边界清单 §3.1")
 
+	// 0122 资质荣誉 /api/honors 也下发证书资源 URL，纳入边界清单。
 	// 0067 版本探针是第 10 条公开 GET，但它只回一个整数版本号、不携带任何资源 URL，
 	// 所以**刻意不进**上面的 §3.1 出参清单（那 9 条都是要过 ResolveRef 的）。
 	// 单独钉死它的存在与语义：一旦有人往这个响应里塞 bgImage 之类的资源字段，
@@ -158,10 +161,10 @@ func TestP0bPublicGetRoutesMatchBoundaryList(t *testing.T) {
 
 	// 只数真正的代码行，不算注释里解释「刻意不设」的那一句。
 	// TTL 已从写死 60 秒改成后台可配（cdnCache(c) 内部读 setting），这里钉住调用形态
-	// 与数量：五条公开 GET 仍必须过 cdnCache，且 ResolveRef 出现在它之前。
+	// 与数量：六条公开 GET（0122 新增 /api/honors）仍必须过 cdnCache，且 ResolveRef 出现在它之前。
 	cacheCall := regexp.MustCompile(`(?m)^\s*cdnCache\(c\)\s*$`)
-	require.Len(t, cacheCall.FindAllString(src, -1), 5,
-		"P1 的五条边缘缓存接口数量变了；ResolveRef 必须在这五条的 cdnCache 之前完成")
+	require.Len(t, cacheCall.FindAllString(src, -1), 6,
+		"P1 的六条边缘缓存接口数量变了；ResolveRef 必须在这五条的 cdnCache 之前完成")
 	require.NotContains(t, src, "cdnCache(c, 60)",
 		"TTL 已收敛到后台配置，不允许再写死 60 秒调用（读 cdnCache 内部）")
 }

@@ -112,9 +112,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			PortalIndustry *string `json:"portalIndustry"`
 			PortalTagline  *string `json:"portalTagline"`
 			PortalAddress  *string `json:"portalAddress"`
-			// 0121：企业门户页「资质荣誉」区块的分类配置。指针语义：nil = 不写保持原值；
-			// -1 = 关闭；0 = 自动识别（端上按分类名关键词回落）；>0 = 指定本企业分类 ID。
-			PortalHonorCategoryID *int64 `json:"portalHonorCategoryID"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -156,23 +153,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
 			return
 		}
-		// 0121：门户资质荣誉分类。显式提交时校验取值：-1 / 0 合法；>0 必须是本企业
-		// 已存在的业绩分类（防串企业、防分类被删后留下悬空 ID）；< -1 整单拒绝。
-		if req.PortalHonorCategoryID != nil {
-			v := *req.PortalHonorCategoryID
-			if v < -1 {
-				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "资质荣誉分类配置不合法"})
-				return
-			}
-			if v > 0 {
-				var n int64
-				if err := db.Model(&model.AchievementCategory{}).
-					Where("id = ? AND company_id = ?", v, cid).Count(&n).Error; err != nil || n == 0 {
-					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "资质荣誉分类不存在或已删除，请重新选择"})
-					return
-				}
-			}
-		}
 		// 写入侧归一（第五十九轮）：落库前把资源字段收敛成带归属前缀的裸键。
 		// 失败必须放弃写入——收到的值要么属于别家企业（串号），要么是伪协议 / 穿越。
 		// 归一结果写回 req，下面的新建 / 更新两条分支共用。
@@ -192,9 +172,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.MPOrgTagline != nil {
 				ci.MPOrgTagline = *req.MPOrgTagline
-			}
-			if req.PortalHonorCategoryID != nil {
-				ci.PortalHonorCategoryID = *req.PortalHonorCategoryID
 			}
 			if err := db.Create(&ci).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（新建）", "保存失败，请稍后重试", err)
@@ -218,9 +195,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalAddress != nil {
 				updates["portal_address"] = portalAddress
 			}
-			if req.PortalHonorCategoryID != nil {
-				updates["portal_honor_category_id"] = *req.PortalHonorCategoryID
-			}
 			if err := db.Model(&ci).Updates(updates).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（更新）", "保存失败，请稍后重试", err)
 				return
@@ -243,9 +217,6 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.PortalAddress != nil {
 				ci.PortalAddress = portalAddress
-			}
-			if req.PortalHonorCategoryID != nil {
-				ci.PortalHonorCategoryID = *req.PortalHonorCategoryID
 			}
 		}
 		// 门户企业列表（/api/public/portal-companies）可挂 CDN 缓存，出参里的简称 / LOGO /
@@ -769,6 +740,149 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		}
 		audit.Record(db, c, audit.Entry{
 			Action: audit.ActionContentService, TargetType: "service", TargetID: strconv.FormatInt(id, 10),
+			Detail: map[string]any{"op": "delete"},
+		})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})
+	})
+
+	// ===== 企业资质荣誉（0122，独立证书墙，与业绩分类 / 项目案例彻底解耦） =====
+	validateHonor := func(name, issuer, issuedAt, cert string) (string, string, string, string, string) {
+		name = strings.TrimSpace(name)
+		issuer = strings.TrimSpace(issuer)
+		issuedAt = strings.TrimSpace(issuedAt)
+		cert = strings.TrimSpace(cert)
+		if name == "" {
+			return "", "", "", "", "请输入资质荣誉名称"
+		}
+		if utf8.RuneCountInString(name) > model.MaxHonorNameRunes {
+			return "", "", "", "", "资质荣誉名称最多 60 字"
+		}
+		if utf8.RuneCountInString(issuer) > model.MaxHonorIssuerRunes {
+			return "", "", "", "", "颁发机构最多 60 字"
+		}
+		if utf8.RuneCountInString(issuedAt) > model.MaxHonorIssuedRunes {
+			return "", "", "", "", "获得时间最多 20 字"
+		}
+		return name, issuer, issuedAt, cert, ""
+	}
+	normalizeHonorCert := func(cid int64, cert string) (string, string) {
+		v, err := normalizeResourceRef(cfg, cid, "honor.certificate", cert)
+		if err != nil {
+			return "", "证书图片地址不合法，请重新上传"
+		}
+		return v, ""
+	}
+	bumpHonorCache := func() {
+		if _, err := setting.Bump(setting.KeyPublicCacheVersion); err != nil {
+			log.Printf("[CONTENT][ERROR] 资质荣誉保存后刷新公开缓存版本失败：%v", err)
+		}
+	}
+	r.GET("/api/admin/honors", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
+		var list []model.CompanyHonor
+		db.Where("company_id = ?", targetCompanyID(c)).Order("sort asc, id asc").Find(&list)
+		for i := range list {
+			list[i].ResolveRefs(model.PlatformOrigin())
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": list})
+	})
+	r.POST("/api/admin/honors", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
+		var req struct {
+			Name        string `json:"name"`
+			Issuer      string `json:"issuer"`
+			IssuedAt    string `json:"issuedAt"`
+			Certificate string `json:"certificate"`
+			Sort        int    `json:"sort"`
+		}
+		if c.ShouldBindJSON(&req) != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		name, issuer, issuedAt, cert, msg := validateHonor(req.Name, req.Issuer, req.IssuedAt, req.Certificate)
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		cid := targetCompanyID(c)
+		cert, msg = normalizeHonorCert(cid, cert)
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		h := model.CompanyHonor{
+			CompanyID: cid, Name: name, Issuer: issuer, IssuedAt: issuedAt,
+			Certificate: cert, Sort: req.Sort,
+		}
+		if err := db.Create(&h).Error; err != nil {
+			dbWriteFailed(c, "新建资质荣誉", "保存失败，请稍后重试", err)
+			return
+		}
+		bumpHonorCache()
+		audit.Record(db, c, audit.Entry{
+			Action: audit.ActionContentHonor, TargetType: "honor", TargetID: strconv.FormatInt(h.ID, 10),
+			Detail: map[string]any{"op": "create", "name": name},
+		})
+		resp := h
+		resp.ResolveRefs(model.PlatformOrigin())
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": resp})
+	})
+	registerSortRoute(r, db, "/api/admin/honors/sort", &model.CompanyHonor{}, targetCompanyID)
+	r.PUT("/api/admin/honors/:id", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
+		id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+		var req struct {
+			Name        string `json:"name"`
+			Issuer      string `json:"issuer"`
+			IssuedAt    string `json:"issuedAt"`
+			Certificate string `json:"certificate"`
+			Sort        int    `json:"sort"`
+		}
+		if c.ShouldBindJSON(&req) != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
+		name, issuer, issuedAt, cert, msg := validateHonor(req.Name, req.Issuer, req.IssuedAt, req.Certificate)
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		cid := targetCompanyID(c)
+		cert, msg = normalizeHonorCert(cid, cert)
+		if msg != "" {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
+			return
+		}
+		var h model.CompanyHonor
+		if db.First(&h, "id = ? AND company_id = ?", id, cid).Error != nil {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到"})
+			return
+		}
+		if err := db.Model(&h).Updates(map[string]interface{}{
+			"name": name, "issuer": issuer, "issued_at": issuedAt,
+			"certificate": cert, "sort": req.Sort,
+		}).Error; err != nil {
+			dbWriteFailed(c, "更新资质荣誉", "保存失败，请稍后重试", err)
+			return
+		}
+		bumpHonorCache()
+		audit.Record(db, c, audit.Entry{
+			Action: audit.ActionContentHonor, TargetType: "honor", TargetID: strconv.FormatInt(id, 10),
+			Detail: map[string]any{"op": "update", "name": name},
+		})
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})
+	})
+	r.DELETE("/api/admin/honors/:id", middleware.AuthMiddleware(db, "admin"), func(c *gin.Context) {
+		id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+		res := db.Delete(&model.CompanyHonor{}, "id = ? AND company_id = ?", id, targetCompanyID(c))
+		if res.Error != nil {
+			dbWriteFailed(c, "删除资质荣誉", "删除失败，请稍后重试", res.Error)
+			return
+		}
+		if res.RowsAffected == 0 {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "未找到"})
+			return
+		}
+		bumpHonorCache()
+		audit.Record(db, c, audit.Entry{
+			Action: audit.ActionContentHonor, TargetType: "honor", TargetID: strconv.FormatInt(id, 10),
 			Detail: map[string]any{"op": "delete"},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})

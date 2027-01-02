@@ -30,6 +30,7 @@ import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded, type RequestSignal } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
 import { logoPlaceholderLines } from '../../utils/logoLines'
+import type { Honor } from '../../utils/types'
 
 // 企业门面的补充内容（精选项目 / 业务服务）复用首页两条公开接口，
 // 但它们只是「锦上添花」：网络抖动或接口异常时静默降级成空数组，
@@ -117,11 +118,10 @@ Page({
     // 空数组时整块不渲染，企业名片主体保持干净。
     featured: [],
     featuredHasMore: false,
-    // 0120：资质荣誉区块——通用业绩模板第 5 类（或客户自建/改名的「资质 / 荣誉」
-    // 命名分类）。主体接口返回后按分类名关键词懒加载该分类下的项目（最多 3 条）；
-    // 没有命中分类或分类下无项目时整块收起，加载失败静默降级不打扰主体。
+    // 0122：资质荣誉证书墙——来自独立接口 /api/honors，与业绩分类 / 项目案例
+    // 彻底解耦（不会在经典业绩里重复）。空数组整块收起，加载失败静默降级。
     honors: [],
-    honorsCategoryId: 0,
+    honorImgsFail: '',
     services: [],
     serviceIconsFail: '',
     list: [],
@@ -249,12 +249,14 @@ Page({
     const patch: Record<string, unknown> = { error: false, unavailable: false }
     if (!opts || !opts.silent) patch.loading = true
     this.setData(patch)
-    // 企业主体与员工名单是主查询；精选项目 / 业务服务并行取，任一失败静默降级。
+    // 企业主体与员工名单是主查询；精选项目 / 业务服务 / 资质荣誉并行取，
+    // 后三者任一失败静默降级，绝不能把已拿到的主体信息打成错误页。
     const fetchAll = () =>
       Promise.all([
         request('GET', '/api/team', teamParams(1, ''), sig),
         softGet('/api/achievements', sig),
         softGet('/api/services', sig),
+        softGet('/api/honors', sig),
       ])
     try {
       let batch: any[]
@@ -267,7 +269,7 @@ Page({
         if (!guard.isCurrent(sig)) return
         batch = await fetchAll()
       }
-      const [r, ach, svc] = batch
+      const [r, ach, svc, hon] = batch
       if (!guard.isCurrent(sig)) return
       if (r.code !== 0) {
         setNavTitle('企业名片')
@@ -326,6 +328,21 @@ Page({
           icon: assetUrl(s && s.icon),
         }))
         .filter((s: any) => s.id > 0 && s.title)
+      // 0122：资质荣誉独立证书墙数据（id / name / issuer / issuedAt / certificate）
+      const honors = (Array.isArray(hon && hon.data) ? hon.data : [])
+        .slice(0, 12)
+        .map((h: any) => {
+          const certificate = assetUrl(h && h.certificate)
+          return {
+            id: Number(h && h.id) || 0,
+            name: (h && h.name) || '',
+            issuer: (h && h.issuer) || '',
+            issuedAt: (h && h.issuedAt) || '',
+            certificate,
+            certificateThumb: thumbnailURL(certificate),
+          }
+        })
+        .filter((h: any) => h.id > 0 && h.name)
       const title = company.shortName || company.fullName || FALLBACK_BRAND
       // 裸启动才按后台「访客先看到谁」决定要不要改道去指定员工名片（见文件头注释）。
       // 指定员工停用 / 删除时后端已回落 portal，端上再兜一层 staffId > 0。
@@ -359,6 +376,8 @@ Page({
         showVideo,
         featured,
         featuredHasMore: featured.length > 0,
+        honors,
+        honorImgsFail: '',
         services,
         serviceIconsFail: '',
         navTitle: title,
@@ -375,12 +394,7 @@ Page({
         loading: false,
       })
       applyBrandTitle({ shortName: company.shortName, fullName: company.fullName })
-      // 0121：门户「资质荣誉」区块展示哪个分类由企业显式配置
-      // （company.portalHonorCategoryID：0=自动识别 / -1=关闭 / >0=指定分类 ID）。
-      // 老后端不下发该字段时 Number(undefined)→NaN→0，仍走自动识别，零回归。
-      // 懒加载不 await，主体渲染（上面的 setData）不等它；失败静默降级，
-      // 绝不能把已经拿到的主体信息打成错误页。
-      this.loadHonors(ach, sig, guard, Number(comp.portalHonorCategoryID) || 0)
+
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       setNavTitle('企业名片')
@@ -405,47 +419,6 @@ Page({
     }
   },
 
-  // 0120/0121：资质荣誉区块。分类来源按后台配置（portalHonorCategoryID）三档：
-  //   -1 → 企业显式关闭，整块不出现；
-  //   >0 → 直接用指定分类（后台下拉选择，端上不再猜）；
-  //    0 → 自动识别兜底：分类名含「资质」或「荣誉」的第一个（通用业绩模板第 5 类
-  //        就叫「资质荣誉」），老后端 / 未配置企业保持 0120 行为。
-  // 命中后走 /api/projects?categoryId= 懒加载，最多 3 条；接口失败、
-  // 分类下无项目都整块收起——资质荣誉是加分项，不喧宾夺主。
-  async loadHonors(ach: any, sig: number, guard: any, configuredId: number) {
-    if (configuredId < 0) return
-    let catId = 0
-    if (configuredId > 0) {
-      catId = configuredId
-    } else {
-      const cats = Array.isArray(ach && ach.categories) ? ach.categories : []
-      const cat = cats.find((c: any) => /资质|荣誉/.test(String((c && c.name) || '')))
-      catId = Number(cat && cat.id) || 0
-    }
-    if (catId <= 0 || !guard.isCurrent(sig)) return
-    try {
-      const r = await request('GET', '/api/projects', { categoryId: String(catId) }, sig)
-      if (!guard.isCurrent(sig)) return
-      if (!r || r.code !== 0) return
-      const rows = (Array.isArray(r.data) ? r.data : [])
-        .slice(0, 3)
-        .map((p: any) => {
-          const cover = assetUrl(p && p.cover)
-          return {
-            id: Number(p && p.id) || 0,
-            name: (p && p.name) || '',
-            summary: (p && p.summary) || '',
-            cover,
-            coverThumb: thumbnailURL(cover),
-          }
-        })
-        .filter((p: any) => p.id > 0 && p.name)
-      if (!rows.length) return
-      this.setData({ honors: rows, honorsCategoryId: catId })
-    } catch {
-      // 静默降级：资质荣誉拿不到就整块收起（guard 已拦过期 setData）
-    }
-  },
 
   onCall() {
     const tel = (this.data.company && this.data.company.tel) || ''
@@ -471,6 +444,16 @@ Page({
     wx.navigateTo({ url: '/pages/project/detail/detail?id=' + id + '&from=company' })
   },
 
+  // 0122：点证书全屏看大图（与项目详情完全分开——证书是凭证，不是案例）
+  onHonorTap(e: any) {
+    const idx = parseInt(e.currentTarget.dataset.idx, 10) || 0
+    const list: Honor[] = this.data.honors || []
+    const urls = list.map((h: any) => h.certificate).filter(Boolean)
+    if (!urls.length) return
+    const cur = list[idx]
+    wx.previewImage({ current: (cur && cur.certificate) || urls[0], urls })
+  },
+
   onServiceTap(e: any) {
     const id = parseInt(e.currentTarget.dataset.id, 10) || 0
     if (id <= 0) return
@@ -481,13 +464,6 @@ Page({
     wx.navigateTo({ url: '/pages/project/list/list?categoryId=0&from=company' })
   },
 
-  // 0120：资质荣誉「查看全部」→ 项目列表页带分类直达（未懒加载成功时兜底全部分类）
-  goHonorList() {
-    const id = this.data.honorsCategoryId
-    wx.navigateTo({
-      url: '/pages/project/list/list?categoryId=' + (id > 0 ? id : 0) + '&from=company',
-    })
-  },
 
   onTap(e: any) {
     const staffId = parseInt(e.currentTarget.dataset.id, 10) || 0

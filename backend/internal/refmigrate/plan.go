@@ -68,6 +68,7 @@ func Inventory() []Column {
 		// （TestAlbumExpansionSitesResolved 钉住），搬迁侧同样要单独解。
 		{"案例图集", &model.ProjectCase{}, "id", "album", Array},
 		{"服务图标", &model.BizService{}, "id", "icon", Single},
+		{"资质荣誉证书", &model.CompanyHonor{}, "id", "certificate", Single},
 		{"首页背景", &model.HomeLayout{}, "id", "bg_image", Single},
 		// 送检记录：url 是绝对地址、object_key 是从它反推的对象键。下架时按
 		// object_key 覆盖写占位图，所以两者必须一起搬，只搬一个会让下架写到旧位置。
