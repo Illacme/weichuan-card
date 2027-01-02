@@ -9282,3 +9282,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
   - 顺带修正 `storageGuides.ts` 的 `/platform/storage-profiles.detail`：把「都在这个模块里」改为「都在本页的页签里」（实际是页签不是模块）。
 - **守门**：`Honors.spec.ts` 断言新文案并禁止 `0122|独立证书墙|互不重复|经典业绩|全屏看大图|企业门户页`；`storageGuides.spec.ts` 新增全局守门，遍历 25 条菜单说明禁止 `01xx` 内部迭代号与上述工程术语。全量 Vitest **202 文件 / 3539 例**全绿，`vue-tsc`、`vite build` 通过；`go test ./...` 全绿。
 - **上线**：提交 `43126109` → `deploy_backend.sh`（sha256 `feb77c40…`，pid 2119875 → 2135382，无待应用迁移）→ `deploy_frontend.sh` 壳 `index-Cim5Cko5.js` → `index-Czaki5eJ.js`。线上懒加载 chunk 实测已含新说明、无内部术语。本轮未改小程序代码，体验版仍 1.0.146（朗汇 287 / 平台 288）。
+
+## 第二百二十六轮：二轮全端术语泄漏排查与用户文案守门（2027-01-02）
+
+用户要求「再扫一遍，看还有没有别的术语泄漏」。用结构化脚本抽取后台 `.vue` 模板与可见属性、`storageGuides` / `audit.ts` 文案表、小程序 `.wxml` 与提示、后端返回给用户的中文 `msg` 共 **5450 条用户可见文本**，按内部迭代号、架构术语、代码标识符、实现细节四类逐条核对，命中 130 → 清理后剩 99（剩余均为必要技术配置词与诊断信息，见下）。
+
+- **本轮清理的泄漏**：
+  - 统计与审计：`当前条件下暂无埋点记录` → `暂无访问记录`；员工统计页「同一批埋点的两种口径」→「统计的是同一批访问，只是计算方式不同」；菜单 `/stats` 说明去掉「埋点」；审计动作中文名「租户存储凭据轮换」→「企业存储凭据轮换」、「按保留期清理埋点数据」→「按保留期清理访问统计数据」。
+  - 代码标识符：`MpEntry.vue` 去掉 `<code>scene=staffId=</code>`；`Companies.vue` 去掉裸配置项名 `independent_lock` 与「独立版企业锁定」；`RichEditor.vue` 去掉 `<channel-video>`、`wx.openChannelsActivity`、`finderUserName` 组件/API 名与「该接口不认 feed-token」口吻，改为管理员照着填的说法。
+  - 后端直弹给用户的 `msg`（7 条）：`不在本租户`→`不属于本企业`、`无法确定租户（平台超管请指定 companyId）`→`无法确定所属企业（平台超管请先选择企业）`、`请提供 staffId 或 companyId`→`请提供员工编号或企业编号`、`缺少 staffId`→`缺少员工编号`、`不在白名单里`→`不受支持`、`数据库错误`→`保存失败，请稍后重试`、`已开启独立版企业锁定（系统设置 independent_lock）`→`已锁定企业信息`。
+  - 工程词：后台待办副文案「合规兜底」→「需及时处理」；员工名片样式「白名单」→「允许的范围」；「手动兜底」→「手动刷新」、「环境变量播种」→「通过环境变量预设」；存储帮助「裸键 / 剥成对象键」→「靠它识别文件属于哪套存储，以后更换访问域名时无需逐个改动文件」；「租户退路 / 任何租户绑定」→「应急存储 / 任何企业绑定」；「字段由行业包首次带入」→「可直接使用行业包自带的字段」；`reload nginx 回源配置` → `重新加载 nginx 回源配置`；`MpOrgIdentity.vue` 预览文案与提示去掉「平台版」；`Settings.vue`「都在同一模块」→「都在『存储与分发』里」。
+- **守门**：`storageGuides.spec.ts` 全局守门从 25 条菜单扩到菜单 + 页签 + 字段帮助 + 名词表，禁止 `01xx`、内部架构词、代码标识符与「裸键 / 埋点 / 租户 / reload」等；新增 `backend/internal/handler/user_copy_test.go` 扫描全部响应 `msg` 字面量，禁止上述内部词与 `independent_lock`。全量 Vitest **202 文件 / 3539 例**、`go test ./...`、`vue-tsc`、`vite build` 全绿。
+- **保留并说明理由（非泄漏）**：安装向导与备份页的 `MySQL / PostgreSQL / mysqldump`、存储配置里的 `存储桶 / Endpoint / AccessKey / CNAME / nginx 回源配置`、企微配置的「出口 IP 白名单」、后台既定的「模块变体 / 分页指示条 / 兜底 MP4」（已有白话帮助）、视频号官方参数 `feedId / feed-token / 视频号 ID`，都是管理员照着操作的真实对象或平台官方名称，替换反而不准确；长按诊断弹窗里的 `缓存版本 / 失败接口 / HTTP 错误` 本身就是排障信息；`${staffId}` / `${it.companyId}` 是模板插值，运行时只渲染编号。平台超管的「平台版 / 独立版」是两类小程序形态的真实业务区分。
+- **上线**：提交 `2523c45c` → `deploy_backend.sh`（sha256 `42bbdaff…`，pid 2135382 → 2141424，无待应用迁移）→ `deploy_frontend.sh` 壳 `index-Czaki5eJ.js` → `index-BMXSzNV-.js`。小程序未改，体验版仍 1.0.146（朗汇 287 / 平台 288）。
