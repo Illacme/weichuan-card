@@ -9269,3 +9269,16 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **小程序**：`company-card.ts` 并行 `softGet('/api/honors', sig)`，映射前 12 条到 `honors`（含 `certificateThumb`），新增 `onHonorTap` 调 `wx.previewImage`；`company-card.wxml` 在摘要卡前新增独立 `.cc-honors` 横滑证书墙（`.cc-showcase` 的 `wx:if` 回到 `featured.length || services.length`）；`company-card.wxss` 新增证书托与文字徽章样式；`request.ts` 的 `CACHED_GET_PREFIXES` 与 `apply_public_api_cache.py` 的 `PUBLIC_PATHS` 同步加 `/api/honors`；`types.ts` 移除 `portalHonorCategoryID`、新增 `Honor` interface。全量 Vitest **202 文件 / 3538 例**全绿，`vue-tsc`、`vite build` 通过；`check_openapi.py` **200 paths**、199 条后端路由全有契约。
 - **上线**：功能提交 `1469fd66` → `deploy_backend.sh`（sha256 `16e00dc7…`，pid 2105763 → 2119875，**迁移 0122 已应用**、119 迁移一致、ready 200）→ `deploy_frontend.sh` 壳 `index-DaXseWZ_.js` → `index-Cim5Cko5.js` → `apply_public_api_cache.py --apply`（两站 nginx 生效，新增 `/api/honors` 精确缓存 location；顺带支持 SSH 密钥认证，无口令时不再强依赖 `DEPLOY_PASSWORD`）→ 盖章 `BUILD_HASH=1469fd66`（提交 `04499045`）→ 重建同步 platform/langhui → 体验版 **1.0.146**：朗汇 id=287（28s）、平台 id=288（27s），一次成功。线上实测 `/api/honors?companyId=101` 返回空列表且 `Cache-Control: public, max-age=60, s-maxage=60`，`/api/achievements` 分类原样保留（零回归、彻底解耦）；`/api/admin/honors` 未登录返回 401。
 - 提审提示：1.0.146（朗汇 287 / 平台 288）及 1.0.139–1.0.145 均须在 mp.weixin.qq.com 网页人工提审发布。
+
+## 第二百二十五轮：面向用户的文案整改与守门（2027-01-02）
+
+用户复核 0122 后指出：「现在的产品设计有充分站在企业客户角度来考虑了吗，『独立证书墙（0122）：这里维护的证书只在企业门户页展示，与「项目案例 / 经典业绩」互不重复……点击证书可全屏看大图』这种说明给客户看有意义吗，所有信息描述要准确的以面向用户角度来呈现吧」。复盘确认上一轮把**实现说明当成了产品说明**，四处错位：① 内部迭代号 `0122` 与架构名「独立证书墙」泄漏到界面；② 「与项目案例 / 经典业绩互不重复」是在解释我们修过的 bug，客户根本不知道曾有重复，反而制造疑虑；③ 「企业门户页」是路由概念，客户认知里是「小程序里的企业主页」；④ 「点击证书可全屏看大图」既把交互实现当卖点，又不准确（`wx.previewImage` 是微信图片预览，且仅上传证书图时才成立）。
+
+- **文案标准**：面向企业客户的说明只回答三件事——**这个入口管什么、填完展示在哪、我该怎么填**；用客户认知的页面名，条件与行为描述准确，不写内部编号、架构名、接口名或「修过的 bug」。
+- **整改（用户可见文案全端盘点）**：
+  - `Honors.vue` 与 `storageGuides.ts` 的 `/content/honors` 悬停说明重写为：「在这里维护企业的资质证书与荣誉奖项，保存后按下方顺序展示在小程序企业主页的『资质荣誉』板块，让来访客户快速了解企业的实力与信誉。名称必填，建议上传清晰的证书照片（访客可点开查看大图）；暂未上传时以文字卡片展示。颁发机构与获得时间选填，填写后会一并展示。」菜单一句话改为「维护展示在企业主页的资质与荣誉」，详情改为填写与展示指引。
+  - `MpOrgIdentity.vue`：顶部说明去掉「独立版 / 平台版 / 选择企业」等形态术语，改为「员工打开小程序时『我的』页首屏」与「平台门户企业卡片」；小节标题「独立版『我的』首屏」→「小程序『我的』页首屏」。
+  - `backend/internal/handler/content.go`：证书归一失败提示「证书图片地址不合法，请重新上传」→「证书图片无法识别，请重新上传」（去掉技术味，给用户明确动作）。
+  - 顺带修正 `storageGuides.ts` 的 `/platform/storage-profiles.detail`：把「都在这个模块里」改为「都在本页的页签里」（实际是页签不是模块）。
+- **守门**：`Honors.spec.ts` 断言新文案并禁止 `0122|独立证书墙|互不重复|经典业绩|全屏看大图|企业门户页`；`storageGuides.spec.ts` 新增全局守门，遍历 25 条菜单说明禁止 `01xx` 内部迭代号与上述工程术语。全量 Vitest **202 文件 / 3539 例**全绿，`vue-tsc`、`vite build` 通过；`go test ./...` 全绿。
+- **上线**：提交 `43126109` → `deploy_backend.sh`（sha256 `feb77c40…`，pid 2119875 → 2135382，无待应用迁移）→ `deploy_frontend.sh` 壳 `index-Cim5Cko5.js` → `index-Czaki5eJ.js`。线上懒加载 chunk 实测已含新说明、无内部术语。本轮未改小程序代码，体验版仍 1.0.146（朗汇 287 / 平台 288）。
