@@ -527,7 +527,7 @@
 
       <el-divider content-position="left">访客留资</el-divider>
 
-      <p class="desc desc-tight">名片页底部「留下联系方式」入口，收到的线索在「访客线索」里跟进。</p>
+      <p class="desc desc-tight">员工名片页与企业门户页的「留下联系方式」入口，收到的线索都在「访客线索」里跟进。</p>
 
       <el-form-item label="留资入口">
         <el-switch v-model="showLeadEntry" active-text="显示" inactive-text="不显示" />

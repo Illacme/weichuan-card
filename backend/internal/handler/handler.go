@@ -241,8 +241,12 @@ func New(db *gorm.DB) *gin.Engine {
 		// 由 defaultHomeLayout 显式建行写 false，所以不会走到这个回落。
 		var hlRow model.HomeLayout
 		showTeamWall := true
-		if res := db.Select("show_team_wall, share_title_template").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		showLeadEntry := true
+		leadPromiseDays := 0
+		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
+			showLeadEntry = hlRow.ShowLeadEntry
+			leadPromiseDays = model.ClampLeadPromiseDays(hlRow.LeadPromiseDays)
 		}
 		// 0116：转发标题模板随 /api/team.company 一并下发：门户页与团队成员页本来就打这一趟，
 		// 不额外多一次请求；空串 = 端上用内置默认模板。
@@ -309,6 +313,33 @@ func New(db *gorm.DB) *gin.Engine {
 			cp.VideoSource = model.VideoSourceNone
 		}
 		cp.ResolveRefs(publicOriginFor(cid))
+		// 0123：企业门户页留资承接人。企业门户页没有员工上下文，但线索必须落到
+		// 具体员工才能进既有「访客线索 → 跟进 / 提醒 / 撤回」闭环：
+		// 优先用「默认进入员工」，否则取本企业第一个启用员工；只出姓名 / 职位，
+		// 不带手机号等 PII，员工名片墙关闭时也不会因此泄露员工名单。
+		var leadReceiver gin.H
+		if showLeadEntry {
+			var receiver model.Employee
+			found := false
+			if entryMode == "staff" && entryStaffID > 0 {
+				if err := db.Select("staff_id, name, title").First(&receiver,
+					"staff_id = ? AND company_id = ? AND status = ?", entryStaffID, cid, "enabled").Error; err == nil {
+					found = true
+				}
+			}
+			if !found {
+				if err := db.Select("staff_id, name, title").Where("company_id = ? AND status = ?", cid, "enabled").
+					Order("staff_id asc").Limit(1).First(&receiver).Error; err == nil {
+					found = true
+				}
+			}
+			if found {
+				leadReceiver = gin.H{
+					"staffId": receiver.StaffID, "name": receiver.Name, "title": receiver.Title,
+					"promiseDays": leadPromiseDays,
+				}
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"code": 0,
 			"company": gin.H{
@@ -333,6 +364,7 @@ func New(db *gorm.DB) *gin.Engine {
 			},
 			"entry":         gin.H{"mode": entryMode, "staffId": entryStaffID},
 			"showTeamWall":  showTeamWall,
+			"leadReceiver":  leadReceiver,
 			"viewerIsStaff": staffViewer,
 			"data":          data, "total": total,
 			// 分页元信息：hasMore 由端上决定「要不要显示加载更多 / 查看全部」，

@@ -1143,6 +1143,26 @@ paths:
                     description: >-
                       当前请求是否被识别为本企业在职员工令牌（0114）。false 时 `data` 已按门户
                       名片墙开关过滤过；老后端不下发本字段，端上缺失时不据此拦人。
+                  leadReceiver:
+                    type: object
+                    nullable: true
+                    description: >-
+                      企业门户页「留下联系方式」的线索承接人（0123）。门户页没有员工上下文，
+                      但线索必须落到具体员工才能进既有跟进 / 提醒 / 撤回闭环：优先取 `entry`
+                      指定的默认员工，否则取本企业第一个启用员工；`showLeadEntry=false` 或
+                      无可用员工时为 null（端上不展示入口）。只出 staffId / name / title /
+                      promiseDays，不含手机号等 PII，也不因它泄露员工名单。
+                    properties:
+                      staffId:
+                        type: integer
+                        format: int64
+                      name:
+                        type: string
+                      title:
+                        type: string
+                      promiseDays:
+                        type: integer
+                        description: 与员工名片页同口径的对外联系承诺天数（0 = 不承诺具体天数）
                   entry:
                     type: object
                     description: |

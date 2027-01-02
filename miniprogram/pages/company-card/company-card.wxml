@@ -66,7 +66,7 @@
     </view>
     <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
 
-    <view class="cc-contact" wx:if="{{company.tel || company.address}}">
+    <view class="cc-contact" wx:if="{{company.tel || company.address || (leadReceiver && leadReceiver.staffId)}}">
       <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
         <view class="cc-contact-icon cc-icon-tel"></view>
         <view class="cc-contact-body">
@@ -82,6 +82,15 @@
           <view class="cc-contact-value">{{company.address}}</view>
         </view>
         <view class="cc-contact-act cc-act-copy" aria-label="复制企业地址"></view>
+      </view>
+      <!-- 0123：企业门户页留资入口，承接人由后端下发（无可用员工时不渲染）。 -->
+      <view class="cc-contact-row" wx:if="{{leadReceiver && leadReceiver.staffId}}" bindtap="onLeadTap" hover-class="cc-row-hover">
+        <view class="cc-contact-icon cc-icon-lead"></view>
+        <view class="cc-contact-body">
+          <view class="cc-contact-label">留下联系方式</view>
+          <view class="cc-contact-value">{{leadReceiver.promiseDays > 0 ? '我们会在 ' + leadReceiver.promiseDays + ' 天内联系您' : '我们会尽快与您联系'}}</view>
+        </view>
+        <view class="cc-contact-act cc-act-arrow" aria-label="留下联系方式"></view>
       </view>
     </view>
   </view>

@@ -192,6 +192,35 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(types).not.toContain('portalHonorCategoryID')
   })
 
+  it('0123：企业门户页留资入口复用既有线索闭环，承接人由 /api/team 下发', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
+    // 后端按默认进入员工 / 首个启用员工选定唯一承接人，受 showLeadEntry 控制，不带 PII
+    expect(go).toMatch(/"leadReceiver":\s+leadReceiver/)
+    expect(go).toContain('show_lead_entry, lead_promise_days')
+    expect(go).toContain('"staff_id = ? AND company_id = ? AND status = ?"')
+    // 不多发一趟请求，从主体响应透传并校验 staffId
+    expect(ts).toContain('leadReceiver: null as any')
+    expect(ts).toContain('r.leadReceiver && Number(r.leadReceiver.staffId) > 0')
+    expect(ts).toContain('leadReceiver:')
+    // 跳转参数与留资页同口径（owner / title / promise），不产生无主线索
+    expect(ts).toMatch(/onLeadTap\(\) \{[\s\S]*'owner='[\s\S]*'promise='[\s\S]*'\/pages\/lead\/lead\?'/)
+    expect(ts).not.toContain("'/pages/lead/lead?staffId=0'")
+    // 入口在企业身份卡内，无电话无地址时也能单独出现；无承接人时不渲染
+    expect(wxml).toContain('company.tel || company.address || (leadReceiver && leadReceiver.staffId)')
+    expect(wxml).toMatch(/wx:if="\{\{leadReceiver && leadReceiver\.staffId\}\}" bindtap="onLeadTap"/)
+    expect(wxml).toContain('class="cc-contact-icon cc-icon-lead"')
+    expect(wxml).toContain('class="cc-contact-act cc-act-arrow"')
+    expect(wxml).toContain('留下联系方式')
+    expect(wxss).toContain('.cc-icon-lead')
+    expect(wxss).toContain('.cc-act-arrow')
+    // 后台沿用既有「留资入口」开关，文案点明两页同控
+    const layout = readFileSync(resolve(repoRoot, 'frontend/src/views/content/HomeLayout.vue'), 'utf8')
+    expect(layout).toContain('员工名片页与企业门户页的「留下联系方式」入口')
+  })
+
   it('P1：无头像员工用克制的姓名尾字占位，不再整段大字塞满圆形', () => {
     const ts = read('pages/company-card/company-card.ts')
     const wxml = read('pages/company-card/company-card.wxml')
