@@ -263,24 +263,34 @@ describe('存储模块的产品化事实表', () => {
   })
 })
 
-// 视觉归属规则：外观风格与员工自选样式只作用于员工名片页，企业门户页统一采用企业门面形象。
-// 代码上两页早已分开，但管理员在后台看不到这条边界；把规则写进四处帮助与菜单说明，
-// 避免以后有人把员工自选风格误接进门户页，或管理员以为改风格能改门户页。
+// 视觉归属规则：企业统一风格与配色同时作用于两页；背景 / 模块变体 / 分享封面与
+// 员工个人自选样式只对员工名片页生效，企业门户页的门面内容来自「公司信息」与企业内容。
+// 代码上两页早已分开，把真实边界写进四处帮助与菜单说明，不让管理员误判配置作用范围。
 describe('两页视觉归属规则的帮助文案', () => {
   const HERE = dirname(fileURLToPath(import.meta.url))
   const src = (rel: string) => readFileSync(resolve(HERE, '../', rel), 'utf8')
 
-  it('外观风格页签与使用说明讲清只作用于员工名片页', () => {
-    expect(src('views/content/MpSettings.vue')).toContain('决定员工名片页长什么样')
-    expect(src('views/content/MpSettings.vue')).toContain('企业门户页统一采用企业门面形象')
+  it('外观风格页签与使用说明讲清企业主题两页共用、其余项只对员工页生效', () => {
+    expect(src('views/content/MpSettings.vue')).toContain(
+      '企业统一的风格与配色同时作用于员工名片页与企业门户页',
+    )
+    expect(src('views/content/MpSettings.vue')).toContain(
+      '其余项与员工个人自选样式只对员工名片页生效，不改变企业门户页',
+    )
     expect(src('views/content/MpTheme.vue')).toContain(
-      '本页配置与员工自选样式只作用于员工名片页；企业门户页统一采用企业门面形象',
+      '这里的企业风格与配色同时作用于员工名片页与企业门户页',
+    )
+    expect(src('views/content/MpTheme.vue')).toContain(
+      '员工自选样式只作用于员工自己的名片页，不改变企业门户页',
     )
   })
 
-  it('企业门面页与员工自助样式面板讲清门户页不受员工自选影响', () => {
+  it('企业门面页讲清门户页门面来源与四项配置的真实去向', () => {
     expect(src('views/content/MpOrgIdentity.vue')).toContain(
-      '员工在个人名片页自选的风格不会影响门户页',
+      '企业门户页的门面内容来自「公司信息」与企业内容',
+    )
+    expect(src('views/content/MpOrgIdentity.vue')).toContain(
+      '本页的门面副标题作用于员工「我的」页首屏',
     )
     expect(src('views/Employees.vue')).toContain(
       '自选样式只作用于该员工的个人名片页，不改变企业门户页的统一形象',
@@ -289,7 +299,7 @@ describe('两页视觉归属规则的帮助文案', () => {
 
   it('菜单悬停说明也同步两页边界，且不混入内部术语', () => {
     expect(MENU_GUIDES['/content/mp-settings'].detail).toContain(
-      '外观风格与员工自选样式只作用于员工名片页，小程序企业主页统一采用企业门面形象',
+      '外观风格里的企业风格与配色同时作用于员工名片页与小程序企业主页；员工个人自选样式只影响员工名片页',
     )
     expect(MENU_GUIDES['/employees'].detail).toContain(
       '只影响员工个人名片页，不改变小程序企业主页的统一形象',
