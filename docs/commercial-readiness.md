@@ -9385,7 +9385,7 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 
 - **第 1 项｜页签改名与页内重排**：「企业门面」改名「企业门户页」；页内顺序改为「企业门户页形象 → 访客留资 → 门户员工名片墙 → 其他展示位置」，把低频的员工「我的」页首屏副标题与平台门户企业卡片三项收进页末默认收起的「其他展示位置」折叠区（用 `v-show` 保留表单实例与既有保存链路，`load/save/dirty/canSave` 不变）。`MpEntry.vue` 陈旧路径「企业首页 → 门户员工名片墙」修正为「小程序设置 → 企业门户页 → 门户员工名片墙」。
 - **第 2 项｜陈旧文案与统一导语**：七页签在 `MpSettings.vue` 各带一句统一 `.tab-intro` 导语（此前仅 3 页有）；修正「6 个页签」为 7 个；`storageGuides.ts` 菜单说明同步新页签名与折叠区口径（仍用「小程序企业主页」以过术语守门）；全端「保存风格 / 右上角保存」统一为「保存本页」。
-- **第 3 项｜保存栏简化**：切换栏常驻按钮由「保存 / 保存风格 + 重新加载 + 刷新缓存」收为「保存本页 + 重新加载」，保存文案不再随页签漂移；「刷新缓存」从技术按钮组移出，改为保存成功后出现的「本页已保存 · 让访客立即看到」状态条入口，切页签 / 重新加载 / 再次编辑自动收起，点击仍调同一公开缓存刷新接口且不碰当前页草稿（系统设置页「立即刷新缓存」保留）。
+- **第 3 项｜保存栏简化**：切换栏常驻按钮由「保存 / 保存风格 + 重新加载 + 刷新缓存」收为「保存本页 + 重新加载」，保存文案不再随页签漂移；「刷新缓存」从技术按钮组移出，改为保存成功后出现的「本页已保存 · 让访客立即看到」状态条入口，切页签 / 重新加载 / 再次编辑自动收起，点击仍调同一公开缓存刷新接口且不碰当前页草稿（系统设置页「立即刷新缓存」保留）。**【第二百三十六轮已纠正并回退】** 用户指出常驻「刷新缓存」按钮被移除后不符合使用习惯：已恢复为切换栏常驻第三个按钮，并删除保存成功状态条；详见第二百三十六轮。
 - **守门与校验**：新增「七个页签统一导语、门户页按访客顺序排列并折叠低频区」守门；同步 `MpSettings.spec.ts`、`MpOrgIdentity.spec.ts`、`storageGuides.spec.ts`、`CustomFields.spec.ts`。全量 Vitest **204 文件 / 3556 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false`、`check_openapi.py`、`check_audit_labels.mjs`、小程序 Vitest 全绿。
 - **上线与验收**：功能提交 `586c197f` → `deploy_frontend.sh` 按正确正式站点参数（`DEPLOY_PATH=/www/wwwroot/wecard.ziyuanxingqiu.cn/frontend`、`DEPLOY_URL=https://wecard.ziyuanxingqiu.cn`）发布，壳 `index-C7D1i8nv.js` → `index-DvlXMhjd.js`，线上壳引用的 `MpSettings-CXJw1d0F.js` 实测含新页签名、折叠区、「保存本页」「让访客立即看到」与修正后的入口路径，旧「保存风格」为 0；后端与体验版 1.0.154（朗汇 303 / 平台 304）不变。
 
@@ -9397,3 +9397,11 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **第 5 项｜视觉属性与对外物料归位**：「顶部主色浓度」并入「外观风格」第 2 步「品牌配色」；「外观风格」新六步为「整体风格 / 品牌配色与顶部浓度 / 模块变体 / 背景 / 名片 LOGO / 封面图名称」，LOGO 关闭时渐进收起大小 / 预设 / 预览；`MpTheme.save()` 只提交外观维度（风格、配色、浓度、变体、两处背景、LOGO、封面图名称），不提交 `shareCover / shareTitleTemplate`。新增 `ShareMaterials.vue` 承接转发缩略图与转发标题模板，只提交这两项并带 `loadOk` 失败保护；「海报模板」页签改名「对外物料」，与 `PosterTemplate.vue` 同页签独立保存子集（`MpSettings.vue` 的 `activeDisabled / pageDirty / onReloadActive / onSaveActive` 同时兼顾两块）。
 - **文案与守门同步**：`storageGuides.ts` 菜单说明同步新页签名与三组折叠口径；同步 `HomeLayout.spec.ts`、`MpTheme.spec.ts`、`MpSettings.spec.ts`、`PosterTemplate.spec.ts`、`phoneH5Adaptation.spec.ts`、`storageGuides.spec.ts`，新增 `ShareMaterials.spec.ts`（6 例），并把 `miniprogram/tests/home_logo_style.spec.ts`、`employee_title_inline.spec.ts` 中指向后台 LOGO 档位与预览小示意图的源码守门改指 `MpTheme.vue`。全量 Vitest **205 文件 / 3553 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false`、`check_openapi.py`、`check_audit_labels.mjs` 全绿。
 - **上线与线上验收**：提交 `d820ef14` → 按正确正式站点参数（`DEPLOY_PATH=/www/wwwroot/wecard.ziyuanxingqiu.cn/frontend`、`DEPLOY_URL=https://wecard.ziyuanxingqiu.cn`）发布，壳 `index-DvlXMhjd.js` → `index-CpftxRuA.js`，线上 `MpSettings-rHx1qsnU.js` 实测包含「对外物料」「板块与顺序」「名片与简介」「业绩与细节」「顶部主色浓度」「名片 LOGO」「封面图名称」「转发给朋友时的呈现」，旧「保存风格」与「分享设置（转发缩略图与标题）」均 0 处；旧站 `weichuan.ziyuanxingqiu.cn` 仍为 `index-DA302QYp.js` 未受影响。后端与体验版 1.0.154（朗汇 303 / 平台 304）不变。
+
+## 第二百三十六轮：恢复常驻「刷新缓存」按钮（2027-01-02）
+
+用户反馈：「咋刷新缓存的按钮被你搞没了呢，请认真对待每次迭代确保正确性和准确性」。核实确为第二百三十四轮第 3 项把常驻按钮改成了「先保存才出现」的状态条入口，等于拿掉了管理员随时刷新公开缓存的能力，属于过度收敛，本轮立即纠正。
+
+- **回退范围（仅此一项）**：`MpSettings.vue` 切换栏 `.tab-actions` 恢复常驻「刷新缓存」按钮（第三个按钮，与「保存本页」「重新加载」并列；`title` 与 `:loading / :disabled="refreshingCache"` 防连点、`onRefreshCache()` 调同一 `refreshPublicCache()`，不碰任何页签表单）；删除保存成功状态条 `savedNotice / .save-status / 让访客立即看到` 及相关 watch / 切页签重置；手机端操作栏说明同步为「7 个页签 + 3 个按钮」。第 1–2 项与第 4–5 项（页签改名与统一导语、三组折叠、外观风格六步、对外物料独立保存）全部保留。
+- **守门**：`MpSettings.spec.ts` 恢复「七个页签（含只读页）切换栏都常驻刷新缓存」与「点刷新缓存调公开接口且不顺手提交当前页表单」断言，删除状态条用例。全量 Vitest **205 文件 / 3553 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false` 全绿。
+- **上线与验收**：后台前端按正式站点参数发布到 `wecard.ziyuanxingqiu.cn`，线上壳引用新 `MpSettings-O-enp6nS.js`，常驻「刷新缓存」按钮即开即用；后端与体验版 1.0.154 不变。

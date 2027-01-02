@@ -2,7 +2,7 @@
   <div class="mp-settings" :class="{ 'phone-mode': isPhone }">
     <!-- 自有的标签页切换栏：① 复用 el-tabs 的页签切换 / lazy 挂载能力，但隐藏其原生
          header（hidden-header），改用这里的 .tabs-bar 渲染页签，方便把「保存本页 /
-         重新加载」按钮放在同一行最右侧；
+         重新加载 / 刷新缓存」按钮放在同一行最右侧；
          ② .tabs-bar 在页面滚动时固定顶部（sticky），管理员翻阅 12 张风格卡时仍能随时点
          页签或右侧按钮，不必滚回顶部。tab 同时驱动 el-tabs 的 v-model 与这里的选中态。 -->
     <div class="tabs-bar">
@@ -21,8 +21,7 @@
       <!-- 可写页签共用「保存本页 / 重新加载」：操作哪个页就驱动哪个内嵌子组件的
            load/save（见脚本里的 activeRef），保存文案不再随页签漂移。
            「我的行业包」只读，不渲染保存按钮，但重新加载仍共用。
-           自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。
-           缓存刷新不再常驻成第三个技术按钮，改在保存成功后以状态条出现。 -->
+           自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。 -->
       <div class="tab-actions">
         <span v-if="pageDirty" class="save-dirty">有未保存的修改</span>
         <el-button
@@ -34,14 +33,17 @@
           @click="onSaveActive"
         >{{ saveLabel }}</el-button>
         <el-button :icon="Refresh" :loading="activeLoading" @click="onReloadActive">重新加载</el-button>
+        <!-- 刷新缓存与「保存本页 / 重新加载」是三个独立动作：保存写内容、重新加载重读本页
+             表单，而刷新缓存只把公开接口版本号 +1，让端上换 ?cv=N 缓存键绕过旧副本。
+             放在最右侧是因为它是全局操作、不作用于某个页签；与系统设置页的
+             「立即刷新缓存」调用同一接口，管理员不必切到那一页去点。 -->
+        <el-button
+          :loading="refreshingCache"
+          :disabled="refreshingCache"
+          title="让访客下次进入小程序立刻看到刚保存的配置（不改动当前页表单）"
+          @click="onRefreshCache"
+        >刷新缓存</el-button>
       </div>
-    </div>
-
-    <!-- 保存成功后的生效入口：缓存刷新只在需要让访客立刻看到时出现，
-         与「保存本页」分开，避免三个技术按钮常驻让人分不清各自管什么。 -->
-    <div v-if="savedNotice" class="save-status">
-      <span>本页已保存</span>
-      <el-button link type="primary" :loading="refreshingCache" @click="onRefreshCache">让访客立即看到</el-button>
     </div>
 
     <!-- 手机端 7 个页签横滑，给一条明确提示，避免右侧页签被误以为不存在。 -->
@@ -98,7 +100,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -240,13 +242,9 @@ async function confirmDiscard(): Promise<boolean> {
 async function switchTab(name: TabName) {
   if (name === tab.value) return
   if (pageDirty.value && !(await confirmDiscard())) return
-  savedNotice.value = false
   tab.value = name
   syncQuery()
 }
-watch(pageDirty, (dirty) => {
-  if (dirty) savedNotice.value = false
-})
 // 离开本路由（切侧边菜单 / 关标签页）时同样先确认：用全局 beforeEach 注册并在卸载时
 // 注销，而不是 onBeforeRouteLeave——后者要求组件在 RouterView 内，单测直接挂载时
 // 会刷警告，且行为等价。
@@ -266,8 +264,6 @@ onBeforeUnmount(() => {
 // 所有可写页签统一「保存本页」：保存作用域都只作用于当前页签，
 // 不再让文案随页签漂移（此前风格页叫「保存风格」、其余叫「保存」）。
 const saveLabel = '保存本页'
-// 保存成功后的生效状态条：切页签 / 重新加载 / 再次编辑时自动收起。
-const savedNotice = ref(false)
 // 仅风格页与自定义字段页额外补充保存范围说明。
 const saveTitle = computed(() =>
   tab.value === 'theme'
@@ -281,7 +277,6 @@ const saveTitle = computed(() =>
           : ''
 )
 function onReloadActive() {
-  savedNotice.value = false
   ;(activeRef.value as any)?.load?.()
   if (tab.value === 'poster') (shareRef.value as any)?.load?.()
 }
@@ -292,7 +287,6 @@ async function onSaveActive() {
   await active?.save?.()
   // 「对外物料」页的两块保存各自只提交自己的维度，互不完全覆盖。
   if (tab.value === 'poster') await (shareRef.value as any)?.save?.()
-  savedNotice.value = true
   // 外观保存成功后，「内容与展示」页的 LOGO 预览要换成新风格的姿态：它按当前风格
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，
   // 不重载那一页的表单，客户在那边未保存的编辑不会被冲掉。
@@ -428,21 +422,7 @@ async function onRefreshCache() {
   line-height: 1.6;
   white-space: nowrap;
 }
-/* 保存成功后的生效状态条：紧贴吸顶栏下方，不抢表单空间 */
-.save-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -4px 0 10px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  background: #f0f9eb;
-  border: 1px solid #e1f3d8;
-  color: #67a84b;
-  font-size: 12px;
-  line-height: 1.5;
-}
-/* 手机端页签栏改两行：7 个页签 + 2 个操作按钮同排时，375px 屏上按钮会被挤出可视区。
+/* 手机端页签栏改两行：7 个页签 + 3 个操作按钮同排时，375px 屏上按钮会被挤出可视区。
    页签独占一行横向滑动（.phone-mode .tabs 见 responsive.css），按钮另起一行等宽均分，
    两行都完整可点，吸顶行为不变。 */
 .phone-mode .tabs-bar {

@@ -456,13 +456,13 @@ describe('content/MpSettings', () => {
     expect(mpMocks.getMpEntry).not.toHaveBeenCalled()
   })
 
-  it('「我的行业包」只读页不渲染保存按钮，保留重新加载', async () => {
+  it('「我的行业包」只读页不渲染保存按钮，保留重新加载与刷新缓存', async () => {
     const { w } = await mountPage('?tab=industry-pack')
     const actions = w.find('.tab-actions')
     expect(actions.exists()).toBe(true)
     expect(actions.text()).not.toContain('保存')
     expect(actions.text()).toContain('重新加载')
-    expect(actions.text()).not.toContain('刷新缓存')
+    expect(actions.text()).toContain('刷新缓存')
   })
 
   it('平台超管也看得到「我的行业包」页签：按当前企业显示，不按身份拦截', async () => {
@@ -586,49 +586,44 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout).toHaveBeenCalledTimes(2)
   })
 
-  // 「重新加载 / 保存本页」按钮上移到父组件「小程序设置」的页签切换栏，各页签共用同一组：
+  // 「重新加载 / 保存本页 / 刷新缓存」按钮上移到父组件「小程序设置」的页签切换栏，各页签共用同一组：
   // 切到哪个页就操作哪个内嵌子组件的 load/save；保存文案统一「保存本页」，不再随页签漂移；
-  // 缓存刷新只在保存成功后以状态条出现，不再常驻成第三个技术按钮。
-  it('每个页签的切换栏右侧统一出现「保存本页 / 重新加载」，刷新缓存不常驻', async () => {
+  // 刷新缓存是全局操作，常驻第三个按钮，不需要先保存才能点。
+  it('每个页签的切换栏右侧统一出现「保存本页 / 重新加载 / 刷新缓存」', async () => {
     const { w } = await mountPage('?tab=entry')
     let actions = w.find('.tab-actions')
     expect(actions.exists()).toBe(true)
     expect(actions.text()).toContain('保存本页')
     expect(actions.text()).toContain('重新加载')
-    expect(actions.text()).not.toContain('刷新缓存')
+    expect(actions.text()).toContain('刷新缓存')
 
     await pickTab(w, 'appearance')
     actions = w.find('.tab-actions')
     expect(actions.text()).toContain('保存本页')
+    expect(actions.text()).toContain('重新加载')
+    expect(actions.text()).toContain('刷新缓存')
 
     await pickTab(w, 'theme')
     actions = w.find('.tab-actions')
     expect(actions.text()).toContain('保存本页')
     expect(actions.text()).toContain('重新加载')
     expect(actions.text()).not.toContain('保存风格')
-    expect(actions.text()).not.toContain('刷新缓存')
+    expect(actions.text()).toContain('刷新缓存')
   })
 
-  it('保存后出现「让访客立即看到」入口，点它只刷新缓存且不顺手提交当前页表单', async () => {
+  it('常驻「刷新缓存」按钮调公开接口缓存刷新，且不顺手提交当前页表单', async () => {
     const { w } = await mountPage('?tab=appearance')
-    expect(w.find('.save-status').exists()).toBe(false)
-    const save = w
+    const refresh = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存本页'))
-    await save!.trigger('click')
-    await flush()
-    expect(contentMocks.saveHomeLayout).toHaveBeenCalledTimes(1)
-
-    const refresh = w.find('.save-status').findAll('.el-button')
-      .find((b: any) => b.text().includes('让访客立即看到'))
+      .find((b: any) => b.text().includes('刷新缓存'))
     expect(refresh).toBeDefined()
     await refresh!.trigger('click')
     await flush()
 
     expect(settingsMocks.refreshPublicCache).toHaveBeenCalledTimes(1)
     // 刷新缓存与保存是两个独立动作：不能把当前页的草稿顺手提交上去
-    expect(contentMocks.saveHomeLayout).toHaveBeenCalledTimes(1)
+    expect(contentMocks.saveHomeLayout).not.toHaveBeenCalled()
   })
 
   it('点切换栏上的「重新加载」会重新拉取模板清单（风格页，重试预览图）', async () => {
@@ -935,7 +930,7 @@ describe('content/MpSettings', () => {
     expect(src).toContain('ref="fieldsRef"')
   })
 
-  // 手机端 7 个页签 + 2 个按钮同排会溢出 375px 屏：改为两行、页签横滑、按钮等宽均分。
+  // 手机端 7 个页签 + 3 个按钮同排会溢出 375px 屏：改为两行、页签横滑、按钮等宽均分。
   it('手机端页签栏换两行，保存/重新加载不被挤出屏幕', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/content/MpSettings.vue'), 'utf-8')
     expect(src, '根节点未接 isPhone 断点').toContain(":class=\"{ 'phone-mode': isPhone }\"")
