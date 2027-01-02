@@ -9341,3 +9341,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **后台帮助**：`PortalVisitorConfig.vue` 说明改为「访客进入留资页后可以看到由谁联系、提交结果也会显示承接方」，不再说卡片上显示。
 - **守门与上线**：`company_card.spec.ts` 改为守单行副标题并禁止两行样式回潮；全量 Vitest **203 文件 / 3546 例**、`vue-tsc`、`vite build` 全绿（后端与 OpenAPI 未改动）。功能提交 `a3199e4f` → 盖章 `BUILD_HASH=a3199e4f`（提交 `4f3bc94f`）；后台前端已部署、远端两款同步源码已核对；体验版 **1.0.151**：朗汇 id=297、平台 id=298，均一次成功。
 - 提审提示：当前最新版本为 **1.0.151**，在 mp.weixin.qq.com 人工提审发布即可。
+
+## 第二百三十一轮：视觉归属规则成文与防回潮守门（0126，2027-01-02）
+
+落实差异化建议中的「把视觉归属规则写进产品与帮助文案」。核实代码上规则早已成立（`staffStyleEnabled / staffCardBgEnabled` 的员工自选覆盖只作用于 `/api/card` 员工名片页，门户页 `company-card.ts` 从不读取），本轮把边界写成管理员看得懂的产品语言并加防回潮守门，无后端与小程序运行时改动。
+
+- **成文规则**：外观风格与员工自选样式只作用于员工名片页；企业门户页统一采用企业门面形象，不随外观风格设置或员工个人选择变化。
+- **文案落点（四处 + 菜单说明）**：
+  - `MpSettings.vue`「外观风格」页签说明：「决定员工名片页长什么样：……。企业门户页统一采用企业门面形象，不随这里的设置或员工个人选择变化。」
+  - `MpTheme.vue` 使用说明「不在这里的配置」新增：「本页配置与员工自选样式只作用于员工名片页；企业门户页统一采用企业门面形象，不受它们影响。」
+  - `MpOrgIdentity.vue`「企业门面展示」顶部说明追加：「企业门户页统一采用这里的企业门面形象，员工在个人名片页自选的风格不会影响门户页。」
+  - `Employees.vue`「员工自助样式」说明追加：「自选样式只作用于该员工的个人名片页，不改变企业门户页的统一形象。」
+  - `storageGuides.ts` 的 `/content/mp-settings` 与 `/employees` 菜单悬停说明同步两页边界（用「小程序企业主页」口径，沿用既有菜单术语守门）。
+- **守门**：`storageGuides.spec.ts` 新增「两页视觉归属规则的帮助文案」三条守门；`company_card.spec.ts` 新增源码守门，禁止门户页出现 `staffStyle / staffCardBg / styleOverride / StaffStyleOverride`，并确认员工页才套用 `/api/card` 下发的自选风格。全量 Vitest **203 文件 / 3550 例**、`eslint`、`vue-tsc`、`vite build` 全绿。
+- **上线**：功能提交 `3baf7973` → 盖章 `BUILD_HASH=3baf7973`（提交 `e0d31ba2`）；后台前端壳 `index-DQInr6Dn.js` → `index-Bt7xU2fN.js`；体验版 **1.0.152**：朗汇 id=299、平台 id=300，均一次成功。当前最新版本 1.0.152，需在 mp.weixin.qq.com 人工提审。
