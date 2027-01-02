@@ -1169,6 +1169,42 @@ paths:
                       entryTitle:
                         type: string
                         description: 与员工名片页同口径的入口标题（空串 = 端上用默认「留下联系方式」）
+                  portalFace:
+                    type: object
+                    description: >-
+                      企业门户页专属门面配置（0125），只作用于企业门户页，不继承员工自选样式、
+                      背景或模块变体。无布局行时按缺省下发（hero 空 / heroMask 40 / headline 空 /
+                      四项 show* 全 true），与加配置前逐字一致。hero 按企业公开 origin 解析为可访问地址。
+                    properties:
+                      hero:
+                        type: string
+                        description: 门户页顶部头图地址；空串 = 沿用默认顶部样式
+                      heroMask:
+                        type: integer
+                        minimum: 0
+                        maximum: 80
+                        default: 40
+                        description: 头图遮罩浓度 0~80，保证顶部文字可读
+                      headline:
+                        type: string
+                        maxLength: 40
+                        description: 一句话介绍，显示在企业全称下方；空串 = 不展示
+                      showContact:
+                        type: boolean
+                        default: true
+                        description: 是否展示联系电话与企业地址（不影响底部留资卡片）
+                      showIntro:
+                        type: boolean
+                        default: true
+                        description: 是否展示企业视频与简介
+                      showHonors:
+                        type: boolean
+                        default: true
+                        description: 是否展示资质荣誉证书墙
+                      showShowcase:
+                        type: boolean
+                        default: true
+                        description: 是否展示精选案例与业务服务
                   entry:
                     type: object
                     description: |
@@ -5234,6 +5270,37 @@ paths:
                         format: int64
                         default: 0
                         description: portalLeadTarget=staff 时的指定承接员工编号；admin 时恒为 0
+                      portalHero:
+                        type: string
+                        default: ''
+                        description: 门户页顶部头图地址（0125，后台按平台入口解析）；空串 = 默认顶部样式
+                      portalHeroMask:
+                        type: integer
+                        minimum: 0
+                        maximum: 80
+                        default: 40
+                        description: 门户页头图遮罩浓度 0~80
+                      portalHeadline:
+                        type: string
+                        maxLength: 40
+                        default: ''
+                        description: 门户页一句话介绍；空串 = 不展示
+                      portalShowContact:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示联系电话与企业地址
+                      portalShowIntro:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示企业视频与简介
+                      portalShowHonors:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示资质荣誉
+                      portalShowShowcase:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示精选案例与服务
                       styleId:
                         type: string
                         enum: [default, ink, warm, teal]
@@ -5304,6 +5371,9 @@ paths:
         （纯展示偏好，不因此拒掉整次保存）。
         `logoSize` / `logoAlign`（0053，名片卡右上角企业 LOGO 的三档尺寸 / 三档位置）
         同属本页签，也是纯展示偏好：枚举外的值归一成 `medium` / `center`，不拒整次保存。
+        `portalHero` / `portalHeroMask` / `portalHeadline` / `portalShow*` 的控件归「企业门面」
+        页签的「企业门户页形象」（0125），仍是**指针语义**且只对门户页生效；头图走资源归一、
+        遮罩夹 0~80、标语按 rune 截 40 字，非法值显式拒绝。
         `showLeadEntry` / `leadPromiseDays` / `leadEntryTitle` / `portalLeadTarget` /
         `portalLeadStaffId` / `showTeamWall` 的控件已归「企业门面」页签（0124），仍经本端点
         读写且保持**指针语义**：只改 LOGO 档位的那次保存绝不能把它们冲回缺省——
@@ -5608,6 +5678,38 @@ paths:
                   type: integer
                   format: int64
                   description: portalLeadTarget=staff 时的指定承接员工编号；指针语义，不传保持原值
+                portalHero:
+                  type: string
+                  maxLength: 500
+                  description: >-
+                    企业门户页顶部头图资源引用（0125）；指针语义，不传保持原值。
+                    空串 = 不设头图、沿用默认顶部样式；写入侧归一为相对资源引用，
+                    内置素材 /api/assets/file/... 只读直连不归一。仅作用于企业门户页。
+                portalHeroMask:
+                  type: integer
+                  minimum: 0
+                  maximum: 80
+                  description: >-
+                    门户页头图遮罩浓度（0125），默认 40，越界钳到 0~80；指针语义，不传保持原值。
+                    0 = 不遮罩，数值越大越便于叠加白色文字。仅作用于企业门户页。
+                portalHeadline:
+                  type: string
+                  maxLength: 40
+                  description: >-
+                    企业门户页一句话介绍（0125），最长 40 字，空串 = 不展示；
+                    指针语义，不传保持原值。仅作用于企业门户页。
+                portalShowContact:
+                  type: boolean
+                  description: 门户页是否展示联系电话与企业地址（0125），默认 true；指针语义，不传保持原值
+                portalShowIntro:
+                  type: boolean
+                  description: 门户页是否展示企业视频与简介（0125），默认 true；指针语义，不传保持原值
+                portalShowHonors:
+                  type: boolean
+                  description: 门户页是否展示资质荣誉（0125），默认 true；指针语义，不传保持原值
+                portalShowShowcase:
+                  type: boolean
+                  description: 门户页是否展示精选案例与服务（0125），默认 true；指针语义，不传保持原值
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

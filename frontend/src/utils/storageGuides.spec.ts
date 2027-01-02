@@ -285,12 +285,15 @@ describe('两页视觉归属规则的帮助文案', () => {
     )
   })
 
-  it('企业门面页讲清门户页门面来源与四项配置的真实去向', () => {
-    expect(src('views/content/MpOrgIdentity.vue')).toContain(
-      '企业门户页的门面内容来自「公司信息」与企业内容',
-    )
+  it('企业门面页讲清四项配置的真实去向与门户页形象专属设置', () => {
     expect(src('views/content/MpOrgIdentity.vue')).toContain(
       '本页的门面副标题作用于员工「我的」页首屏',
+    )
+    expect(src('views/content/MpOrgIdentity.vue')).toContain(
+      '企业门户页的形象与展示内容在本页底部单独设置',
+    )
+    expect(src('views/content/PortalFaceConfig.vue')).toContain(
+      '这里的所有设置只作用于企业门户页，不改变员工名片页',
     )
     expect(src('views/Employees.vue')).toContain(
       '自选样式只作用于该员工的个人名片页，不改变企业门户页的统一形象',

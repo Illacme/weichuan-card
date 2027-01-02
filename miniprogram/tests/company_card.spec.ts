@@ -90,7 +90,7 @@ describe('企业码 → 独立企业名片页契约', () => {
     expect(ts).toContain('showTeamWall: r.showTeamWall !== false,')
     // 企业主体与实力摘要块不受员工名片墙开关影响
     expect(wxml).toMatch(/<view class="cc-hero">/)
-    expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{showVideo \|\| company\.introText\}\}">/)
+    expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{portalFace\.showIntro && \(showVideo \|\| company\.introText\)\}\}">/)
   })
 
   it('员工入口与查看全部都透传 from=company；改道只在裸启动 + 独立版发生', () => {
@@ -167,9 +167,9 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(ts).toContain('const [r, ach, svc, hon] = batch')
     expect(ts).toContain('certificateThumb: thumbnailURL(certificate)')
     expect(ts).toContain('honors: [],')
-    expect(wxml).toContain('wx:if="{{featured.length || services.length}}"')
+    expect(wxml).toContain('wx:if="{{portalFace.showShowcase && (featured.length || services.length)}}"')
     // 证书墙是独立区块，位于实力摘要卡之前；横滑证书卡 + 徽章兜底
-    expect(wxml).toContain('class="cc-honors" wx:if="{{honors.length}}"')
+    expect(wxml).toContain('class="cc-honors" wx:if="{{portalFace.showHonors && honors.length}}"')
     expect(wxml).toMatch(/scroll-view class="cc-honor-scroll" scroll-x/)
     expect(wxml).toMatch(/wx:for="\{\{honors\}\}"[^>]*bindtap="onHonorTap"/)
     expect(wxml).toContain('data-fail="honorImgsFail"')
@@ -220,7 +220,7 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(tap![1]).toContain("'/pages/lead/lead?'")
     // 入口在内容流末尾的独立底部卡片，与员工页 .mp-lead-entry 同款，
     // 不再塞进企业身份卡的电话/地址联系行；关闭入口或员工停用时整块收起。
-    expect(wxml).toContain('<view class="cc-contact" wx:if="{{company.tel || company.address}}">')
+    expect(wxml).toContain('<view class="cc-contact" wx:if="{{portalFace.showContact && (company.tel || company.address)}}">')
     expect(wxml).not.toContain('cc-icon-lead')
     expect(wxml).not.toContain('cc-act-arrow')
     expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry" bindtap="onLeadTap"/)
@@ -265,6 +265,52 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     const maskAlpha = /rgba\(0,\s*0,\s*0,\s*([\d.]+)\)/.exec(mask)
     expect(maskAlpha, '启动遮罩应轻于 0.15').toBeTruthy()
     expect(Number(maskAlpha![1])).toBeLessThanOrEqual(0.15)
+  })
+
+  it('0125：企业门户页专属门面（头图 + 遮罩、一句话介绍、四项内容显隐），留空零突变', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
+    const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
+    const face = readFileSync(resolve(repoRoot, 'backend/internal/model/portal_face.go'), 'utf8')
+
+    // 后端随 /api/team 一并下发 portalFace；无布局行时给与升级前完全一致的四项 true + 空头图标语
+    expect(go).toMatch(/"portalFace":\s+portalFace/)
+    expect(go).toContain('portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase')
+    expect(go).toContain('model.DefaultPortalFace()')
+    expect(face).toContain('DefaultPortalHeroMask  = 40')
+    expect(face).toContain('MaxPortalHeroMask      = 80')
+
+    // 端上映射：遮罩 0~80 夹取并转 0.xx 字符串；资源引用经 assetUrl 归一
+    expect(ts).toContain('const pf = r.portalFace || {}')
+    expect(ts).toContain('Math.min(80, Math.max(0, Math.round(rawMask)))')
+    expect(ts).toContain('maskRatio: (heroMask / 100).toFixed(2)')
+    expect(ts).toContain('hero: assetUrl(pf.hero)')
+    expect(ts).toContain('portalFace,')
+
+    // 头图 + 遮罩 + 白字企业名 / 一句话介绍；无头图时不渲染横幅，
+    // 身份卡企业名与标语照常展示，缺省逐字同升级前，且两处不重复企业名
+    expect(wxml).toMatch(/<view class="cc-face-banner" wx:if="\{\{portalFace\.hero\}\}">/)
+    expect(wxml).toContain('style="background: rgba(0, 0, 0, {{portalFace.maskRatio}})"')
+    expect(wxml).toContain('class="cc-face-banner-headline" wx:if="{{portalFace.headline}}"')
+    expect(wxml).toContain('class="cc-fullname" wx:if="{{!portalFace.hero}}"')
+    expect(wxml).toContain('class="cc-headline" wx:if="{{!portalFace.hero && portalFace.headline}}"')
+    expect(wxss).toContain('.cc-face-banner {')
+    expect(wxss).toContain('.cc-headline {')
+
+    // 四项展示内容各自独立开关，均缺省 true；员工名片墙与留资入口不受它们控制
+    expect(wxml).toMatch(/<view class="cc-contact" wx:if="\{\{portalFace\.showContact &&/)
+    expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{portalFace\.showIntro &&/)
+    expect(wxml).toMatch(/<view class="cc-honors" wx:if="\{\{portalFace\.showHonors &&/)
+    expect(wxml).toMatch(/<view class="cc-showcase" wx:if="\{\{portalFace\.showShowcase &&/)
+    expect(wxml).toMatch(/<view class="cc-staff" wx:if="\{\{showTeamWall\}\}">/)
+    expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry"/)
+
+    // 后台配置入口与企业门户页形象同在「企业门面」页签，且提交只含本页七项
+    const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
+    expect(panel).toContain('这里的所有设置只作用于企业门户页，不改变员工名片页')
+    expect(panel).toContain('portalHeroMask')
+    expect(panel).toContain('portalShowShowcase')
   })
 
   it('视觉归属：企业门户页只沿用企业统一主题，不读取员工自选风格', () => {

@@ -70,6 +70,22 @@ const PortalVisitorConfigStub = defineComponent({
     return () => null
   },
 })
+// 企业门户页形象已迁到独立的 PortalFaceConfig.vue 并有自己的单测；本页只验证
+// 与「公司信息」共用的门面字段以及子块协同加载 / 保存。
+const PortalFaceConfigStub = defineComponent({
+  name: 'PortalFaceConfig',
+  setup(_, { expose }) {
+    expose({
+      load: async () => {},
+      save: async () => {},
+      loading: false,
+      saving: false,
+      canSave: true,
+      dirty: false,
+    })
+    return () => null
+  },
+})
 const mountOpts = {
   global: {
     stubs: {
@@ -79,6 +95,7 @@ const mountOpts = {
       'el-form-item': ElFormItem,
       'el-input': ElInput,
       PortalVisitorConfig: PortalVisitorConfigStub,
+      PortalFaceConfig: PortalFaceConfigStub,
     },
   },
 }

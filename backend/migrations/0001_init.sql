@@ -253,7 +253,14 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   show_poster_card TINYINT(1) NOT NULL DEFAULT 1
   COMMENT '名片首页是否显示生成名片海报卡片，默认1=显示（0108）',
   portal_lead_target VARCHAR(16) NOT NULL DEFAULT 'admin' COMMENT '门户页访客留资承接方：admin=企业管理员，staff=指定员工',
-  portal_lead_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT '门户页指定承接员工编号（portal_lead_target=staff 时生效，0=未指定）'
+  portal_lead_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT '门户页指定承接员工编号（portal_lead_target=staff 时生效，0=未指定）',
+  portal_hero VARCHAR(500) NOT NULL DEFAULT '' COMMENT '门户页顶部头图资源引用（空=沿用默认顶部样式）',
+  portal_hero_mask INT NOT NULL DEFAULT 40 COMMENT '门户页头图遮罩浓度 0~80',
+  portal_headline VARCHAR(40) NOT NULL DEFAULT '' COMMENT '门户页一句话介绍（空=不展示）',
+  portal_show_contact TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示联系电话与企业地址',
+  portal_show_intro TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示企业视频与简介',
+  portal_show_honors TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示资质荣誉',
+  portal_show_showcase TINYINT(1) NOT NULL DEFAULT 1 COMMENT '门户页是否展示精选案例与服务'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (

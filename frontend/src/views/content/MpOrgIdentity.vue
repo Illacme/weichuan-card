@@ -5,9 +5,9 @@
       <div class="scope-tip-body">
         这一页集中配置企业对外展示的门面与访客接待方式：员工打开小程序时「我的」页首屏的门面副标题、
         平台门户企业卡片上的行业标签 / 一句话简介 / 区域地址，以及访客留资入口（含门户页线索由谁承接）
-        与门户员工名片墙。副标题留空会用默认文案，企业卡片的三项留空则不展示。
-        企业门户页的门面内容来自「公司信息」与企业内容，统一对外呈现，员工在个人名片页自选的风格不会影响门户页；
-        本页的门面副标题作用于员工「我的」页首屏，行业标签 / 一句话简介 / 区域地址作用于平台门户的企业卡片。
+        与门户员工名片墙，以及企业门户页专属的门面形象与内容取舍。副标题留空会用默认文案，企业卡片的三项留空则不展示。
+        本页的门面副标题作用于员工「我的」页首屏，行业标签 / 一句话简介 / 区域地址作用于平台门户的企业卡片；
+        企业门户页的形象与展示内容在本页底部单独设置，员工在个人名片页自选的风格不会影响门户页。
       </div>
     </el-alert>
 
@@ -97,6 +97,9 @@
     <!-- 访客留资与门户员工名片墙：与企业外部门面同属「访客第一眼看到什么」，
          从「内容与展示」迁来此处统一维护；保存时与本页门面字段一起提交。 -->
     <PortalVisitorConfig ref="visitorRef" embedded />
+
+    <!-- 企业门户页专属门面：头图、一句话介绍与四项内容显隐，只作用于企业门户页。 -->
+    <PortalFaceConfig ref="faceRef" :company-name="form.shortName || form.fullName" />
   </el-card>
 </template>
 
@@ -106,6 +109,7 @@ import { ElMessage } from 'element-plus'
 import { getCompanyInfo, saveCompanyInfo } from '@/api/content'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import PortalVisitorConfig from './PortalVisitorConfig.vue'
+import PortalFaceConfig from './PortalFaceConfig.vue'
 
 // 0113：门面副标题归「小程序设置 → 企业门面」页签（与 model.DefaultMPOrgTagline /
 // 小程序 DEFAULT_ORG_SUBTITLE 同文案）。后台留空 = 回落默认，存量租户零视觉突变。
@@ -117,6 +121,7 @@ void props
 
 const { isPhone } = useBreakpoint()
 const visitorRef = ref<InstanceType<typeof PortalVisitorConfig> | null>(null)
+const faceRef = ref<InstanceType<typeof PortalFaceConfig> | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const loadOk = ref(false)
@@ -144,7 +149,12 @@ const saved = reactive({
   portalAddress: '',
 })
 
-const canSave = computed(() => loadOk.value && (visitorRef.value as any)?.canSave !== false)
+const canSave = computed(
+  () =>
+    loadOk.value &&
+    (visitorRef.value as any)?.canSave !== false &&
+    (faceRef.value as any)?.canSave !== false,
+)
 const dirty = computed(
   () =>
     (loadOk.value &&
@@ -152,7 +162,8 @@ const dirty = computed(
         form.portalIndustry !== saved.portalIndustry ||
         form.portalTagline !== saved.portalTagline ||
         form.portalAddress !== saved.portalAddress)) ||
-    (visitorRef.value as any)?.dirty === true
+    (visitorRef.value as any)?.dirty === true ||
+    (faceRef.value as any)?.dirty === true
 )
 // 预览卡 LOGO 位：与小程序无 LOGO 占位一致，取企业名首字
 const logoMark = computed(() => (form.shortName || form.fullName || '企').slice(0, 1))
@@ -160,7 +171,11 @@ const logoMark = computed(() => (form.shortName || form.fullName || '企').slice
 async function load() {
   loading.value = true
   try {
-    const [d] = await Promise.all([getCompanyInfo(), visitorRef.value?.load?.()])
+    const [d] = await Promise.all([
+      getCompanyInfo(),
+      visitorRef.value?.load?.(),
+      faceRef.value?.load?.(),
+    ])
     form.fullName = d?.fullName || ''
     form.shortName = d?.shortName || ''
     form.mpOrgTagline = d?.mpOrgTagline || ''
@@ -206,6 +221,7 @@ async function save() {
     saved.portalTagline = form.portalTagline
     saved.portalAddress = form.portalAddress
     await visitorRef.value?.save?.(true)
+    await faceRef.value?.save?.(true)
     ElMessage.success('已保存企业门面设置，访客下次进入小程序即可看到')
   } catch {
     /* 拦截器已提示 */
@@ -216,8 +232,18 @@ async function save() {
 
 onMounted(load)
 
-const isLoading = computed(() => loading.value || (visitorRef.value as any)?.loading === true)
-const isSaving = computed(() => saving.value || (visitorRef.value as any)?.saving === true)
+const isLoading = computed(
+  () =>
+    loading.value ||
+    (visitorRef.value as any)?.loading === true ||
+    (faceRef.value as any)?.loading === true,
+)
+const isSaving = computed(
+  () =>
+    saving.value ||
+    (visitorRef.value as any)?.saving === true ||
+    (faceRef.value as any)?.saving === true,
+)
 defineExpose({ load, save, loading: isLoading, saving: isSaving, canSave, dirty })
 </script>
 

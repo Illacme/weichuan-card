@@ -245,7 +245,9 @@ func New(db *gorm.DB) *gin.Engine {
 		leadPromiseDays := 0
 		portalLeadTarget := model.PortalLeadTargetAdmin
 		portalLeadStaffID := int64(0)
-		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		// 0125：门户页专属门面；无布局行时按 DefaultPortalFace 回落，零突变。
+		portalFace := model.DefaultPortalFace()
+		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id, portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 			showLeadEntry = hlRow.ShowLeadEntry
 			leadPromiseDays = model.ClampLeadPromiseDays(hlRow.LeadPromiseDays)
@@ -253,6 +255,15 @@ func New(db *gorm.DB) *gin.Engine {
 				portalLeadTarget = t
 			}
 			portalLeadStaffID = hlRow.PortalLeadStaffID
+			portalFace = gin.H{
+				"hero":         model.ResolveResourceRef(hlRow.PortalHero, publicOriginFor(cid)),
+				"heroMask":     model.ClampPortalHeroMask(hlRow.PortalHeroMask),
+				"headline":     hlRow.PortalHeadline,
+				"showContact":  hlRow.PortalShowContact,
+				"showIntro":    hlRow.PortalShowIntro,
+				"showHonors":   hlRow.PortalShowHonors,
+				"showShowcase": hlRow.PortalShowShowcase,
+			}
 		}
 		leadEntryTitle := normalizeModuleTitle(hlRow.LeadEntryTitle)
 		// 0116：转发标题模板随 /api/team.company 一并下发：门户页与团队成员页本来就打这一趟，
@@ -372,6 +383,7 @@ func New(db *gorm.DB) *gin.Engine {
 			"entry":         gin.H{"mode": entryMode, "staffId": entryStaffID},
 			"showTeamWall":  showTeamWall,
 			"leadEntry":     leadEntry,
+			"portalFace":    portalFace,
 			"viewerIsStaff": staffViewer,
 			"data":          data, "total": total,
 			// 分页元信息：hasMore 由端上决定「要不要显示加载更多 / 查看全部」，

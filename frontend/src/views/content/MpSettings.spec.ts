@@ -858,6 +858,16 @@ describe('content/MpSettings', () => {
       portalLeadStaffId: 0,
       showTeamWall: false,
     })
+    // 企业门户页形象单独保存自己的七项，与访客留资 / 外观页互不覆盖
+    expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
+      portalHero: '',
+      portalHeroMask: 40,
+      portalHeadline: '',
+      portalShowContact: true,
+      portalShowIntro: true,
+      portalShowHonors: true,
+      portalShowShowcase: true,
+    })
   })
 
   // 两个配置页签按用户心智改名：外观页管「长什么样」、内容页管「放什么 / 显示哪些」，

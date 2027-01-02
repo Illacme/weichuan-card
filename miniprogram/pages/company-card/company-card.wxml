@@ -54,6 +54,20 @@
 </view>
 
 <view wx:elif="{{!booting}}" class="cc-page wc-theme {{themeClass}}">
+  <!-- 0125：企业门户页专属头图。配置了头图时在身份卡上方铺一幅带遮罩的横幅，
+       企业名与一句话介绍覆在横幅底部；此时身份卡不再重复渲染企业名。
+       未配置头图时不渲染本块，身份卡与升级前逐字一致。 -->
+  <view class="cc-face-banner" wx:if="{{portalFace.hero}}">
+    <image class="cc-face-banner-img" src="{{portalFace.hero}}" mode="aspectFill"
+      wx:if="{{heroFail !== portalFace.hero}}" binderror="onImgFail"
+      data-fail="heroFail" data-src="{{portalFace.hero}}" />
+    <view class="cc-face-banner-mask" style="background: rgba(0, 0, 0, {{portalFace.maskRatio}})"></view>
+    <view class="cc-face-banner-body">
+      <view class="cc-face-banner-name">{{company.shortName || company.fullName || ''}}</view>
+      <view class="cc-face-banner-headline" wx:if="{{portalFace.headline}}">{{portalFace.headline}}</view>
+    </view>
+  </view>
+
   <!-- 第一张卡：企业身份 + 联系方式，与员工名片页 .emp-card 同距、同高、同白卡质感：
        顶部 16rpx 间距、左右 20rpx、内边距 24/20/20、LOGO 112rpx（对齐 .ec-avatar）。 -->
   <view class="cc-hero">
@@ -64,9 +78,10 @@
         <view class="cc-logo-line" wx:for="{{company.logoLines}}" wx:for-item="line" wx:key="*this">{{line}}</view>
       </view>
     </view>
-    <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
+    <view class="cc-fullname" wx:if="{{!portalFace.hero}}">{{company.fullName || company.shortName || ''}}</view>
+    <view class="cc-headline" wx:if="{{!portalFace.hero && portalFace.headline}}">{{portalFace.headline}}</view>
 
-    <view class="cc-contact" wx:if="{{company.tel || company.address}}">
+    <view class="cc-contact" wx:if="{{portalFace.showContact && (company.tel || company.address)}}">
       <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
         <view class="cc-contact-icon cc-icon-tel"></view>
         <view class="cc-contact-body">
@@ -89,7 +104,7 @@
   <!-- 第二张卡：企业视频 / 封面占位 + 文字简介，与员工名片页「视频 + 公司简介」卡同构。
        视频仍在简介上方通栏展示；无视频且无简介时整块收起，不留空白占位。
        埋点按企业维度（companyId）落企业名片页账上，不挂到某个员工名下。 -->
-  <view class="cc-profile" wx:if="{{showVideo || company.introText}}">
+  <view class="cc-profile" wx:if="{{portalFace.showIntro && (showVideo || company.introText)}}">
     <view class="cc-video" wx:if="{{showVideo}}">
       <company-video
         videoSource="{{video.videoSource}}"
@@ -113,7 +128,7 @@
   <!-- 0122：资质荣誉证书墙——独立接口 /api/honors 与独立呈现，彻底不复用业绩分类
        或项目案例行样式（同一张证书不会再出现在经典业绩里）。横滑证书卡：证书图为主 +
        名称 / 颁发机构 / 获得时间，点击全屏看大图（wx.previewImage）。 -->
-  <view class="cc-honors" wx:if="{{honors.length}}">
+  <view class="cc-honors" wx:if="{{portalFace.showHonors && honors.length}}">
     <view class="cc-block-head">
       <view class="cc-block-title">资质荣誉</view>
     </view>
@@ -139,7 +154,7 @@
 
   <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页公开接口。
        有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。 -->
-  <view class="cc-showcase" wx:if="{{featured.length || services.length}}">
+  <view class="cc-showcase" wx:if="{{portalFace.showShowcase && (featured.length || services.length)}}">
     <view class="cc-block" wx:if="{{featured.length}}">
       <view class="cc-block-head">
         <view class="cc-block-title">精选项目</view>

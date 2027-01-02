@@ -1050,6 +1050,17 @@ type HomeLayout struct {
 	// 存量企业默认 admin，管理员显式选择员工后才把线索派下去。
 	PortalLeadTarget  string `gorm:"column:portal_lead_target;size:16;default:'admin'" json:"portalLeadTarget"`
 	PortalLeadStaffID int64  `gorm:"column:portal_lead_staff_id;default:0" json:"portalLeadStaffId"`
+	// 0125：企业门户页专属门面配置，只作用于企业门户页（pages/company-card）。
+	// 缺省与加配置前逐字一致：头图空 / 遮罩 40 / 标语空 / 四项展示全开。
+	// 刻意不写 gorm default:true tag，原因同 ShowTeamWall：GORM 会省略带 default 的
+	// bool 零值(false)，导致客户关掉的开关存不进 false。
+	PortalHero         string `gorm:"column:portal_hero;size:500;default:''" json:"portalHero"`
+	PortalHeroMask     int    `gorm:"column:portal_hero_mask;default:40" json:"portalHeroMask"`
+	PortalHeadline     string `gorm:"column:portal_headline;size:40;default:''" json:"portalHeadline"`
+	PortalShowContact  bool   `gorm:"column:portal_show_contact" json:"portalShowContact"`
+	PortalShowIntro    bool   `gorm:"column:portal_show_intro" json:"portalShowIntro"`
+	PortalShowHonors   bool   `gorm:"column:portal_show_honors" json:"portalShowHonors"`
+	PortalShowShowcase bool   `gorm:"column:portal_show_showcase" json:"portalShowShowcase"`
 	// FeaturedSwipeEnabled 精选案例多页轮播时是否允许访客左右手势滑动翻页（0093）。
 	// 缺省 true：纯增量交互，只在 cycleOn（多页且非 static）时生效，不改版式与
 	// 自动轮播节奏；关闭后退回自动轮播 + 分页指示条翻页。

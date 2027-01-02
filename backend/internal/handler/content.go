@@ -964,6 +964,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		codeModalStyle := model.DefaultCodeModal
 		introClamp := 0
 		var leadEntryTitle string
+		// 0125：企业门户页专属门面配置。无配置行 / 旧行时按迁移 DEFAULT 回落，
+		// 与加配置前的门户页逐字一致，存量企业零突变。
+		portalHero, portalHeadline := "", ""
+		portalHeroMask := model.DefaultPortalHeroMask
+		portalShowContact, portalShowIntro, portalShowHonors, portalShowShowcase := true, true, true, true
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
@@ -987,6 +992,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			featuredRatio = model.NormalizeFeaturedRatio(hl.FeaturedRatio)
 			featuredSwipeEnabled = hl.FeaturedSwipeEnabled
 			showTeamWall = hl.ShowTeamWall
+			portalHero, portalHeroMask = hl.PortalHero, model.ClampPortalHeroMask(hl.PortalHeroMask)
+			portalHeadline = hl.PortalHeadline
+			portalShowContact, portalShowIntro = hl.PortalShowContact, hl.PortalShowIntro
+			portalShowHonors, portalShowShowcase = hl.PortalShowHonors, hl.PortalShowShowcase
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
 			// 仍过一遍归一，避免脏值让前端渲染出未知档位。
@@ -1066,6 +1075,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"logoSize": logoSize, "logoAlign": logoAlign,
 			"showLeadEntry": showLeadEntry, "leadPromiseDays": leadPromiseDays,
 			"portalLeadTarget": portalLeadTarget, "portalLeadStaffId": portalLeadStaffID,
+			"portalHero": model.ResolveResourceRef(portalHero, model.PlatformOrigin()), "portalHeroMask": portalHeroMask,
+			"portalHeadline": portalHeadline,
+			"portalShowContact": portalShowContact, "portalShowIntro": portalShowIntro,
+			"portalShowHonors": portalShowHonors, "portalShowShowcase": portalShowShowcase,
 			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
 			"coverNameSize": coverNameSize,
@@ -1166,6 +1179,16 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 0124：门户页访客留资承接方与指定员工，指针语义同上。
 			PortalLeadTarget  *string `json:"portalLeadTarget"`
 			PortalLeadStaffID *int64  `json:"portalLeadStaffId"`
+			// 0125：企业门户页专属门面配置，指针语义同上——局部保存不能把
+			// 头图 / 标语 / 展示开关冲回缺省。头图走资源归一，遮罩夹 0~80，
+			// 标语按 rune 截 40 字。
+			PortalHero         *string `json:"portalHero"`
+			PortalHeroMask     *int    `json:"portalHeroMask"`
+			PortalHeadline     *string `json:"portalHeadline"`
+			PortalShowContact  *bool   `json:"portalShowContact"`
+			PortalShowIntro    *bool   `json:"portalShowIntro"`
+			PortalShowHonors   *bool   `json:"portalShowHonors"`
+			PortalShowShowcase *bool   `json:"portalShowShowcase"`
 			// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），同属「名片页面样式」页签。
 			// 指针语义同上：风格页只提交两轴时不能把客户配好的档位冲回缺省。
 			CoverNameAlign  *string `json:"coverNameAlign"`
@@ -1253,6 +1276,32 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				v = nv
 			}
 			req.ShareCover = &v
+		}
+		// 0125：门户页头图，规则与名片卡背景一致：内置素材只读直连不归一，
+		// 其余走资源归一；空串表示清空头图、回落默认顶部样式。
+		if req.PortalHero != nil {
+			v := strings.TrimSpace(*req.PortalHero)
+			if v != "" && !strings.HasPrefix(v, "/api/assets/file/") {
+				nv, err := normalizeResourceRef(cfg, cid, "home-layout.portalHero", v)
+				if err != nil {
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "门户页头图无法识别，请重新上传"})
+					return
+				}
+				v = nv
+			}
+			req.PortalHero = &v
+		}
+		if req.PortalHeroMask != nil {
+			v := model.ClampPortalHeroMask(*req.PortalHeroMask)
+			req.PortalHeroMask = &v
+		}
+		if req.PortalHeadline != nil {
+			v := strings.TrimSpace(*req.PortalHeadline)
+			if utf8.RuneCountInString(v) > model.MaxPortalHeadlineRunes {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "一句话介绍最多 40 字"})
+				return
+			}
+			req.PortalHeadline = &v
 		}
 		// 0116：转发标题模板是纯文本（不是资源引用，不走 URL 归一），只做空白清洗与长度截断。
 		// 空串合法（= 清空回端上默认模板），是否提交看指针而不是看内容。
@@ -1523,6 +1572,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				LeadPromiseDays:   0,
 				PortalLeadTarget:  model.PortalLeadTargetAdmin,
 				PortalLeadStaffID: 0,
+				// 0125：新行显式落门户页门面缺省，避免 tag 改动造成零突变失效。
+				PortalHeroMask:     model.DefaultPortalHeroMask,
+				PortalShowContact:  true,
+				PortalShowIntro:    true,
+				PortalShowHonors:   true,
+				PortalShowShowcase: true,
 				// 0073：新行显式带缺省档，避免 tag 被改后静默变成空串。
 				CoverNameAlign:  model.CoverNameAlignDefault,
 				CoverNameFont:   model.CoverNameFontDefault,
@@ -1567,6 +1622,28 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.CardBgMask != nil {
 				created.CardBgMask = clampMask(*req.CardBgMask)
+			}
+			// 0125：新行显式落门户页门面七项，缺省已在上字面量写明，这里只覆盖本次提交的项。
+			if req.PortalHero != nil {
+				created.PortalHero = *req.PortalHero
+			}
+			if req.PortalHeroMask != nil {
+				created.PortalHeroMask = *req.PortalHeroMask
+			}
+			if req.PortalHeadline != nil {
+				created.PortalHeadline = *req.PortalHeadline
+			}
+			if req.PortalShowContact != nil {
+				created.PortalShowContact = *req.PortalShowContact
+			}
+			if req.PortalShowIntro != nil {
+				created.PortalShowIntro = *req.PortalShowIntro
+			}
+			if req.PortalShowHonors != nil {
+				created.PortalShowHonors = *req.PortalShowHonors
+			}
+			if req.PortalShowShowcase != nil {
+				created.PortalShowShowcase = *req.PortalShowShowcase
 			}
 			// 0096：新行显式落分享封面与员工自助开关（缺省空串 / 关闭）。
 			if req.ShareCover != nil {
@@ -1820,6 +1897,29 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalLeadStaffID != nil {
 				upd["portal_lead_staff_id"] = *req.PortalLeadStaffID
 			}
+			// 0125：门户页专属门面七项只在本次显式提交时写，其它页签的保存
+			// 不能把客户配好的头图 / 标语 / 展示开关静默冲回缺省。
+			if req.PortalHero != nil {
+				upd["portal_hero"] = *req.PortalHero
+			}
+			if req.PortalHeroMask != nil {
+				upd["portal_hero_mask"] = *req.PortalHeroMask
+			}
+			if req.PortalHeadline != nil {
+				upd["portal_headline"] = *req.PortalHeadline
+			}
+			if req.PortalShowContact != nil {
+				upd["portal_show_contact"] = *req.PortalShowContact
+			}
+			if req.PortalShowIntro != nil {
+				upd["portal_show_intro"] = *req.PortalShowIntro
+			}
+			if req.PortalShowHonors != nil {
+				upd["portal_show_honors"] = *req.PortalShowHonors
+			}
+			if req.PortalShowShowcase != nil {
+				upd["portal_show_showcase"] = *req.PortalShowShowcase
+			}
 			// 封面图名称四档只在本次显式提交时写：风格页只提交两轴时不能冲回缺省。
 			if req.CoverNameAlign != nil {
 				upd["cover_name_align"] = *req.CoverNameAlign
@@ -1972,6 +2072,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"teamWallTouched": req.ShowTeamWall != nil,
 				"logoTouched":     logoSize != "" || logoAlign != "",
 				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil || req.LeadEntryTitle != nil || req.PortalLeadTarget != nil || req.PortalLeadStaffID != nil,
+				"portalFaceTouched": req.PortalHero != nil || req.PortalHeroMask != nil || req.PortalHeadline != nil ||
+					req.PortalShowContact != nil || req.PortalShowIntro != nil || req.PortalShowHonors != nil || req.PortalShowShowcase != nil,
 			},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})

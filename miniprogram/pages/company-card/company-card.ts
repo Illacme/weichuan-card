@@ -122,6 +122,19 @@ Page({
     // 彻底解耦（不会在经典业绩里重复）。空数组整块收起，加载失败静默降级。
     honors: [],
     honorImgsFail: '',
+    // 0125：企业门户页专属门面（来自 /api/team.portalFace）——头图 + 遮罩、
+    // 一句话介绍与四项内容显隐；留空 / 缺省与升级前逐字一致，只作用于本页。
+    heroFail: '',
+    portalFace: {
+      hero: '',
+      heroMask: 40,
+      maskRatio: '0.40',
+      headline: '',
+      showContact: true,
+      showIntro: true,
+      showHonors: true,
+      showShowcase: true,
+    },
     // 0124：企业门户页留资入口与承接方（来自 /api/team.leadEntry）。
     // admin = 线索只进管理员待办；staff = 派给指定员工。空时不渲染底部卡片。
     leadEntry: null as any,
@@ -346,6 +359,23 @@ Page({
           }
         })
         .filter((h: any) => h.id > 0 && h.name)
+      // 0125：门户页专属门面：头图经 assetUrl 兼容相对 / 绝对资源引用；
+      // 遮罩 0~80 夹取并以 0.xx 字符串交给 WXML inline style（微信不支持复杂表达式）。
+      const pf = r.portalFace || {}
+      const rawMask = Number(pf.heroMask)
+      const heroMask = Number.isFinite(rawMask)
+        ? Math.min(80, Math.max(0, Math.round(rawMask)))
+        : 40
+      const portalFace = {
+        hero: assetUrl(pf.hero),
+        heroMask,
+        maskRatio: (heroMask / 100).toFixed(2),
+        headline: String(pf.headline || ''),
+        showContact: pf.showContact !== false,
+        showIntro: pf.showIntro !== false,
+        showHonors: pf.showHonors !== false,
+        showShowcase: pf.showShowcase !== false,
+      }
       const title = company.shortName || company.fullName || FALLBACK_BRAND
       // 裸启动才按后台「访客先看到谁」决定要不要改道去指定员工名片（见文件头注释）。
       // 指定员工停用 / 删除时后端已回落 portal，端上再兜一层 staffId > 0。
@@ -381,6 +411,8 @@ Page({
         featuredHasMore: featured.length > 0,
         honors,
         honorImgsFail: '',
+        heroFail: '',
+        portalFace,
         leadEntry:
           r.leadEntry && (r.leadEntry.target === 'admin' || Number(r.leadEntry.staffId) > 0)
             ? {

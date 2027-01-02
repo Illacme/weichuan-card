@@ -56,6 +56,12 @@ func defaultHomeLayout(companyID int64) model.HomeLayout {
 		LeadPromiseDays:   0,
 		PortalLeadTarget:  model.PortalLeadTargetAdmin,
 		PortalLeadStaffID: 0,
+		// 0125：门户页专属门面缺省，与迁移 DEFAULT / content.go 新行构造逐字一致。
+		PortalHeroMask:     model.DefaultPortalHeroMask,
+		PortalShowContact:  true,
+		PortalShowIntro:    true,
+		PortalShowHonors:   true,
+		PortalShowShowcase: true,
 		// 0076：三个模块标题缺省显示，名称留空 = 端上回落写死的默认名。
 		ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
 		// 0079：九项显示 / 不截断 / 空标题。缺一不可，理由见函数注释。

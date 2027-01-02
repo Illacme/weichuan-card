@@ -55,6 +55,10 @@ vi.mock('@/views/content/CustomFields.vue', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ name: 'ChildStub', props: ['embedded'], template: '<div class="child-stub"><slot /></div>' }) }
 })
+vi.mock('@/views/content/PortalFaceConfig.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ name: 'ChildStub', template: '<div class="child-stub" />' }) }
+})
 vi.mock('@/views/content/WecomNotify.vue', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ name: 'ChildStub', props: ['embedded'], template: '<div class="child-stub"><slot /></div>' }) }

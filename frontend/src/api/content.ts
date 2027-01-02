@@ -412,6 +412,20 @@ export interface HomeLayoutData {
   portalLeadTarget: 'admin' | 'staff'
   /** 0124：承接方为 staff 时指定的员工编号，0 = 未指定 */
   portalLeadStaffId: number
+  /** 0125：企业门户页顶部头图（空串 = 沿用默认顶部样式），仅作用于企业门户页 */
+  portalHero: string
+  /** 0125：门户页头图遮罩浓度 0~80，默认 40 */
+  portalHeroMask: number
+  /** 0125：企业门户页一句话介绍，最长 40 字，空串 = 不展示 */
+  portalHeadline: string
+  /** 0125：门户页是否展示联系电话与企业地址，默认 true */
+  portalShowContact: boolean
+  /** 0125：门户页是否展示企业视频与简介，默认 true */
+  portalShowIntro: boolean
+  /** 0125：门户页是否展示资质荣誉，默认 true */
+  portalShowHonors: boolean
+  /** 0125：门户页是否展示精选案例与服务，默认 true */
+  portalShowShowcase: boolean
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
   templateEntitled: boolean
@@ -485,6 +499,13 @@ export function getHomeLayout() {
           leadEntryTitle: '',
           portalLeadTarget: 'admin',
           portalLeadStaffId: 0,
+          portalHero: '',
+          portalHeroMask: 40,
+          portalHeadline: '',
+          portalShowContact: true,
+          portalShowIntro: true,
+          portalShowHonors: true,
+          portalShowShowcase: true,
           templates: [],
           templateEntitled: true,
         }) as HomeLayoutData
