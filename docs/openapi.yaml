@@ -1192,7 +1192,15 @@ paths:
                       showContact:
                         type: boolean
                         default: true
-                        description: 是否展示联系电话与企业地址（不影响底部留资卡片）
+                        description: 兼容列，等于 showTel && showAddress（0128）；不影响底部留资卡片
+                      showTel:
+                        type: boolean
+                        default: true
+                        description: 是否展示联系电话（0128，与企业地址各自独立）
+                      showAddress:
+                        type: boolean
+                        default: true
+                        description: 是否展示企业地址（0128，与联系电话各自独立）
                       showIntro:
                         type: boolean
                         default: true
@@ -1213,6 +1221,42 @@ paths:
                         type: boolean
                         default: true
                         description: 是否展示业务服务（0127）
+                      showHonorsTitle:
+                        type: boolean
+                        default: true
+                        description: 是否展示资质荣誉标题（0128，隐藏只收标题、内容照常显示）
+                      honorsTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 资质荣誉自定义标题，空串 = 默认名（0128）
+                      showProjectsTitle:
+                        type: boolean
+                        default: true
+                        description: 是否展示精选案例标题（0128，隐藏只收标题、内容照常显示）
+                      projectsTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 精选案例自定义标题，空串 = 默认名（0128）
+                      showServicesTitle:
+                        type: boolean
+                        default: true
+                        description: 是否展示业务服务标题（0128，隐藏只收标题、内容照常显示）
+                      servicesTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 业务服务自定义标题，空串 = 默认名（0128）
+                      showStaffTitle:
+                        type: boolean
+                        default: true
+                        description: 是否展示员工名片墙标题（0128，隐藏只收标题、内容照常显示）
+                      staffTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 员工名片墙自定义标题，空串 = 默认名（0128）
                       blocks:
                         type: array
                         items:
@@ -5305,7 +5349,15 @@ paths:
                       portalShowContact:
                         type: boolean
                         default: true
-                        description: 门户页是否展示联系电话与企业地址
+                        description: 兼容列，等于 portalShowTel && portalShowAddress（0128）
+                      portalShowTel:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示联系电话（0128，与企业地址各自独立）
+                      portalShowAddress:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示企业地址（0128，与联系电话各自独立）
                       portalShowIntro:
                         type: boolean
                         default: true
@@ -5326,6 +5378,42 @@ paths:
                         type: boolean
                         default: true
                         description: 门户页是否展示业务服务（0127）
+                      portalShowHonorsTitle:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示资质荣誉标题（0128）
+                      portalHonorsTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 门户页资质荣誉自定义标题，空串 = 默认名（0128）
+                      portalShowProjectsTitle:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示精选案例标题（0128）
+                      portalProjectsTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 门户页精选案例自定义标题，空串 = 默认名（0128）
+                      portalShowServicesTitle:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示业务服务标题（0128）
+                      portalServicesTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 门户页业务服务自定义标题，空串 = 默认名（0128）
+                      portalShowStaffTitle:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示员工名片墙标题（0128）
+                      portalStaffTitle:
+                        type: string
+                        maxLength: 32
+                        default: ''
+                        description: 门户页员工名片墙自定义标题，空串 = 默认名（0128）
                       portalOrder:
                         type: array
                         items:
@@ -5733,7 +5821,13 @@ paths:
                     指针语义，不传保持原值。仅作用于企业门户页。
                 portalShowContact:
                   type: boolean
-                  description: 门户页是否展示联系电话与企业地址（0125），默认 true；指针语义，不传保持原值
+                  description: 兼容列（0125 / 0128），等于 portalShowTel && portalShowAddress；只提交它且未提交两颗新开关时两者同步跟随，指针语义
+                portalShowTel:
+                  type: boolean
+                  description: 门户页是否展示联系电话（0128），默认 true；指针语义，不传保持原值
+                portalShowAddress:
+                  type: boolean
+                  description: 门户页是否展示企业地址（0128），默认 true；指针语义，不传保持原值
                 portalShowIntro:
                   type: boolean
                   description: 门户页是否展示企业视频与简介（0125），默认 true；指针语义，不传保持原值
@@ -5749,6 +5843,34 @@ paths:
                 portalShowServices:
                   type: boolean
                   description: 门户页是否展示业务服务（0127），默认 true；指针语义，不传保持原值
+                portalShowHonorsTitle:
+                  type: boolean
+                  description: 门户页是否展示资质荣誉标题（0128），默认 true；隐藏只收标题、内容照常显示；指针语义
+                portalHonorsTitle:
+                  type: string
+                  maxLength: 32
+                  description: 门户页资质荣誉自定义标题（0128），空串 = 默认名，最多 32 字；指针语义
+                portalShowProjectsTitle:
+                  type: boolean
+                  description: 门户页是否展示精选案例标题（0128），默认 true；隐藏只收标题、内容照常显示；指针语义
+                portalProjectsTitle:
+                  type: string
+                  maxLength: 32
+                  description: 门户页精选案例自定义标题（0128），空串 = 默认名，最多 32 字；指针语义
+                portalShowServicesTitle:
+                  type: boolean
+                  description: 门户页是否展示业务服务标题（0128），默认 true；隐藏只收标题、内容照常显示；指针语义
+                portalServicesTitle:
+                  type: string
+                  maxLength: 32
+                  description: 门户页业务服务自定义标题（0128），空串 = 默认名，最多 32 字；指针语义
+                portalShowStaffTitle:
+                  type: boolean
+                  description: 门户页是否展示员工名片墙标题（0128），默认 true；隐藏只收标题、内容照常显示；指针语义
+                portalStaffTitle:
+                  type: string
+                  maxLength: 32
+                  description: 门户页员工名片墙自定义标题（0128），空串 = 默认名，最多 32 字；指针语义
                 portalOrder:
                   type: array
                   items:

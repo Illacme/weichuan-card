@@ -2,10 +2,11 @@ package model
 
 // 企业门户页专属门面配置的统一口径（0125）。
 const (
-	MaxPortalHeadlineRunes = 40
-	DefaultPortalHeroMask  = 40
-	MinPortalHeroMask      = 0
-	MaxPortalHeroMask      = 80
+	MaxPortalHeadlineRunes   = 40
+	MaxPortalBlockTitleRunes = 32
+	DefaultPortalHeroMask    = 40
+	MinPortalHeroMask        = 0
+	MaxPortalHeroMask        = 80
 )
 
 // ClampPortalHeroMask 把头图遮罩夹到 0~80：过高会把整张头图压黑，
@@ -24,15 +25,25 @@ func ClampPortalHeroMask(v int) int {
 // 与迁移 DEFAULT 逐字一致，保证升级前后门户页零突变。
 func DefaultPortalFace() map[string]any {
 	return map[string]any{
-		"hero":         "",
-		"heroMask":     DefaultPortalHeroMask,
-		"headline":     "",
-		"showContact":  true,
-		"showIntro":    true,
-		"showHonors":   true,
-		"showShowcase": true,
-		"showProjects": true,
-		"showServices": true,
-		"blocks":       append([]string(nil), DefaultPortalBlocks...),
+		"hero":              "",
+		"heroMask":          DefaultPortalHeroMask,
+		"headline":          "",
+		"showContact":       true,
+		"showTel":           true,
+		"showAddress":       true,
+		"showIntro":         true,
+		"showHonors":        true,
+		"showHonorsTitle":   true,
+		"honorsTitle":       "",
+		"showProjects":      true,
+		"showProjectsTitle": true,
+		"projectsTitle":     "",
+		"showServices":      true,
+		"showServicesTitle": true,
+		"servicesTitle":     "",
+		"showStaffTitle":    true,
+		"staffTitle":        "",
+		"showShowcase":      true,
+		"blocks":            append([]string(nil), DefaultPortalBlocks...),
 	}
 }

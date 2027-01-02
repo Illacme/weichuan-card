@@ -971,6 +971,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		portalHeroMask := model.DefaultPortalHeroMask
 		portalShowContact, portalShowIntro, portalShowHonors := true, true, true
 		portalShowProjects, portalShowServices := true, true
+		portalShowTel, portalShowAddress := true, true
+		portalShowHonorsTitle, portalShowProjectsTitle, portalShowServicesTitle, portalShowStaffTitle := true, true, true, true
+		portalHonorsTitle, portalProjectsTitle, portalServicesTitle, portalStaffTitle := "", "", "", ""
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
@@ -996,9 +999,18 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			showTeamWall = hl.ShowTeamWall
 			portalHero, portalHeroMask = hl.PortalHero, model.ClampPortalHeroMask(hl.PortalHeroMask)
 			portalHeadline = hl.PortalHeadline
-			portalShowContact, portalShowIntro = hl.PortalShowContact, hl.PortalShowIntro
+			portalShowTel, portalShowAddress = hl.PortalShowTel, hl.PortalShowAddress
+			portalShowContact = portalShowTel && portalShowAddress
+			portalShowIntro = hl.PortalShowIntro
 			portalShowHonors = hl.PortalShowHonors
 			portalShowProjects, portalShowServices = hl.PortalShowProjects, hl.PortalShowServices
+			portalShowTel, portalShowAddress = hl.PortalShowTel, hl.PortalShowAddress
+			portalShowHonorsTitle, portalShowProjectsTitle = hl.PortalShowHonorsTitle, hl.PortalShowProjectsTitle
+			portalShowServicesTitle, portalShowStaffTitle = hl.PortalShowServicesTitle, hl.PortalShowStaffTitle
+			portalHonorsTitle = normalizeModuleTitle(hl.PortalHonorsTitle)
+			portalProjectsTitle = normalizeModuleTitle(hl.PortalProjectsTitle)
+			portalServicesTitle = normalizeModuleTitle(hl.PortalServicesTitle)
+			portalStaffTitle = normalizeModuleTitle(hl.PortalStaffTitle)
 			portalBlocks = model.ResolvePortalBlocks(hl.PortalOrder)
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
@@ -1084,6 +1096,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"portalShowContact": portalShowContact, "portalShowIntro": portalShowIntro,
 			"portalShowHonors": portalShowHonors, "portalShowShowcase": portalShowProjects && portalShowServices,
 			"portalShowProjects": portalShowProjects, "portalShowServices": portalShowServices,
+			"portalShowTel": portalShowTel, "portalShowAddress": portalShowAddress,
+			"portalShowHonorsTitle": portalShowHonorsTitle, "portalHonorsTitle": portalHonorsTitle,
+			"portalShowProjectsTitle": portalShowProjectsTitle, "portalProjectsTitle": portalProjectsTitle,
+			"portalShowServicesTitle": portalShowServicesTitle, "portalServicesTitle": portalServicesTitle,
+			"portalShowStaffTitle": portalShowStaffTitle, "portalStaffTitle": portalStaffTitle,
 			"portalOrder":    portalBlocks,
 			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
@@ -1199,6 +1216,19 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 写回时同时更新兼容列 portal_show_showcase（= 两者相与）。
 			PortalShowProjects *bool `json:"portalShowProjects"`
 			PortalShowServices *bool `json:"portalShowServices"`
+			// 0128：联系电话 / 企业地址独立显隐；四块中间板块标题显示开关与自定义名称。
+			// 指针语义同上：只提交旧 portalShowContact 时两颗新联系开关同步跟随；
+			// 标题空串是合法值（= 回落默认名），靠指针区分「没提交」与「提交空串」。
+			PortalShowTel           *bool   `json:"portalShowTel"`
+			PortalShowAddress       *bool   `json:"portalShowAddress"`
+			PortalShowHonorsTitle   *bool   `json:"portalShowHonorsTitle"`
+			PortalHonorsTitle       *string `json:"portalHonorsTitle"`
+			PortalShowProjectsTitle *bool   `json:"portalShowProjectsTitle"`
+			PortalProjectsTitle     *string `json:"portalProjectsTitle"`
+			PortalShowServicesTitle *bool   `json:"portalShowServicesTitle"`
+			PortalServicesTitle     *string `json:"portalServicesTitle"`
+			PortalShowStaffTitle    *bool   `json:"portalShowStaffTitle"`
+			PortalStaffTitle        *string `json:"portalStaffTitle"`
 			// 0126 / 0127：门户页中间五块顺序，指针语义同上——nil=本次不提交，
 			// 空数组 = 恢复默认；非法排列整单拒绝，不静默回落。
 			PortalOrder *[]string `json:"portalOrder"`
@@ -1484,6 +1514,17 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			v := normalizeModuleTitle(*req.LeadEntryTitle)
 			req.LeadEntryTitle = &v
 		}
+		// 0128：门户页四块自定义标题与员工页同口径——trim + 按 rune 截 32 字，
+		// 空串合法（= 回落默认名），是否提交看指针。
+		for _, p := range []*string{
+			req.PortalHonorsTitle, req.PortalProjectsTitle,
+			req.PortalServicesTitle, req.PortalStaffTitle,
+		} {
+			if p != nil {
+				v := normalizeModuleTitle(*p)
+				*p = v
+			}
+		}
 
 		// ===== 风格 / 色系（两轴，P5 起全叉乘）=====
 		// styleId 决定布局族，brandColorId 只覆盖颜色；任意风格 × 任意已知色系都合法
@@ -1608,6 +1649,13 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				PortalShowShowcase: true,
 				PortalShowProjects: true,
 				PortalShowServices: true,
+				// 0128：新行显式落联系方式与四块标题缺省，避免 tag 改动导致零突变失效。
+				PortalShowTel:           true,
+				PortalShowAddress:       true,
+				PortalShowHonorsTitle:   true,
+				PortalShowProjectsTitle: true,
+				PortalShowServicesTitle: true,
+				PortalShowStaffTitle:    true,
 				// 0073：新行显式带缺省档，避免 tag 被改后静默变成空串。
 				CoverNameAlign:  model.CoverNameAlignDefault,
 				CoverNameFont:   model.CoverNameFontDefault,
@@ -1683,6 +1731,43 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				created.PortalShowServices = *req.PortalShowServices
 			}
 			created.PortalShowShowcase = created.PortalShowProjects && created.PortalShowServices
+			// 0128：只提交旧 portalShowContact 且未提交两颗新开关时同步跟随；
+			// 兼容列恒等于两者相与。
+			if req.PortalShowContact != nil && req.PortalShowTel == nil && req.PortalShowAddress == nil {
+				created.PortalShowTel = *req.PortalShowContact
+				created.PortalShowAddress = *req.PortalShowContact
+			}
+			if req.PortalShowTel != nil {
+				created.PortalShowTel = *req.PortalShowTel
+			}
+			if req.PortalShowAddress != nil {
+				created.PortalShowAddress = *req.PortalShowAddress
+			}
+			created.PortalShowContact = created.PortalShowTel && created.PortalShowAddress
+			if req.PortalShowHonorsTitle != nil {
+				created.PortalShowHonorsTitle = *req.PortalShowHonorsTitle
+			}
+			if req.PortalHonorsTitle != nil {
+				created.PortalHonorsTitle = *req.PortalHonorsTitle
+			}
+			if req.PortalShowProjectsTitle != nil {
+				created.PortalShowProjectsTitle = *req.PortalShowProjectsTitle
+			}
+			if req.PortalProjectsTitle != nil {
+				created.PortalProjectsTitle = *req.PortalProjectsTitle
+			}
+			if req.PortalShowServicesTitle != nil {
+				created.PortalShowServicesTitle = *req.PortalShowServicesTitle
+			}
+			if req.PortalServicesTitle != nil {
+				created.PortalServicesTitle = *req.PortalServicesTitle
+			}
+			if req.PortalShowStaffTitle != nil {
+				created.PortalShowStaffTitle = *req.PortalShowStaffTitle
+			}
+			if req.PortalStaffTitle != nil {
+				created.PortalStaffTitle = *req.PortalStaffTitle
+			}
 			if req.PortalOrder != nil {
 				created.PortalOrder = portalOrderDB
 			}
@@ -1973,6 +2058,48 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				upd["portal_show_services"] = ss
 				upd["portal_show_showcase"] = sp && ss
 			}
+			// 0128：联系电话 / 企业地址独立显隐，兼容列 portal_show_contact = 两者相与。
+			// 只提交旧开关且未提交新开关时，新两列同步跟随旧值。
+			if req.PortalShowContact != nil || req.PortalShowTel != nil || req.PortalShowAddress != nil {
+				st, sa := hl.PortalShowTel, hl.PortalShowAddress
+				if req.PortalShowContact != nil && req.PortalShowTel == nil && req.PortalShowAddress == nil {
+					st, sa = *req.PortalShowContact, *req.PortalShowContact
+				}
+				if req.PortalShowTel != nil {
+					st = *req.PortalShowTel
+				}
+				if req.PortalShowAddress != nil {
+					sa = *req.PortalShowAddress
+				}
+				upd["portal_show_tel"] = st
+				upd["portal_show_address"] = sa
+				upd["portal_show_contact"] = st && sa
+			}
+			// 0128：四块中间板块标题的显示开关与自定义名称（空串合法 = 回落默认名）。
+			if req.PortalShowHonorsTitle != nil {
+				upd["portal_show_honors_title"] = *req.PortalShowHonorsTitle
+			}
+			if req.PortalHonorsTitle != nil {
+				upd["portal_honors_title"] = *req.PortalHonorsTitle
+			}
+			if req.PortalShowProjectsTitle != nil {
+				upd["portal_show_projects_title"] = *req.PortalShowProjectsTitle
+			}
+			if req.PortalProjectsTitle != nil {
+				upd["portal_projects_title"] = *req.PortalProjectsTitle
+			}
+			if req.PortalShowServicesTitle != nil {
+				upd["portal_show_services_title"] = *req.PortalShowServicesTitle
+			}
+			if req.PortalServicesTitle != nil {
+				upd["portal_services_title"] = *req.PortalServicesTitle
+			}
+			if req.PortalShowStaffTitle != nil {
+				upd["portal_show_staff_title"] = *req.PortalShowStaffTitle
+			}
+			if req.PortalStaffTitle != nil {
+				upd["portal_staff_title"] = *req.PortalStaffTitle
+			}
 			if req.PortalOrder != nil {
 				upd["portal_order"] = portalOrderDB
 			}
@@ -2131,6 +2258,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"portalFaceTouched": req.PortalHero != nil || req.PortalHeroMask != nil || req.PortalHeadline != nil ||
 					req.PortalShowContact != nil || req.PortalShowIntro != nil || req.PortalShowHonors != nil ||
 					req.PortalShowShowcase != nil || req.PortalShowProjects != nil || req.PortalShowServices != nil ||
+					req.PortalShowTel != nil || req.PortalShowAddress != nil ||
+					req.PortalShowHonorsTitle != nil || req.PortalHonorsTitle != nil ||
+					req.PortalShowProjectsTitle != nil || req.PortalProjectsTitle != nil ||
+					req.PortalShowServicesTitle != nil || req.PortalServicesTitle != nil ||
+					req.PortalShowStaffTitle != nil || req.PortalStaffTitle != nil ||
 					req.PortalOrder != nil,
 			},
 		})

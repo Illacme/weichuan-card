@@ -38,8 +38,8 @@
        或项目案例行样式（同一张证书不会再出现在经典业绩里）。横滑证书卡：证书图为主 +
        名称 / 颁发机构 / 获得时间，点击全屏看大图（wx.previewImage）。 -->
   <view class="cc-honors" wx:if="{{portalFace.showHonors && honors.length}}">
-    <view class="cc-block-head">
-      <view class="cc-block-title">资质荣誉</view>
+    <view class="cc-block-head" wx:if="{{portalFace.honorsTitle}}">
+      <view class="cc-block-title">{{portalFace.honorsTitle}}</view>
     </view>
     <scroll-view class="cc-honor-scroll" scroll-x>
       <view class="cc-honor-card" wx:for="{{honors}}" wx:key="id"
@@ -63,11 +63,11 @@
 </template>
 
 <template name="cc-block-projects">
-  <!-- 精选项目白卡：复用首页公开接口，有内容才画，空数组整块收掉。 -->
+  <!-- 精选案例白卡：复用首页公开接口，有内容才画，空数组整块收掉。 -->
   <view class="cc-projects" wx:if="{{portalFace.showProjects && featured.length}}">
     <view class="cc-block">
       <view class="cc-block-head">
-        <view class="cc-block-title">精选项目</view>
+        <view class="cc-block-title" wx:if="{{portalFace.projectsTitle}}">{{portalFace.projectsTitle}}</view>
         <view class="cc-block-more" wx:if="{{featuredHasMore}}" bindtap="goProjectList" hover-class="cc-more-hover">查看全部</view>
       </view>
       <view class="cc-project" wx:for="{{featured}}" wx:key="id"
@@ -86,12 +86,12 @@
 </template>
 
 <template name="cc-block-services">
-  <!-- 业务服务白卡：与精选项目各自独立，可分别排序与显隐。 -->
+  <!-- 业务服务白卡：与精选案例各自独立，可分别排序与显隐。 -->
   <view class="cc-services" wx:if="{{portalFace.showServices && services.length}}">
     <view class="cc-block">
-      <view class="cc-block-head">
-        <view class="cc-block-title">业务服务</view>
-      </view>
+    <view class="cc-block-head" wx:if="{{portalFace.servicesTitle}}">
+      <view class="cc-block-title">{{portalFace.servicesTitle}}</view>
+    </view>
       <view class="cc-service-grid">
         <view class="cc-service" wx:for="{{services}}" wx:key="id"
           data-id="{{item.id}}" bindtap="onServiceTap" hover-class="cc-row-hover">
@@ -111,7 +111,7 @@
        避免显示「员工名片暂未开通」误导访客——是有意不列出，不是还没开通。 -->
   <view class="cc-staff" wx:if="{{showTeamWall}}">
     <view class="cc-staff-head">
-      <view class="cc-staff-title">员工名片</view>
+      <view class="cc-staff-title" wx:if="{{portalFace.staffTitle}}">{{portalFace.staffTitle}}</view>
       <view class="cc-staff-sub" wx:if="{{total > 0}}">共 {{total}} 位同事</view>
     </view>
     <view class="cc-grid" wx:if="{{list.length}}">
@@ -207,8 +207,9 @@
     <view class="cc-fullname">{{company.fullName || company.shortName || ''}}</view>
     <view class="cc-headline" wx:if="{{portalFace.headline}}">{{portalFace.headline}}</view>
 
-    <view class="cc-contact" wx:if="{{portalFace.showContact && (company.tel || company.address)}}">
-      <view class="cc-contact-row" wx:if="{{company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
+    <!-- 0128：联系电话与企业地址各自独立显隐；兼容列 showContact 仅用于旧后端回落 -->
+    <view class="cc-contact" wx:if="{{(portalFace.showTel && company.tel) || (portalFace.showAddress && company.address)}}">
+      <view class="cc-contact-row" wx:if="{{portalFace.showTel && company.tel}}" bindtap="onCall" hover-class="cc-row-hover">
         <view class="cc-contact-icon cc-icon-tel"></view>
         <view class="cc-contact-body">
           <view class="cc-contact-label">联系电话</view>
@@ -216,7 +217,7 @@
         </view>
         <view class="cc-contact-act cc-act-call" aria-label="拨打联系电话"></view>
       </view>
-      <view class="cc-contact-row" wx:if="{{company.address}}" bindtap="onCopyAddress" hover-class="cc-row-hover">
+      <view class="cc-contact-row" wx:if="{{portalFace.showAddress && company.address}}" bindtap="onCopyAddress" hover-class="cc-row-hover">
         <view class="cc-contact-icon cc-icon-addr"></view>
         <view class="cc-contact-body">
           <view class="cc-contact-label">企业地址</view>

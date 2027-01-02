@@ -128,9 +128,9 @@ describe('企业码 → 独立企业名片页契约', () => {
 })
 
 describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
-  it('渲染精选项目与业务服务两块门面内容，图片挂 binderror，且不塞搜索框', () => {
+  it('渲染精选案例与业务服务两块门面内容，图片挂 binderror，且不塞搜索框', () => {
     const wxml = read('pages/company-card/company-card.wxml')
-    expect(wxml).toContain('精选项目')
+    expect(wxml).toContain('精选案例')
     expect(wxml).toContain('业务服务')
     expect(wxml).toMatch(/class="cc-project-cover"[^>]*binderror="onThumbError"/)
     expect(wxml).toMatch(/class="cc-service-icon"[^>]*binderror="onImgFail"/)
@@ -221,7 +221,7 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(tap![1]).toContain("'/pages/lead/lead?'")
     // 入口在内容流末尾的独立底部卡片，与员工页 .mp-lead-entry 同款，
     // 不再塞进企业身份卡的电话/地址联系行；关闭入口或员工停用时整块收起。
-    expect(wxml).toContain('<view class="cc-contact" wx:if="{{portalFace.showContact && (company.tel || company.address)}}">')
+    expect(wxml).toContain('<view class="cc-contact" wx:if="{{(portalFace.showTel && company.tel) || (portalFace.showAddress && company.address)}}">')
     expect(wxml).not.toContain('cc-icon-lead')
     expect(wxml).not.toContain('cc-act-arrow')
     expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry" bindtap="onLeadTap"/)
@@ -288,10 +288,10 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
 
     // 后端随 /api/team 一并下发 portalFace；无布局行时给与升级前完全一致的五项 true + 空头图标语
     expect(go).toMatch(/"portalFace":\s+portalFace/)
-    expect(go).toContain('portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase, portal_show_projects, portal_show_services, portal_order')
+    expect(go).toContain('portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_tel, portal_show_address, portal_show_intro, portal_show_honors, portal_show_honors_title, portal_honors_title, portal_show_projects, portal_show_projects_title, portal_projects_title, portal_show_services, portal_show_services_title, portal_services_title, portal_show_staff_title, portal_staff_title, portal_show_showcase, portal_order')
     expect(go).toContain('model.DefaultPortalFace()')
-    expect(face).toContain('DefaultPortalHeroMask  = 40')
-    expect(face).toContain('MaxPortalHeroMask      = 80')
+    expect(face).toContain('DefaultPortalHeroMask    = 40')
+    expect(face).toContain('MaxPortalHeroMask        = 80')
 
     // 端上映射：遮罩 0~80 夹取并转 0.xx 字符串；资源引用经 assetUrl 归一
     expect(ts).toContain('const pf = r.portalFace || {}')
@@ -312,8 +312,9 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxss).toContain('.cc-face-banner {')
     expect(wxss).toContain('.cc-headline {')
 
-    // 五项展示内容各自独立开关，均缺省 true；员工名片墙与留资入口不受它们控制
-    expect(wxml).toMatch(/<view class="cc-contact" wx:if="\{\{portalFace\.showContact &&/)
+    // 展示内容各自独立开关，均缺省 true；联系方式拆成电话 / 地址两颗；
+    // 员工名片墙与留资入口不受它们控制
+    expect(wxml).toMatch(/<view class="cc-contact" wx:if="\{\{\(portalFace\.showTel && company\.tel\) \|\| \(portalFace\.showAddress && company\.address\)\}\}">/)
     expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{portalFace\.showIntro &&/)
     expect(wxml).toMatch(/<view class="cc-honors" wx:if="\{\{portalFace\.showHonors &&/)
     expect(wxml).toMatch(/<view class="cc-projects" wx:if="\{\{portalFace\.showProjects &&/)
@@ -322,10 +323,14 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxml).toMatch(/<view class="cc-staff" wx:if="\{\{showTeamWall\}\}">/)
     expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry"/)
 
-    // 后台配置入口与企业门户页形象同在「企业门户页」页签，且提交只含本页九项
+    // 后台配置入口与企业门户页形象同在「企业门户页」页签，且提交只含本页十九项
     const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
     expect(panel).toContain('这里的所有设置只作用于企业门户页，不改变员工名片页')
     expect(panel).toContain('portalHeroMask')
+    expect(panel).toContain('portalShowTel')
+    expect(panel).toContain('portalShowAddress')
+    expect(panel).toContain('portalShowHonorsTitle')
+    expect(panel).toContain('portalShowStaffTitle')
     expect(panel).toContain('portalShowProjects')
     expect(panel).toContain('portalShowServices')
     expect(panel).toContain('portalOrder')
@@ -374,10 +379,10 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
 
     // 后台预览与真机同序同口径：两颗独立开关 + 五块标签
     const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
-    expect(panel).toContain('v-for="key in form.portalOrder"')
+    expect(panel).toContain('v-for="(key, idx) in form.portalOrder"')
     expect(panel).toContain('portalOrder: [...form.portalOrder]')
-    expect(panel).toContain('projects: form.portalShowProjects')
-    expect(panel).toContain('services: form.portalShowServices')
+    expect(panel).toContain('showProjects: form.portalShowProjects')
+    expect(panel).toContain('showServices: form.portalShowServices')
     expect(panel).not.toContain('showcase: form.portalShowShowcase')
   })
 
@@ -388,6 +393,53 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(blocks).toContain("out.push('projects', 'services')")
     expect(go).toContain('if k == "showcase"')
     expect(go).toContain('out = append(out, PortalBlockProjects, PortalBlockServices)')
+  })
+
+  it('0128：联系电话与企业地址独立显隐，四块标题可隐藏或改名，预览与真机同口径', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const wxml = read('pages/company-card/company-card.wxml')
+    const preview = readFileSync(resolve(repoRoot, 'frontend/src/utils/portalLivePreview.ts'), 'utf8')
+    const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
+
+    // 端上缺省态与旧 showContact 兼容回落
+    expect(ts).toContain('showTel: true,')
+    expect(ts).toContain('showAddress: true,')
+    expect(ts).toContain('const showTel = pf.showTel !== undefined ? pf.showTel !== false : contactCompat')
+    expect(ts).toContain('const showAddress = pf.showAddress !== undefined ? pf.showAddress !== false : contactCompat')
+    expect(ts).toContain('function resolvePortalTitle(')
+    expect(ts).toContain("Array.from(String(custom || '').trim()).slice(0, 32).join('')")
+    for (const [visible, custom, fallback] of [
+      ['showHonorsTitle', 'honorsTitle', '资质荣誉'],
+      ['showProjectsTitle', 'projectsTitle', '精选案例'],
+      ['showServicesTitle', 'servicesTitle', '业务服务'],
+      ['showStaffTitle', 'staffTitle', '员工名片墙'],
+    ]) {
+      expect(ts).toContain(`resolvePortalTitle(pf.${visible}, pf.${custom}, '${fallback}')`)
+    }
+
+    // 两条联系行分别受 showTel / showAddress 控制；四块标题均走动态标题字段
+    expect(wxml).toContain('wx:if="{{portalFace.showTel && company.tel}}" bindtap="onCall"')
+    expect(wxml).toContain('wx:if="{{portalFace.showAddress && company.address}}" bindtap="onCopyAddress"')
+    expect(wxml).toContain('<view class="cc-block-head" wx:if="{{portalFace.honorsTitle}}">')
+    expect(wxml).toContain('wx:if="{{portalFace.projectsTitle}}">{{portalFace.projectsTitle}}</view>')
+    expect(wxml).toContain('<view class="cc-block-head" wx:if="{{portalFace.servicesTitle}}">')
+    expect(wxml).toContain('wx:if="{{portalFace.staffTitle}}">{{portalFace.staffTitle}}</view>')
+    expect(wxml).not.toContain('精选项目')
+
+    // 后台预览与真机同一套判定：隐藏标题时 honors / services 头节点一起收起
+    expect(preview).toContain("function headHtml(")
+    expect(preview).toContain("return inner ? `<div class=\"cc-block-head\">${inner}</div>` : ''")
+    expect(preview).toContain("honors: '资质荣誉'")
+    expect(preview).toContain("projects: '精选案例'")
+    expect(preview).toContain("services: '业务服务'")
+    expect(preview).toContain("staff: '员工名片墙'")
+    expect(preview).not.toContain('精选项目')
+    expect(panel).toContain('portalShowTel')
+    expect(panel).toContain('portalShowAddress')
+    expect(panel).toContain('portalHonorsTitle')
+    expect(panel).toContain('portalProjectsTitle')
+    expect(panel).toContain('portalServicesTitle')
+    expect(panel).toContain('portalStaffTitle')
   })
 
   it('视觉归属：企业门户页只沿用企业统一主题，不读取员工自选风格', () => {

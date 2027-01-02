@@ -1064,6 +1064,19 @@ type HomeLayout struct {
 	// 0127：把「精选案例与服务」拆成两个独立显隐开关；列保留兼容旧版小程序。
 	PortalShowProjects bool `gorm:"column:portal_show_projects" json:"portalShowProjects"`
 	PortalShowServices bool `gorm:"column:portal_show_services" json:"portalShowServices"`
+	// 0128：联系电话 / 企业地址各自独立显隐；portal_show_contact 保留兼容列（两者相与）。
+	PortalShowTel     bool `gorm:"column:portal_show_tel" json:"portalShowTel"`
+	PortalShowAddress bool `gorm:"column:portal_show_address" json:"portalShowAddress"`
+	// 0128：四块中间板块标题的显示开关与自定义名称（与员工名片页「板块标题」同口径）。
+	// show*=false 只收标题、内容照常显示；title 空串 = 用默认名。
+	PortalShowHonorsTitle   bool   `gorm:"column:portal_show_honors_title" json:"portalShowHonorsTitle"`
+	PortalHonorsTitle       string `gorm:"column:portal_honors_title;size:32;default:''" json:"portalHonorsTitle"`
+	PortalShowProjectsTitle bool   `gorm:"column:portal_show_projects_title" json:"portalShowProjectsTitle"`
+	PortalProjectsTitle     string `gorm:"column:portal_projects_title;size:32;default:''" json:"portalProjectsTitle"`
+	PortalShowServicesTitle bool   `gorm:"column:portal_show_services_title" json:"portalShowServicesTitle"`
+	PortalServicesTitle     string `gorm:"column:portal_services_title;size:32;default:''" json:"portalServicesTitle"`
+	PortalShowStaffTitle    bool   `gorm:"column:portal_show_staff_title" json:"portalShowStaffTitle"`
+	PortalStaffTitle        string `gorm:"column:portal_staff_title;size:32;default:''" json:"portalStaffTitle"`
 	// 0126 / 0127：门户页中间五块顺序（JSON 数组）；空串 = 默认 intro→honors→projects→services→staff。
 	PortalOrder string `gorm:"column:portal_order;size:128;default:''" json:"portalOrder"`
 	// FeaturedSwipeEnabled 精选案例多页轮播时是否允许访客左右手势滑动翻页（0093）。

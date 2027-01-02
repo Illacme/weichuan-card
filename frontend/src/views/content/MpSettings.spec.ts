@@ -847,16 +847,25 @@ describe('content/MpSettings', () => {
       portalLeadStaffId: 0,
       showTeamWall: false,
     })
-    // 企业门户页形象单独保存自己的九项（含中间五块顺序），与访客留资 / 外观页互不覆盖
+    // 企业门户页形象单独保存自己的十九项（含联系两开关、四块标题与五块顺序），与访客留资 / 外观页互不覆盖
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       portalHero: '',
       portalHeroMask: 40,
       portalHeadline: '',
-      portalShowContact: true,
+      portalShowTel: true,
+      portalShowAddress: true,
       portalShowIntro: true,
       portalShowHonors: true,
       portalShowProjects: true,
       portalShowServices: true,
+      portalShowHonorsTitle: true,
+      portalHonorsTitle: '',
+      portalShowProjectsTitle: true,
+      portalProjectsTitle: '',
+      portalShowServicesTitle: true,
+      portalServicesTitle: '',
+      portalShowStaffTitle: true,
+      portalStaffTitle: '',
       portalOrder: ['intro', 'honors', 'projects', 'services', 'staff'],
     })
   })

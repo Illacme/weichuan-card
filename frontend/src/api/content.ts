@@ -424,8 +424,12 @@ export interface HomeLayoutData {
   portalHeroMask: number
   /** 0125：企业门户页一句话介绍，最长 40 字，空串 = 不展示 */
   portalHeadline: string
-  /** 0125：门户页是否展示联系电话与企业地址，默认 true */
+  /** 0125 / 0128：兼容列，等于 portalShowTel && portalShowAddress */
   portalShowContact: boolean
+  /** 0128：门户页是否展示联系电话，默认 true */
+  portalShowTel: boolean
+  /** 0128：门户页是否展示企业地址，默认 true */
+  portalShowAddress: boolean
   /** 0125：门户页是否展示企业视频与简介，默认 true */
   portalShowIntro: boolean
   /** 0125：门户页是否展示资质荣誉，默认 true */
@@ -436,6 +440,15 @@ export interface HomeLayoutData {
   portalShowProjects: boolean
   /** 0127：门户页是否展示业务服务，默认 true */
   portalShowServices: boolean
+  /** 0128：四块中间板块标题的显示开关与自定义名称（空串 = 默认名） */
+  portalShowHonorsTitle: boolean
+  portalHonorsTitle: string
+  portalShowProjectsTitle: boolean
+  portalProjectsTitle: string
+  portalShowServicesTitle: boolean
+  portalServicesTitle: string
+  portalShowStaffTitle: boolean
+  portalStaffTitle: string
   /** 0126 / 0127：门户页中间五块顺序，恒为五个合法 key 的全排列 */
   portalOrder: PortalBlockKey[]
   templates: ThemeTemplate[]
@@ -515,11 +528,21 @@ export function getHomeLayout() {
           portalHeroMask: 40,
           portalHeadline: '',
           portalShowContact: true,
+          portalShowTel: true,
+          portalShowAddress: true,
           portalShowIntro: true,
           portalShowHonors: true,
           portalShowShowcase: true,
           portalShowProjects: true,
           portalShowServices: true,
+          portalShowHonorsTitle: true,
+          portalHonorsTitle: '',
+          portalShowProjectsTitle: true,
+          portalProjectsTitle: '',
+          portalShowServicesTitle: true,
+          portalServicesTitle: '',
+          portalShowStaffTitle: true,
+          portalStaffTitle: '',
           portalOrder: [...DEFAULT_PORTAL_ORDER],
           templates: [],
           templateEntitled: true,

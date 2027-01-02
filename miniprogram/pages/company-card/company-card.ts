@@ -84,6 +84,14 @@ function avatarInitial(name: string): string {
   return chars.length <= 2 ? s : chars.slice(-2).join('')
 }
 
+// 0128：门户页板块标题最终显示串。visible=false 返回空串（隐藏只收标题、内容照常显示）；
+// 自定义名 trim + 最多 32 字（按 Unicode 字符），留空回落默认名。与后台预览同口径。
+function resolvePortalTitle(visible: unknown, custom: unknown, fallback: string): string {
+  if (visible === false) return ''
+  const s = Array.from(String(custom || '').trim()).slice(0, 32).join('')
+  return s || fallback
+}
+
 Page({
   data: {
     themeClass: '',
@@ -132,11 +140,17 @@ Page({
       maskRatio: '0.40',
       headline: '',
       showContact: true,
+      showTel: true,
+      showAddress: true,
       showIntro: true,
       showHonors: true,
       showProjects: true,
       showServices: true,
       showShowcase: true,
+      honorsTitle: '资质荣誉',
+      projectsTitle: '精选案例',
+      servicesTitle: '业务服务',
+      staffTitle: '员工名片墙',
       blocks: DEFAULT_PORTAL_BLOCKS.slice(),
     },
     // 0124：企业门户页留资入口与承接方（来自 /api/team.leadEntry）。
@@ -372,17 +386,26 @@ Page({
       const heroMask = Number.isFinite(rawMask)
         ? Math.min(80, Math.max(0, Math.round(rawMask)))
         : 40
+      const contactCompat = pf.showContact !== false
+      const showTel = pf.showTel !== undefined ? pf.showTel !== false : contactCompat
+      const showAddress = pf.showAddress !== undefined ? pf.showAddress !== false : contactCompat
       const portalFace = {
         hero: assetUrl(pf.hero),
         heroMask,
         maskRatio: (heroMask / 100).toFixed(2),
         headline: String(pf.headline || ''),
-        showContact: pf.showContact !== false,
+        showContact: showTel && showAddress,
+        showTel,
+        showAddress,
         showIntro: pf.showIntro !== false,
         showHonors: pf.showHonors !== false,
         showProjects: pf.showProjects !== undefined ? pf.showProjects !== false : pf.showShowcase !== false,
         showServices: pf.showServices !== undefined ? pf.showServices !== false : pf.showShowcase !== false,
         showShowcase: pf.showShowcase !== false,
+        honorsTitle: resolvePortalTitle(pf.showHonorsTitle, pf.honorsTitle, '资质荣誉'),
+        projectsTitle: resolvePortalTitle(pf.showProjectsTitle, pf.projectsTitle, '精选案例'),
+        servicesTitle: resolvePortalTitle(pf.showServicesTitle, pf.servicesTitle, '业务服务'),
+        staffTitle: resolvePortalTitle(pf.showStaffTitle, pf.staffTitle, '员工名片墙'),
         blocks: normalizePortalBlocks(pf.blocks),
       }
       const title = company.shortName || company.fullName || FALLBACK_BRAND

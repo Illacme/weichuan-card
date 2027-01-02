@@ -42,8 +42,12 @@
       <el-form-item label="展示内容">
         <div class="show-switches">
           <div class="show-row">
-            <span class="show-label">联系电话与企业地址</span>
-            <el-switch v-model="form.portalShowContact" active-text="显示" inactive-text="隐藏" />
+            <span class="show-label">联系电话</span>
+            <el-switch v-model="form.portalShowTel" active-text="显示" inactive-text="隐藏" />
+          </div>
+          <div class="show-row">
+            <span class="show-label">企业地址</span>
+            <el-switch v-model="form.portalShowAddress" active-text="显示" inactive-text="隐藏" />
           </div>
           <div class="show-row">
             <span class="show-label">企业视频与简介</span>
@@ -63,7 +67,25 @@
           </div>
         </div>
         <div class="bg-hint">
-          五项默认全部显示；隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
+          六项默认全部显示，联系电话与企业地址各自独立；隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
+        </div>
+      </el-form-item>
+
+      <el-form-item label="板块标题">
+        <div class="title-row" v-for="t in TITLE_FIELDS" :key="t.key">
+          <span class="show-label">{{ t.label }}</span>
+          <el-switch v-model="form[t.showKey]" active-text="显示" inactive-text="隐藏" />
+          <el-input
+            v-model="form[t.textKey]"
+            maxlength="32"
+            clearable
+            :placeholder="`默认：${t.defaultName}`"
+            :disabled="!form[t.showKey]"
+            class="title-input"
+          />
+        </div>
+        <div class="bg-hint">
+          四块标题可改名或单独隐藏；留空使用默认名，隐藏只收标题、内容照常显示。企业身份信息与底部留资卡片标题固定不参与。
         </div>
       </el-form-item>
 
@@ -104,31 +126,24 @@
     </el-form>
 
     <div class="preview-box">
-      <div class="preview-label">企业门户页首屏效果示意</div>
-      <div class="face-preview">
-        <div v-if="form.portalHero" class="face-banner">
-          <img class="face-hero" :src="form.portalHero" alt="门户页头图预览" />
-          <div class="face-mask" :style="{ background: maskColor }"></div>
-        </div>
-        <div class="face-body">
-          <div class="face-name">{{ companyName }}</div>
-          <div v-if="form.portalHeadline.trim()" class="face-headline">{{ form.portalHeadline.trim() }}</div>
-          <div class="face-tags">
-            <span
-              v-for="key in form.portalOrder"
-              :key="key"
-              class="face-tag"
-              :class="{ 'is-hidden': !previewVisible[key] }"
-            >{{ PORTAL_BLOCK_LABELS[key] }}<em v-if="!previewVisible[key]">已隐藏</em></span>
-          </div>
-        </div>
+      <div class="preview-label">企业门户页实时预览</div>
+      <div class="pv-stage">
+        <iframe
+          class="pv-frame"
+          :srcdoc="liveHtml"
+          :style="pvFrameStyle"
+          title="企业门户页实时预览"
+          sandbox="allow-same-origin"
+          @load="onPreviewFrameLoad"
+        />
       </div>
+      <div class="pv-foot">实时预览 · 非真机截图；与真机同序同显隐，随表单即时更新。</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getHomeLayout, saveHomeLayout } from '@/api/content'
 import {
@@ -138,6 +153,11 @@ import {
   samePortalOrder,
   type PortalBlockKey,
 } from '@/utils/portalBlocks'
+import {
+  buildPortalPreviewHtml,
+  PORTAL_PREVIEW_DEFAULT_TITLES,
+  type PortalPreviewCompany,
+} from '@/utils/portalLivePreview'
 import UploadField from '@/components/UploadField.vue'
 
 type PresetKey = 'default' | 'projects-first' | 'staff-first' | 'custom'
@@ -148,24 +168,54 @@ const ORDER_PRESETS: { key: Exclude<PresetKey, 'custom'>; label: string; order: 
   { key: 'staff-first', label: '团队优先', order: ['staff', 'projects', 'services', 'honors', 'intro'] },
 ]
 
-// 企业门户页专属门面与中间五块顺序：与「访客留资」各自独立保存，
-// 仅提交本组件持有的九项（后端指针语义），不冲掉其它页签的任何配置。
-// 精选案例与业务服务各自独立显隐，兼容列 portalShowShowcase 由后端按两者相与维护。
-const props = defineProps<{ companyName?: string }>()
+type TitleField = {
+  key: keyof typeof PORTAL_PREVIEW_DEFAULT_TITLES
+  label: string
+  defaultName: string
+  showKey: 'portalShowHonorsTitle' | 'portalShowProjectsTitle' | 'portalShowServicesTitle' | 'portalShowStaffTitle'
+  textKey: 'portalHonorsTitle' | 'portalProjectsTitle' | 'portalServicesTitle' | 'portalStaffTitle'
+}
+const TITLE_FIELDS: TitleField[] = [
+  { key: 'honors', label: '资质荣誉', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.honors, showKey: 'portalShowHonorsTitle', textKey: 'portalHonorsTitle' },
+  { key: 'projects', label: '精选案例', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.projects, showKey: 'portalShowProjectsTitle', textKey: 'portalProjectsTitle' },
+  { key: 'services', label: '业务服务', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.services, showKey: 'portalShowServicesTitle', textKey: 'portalServicesTitle' },
+  { key: 'staff', label: '员工名片墙', defaultName: PORTAL_PREVIEW_DEFAULT_TITLES.staff, showKey: 'portalShowStaffTitle', textKey: 'portalStaffTitle' },
+]
+
+// 企业门户页专属门面与中间五块顺序 / 标题：与「访客留资」各自独立保存，
+// 仅提交本组件持有的十九项（后端指针语义），不冲掉其它页签的任何配置。
+// 联系两开关与案例/服务两开关各自独立，兼容列由后端按相与维护。
+const props = defineProps<{ company?: PortalPreviewCompany; companyName?: string }>()
 
 const loading = ref(false)
 const saving = ref(false)
 const loadOk = ref(false)
+// 只读的预览上下文（来自 home-layout 与企业信息），不进入本组件的保存 payload
+const previewStyleId = ref('default')
+const previewBrandColorId = ref<string | null>(null)
+const previewShowTeamWall = ref(true)
+const previewLeadVisible = ref(true)
+const previewLeadTitle = ref('')
+const previewLeadPromiseDays = ref(0)
 
 const form = reactive({
   portalHero: '',
   portalHeroMask: 40,
   portalHeadline: '',
-  portalShowContact: true,
+  portalShowTel: true,
+  portalShowAddress: true,
   portalShowIntro: true,
   portalShowHonors: true,
   portalShowProjects: true,
   portalShowServices: true,
+  portalShowHonorsTitle: true,
+  portalHonorsTitle: '',
+  portalShowProjectsTitle: true,
+  portalProjectsTitle: '',
+  portalShowServicesTitle: true,
+  portalServicesTitle: '',
+  portalShowStaffTitle: true,
+  portalStaffTitle: '',
   portalOrder: [...DEFAULT_PORTAL_ORDER] as PortalBlockKey[],
 })
 const savedSnapshot = ref('')
@@ -175,29 +225,83 @@ function snapshot(): string {
     portalHero: form.portalHero,
     portalHeroMask: form.portalHeroMask,
     portalHeadline: form.portalHeadline,
-    portalShowContact: form.portalShowContact,
+    portalShowTel: form.portalShowTel,
+    portalShowAddress: form.portalShowAddress,
     portalShowIntro: form.portalShowIntro,
     portalShowHonors: form.portalShowHonors,
     portalShowProjects: form.portalShowProjects,
     portalShowServices: form.portalShowServices,
+    portalShowHonorsTitle: form.portalShowHonorsTitle,
+    portalHonorsTitle: form.portalHonorsTitle,
+    portalShowProjectsTitle: form.portalShowProjectsTitle,
+    portalProjectsTitle: form.portalProjectsTitle,
+    portalShowServicesTitle: form.portalShowServicesTitle,
+    portalServicesTitle: form.portalServicesTitle,
+    portalShowStaffTitle: form.portalShowStaffTitle,
+    portalStaffTitle: form.portalStaffTitle,
     portalOrder: form.portalOrder,
   })
 }
 const dirty = computed(() => loadOk.value && snapshot() !== savedSnapshot.value)
 const canSave = computed(() => loadOk.value && !loading.value)
-const companyName = computed(() => props.companyName || '企业名称')
-const maskColor = computed(() => `rgba(0, 0, 0, ${(form.portalHeroMask / 100).toFixed(2)})`)
 const activePreset = computed<PresetKey>(() => {
   const hit = ORDER_PRESETS.find((p) => samePortalOrder(p.order, form.portalOrder))
   return hit ? hit.key : 'custom'
 })
-// 员工名片墙的显示开关在「访客留资」组件里，本预览不代它标「已隐藏」
-const previewVisible = computed<Record<PortalBlockKey, boolean>>(() => ({
-  intro: form.portalShowIntro,
-  honors: form.portalShowHonors,
-  projects: form.portalShowProjects,
-  services: form.portalShowServices,
-  staff: true,
+
+// ---- 375px 手机画布实时预览：与真机同序、同显隐、同字段口径 ----
+const previewCompany = computed<PortalPreviewCompany>(() => ({
+  fullName: props.company?.fullName || props.companyName || '企业名称',
+  shortName: props.company?.shortName || '',
+  logo: props.company?.logo || '',
+  tel: props.company?.tel || '',
+  address: props.company?.address || '',
+  introText: props.company?.introText || '',
+}))
+const liveHtml = computed(() => buildPortalPreviewHtml({
+  face: {
+    hero: form.portalHero,
+    heroMask: form.portalHeroMask,
+    headline: form.portalHeadline,
+    showTel: form.portalShowTel,
+    showAddress: form.portalShowAddress,
+    showIntro: form.portalShowIntro,
+    showHonors: form.portalShowHonors,
+    showProjects: form.portalShowProjects,
+    showServices: form.portalShowServices,
+    blocks: form.portalOrder,
+    titles: TITLE_FIELDS.reduce((acc, t) => {
+      acc[t.key] = { visible: form[t.showKey], text: form[t.textKey] }
+      return acc
+    }, {} as Record<keyof typeof PORTAL_PREVIEW_DEFAULT_TITLES, { visible: boolean; text: string }>),
+  },
+  company: previewCompany.value,
+  styleId: previewStyleId.value,
+  brandColorId: previewBrandColorId.value,
+  showTeamWall: previewShowTeamWall.value,
+  leadEntryVisible: previewLeadVisible.value,
+  leadEntryTitle: previewLeadTitle.value,
+  leadPromiseDays: previewLeadPromiseDays.value,
+}))
+const PV_ZOOM = 278 / 375
+const pvMeasured = ref(0)
+watch(liveHtml, () => { pvMeasured.value = 0 })
+function onPreviewFrameLoad(e: Event): void {
+  const frame = e.target as HTMLIFrameElement | null
+  let doc: Document | null = null
+  try { doc = frame?.contentDocument || null } catch { return }
+  const blocks = Array.from(doc?.querySelectorAll('.cc-hero, .cc-profile, .cc-honors, .cc-projects, .cc-services, .cc-staff, .cc-lead-entry') || [])
+  const bottom = blocks.reduce((max, el) => Math.max(max, (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight), 0)
+  if (!bottom || !doc) return
+  const height = Math.ceil(bottom + 28)
+  doc.documentElement.style.height = `${height}px`
+  doc.body.style.height = `${height}px`
+  pvMeasured.value = height
+}
+const pvFrameStyle = computed(() => ({
+  width: '375px',
+  height: `${pvMeasured.value || 960}px`,
+  zoom: String(PV_ZOOM),
 }))
 
 function applyPreset(order: PortalBlockKey[]) {
@@ -223,12 +327,29 @@ async function load() {
     const mask = Number(layout?.portalHeroMask)
     form.portalHeroMask = Number.isFinite(mask) ? Math.min(80, Math.max(0, mask)) : 40
     form.portalHeadline = layout?.portalHeadline || ''
-    form.portalShowContact = layout?.portalShowContact !== false
+    const contactCompat = layout?.portalShowContact !== false
+    form.portalShowTel = layout?.portalShowTel !== undefined ? layout.portalShowTel !== false : contactCompat
+    form.portalShowAddress = layout?.portalShowAddress !== undefined ? layout.portalShowAddress !== false : contactCompat
     form.portalShowIntro = layout?.portalShowIntro !== false
     form.portalShowHonors = layout?.portalShowHonors !== false
     form.portalShowProjects = layout?.portalShowProjects !== false
     form.portalShowServices = layout?.portalShowServices !== false
+    form.portalShowHonorsTitle = layout?.portalShowHonorsTitle !== false
+    form.portalHonorsTitle = layout?.portalHonorsTitle || ''
+    form.portalShowProjectsTitle = layout?.portalShowProjectsTitle !== false
+    form.portalProjectsTitle = layout?.portalProjectsTitle || ''
+    form.portalShowServicesTitle = layout?.portalShowServicesTitle !== false
+    form.portalServicesTitle = layout?.portalServicesTitle || ''
+    form.portalShowStaffTitle = layout?.portalShowStaffTitle !== false
+    form.portalStaffTitle = layout?.portalStaffTitle || ''
     form.portalOrder = normalizePortalOrder(layout?.portalOrder)
+    // 只读的预览上下文：不进入保存 payload，只让预览与真机同色、同员工墙与留资卡片口径
+    previewStyleId.value = layout?.styleId || 'default'
+    previewBrandColorId.value = layout?.brandColorId ?? null
+    previewShowTeamWall.value = layout?.showTeamWall !== false
+    previewLeadVisible.value = layout?.showLeadEntry !== false
+    previewLeadTitle.value = layout?.leadEntryTitle || ''
+    previewLeadPromiseDays.value = Math.max(0, Math.min(30, Number(layout?.leadPromiseDays) || 0))
     savedSnapshot.value = snapshot()
     loadOk.value = true
   } catch {
@@ -249,11 +370,20 @@ async function save(silent = false) {
       portalHero: form.portalHero,
       portalHeroMask: form.portalHeroMask,
       portalHeadline: form.portalHeadline,
-      portalShowContact: form.portalShowContact,
+      portalShowTel: form.portalShowTel,
+      portalShowAddress: form.portalShowAddress,
       portalShowIntro: form.portalShowIntro,
       portalShowHonors: form.portalShowHonors,
       portalShowProjects: form.portalShowProjects,
       portalShowServices: form.portalShowServices,
+      portalShowHonorsTitle: form.portalShowHonorsTitle,
+      portalHonorsTitle: form.portalHonorsTitle,
+      portalShowProjectsTitle: form.portalShowProjectsTitle,
+      portalProjectsTitle: form.portalProjectsTitle,
+      portalShowServicesTitle: form.portalShowServicesTitle,
+      portalServicesTitle: form.portalServicesTitle,
+      portalShowStaffTitle: form.portalShowStaffTitle,
+      portalStaffTitle: form.portalStaffTitle,
       portalOrder: [...form.portalOrder],
     })
     savedSnapshot.value = snapshot()
@@ -313,6 +443,21 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
   font-size: 13px;
   color: #606266;
 }
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 460px;
+  margin-bottom: 8px;
+}
+.title-row .show-label {
+  width: 84px;
+  flex: none;
+}
+.title-input {
+  flex: 1;
+  max-width: 220px;
+}
 .preview-box {
   margin-top: 12px;
   padding: 16px 20px;
@@ -325,64 +470,23 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
   color: #909399;
   margin-bottom: 10px;
 }
-.face-preview {
-  position: relative;
+.pv-stage {
+  width: 278px;
+  margin: 0 auto;
   overflow: hidden;
   border-radius: 10px;
-  background: #fff;
   border: 1px solid #ebeef5;
+  background: #eef2f6;
 }
-.face-banner {
-  position: relative;
-  height: 96px;
-  overflow: hidden;
-  background: linear-gradient(135deg, #1d4b78, #2c6da8);
+.pv-frame {
+  display: block;
+  border: 0;
 }
-.face-hero,
-.face-mask {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.face-hero {
-  object-fit: cover;
-}
-.face-body {
-  position: relative;
-  padding: 16px 20px;
-  color: #222;
-}
-.face-name {
-  font-size: 18px;
-  font-weight: 600;
-}
-.face-headline {
-  margin-top: 6px;
-  font-size: 13px;
-  color: #7a8491;
-}
-.face-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
-}
-.face-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #f2f6fa;
-  color: #5c6b7a;
+.pv-foot {
+  margin-top: 8px;
   font-size: 11px;
-}
-.face-tag.is-hidden {
-  opacity: 0.5;
-  text-decoration: line-through;
-}
-.face-tag em {
-  margin-left: 4px;
-  font-style: normal;
-  font-size: 10px;
+  color: #909399;
+  text-align: center;
 }
 .order-presets {
   display: flex;
