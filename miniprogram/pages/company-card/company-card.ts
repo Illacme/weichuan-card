@@ -138,6 +138,8 @@ Page({
     // 0124：企业门户页留资入口与承接方（来自 /api/team.leadEntry）。
     // admin = 线索只进管理员待办；staff = 派给指定员工。空时不渲染底部卡片。
     leadEntry: null as any,
+    // 与员工名片页 leadEntrySub 逐字同口径的整句邀请话术，不做缩短改写。
+    leadEntrySub: '',
     services: [],
     serviceIconsFail: '',
     list: [],
@@ -399,6 +401,8 @@ Page({
         // 否则管理员取消配置后访客还会一直被默默改道。
         if (key > 0) clearEntryStaff(key)
       }
+      // 与员工名片页同口径：对外承诺天数只在 0~30 内生效，拼出的邀请话术也与员工页逐字一致。
+      const leadPromiseDays = Math.max(0, Math.min(30, Math.floor(Number(r.leadEntry?.promiseDays) || 0)))
       this.setData({
         booting: false,
         bootFade: true,
@@ -413,6 +417,10 @@ Page({
         honorImgsFail: '',
         heroFail: '',
         portalFace,
+        leadEntrySub:
+          leadPromiseDays > 0
+            ? `想进一步了解？留个电话，我会在 ${leadPromiseDays} 天内联系您`
+            : '想进一步了解？留个电话，我会尽快联系您',
         leadEntry:
           r.leadEntry && (r.leadEntry.target === 'admin' || Number(r.leadEntry.staffId) > 0)
             ? {
@@ -420,7 +428,7 @@ Page({
                 staffId: Number(r.leadEntry.staffId) || 0,
                 name: String(r.leadEntry.name || ''),
                 title: String(r.leadEntry.title || ''),
-                promiseDays: Math.max(0, Math.min(30, Math.floor(Number(r.leadEntry.promiseDays) || 0))),
+                promiseDays: leadPromiseDays,
                 entryTitle: String(r.leadEntry.entryTitle || ''),
               }
             : null,

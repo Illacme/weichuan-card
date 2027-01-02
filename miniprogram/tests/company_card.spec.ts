@@ -227,9 +227,20 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxml).toContain('class="cc-lead-entry-chip"')
     expect(wxml).toContain("{{leadEntry.entryTitle || '留下联系方式'}}")
     expect(wxml.indexOf('cc-lead-entry')).toBeGreaterThan(wxml.indexOf('查看全部 {{total}} 位同事'))
-    // 副标题保持与员工名片页一致的一行联系时限，不堆第二行承接人把卡片撑高；
-    // 承接方在进入留资页后的「联系方式将发送给 …」与提交结果里告知。
-    expect(wxml).toMatch(/class="cc-lead-entry-sub">\{\{leadEntry\.promiseDays > 0 \?/)
+    // 副标题逐字沿用员工名片页的完整邀请话术（不许简化成「我们会尽快与您联系」），
+    // 仍保持单行，不堆第二行承接人把卡片撑高；承接方在进入留资页后与提交结果里告知。
+    expect(wxml).toContain('class="cc-lead-entry-sub">{{leadEntrySub}}</view>')
+    const cardTs = read('pages/company-card/company-card.ts')
+    const empTs = readFileSync(resolve(miniRoot, 'pages/index/index.ts'), 'utf8')
+    for (const phrase of [
+      '想进一步了解？留个电话，我会尽快联系您',
+      '想进一步了解？留个电话，我会在 ${leadPromiseDays} 天内联系您',
+    ]) {
+      expect(empTs, `员工页含原话术：${phrase}`).toContain(phrase)
+    }
+    expect(cardTs).toContain('想进一步了解？留个电话，我会尽快联系您')
+    expect(cardTs).toContain('想进一步了解？留个电话，我会在 ${leadPromiseDays} 天内联系您')
+    expect(cardTs).not.toContain('我们会尽快与您联系')
     expect(wxml).not.toContain('receiverText')
     expect(wxml).not.toContain('cc-lead-entry-promise')
     expect(wxss).toContain('.cc-lead-entry {')

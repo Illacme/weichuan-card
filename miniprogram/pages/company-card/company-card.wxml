@@ -218,14 +218,15 @@
   </view>
 
   <!-- 0124：访客留资入口放在内容流末尾的独立底部卡片，与员工名片页同款
-       「左侧标题 + 单行副标题、右侧主色胶囊」呈现；副标题保持与员工页一致的
-       联系时限一句话，不加第二行，避免把卡片撑成两行影响美观。
+       「左侧标题 + 单行副标题、右侧主色胶囊」呈现；副标题逐字沿用员工页
+       「想进一步了解？留个电话，我会尽快联系您 / 我会在 N 天内联系您」，
+       不简化、不加第二行承接人，避免把卡片撑成两行影响美观。
        承接人由进入留资页后的「联系方式将发送给 …」与提交结果告知。
        关闭入口或指定员工停用时整块收起。 -->
   <view wx:if="{{leadEntry}}" class="cc-lead-entry" bindtap="onLeadTap" hover-class="cc-lead-entry-hover">
     <view class="cc-lead-entry-txt">
       <view class="cc-lead-entry-title">{{leadEntry.entryTitle || '留下联系方式'}}</view>
-      <view class="cc-lead-entry-sub">{{leadEntry.promiseDays > 0 ? '我们会在 ' + leadEntry.promiseDays + ' 天内联系您' : '我们会尽快与您联系'}}</view>
+      <view class="cc-lead-entry-sub">{{leadEntrySub}}</view>
     </view>
     <view class="cc-lead-entry-chip">去填写</view>
   </view>

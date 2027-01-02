@@ -494,7 +494,7 @@ describe('content/MpSettings', () => {
     expect(mpMocks.getMpEntry).not.toHaveBeenCalled()
   })
 
-  it('自定义字段内嵌时不再重复「保存字段值」，由父切换栏的「保存」提交当前范围', async () => {
+  it('自定义字段内嵌时不再重复「保存字段值」，由父切换栏的「保存本页」提交当前范围', async () => {
     const { w } = await mountPage('?tab=custom-fields')
     const fieldsText = pane(w, 'custom-fields').text()
     expect(fieldsText).not.toContain('保存字段值')
@@ -987,7 +987,7 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getPosterTemplate).toHaveBeenCalledTimes(1)
   })
 
-  it('海报模板页：切换栏「保存」提交企业模板维度（不含个人标语 / 位移 / 日期样式）', async () => {
+  it('对外物料页：切换栏「保存本页」提交企业海报模板与对外分享维度（不含个人标语 / 位移 / 日期样式）', async () => {
     const { w } = await mountPage('?tab=poster')
     const save = w
       .find('.tab-actions')
