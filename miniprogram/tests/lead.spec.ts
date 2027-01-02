@@ -147,7 +147,20 @@ describe('lead 页提交校验', () => {
       sessionId: mocks.sessionId,
       consent: true,
     })
-    expect(['scan', 'share_card', 'search', 'poster', 'unknown', 'other']).toContain(body.source)
+    expect(['scan', 'share_card', 'search', 'poster', 'company', 'unknown', 'other']).toContain(body.source)
+  })
+
+  it('从企业入口进入门户页留资时保留 company 来源，不被降为 unknown', async () => {
+    mocks.source = 'company'
+    const p = await loadPage()
+    fill(p)
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadId: 1, revokeToken: 'tok-1' } })
+
+    await p.onSubmit()
+    await flush()
+
+    expect(mocks.request.mock.calls[0][2].source).toBe('company')
   })
 
   it('来源不在白名单时归 unknown，不让后端归一逻辑悄悄改写', async () => {

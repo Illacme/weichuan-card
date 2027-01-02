@@ -21,7 +21,7 @@ const COMPANY_MAX = 80
 const NEED_MAX = 500
 // 与后端 statSourceTypes 一致：端上推导可能返回空串，留资必须带合法来源，
 // 识别不了就归 unknown，避免整条线索被后端归一逻辑悄悄改写。
-const SOURCE_WHITELIST = ['scan', 'share_card', 'search', 'poster', 'unknown', 'other']
+const SOURCE_WHITELIST = ['scan', 'share_card', 'search', 'poster', 'company', 'unknown', 'other']
 
 function readRevoke(): { token: string; staffId: number } {
   let token = ''
