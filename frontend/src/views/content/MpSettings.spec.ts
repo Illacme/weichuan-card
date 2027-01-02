@@ -456,13 +456,13 @@ describe('content/MpSettings', () => {
     expect(mpMocks.getMpEntry).not.toHaveBeenCalled()
   })
 
-  it('「我的行业包」只读页不渲染保存按钮，但保留重新加载与刷新缓存', async () => {
+  it('「我的行业包」只读页不渲染保存按钮，保留重新加载', async () => {
     const { w } = await mountPage('?tab=industry-pack')
     const actions = w.find('.tab-actions')
     expect(actions.exists()).toBe(true)
     expect(actions.text()).not.toContain('保存')
     expect(actions.text()).toContain('重新加载')
-    expect(actions.text()).toContain('刷新缓存')
+    expect(actions.text()).not.toContain('刷新缓存')
   })
 
   it('平台超管也看得到「我的行业包」页签：按当前企业显示，不按身份拦截', async () => {
@@ -504,7 +504,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text() === '保存')
+      .find((b: any) => b.text() === '保存本页')
     expect(save).toBeDefined()
     await save!.trigger('click')
     await flush()
@@ -516,7 +516,7 @@ describe('content/MpSettings', () => {
   it('自定义字段页的「重新加载」重读字段定义，企业范围下「保存」可用', async () => {
     const { w } = await mountPage('?tab=custom-fields')
     // 空字段列表 + 企业范围：默认可保存（没有员工选择门槛）
-    let save = w.findAll('.el-button').find((b: any) => b.text() === '保存')!
+    let save = w.findAll('.el-button').find((b: any) => b.text() === '保存本页')!
     expect(save.attributes('disabled')).toBeUndefined()
 
     const reload = w.findAll('.el-button').find((b: any) => b.text() === '重新加载')!
@@ -586,44 +586,49 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout).toHaveBeenCalledTimes(2)
   })
 
-  // 「重新加载 / 保存」按钮上移到父组件「小程序设置」的页签切换栏，三个页签共用同一组：
-  // 切到哪个页就操作哪个内嵌子组件的 load/save，所以每个页签右侧都该出现这组按钮
-  // （风格页的保存文案为「保存风格」，其余为「保存」），不再只有风格页才有。
-  it('每个页签的切换栏右侧都出现「保存 / 重新加载」，风格页的保存叫「保存风格」', async () => {
+  // 「重新加载 / 保存本页」按钮上移到父组件「小程序设置」的页签切换栏，各页签共用同一组：
+  // 切到哪个页就操作哪个内嵌子组件的 load/save；保存文案统一「保存本页」，不再随页签漂移；
+  // 缓存刷新只在保存成功后以状态条出现，不再常驻成第三个技术按钮。
+  it('每个页签的切换栏右侧统一出现「保存本页 / 重新加载」，刷新缓存不常驻', async () => {
     const { w } = await mountPage('?tab=entry')
     let actions = w.find('.tab-actions')
     expect(actions.exists()).toBe(true)
-    expect(actions.text()).toContain('保存')
+    expect(actions.text()).toContain('保存本页')
     expect(actions.text()).toContain('重新加载')
+    expect(actions.text()).not.toContain('刷新缓存')
 
     await pickTab(w, 'appearance')
     actions = w.find('.tab-actions')
-    expect(actions.exists()).toBe(true)
-    expect(actions.text()).toContain('保存')
-    expect(actions.text()).toContain('重新加载')
+    expect(actions.text()).toContain('保存本页')
 
     await pickTab(w, 'theme')
     actions = w.find('.tab-actions')
-    expect(actions.exists()).toBe(true)
-    expect(actions.text()).toContain('保存风格')
+    expect(actions.text()).toContain('保存本页')
     expect(actions.text()).toContain('重新加载')
-    // 刷新缓存是全局操作，不属于任何页签，三个页签下都该显示
-    expect(actions.text()).toContain('刷新缓存')
+    expect(actions.text()).not.toContain('保存风格')
+    expect(actions.text()).not.toContain('刷新缓存')
   })
 
-  it('点「刷新缓存」调公开接口缓存刷新，且不顺手提交当前页表单', async () => {
+  it('保存后出现「让访客立即看到」入口，点它只刷新缓存且不顺手提交当前页表单', async () => {
     const { w } = await mountPage('?tab=appearance')
-    const refresh = w
+    expect(w.find('.save-status').exists()).toBe(false)
+    const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('刷新缓存'))
+      .find((b: any) => b.text().includes('保存本页'))
+    await save!.trigger('click')
+    await flush()
+    expect(contentMocks.saveHomeLayout).toHaveBeenCalledTimes(1)
+
+    const refresh = w.find('.save-status').findAll('.el-button')
+      .find((b: any) => b.text().includes('让访客立即看到'))
     expect(refresh).toBeDefined()
     await refresh!.trigger('click')
     await flush()
 
     expect(settingsMocks.refreshPublicCache).toHaveBeenCalledTimes(1)
     // 刷新缓存与保存是两个独立动作：不能把当前页的草稿顺手提交上去
-    expect(contentMocks.saveHomeLayout).not.toHaveBeenCalled()
+    expect(contentMocks.saveHomeLayout).toHaveBeenCalledTimes(1)
   })
 
   it('点切换栏上的「重新加载」会重新拉取模板清单（风格页，重试预览图）', async () => {
@@ -639,12 +644,12 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout.mock.calls.length).toBeGreaterThan(before)
   })
 
-  it('点切换栏上的「保存风格」只提交两轴 styleId/brandColorId（风格页）', async () => {
+  it('点切换栏上的「保存本页」只提交两轴 styleId/brandColorId（风格页）', async () => {
     const { w } = await mountPage('?tab=theme')
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     expect(save).toBeDefined()
     await save!.trigger('click')
     await flush()
@@ -664,7 +669,7 @@ describe('content/MpSettings', () => {
 
   // LOGO 的预览要按「当前风格」摆姿态（标准/浅墨贴右、暖色换到姓名下方、青色落在头像左侧），
   // 所以风格一存就得让样式页重读。不接线的话预览会停在旧姿态，客户照着调、越调越偏。
-  it('保存风格后通知样式页刷新 LOGO 预览姿态', async () => {
+  it('保存本页后通知样式页刷新 LOGO 预览姿态', async () => {
     // 先进样式页让 HomeLayout 挂载（页签 lazy，从没打开过就没有实例），再切去风格页保存。
     const { w } = await mountPage('?tab=appearance')
     await pickTab(w, 'theme')
@@ -674,7 +679,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     await save!.trigger('click')
     await flush()
 
@@ -695,7 +700,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     await save!.trigger('click')
     await flush()
     // HomeLayout.save 只发 saveHomeLayout；这一次 getHomeLayout 只能来自外观页 refreshReadOnly
@@ -726,7 +731,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     expect(save).toBeDefined()
     await save!.trigger('click')
     await flush()
@@ -757,7 +762,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     expect(save).toBeDefined()
     expect(save!.attributes('disabled')).toBeDefined()
     expect(w.find('.load-fail-alert').exists()).toBe(true)
@@ -768,7 +773,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     expect(save).toBeDefined()
     await save!.trigger('click')
     await flush()
@@ -829,7 +834,7 @@ describe('content/MpSettings', () => {
     })
   })
 
-  // 0124：访客留资与门户员工名片墙已迁到「企业门面」页签；保存该页时两接口一起提交，
+  // 0124：访客留资与门户员工名片墙已迁到「企业门户页」页签；保存该页时两接口一起提交，
   // 且六项留资/名片墙字段只提交本页持有的子集，不碰「内容与展示」的板块顺序等字段。
   it('企业门面页签保存时一并提交访客留资与门户员工名片墙配置', async () => {
     contentMocks.getHomeLayout.mockResolvedValue({
@@ -845,7 +850,7 @@ describe('content/MpSettings', () => {
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
-      .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
+      .find((b: any) => b.text().includes('保存本页'))
     await save!.trigger('click')
     await flush()
     await flush()
@@ -886,6 +891,31 @@ describe('content/MpSettings', () => {
     expect(pane(w, 'theme').find('.tab-intro').text()).toContain('长什么样')
   })
 
+  // 信息架构收口：七个页签各有统一导语；「企业门面」按页面对象改名为「企业门户页」，
+  // 页内按访客第一眼顺序排（形象 → 留资 → 名片墙 → 其他展示位置折叠区）。
+  it('七个页签统一导语，企业门户页按访客顺序排列并把低频展示位置收进折叠区', async () => {
+    const { w } = await mountPage()
+    const labels = w.findAll('.tab').map((b: any) => b.text())
+    expect(labels).toContain('企业门户页')
+    expect(labels).not.toContain('企业门面')
+
+    for (const name of ['entry', 'org-identity', 'appearance', 'theme', 'poster', 'industry-pack', 'custom-fields']) {
+      await pickTab(w, name)
+      expect(pane(w, name).find('.tab-intro').text().length, `${name} 缺统一导语`).toBeGreaterThan(20)
+    }
+
+    const src = (f: string) => readFileSync(resolve(process.cwd(), 'src/views/content/' + f), 'utf-8')
+    const org = src('MpOrgIdentity.vue')
+    const face = org.indexOf('<PortalFaceConfig')
+    const visitor = org.indexOf('<PortalVisitorConfig')
+    const other = org.indexOf('class="fold-head"')
+    expect(face).toBeGreaterThan(0)
+    expect(visitor).toBeGreaterThan(face)
+    expect(other).toBeGreaterThan(visitor)
+    expect(org).toContain('const otherOpen = ref(false)')
+    expect(src('MpEntry.vue')).toContain('小程序设置 → 企业门户页 → 门户员工名片墙')
+  })
+
   // 源码级守门：防止「切换栏不再固定顶部」或「按钮又退回卡片里」这类只改样式/位置的回归。
   it('标签页切换栏在滚动时固定顶部，且两个按钮与页签在同一行（自有 sticky 栏）', async () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/content/MpSettings.vue'), 'utf-8')
@@ -916,7 +946,7 @@ describe('content/MpSettings', () => {
     expect(src).toContain('ref="fieldsRef"')
   })
 
-  // 手机端 6 个页签 + 3 个按钮同排会溢出 375px 屏：改为两行、页签横滑、按钮等宽均分。
+  // 手机端 7 个页签 + 2 个按钮同排会溢出 375px 屏：改为两行、页签横滑、按钮等宽均分。
   it('手机端页签栏换两行，保存/重新加载不被挤出屏幕', () => {
     const src = readFileSync(resolve(process.cwd(), 'src/views/content/MpSettings.vue'), 'utf-8')
     expect(src, '根节点未接 isPhone 断点').toContain(":class=\"{ 'phone-mode': isPhone }\"")

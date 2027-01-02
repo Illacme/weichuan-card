@@ -202,7 +202,7 @@
               已隐藏：生成名片海报
             </span>
           </div>
-          <div class="pane-hint">预览窗按 375×812 真机比例显示；切换右侧选项即可换图，点页签右上角的「保存风格」才会生效。展示信息在「内容与展示」页签调整。</div>
+          <div class="pane-hint">预览窗按 375×812 真机比例显示；切换右侧选项即可换图，点页签右上角的「保存本页」才会生效。展示信息在「内容与展示」页签调整。</div>
         </div>
       </aside>
 
@@ -291,7 +291,7 @@
           </div>
           <div class="strength-hint">
             仅在未设置首页背景图时生效（设了背景图时顶部渐变被整幅盖住）；顶栏文字会随浓度自动切换深浅以保证可读。
-            此处选择随「保存风格」一起生效，与背景设置互不覆盖。
+            此处选择随「保存本页」一起生效，与背景设置互不覆盖。
           </div>
         </div>
 
@@ -305,7 +305,7 @@
           </div>
           <!-- 整套预设一键套用：白名单与预设组合都来自后端合同层，端上不硬编码。
                选中预设只是把它的 variants 展开进 layoutVariants，与逐模块选择完全等价，
-               仍走同一次「保存风格」。 -->
+               仍走同一次「保存本页」。 -->
           <div v-if="applyablePresets.length" class="preset-apply">
             <div class="preset-apply-head">
               <span class="preset-apply-head-left">
@@ -1145,7 +1145,7 @@ async function refreshReadOnly() {
   }
 }
 
-// 操作按钮（重新加载 / 保存风格）已上移到父组件「小程序设置」的页签切换栏，
+// 操作按钮（重新加载 / 保存本页）已上移到父组件「小程序设置」的页签切换栏，
 // 通过 ref 调用本组件暴露的 load / save；loading / saving / templates 一并暴露，
 // 供父组件驱动按钮的 loading 与 disabled 态。
 defineExpose({ load, save, refreshReadOnly, loading, saving, templates })

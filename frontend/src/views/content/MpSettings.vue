@@ -1,8 +1,8 @@
 <template>
   <div class="mp-settings" :class="{ 'phone-mode': isPhone }">
     <!-- 自有的标签页切换栏：① 复用 el-tabs 的页签切换 / lazy 挂载能力，但隐藏其原生
-         header（hidden-header），改用这里的 .tabs-bar 渲染页签，方便把「保存 / 重新加载 /
-         刷新缓存」按钮放在同一行最右侧；
+         header（hidden-header），改用这里的 .tabs-bar 渲染页签，方便把「保存本页 /
+         重新加载」按钮放在同一行最右侧；
          ② .tabs-bar 在页面滚动时固定顶部（sticky），管理员翻阅 12 张风格卡时仍能随时点
          页签或右侧按钮，不必滚回顶部。tab 同时驱动 el-tabs 的 v-model 与这里的选中态。 -->
     <div class="tabs-bar">
@@ -18,10 +18,11 @@
           @click="switchTab(t.name)"
         >{{ t.label }}</button>
       </div>
-      <!-- 可写页签共用「保存 / 重新加载」按钮：操作哪个页就驱动哪个内嵌子组件的
-           load/save（见脚本里的 activeRef）。风格页的保存文案为「保存风格」、且有范围说明，
-           其余页叫「保存」。「我的行业包」只读，不渲染保存按钮，但重新加载仍共用。
-           自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。 -->
+      <!-- 可写页签共用「保存本页 / 重新加载」：操作哪个页就驱动哪个内嵌子组件的
+           load/save（见脚本里的 activeRef），保存文案不再随页签漂移。
+           「我的行业包」只读，不渲染保存按钮，但重新加载仍共用。
+           自定义字段页的保存只提交当前范围的字段值，字段定义仍由页内按钮操作。
+           缓存刷新不再常驻成第三个技术按钮，改在保存成功后以状态条出现。 -->
       <div class="tab-actions">
         <span v-if="pageDirty" class="save-dirty">有未保存的修改</span>
         <el-button
@@ -33,30 +34,28 @@
           @click="onSaveActive"
         >{{ saveLabel }}</el-button>
         <el-button :icon="Refresh" :loading="activeLoading" @click="onReloadActive">重新加载</el-button>
-        <!-- 刷新缓存与「保存 / 重新加载」是三个独立动作：保存写内容、重新加载重读本页
-             表单，而刷新缓存只把公开接口版本号 +1，让端上换 ?cv=N 缓存键绕过旧副本。
-             放在最右侧是因为它是全局操作、不作用于某个页签；与系统设置页的
-             「立即刷新缓存」调用同一接口，管理员不必切到那一页去点。 -->
-        <el-button
-          :loading="refreshingCache"
-          :disabled="refreshingCache"
-          title="让访客下次进入小程序立刻看到刚保存的配置（不改动当前页表单）"
-          @click="onRefreshCache"
-        >刷新缓存</el-button>
       </div>
     </div>
 
-    <!-- 手机端 6 个页签横滑，给一条明确提示，避免右侧页签被误以为不存在。 -->
+    <!-- 保存成功后的生效入口：缓存刷新只在需要让访客立刻看到时出现，
+         与「保存本页」分开，避免三个技术按钮常驻让人分不清各自管什么。 -->
+    <div v-if="savedNotice" class="save-status">
+      <span>本页已保存</span>
+      <el-button link type="primary" :loading="refreshingCache" @click="onRefreshCache">让访客立即看到</el-button>
+    </div>
+
+    <!-- 手机端 7 个页签横滑，给一条明确提示，避免右侧页签被误以为不存在。 -->
     <p v-if="isPhone" class="phone-tabs-hint">左右滑动切换页签</p>
 
     <el-tabs v-model="tab" class="hidden-header" @tab-change="syncQuery">
       <el-tab-pane label="访客先看到谁" name="entry" lazy>
+        <p class="tab-intro">决定访客直接打开小程序（不带二维码参数）时先看到企业门户页，还是某位员工的名片；员工码与企业码不受影响。</p>
         <MpEntry ref="entryRef" embedded />
       </el-tab-pane>
-      <!-- 企业门面（0113；0117 归并；0124 迁入访客留资与门户员工名片墙）：
-           门面副标题、平台门户企业卡片展示三项，加访客留资（含门户页线索承接方）
-           与门户员工名片墙。同属企业对外露出与访客接待的配置，唯一编辑入口都在这里。 -->
-      <el-tab-pane label="企业门面" name="org-identity" lazy>
+      <!-- 企业门户页：门面形象 → 访客留资 → 员工名片墙按访客第一眼顺序排，
+           员工「我的」页首屏与平台门户企业卡片低频，收进页末「其他展示位置」折叠区。 -->
+      <el-tab-pane label="企业门户页" name="org-identity" lazy>
+        <p class="tab-intro">决定企业门户页的门面形象、访客留资由谁承接与是否展示员工名片墙；员工「我的」页首屏与平台门户企业卡片在页末展开。</p>
         <MpOrgIdentity ref="orgIdentityRef" embedded />
       </el-tab-pane>
       <!-- 两个页签按用户心智切分（2026-12-28 收敛重复配置）：
@@ -86,11 +85,13 @@
       <!-- 我的行业包从独立菜单并进来：它是开通时套用的只读预设与历史，
            不是可编辑的小程序配置。页面只认当前企业，不按登录身份分流。 -->
       <el-tab-pane label="我的行业包" name="industry-pack" lazy>
+        <p class="tab-intro">开通行业包时套用的外观、内容与海报预设及历次应用记录，只读；不改变当前已保存的设置。</p>
         <MyIndustryPack ref="packRef" embedded />
       </el-tab-pane>
       <!-- 自定义字段原是企业内容下的独立菜单，低频且不属于「写内容」主流程，
            并入这里作为第五页签；原路径重定向到 ?tab=custom-fields。 -->
       <el-tab-pane label="自定义字段" name="custom-fields" lazy>
+        <p class="tab-intro">定义名片「补充信息」里的企业专属字段并填写内容；留空不展示，行业包升级不会覆盖已填的值。</p>
         <CustomFields ref="fieldsRef" embedded />
       </el-tab-pane>
     </el-tabs>
@@ -98,7 +99,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -112,14 +113,14 @@ import MyIndustryPack from './MyIndustryPack.vue'
 import CustomFields from './CustomFields.vue'
 import MpOrgIdentity from './MpOrgIdentity.vue'
 
-// 小程序端「访客第一眼」的三件事 + 两项低频配置：
+// 小程序端「访客第一眼」的三件事 + 三项低频配置：
 //   ① 入口：扫体验版二维码 / 直接打开（裸启动）时，先看到企业门户页还是某位员工的名片；
-//   ② 内容与展示：名片首页的板块顺序、显示内容与档位，以及两个详情页是否显示「更新于」；
-//   ③ 外观风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）、
+//   ② 企业门户页：门面形象、访客留资承接方、员工名片墙，以及收在折叠区的
+//      员工「我的」页首屏副标题与平台门户企业卡片展示三项；
+//   ③ 内容与展示：名片首页的板块顺序、显示内容与档位，以及两个详情页是否显示「更新于」；
+//   ④ 外观风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）、
 //      模块变体、整页背景与名片卡背景、分享封面；
-//   ④ 我的行业包：开通时套用的只读预设与历史，低频但查客诉时要用；
-//   ⑤ 企业门面：独立版「我的」首屏门面副标题（0113）+ 平台门户企业卡片展示三项（0117）；
-//   ⑥ 自定义字段：行业包带入或自建的字段及字段值，低频且不是写内容主流程。
+//   ⑤ 海报模板 / 我的行业包（只读）/ 自定义字段。
 // 前三件各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
 // 而不是一个表单；第四件只读，不提供保存按钮；第五件的保存只提交当前范围的字段值。
 // 菜单只留「小程序设置」一项——客户配的是「我的小程序长什么样」与这两项低频配置，
@@ -133,7 +134,7 @@ const TABS_META: { name: TabName; label: string }[] = [
   { name: 'appearance', label: '内容与展示' },
   { name: 'theme', label: '外观风格' },
   { name: 'poster', label: '海报模板' },
-  { name: 'org-identity', label: '企业门面' },
+  { name: 'org-identity', label: '企业门户页' },
   { name: 'industry-pack', label: '我的行业包' },
   { name: 'custom-fields', label: '自定义字段' },
 ]
@@ -194,7 +195,7 @@ const activeDisabled = computed(() => {
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
   // 「海报模板」页：与内容页同理，首次拉取失败时表单停在默认值上，保存会覆盖已有模板。
   if (tab.value === 'poster') return !((posterRef.value as any)?.canSave ?? true)
-  // 「企业门面」页：与公司信息共用 /admin/company-info，首次拉取失败时禁止保存，
+  // 「企业门户页」：与公司信息共用 /admin/company-info，首次拉取失败时禁止保存，
   // 以免表单停在空值上覆盖企业全称 / LOGO / 地址等其它字段。
   if (tab.value === 'org-identity') return !((orgIdentityRef.value as any)?.canSave ?? true)
   // 「内容与展示」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
@@ -203,7 +204,7 @@ const activeDisabled = computed(() => {
   return !((appearanceRef.value as any)?.canSave ?? true)
 })
 // 可写页签里会做脏检查的三页：「内容与展示」（HomeLayout）、「海报模板」
-// （PosterTemplate）、「企业门面」（MpOrgIdentity），各自暴露 dirty。有未保存修改时
+// （PosterTemplate）、「企业门户页」（MpOrgIdentity），各自暴露 dirty。有未保存修改时
 // 保存按钮旁给出提示，切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签保持直接切换。
 const pageDirty = computed(
   () =>
@@ -226,9 +227,13 @@ async function confirmDiscard(): Promise<boolean> {
 async function switchTab(name: TabName) {
   if (name === tab.value) return
   if (pageDirty.value && !(await confirmDiscard())) return
+  savedNotice.value = false
   tab.value = name
   syncQuery()
 }
+watch(pageDirty, (dirty) => {
+  if (dirty) savedNotice.value = false
+})
 // 离开本路由（切侧边菜单 / 关标签页）时同样先确认：用全局 beforeEach 注册并在卸载时
 // 注销，而不是 onBeforeRouteLeave——后者要求组件在 RouterView 内，单测直接挂载时
 // 会刷警告，且行为等价。
@@ -245,9 +250,12 @@ onBeforeUnmount(() => {
   if (removeLeaveGuard) removeLeaveGuard()
   removeLeaveGuard = null
 })
-// 保存按钮文案：外观页叫「保存风格」，其余叫「保存」，与各自独立页保持一致。
-const saveLabel = computed(() => (tab.value === 'theme' ? '保存风格' : '保存'))
-// 仅风格页的保存有「不改动其它设置」的范围说明。
+// 所有可写页签统一「保存本页」：保存作用域都只作用于当前页签，
+// 不再让文案随页签漂移（此前风格页叫「保存风格」、其余叫「保存」）。
+const saveLabel = '保存本页'
+// 保存成功后的生效状态条：切页签 / 重新加载 / 再次编辑时自动收起。
+const savedNotice = ref(false)
+// 仅风格页与自定义字段页额外补充保存范围说明。
 const saveTitle = computed(() =>
   tab.value === 'theme'
     ? '仅提交外观相关设置（风格 / 配色 / 变体 / 背景 / 分享封面），不改动板块顺序、显示内容与详情页时间显示。'
@@ -258,6 +266,7 @@ const saveTitle = computed(() =>
         : ''
 )
 function onReloadActive() {
+  savedNotice.value = false
   ;(activeRef.value as any)?.load?.()
 }
 async function onSaveActive() {
@@ -265,6 +274,7 @@ async function onSaveActive() {
   if (tab.value === 'industry-pack') return
   const active = activeRef.value as any
   await active?.save?.()
+  savedNotice.value = true
   // 外观保存成功后，「内容与展示」页的 LOGO 预览要换成新风格的姿态：它按当前风格
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，
   // 不重载那一页的表单，客户在那边未保存的编辑不会被冲掉。
@@ -400,7 +410,21 @@ async function onRefreshCache() {
   line-height: 1.6;
   white-space: nowrap;
 }
-/* 手机端页签栏改两行：6 个页签 + 3 个操作按钮同排时，375px 屏上按钮会被挤出可视区。
+/* 保存成功后的生效状态条：紧贴吸顶栏下方，不抢表单空间 */
+.save-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 10px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #f0f9eb;
+  border: 1px solid #e1f3d8;
+  color: #67a84b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* 手机端页签栏改两行：7 个页签 + 2 个操作按钮同排时，375px 屏上按钮会被挤出可视区。
    页签独占一行横向滑动（.phone-mode .tabs 见 responsive.css），按钮另起一行等宽均分，
    两行都完整可点，吸顶行为不变。 */
 .phone-mode .tabs-bar {

@@ -41,7 +41,7 @@
         </div>
       </div>
       <p class="page-hint">这里填的值就是访客在名片「补充信息」里看到的内容。留空即不展示；企业共用 = 全员同一份，每位员工 = 各填各的；行业包升级不会覆盖这里的值。</p>
-      <p v-if="props.embedded" class="page-hint">填好后用页面右上角「保存」提交当前范围的值。</p>
+      <p v-if="props.embedded" class="page-hint">填好后用页面右上角「保存本页」提交当前范围的值。</p>
 
       <el-form label-width="110px" class="values-form">
         <el-form-item label="填写范围">

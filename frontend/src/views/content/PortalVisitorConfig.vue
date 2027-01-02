@@ -79,7 +79,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { getHomeLayout, saveHomeLayout } from '@/api/content'
 import { listEmployees } from '@/api/employees'
 
-// 访客留资 + 门户员工名片墙：从「内容与展示」迁到「企业门面」页签统一维护，
+// 访客留资 + 门户员工名片墙：从「内容与展示」迁到「企业门户页」页签统一维护，
 // 仍经 /api/admin/home-layout 读写且只提交本组件持有的六项（后端指针语义），
 // 不会冲掉「内容与展示」页的板块顺序 / 风格等配置。
 const props = defineProps<{ embedded?: boolean }>()
@@ -187,7 +187,7 @@ async function save(silent = false) {
       showTeamWall: form.showTeamWall,
     })
     savedSnapshot.value = snapshot()
-    if (!silent) ElMessage.success('已保存企业门面设置，访客下次进入小程序即可看到')
+    if (!silent) ElMessage.success('已保存企业门户页设置，访客下次进入小程序即可看到')
   } catch {
     /* 拦截器已提示 */
   } finally {

@@ -219,7 +219,7 @@ describe('content/MpOrgIdentity', () => {
     expect(infoSrc).not.toContain('portalTagline')
     expect(infoSrc).not.toContain('portalAddress')
     const settingsSrc = readFileSync(resolve(__dirname, 'MpSettings.vue'), 'utf-8')
-    expect(settingsSrc).toContain('<el-tab-pane label="企业门面" name="org-identity" lazy>')
+    expect(settingsSrc).toContain('<el-tab-pane label="企业门户页" name="org-identity" lazy>')
     expect(settingsSrc).toContain("tab.value === 'org-identity'")
   })
 

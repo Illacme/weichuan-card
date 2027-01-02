@@ -235,7 +235,7 @@ describe('自定义字段管理页', () => {
     expect(w.findAll('button').some((b) => b.text() === '刷新')).toBe(false)
     expect(w.findAll('button').some((b) => b.text() === '保存字段值')).toBe(false)
     expect(w.findAll('button').some((b) => b.text() === '新增字段')).toBe(true)
-    expect(w.text()).toContain('右上角「保存」')
+    expect(w.text()).toContain('右上角「保存本页」')
   })
 
   it('内嵌时向父切换栏暴露 load/save/canSave，保存只提交字段值', async () => {

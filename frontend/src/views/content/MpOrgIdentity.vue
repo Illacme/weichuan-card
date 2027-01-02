@@ -1,105 +1,111 @@
 <template>
   <el-card :class="{ 'phone-mode': isPhone }">
     <el-alert type="info" :closable="false" show-icon class="scope-tip">
-      <template #title>企业门面展示</template>
+      <template #title>企业门户页设置</template>
       <div class="scope-tip-body">
-        这一页集中配置企业对外展示的门面与访客接待方式：员工打开小程序时「我的」页首屏的门面副标题、
-        平台门户企业卡片上的行业标签 / 一句话简介 / 区域地址，以及访客留资入口（含门户页线索由谁承接）
-        与门户员工名片墙，以及企业门户页专属的门面形象与内容取舍。副标题留空会用默认文案，企业卡片的三项留空则不展示。
-        本页的门面副标题作用于员工「我的」页首屏，行业标签 / 一句话简介 / 区域地址作用于平台门户的企业卡片；
-        企业门户页的形象与展示内容在本页底部单独设置，员工在个人名片页自选的风格不会影响门户页。
+        这一页按访客第一眼的顺序配置：企业门户页的门面形象与内容取舍、访客留资由谁承接、是否展示员工名片墙。
+        员工「我的」页首屏与平台门户企业卡片在页末「其他展示位置」展开。副标题留空会用默认文案，企业卡片的三项留空则不展示。
+        员工在个人名片页自选的风格不会影响门户页；企业统一的风格与配色同时作用于员工名片页与企业门户页。
       </div>
     </el-alert>
 
-    <h4 class="section-title">小程序「我的」页首屏</h4>
-    <el-form :model="form" label-width="110px" style="max-width: 640px">
-      <el-form-item label="门面副标题">
-        <el-input
-          v-model="form.mpOrgTagline"
-          maxlength="40"
-          show-word-limit
-          :disabled="saving"
-          placeholder="默认：企业专属数字名片 · 连接每一次商务相遇"
-        />
-        <div class="field-tip">
-          企业 LOGO 与企业名下方的一行副标题，用于交代企业身份。留空使用默认文案
-          <code>{{ DEFAULT_ORG_TAGLINE }}</code>；在平台门户里，访客身份由顶部企业切换条承担，不展示这一行。
-        </div>
-      </el-form-item>
-    </el-form>
-
-    <div class="preview-box">
-      <div class="preview-label">小程序「我的」首屏效果</div>
-      <div class="preview-line">{{ form.shortName || form.fullName || '企业名称' }}</div>
-      <div class="preview-sub">{{ form.mpOrgTagline.trim() || DEFAULT_ORG_TAGLINE }}</div>
-    </div>
-
-    <!-- 0117：平台门户企业卡片展示（原在「公司信息」页）。与门面副标题同属企业对外露出的
-         门面信息，收在同一页签统一配置；三项各自独立留空即不展示，卡片退回「名称 + LOGO」。 -->
-    <h4 class="section-title">平台门户企业卡片展示</h4>
-    <el-form :model="form" label-width="110px" style="max-width: 640px">
-      <el-form-item label="行业标签">
-        <el-input
-          v-model="form.portalIndustry"
-          maxlength="20"
-          show-word-limit
-          placeholder="如：工业除尘"
-        />
-        <div class="field-tip">显示在卡片名称右侧的小徽标，最多 20 字；留空不显示</div>
-      </el-form-item>
-      <el-form-item label="一句话简介">
-        <el-input
-          v-model="form.portalTagline"
-          maxlength="40"
-          show-word-limit
-          placeholder="如：专注车间除尘 20 年"
-        />
-        <div class="field-tip">展示在卡片名称下方一行，最多 40 字；留空不显示</div>
-      </el-form-item>
-      <el-form-item label="区域地址">
-        <el-input
-          v-model="form.portalAddress"
-          maxlength="40"
-          show-word-limit
-          placeholder="如：江苏苏州"
-        />
-        <div class="field-tip">建议填城市 / 区域，门户列表里一行展示；留空不显示</div>
-      </el-form-item>
-    </el-form>
-
-      <div class="preview-box">
-      <div class="preview-label">平台门户「选择企业」列表里的企业卡片效果</div>
-      <div class="portal-card">
-        <div class="portal-card-logo">{{ logoMark }}</div>
-        <div class="portal-card-body">
-          <div class="portal-card-head">
-            <span class="portal-card-name">{{ form.shortName || form.fullName || '企业名称' }}</span>
-            <span class="portal-card-industry" v-if="form.portalIndustry.trim()">
-              {{ form.portalIndustry.trim() }}
-            </span>
-          </div>
-          <div class="portal-card-tagline" v-if="form.portalTagline.trim()">
-            {{ form.portalTagline.trim() }}
-          </div>
-          <div
-            class="portal-card-sub"
-            v-if="form.shortName && form.fullName && form.fullName !== form.shortName"
-          >
-            {{ form.fullName }}
-          </div>
-          <div class="portal-card-address" v-if="form.portalAddress.trim()">
-            {{ form.portalAddress.trim() }}
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 访客留资与门户员工名片墙：与企业外部门面同属「访客第一眼看到什么」，
-         从「内容与展示」迁来此处统一维护；保存时与本页门面字段一起提交。 -->
+    <!-- 访客第一眼优先：门面形象 → 访客留资 → 员工名片墙；
+         低频的员工「我的」页首屏与平台门户企业卡片收进页末折叠区。 -->
+    <PortalFaceConfig ref="faceRef" :company-name="form.shortName || form.fullName" />
     <PortalVisitorConfig ref="visitorRef" embedded />
 
-    <!-- 企业门户页专属门面：头图、一句话介绍与四项内容显隐，只作用于企业门户页。 -->
-    <PortalFaceConfig ref="faceRef" :company-name="form.shortName || form.fullName" />
+    <div class="other-fold">
+      <button type="button" class="fold-head" :aria-expanded="otherOpen" @click="otherOpen = !otherOpen">
+        <span class="fold-caret" :class="{ open: otherOpen }"></span>
+        <span>其他展示位置</span>
+        <span class="fold-sub">员工「我的」页首屏 · 平台门户企业卡片</span>
+      </button>
+      <div v-show="otherOpen" class="fold-body">
+        <h4 class="section-title">小程序「我的」页首屏</h4>
+        <el-form :model="form" label-width="110px" style="max-width: 640px">
+          <el-form-item label="门面副标题">
+            <el-input
+              v-model="form.mpOrgTagline"
+              maxlength="40"
+              show-word-limit
+              :disabled="saving"
+              placeholder="默认：企业专属数字名片 · 连接每一次商务相遇"
+            />
+            <div class="field-tip">
+              企业 LOGO 与企业名下方的一行副标题，用于交代企业身份。留空使用默认文案
+              <code>{{ DEFAULT_ORG_TAGLINE }}</code>；在平台门户里，访客身份由顶部企业切换条承担，不展示这一行。
+            </div>
+          </el-form-item>
+        </el-form>
+
+        <div class="preview-box">
+          <div class="preview-label">小程序「我的」首屏效果</div>
+          <div class="preview-line">{{ form.shortName || form.fullName || '企业名称' }}</div>
+          <div class="preview-sub">{{ form.mpOrgTagline.trim() || DEFAULT_ORG_TAGLINE }}</div>
+        </div>
+
+        <!-- 0117：平台门户企业卡片展示（原在「公司信息」页）。与门面副标题同属企业对外露出的
+             门面信息，收在同一页签统一配置；三项各自独立留空即不展示，卡片退回「名称 + LOGO」。 -->
+        <h4 class="section-title">平台门户企业卡片展示</h4>
+        <el-form :model="form" label-width="110px" style="max-width: 640px">
+          <el-form-item label="行业标签">
+            <el-input
+              v-model="form.portalIndustry"
+              maxlength="20"
+              show-word-limit
+              placeholder="如：工业除尘"
+            />
+            <div class="field-tip">显示在卡片名称右侧的小徽标，最多 20 字；留空不显示</div>
+          </el-form-item>
+          <el-form-item label="一句话简介">
+            <el-input
+              v-model="form.portalTagline"
+              maxlength="40"
+              show-word-limit
+              placeholder="如：专注车间除尘 20 年"
+            />
+            <div class="field-tip">展示在卡片名称下方一行，最多 40 字；留空不显示</div>
+          </el-form-item>
+          <el-form-item label="区域地址">
+            <el-input
+              v-model="form.portalAddress"
+              maxlength="40"
+              show-word-limit
+              placeholder="如：江苏苏州"
+            />
+            <div class="field-tip">建议填城市 / 区域，门户列表里一行展示；留空不显示</div>
+          </el-form-item>
+        </el-form>
+
+          <div class="preview-box">
+          <div class="preview-label">平台门户「选择企业」列表里的企业卡片效果</div>
+          <div class="portal-card">
+            <div class="portal-card-logo">{{ logoMark }}</div>
+            <div class="portal-card-body">
+              <div class="portal-card-head">
+                <span class="portal-card-name">{{ form.shortName || form.fullName || '企业名称' }}</span>
+                <span class="portal-card-industry" v-if="form.portalIndustry.trim()">
+                  {{ form.portalIndustry.trim() }}
+                </span>
+              </div>
+              <div class="portal-card-tagline" v-if="form.portalTagline.trim()">
+                {{ form.portalTagline.trim() }}
+              </div>
+              <div
+                class="portal-card-sub"
+                v-if="form.shortName && form.fullName && form.fullName !== form.shortName"
+              >
+                {{ form.fullName }}
+              </div>
+              <div class="portal-card-address" v-if="form.portalAddress.trim()">
+                {{ form.portalAddress.trim() }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
   </el-card>
 </template>
 
@@ -111,8 +117,9 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import PortalVisitorConfig from './PortalVisitorConfig.vue'
 import PortalFaceConfig from './PortalFaceConfig.vue'
 
-// 0113：门面副标题归「小程序设置 → 企业门面」页签（与 model.DefaultMPOrgTagline /
-// 小程序 DEFAULT_ORG_SUBTITLE 同文案）。后台留空 = 回落默认，存量租户零视觉突变。
+// 门面副标题归「小程序设置 → 企业门户页」页签的「其他展示位置」（与
+// model.DefaultMPOrgTagline / 小程序 DEFAULT_ORG_SUBTITLE 同文案）。
+// 后台留空 = 回落默认，存量企业零视觉突变。
 const DEFAULT_ORG_TAGLINE = '企业专属数字名片 · 连接每一次商务相遇'
 
 // embedded=true：内嵌在「小程序设置」页签里，保存 / 重新加载由父组件切换栏统一提供。
@@ -125,6 +132,8 @@ const faceRef = ref<InstanceType<typeof PortalFaceConfig> | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const loadOk = ref(false)
+// 低频的两处展示位置默认收起，管理员打开页签先看到门户页形象与访客接待设置
+const otherOpen = ref(false)
 
 // 与 /admin/company-info 共用一份数据：门面副标题与门户卡片三项（0117）都归本页维护，
 // 保存时把公司信息其余字段原样带回（后端虽已是指针语义，这里保持整单提交的习惯，
@@ -222,7 +231,7 @@ async function save() {
     saved.portalAddress = form.portalAddress
     await visitorRef.value?.save?.(true)
     await faceRef.value?.save?.(true)
-    ElMessage.success('已保存企业门面设置，访客下次进入小程序即可看到')
+    ElMessage.success('已保存企业门户页设置，访客下次进入小程序即可看到')
   } catch {
     /* 拦截器已提示 */
   } finally {
@@ -371,5 +380,49 @@ defineExpose({ load, save, loading: isLoading, saving: isSaving, canSave, dirty 
 }
 .phone-mode :deep(.el-form) {
   max-width: 100%;
+}
+/* 低频展示位置折叠区：默认收起，点开后与上方设置同一套表单节奏 */
+.other-fold {
+  margin-top: 24px;
+  border-top: 1px solid #ebeef5;
+}
+.fold-head {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fafbfc;
+  cursor: pointer;
+  font-size: 13px;
+  color: #303133;
+  text-align: left;
+}
+.fold-head:hover {
+  background: #f5f7fa;
+}
+.fold-caret {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 5px solid #909399;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform .18s ease;
+}
+.fold-caret.open {
+  transform: rotate(90deg);
+}
+.fold-sub {
+  margin-left: auto;
+  font-size: 12px;
+  color: #909399;
+}
+.fold-body {
+  padding-top: 4px;
 }
 </style>
