@@ -935,6 +935,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 加开关之前的行为：既有企业的获客入口不会因为多了个开关就消失，
 		// 也不会被替企业许下它没答应的时限。
 		showLeadEntry, leadPromiseDays := true, 0
+		// 0124：门户页留资默认归企业管理员统一承接，不悄悄派给某位员工。
+		portalLeadTarget, portalLeadStaffID := model.PortalLeadTargetAdmin, int64(0)
 		// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），缺省 default = 跟随风格 / 系统字体 / 原字重。
 		coverNameAlign := model.CoverNameAlignDefault
 		coverNameFont := model.CoverNameFontDefault
@@ -998,6 +1000,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 一个谁也调不回去的数。
 			showLeadEntry = hl.ShowLeadEntry
 			leadPromiseDays = model.ClampLeadPromiseDays(hl.LeadPromiseDays)
+			if t := model.NormalizePortalLeadTarget(hl.PortalLeadTarget); t != "" {
+				portalLeadTarget = t
+			}
+			portalLeadStaffID = hl.PortalLeadStaffID
 			coverNameAlign = model.NormalizeCoverNameAlign(hl.CoverNameAlign)
 			coverNameFont = model.NormalizeCoverNameFont(hl.CoverNameFont)
 			coverNameWeight = model.NormalizeCoverNameWeight(hl.CoverNameWeight)
@@ -1059,6 +1065,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"projectTimeMode":  projectMode, "serviceTimeMode": serviceMode,
 			"logoSize": logoSize, "logoAlign": logoAlign,
 			"showLeadEntry": showLeadEntry, "leadPromiseDays": leadPromiseDays,
+			"portalLeadTarget": portalLeadTarget, "portalLeadStaffId": portalLeadStaffID,
 			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
 			"coverNameSize": coverNameSize,
@@ -1156,6 +1163,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			// 「只改 LOGO 档位」的保存会把它写成 false，企业会以为线索功能坏了。
 			ShowLeadEntry   *bool `json:"showLeadEntry"`
 			LeadPromiseDays *int  `json:"leadPromiseDays"`
+			// 0124：门户页访客留资承接方与指定员工，指针语义同上。
+			PortalLeadTarget  *string `json:"portalLeadTarget"`
+			PortalLeadStaffID *int64  `json:"portalLeadStaffId"`
 			// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），同属「名片页面样式」页签。
 			// 指针语义同上：风格页只提交两轴时不能把客户配好的档位冲回缺省。
 			CoverNameAlign  *string `json:"coverNameAlign"`
@@ -1360,6 +1370,32 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			v := model.ClampLeadPromiseDays(*req.LeadPromiseDays)
 			req.LeadPromiseDays = &v
 		}
+		// 0124：门户留资承接方校验。发给管理员时强制清空指定员工，避免库里留着
+		// 旧员工编号造成「界面说管理员、实际仍派给员工」的错配；
+		// 指定员工时必须明确选一位本企业在职员工，不允许静默回落到任意人。
+		if req.PortalLeadTarget != nil {
+			t := model.NormalizePortalLeadTarget(*req.PortalLeadTarget)
+			if t == "" {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "访客留资承接方式不受支持"})
+				return
+			}
+			req.PortalLeadTarget = &t
+			if t == model.PortalLeadTargetAdmin {
+				zero := int64(0)
+				req.PortalLeadStaffID = &zero
+			} else if req.PortalLeadStaffID == nil || *req.PortalLeadStaffID <= 0 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请先选择承接员工"})
+				return
+			}
+		}
+		if req.PortalLeadStaffID != nil && *req.PortalLeadStaffID > 0 {
+			var emp model.Employee
+			if err := db.First(&emp, "staff_id = ? AND company_id = ? AND status = ?",
+				*req.PortalLeadStaffID, cid, "enabled").Error; err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "所选员工不存在或已停用"})
+				return
+			}
+		}
 		// 简介截断行数原地写回指针（与 CategoryLimit / LeadPromiseDays 同一手法）：
 		// 0 是合法值（= 不截断），不能用局部变量零值当「未提交」标记，
 		// 否则「把截断关掉」这次保存会被当成没提交，客户怎么点都关不掉。
@@ -1483,8 +1519,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				LogoAlign: model.DefaultLogoAlign,
 				// 0072：新行同样显式带缺省。ShowLeadEntry 缺省 true 是硬要求——
 				// GORM 的 default tag 对 bool 零值会生效，但显式写出来更抗「有人改了 tag」。
-				ShowLeadEntry:   true,
-				LeadPromiseDays: 0,
+				ShowLeadEntry:     true,
+				LeadPromiseDays:   0,
+				PortalLeadTarget:  model.PortalLeadTargetAdmin,
+				PortalLeadStaffID: 0,
 				// 0073：新行显式带缺省档，避免 tag 被改后静默变成空串。
 				CoverNameAlign:  model.CoverNameAlignDefault,
 				CoverNameFont:   model.CoverNameFontDefault,
@@ -1592,6 +1630,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.LeadPromiseDays != nil {
 				created.LeadPromiseDays = *req.LeadPromiseDays
+			}
+			if req.PortalLeadTarget != nil {
+				created.PortalLeadTarget = *req.PortalLeadTarget
+			}
+			if req.PortalLeadStaffID != nil {
+				created.PortalLeadStaffID = *req.PortalLeadStaffID
 			}
 			if req.CoverNameAlign != nil {
 				created.CoverNameAlign = *req.CoverNameAlign
@@ -1770,6 +1814,12 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.LeadPromiseDays != nil {
 				upd["lead_promise_days"] = *req.LeadPromiseDays
 			}
+			if req.PortalLeadTarget != nil {
+				upd["portal_lead_target"] = *req.PortalLeadTarget
+			}
+			if req.PortalLeadStaffID != nil {
+				upd["portal_lead_staff_id"] = *req.PortalLeadStaffID
+			}
 			// 封面图名称四档只在本次显式提交时写：风格页只提交两轴时不能冲回缺省。
 			if req.CoverNameAlign != nil {
 				upd["cover_name_align"] = *req.CoverNameAlign
@@ -1921,7 +1971,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"featuredTouched": req.FeaturedCount != nil || req.FeaturedEffect != nil || req.FeaturedSwipeEnabled != nil,
 				"teamWallTouched": req.ShowTeamWall != nil,
 				"logoTouched":     logoSize != "" || logoAlign != "",
-				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil,
+				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil || req.LeadEntryTitle != nil || req.PortalLeadTarget != nil || req.PortalLeadStaffID != nil,
 			},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})

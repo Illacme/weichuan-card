@@ -122,9 +122,9 @@ Page({
     // 彻底解耦（不会在经典业绩里重复）。空数组整块收起，加载失败静默降级。
     honors: [],
     honorImgsFail: '',
-    // 0123：企业门户页留资承接人（来自 /api/team.leadReceiver）。空时不渲染入口，
-    // 不把访客送进一条没有归属员工的线索。
-    leadReceiver: null as any,
+    // 0124：企业门户页留资入口与承接方（来自 /api/team.leadEntry）。
+    // admin = 线索只进管理员待办；staff = 派给指定员工。空时不渲染底部卡片。
+    leadEntry: null as any,
     services: [],
     serviceIconsFail: '',
     list: [],
@@ -381,14 +381,15 @@ Page({
         featuredHasMore: featured.length > 0,
         honors,
         honorImgsFail: '',
-        leadReceiver:
-          r.leadReceiver && Number(r.leadReceiver.staffId) > 0
+        leadEntry:
+          r.leadEntry && (r.leadEntry.target === 'admin' || Number(r.leadEntry.staffId) > 0)
             ? {
-                staffId: Number(r.leadReceiver.staffId),
-                name: String(r.leadReceiver.name || ''),
-                title: String(r.leadReceiver.title || ''),
-                promiseDays: Math.max(0, Math.min(30, Math.floor(Number(r.leadReceiver.promiseDays) || 0))),
-                entryTitle: String(r.leadReceiver.entryTitle || ''),
+                target: r.leadEntry.target === 'admin' ? 'admin' : 'staff',
+                staffId: Number(r.leadEntry.staffId) || 0,
+                name: String(r.leadEntry.name || ''),
+                title: String(r.leadEntry.title || ''),
+                promiseDays: Math.max(0, Math.min(30, Math.floor(Number(r.leadEntry.promiseDays) || 0))),
+                entryTitle: String(r.leadEntry.entryTitle || ''),
               }
             : null,
         services,
@@ -467,16 +468,25 @@ Page({
     wx.previewImage({ current: (cur && cur.certificate) || urls[0], urls })
   },
 
-  // 0123：企业门户页留资。承接人由后端按「默认进入员工 / 首个启用员工」选定，
-  // 参数与员工名片页一致（owner / title / promise），留资页的承接人提示、
+  // 0124：企业门户页留资。承接方由管理员在「企业门面」配置：
+  //   - admin：只带 target=admin + companyId，线索进管理员待办，不派给员工；
+  //   - staff：带 staffId / owner / title，与员工名片页口径一致。
   // 承诺天数、明示同意、撤回凭据与既有线索闭环全部原样生效。
   onLeadTap() {
-    const lr: any = this.data.leadReceiver
-    if (!lr || !lr.staffId) return
-    const q = ['staffId=' + lr.staffId]
-    if (lr.name) q.push('owner=' + encodeURIComponent(lr.name))
-    if (lr.title) q.push('title=' + encodeURIComponent(lr.title))
-    if (lr.promiseDays > 0) q.push('promise=' + lr.promiseDays)
+    const le: any = this.data.leadEntry
+    if (!le) return
+    const q: string[] = []
+    if (le.target === 'admin') {
+      const cid = Number(this.data.companyId)
+      if (!cid) return
+      q.push('target=admin', 'companyId=' + cid)
+    } else {
+      if (!le.staffId) return
+      q.push('staffId=' + le.staffId)
+      if (le.name) q.push('owner=' + encodeURIComponent(le.name))
+      if (le.title) q.push('title=' + encodeURIComponent(le.title))
+    }
+    if (le.promiseDays > 0) q.push('promise=' + le.promiseDays)
     wx.navigateTo({ url: '/pages/lead/lead?' + q.join('&') })
   },
 

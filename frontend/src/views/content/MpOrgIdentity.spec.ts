@@ -54,6 +54,22 @@ const ElInput = defineComponent({
     @input="$emit('update:modelValue', $event.target.value)" />`,
 })
 
+// 访客留资 / 门户员工名片墙已迁到独立的 PortalVisitorConfig.vue 并有自己的单测；
+// 本页只验证与「公司信息」共用的门面字段，故把子块替成轻量桩。
+const PortalVisitorConfigStub = defineComponent({
+  name: 'PortalVisitorConfig',
+  setup(_, { expose }) {
+    expose({
+      load: async () => {},
+      save: async () => {},
+      loading: false,
+      saving: false,
+      canSave: true,
+      dirty: false,
+    })
+    return () => null
+  },
+})
 const mountOpts = {
   global: {
     stubs: {
@@ -62,6 +78,7 @@ const mountOpts = {
       'el-form': ElForm,
       'el-form-item': ElFormItem,
       'el-input': ElInput,
+      PortalVisitorConfig: PortalVisitorConfigStub,
     },
   },
 }
@@ -101,6 +118,7 @@ describe('content/MpOrgIdentity', () => {
   it('加载公司信息后显示默认门面副标题预览', async () => {
     const w = page()
     await Promise.resolve()
+    await Promise.resolve()
     await nextTick()
     expect(mocks.getCompanyInfo).toHaveBeenCalledTimes(1)
     expect((w.vm as any).canSave).toBe(true)
@@ -112,11 +130,13 @@ describe('content/MpOrgIdentity', () => {
   it('保存时把其余公司信息字段原样带回，只改 mpOrgTagline', async () => {
     const w = page()
     await Promise.resolve()
+    await Promise.resolve()
     await nextTick()
     const input = w.find('input.el-input')
     await input.setValue('以官方身份，连接每一次商务相遇')
     expect((w.vm as any).dirty).toBe(true)
     ;(w.vm as any).save()
+    await Promise.resolve()
     await Promise.resolve()
     await Promise.resolve()
     await nextTick()
@@ -147,12 +167,14 @@ describe('content/MpOrgIdentity', () => {
     }))
     const w = page()
     await Promise.resolve()
+    await Promise.resolve()
     await nextTick()
     expect((w.find('input.el-input').element as HTMLInputElement).value).toBe('朗汇官方数字名片')
     expect(w.find('.preview-sub').text()).toBe('朗汇官方数字名片')
     await w.find('input.el-input').setValue('')
     expect(w.find('.preview-sub').text()).toBe(DEFAULT_TAGLINE)
     ;(w.vm as any).save()
+    await Promise.resolve()
     await Promise.resolve()
     await nextTick()
     expect(mocks.saveCompanyInfo.mock.calls[0][0].mpOrgTagline).toBe('')
@@ -162,6 +184,7 @@ describe('content/MpOrgIdentity', () => {
   it('首次加载失败时禁止保存，避免空表单覆盖已有公司信息', async () => {
     mocks.getCompanyInfo.mockRejectedValueOnce(new Error('network'))
     const w = page()
+    await Promise.resolve()
     await Promise.resolve()
     await nextTick()
     expect((w.vm as any).canSave).toBe(false)
@@ -199,6 +222,7 @@ describe('content/MpOrgIdentity', () => {
     }))
     const w = page()
     await Promise.resolve()
+    await Promise.resolve()
     await nextTick()
 
     expect(inputByPlaceholder(w, '如：工业除尘').element.value).toBe('工业除尘')
@@ -227,6 +251,7 @@ describe('content/MpOrgIdentity', () => {
     ;(w.vm as any).save()
     await Promise.resolve()
     await Promise.resolve()
+    await Promise.resolve()
     await nextTick()
     expect(mocks.saveCompanyInfo).toHaveBeenCalledTimes(1)
     const payload = mocks.saveCompanyInfo.mock.calls[0][0]
@@ -242,6 +267,7 @@ describe('content/MpOrgIdentity', () => {
   // 老后端 / 未配置企业：接口没有三项时按空串处理，不出现 undefined，预览退回只显示名称
   it('门户卡片三项缺省时按空串回显，预览不渲染空节点', async () => {
     const w = page()
+    await Promise.resolve()
     await Promise.resolve()
     await nextTick()
     expect(inputByPlaceholder(w, '如：工业除尘').element.value).toBe('')

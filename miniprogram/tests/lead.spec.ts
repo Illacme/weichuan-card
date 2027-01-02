@@ -193,7 +193,7 @@ describe('lead 页撤回凭据与撤回', () => {
     const p = await submitOk()
 
     expect(storage.get('wc_lead_revoke_token')).toBe('tok-123')
-    expect(storage.get('wc_lead_revoke_staff')).toBe(42)
+    expect(storage.get('wc_lead_revoke_staff')).toBe('staff:42')
     expect(p.data.done).toBe(true)
     expect(p.data.token).toBe('tok-123')
     expect(p.data.restored).toBe(false)
@@ -299,7 +299,7 @@ describe('lead 页撤回凭据与撤回', () => {
   })
 
   it('两把写入只成功一把：清掉半写入，不让下一位名片主人误进成功态', async () => {
-    // readRevoke 把 staffId=0 当「任意名片主人」。只写进 token 不写 staffId，
+    // readRevoke 把空承接方当「任意对象」。只写进 token 不写承接方，
     // 下一位访客扫另一位员工的码，会被顶成「你已留过联系方式」。
     wxStub.setStorageSync = vi.fn((k: string) => {
       if (k === 'wc_lead_revoke_staff') throw new Error('setStorageSync:fail')
@@ -414,6 +414,83 @@ describe('留资页名片主人提示', () => {
     const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
     expect(wxml).toMatch(/class="lead-owner" wx:if="\{\{ownerName\}\}"/)
     expect(wxml).toContain('联系方式将发送给')
+  })
+})
+
+// 0124：企业门户页可配置「发给管理员 / 指定员工」。发给管理员时线索 staffId=0、
+// 只进管理员待办；端上必须凭 companyId 提交，且撤回凭据按承接方隔离。
+describe('门户页发给管理员的留资', () => {
+  async function loadAdmin(options: any = { target: 'admin', companyId: 101 }) {
+    await import('../pages/lead/lead')
+    const p = makeInstance(capturedPage())
+    p.onLoad(options)
+    return p
+  }
+
+  it('凭 target=admin + companyId 进入，提示发给企业管理员，不带 staffId', async () => {
+    const p = await loadAdmin()
+    expect(p.data.target).toBe('admin')
+    expect(p.data.companyId).toBe(101)
+    expect(p.data.staffId).toBe(0)
+    expect(p.data.ownerKey).toBe('admin:101')
+    expect(p.data.ownerName).toBe('企业管理员')
+    fill(p)
+    p.toggleAgree()
+    mocks.request.mockResolvedValueOnce({ code: 0, data: { leadId: 10, revokeToken: 'tok-admin' } })
+    await p.onSubmit()
+    await flush()
+    expect(mocks.request.mock.calls[0][2]).toMatchObject({
+      target: 'admin', companyId: 101, consent: true,
+    })
+    expect(mocks.request.mock.calls[0][2].staffId).toBeUndefined()
+    expect(storage.get('wc_lead_revoke_staff')).toBe('admin:101')
+  })
+
+  it('admin 缺少 companyId 或混入 staffId：提示并返回，不发请求', async () => {
+    for (const opts of [{ target: 'admin' }, { target: 'admin', companyId: 101, staffId: 7 }]) {
+      vi.resetModules()
+      installPageCapture()
+      const p = await loadAdmin(opts)
+      fill(p)
+      p.toggleAgree()
+      expect(lastToast()).toContain('名片信息有误')
+      await p.onSubmit()
+      expect(mocks.request).not.toHaveBeenCalled()
+    }
+  })
+
+  it('撤回凭据按承接方隔离：同企业恢复成功态，换企业 / 换员工填新表', async () => {
+    storage.set('wc_lead_revoke_token', 'tok-admin')
+    storage.set('wc_lead_revoke_staff', 'admin:101')
+    const same = await loadAdmin()
+    expect(same.data.done).toBe(true)
+    expect(same.data.restored).toBe(true)
+
+    vi.resetModules()
+    installPageCapture()
+    const otherCompany = await loadAdmin({ target: 'admin', companyId: 202 })
+    expect(otherCompany.data.done).toBe(false)
+    expect(otherCompany.data.token).toBe('')
+
+    vi.resetModules()
+    installPageCapture()
+    const staff = await loadPage(42)
+    expect(staff.data.done).toBe(false)
+  })
+
+  it('老版本纯数字撤回凭据按 staff:<n> 归一，不丢本机撤回入口', async () => {
+    storage.set('wc_lead_revoke_token', 'tok-old')
+    storage.set('wc_lead_revoke_staff', 42)
+    const p = await loadPage(42)
+    expect(p.data.done).toBe(true)
+    expect(p.data.restored).toBe(true)
+    expect(p.data.ownerKey).toBe('staff:42')
+  })
+
+  it('恢复态文案不写死「这位名片主人」，兼容管理员承接', () => {
+    const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
+    expect(wxml).toContain('信息已提交给企业。')
+    expect(wxml).not.toContain('信息已提交给这位名片主人')
   })
 })
 

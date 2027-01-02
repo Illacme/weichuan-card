@@ -65,17 +65,18 @@ CREATE TABLE IF NOT EXISTS company_infos (
   short_name VARCHAR(64) NOT NULL DEFAULT '',
   company_id BIGINT NOT NULL DEFAULT 1,
   UNIQUE INDEX uk_company_info_company (company_id),
-  mp_entry_mode VARCHAR(16) NOT NULL DEFAULT 'portal' COMMENT '小程序裸启动落地页：portal=企业门户页 / staff=指定员工名片',
-  mp_entry_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT 'mode=staff 时的员工 staff_id；0 表示未指定（回落企业门户页）',
+  mp_entry_mode VARCHAR(16) NOT NULL DEFAULT 'portal'
+  COMMENT '小程序裸启动落地页：portal=企业门户页 / staff=指定员工名片',
+  mp_entry_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT 'mode=staff 时的员工 staff_id；0 表示未指定（回落名片墙）',
   company_name_scale VARCHAR(16) NOT NULL DEFAULT 'large' COMMENT '首页公司名展示档位 large/medium/small/hidden',
   mp_org_tagline VARCHAR(80) NOT NULL DEFAULT ''
   COMMENT '独立版我的页企业门面副标题，空=默认文案（0113）',
   portal_industry VARCHAR(20) NOT NULL DEFAULT ''
-  COMMENT '平台门户卡片·行业标签，空=不展示（0117）',
+    COMMENT '平台门户卡片·行业标签（0117），空串=不展示',
   portal_tagline VARCHAR(40) NOT NULL DEFAULT ''
-  COMMENT '平台门户卡片·一句话简介，空=不展示（0117）',
+    COMMENT '平台门户卡片·一句话简介（0117），空串=不展示',
   portal_address VARCHAR(40) NOT NULL DEFAULT ''
-  COMMENT '平台门户卡片·区域/地址，空=不展示（0117）'
+    COMMENT '平台门户卡片·区域/地址（0117），空串=不展示'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_profiles (
@@ -250,7 +251,9 @@ CREATE TABLE IF NOT EXISTS home_layouts (
   staff_card_bg_enabled TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '是否允许员工在员工端自选名片卡背景与遮罩，缺省 0',
   show_poster_card TINYINT(1) NOT NULL DEFAULT 1
-  COMMENT '名片首页是否显示生成名片海报卡片，默认1=显示（0108）'
+  COMMENT '名片首页是否显示生成名片海报卡片，默认1=显示（0108）',
+  portal_lead_target VARCHAR(16) NOT NULL DEFAULT 'admin' COMMENT '门户页访客留资承接方：admin=企业管理员，staff=指定员工',
+  portal_lead_staff_id BIGINT NOT NULL DEFAULT 0 COMMENT '门户页指定承接员工编号（portal_lead_target=staff 时生效，0=未指定）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS stat_events (
@@ -859,7 +862,6 @@ CREATE TABLE IF NOT EXISTS weekly_reports (
   shares INT NOT NULL DEFAULT 0 COMMENT '区间发起分享次数（share 事件数，含名片转发与海报分享）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='每周经营周报快照与去重（C2，0110）';
 
--- 0122：资质荣誉独立表（与业绩分类解耦，门户页专属证书墙）
 CREATE TABLE IF NOT EXISTS company_honors (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   company_id BIGINT NOT NULL COMMENT '所属企业 ID（与 companies.id 同口径）',

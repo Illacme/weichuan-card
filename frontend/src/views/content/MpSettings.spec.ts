@@ -29,6 +29,18 @@ const mpMocks = vi.hoisted(() => ({
 const contentMocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(),
   saveHomeLayout: vi.fn(async (_p: any) => ({ code: 0 })),
+  getCompanyInfo: vi.fn(async (): Promise<any> => ({
+    fullName: '廊坊市朗汇机电设备有限公司',
+    shortName: '朗汇机电',
+    mpOrgTagline: '',
+    address: '',
+    tel: '',
+    logo: '',
+    portalIndustry: '',
+    portalTagline: '',
+    portalAddress: '',
+  })),
+  saveCompanyInfo: vi.fn(async (_p: any) => ({ code: 0 })),
   getPosterTemplate: vi.fn(),
   savePosterTemplate: vi.fn(async (_p: any) => ({ layout: {}, configured: true })),
   resetPosterTemplate: vi.fn(async () => ({ layout: {}, configured: false })),
@@ -767,8 +779,6 @@ describe('content/MpSettings', () => {
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
-      // 0115：门户员工名片墙对新建企业默认关闭（mock 未下发 → 按关闭提交）
-      showTeamWall: false,
       featuredRatio: 'none',
       // 0050 两个名称开关 + 0065 精选案例名称缺省 false：封面图里已经画了名称，再渲染一行就是重复
       showCategoryName: false,
@@ -782,10 +792,6 @@ describe('content/MpSettings', () => {
       // 0053 LOGO 尺寸 / 位置同理：不提交就等于「后台调了、小程序没动」
       logoSize: 'large',
       logoAlign: 'right',
-      // 0072 留资入口开关与对外承诺天数：漏提交就是「后台关掉了、名片页还在收线索」，
-      // 或「后台填了 5 天、访客仍然只看到尽快」。
-      showLeadEntry: false,
-      leadPromiseDays: 5,
       coverNameAlign: 'default',
       coverNameFont: 'default',
       coverNameWeight: 'default',
@@ -820,34 +826,38 @@ describe('content/MpSettings', () => {
       cardCodeBadgeStyle: 'corner',
       codeModalStyle: 'classic',
       introClamp: 0,
-      leadEntryTitle: '',
     })
   })
 
-  // 后端还没升级（响应里没有这两个字段）时，开关必须显示成「显示」、天数为 0。
-  // 用 === true 判断就会在旧后端下把开关显示成「不显示」——客户会以为留资功能
-  // 坏了，接着一保存就可能把入口真的关掉（获客通道静默消失）。
-  it('旧后端未下发留资两项时按缺省回显（显示 + 不承诺），不误判成关闭', async () => {
+  // 0124：访客留资与门户员工名片墙已迁到「企业门面」页签；保存该页时两接口一起提交，
+  // 且六项留资/名片墙字段只提交本页持有的子集，不碰「内容与展示」的板块顺序等字段。
+  it('企业门面页签保存时一并提交访客留资与门户员工名片墙配置', async () => {
     contentMocks.getHomeLayout.mockResolvedValue({
       order: ['achievement', 'service'],
-      bgImage: '',
-      bgMask: 0,
       styleId: 'default',
       brandColorId: null,
       templateEntitled: true,
       templates: [],
-      // 刻意不带 showLeadEntry / leadPromiseDays
+      // 刻意不带留资 / 名片墙字段，验证旧后端的缺省回显
     })
-    const { w } = await mountPage('?tab=appearance')
+    const { w } = await mountPage('?tab=org-identity')
+    await flush()
     const save = w
       .find('.tab-actions')
       .findAll('.el-button')
       .find((b: any) => b.text().includes('保存') && !b.text().includes('保存风格'))
     await save!.trigger('click')
     await flush()
-    const payload = contentMocks.saveHomeLayout.mock.calls.at(-1)![0]
-    expect(payload.showLeadEntry).toBe(true)
-    expect(payload.leadPromiseDays).toBe(0)
+    await flush()
+    expect(contentMocks.saveCompanyInfo).toHaveBeenCalledTimes(1)
+    expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
+      showLeadEntry: true,
+      leadEntryTitle: '',
+      leadPromiseDays: 0,
+      portalLeadTarget: 'admin',
+      portalLeadStaffId: 0,
+      showTeamWall: false,
+    })
   })
 
   // 两个配置页签按用户心智改名：外观页管「长什么样」、内容页管「放什么 / 显示哪些」，

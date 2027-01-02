@@ -192,34 +192,49 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(types).not.toContain('portalHonorCategoryID')
   })
 
-  it('0123：企业门户页留资入口复用既有线索闭环，承接人由 /api/team 下发', () => {
+  it('0124：门户页留资改为内容流末尾底部卡片，支持发给管理员或指定员工', () => {
     const ts = read('pages/company-card/company-card.ts')
     const wxml = read('pages/company-card/company-card.wxml')
     const wxss = read('pages/company-card/company-card.wxss')
     const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
-    // 后端按默认进入员工 / 首个启用员工选定唯一承接人，受 showLeadEntry 控制，不带 PII
-    expect(go).toMatch(/"leadReceiver":\s+leadReceiver/)
-    expect(go).toContain('show_lead_entry, lead_promise_days, lead_entry_title')
+    // 后端按企业门面配置的承接方下发 leadEntry；admin 不带任何员工信息，
+    // staff 只在指定员工在职时下发；既无员工也不误派给其他人。
+    expect(go).toMatch(/"leadEntry":\s+leadEntry/)
+    expect(go).toContain('portal_lead_target, portal_lead_staff_id')
+    expect(go).toContain('"target": portalLeadTarget')
     expect(go).toContain('"entryTitle": leadEntryTitle')
     expect(go).toContain('"staff_id = ? AND company_id = ? AND status = ?"')
-    // 不多发一趟请求，从主体响应透传并校验 staffId
-    expect(ts).toContain('leadReceiver: null as any')
-    expect(ts).toContain('r.leadReceiver && Number(r.leadReceiver.staffId) > 0')
-    expect(ts).toContain('leadReceiver:')
-    // 跳转参数与留资页同口径（owner / title / promise），不产生无主线索
-    expect(ts).toMatch(/onLeadTap\(\) \{[\s\S]*'owner='[\s\S]*'promise='[\s\S]*'\/pages\/lead\/lead\?'/)
-    expect(ts).not.toContain("'/pages/lead/lead?staffId=0'")
-    // 入口在企业身份卡内，无电话无地址时也能单独出现；无承接人时不渲染
-    expect(wxml).toContain('company.tel || company.address || (leadReceiver && leadReceiver.staffId)')
-    expect(wxml).toMatch(/wx:if="\{\{leadReceiver && leadReceiver\.staffId\}\}" bindtap="onLeadTap"/)
-    expect(wxml).toContain('class="cc-contact-icon cc-icon-lead"')
-    expect(wxml).toContain('class="cc-contact-act cc-act-arrow"')
-    expect(wxml).toContain("{{leadReceiver.entryTitle || '留下联系方式'}}")
-    expect(wxss).toContain('.cc-icon-lead')
-    expect(wxss).toContain('.cc-act-arrow')
-    // 后台沿用既有「留资入口」开关，文案点明两页同控
-    const layout = readFileSync(resolve(repoRoot, 'frontend/src/views/content/HomeLayout.vue'), 'utf8')
-    expect(layout).toContain('员工名片页与企业门户页的「留下联系方式」入口')
+    expect(go).not.toContain('Order("staff_id asc")')
+    // 不多发一趟请求，从主体响应透传并校验承接方
+    expect(ts).toContain('leadEntry: null as any')
+    expect(ts).toContain("r.leadEntry && (r.leadEntry.target === 'admin' || Number(r.leadEntry.staffId) > 0)")
+    expect(ts).toContain('leadEntry:')
+    // admin 只带 target=admin + companyId；staff 带 staffId / owner / title / promise
+    const tap = /onLeadTap\(\) \{([\s\S]*?)\n  \}/.exec(ts)
+    expect(tap, 'company-card.ts 里找不到 onLeadTap').toBeTruthy()
+    expect(tap![1]).toContain("le.target === 'admin'")
+    expect(tap![1]).toContain("q.push('target=admin', 'companyId=' + cid)")
+    expect(tap![1]).toContain("'staffId=' + le.staffId")
+    expect(tap![1]).toContain('owner=')
+    expect(tap![1]).toContain("'promise=' + le.promiseDays")
+    expect(tap![1]).toContain("'/pages/lead/lead?'")
+    // 入口在内容流末尾的独立底部卡片，与员工页 .mp-lead-entry 同款，
+    // 不再塞进企业身份卡的电话/地址联系行；关闭入口或员工停用时整块收起。
+    expect(wxml).toContain('<view class="cc-contact" wx:if="{{company.tel || company.address}}">')
+    expect(wxml).not.toContain('cc-icon-lead')
+    expect(wxml).not.toContain('cc-act-arrow')
+    expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry" bindtap="onLeadTap"/)
+    expect(wxml).toContain('class="cc-lead-entry-chip"')
+    expect(wxml).toContain("{{leadEntry.entryTitle || '留下联系方式'}}")
+    expect(wxml.indexOf('cc-lead-entry')).toBeGreaterThan(wxml.indexOf('查看全部 {{total}} 位同事'))
+    expect(wxss).toContain('.cc-lead-entry {')
+    expect(wxss).toContain('var(--wc-primary)')
+    expect(wxss).not.toContain('.cc-icon-lead')
+    // 配置入口已迁到「企业门面」页签下的「访客留资」，并带承接方选择
+    const portal = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalVisitorConfig.vue'), 'utf8')
+    expect(portal).toContain('发给管理员')
+    expect(portal).toContain('指定员工')
+    expect(portal).toContain('portalLeadTarget')
   })
 
   it('P1：无头像员工用克制的姓名尾字占位，不再整段大字塞满圆形', () => {

@@ -103,6 +103,8 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req struct {
 			StaffID   int64  `json:"staffId"`
+			CompanyID int64  `json:"companyId"`
+			Target    string `json:"target"`
 			Name      string `json:"name"`
 			Phone     string `json:"phone"`
 			Need      string `json:"need"`
@@ -116,6 +118,17 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
 			return
 		}
+		// 0124：target 缺省 staff（老客户端只传 staffId，行为逐字不变）。
+		// admin 由企业门户页在「发给管理员」时使用：不传 staffId，凭 companyId 定位企业，
+		// 线索 staff_id=0，只进管理员待办 / 后台线索，员工端看不到也不会收到提醒。
+		target := strings.TrimSpace(req.Target)
+		if target == "" {
+			target = model.PortalLeadTargetStaff
+		}
+		if target != model.PortalLeadTargetAdmin && target != model.PortalLeadTargetStaff {
+			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+			return
+		}
 		name := strings.TrimSpace(req.Name)
 		phone := strings.TrimSpace(req.Phone)
 		need := strings.TrimSpace(req.Need)
@@ -124,7 +137,7 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 		sessionID := normalizeAnonID(req.SessionID)
 		// 明示同意是硬门槛：没勾就不能写 PII，失败只回一句提示，
 		// 绝不因为「没同意」去建一条空线索或写日志里带联系方式。
-		if !req.Consent || req.StaffID <= 0 || visitor == "" || sessionID == "" ||
+		if !req.Consent || visitor == "" || sessionID == "" ||
 			name == "" || utf8.RuneCountInString(name) > leadMaxName ||
 			!leadPhoneRe.MatchString(phone) ||
 			utf8.RuneCountInString(need) > leadMaxNeed ||
@@ -132,10 +145,38 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请填写姓名和手机号，并同意用于联系"})
 			return
 		}
-		var emp model.Employee
-		if err := db.First(&emp, "staff_id = ?", req.StaffID).Error; err != nil || emp.Status == "disabled" {
-			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "名片不存在"})
-			return
+		var cid int64
+		var receiverStaffID int64
+		var receiverName string
+		if target == model.PortalLeadTargetAdmin {
+			if req.CompanyID <= 0 || req.StaffID > 0 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+				return
+			}
+			var comp model.Company
+			if err := db.First(&comp, "id = ?", req.CompanyID).Error; err != nil {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
+				return
+			}
+			cid = comp.ID
+			// 管理员已关闭留资入口时不再收新线索（与页面不渲染入口一致）。
+			var hl model.HomeLayout
+			if res := db.Select("show_lead_entry").Limit(1).Find(&hl, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 && !hl.ShowLeadEntry {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "该企业暂未开放留资"})
+				return
+			}
+			receiverName = "企业管理员"
+		} else {
+			if req.StaffID <= 0 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "请填写姓名和手机号，并同意用于联系"})
+				return
+			}
+			var emp model.Employee
+			if err := db.First(&emp, "staff_id = ?", req.StaffID).Error; err != nil || emp.Status == "disabled" {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "名片不存在"})
+				return
+			}
+			cid, receiverStaffID, receiverName = emp.CompanyID, req.StaffID, emp.Name
 		}
 		token, err := newRevokeToken()
 		if err != nil {
@@ -143,8 +184,8 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			return
 		}
 		row := model.Lead{
-			CompanyID:  emp.CompanyID,
-			StaffID:    req.StaffID,
+			CompanyID:  cid,
+			StaffID:    receiverStaffID,
 			VisitorBid: pii.BlindIndex(visitor),
 			SessionID:  sessionID,
 			Source:     normalizeSource(req.Source),
@@ -159,13 +200,17 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "提交失败，请稍后再试"})
 			return
 		}
-		// 审计只记非敏感元数据：staffId / 来源 / 线索 id，不记姓名手机号需求。
+		// 审计只记非敏感元数据：staffId / companyId / 来源 / 线索 id，不记姓名手机号需求。
+		detail := map[string]any{"staffId": receiverStaffID, "source": row.Source}
+		if target == model.PortalLeadTargetAdmin {
+			detail = map[string]any{"companyId": cid, "target": target, "source": row.Source}
+		}
 		audit.Record(db, c, audit.Entry{
 			Action:     audit.ActionLeadSubmit,
 			TargetType: "lead",
 			TargetID:   strconv.FormatInt(row.ID, 10),
 			ActorType:  audit.ActorAnonymous,
-			Detail:     map[string]any{"staffId": req.StaffID, "source": row.Source},
+			Detail:     detail,
 		})
 		// 管理员待办提醒：留资是商机，不能等 SLA 超时（默认 3 天）才通知。
 		// 摘要不带姓名/手机号/需求——订阅卡片可能直接显示在锁屏上，
@@ -174,29 +219,30 @@ func leadCreateHandler(db *gorm.DB, cfg config.Config) gin.HandlerFunc {
 		// 与开通申请同口径：微信一次性订阅按模板计配额，同意一次只够发一条，
 		// 之后 43101 由 notifyAdminTodo 记日志消化，绝不回退成业务失败。
 		dispatchAdminTodo(db, cfg, adminTodoNotice{
-			CompanyID: emp.CompanyID,
+			CompanyID: cid,
 			Subject:   "收到新访客线索",
 			Summary:   "1 条线索待联系",
 			Remark:    "点开查看并跟进",
 			Page:      "pages/admin/leads/leads",
 		})
-		// 名片主人提醒：访客是冲着这个人来的，他本人也该第一时间知道。
-		// 只发给 req.StaffID 一位（不是全企业管理员），摘要同样不写姓名/手机号。
-		// 与管理员那条并列、互不依赖：任一条发不出去都不影响留资成功。
-		dispatchEmployeeLead(db, cfg, employeeLeadNotice{
-			CompanyID: emp.CompanyID,
-			StaffID:   req.StaffID,
-			Subject:   "收到新访客线索",
-			Summary:   "1条新线索",
-			Remark:    "点开查看并联系",
-			Page:      "pages/employee/leads/leads",
-		})
+		// 名片主人提醒：只有线索确实派给员工时才发；发给管理员的门户线索
+		// staffId=0，不发员工提醒，也不进入任何员工的「我的线索」。
+		if receiverStaffID > 0 {
+			dispatchEmployeeLead(db, cfg, employeeLeadNotice{
+				CompanyID: cid,
+				StaffID:   receiverStaffID,
+				Subject:   "收到新访客线索",
+				Summary:   "1条新线索",
+				Remark:    "点开查看并联系",
+				Page:      "pages/employee/leads/leads",
+			})
+		}
 		// 企业微信群机器人（0100）：企业配了销售群机器人就同步发一条（访客姓名 / 手机号
 		// 在群消息里脱敏，完整信息回后台或小程序看）。未配置 / 停用时静默跳过；
 		// 发送失败只记日志与 last_error，绝不影响留资成功。
 		dispatchWecomLead(db, wecomLeadNotice{
-			CompanyID: emp.CompanyID,
-			StaffName: emp.Name,
+			CompanyID: cid,
+			StaffName: receiverName,
 			Source:    row.Source,
 			Need:      need,
 			Name:      name,

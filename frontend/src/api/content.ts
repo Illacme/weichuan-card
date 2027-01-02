@@ -408,6 +408,10 @@ export interface HomeLayoutData {
   introClamp: number
   /** 留资入口标题，默认空串 = 端上回落「留下联系方式」 */
   leadEntryTitle: string
+  /** 0124：企业门户页访客留资的承接方，默认 admin = 只进管理员待办；staff = 指定员工 */
+  portalLeadTarget: 'admin' | 'staff'
+  /** 0124：承接方为 staff 时指定的员工编号，0 = 未指定 */
+  portalLeadStaffId: number
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
   templateEntitled: boolean
@@ -479,6 +483,8 @@ export function getHomeLayout() {
           codeModalStyle: 'classic',
           introClamp: 0,
           leadEntryTitle: '',
+          portalLeadTarget: 'admin',
+          portalLeadStaffId: 0,
           templates: [],
           templateEntitled: true,
         }) as HomeLayoutData

@@ -1044,6 +1044,12 @@ type HomeLayout struct {
 	// 副标题不单独开列：它由 lead_promise_days 拼出「我会在 N 天内联系您」，
 	// 再给一个自由文本框会和承诺天数打架（客户写「尽快」而天数填 7 时以谁为准）。
 	LeadEntryTitle string `gorm:"column:lead_entry_title;size:32;default:''" json:"leadEntryTitle"`
+	// 0124：企业门户页访客留资的承接方。
+	//   - PortalLeadTargetAdmin：线索只进管理员待办与后台「访客线索」，不派给任何员工；
+	//   - PortalLeadTargetStaff：线索派给 PortalLeadStaffID 指定的在职员工。
+	// 存量企业默认 admin，管理员显式选择员工后才把线索派下去。
+	PortalLeadTarget  string `gorm:"column:portal_lead_target;size:16;default:'admin'" json:"portalLeadTarget"`
+	PortalLeadStaffID int64  `gorm:"column:portal_lead_staff_id;default:0" json:"portalLeadStaffId"`
 	// FeaturedSwipeEnabled 精选案例多页轮播时是否允许访客左右手势滑动翻页（0093）。
 	// 缺省 true：纯增量交互，只在 cycleOn（多页且非 static）时生效，不改版式与
 	// 自动轮播节奏；关闭后退回自动轮播 + 分页指示条翻页。

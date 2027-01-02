@@ -1143,16 +1143,19 @@ paths:
                     description: >-
                       当前请求是否被识别为本企业在职员工令牌（0114）。false 时 `data` 已按门户
                       名片墙开关过滤过；老后端不下发本字段，端上缺失时不据此拦人。
-                  leadReceiver:
+                  leadEntry:
                     type: object
                     nullable: true
                     description: >-
-                      企业门户页「留下联系方式」的线索承接人（0123）。门户页没有员工上下文，
-                      但线索必须落到具体员工才能进既有跟进 / 提醒 / 撤回闭环：优先取 `entry`
-                      指定的默认员工，否则取本企业第一个启用员工；`showLeadEntry=false` 或
-                      无可用员工时为 null（端上不展示入口）。只出 staffId / name / title /
-                      promiseDays / entryTitle，不含手机号等 PII，也不因它泄露员工名单。
+                      企业门户页「留下联系方式」入口及承接方（0124）。`target=admin` 时线索
+                      只进管理员待办与后台「访客线索」，`staffId=0`；`target=staff` 时线索
+                      派给管理员指定的本企业在职员工，并出姓名 / 职位。`showLeadEntry=false`
+                      或指定员工已停用时为 null（端上不展示入口）。只出 staffId / name /
+                      title / promiseDays / entryTitle，不含手机号等 PII，也不泄露员工名单。
                     properties:
+                      target:
+                        type: string
+                        enum: [admin, staff]
                       staffId:
                         type: integer
                         format: int64
@@ -1311,16 +1314,28 @@ paths:
           application/json:
             schema:
               type: object
-              required: [staffId, name, phone, consent, visitor, sessionId]
+              required: [name, phone, consent, visitor, sessionId]
               properties:
-                staffId: { type: integer, format: int64, description: 当时查看的员工编号，须存在且未停用 }
+                target:
+                  type: string
+                  enum: [admin, staff]
+                  default: staff
+                  description: >-
+                    承接方（0124）。admin = 门户页「发给管理员」，须带 companyId 且不带
+                    staffId，线索 staffId=0，只进管理员待办与后台「访客线索」；staff =
+                    员工名片页或门户页「指定员工」，须带 staffId（老客户端缺省此字段即 staff）。
+                companyId:
+                  type: integer
+                  format: int64
+                  description: target=admin 时必填，须为有效企业且留资入口处于开启状态
+                staffId: { type: integer, format: int64, description: target=staff 时必填，须存在且未停用 }
                 name: { type: string, maxLength: 40 }
                 phone: { type: string, pattern: '^1[3-9][0-9]{9}$' }
                 need: { type: string, maxLength: 500, description: 需求描述 }
                 company: { type: string, maxLength: 80, description: 来访单位，选填 }
                 source:
                   type: string
-                  enum: [scan, share_card, search, poster, unknown, other]
+                  enum: [scan, share_card, search, poster, company, unknown, other]
                   description: 沿用访问时的来源，仅作统计维度，不参与权限判断
                 visitor:
                   type: string
@@ -5209,6 +5224,16 @@ paths:
                           留资成功页对访客承诺的「N 天内联系」天数（0072）。0 = 不承诺，
                           只说「我会尽快联系您」（缺省）。与内部线索超时提醒天数
                           `lead_sla_days` 刻意分开：那个是提醒管理员的阈值，这个是给访客看的话术。
+                      portalLeadTarget:
+                        type: string
+                        enum: [admin, staff]
+                        default: admin
+                        description: 企业门户页访客留资承接方（0124）；admin=只进管理员待办，staff=指定员工
+                      portalLeadStaffId:
+                        type: integer
+                        format: int64
+                        default: 0
+                        description: portalLeadTarget=staff 时的指定承接员工编号；admin 时恒为 0
                       styleId:
                         type: string
                         enum: [default, ink, warm, teal]
@@ -5279,9 +5304,10 @@ paths:
         （纯展示偏好，不因此拒掉整次保存）。
         `logoSize` / `logoAlign`（0053，名片卡右上角企业 LOGO 的三档尺寸 / 三档位置）
         同属本页签，也是纯展示偏好：枚举外的值归一成 `medium` / `center`，不拒整次保存。
-        `showLeadEntry` / `leadPromiseDays`（0072，访客留资入口开关 + 对外承诺天数）
-        同属本页签，同样是**指针语义**：只改 LOGO 档位的那次保存绝不能把它们冲回缺省——
-        入口会被静默关掉（名片页从此不收线索）、承诺天数会被清零，两者都不报错。
+        `showLeadEntry` / `leadPromiseDays` / `leadEntryTitle` / `portalLeadTarget` /
+        `portalLeadStaffId` / `showTeamWall` 的控件已归「企业门面」页签（0124），仍经本端点
+        读写且保持**指针语义**：只改 LOGO 档位的那次保存绝不能把它们冲回缺省——
+        入口会被静默关掉（名片页从此不收线索）、承接方会被改回管理员，两者都不报错。
         承诺天数的 0 是合法值（= 不承诺），写入侧不能用「零值即未提交」判断；
         越界钳到 0~30，因为写进访客脸上的是企业承诺，999 天比不承诺更劝退。
         `categoryLimit`（0~20，0=隐藏分类网格）、`featuredCount`（0~3，0=不显示精选、不足按实际）、
@@ -5503,7 +5529,7 @@ paths:
                   description: >-
                     名片页是否展示访客留资入口（0072）；指针语义，不传保持原值。
                     缺省 true——这是既有的获客入口，不能因为多了个开关就默认关掉。
-                    只提交本页签其它字段时**必须不传**，否则会把客户开着的入口写成 false
+                    只提交其它字段时**必须不传**，否则会把客户开着的入口写成 false
                     （没有报错，只是名片页从此不再收线索）。
                 leadPromiseDays:
                   type: integer
@@ -5571,6 +5597,17 @@ paths:
                     留资入口标题（0079）；指针语义，不传保持原值。空串 = 回落默认名
                     「留下联系方式」。空串同样是合法值，是否提交看指针而不是看内容。
                     按 rune 截 32 字。
+                portalLeadTarget:
+                  type: string
+                  enum: [admin, staff]
+                  description: >-
+                    企业门户页访客留资承接方（0124）；指针语义，不传保持原值。
+                    admin = 只进管理员待办与后台「访客线索」，强制清空 portalLeadStaffId；
+                    staff = 派给 portalLeadStaffId 指定的在职员工，未指定或员工已停用则拒绝整次保存。
+                portalLeadStaffId:
+                  type: integer
+                  format: int64
+                  description: portalLeadTarget=staff 时的指定承接员工编号；指针语义，不传保持原值
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

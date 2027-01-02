@@ -91,6 +91,20 @@ func NormalizeLeadStatus(s string) string {
 	return ""
 }
 
+// 企业门户页访客留资的承接方（0124）。admin = 只进管理员待办，staff = 指定员工。
+const (
+	PortalLeadTargetAdmin = "admin"
+	PortalLeadTargetStaff = "staff"
+)
+
+// NormalizePortalLeadTarget 归一门户留资承接方；空串 / 非法值返回空串，由接口显式拒绝。
+func NormalizePortalLeadTarget(s string) string {
+	if s == PortalLeadTargetAdmin || s == PortalLeadTargetStaff {
+		return s
+	}
+	return ""
+}
+
 func (l *Lead) BeforeCreate(tx *gorm.DB) error {
 	var err error
 	for _, pair := range []struct {

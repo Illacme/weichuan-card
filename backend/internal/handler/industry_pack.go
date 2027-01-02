@@ -52,8 +52,10 @@ func defaultHomeLayout(companyID int64) model.HomeLayout {
 		// 风格两轴：default + 无品牌色 = 免费组合，与迁移里的缺省一致。
 		StyleID: mptemplate.DefaultID,
 		// 0072：留资入口缺省开着（这是既有的获客入口），不承诺联系天数。
-		ShowLeadEntry:   true,
-		LeadPromiseDays: 0,
+		ShowLeadEntry:     true,
+		LeadPromiseDays:   0,
+		PortalLeadTarget:  model.PortalLeadTargetAdmin,
+		PortalLeadStaffID: 0,
 		// 0076：三个模块标题缺省显示，名称留空 = 端上回落写死的默认名。
 		ShowIntroTitle: true, ShowAchievementTitle: true, ShowServiceTitle: true,
 		// 0079：九项显示 / 不截断 / 空标题。缺一不可，理由见函数注释。

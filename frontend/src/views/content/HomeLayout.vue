@@ -257,7 +257,7 @@
       <el-divider content-position="left">板块顺序</el-divider>
 
       <p class="desc desc-tight">
-        只有「经典业绩」与「业务服务」可换先后；精选案例随业绩走，名片卡 / 公司简介 / 访客留资入口 / 底部操作栏位置固定。
+        只有「经典业绩」与「业务服务」可换先后；精选案例随业绩走，名片卡 / 公司简介 / 底部操作栏位置固定。
       </p>
 
       <el-form-item label="谁在前">
@@ -525,50 +525,6 @@
         </div>
       </details>
 
-      <el-divider content-position="left">访客留资</el-divider>
-
-      <p class="desc desc-tight">员工名片页与企业门户页的「留下联系方式」入口，收到的线索都在「访客线索」里跟进。</p>
-
-      <el-form-item label="留资入口">
-        <el-switch v-model="showLeadEntry" active-text="显示" inactive-text="不显示" />
-        <div class="bg-hint">关闭不影响已收到的线索与底部拨号 / 存通讯录按钮。</div>
-      </el-form-item>
-
-      <el-form-item label="入口标题">
-        <!-- 留空而不是预填「留下联系方式」：预填会被当成客户自己起的名字，
-             以后改产品默认文案时这些企业就跟着不更新了。空串 = 用默认名。 -->
-        <el-input v-model="leadEntryTitle" maxlength="32" placeholder="默认：留下联系方式" clearable />
-        <div class="bg-hint">留空 = 用默认标题「留下联系方式」。</div>
-      </el-form-item>
-
-      <!-- 承诺天数与内部的 SLA 提醒天数是两件事，这里刻意分开写：
-           内部那个答「几天没联系要提醒管理员」，这个答「对访客承诺几天内联系」。
-           合成一处，调内部提醒阈值就会悄悄改掉对外话术。 -->
-      <el-form-item label="联系承诺">
-        <el-input-number v-model="leadPromiseDays" :min="0" :max="30" :step="1" controls-position="right" />
-        <!-- 单位跟着值走：0 时写「天内联系」会读成「0 天内联系」，比不写还费解 -->
-        <span class="lead-unit">{{ leadPromiseDays > 0 ? '天内联系' : '（不承诺）' }}</span>
-        <div class="bg-hint">
-          0 = 不承诺（默认），填 1~30 = 几天内联系。访客看到：<b class="lead-sample">{{ promisePreview }}</b>
-        </div>
-      </el-form-item>
-
-      <!-- 0094 / 0114：门户员工名片墙开关。只管「企业门户页是否对匿名访客露出员工名单」：
-           开着 → 门户页列出「员工名片」宫格与「查看全部同事」，接口照常下发名单；
-           关着 → 门户页收起整块，接口对匿名访客也不再下发名单（只回企业门面字段）。
-           不影响员工个人名片页，也不影响员工端「我的 → 团队成员」（那由员工级授权控制）。 -->
-      <el-divider content-position="left">门户员工名片墙</el-divider>
-
-      <p class="desc desc-tight">企业门户页底部的「员工名片」宫格与「查看全部同事」入口。</p>
-
-      <el-form-item label="员工名片墙">
-        <el-switch v-model="showTeamWall" active-text="显示" inactive-text="隐藏" />
-        <div class="bg-hint">
-          新企业默认关闭：关闭后门户页不再展示员工名单（匿名访客也拿不到名单），企业简介、电话、地址等门面信息照常展示；
-          需要向访客展示团队时再手动开启。不影响员工个人名片页，也不影响员工在「我的 → 团队成员」里查看全员（那由员工管理里的功能授权控制）。
-        </div>
-      </el-form-item>
-
       <el-form-item>
         <!-- 内嵌时保存由父组件切换栏右侧按钮统一提供；独立访问才在本页渲染。
              背景（含「清除背景」）已移到「外观风格」页签，本页不再有背景字段。 -->
@@ -598,7 +554,7 @@
       <div class="pv-foot">
         <div class="pv-foot-line">随表单修改即时更新，点「保存」后才会生效。</div>
         <div class="pv-foot-note">
-          含名片卡、LOGO、公司简介、业绩与服务板块；封面图名称、分页指示条、留资入口、详情页时间、小程序码与门户名片墙以真机为准。
+          含名片卡、LOGO、公司简介、业绩与服务板块；封面图名称、分页指示条、详情页时间与小程序码以真机为准。
         </div>
       </div>
     </aside>
@@ -660,9 +616,6 @@ const featuredEffect = ref<FeaturedEffect>('static')
 // 精选案例手势滑动翻页开关（0093）：缺省 true = 多页轮播可直接左右滑动，
 // 纯增量交互，关掉后退回自动轮播 + 分页指示条。
 const featuredSwipeEnabled = ref(true)
-// 0094 / 0115：门户员工名片墙开关，新企业默认关闭（隐私默认）；随后端下发的值回显，
-// 只有后端显式 true 才算开启（旧后端不下发该字段时按关闭处理，不再静默公开名单）。
-const showTeamWall = ref(false)
 // 精选案例封面裁切比例：缺省 none = 按原图比例（加配置前行为），四档比例走固定容器 + 居中裁切
 const featuredRatio = ref<FeaturedRatio>('none')
 // 封面图下方是否再显示名称（0050）。缺省 false = 名称已在图内，与升级前完全一致。
@@ -681,16 +634,11 @@ const introFontScale = ref<string>('large')
 // 加配置前写死的 150×44 + aspectFit 居中；历史行该列可能为空，load 时兜底。
 const logoSize = ref<LogoSize>('medium')
 const logoAlign = ref<LogoAlign>('center')
-// 访客留资入口开关与对外承诺天数（0072）。缺省「显示 + 不承诺」=
-// 加这两个设置之前的行为：既有企业的获客入口不会因为多了个开关就消失，
-// 也不会被替企业许下它没答应的时限。
-const showLeadEntry = ref(true)
 // 0090：头像 / Logo（无 Logo 用简称）点击弹码开关，默认开
 const showCardCodeEntry = ref(true)
 // 0092：入口标识与弹层背景，缺省 corner / classic = 0090 原观感
 const cardCodeBadgeStyle = ref<CardCodeBadgeStyle>('corner')
 const codeModalStyle = ref<CodeModalStyle>('classic')
-const leadPromiseDays = ref(0)
 // 封面图名称的位置 / 字体 / 字重 / 倾斜（0073）：缺省 default = 跟随风格 /
 // 系统字体 / 原字重，不能写成 left 或 serif——那会让存量租户升级当天集体变版式。
 const coverNameAlign = ref<CoverNameAlign>('default')
@@ -711,7 +659,7 @@ const showServiceTitle = ref(true)
 const introTitle = ref('')
 const achievementTitle = ref('')
 const serviceTitle = ref('')
-// 0079：名片卡字段显隐（六项） + 板块整块开关（三项）+ 简介行数上限 + 留资入口标题。
+// 0079：名片卡字段显隐（六项） + 板块整块开关（三项）+ 简介行数上限。
 // 九项布尔缺省全部 true = 加这些配置前的实际行为（有值就显示、板块都在），
 // 所以这里必须用 `!== false` 回填而不是 `=== true`：后端还是旧版本时响应里没有这些
 // 字段，`=== true` 会把开关显示成「已关闭」，客户以为内容丢了，一保存就真的关掉了。
@@ -778,7 +726,6 @@ function toggleField(k: CardFieldKey): void {
   showFields.value = { ...showFields.value, [k]: !showFields.value[k] }
 }
 const introClamp = ref(0)
-const leadEntryTitle = ref('')
 
 // ---- 预设快捷条 ----------------------------------------------------------
 // 这四组的自由度大到客户不知道从哪下手：封面图名称 5 维 1080 种组合、分页指示条
@@ -965,12 +912,6 @@ function applyTitlePreset(p: Preset<TitleTuple>) {
   showAchievementTitle.value = p.v.ach
   showServiceTitle.value = p.v.svc
 }
-// 把承诺天数翻成访客真正看到的那句话，比让客户对着数字想象直观。
-const promisePreview = computed(() =>
-  leadPromiseDays.value > 0
-    ? `已提交，我会在 ${leadPromiseDays.value} 天内联系您`
-    : '已提交，我会尽快联系您',
-)
 // 当前风格（本页不提交，只用来给 LOGO 预览摆对姿态）。风格在「风格模板」页签改，
 // 保存成功后由 MpSettings 调 refreshStyle() 只重读这一个值——直接调 load() 会把
 // 客户在本页还没保存的编辑冲掉。
@@ -1085,7 +1026,6 @@ function formSnapshot(): string {
     featuredCount: featuredCount.value,
     featuredEffect: featuredEffect.value,
     featuredSwipeEnabled: featuredSwipeEnabled.value,
-    showTeamWall: showTeamWall.value,
     featuredRatio: featuredRatio.value,
     showCategoryName: showCategoryName.value,
     showFeaturedName: showFeaturedName.value,
@@ -1096,11 +1036,9 @@ function formSnapshot(): string {
     introFontScale: introFontScale.value,
     logoSize: logoSize.value,
     logoAlign: logoAlign.value,
-    showLeadEntry: showLeadEntry.value,
     showCardCodeEntry: showCardCodeEntry.value,
     cardCodeBadgeStyle: cardCodeBadgeStyle.value,
     codeModalStyle: codeModalStyle.value,
-    leadPromiseDays: leadPromiseDays.value,
     coverNameAlign: coverNameAlign.value,
     coverNameFont: coverNameFont.value,
     coverNameWeight: coverNameWeight.value,
@@ -1122,7 +1060,6 @@ function formSnapshot(): string {
     showPosterCard: showPosterCard.value,
     showFields: showFields.value,
     introClamp: introClamp.value,
-    leadEntryTitle: leadEntryTitle.value,
   })
 }
 const dirty = computed(() => loadOk.value && formSnapshot() !== savedSnapshot.value)
@@ -1160,8 +1097,6 @@ async function load() {
     featuredEffect.value = d?.featuredEffect || 'static'
     // 缺省 true：只有后端明确下发 false 才算关闭，旧后端不下发时仍保持开启
     featuredSwipeEnabled.value = d?.featuredSwipeEnabled !== false
-    // 0115：门户员工名片墙默认关闭，只有后端明确下发 true 才算开启
-    showTeamWall.value = d?.showTeamWall === true
     featuredRatio.value = d?.featuredRatio || 'none'
     // 用 === true 而不是 ||：后端可能下发 false，|| 会把它当假值再兜一遍虽然结果相同，
     // 但显式比较能挡住字符串 "false" 被当真值的情况。
@@ -1175,15 +1110,9 @@ async function load() {
     // 历史行这两列可能为空（0053 之前建的），兜底成缺省档，否则 radio 会一个都不选中。
     logoSize.value = (d?.logoSize || 'medium') as LogoSize
     logoAlign.value = (d?.logoAlign || 'center') as LogoAlign
-    // 这里用 !== false 而不是 === true：本项缺省是「显示」，只有后端明确说 false
-    // 才算关掉。=== true 会在后端是旧二进制（响应里还没有这个字段）时把开关显示成
-    // 「不显示」——客户会以为留资功能坏了，接着保存还可能把入口真的关掉。
-    // 天数用 ?? 而不是 ||：0 是合法值（= 不承诺），|| 会把它和「没配置」混为一谈。
-    showLeadEntry.value = d?.showLeadEntry !== false
     showCardCodeEntry.value = d?.showCardCodeEntry !== false
     cardCodeBadgeStyle.value = d?.cardCodeBadgeStyle || 'corner'
     codeModalStyle.value = d?.codeModalStyle || 'classic'
-    leadPromiseDays.value = d?.leadPromiseDays ?? 0
     coverNameAlign.value = (d?.coverNameAlign || 'default') as CoverNameAlign
     coverNameFont.value = (d?.coverNameFont || 'default') as CoverNameFont
     coverNameWeight.value = (d?.coverNameWeight || 'default') as CoverNameWeight
@@ -1211,7 +1140,6 @@ async function load() {
     for (const c of CARD_FIELD_CHIPS) f[c.key] = d?.[c.key] !== false
     showFields.value = f
     introClamp.value = d?.introClamp ?? 0
-    leadEntryTitle.value = d?.leadEntryTitle || ''
     styleId.value = d?.styleId || 'default'
     // 实时预览用的只读项（本页不提交）
     brandColorId.value = d?.brandColorId ?? null
@@ -1250,7 +1178,6 @@ async function save() {
       featuredCount: featuredCount.value,
       featuredEffect: featuredEffect.value,
       featuredSwipeEnabled: featuredSwipeEnabled.value,
-      showTeamWall: showTeamWall.value,
       featuredRatio: featuredRatio.value,
       showCategoryName: showCategoryName.value,
       showFeaturedName: showFeaturedName.value,
@@ -1261,11 +1188,9 @@ async function save() {
       introFontScale: introFontScale.value,
       logoSize: logoSize.value,
       logoAlign: logoAlign.value,
-      showLeadEntry: showLeadEntry.value,
       showCardCodeEntry: showCardCodeEntry.value,
       cardCodeBadgeStyle: cardCodeBadgeStyle.value,
       codeModalStyle: codeModalStyle.value,
-      leadPromiseDays: leadPromiseDays.value,
       coverNameAlign: coverNameAlign.value,
       coverNameFont: coverNameFont.value,
       coverNameWeight: coverNameWeight.value,
@@ -1291,7 +1216,6 @@ async function save() {
       // 名片卡六项显隐：chips 状态全量展开提交（指针语义下漏一项 = 保持原值不生效）。
       ...showFields.value,
       introClamp: introClamp.value,
-      leadEntryTitle: leadEntryTitle.value,
     })
     savedSnapshot.value = formSnapshot()
     ElMessage.success('已保存小程序展示设置，访客下次进入小程序即可看到最新内容')
@@ -1641,17 +1565,6 @@ defineExpose({ load, save, loading, saving, refreshStyle, loadOk, canSave, dirty
   border-color: #909399;
   background: #909399;
   color: #fff;
-}
-/* 数字框后面的单位：与 el-input-number 同一行，别让「天内联系」掉到下一行去 */
-.lead-unit {
-  margin-left: 8px;
-  color: #606266;
-  font-size: 13px;
-}
-/* 「访客实际看到的」那句预览：给它一点存在感，客户一眼能认出这是端上文案 */
-.lead-sample {
-  color: #303133;
-  font-weight: 500;
 }
 /* 名片 LOGO 效果预览：按 1rpx = 0.5px（375 视口）换算真实比例，
    放大只会让客户按预览调完、到真机上对不上。

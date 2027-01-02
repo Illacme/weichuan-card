@@ -127,7 +127,7 @@ const ElInputNumber = defineComponent({
     @input="$emit('update:modelValue', Number($event.target.value))" />`,
   inheritAttrs: true,
 })
-// el-input（0076 三个板块标题改名、0079 留资入口标题）：同样复刻 v-model。
+// el-input（0076 三个板块标题改名、0079 简介行数）：同样复刻 v-model。
 // 之前只靠源码守门断言「有 v-model="xxx"」，测不到「改完值有没有真的进 payload」；
 // 补上桩以后两类断言都能做，且不影响既有那几个只看源码的用例。
 const ElInput = defineComponent({
@@ -302,8 +302,8 @@ describe('content/HomeLayout', () => {
     const descs = [...src.matchAll(/<p class="desc desc-tight">([\s\S]*?)<\/p>/g)].map((m) =>
       m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, '')
     )
-    // 13 个分区各一句；漏掉某个分区的说明守门会空转
-    expect(descs.length).toBeGreaterThanOrEqual(12)
+    // 访客留资与门户员工名片墙已迁到「企业门面」，本页分区各一句
+    expect(descs.length).toBeGreaterThanOrEqual(10)
     for (const d of descs) {
       expect(d.length, `分区说明太长（${d.length} 字）：${d}`).toBeLessThanOrEqual(60)
     }
@@ -317,7 +317,7 @@ describe('content/HomeLayout', () => {
     const from = src.indexOf(orderDiv)
     expect(from, '板块顺序锚点缺失').toBeGreaterThan(-1)
     const seg = src.slice(from, src.indexOf('<el-form-item label="谁在前"', from))
-    for (const kw of ['经典业绩', '业务服务', '精选案例', '名片卡', '公司简介', '访客留资入口', '底部操作栏']) {
+    for (const kw of ['经典业绩', '业务服务', '精选案例', '名片卡', '公司简介', '底部操作栏']) {
       expect(seg, `板块顺序说明漏了「${kw}」`).toContain(kw)
     }
   })
@@ -543,8 +543,6 @@ describe('content/HomeLayout', () => {
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
-      // 0115：新企业门户员工名片墙默认关闭（mock 未下发该字段 → 按关闭提交）
-      showTeamWall: false,
       featuredRatio: 'none',
       showCategoryName: false,
       showFeaturedName: false,
@@ -555,9 +553,6 @@ describe('content/HomeLayout', () => {
       introFontScale: 'large',
       logoSize: 'medium',
       logoAlign: 'center',
-      // 0072 留资两项：mock 没下发 → 按缺省回显（显示 + 不承诺），且必须随保存提交
-      showLeadEntry: true,
-      leadPromiseDays: 0,
       coverNameAlign: 'default',
       coverNameFont: 'default',
       coverNameWeight: 'default',
@@ -590,7 +585,6 @@ describe('content/HomeLayout', () => {
       cardCodeBadgeStyle: 'corner',
       codeModalStyle: 'classic',
       introClamp: 0,
-      leadEntryTitle: '',
     })
   })
 
@@ -635,25 +629,6 @@ describe('content/HomeLayout', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
       expect.objectContaining({ featuredSwipeEnabled: true })
-    )
-  })
-
-  // 0094 / 0115 门户员工名片墙开关：新企业默认关闭（隐私默认）；后端显式 true 能回显、
-  // 能切换并随保存提交，旧后端不下发该字段时按关闭处理（不能静默公开全员名单）。
-  it('门户员工名片墙开关：缺省关闭，开启态可回显并切换提交', async () => {
-    const def = await mountPage()
-    expect((def.vm as any).showTeamWall).toBe(false)
-
-    const w = await mountPage({ showTeamWall: true })
-    expect((w.vm as any).showTeamWall).toBe(true)
-    expect(formItemByLabel(w, '员工名片墙').find('.el-switch').attributes('data-on')).toBe('true')
-
-    await formItemByLabel(w, '员工名片墙').find('.el-switch').trigger('click')
-    await flush()
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ showTeamWall: false })
     )
   })
 
@@ -944,36 +919,6 @@ describe('content/HomeLayout', () => {
     expect((w.vm as any).introFontScale).toBe('large')
   })
 
-  // 0072 访客留资两项：入口开关 + 对外承诺天数。
-  // 守两件事：① 回显值必须随保存提交（漏提交 = 后台关了、名片页还在收线索）；
-  // ② 缺省必须落在「显示 + 不承诺」——用 === true 判断会在旧后端下把开关
-  // 显示成「不显示」，客户以为功能坏了，一保存就可能把入口真的关掉。
-  it('留资入口开关与承诺天数：回显后端值并随保存提交', async () => {
-    const w = await mountPage({
-      order: ['achievement', 'service'], bgImage: '', bgMask: 0,
-      showLeadEntry: false, leadPromiseDays: 7,
-    })
-    expect((w.vm as any).showLeadEntry).toBe(false)
-    expect((w.vm as any).leadPromiseDays).toBe(7)
-    // 预览句跟着天数走：客户不用对着数字想象访客看到什么
-    expect(w.text()).toContain('已提交，我会在 7 天内联系您')
-
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ showLeadEntry: false, leadPromiseDays: 7 })
-    )
-  })
-
-  it('留资两项缺失时按缺省回显（显示 + 不承诺），不误判成关闭', async () => {
-    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
-    expect((w.vm as any).showLeadEntry).toBe(true)
-    expect((w.vm as any).leadPromiseDays).toBe(0)
-    // 0 = 不承诺：预览句只能是「尽快」，不能拼出「在 0 天内联系您」
-    expect(w.text()).toContain('已提交，我会尽快联系您')
-    expect(w.text()).not.toContain('0 天内联系')
-  })
-
   // 0073 封面图名称的位置 / 字体：缺省必须是 default（跟随风格 / 系统字体），
   // 拿后端值回显并随保存提交；漏提交会让客户「保存成功但小程序没变化」。
   it('封面图名称位置 / 字体 / 字重 / 倾斜：回显后端档位并随保存提交', async () => {
@@ -1209,24 +1154,6 @@ describe('content/HomeLayout', () => {
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({ introClamp: 3 }))
   })
 
-  it('留资入口标题：空串回显为空并回落默认名（不预填），改名后随保存提交', async () => {
-    const w = await mountPage({ order: ['achievement', 'service'], leadEntryTitle: '' })
-    const input = () => formItemByLabel(w, '入口标题').find('.el-input')
-    expect(input().element.value).toBe('')
-    // 预填「留下联系方式」会被当成客户自己起的名字：以后改产品默认文案，这些企业
-    // 就还挂着旧文案，而客户从没写过它。空串 = 跟着默认文案走。
-    expect(input().attributes('placeholder')).toContain('留下联系方式')
-    expect(input().attributes('maxlength')).toBe('32')
-
-    await input().setValue('马上联系我')
-    await flush()
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ leadEntryTitle: '马上联系我' })
-    )
-  })
-
   it('0079 十一个控件都在模板里；文案里不再有「更多案例始终保留」的旧说法', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     // 板块三项仍是 el-switch；名片卡六项是 chips，按 key 登记在 CARD_FIELD_CHIPS 里
@@ -1241,7 +1168,7 @@ describe('content/HomeLayout', () => {
     // 胶囊形态：六项显隐不再渲染成六个 el-form-item + 六段说明
     expect(src).not.toContain('v-model="showContactAddress"')
     expect(src).toContain('v-model="introClamp"')
-    expect(src).toContain('v-model="leadEntryTitle"')
+    expect(src).not.toContain('v-model="leadEntryTitle"')
     expect(src).toContain('<el-divider content-position="left">名片卡显示内容</el-divider>')
     expect(src).toContain('<el-divider content-position="left">板块显示</el-divider>')
     // 0079 把「更多案例」从「始终保留」改成可关，旧说明必须同步改掉，
@@ -1643,7 +1570,9 @@ describe('content/HomeLayout', () => {
       expect(i, `${d} 不在折叠区内`).toBeGreaterThan(open)
       expect(i).toBeLessThan(close)
     }
-    expect(src.indexOf('<el-divider content-position="left">访客留资</el-divider>')).toBeGreaterThan(close)
+    // 访客留资与门户员工名片墙已迁到「企业门面」页签，本页不再出现
+    expect(src).not.toContain('<el-divider content-position="left">访客留资</el-divider>')
+    expect(src.indexOf('<el-button v-if="!props.embedded"', close)).toBeGreaterThan(close)
   })
 
   it('未保存修改：改动后出现提示，保存成功后消失', async () => {

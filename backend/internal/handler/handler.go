@@ -243,10 +243,16 @@ func New(db *gorm.DB) *gin.Engine {
 		showTeamWall := true
 		showLeadEntry := true
 		leadPromiseDays := 0
-		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		portalLeadTarget := model.PortalLeadTargetAdmin
+		portalLeadStaffID := int64(0)
+		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 			showLeadEntry = hlRow.ShowLeadEntry
 			leadPromiseDays = model.ClampLeadPromiseDays(hlRow.LeadPromiseDays)
+			if t := model.NormalizePortalLeadTarget(hlRow.PortalLeadTarget); t != "" {
+				portalLeadTarget = t
+			}
+			portalLeadStaffID = hlRow.PortalLeadStaffID
 		}
 		leadEntryTitle := normalizeModuleTitle(hlRow.LeadEntryTitle)
 		// 0116：转发标题模板随 /api/team.company 一并下发：门户页与团队成员页本来就打这一趟，
@@ -314,30 +320,30 @@ func New(db *gorm.DB) *gin.Engine {
 			cp.VideoSource = model.VideoSourceNone
 		}
 		cp.ResolveRefs(publicOriginFor(cid))
-		// 0123：企业门户页留资承接人。企业门户页没有员工上下文，但线索必须落到
-		// 具体员工才能进既有「访客线索 → 跟进 / 提醒 / 撤回」闭环：
-		// 优先用「默认进入员工」，否则取本企业第一个启用员工；只出姓名 / 职位，
-		// 不带手机号等 PII，员工名片墙关闭时也不会因此泄露员工名单。
-		var leadReceiver gin.H
+		// 0124：企业门户页留资入口。承接方由管理员在「企业门面」明确配置：
+		//   - admin：线索只进管理员待办与后台「访客线索」，不派给任何员工（staffId=0）；
+		//   - staff：线索派给 portal_lead_staff_id 指定的本企业在职员工。
+		// 指定员工不存在 / 已停用时干脆不下发入口：既不造无主线索，也不偷偷改派给
+		// 另一位员工。只出承接人姓名 / 职位，不带手机号等 PII。
+		var leadEntry gin.H
 		if showLeadEntry {
 			var receiver model.Employee
 			found := false
-			if entryMode == "staff" && entryStaffID > 0 {
+			if portalLeadTarget == model.PortalLeadTargetStaff && portalLeadStaffID > 0 {
 				if err := db.Select("staff_id, name, title").First(&receiver,
-					"staff_id = ? AND company_id = ? AND status = ?", entryStaffID, cid, "enabled").Error; err == nil {
+					"staff_id = ? AND company_id = ? AND status = ?", portalLeadStaffID, cid, "enabled").Error; err == nil {
 					found = true
 				}
 			}
-			if !found {
-				if err := db.Select("staff_id, name, title").Where("company_id = ? AND status = ?", cid, "enabled").
-					Order("staff_id asc").Limit(1).First(&receiver).Error; err == nil {
-					found = true
-				}
-			}
-			if found {
-				leadReceiver = gin.H{
-					"staffId": receiver.StaffID, "name": receiver.Name, "title": receiver.Title,
+			if portalLeadTarget == model.PortalLeadTargetAdmin || found {
+				leadEntry = gin.H{
+					"target": portalLeadTarget, "staffId": int64(0),
 					"promiseDays": leadPromiseDays, "entryTitle": leadEntryTitle,
+				}
+				if found {
+					leadEntry["staffId"] = receiver.StaffID
+					leadEntry["name"] = receiver.Name
+					leadEntry["title"] = receiver.Title
 				}
 			}
 		}
@@ -365,7 +371,7 @@ func New(db *gorm.DB) *gin.Engine {
 			},
 			"entry":         gin.H{"mode": entryMode, "staffId": entryStaffID},
 			"showTeamWall":  showTeamWall,
-			"leadReceiver":  leadReceiver,
+			"leadEntry":     leadEntry,
 			"viewerIsStaff": staffViewer,
 			"data":          data, "total": total,
 			// 分页元信息：hasMore 由端上决定「要不要显示加载更多 / 查看全部」，

@@ -53,9 +53,9 @@
       <el-tab-pane label="访客先看到谁" name="entry" lazy>
         <MpEntry ref="entryRef" embedded />
       </el-tab-pane>
-      <!-- 企业门面（0113；0117 归并）：独立版「我的」首屏的门面副标题，加上平台版
-           门户首页「选择企业」列表的企业卡片展示三项（行业标签 / 一句话简介 / 区域地址）。
-           同属企业对外露出的门面信息，唯一编辑入口都放在这里，避免与「公司信息」页重复。 -->
+      <!-- 企业门面（0113；0117 归并；0124 迁入访客留资与门户员工名片墙）：
+           门面副标题、平台门户企业卡片展示三项，加访客留资（含门户页线索承接方）
+           与门户员工名片墙。同属企业对外露出与访客接待的配置，唯一编辑入口都在这里。 -->
       <el-tab-pane label="企业门面" name="org-identity" lazy>
         <MpOrgIdentity ref="orgIdentityRef" embedded />
       </el-tab-pane>
@@ -65,7 +65,7 @@
            只有一处能改的字段不再跨页重复出现：6 个展示信息开关只在内容页，
            整页背景与名片卡背景只在外观页，员工自助开关在「员工管理」页。 -->
       <el-tab-pane label="内容与展示" name="appearance" lazy>
-        <p class="tab-intro">决定小程序展示哪些内容、怎么排：板块顺序与显示、名片卡显示哪些字段、LOGO 与封面名称、留资入口等。</p>
+        <p class="tab-intro">决定小程序展示哪些内容、怎么排：板块顺序与显示、名片卡显示哪些字段、LOGO 与封面名称等。</p>
         <HomeLayout ref="appearanceRef" embedded />
       </el-tab-pane>
       <!-- 外观页独立成第三个页签，不塞进「内容与展示」里当第四块：

@@ -236,7 +236,7 @@ func RegisterWecomBotAdmin(r *gin.Engine, db *gorm.DB) {
 // wecomLeadNotice 一条新访客线索的群通知素材（明文只在内存里流转）。
 type wecomLeadNotice struct {
 	CompanyID int64
-	StaffName string // 名片主人（员工姓名，同事之间可见）
+	StaffName string // 承接方（员工姓名或「企业管理员」，同事之间可见）
 	Source    string // 来源键，转中文标签
 	Need      string // 访客填的需求原文（可能夹带联系方式，按原文截断）
 	Name      string // 访客姓名（消息里脱敏）
@@ -438,7 +438,7 @@ func maskLeadVisitorPhone(phone string) string {
 func buildWecomLeadMarkdown(n wecomLeadNotice) string {
 	var b strings.Builder
 	b.WriteString("### 收到新访客线索\n")
-	b.WriteString("> 名片主人：" + clipRunes(n.StaffName, 12) + "\n")
+	b.WriteString("> 承接方：" + clipRunes(n.StaffName, 12) + "\n")
 	if label := leadSourceLabels[n.Source]; label != "" {
 		b.WriteString("> 来源：" + label + "\n")
 	}
