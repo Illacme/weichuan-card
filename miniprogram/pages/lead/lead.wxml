@@ -4,7 +4,7 @@
   <!-- 表单态 -->
   <view class="lead-card" wx:if="{{!done}}">
     <view class="lead-title">留下联系方式</view>
-    <!-- 名片主人：访客刚看完某人的名片，这里点明信息发给谁。
+    <!-- 承接方：员工名片页是这位名片主人，企业门户页按配置显示所选员工或企业管理员。
          参数缺失时整行不渲染（旧链接 / 直接进入），不猜也不额外请求。 -->
     <view class="lead-owner" wx:if="{{ownerName}}">
       <text class="lead-owner-tip">联系方式将发送给</text>
@@ -54,7 +54,7 @@
     <view class="lead-done-mark">✓</view>
     <!-- 恢复态说「你已留过」而不重复承诺：那是上一次提交的回执，不是这次的新承诺。 -->
     <view class="lead-done-title">{{restored ? '你已留过联系方式' : '已提交，' + promiseText}}</view>
-    <view class="lead-done-tip">{{restored ? '信息已提交给企业。想改内容或不再联系，可先撤回再重新填写。' : '信息仅用于本次联系。改变主意时，可立即撤回并删除。'}}</view>
+    <view class="lead-done-tip">{{restored ? '信息已提交给' + (ownerName || '企业') + '。想改内容或不再联系，可先撤回再重新填写。' : '信息已提交给' + (ownerName || '企业') + '。改变主意时，可立即撤回并删除。'}}</view>
     <button class="lead-revoke" bindtap="onRevoke" disabled="{{revoking}}">撤回留资并删除信息</button>
     <button class="lead-back" bindtap="backCard">返回名片</button>
   </view>

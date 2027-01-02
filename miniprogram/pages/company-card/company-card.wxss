@@ -632,7 +632,9 @@
 .cc-lead-entry-hover { opacity: .9; }
 .cc-lead-entry-txt { flex: 1; min-width: 0; }
 .cc-lead-entry-title { font-size: 30rpx; font-weight: 600; color: #1a1a1a; }
-.cc-lead-entry-sub { margin-top: 8rpx; font-size: 24rpx; color: #8a8f99; line-height: 1.5; }
+.cc-lead-entry-sub { margin-top: 8rpx; font-size: 24rpx; color: #4a5568; line-height: 1.5; }
+/* 联系时限用更轻一档，主次是「谁联系我 → 多久联系」，两行都读得清 */
+.cc-lead-entry-promise { margin-top: 4rpx; font-size: 22rpx; color: #8a8f99; line-height: 1.4; }
 .cc-lead-entry-chip {
   flex: none;
   margin-left: 20rpx;

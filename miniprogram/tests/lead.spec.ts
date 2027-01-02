@@ -487,10 +487,23 @@ describe('门户页发给管理员的留资', () => {
     expect(p.data.ownerKey).toBe('staff:42')
   })
 
-  it('恢复态文案不写死「这位名片主人」，兼容管理员承接', () => {
+  it('表单与成功态都显形承接方，且不写死「这位名片主人」', async () => {
     const wxml = readFileSync(join(HERE, '../pages/lead/lead.wxml'), 'utf8')
-    expect(wxml).toContain('信息已提交给企业。')
+    expect(wxml).toContain('联系方式将发送给')
+    expect(wxml).toContain("信息已提交给' + (ownerName || '企业')")
     expect(wxml).not.toContain('信息已提交给这位名片主人')
+
+    const p = await loadAdmin()
+    expect(p.data.ownerName).toBe('企业管理员')
+    expect(p.data.done).toBe(false)
+
+    vi.resetModules()
+    installPageCapture()
+    await import('../pages/lead/lead')
+    const staff = makeInstance(capturedPage())
+    staff.onLoad({ staffId: 42, owner: encodeURIComponent('葛春磊'), title: encodeURIComponent('总经理') })
+    expect(staff.data.ownerName).toBe('葛春磊')
+    expect(staff.data.ownerTitle).toBe('总经理')
   })
 })
 

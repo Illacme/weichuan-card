@@ -383,14 +383,25 @@ Page({
         honorImgsFail: '',
         leadEntry:
           r.leadEntry && (r.leadEntry.target === 'admin' || Number(r.leadEntry.staffId) > 0)
-            ? {
-                target: r.leadEntry.target === 'admin' ? 'admin' : 'staff',
-                staffId: Number(r.leadEntry.staffId) || 0,
-                name: String(r.leadEntry.name || ''),
-                title: String(r.leadEntry.title || ''),
-                promiseDays: Math.max(0, Math.min(30, Math.floor(Number(r.leadEntry.promiseDays) || 0))),
-                entryTitle: String(r.leadEntry.entryTitle || ''),
-              }
+            ? (() => {
+                const target = r.leadEntry.target === 'admin' ? 'admin' : 'staff'
+                const name = String(r.leadEntry.name || '')
+                const title = String(r.leadEntry.title || '')
+                // 0125：把承接方显形到访客眼前——即使团队名片墙关闭、门户页看不到人，
+                // 底部留资卡片也说明提交后由谁联系，不再把线索投进「企业」黑盒。
+                // staff 时只展示已配置的这一个承接人，不泄露员工名单与手机号。
+                const receiverText =
+                  target === 'staff' && name ? name + (title ? ' · ' + title : '') : '企业管理员'
+                return {
+                  target,
+                  staffId: Number(r.leadEntry.staffId) || 0,
+                  name,
+                  title,
+                  receiverText,
+                  promiseDays: Math.max(0, Math.min(30, Math.floor(Number(r.leadEntry.promiseDays) || 0))),
+                  entryTitle: String(r.leadEntry.entryTitle || ''),
+                }
+              })()
             : null,
         services,
         serviceIconsFail: '',

@@ -202,13 +202,15 @@
     </view>
   </view>
 
-  <!-- 0124：访客留资入口放在内容流末尾的独立底部卡片，与员工名片页同款
-       「左侧标题 + 副标题、右侧主色胶囊」呈现；后端按承接方配置下发 leadEntry，
+  <!-- 0124 / 0125：访客留资入口放在内容流末尾的独立底部卡片，与员工名片页同款
+       「左侧标题 + 副标题、右侧主色胶囊」呈现；卡片上直接写明由谁联系与联系时限，
+       让门户页「发给管理员 / 指定员工」的配置被访客感知到。
        关闭入口或指定员工停用时整块收起。 -->
   <view wx:if="{{leadEntry}}" class="cc-lead-entry" bindtap="onLeadTap" hover-class="cc-lead-entry-hover">
     <view class="cc-lead-entry-txt">
       <view class="cc-lead-entry-title">{{leadEntry.entryTitle || '留下联系方式'}}</view>
-      <view class="cc-lead-entry-sub">{{leadEntry.promiseDays > 0 ? '我们会在 ' + leadEntry.promiseDays + ' 天内联系您' : '我们会尽快与您联系'}}</view>
+      <view class="cc-lead-entry-sub">由{{leadEntry.receiverText}}联系您</view>
+      <view class="cc-lead-entry-promise">{{leadEntry.promiseDays > 0 ? '我们会在 ' + leadEntry.promiseDays + ' 天内联系您' : '我们会尽快与您联系'}}</view>
     </view>
     <view class="cc-lead-entry-chip">去填写</view>
   </view>
