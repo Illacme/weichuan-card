@@ -1,10 +1,12 @@
 # 路径 B 设计：企业门户页板块顺序可配
 
-> 状态：已落地（含 0127 五单元纠正终态） · 基线：2027-01-02 · 对应迁移：`0126_portal_order.sql` + `0127_portal_showcase_split.sql`
+> 状态：已落地（含 0127 五单元纠正与 0128 联系方式 / 标题粒度补齐终态） · 基线：2027-01-02 · 对应迁移：`0126_portal_order.sql` + `0127_portal_showcase_split.sql` + `0128_portal_contact_and_titles.sql`
 >
 > 解决的问题：门户页中间内容板块顺序原先写死在 `company-card.wxml`，客户提出「案例放证书前」「员工墙靠前」「业务服务放在精选案例前」时无解。本设计只让**这一层顺序可配**，不新增第二套布局骨架、不做拖拽画布。
 >
 > **0127 纠正记录**：0126 初版按四键 `intro / honors / showcase / staff` 落地，沿用旧 `cc-showcase` 容器与 `portal_show_showcase` 单开关，导致「精选项目」与「业务服务」两张独立白卡被迫混在一起排序、一起显隐。0127 将其拆成 `projects / services` 两个独立排序单元与两颗独立开关，兼容列 `portal_show_showcase` 保留并等于两者相与，0126 四键旧顺序在读侧原位展开，已配过顺序的存量企业不丢顺序。
+>
+> **0128 粒度补齐记录**：用户指出「联系电话与企业地址也应该分别控制是否显示」，并要求对齐员工页「内容与展示」的灵活性。0128 把身份卡里的电话 / 地址拆成 `portal_show_tel / portal_show_address` 两颗独立开关（兼容列 `portal_show_contact = 两者相与`），并给 `honors / projects / services / staff` 四块各补一组「标题显示开关 + 自定义名称（≤32 字）」；隐藏标题只收标题、内容照常显示，留空回落默认名（资质荣誉 / 精选案例 / 业务服务 / 员工名片墙）。同时把后台预览从标签条升级为与真机同源的 375px 手机画布预览引擎 `portalLivePreview.ts`，消除「预览一套、真机另一套」。
 
 ## 1. 目标与边界
 
@@ -16,7 +18,7 @@
 |---|---|---|---|
 | `intro` | 企业视频与简介 | `portalFace.showIntro` | 独立白卡区（视频 + 简介） |
 | `honors` | 资质荣誉 | `portalFace.showHonors` | 独立证书墙 |
-| `projects` | 精选案例（精选项目） | `portalFace.showProjects` | 独立白卡 |
+| `projects` | 精选案例 | `portalFace.showProjects` | 独立白卡 |
 | `services` | 业务服务 | `portalFace.showServices` | 独立白卡 |
 | `staff` | 员工名片墙 | `showTeamWall` | 独立员工墙 |
 
@@ -159,17 +161,35 @@ const portalFace = {
 
 `.cc-showcase` 拆为 `.cc-projects, .cc-services { margin-top: 20rpx; }`，内部 `.cc-block` 白卡样式、圆角、阴影与间距保持原样；每块独立出现时仍有等价的上下留白，隐藏任一块不会破坏其余块的间距。
 
+### 4.4 0128：联系方式拆分与四块标题粒度
+
+`0128_portal_contact_and_titles.sql` 给 `home_layouts` 增 10 列：
+
+```sql
+portal_show_tel / portal_show_address           -- 默认 1，回填 portal_show_contact
+portal_show_honors_title / portal_honors_title
+portal_show_projects_title / portal_projects_title
+portal_show_services_title / portal_services_title
+portal_show_staff_title / portal_staff_title    -- 显示开关默认 1、名称默认空串（回落默认名）
+```
+
+- 兼容纪律：公开 `/api/team.portalFace` 与后台 GET 同时下发旧 `showContact = showTel && showAddress`；只提交旧 `portalShowContact` 且未提交两颗新开关时，新两列同步跟随旧值；`portalFaceTouched` 审计纳入新字段；后台保存精确 19 项、不提交兼容列。
+- 标题口径：与员工页一致——隐藏只收标题、内容照常显示；留空回落默认名，最多 32 个 Unicode 字符；`honors / services` 隐藏标题时连 `.cc-block-head` 头节点一起收起，后台预览与真机同判定不留空白。
+- 预览同源：后台 `PortalFaceConfig.vue` 用 `portalLivePreview.ts` 构建 375px `iframe srcdoc` 手机画布，复用主题与品牌配色，按 `blocks` 数据顺序渲染，头图只加不替、电话/地址独立显隐、标题动态、留资话术与真机逐字一致；用户文本转义、非法图片地址拦截。
+
 ## 5. 守门与验收矩阵
 
 | 层 | 新增/调整守门 | 关键判据 |
 |---|---|---|
-| 迁移 | `gen_migrations_clean_schema.py --check` | 0126 + 0127 与干净基线一致（664 项） |
+| 迁移 | `gen_migrations_clean_schema.py --check` | 0126 + 0127 + 0128 与干净基线一致（674 项，124 个历史迁移） |
 | 模型 | `portal_order_test.go` | 默认五键、合法全排列、空串回落、非法（重复/缺项/未知/坏 JSON）拒绝、0126 四键旧值原位展开 |
 | 后台接口 | `portal_order_test.go` | 缺省零突变；两颗新开关独立生效且兼容列相与；只提交旧 `portalShowShowcase` 时同步回填两颗；局部保存不冲掉 `portalOrder`；非法整单拒绝；跨企业隔离；公开 `/api/team.portalFace` 与后台一致 |
 | 契约 | `check_openapi.py` | 后台 `portalOrder / portalShowProjects / portalShowServices` 与公开 `portalFace.blocks / showProjects / showServices` 全部入约 |
 | 后台前端 | `PortalFaceConfig.spec.ts`、`MpSettings.spec.ts`、`portalBlocks.spec.ts` | 三预设 + 上下移 + 恢复默认；两开关独立不联动；dirty 与精确九项 payload；预览标签与 `portalFace.blocks` 同序同显隐；0126 四键旧值归一 |
 | 小程序 | `company_card.spec.ts` | 五块模板存在、无旧 `cc-block-showcase`、主模板按 `portalFace.blocks` 循环、身份卡与留资卡片固定在循环外；两颗独立开关与兼容回落；四键旧值展开 |
-| 真机 | `docs/real-device-acceptance.md` 的 `T80`（T22 已被「公司简介展示」占用） | 三预设 + 自定义顺序（含案例与服务互调）+ 分别单独隐藏真机核对；身份卡始终首屏、留资卡片始终页尾；点各块内链接与证书大图正常；切租户不串 |
+| 后台预览 | `portalLivePreview.spec.ts`（6 例） | 375px 手机画布按 `blocks` 同序同显隐；头图只加不替；电话 / 地址独立且兼容旧 `showContact`；隐藏标题连头节点收起；留资话术逐字一致；文本转义与非法 URL 拦截 |
+| 小程序 | `company_card.spec.ts` 0128 例 | `showTel / showAddress` 两条联系行独立；四块动态标题与默认名 / 隐藏 / 32 字截断；预览与真机头节点一致；术语「精选案例」无「精选项目」 |
+| 真机 | `docs/real-device-acceptance.md` 的 `T80`（T22 已被「公司简介展示」占用） | 三预设 + 自定义顺序（含案例与服务互调）+ 分别单独隐藏真机核对；电话 / 地址各自独立隐藏；四块标题隐藏与改名；身份卡始终首屏、留资卡片始终页尾；点各块内链接与证书大图正常；切租户不串 |
 
 ## 6. 实施顺序与发版清单
 
