@@ -9378,3 +9378,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **上线与验收**：功能提交 `a94e7e46` → `deploy_backend.sh`（sha256 `b7b42f161c5cd099…`，pid 2175648 → 2230404，**已应用 `0125_portal_face.sql`**，121 迁移一致、ready 200）→ `deploy_frontend.sh`（**修正**：首次误用脚本默认 `DEPLOY_PATH=/www/wwwroot/weichuan.ziyuanxingqiu.cn/frontend` 把新壳发到了旧站 8080，用户使用的正式后台是 `wecard.ziyuanxingqiu.cn` 8081；补发 `DEPLOY_PATH=/www/wwwroot/wecard.ziyuanxingqiu.cn/frontend DEPLOY_URL=https://wecard.ziyuanxingqiu.cn` 后壳 `index-Dq4udVWQ.js` → `index-C7D1i8nv.js`，旧站 index.html 已精确回退到 `index-DA302QYp.js` 同批次资产；wecard 目录下的迁移镜像本身完整，无需 `DEPLOY_MIGRATIONS_DIR` 覆盖）→ 盖章 `BUILD_HASH=a94e7e46`（提交 `52987486`）→ 重建并同步 `platform,langhui`（远端 buildInfo 核对一致）→ 体验版 **1.0.154**：朗汇 id=303（29s）、平台 id=304（30s），均一次成功。
   - 线上端到端：`/api/team?companyId=101` 缺省 `portalFace={hero:'',heroMask:40,headline:'',showContact:true,showIntro:true,showHonors:true,showShowcase:true}`；PUT 非缺省（遮罩 65、标语「验收标语」、contact/honors=false）后 `/api/team` 精确回显；再 PUT 仅 `styleId:'default'` 验证指针隔离未冲掉门户页形象；恢复七项缺省后 `/api/team` 回到零突变状态，`leadEntry` 仍为默认 `target='admin'`、`showTeamWall=false` 未受影响。
 - 提审提示：当前最新版本为 **1.0.154**（朗汇 303 / 平台 304），须在 mp.weixin.qq.com 人工提审发布；1.0.139–1.0.153 旧草稿不必重复提审。真实资质证书名称与照片仍待客户提供后录入「企业内容 → 资质荣誉」。
+
+## 第二百三十四轮：小程序设置信息架构收口（第 1–3 项，2027-01-02）
+
+按现代高端产品设计评审结论，先落地低风险的第 1–3 项（无后端与小程序运行时改动）：
+
+- **第 1 项｜页签改名与页内重排**：「企业门面」改名「企业门户页」；页内顺序改为「企业门户页形象 → 访客留资 → 门户员工名片墙 → 其他展示位置」，把低频的员工「我的」页首屏副标题与平台门户企业卡片三项收进页末默认收起的「其他展示位置」折叠区（用 `v-show` 保留表单实例与既有保存链路，`load/save/dirty/canSave` 不变）。`MpEntry.vue` 陈旧路径「企业首页 → 门户员工名片墙」修正为「小程序设置 → 企业门户页 → 门户员工名片墙」。
+- **第 2 项｜陈旧文案与统一导语**：七页签在 `MpSettings.vue` 各带一句统一 `.tab-intro` 导语（此前仅 3 页有）；修正「6 个页签」为 7 个；`storageGuides.ts` 菜单说明同步新页签名与折叠区口径（仍用「小程序企业主页」以过术语守门）；全端「保存风格 / 右上角保存」统一为「保存本页」。
+- **第 3 项｜保存栏简化**：切换栏常驻按钮由「保存 / 保存风格 + 重新加载 + 刷新缓存」收为「保存本页 + 重新加载」，保存文案不再随页签漂移；「刷新缓存」从技术按钮组移出，改为保存成功后出现的「本页已保存 · 让访客立即看到」状态条入口，切页签 / 重新加载 / 再次编辑自动收起，点击仍调同一公开缓存刷新接口且不碰当前页草稿（系统设置页「立即刷新缓存」保留）。
+- **守门与校验**：新增「七个页签统一导语、门户页按访客顺序排列并折叠低频区」守门；同步 `MpSettings.spec.ts`、`MpOrgIdentity.spec.ts`、`storageGuides.spec.ts`、`CustomFields.spec.ts`。全量 Vitest **204 文件 / 3556 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false`、`check_openapi.py`、`check_audit_labels.mjs`、小程序 Vitest 全绿。
+- **上线与验收**：功能提交 `586c197f` → `deploy_frontend.sh` 按正确正式站点参数（`DEPLOY_PATH=/www/wwwroot/wecard.ziyuanxingqiu.cn/frontend`、`DEPLOY_URL=https://wecard.ziyuanxingqiu.cn`）发布，壳 `index-C7D1i8nv.js` → `index-DvlXMhjd.js`，线上壳引用的 `MpSettings-CXJw1d0F.js` 实测含新页签名、折叠区、「保存本页」「让访客立即看到」与修正后的入口路径，旧「保存风格」为 0；后端与体验版 1.0.154（朗汇 303 / 平台 304）不变。
