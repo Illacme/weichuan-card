@@ -9416,3 +9416,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **核对后确认无需回退的变更（位置迁移 / 改名 / 用户要求的术语整改，能力均未删）**：访客留资与门户员工名片墙配置迁入「企业门户页」；名片 LOGO、封面图名称、两处背景、顶部主色浓度归入「外观风格」六步（各控件与说明均保留，顶部浓度并入第 2 步品牌配色且保留浓度说明）；转发缩略图与标题模板归入「对外物料」（与海报模板同页签各自独立保存）；「内容与展示」九分区收进三折叠组（DOM 与保存子集完整）；「企业门面」→「企业门户页」、「海报模板」→「对外物料」、保存按钮统一「保存本页」；以及用户明确要求的面向用户文案整改（去除内部编号与架构术语）。
 - **守门与校验**：全量 Vitest **205 文件 / 3553 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false`、`check_openapi.py`、`check_audit_labels.mjs`、`build_mp_package.py --check/--all` 全绿。
 - **上线与验收**：功能提交 `b9c9ce9a` → 盖章 `c72efaf4`（`BUILD_HASH=b9c9ce9a`）→ 同步 `platform,langhui` 两款小程序包（远端 buildInfo 一致）→ 体验版 **1.0.155**：朗汇 id=305（28s）、平台 id=306（30s），均一次成功；后台前端发布到 `wecard.ziyuanxingqiu.cn`，壳 `index-YmxJjWnz.js` → `index-B9SD6pvS.js`，线上 `MpSettings-HpWOBYVX.js` 实测含完整导语与常驻「刷新缓存」，旧「让访客立即看到」0 处；线上小程序包实测含原邀请话术。CI 全绿。
+
+## 第二百三十八轮：门户页头图只加不替，修复企业全称消失与首屏突变（2027-01-02）
+
+用户按建议一清单配置门户页头图后反馈：「为什么增加门户页头图后，小程序端样子完全变掉了呢，logo 下面的公司全称都不显示了」。核实为第二百三十三轮（0125）的设计缺陷：有 `portalFace.hero` 时，小程序 `company-card.wxml` 用 `wx:if="{{!portalFace.hero}}"` 隐藏了身份卡的 `.cc-fullname` 与 `.cc-headline`，改在 320rpx 横幅上覆写 `company.shortName || company.fullName` 与标语；朗汇简称「朗汇机电」盖掉了全称「廊坊市朗汇机电设备有限公司」，身份卡 LOGO 下因此空白。后台 `PortalFaceConfig.vue` 预览传入的也是 `shortName || fullName`，管理员配置时看不出会丢全称。
+
+- **产品修复（头图只加不替）**：`company-card.wxml` 横幅改为纯图片 + 遮罩，不再压企业名 / 标语；身份卡 `.cc-fullname` 无条件展示 `company.fullName || company.shortName || ''`，`.cc-headline` 只取决于 `portalFace.headline` 不再受 `hero` 影响。加头图 = 原有身份卡上方多一条品牌横幅，LOGO、全称、一句话介绍与联系方式零丢失、零突变；无头图时与升级前逐字一致。`company-card.wxss` 同步移除横幅内文字样式与注释。
+- **后台预览与真机对齐**：`PortalFaceConfig.vue` 预览改为「上方头图横幅（含遮罩）+ 下方身份卡（企业全称 / 一句话介绍 / 四项内容标签）」，企业全称优先于简称；`MpOrgIdentity.vue` 传入 `:company-name="form.fullName || form.shortName"`；头图遮罩说明改为「调节头图明暗使其与页面自然融合……头图只加在身份卡上方，不会隐藏 LOGO、企业全称与一句话介绍」。
+- **守门与校验**：`company_card.spec.ts` 0125 用例改为断言 `.cc-fullname` 恒定展示、`!portalFace.hero` 与 `cc-face-banner-name/headline` 均 0 处；`PortalFaceConfig.spec.ts` 增加有头图时仍显示全称与标语的断言。全量 Vitest **205 文件 / 3553 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false`、`check_openapi.py`、`check_audit_labels.mjs`、`build_mp_package.py --check` 全绿。
+- **上线与验收**：功能提交 `005e383e` → 盖章 `b44e17c3`（`BUILD_HASH=005e383e`）→ 同步 `platform,langhui` 两款小程序包（远端自检 hash 与 wxml 一致，`cc-face-banner-name` 0 处、`.cc-fullname` 无条件渲染）→ 体验版 **1.0.156**：朗汇 id=307（30s）、平台 id=308（29s），均一次成功；后台前端发布到 `wecard.ziyuanxingqiu.cn`，壳 `index-B9SD6pvS.js` → `index-C1KMvP0V.js`，线上 `MpSettings-BwFqrKzf.js` 实测含新遮罩说明与「不会隐藏 LOGO、企业全称与一句话介绍」。建议一清单 `docs/p0-content-and-acceptance-checklist.md` 的 A2 同步改按「头图只加不替」口径执行。
+- **提审提示**：最新版本为 **1.0.156**（朗汇 307 / 平台 308），须在 mp.weixin.qq.com 人工提审发布；旧草稿 1.0.139–1.0.155 不必重复提审。
