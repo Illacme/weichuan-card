@@ -9462,3 +9462,11 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **守门与校验**：全量 Vitest **207 文件 / 3570 例**、`go vet ./...`、`go build ./...`、`TZ=UTC go test ./...`、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false`、`check_openapi.py`（200 paths / 199 路由全入约）、`gen_migrations_clean_schema.py --check`（42 表 674 项）、`check_audit_labels.mjs`、`build_mp_package.py --selftest/--check/--all` 全绿。
 - **上线与验收**：功能提交 `0e009c0c` → 盖章 `37e7b2e0`（`BUILD_HASH=0e009c0c`）→ 后端部署 pid=2319842、`[MIGRATE] 已应用 1 个迁移：0128_portal_contact_and_titles.sql`、`/healthz/ready` 200、124 迁移本地与远端一致 → `wecard` 后台前端壳 `index-CZhAsrwm.js` → `index-CkcopTTD.js`（线上 `MpSettings-67M8EJQi.js` 实测含「联系电话 / 企业地址 / 板块标题 / 刷新缓存」与全部新字段）→ `platform,langhui` 小程序包同步（远端两包 `BUILD_HASH='0e009c0c'`、9 处新显隐/标题绑定、`精选项目` 0 处）→ 体验版 **1.0.159**：朗汇 id=313（30s）、平台 id=314（27s），均一次成功；线上 `/api/team?companyId=101` 实测 `showTel / showAddress / show*Title` 全 true、自定义标题空串、`showContact / showShowcase` 兼容列 true，缺省零突变。同步更新 `docs/portal-order-design.md`（0128 粒度补齐与守门矩阵）与 `docs/real-device-acceptance.md` 的 `T80`（电话/地址独立、标题隐藏与改名判据）。
 - **提审提示**：最新版本为 **1.0.159**（朗汇 313 / 平台 314），须在 mp.weixin.qq.com 人工提审发布；旧草稿 1.0.139–1.0.158 不必重复提审。真机 `T80` 与建议一清单 B4 待本人执行。
+
+## 第二百四十二轮：门户页实时预览改为与「内容与展示」同款右侧吸顶栏（0129，2027-01-02）
+
+用户要求「企业门户页实时预览模块还是仿照『内容与展示』页面一样放到右侧呈现吧」。0128 的 375px 真实手机画布预览本身保留，只改呈现位置与响应式行为：
+
+- **布局同口径**：`PortalFaceConfig.vue` 改为 `.face-workbench`（左表单 `.face-form-col` + 右 `<aside class="pv-pane">`），预览栏 302px 宽、sticky 吸顶 `top: calc(var(--tabs-bar-h, 45px) - 16px + 8px)`、`max-height: calc(100vh - 150px)` 且自身滚动；`<1180px` 堆叠到表单下方并取消吸顶；`<768px` 手机端改为顶部「实时预览」按钮触发的全屏浮层（`.pv-overlay`），可点「关闭预览」回到表单。`MpOrgIdentity.vue` 的 `el-card` 与 `:deep(.el-card__body)` 放开 `overflow: visible`，与 `MpSettings.vue` 已放开的 `.el-tabs__content` 配套，确保吸顶不被裁切。
+- **预览内容不缩水**：仍是 `portalLivePreview.ts` 的 375px 同源手机画布，头图只加不替、电话/地址独立、四块标题、五块顺序与留资话术逐字一致；`.pv-stage` 宽 278px、`max-height: 560px` 可滚，画布内高度仍按可见板块实测。
+- **守门与上线**：`PortalFaceConfig.spec.ts` 新增 0129 用例（右侧 aside 位置、手机浮层开合、sticky 与父级 overflow 口径逐项对账，共 10 例）。全量 Vitest **207 文件 / 3571 例**、`eslint`、`vue-tsc`、`vite build --emptyOutDir=false` 全绿；提交 `d43476a5` 并发布 `wecard` 后台前端，壳 `index-CkcopTTD.js` → `index-3amfy320.js`（线上 `MpSettings-Db0YeQF7.js` / `MpSettings-CzJbCdeH.css` 实测含新两栏结构与吸顶样式），常驻「刷新缓存」保留；后端与体验版 1.0.159（朗汇 313 / 平台 314）不变。
