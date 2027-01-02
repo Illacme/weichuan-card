@@ -1061,7 +1061,10 @@ type HomeLayout struct {
 	PortalShowIntro    bool   `gorm:"column:portal_show_intro" json:"portalShowIntro"`
 	PortalShowHonors   bool   `gorm:"column:portal_show_honors" json:"portalShowHonors"`
 	PortalShowShowcase bool   `gorm:"column:portal_show_showcase" json:"portalShowShowcase"`
-	// 0126：门户页中间四块顺序（JSON 数组）；空串 = 默认 intro→honors→showcase→staff。
+	// 0127：把「精选案例与服务」拆成两个独立显隐开关；列保留兼容旧版小程序。
+	PortalShowProjects bool `gorm:"column:portal_show_projects" json:"portalShowProjects"`
+	PortalShowServices bool `gorm:"column:portal_show_services" json:"portalShowServices"`
+	// 0126 / 0127：门户页中间五块顺序（JSON 数组）；空串 = 默认 intro→honors→projects→services→staff。
 	PortalOrder string `gorm:"column:portal_order;size:128;default:''" json:"portalOrder"`
 	// FeaturedSwipeEnabled 精选案例多页轮播时是否允许访客左右手势滑动翻页（0093）。
 	// 缺省 true：纯增量交互，只在 cycleOn（多页且非 static）时生效，不改版式与

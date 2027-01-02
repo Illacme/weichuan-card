@@ -54,12 +54,16 @@
             <el-switch v-model="form.portalShowHonors" active-text="显示" inactive-text="隐藏" />
           </div>
           <div class="show-row">
-            <span class="show-label">精选案例与服务</span>
-            <el-switch v-model="form.portalShowShowcase" active-text="显示" inactive-text="隐藏" />
+            <span class="show-label">精选案例</span>
+            <el-switch v-model="form.portalShowProjects" active-text="显示" inactive-text="隐藏" />
+          </div>
+          <div class="show-row">
+            <span class="show-label">业务服务</span>
+            <el-switch v-model="form.portalShowServices" active-text="显示" inactive-text="隐藏" />
           </div>
         </div>
         <div class="bg-hint">
-          四项默认全部显示；隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
+          五项默认全部显示；隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
         </div>
       </el-form-item>
 
@@ -94,7 +98,7 @@
           </div>
         </div>
         <div class="bg-hint">
-          决定企业门户页上「企业视频与简介」「资质荣誉」「精选案例与服务」「员工名片墙」这四块的上下顺序；企业身份信息始终在首屏，底部留资卡片始终在页尾，不参与排序。隐藏的板块不占位，重新显示时回到原来的位置。员工名片墙的显示开关在下方「访客留资」区。
+          决定企业门户页上「企业视频与简介」「资质荣誉」「精选案例」「业务服务」「员工名片墙」这五块的上下顺序；精选案例与业务服务各自独立，可分别排序与显示。企业身份信息始终在首屏，底部留资卡片始终在页尾，不参与排序。隐藏的板块不占位，重新显示时回到原来的位置。员工名片墙的显示开关在下方「访客留资」区。
         </div>
       </el-form-item>
     </el-form>
@@ -136,16 +140,17 @@ import {
 } from '@/utils/portalBlocks'
 import UploadField from '@/components/UploadField.vue'
 
-type PresetKey = 'default' | 'showcase-first' | 'staff-first' | 'custom'
+type PresetKey = 'default' | 'projects-first' | 'staff-first' | 'custom'
 
 const ORDER_PRESETS: { key: Exclude<PresetKey, 'custom'>; label: string; order: PortalBlockKey[] }[] = [
   { key: 'default', label: '默认顺序', order: [...DEFAULT_PORTAL_ORDER] },
-  { key: 'showcase-first', label: '案例优先', order: ['showcase', 'honors', 'intro', 'staff'] },
-  { key: 'staff-first', label: '团队优先', order: ['staff', 'showcase', 'honors', 'intro'] },
+  { key: 'projects-first', label: '案例优先', order: ['projects', 'honors', 'intro', 'services', 'staff'] },
+  { key: 'staff-first', label: '团队优先', order: ['staff', 'projects', 'services', 'honors', 'intro'] },
 ]
 
-// 企业门户页专属门面与中间四块顺序：与「访客留资」各自独立保存，
-// 仅提交本组件持有的八项（后端指针语义），不冲掉其它页签的任何配置。
+// 企业门户页专属门面与中间五块顺序：与「访客留资」各自独立保存，
+// 仅提交本组件持有的九项（后端指针语义），不冲掉其它页签的任何配置。
+// 精选案例与业务服务各自独立显隐，兼容列 portalShowShowcase 由后端按两者相与维护。
 const props = defineProps<{ companyName?: string }>()
 
 const loading = ref(false)
@@ -159,7 +164,8 @@ const form = reactive({
   portalShowContact: true,
   portalShowIntro: true,
   portalShowHonors: true,
-  portalShowShowcase: true,
+  portalShowProjects: true,
+  portalShowServices: true,
   portalOrder: [...DEFAULT_PORTAL_ORDER] as PortalBlockKey[],
 })
 const savedSnapshot = ref('')
@@ -172,7 +178,8 @@ function snapshot(): string {
     portalShowContact: form.portalShowContact,
     portalShowIntro: form.portalShowIntro,
     portalShowHonors: form.portalShowHonors,
-    portalShowShowcase: form.portalShowShowcase,
+    portalShowProjects: form.portalShowProjects,
+    portalShowServices: form.portalShowServices,
     portalOrder: form.portalOrder,
   })
 }
@@ -188,7 +195,8 @@ const activePreset = computed<PresetKey>(() => {
 const previewVisible = computed<Record<PortalBlockKey, boolean>>(() => ({
   intro: form.portalShowIntro,
   honors: form.portalShowHonors,
-  showcase: form.portalShowShowcase,
+  projects: form.portalShowProjects,
+  services: form.portalShowServices,
   staff: true,
 }))
 
@@ -218,7 +226,8 @@ async function load() {
     form.portalShowContact = layout?.portalShowContact !== false
     form.portalShowIntro = layout?.portalShowIntro !== false
     form.portalShowHonors = layout?.portalShowHonors !== false
-    form.portalShowShowcase = layout?.portalShowShowcase !== false
+    form.portalShowProjects = layout?.portalShowProjects !== false
+    form.portalShowServices = layout?.portalShowServices !== false
     form.portalOrder = normalizePortalOrder(layout?.portalOrder)
     savedSnapshot.value = snapshot()
     loadOk.value = true
@@ -243,7 +252,8 @@ async function save(silent = false) {
       portalShowContact: form.portalShowContact,
       portalShowIntro: form.portalShowIntro,
       portalShowHonors: form.portalShowHonors,
-      portalShowShowcase: form.portalShowShowcase,
+      portalShowProjects: form.portalShowProjects,
+      portalShowServices: form.portalShowServices,
       portalOrder: [...form.portalOrder],
     })
     savedSnapshot.value = snapshot()

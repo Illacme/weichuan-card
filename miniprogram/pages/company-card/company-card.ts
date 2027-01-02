@@ -123,8 +123,8 @@ Page({
     // 彻底解耦（不会在经典业绩里重复）。空数组整块收起，加载失败静默降级。
     honors: [],
     honorImgsFail: '',
-    // 0125：企业门户页专属门面（来自 /api/team.portalFace）——头图 + 遮罩、
-    // 一句话介绍与四项内容显隐；留空 / 缺省与升级前逐字一致，只作用于本页。
+    // 0125 / 0127：企业门户页专属门面（来自 /api/team.portalFace）——头图 + 遮罩、
+    // 一句话介绍与五项内容显隐；精选案例与业务服务各自独立，留空 / 缺省与升级前一致。
     heroFail: '',
     portalFace: {
       hero: '',
@@ -134,6 +134,8 @@ Page({
       showContact: true,
       showIntro: true,
       showHonors: true,
+      showProjects: true,
+      showServices: true,
       showShowcase: true,
       blocks: DEFAULT_PORTAL_BLOCKS.slice(),
     },
@@ -378,6 +380,8 @@ Page({
         showContact: pf.showContact !== false,
         showIntro: pf.showIntro !== false,
         showHonors: pf.showHonors !== false,
+        showProjects: pf.showProjects !== undefined ? pf.showProjects !== false : pf.showShowcase !== false,
+        showServices: pf.showServices !== undefined ? pf.showServices !== false : pf.showShowcase !== false,
         showShowcase: pf.showShowcase !== false,
         blocks: normalizePortalBlocks(pf.blocks),
       }

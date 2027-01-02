@@ -167,15 +167,16 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(ts).toContain('const [r, ach, svc, hon] = batch')
     expect(ts).toContain('certificateThumb: thumbnailURL(certificate)')
     expect(ts).toContain('honors: [],')
-    expect(wxml).toContain('wx:if="{{portalFace.showShowcase && (featured.length || services.length)}}"')
-    // 证书墙是独立区块，位于实力摘要卡之前；横滑证书卡 + 徽章兜底
+    expect(wxml).toContain('wx:if="{{portalFace.showProjects && featured.length}}"')
+    expect(wxml).toContain('wx:if="{{portalFace.showServices && services.length}}"')
+    // 证书墙是独立区块，位于精选案例白卡之前；横滑证书卡 + 徽章兜底
     expect(wxml).toContain('class="cc-honors" wx:if="{{portalFace.showHonors && honors.length}}"')
     expect(wxml).toMatch(/scroll-view class="cc-honor-scroll" scroll-x/)
     expect(wxml).toMatch(/wx:for="\{\{honors\}\}"[^>]*bindtap="onHonorTap"/)
     expect(wxml).toContain('data-fail="honorImgsFail"')
     expect(wxml).toContain('class="cc-honor-badge" wx:else')
     expect(wxml).toContain('{{item.issuer}}{{item.issuer && item.issuedAt ? \' · \' : \'\'}}{{item.issuedAt}}')
-    expect(wxml.indexOf('class="cc-honors"')).toBeLessThan(wxml.indexOf('class="cc-showcase"'))
+    expect(wxml.indexOf('class="cc-honors"')).toBeLessThan(wxml.indexOf('class="cc-projects"'))
     // 专属呈现样式，不复用项目行 .cc-project
     expect(wxss).toMatch(/\.cc-honor-frame\s*\{[^}]*border: 2rpx solid/)
     expect(wxss).toMatch(/\.cc-honor-badge-mark\s*\{[^}]*border-radius: 50%/)
@@ -285,9 +286,9 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     const go = readFileSync(resolve(repoRoot, 'backend/internal/handler/handler.go'), 'utf8')
     const face = readFileSync(resolve(repoRoot, 'backend/internal/model/portal_face.go'), 'utf8')
 
-    // 后端随 /api/team 一并下发 portalFace；无布局行时给与升级前完全一致的四项 true + 空头图标语
+    // 后端随 /api/team 一并下发 portalFace；无布局行时给与升级前完全一致的五项 true + 空头图标语
     expect(go).toMatch(/"portalFace":\s+portalFace/)
-    expect(go).toContain('portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase')
+    expect(go).toContain('portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase, portal_show_projects, portal_show_services, portal_order')
     expect(go).toContain('model.DefaultPortalFace()')
     expect(face).toContain('DefaultPortalHeroMask  = 40')
     expect(face).toContain('MaxPortalHeroMask      = 80')
@@ -311,45 +312,57 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxss).toContain('.cc-face-banner {')
     expect(wxss).toContain('.cc-headline {')
 
-    // 四项展示内容各自独立开关，均缺省 true；员工名片墙与留资入口不受它们控制
+    // 五项展示内容各自独立开关，均缺省 true；员工名片墙与留资入口不受它们控制
     expect(wxml).toMatch(/<view class="cc-contact" wx:if="\{\{portalFace\.showContact &&/)
     expect(wxml).toMatch(/<view class="cc-profile" wx:if="\{\{portalFace\.showIntro &&/)
     expect(wxml).toMatch(/<view class="cc-honors" wx:if="\{\{portalFace\.showHonors &&/)
-    expect(wxml).toMatch(/<view class="cc-showcase" wx:if="\{\{portalFace\.showShowcase &&/)
+    expect(wxml).toMatch(/<view class="cc-projects" wx:if="\{\{portalFace\.showProjects &&/)
+    expect(wxml).toMatch(/<view class="cc-services" wx:if="\{\{portalFace\.showServices &&/)
+    expect(wxml).not.toContain('portalFace.showShowcase')
     expect(wxml).toMatch(/<view class="cc-staff" wx:if="\{\{showTeamWall\}\}">/)
     expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry"/)
 
-    // 后台配置入口与企业门户页形象同在「企业门户页」页签，且提交只含本页八项
+    // 后台配置入口与企业门户页形象同在「企业门户页」页签，且提交只含本页九项
     const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
     expect(panel).toContain('这里的所有设置只作用于企业门户页，不改变员工名片页')
     expect(panel).toContain('portalHeroMask')
-    expect(panel).toContain('portalShowShowcase')
+    expect(panel).toContain('portalShowProjects')
+    expect(panel).toContain('portalShowServices')
     expect(panel).toContain('portalOrder')
   })
 
-  it('0126：中间四块按 portalFace.blocks 顺序渲染，身份卡与留资卡片固定在循环外', () => {
+  it('0126 / 0127：中间五块按 portalFace.blocks 顺序渲染，身份卡与留资卡片固定在循环外', () => {
     const ts = read('pages/company-card/company-card.ts')
     const wxml = read('pages/company-card/company-card.wxml')
+    const wxss = read('pages/company-card/company-card.wxss')
     const blocks = readFileSync(resolve(miniRoot, 'utils/portalBlocks.ts'), 'utf8')
     const go = readFileSync(resolve(repoRoot, 'backend/internal/model/portal_order.go'), 'utf8')
 
     // 端上默认顺序与后端逐项对账
-    expect(blocks).toContain("['intro', 'honors', 'showcase', 'staff']")
+    expect(blocks).toContain("['intro', 'honors', 'projects', 'services', 'staff']")
     expect(blocks).toContain('export function normalizePortalBlocks')
-    for (const k of ['intro', 'honors', 'showcase', 'staff']) {
+    for (const k of ['intro', 'honors', 'projects', 'services', 'staff']) {
       expect(go).toContain(`PortalBlock${k[0].toUpperCase()}${k.slice(1)}`)
     }
     expect(ts).toContain("import { DEFAULT_PORTAL_BLOCKS, normalizePortalBlocks } from '../../utils/portalBlocks'")
     expect(ts).toContain('blocks: DEFAULT_PORTAL_BLOCKS.slice()')
     expect(ts).toContain('blocks: normalizePortalBlocks(pf.blocks)')
 
-    // 四块抽成模板，主模板按序调用；不靠 flex order
-    for (const k of ['intro', 'honors', 'showcase', 'staff']) {
+    // 五块抽成模板，主模板按序调用；不靠 flex order
+    for (const k of ['intro', 'honors', 'projects', 'services', 'staff']) {
       expect(wxml).toContain(`<template name="cc-block-${k}">`)
     }
+    expect(wxml).not.toContain('<template name="cc-block-showcase">')
     expect(wxml).toContain('<block wx:for="{{portalFace.blocks}}" wx:key="*this">')
     expect(wxml).toContain('<template is="cc-block-{{item}}"')
     expect(wxml).not.toContain('order:')
+
+    // 精选案例与业务服务各自一张独立白卡、各自独立显隐，样式间距与原 cc-showcase 等价
+    expect(wxml).toContain('<view class="cc-projects" wx:if="{{portalFace.showProjects && featured.length}}">')
+    expect(wxml).toContain('<view class="cc-services" wx:if="{{portalFace.showServices && services.length}}">')
+    expect(wxss).toMatch(/\.cc-projects,\s*\.cc-services\s*\{\s*margin-top: 20rpx;/)
+    expect(ts).toContain('showProjects: pf.showProjects !== undefined ? pf.showProjects !== false : pf.showShowcase !== false')
+    expect(ts).toContain('showServices: pf.showServices !== undefined ? pf.showServices !== false : pf.showShowcase !== false')
 
     // 顺序循环夹在身份卡之后、底部留资卡片之前
     const heroIdx = wxml.indexOf('<view class="cc-hero">')
@@ -359,10 +372,22 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(loopIdx).toBeGreaterThan(heroIdx)
     expect(leadIdx).toBeGreaterThan(loopIdx)
 
-    // 后台预览与真机同序
+    // 后台预览与真机同序同口径：两颗独立开关 + 五块标签
     const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
     expect(panel).toContain('v-for="key in form.portalOrder"')
     expect(panel).toContain('portalOrder: [...form.portalOrder]')
+    expect(panel).toContain('projects: form.portalShowProjects')
+    expect(panel).toContain('services: form.portalShowServices')
+    expect(panel).not.toContain('showcase: form.portalShowShowcase')
+  })
+
+  it('0127：兼容 0126 四键旧顺序，showcase 原位展开为 projects, services', () => {
+    const blocks = readFileSync(resolve(miniRoot, 'utils/portalBlocks.ts'), 'utf8')
+    const go = readFileSync(resolve(repoRoot, 'backend/internal/model/portal_order.go'), 'utf8')
+    expect(blocks).toContain("arr.indexOf('showcase')")
+    expect(blocks).toContain("out.push('projects', 'services')")
+    expect(go).toContain('if k == "showcase"')
+    expect(go).toContain('out = append(out, PortalBlockProjects, PortalBlockServices)')
   })
 
   it('视觉归属：企业门户页只沿用企业统一主题，不读取员工自选风格', () => {

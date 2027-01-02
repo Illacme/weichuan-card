@@ -415,7 +415,8 @@
   line-height: 1.4;
 }
 
-.cc-showcase {
+.cc-projects,
+.cc-services {
   margin-top: 20rpx;
 }
 .cc-block {

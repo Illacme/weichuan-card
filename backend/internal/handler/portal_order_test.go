@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	"weichuan/internal/model"
-
 	"github.com/stretchr/testify/require"
 )
 
@@ -44,56 +42,81 @@ func TestPortalOrder(t *testing.T) {
 		}
 		return out
 	}
+	def5 := reqArr("intro", "honors", "projects", "services", "staff")
 
-	// 1) 缺省零突变：无布局行时后台与公开接口都给默认四键
+	// 1) 缺省零突变：无布局行时后台与公开接口都给默认五键与两颗独立开关全开
 	def := getLayout("")
-	require.Equal(t, model.DefaultPortalBlocks, gotArr(def["portalOrder"]))
-	require.Equal(t, model.DefaultPortalBlocks, gotArr(teamFace("?companyId=1")["blocks"]))
+	require.Equal(t, def5, gotArr(def["portalOrder"]))
+	require.Equal(t, true, def["portalShowProjects"])
+	require.Equal(t, true, def["portalShowServices"])
+	face := teamFace("?companyId=1")
+	require.Equal(t, def5, gotArr(face["blocks"]))
+	require.Equal(t, true, face["showProjects"])
+	require.Equal(t, true, face["showServices"])
+	require.Equal(t, true, face["showShowcase"])
 
-	// 2) 写入合法排列，后台与公开接口一致
-	want := reqArr("showcase", "honors", "intro", "staff")
+	// 2) 精选案例与业务服务可独立显隐，兼容列 showShowcase = 两者相与
+	require.EqualValues(t, 0, putLayout("", map[string]any{"portalShowProjects": false})["code"])
+	require.Equal(t, false, getLayout("")["portalShowProjects"])
+	require.Equal(t, true, getLayout("")["portalShowServices"])
+	require.Equal(t, false, getLayout("")["portalShowShowcase"])
+	require.Equal(t, false, teamFace("?companyId=1")["showProjects"])
+	require.Equal(t, true, teamFace("?companyId=1")["showServices"])
+	require.Equal(t, false, teamFace("?companyId=1")["showShowcase"])
+
+	// 旧总开关仍兼容：只提交它时两颗新开关同步跟随
+	require.EqualValues(t, 0, putLayout("", map[string]any{"portalShowShowcase": true})["code"])
+	require.Equal(t, true, getLayout("")["portalShowProjects"])
+	require.Equal(t, true, getLayout("")["portalShowServices"])
+	require.Equal(t, true, teamFace("?companyId=1")["showShowcase"])
+
+	// 3) 写入合法五键排列，后台与公开接口一致
+	want := reqArr("services", "projects", "honors", "intro", "staff")
 	require.EqualValues(t, 0, putLayout("", map[string]any{"portalOrder": want})["code"])
 	require.Equal(t, want, gotArr(getLayout("")["portalOrder"]))
 	require.Equal(t, want, gotArr(teamFace("?companyId=1")["blocks"]))
 
-	// 3) 指针语义：其它维度局部保存不冲掉顺序（门面 / 风格 / 留资）
+	// 4) 指针语义：其它维度局部保存不冲掉顺序与两颗开关
 	require.EqualValues(t, 0, putLayout("", map[string]any{"portalHero": "/uploads/t/1/portal/hero.jpg"})["code"])
 	require.EqualValues(t, 0, putLayout("", map[string]any{"styleId": "warm"})["code"])
 	require.EqualValues(t, 0, putLayout("", map[string]any{"leadPromiseDays": 3})["code"])
 	require.Equal(t, want, gotArr(getLayout("")["portalOrder"]))
-	require.Equal(t, want, gotArr(teamFace("?companyId=1")["blocks"]))
+	require.Equal(t, true, getLayout("")["portalShowProjects"])
 
-	// 4) 空数组恢复默认
+	// 5) 空数组恢复默认
 	require.EqualValues(t, 0, putLayout("", map[string]any{"portalOrder": []string{}})["code"])
-	require.Equal(t, model.DefaultPortalBlocks, gotArr(getLayout("")["portalOrder"]))
-	require.Equal(t, model.DefaultPortalBlocks, gotArr(teamFace("?companyId=1")["blocks"]))
+	require.Equal(t, def5, gotArr(getLayout("")["portalOrder"]))
 
-	// 5) 非法排列整单拒绝，且不改任何其它已保存字段
-	require.EqualValues(t, 0, putLayout("", map[string]any{"portalOrder": reqArr("staff", "showcase", "honors", "intro")})["code"])
+	// 6) 非法排列整单拒绝，且不改任何其它已保存字段
+	require.EqualValues(t, 0, putLayout("", map[string]any{
+		"portalOrder": reqArr("staff", "services", "projects", "honors", "intro"),
+	})["code"])
 	for _, bad := range [][]string{
-		{"intro", "honors", "showcase"},
-		{"intro", "intro", "showcase", "staff"},
-		{"intro", "honors", "showcase", "unknown"},
+		{"intro", "honors", "projects", "services"},
+		{"intro", "intro", "projects", "services", "staff"},
+		{"showcase", "honors", "intro", "staff"},
+		{"intro", "honors", "projects", "services", "unknown"},
 	} {
 		body := putLayout("", map[string]any{"portalOrder": bad, "portalHeadline": "不该被写入"})
 		require.EqualValues(t, 1, body["code"], "%v", body)
 		require.Contains(t, body["msg"], "门户页板块顺序不合法")
 	}
 	got := getLayout("")
-	require.Equal(t, reqArr("staff", "showcase", "honors", "intro"), gotArr(got["portalOrder"]))
+	require.Equal(t, reqArr("staff", "services", "projects", "honors", "intro"), gotArr(got["portalOrder"]))
 	require.NotEqual(t, "不该被写入", got["portalHeadline"])
 
-	// 6) 跨企业隔离：新建企业的顺序与缺省不受影响
+	// 7) 跨企业隔离
 	_, body := c.do("POST", "/api/admin/companies", map[string]any{
 		"name": "乙公司", "seedCategories": false,
 	}, admin)
 	require.EqualValues(t, 0, body["code"])
 	cid2 := fmt.Sprint(body["data"].(map[string]interface{})["id"].(float64))
-	require.Equal(t, model.DefaultPortalBlocks, gotArr(getLayout("?companyId=" + cid2)["portalOrder"]))
-	require.Equal(t, model.DefaultPortalBlocks, gotArr(teamFace("?companyId=" + cid2)["blocks"]))
-	require.EqualValues(t, 0, putLayout("?companyId="+cid2, map[string]any{
-		"portalOrder": reqArr("honors", "intro", "staff", "showcase"),
-	})["code"])
-	require.Equal(t, reqArr("honors", "intro", "staff", "showcase"), gotArr(teamFace("?companyId=" + cid2)["blocks"]))
-	require.Equal(t, reqArr("staff", "showcase", "honors", "intro"), gotArr(teamFace("?companyId=1")["blocks"]))
+	require.Equal(t, def5, gotArr(getLayout("?companyId=" + cid2)["portalOrder"]))
+	w2 := reqArr("honors", "intro", "staff", "projects", "services")
+	require.EqualValues(t, 0, putLayout("?companyId="+cid2, map[string]any{"portalOrder": w2})["code"])
+	require.Equal(t, w2, gotArr(teamFace("?companyId=" + cid2)["blocks"]))
+	require.Equal(t,
+		reqArr("staff", "services", "projects", "honors", "intro"),
+		gotArr(teamFace("?companyId=1")["blocks"]),
+	)
 }

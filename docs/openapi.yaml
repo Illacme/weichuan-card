@@ -1204,15 +1204,23 @@ paths:
                       showShowcase:
                         type: boolean
                         default: true
-                        description: 是否展示精选案例与业务服务
+                        description: 兼容旧版小程序的总开关，等于 showProjects && showServices（0127）
+                      showProjects:
+                        type: boolean
+                        default: true
+                        description: 是否展示精选案例（0127）
+                      showServices:
+                        type: boolean
+                        default: true
+                        description: 是否展示业务服务（0127）
                       blocks:
                         type: array
                         items:
                           type: string
-                          enum: [intro, honors, showcase, staff]
-                        default: [intro, honors, showcase, staff]
+                          enum: [intro, honors, projects, services, staff]
+                        default: [intro, honors, projects, services, staff]
                         description: >-
-                          门户页中间四块顺序（0126），恒为四个合法 key 的全排列；
+                          门户页中间五块顺序（0126 / 0127），恒为五个合法 key 的全排列；
                           首屏身份卡与页尾留资卡片固定不参与排序。
                   entry:
                     type: object
@@ -5309,14 +5317,22 @@ paths:
                       portalShowShowcase:
                         type: boolean
                         default: true
-                        description: 门户页是否展示精选案例与服务
+                        description: 兼容列，等于 portalShowProjects && portalShowServices（0127）
+                      portalShowProjects:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示精选案例（0127）
+                      portalShowServices:
+                        type: boolean
+                        default: true
+                        description: 门户页是否展示业务服务（0127）
                       portalOrder:
                         type: array
                         items:
                           type: string
-                          enum: [intro, honors, showcase, staff]
-                        default: [intro, honors, showcase, staff]
-                        description: 门户页中间四块顺序（0126）；空数组表示恢复默认顺序
+                          enum: [intro, honors, projects, services, staff]
+                        default: [intro, honors, projects, services, staff]
+                        description: 门户页中间五块顺序（0126 / 0127）；空数组表示恢复默认顺序
                       styleId:
                         type: string
                         enum: [default, ink, warm, teal]
@@ -5388,8 +5404,9 @@ paths:
         `logoSize` / `logoAlign`（0053，名片卡右上角企业 LOGO 的三档尺寸 / 三档位置）
         同属本页签，也是纯展示偏好：枚举外的值归一成 `medium` / `center`，不拒整次保存。
         `portalHero` / `portalHeroMask` / `portalHeadline` / `portalShow*` / `portalOrder` 的控件归「企业门户页」
-        页签的「企业门户页形象」（0125 / 0126），仍是**指针语义**且只对门户页生效；头图走资源归一、
-        遮罩夹 0~80、标语按 rune 截 40 字，板块顺序须为四个合法 key 的全排列（空数组恢复默认），非法值显式拒绝。
+        页签的「企业门户页形象」（0125 / 0126 / 0127），仍是**指针语义**且只对门户页生效；头图走资源归一、
+        遮罩夹 0~80、标语按 rune 截 40 字；0127 把精选案例与业务服务拆为两颗独立开关（兼容列
+        `portalShowShowcase` = 两者相与），板块顺序须为五个合法 key 的全排列（空数组恢复默认），非法值显式拒绝。
         `showLeadEntry` / `leadPromiseDays` / `leadEntryTitle` / `portalLeadTarget` /
         `portalLeadStaffId` / `showTeamWall` 的控件已归「企业门面」页签（0124），仍经本端点
         读写且保持**指针语义**：只改 LOGO 档位的那次保存绝不能把它们冲回缺省——
@@ -5725,15 +5742,21 @@ paths:
                   description: 门户页是否展示资质荣誉（0125），默认 true；指针语义，不传保持原值
                 portalShowShowcase:
                   type: boolean
-                  description: 门户页是否展示精选案例与服务（0125），默认 true；指针语义，不传保持原值
+                  description: 兼容旧总开关（0125），默认 true；只提交它时两颗新开关同步跟随，指针语义
+                portalShowProjects:
+                  type: boolean
+                  description: 门户页是否展示精选案例（0127），默认 true；指针语义，不传保持原值
+                portalShowServices:
+                  type: boolean
+                  description: 门户页是否展示业务服务（0127），默认 true；指针语义，不传保持原值
                 portalOrder:
                   type: array
                   items:
                     type: string
-                    enum: [intro, honors, showcase, staff]
+                    enum: [intro, honors, projects, services, staff]
                   description: >-
-                    门户页中间四块顺序（0126）；指针语义，不传保持原值，
-                    传空数组恢复默认顺序；必须是四个合法 key 各出现一次，否则整单拒绝。
+                    门户页中间五块顺序（0126 / 0127）；指针语义，不传保持原值，
+                    传空数组恢复默认顺序；必须是五个合法 key 各出现一次，否则整单拒绝。
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

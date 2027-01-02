@@ -969,7 +969,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		portalHero, portalHeadline := "", ""
 		portalBlocks := append([]string(nil), model.DefaultPortalBlocks...)
 		portalHeroMask := model.DefaultPortalHeroMask
-		portalShowContact, portalShowIntro, portalShowHonors, portalShowShowcase := true, true, true, true
+		portalShowContact, portalShowIntro, portalShowHonors := true, true, true
+		portalShowProjects, portalShowServices := true, true
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
 			if hl.ConfigVersion > 0 {
 				configVersion = hl.ConfigVersion
@@ -996,7 +997,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			portalHero, portalHeroMask = hl.PortalHero, model.ClampPortalHeroMask(hl.PortalHeroMask)
 			portalHeadline = hl.PortalHeadline
 			portalShowContact, portalShowIntro = hl.PortalShowContact, hl.PortalShowIntro
-			portalShowHonors, portalShowShowcase = hl.PortalShowHonors, hl.PortalShowShowcase
+			portalShowHonors = hl.PortalShowHonors
+			portalShowProjects, portalShowServices = hl.PortalShowProjects, hl.PortalShowServices
 			portalBlocks = model.ResolvePortalBlocks(hl.PortalOrder)
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
@@ -1080,7 +1082,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"portalHero": model.ResolveResourceRef(portalHero, model.PlatformOrigin()), "portalHeroMask": portalHeroMask,
 			"portalHeadline":    portalHeadline,
 			"portalShowContact": portalShowContact, "portalShowIntro": portalShowIntro,
-			"portalShowHonors": portalShowHonors, "portalShowShowcase": portalShowShowcase,
+			"portalShowHonors": portalShowHonors, "portalShowShowcase": portalShowProjects && portalShowServices,
+			"portalShowProjects": portalShowProjects, "portalShowServices": portalShowServices,
 			"portalOrder":    portalBlocks,
 			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
@@ -1192,7 +1195,11 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			PortalShowIntro    *bool   `json:"portalShowIntro"`
 			PortalShowHonors   *bool   `json:"portalShowHonors"`
 			PortalShowShowcase *bool   `json:"portalShowShowcase"`
-			// 0126：门户页中间四块顺序，指针语义同上——nil=本次不提交，
+			// 0127：精选案例与业务服务拆成两个独立显隐开关；指针语义同上，
+			// 写回时同时更新兼容列 portal_show_showcase（= 两者相与）。
+			PortalShowProjects *bool `json:"portalShowProjects"`
+			PortalShowServices *bool `json:"portalShowServices"`
+			// 0126 / 0127：门户页中间五块顺序，指针语义同上——nil=本次不提交，
 			// 空数组 = 恢复默认；非法排列整单拒绝，不静默回落。
 			PortalOrder *[]string `json:"portalOrder"`
 			// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），同属「名片页面样式」页签。
@@ -1309,7 +1316,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			req.PortalHeadline = &v
 		}
-		// 0126：门户页中间四块顺序归一；空数组 = 恢复默认（存空串），非法排列整单拒绝。
+		// 0126 / 0127：门户页中间五块顺序归一；空数组 = 恢复默认（存空串），非法排列整单拒绝。
 		var portalOrderDB string
 		if req.PortalOrder != nil {
 			if len(*req.PortalOrder) == 0 {
@@ -1599,6 +1606,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				PortalShowIntro:    true,
 				PortalShowHonors:   true,
 				PortalShowShowcase: true,
+				PortalShowProjects: true,
+				PortalShowServices: true,
 				// 0073：新行显式带缺省档，避免 tag 被改后静默变成空串。
 				CoverNameAlign:  model.CoverNameAlignDefault,
 				CoverNameFont:   model.CoverNameFontDefault,
@@ -1663,9 +1672,17 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalShowHonors != nil {
 				created.PortalShowHonors = *req.PortalShowHonors
 			}
-			if req.PortalShowShowcase != nil {
-				created.PortalShowShowcase = *req.PortalShowShowcase
+			if req.PortalShowShowcase != nil && req.PortalShowProjects == nil && req.PortalShowServices == nil {
+				created.PortalShowProjects = *req.PortalShowShowcase
+				created.PortalShowServices = *req.PortalShowShowcase
 			}
+			if req.PortalShowProjects != nil {
+				created.PortalShowProjects = *req.PortalShowProjects
+			}
+			if req.PortalShowServices != nil {
+				created.PortalShowServices = *req.PortalShowServices
+			}
+			created.PortalShowShowcase = created.PortalShowProjects && created.PortalShowServices
 			if req.PortalOrder != nil {
 				created.PortalOrder = portalOrderDB
 			}
@@ -1941,8 +1958,20 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalShowHonors != nil {
 				upd["portal_show_honors"] = *req.PortalShowHonors
 			}
-			if req.PortalShowShowcase != nil {
-				upd["portal_show_showcase"] = *req.PortalShowShowcase
+			if req.PortalShowShowcase != nil || req.PortalShowProjects != nil || req.PortalShowServices != nil {
+				sp, ss := hl.PortalShowProjects, hl.PortalShowServices
+				if req.PortalShowShowcase != nil && req.PortalShowProjects == nil && req.PortalShowServices == nil {
+					sp, ss = *req.PortalShowShowcase, *req.PortalShowShowcase
+				}
+				if req.PortalShowProjects != nil {
+					sp = *req.PortalShowProjects
+				}
+				if req.PortalShowServices != nil {
+					ss = *req.PortalShowServices
+				}
+				upd["portal_show_projects"] = sp
+				upd["portal_show_services"] = ss
+				upd["portal_show_showcase"] = sp && ss
 			}
 			if req.PortalOrder != nil {
 				upd["portal_order"] = portalOrderDB
@@ -2100,7 +2129,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"logoTouched":     logoSize != "" || logoAlign != "",
 				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil || req.LeadEntryTitle != nil || req.PortalLeadTarget != nil || req.PortalLeadStaffID != nil,
 				"portalFaceTouched": req.PortalHero != nil || req.PortalHeroMask != nil || req.PortalHeadline != nil ||
-					req.PortalShowContact != nil || req.PortalShowIntro != nil || req.PortalShowHonors != nil || req.PortalShowShowcase != nil ||
+					req.PortalShowContact != nil || req.PortalShowIntro != nil || req.PortalShowHonors != nil ||
+					req.PortalShowShowcase != nil || req.PortalShowProjects != nil || req.PortalShowServices != nil ||
 					req.PortalOrder != nil,
 			},
 		})

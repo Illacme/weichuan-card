@@ -11,23 +11,36 @@ import { resolve } from 'node:path'
 const repoRoot = resolve(__dirname, '../../..')
 
 describe('utils/portalBlocks', () => {
-  it('默认四键与后端默认顺序逐项一致', () => {
-    expect(DEFAULT_PORTAL_ORDER).toEqual(['intro', 'honors', 'showcase', 'staff'])
+  it('默认五键与后端默认顺序逐项一致', () => {
+    expect(DEFAULT_PORTAL_ORDER).toEqual(['intro', 'honors', 'projects', 'services', 'staff'])
     expect(Object.keys(PORTAL_BLOCK_LABELS)).toEqual(DEFAULT_PORTAL_ORDER)
+    expect(PORTAL_BLOCK_LABELS.projects).toBe('精选案例')
+    expect(PORTAL_BLOCK_LABELS.services).toBe('业务服务')
     const go = readFileSync(resolve(repoRoot, 'backend/internal/model/portal_order.go'), 'utf8')
     for (const k of DEFAULT_PORTAL_ORDER) {
       expect(go).toContain(`PortalBlock${k[0].toUpperCase()}${k.slice(1)}`)
     }
   })
 
-  it('脏顺序回落默认四键，合法全排列原样返回', () => {
+  it('脏顺序回落默认五键，合法全排列原样返回', () => {
     expect(normalizePortalOrder(undefined)).toEqual(DEFAULT_PORTAL_ORDER)
     expect(normalizePortalOrder(null)).toEqual(DEFAULT_PORTAL_ORDER)
     expect(normalizePortalOrder(['intro', 'intro'])).toEqual(DEFAULT_PORTAL_ORDER)
-    expect(normalizePortalOrder(['intro', 'honors', 'showcase', 'bad'])).toEqual(DEFAULT_PORTAL_ORDER)
-    expect(normalizePortalOrder(['staff', 'showcase', 'honors', 'intro']))
-      .toEqual(['staff', 'showcase', 'honors', 'intro'])
+    expect(normalizePortalOrder(['intro', 'honors', 'projects', 'bad', 'staff']))
+      .toEqual(DEFAULT_PORTAL_ORDER)
+    expect(normalizePortalOrder(['staff', 'projects', 'honors', 'intro', 'services']))
+      .toEqual(['staff', 'projects', 'honors', 'intro', 'services'])
     expect(samePortalOrder(DEFAULT_PORTAL_ORDER, [...DEFAULT_PORTAL_ORDER])).toBe(true)
-    expect(samePortalOrder(DEFAULT_PORTAL_ORDER, ['staff', 'showcase', 'honors', 'intro'])).toBe(false)
+    expect(samePortalOrder(DEFAULT_PORTAL_ORDER, ['staff', 'projects', 'honors', 'intro', 'services']))
+      .toBe(false)
+  })
+
+  it('0127：兼容 0126 四键旧值，showcase 原位展开为 projects, services', () => {
+    expect(normalizePortalOrder(['intro', 'honors', 'showcase', 'staff']))
+      .toEqual(['intro', 'honors', 'projects', 'services', 'staff'])
+    expect(normalizePortalOrder(['showcase', 'honors', 'intro', 'staff']))
+      .toEqual(['projects', 'services', 'honors', 'intro', 'staff'])
+    expect(normalizePortalOrder(['staff', 'showcase', 'honors', 'intro']))
+      .toEqual(['staff', 'projects', 'services', 'honors', 'intro'])
   })
 })

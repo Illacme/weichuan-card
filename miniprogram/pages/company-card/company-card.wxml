@@ -5,8 +5,8 @@
      主色原色 → 浅蓝 → 浅灰背景，让顶栏、卡片浮层与员工名片页完全同一套色系。 -->
 <view class="cc-shell wc-theme {{themeClass}}">
 
-<!-- 0126：门户页中间四块抽成模板，主模板按 portalFace.blocks 顺序调用。
-     只加一层顺序控制，不改变各块内部结构、样式类名与事件绑定；
+<!-- 0126 / 0127：门户页中间五块抽成模板，主模板按 portalFace.blocks 顺序调用。
+     精选案例与业务服务是两张独立白卡，各自独立显隐与排序；
      身份卡 / 头图固定在首屏，底部留资卡片固定在页尾，均不参与排序。 -->
 <template name="cc-block-intro">
   <!-- 第二张卡：企业视频 / 封面占位 + 文字简介，与员工名片页「视频 + 公司简介」卡同构。
@@ -62,11 +62,10 @@
   </view>
 </template>
 
-<template name="cc-block-showcase">
-  <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页公开接口。
-       有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。 -->
-  <view class="cc-showcase" wx:if="{{portalFace.showShowcase && (featured.length || services.length)}}">
-    <view class="cc-block" wx:if="{{featured.length}}">
+<template name="cc-block-projects">
+  <!-- 精选项目白卡：复用首页公开接口，有内容才画，空数组整块收掉。 -->
+  <view class="cc-projects" wx:if="{{portalFace.showProjects && featured.length}}">
+    <view class="cc-block">
       <view class="cc-block-head">
         <view class="cc-block-title">精选项目</view>
         <view class="cc-block-more" wx:if="{{featuredHasMore}}" bindtap="goProjectList" hover-class="cc-more-hover">查看全部</view>
@@ -83,8 +82,13 @@
         <view class="cc-project-arrow"></view>
       </view>
     </view>
+  </view>
+</template>
 
-    <view class="cc-block" wx:if="{{services.length}}">
+<template name="cc-block-services">
+  <!-- 业务服务白卡：与精选项目各自独立，可分别排序与显隐。 -->
+  <view class="cc-services" wx:if="{{portalFace.showServices && services.length}}">
+    <view class="cc-block">
       <view class="cc-block-head">
         <view class="cc-block-title">业务服务</view>
       </view>
@@ -223,7 +227,7 @@
     </view>
   </view>
 
-  <!-- 0126：中间四块按 portalFace.blocks 顺序渲染；缺省顺序与升级前逐字一致。
+  <!-- 0126 / 0127：中间五块按 portalFace.blocks 顺序渲染；缺省顺序与升级前逐字一致。
        每块自身的显隐条件留在各自模板内，隐藏不占位、顺序不变。 -->
   <block wx:for="{{portalFace.blocks}}" wx:key="*this">
     <template is="cc-block-{{item}}" data="{{portalFace: portalFace, showVideo: showVideo, video: video, company: company, companyId: companyId, honors: honors, honorImgsFail: honorImgsFail, featured: featured, featuredHasMore: featuredHasMore, services: services, serviceIconsFail: serviceIconsFail, showTeamWall: showTeamWall, total: total, list: list, hasMore: hasMore}}" />

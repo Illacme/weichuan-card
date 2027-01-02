@@ -430,9 +430,13 @@ export interface HomeLayoutData {
   portalShowIntro: boolean
   /** 0125：门户页是否展示资质荣誉，默认 true */
   portalShowHonors: boolean
-  /** 0125：门户页是否展示精选案例与服务，默认 true */
+  /** 0125：兼容列，等于 portalShowProjects && portalShowServices */
   portalShowShowcase: boolean
-  /** 0126：门户页中间四块顺序，恒为四个合法 key 的全排列 */
+  /** 0127：门户页是否展示精选案例，默认 true */
+  portalShowProjects: boolean
+  /** 0127：门户页是否展示业务服务，默认 true */
+  portalShowServices: boolean
+  /** 0126 / 0127：门户页中间五块顺序，恒为五个合法 key 的全排列 */
   portalOrder: PortalBlockKey[]
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
@@ -514,6 +518,8 @@ export function getHomeLayout() {
           portalShowIntro: true,
           portalShowHonors: true,
           portalShowShowcase: true,
+          portalShowProjects: true,
+          portalShowServices: true,
           portalOrder: [...DEFAULT_PORTAL_ORDER],
           templates: [],
           templateEntitled: true,
