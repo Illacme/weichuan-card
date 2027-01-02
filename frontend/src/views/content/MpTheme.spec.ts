@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick, defineComponent } from 'vue'
+import { nextTick, defineComponent, h, provide, inject } from 'vue'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,16 +45,17 @@ const STYLE_IDS = STYLE_ITEMS.map((t) => t.id)
 const BRAND_IDS = BRAND_ITEMS.map((t) => t.id)
 const comboId = (s: string, b: string | null) => `${s}--${b || 'default'}`
 
-// 外观页保存时一并提交的背景与分享封面缺省值（整页背景、名片卡背景、分享封面）。
+// 外观页保存时一并提交的外观维度缺省值：背景、名片 LOGO、封面图名称。
 // 各用例的保存断言统一展开这份默认值，改字段时只改一处。
 // 展示信息 6 个 show* 与员工自助 2 个开关已不在本页提交（唯一入口分别是
-// 「内容与展示」页与「员工管理」页），因此这里刻意不含它们。
+// 「内容与展示」页与「员工管理」页）；转发缩略图与标题模板已迁到「对外物料」页。
 const CARD_DEFAULTS = {
   bgImage: '', bgMask: 0,
   cardBgImage: '', cardBgMask: 40,
-  shareCover: '',
-  // 0116：转发标题模板（空串 = 端上用内置默认模板）
-  shareTitleTemplate: '',
+  logoSize: 'medium', logoAlign: 'center',
+  showCategoryName: false, showFeaturedName: false, showServiceName: false,
+  coverNameAlign: 'default', coverNameFont: 'default',
+  coverNameWeight: 'default', coverNameStyle: 'default', coverNameSize: 'medium',
 }
 
 const DEFAULT_LAYOUT = {
@@ -163,6 +164,26 @@ const ElInput = defineComponent({
   emits: ['update:modelValue'],
   template: `<input class="el-input-stub" :value="modelValue" :placeholder="placeholder" :maxlength="maxlength" @input="$emit('update:modelValue', $event.target.value)" />`,
 })
+// 名片 LOGO / 封面图名称迁来后的单选桩，复刻 radio-group 的 v-model 语义。
+const ElRadioGroup = defineComponent({
+  name: 'ElRadioGroup',
+  props: ['modelValue'],
+  emits: ['update:modelValue'],
+  setup(props, { slots, emit }) {
+    provide('radioGroup', { select: (v: string) => emit('update:modelValue', v) })
+    return () =>
+      h('div', { class: 'el-radio-group', 'data-selected': String(props.modelValue ?? '') }, slots.default ? slots.default() : [])
+  },
+})
+const ElRadio = defineComponent({
+  name: 'ElRadio',
+  props: ['value', 'label'],
+  setup(props, { slots }) {
+    const group = inject<any>('radioGroup', null)
+    return () =>
+      h('button', { class: 'el-radio', onClick: () => group && group.select(props.value ?? props.label) }, slots.default ? slots.default() : [])
+  },
+})
 
 const mountOpts = {
   global: {
@@ -176,6 +197,13 @@ const mountOpts = {
       'el-option': ElOption,
       'el-switch': ElSwitch,
       'el-input': ElInput,
+      'el-radio-group': ElRadioGroup,
+      'el-radio': ElRadio,
+      'el-form-item': defineComponent({
+        name: 'ElFormItem',
+        props: ['label'],
+        template: `<div class="el-form-item"><label>{{ label }}</label><slot /></div>`,
+      }),
     },
     directives: { loading: {} },
   },
@@ -1076,22 +1104,25 @@ describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('页面共 6 步：第 5 步背景（整页背景 + 名片卡背景同区）、第 6 步分享设置（封面 + 转发标题模板）', async () => {
+  it('页面共 6 步：整体风格 / 品牌配色与顶部浓度 / 模块变体 / 背景 / 名片 LOGO / 封面图名称', async () => {
     const w = await mountPage()
     await flush()
-    expect(w.findAll('.picker-step')).toHaveLength(6)
     const steps = w.findAll('.picker-step')
-    expect(steps[4].find('h4').text()).toBe('背景')
-    expect(steps[4].text()).toContain('整页背景（铺满名片页）')
-    expect(steps[4].text()).toContain('名片卡背景（只铺在卡片里）')
-    expect(steps[5].find('h4').text()).toBe('分享设置（转发缩略图与标题）')
-    // 0116：转发标题模板与分享封面同在第 6 步
-    expect(steps[5].find('.share-cover-field').exists()).toBe(true)
-    expect(steps[5].find('.share-title-field .el-input-stub').exists()).toBe(true)
+    expect(steps).toHaveLength(6)
+    expect(steps.map((s: any) => s.find('h4').text())).toEqual([
+      '整体风格', '品牌配色', '模块变体', '背景', '名片 LOGO', '封面图名称',
+    ])
+    // 顶部主色浓度并入第 2 步品牌配色；转发缩略图与标题模板已迁出到「对外物料」页
+    expect(steps[1].findAll('.strength-row')).toHaveLength(1)
+    expect(steps[5].find('.share-cover-field').exists()).toBe(false)
+    expect(steps[5].find('.share-title-field').exists()).toBe(false)
+    expect(steps[4].findAll('.el-form-item label').some((l: any) => l.text() === 'LOGO 位置')).toBe(true)
+    expect(steps[5].findAll('.el-form-item label').some((l: any) => l.text() === '名称预设')).toBe(true)
+    expect(steps[5].text()).toContain('名称预设')
     // 展示信息与员工自助不再出现在外观页：唯一入口分别是「内容与展示」页与「员工管理」页
     expect(w.findAll('.field-chip')).toHaveLength(0)
     expect(w.findAll('.staff-switch-row')).toHaveLength(0)
-    // 默认无背景：名片卡无背景按钮选中、整页无预览，只有第 3 步顶部浓度一条滑杆
+    // 默认无背景：名片卡无背景按钮选中、整页无预览
     expect(bgThumbs(w)).toHaveLength(3)
     expect(w.find('.bg-thumb-none').classes()).toContain('selected')
     expect(w.findAll('.strength-row')).toHaveLength(1)
@@ -1327,12 +1358,8 @@ describe('content/MpTheme（0095 背景 + 375×812 真机比例）', () => {
   })
 })
 
-// ===== 0096：分享封面（第 6 步，转发缩略图） =====
-const SHARE_URL = '/uploads/t/1/share-cover.png'
-
-describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
-  const coverInput = (w: any) => w.find('.share-cover-field .uf-stub')
-
+// ===== 外观页边界守门（转发缩略图与标题模板已迁到「对外物料」页） =====
+describe('content/MpTheme（外观页边界）', () => {
   beforeEach(() => {
     mocks.getHomeLayout.mockReset()
     mocks.saveHomeLayout.mockClear()
@@ -1343,79 +1370,16 @@ describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
     ;(ElMessage.success as any).mockClear()
   })
 
-  it('缺省：分享封面为空，保存带上缺省值且「使用中」零突变', async () => {
+  it('外观页不渲染分享封面与转发标题模板，保存也不提交 share* 字段', async () => {
     const w = await mountPage()
     await flush()
-    expect(coverInput(w).attributes('value')).toBe('')
-    expect(w.find('.pane-combo-line').text()).toContain('使用中')
-
+    expect(w.find('.share-cover-field').exists()).toBe(false)
+    expect(w.find('.share-title-field').exists()).toBe(false)
     await (w.vm as any).save()
     await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
-      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
-      layoutVariants: {},
-      ...CARD_DEFAULTS,
-    })
-  })
-
-  it('设置分享封面：保存提交 shareCover，未保存前不显示「使用中」', async () => {
-    const w = await mountPage()
-    await flush()
-    await coverInput(w).setValue(SHARE_URL)
-    await flush()
-    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
-
-    await (w.vm as any).save()
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
-      shareCover: SHARE_URL,
-    }))
-    expect(w.find('.pane-combo-line').text()).toContain('使用中')
-  })
-
-  it('分享封面：load 读回已保存的值并保持「使用中」', async () => {
-    const w = await mountPage({ ...DEFAULT_LAYOUT, shareCover: SHARE_URL })
-    await flush()
-    expect(coverInput(w).attributes('value')).toBe(SHARE_URL)
-    expect(w.find('.pane-combo-line').text()).toContain('使用中')
-  })
-
-  // 0116：转发标题模板（与分享封面同一步）
-  it('转发标题模板缺省：输入为空、示例按默认模板渲染，保存提交空串', async () => {
-    const w = await mountPage()
-    await flush()
-    const input = w.find('.share-title-field .el-input-stub')
-    expect(input.attributes('value')).toBe('')
-    expect(input.attributes('placeholder')).toContain('{{name}} · {{title}} | {{company}}')
-    expect(w.find('.share-title-preview').text()).toContain('张伟 · 销售总监 | 朗汇机电')
-
-    await (w.vm as any).save()
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
-      shareTitleTemplate: '',
-    }))
-  })
-
-  it('转发标题模板：填写后示例即时更新，保存提交并回显已保存值', async () => {
-    const w = await mountPage()
-    await flush()
-    const input = w.find('.share-title-field .el-input-stub')
-    await input.setValue('{{company}} · {{name}}')
-    await flush()
-    expect(w.find('.share-title-preview').text()).toContain('朗汇机电 · 张伟')
-    expect(w.find('.pane-combo-line').text()).not.toContain('使用中')
-
-    await (w.vm as any).save()
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(expect.objectContaining({
-      shareTitleTemplate: '{{company}} · {{name}}',
-    }))
-
-    const w2 = await mountPage({ ...DEFAULT_LAYOUT, shareTitleTemplate: '{{company}} · {{name}}' })
-    await flush()
-    expect(w2.find('.share-title-field .el-input-stub').attributes('value')).toBe('{{company}} · {{name}}')
-    expect(w2.find('.share-title-preview').text()).toContain('朗汇机电 · 张伟')
-    expect(w2.find('.pane-combo-line').text()).toContain('使用中')
+    const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload).not.toHaveProperty('shareCover')
+    expect(payload).not.toHaveProperty('shareTitleTemplate')
   })
 
   it('员工自助开关不在外观页：不渲染两个开关，保存也不提交 staff* 字段', async () => {
@@ -1458,5 +1422,191 @@ describe('content/MpTheme（0096 分享封面（转发缩略图））', () => {
     await close!.trigger('click')
     await flush()
     expect(w.find('.preview-pane').exists()).toBe(false)
+  })
+})
+
+// ===== 第 4 项迁入：名片 LOGO / 封面图名称（预设、底档与白名单守门） =====
+const API_TS = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../../api/content.ts'),
+  'utf-8'
+)
+function unionValues(name: string): string[] {
+  const m = API_TS.match(new RegExp(`export type ${name} = ([^\\n]+)`))
+  if (!m) throw new Error(`找不到类型 ${name}`)
+  return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
+}
+function formItemByLabel(w: any, label: string) {
+  const item = w.findAll('.el-form-item').find((i: any) => i.find('label').text() === label)
+  if (!item) throw new Error('找不到表单项：' + label)
+  return item
+}
+async function pickRadio(w: any, label: string, optionText: string) {
+  const radio = formItemByLabel(w, label)
+    .findAll('.el-radio')
+    .find((r: any) => r.text() === optionText)
+  if (!radio) throw new Error(`「${label}」里找不到选项：${optionText}`)
+  await radio.trigger('click')
+  await flush()
+}
+function chipLabels(w: any, formLabel: string): string[] {
+  return formItemByLabel(w, formLabel).findAll('.preset-chip').map((c: any) => c.text())
+}
+function chipOn(w: any, formLabel: string, label: string): boolean {
+  const chip = formItemByLabel(w, formLabel)
+    .findAll('.preset-chip')
+    .find((c: any) => c.text() === label)
+  if (!chip) throw new Error(`「${formLabel}」里找不到预设：${label}`)
+  return chip.classes().includes('preset-chip--on')
+}
+
+describe('content/MpTheme（迁入的名片 LOGO 与封面图名称）', () => {
+  beforeEach(() => {
+    bp.isPhone.value = false
+    mocks.getHomeLayout.mockReset()
+    mocks.saveHomeLayout.mockClear()
+    mocks.getStylePresets.mockReset()
+    mocks.getStylePresets.mockResolvedValue({ code: 0, data: { presets: [], variants: VARIANT_DEFS } })
+    mocks.listLibrary.mockReset()
+    mocks.listLibrary.mockResolvedValue({ code: 0, data: { items: BG_ITEMS } })
+    ;(ElMessage.success as any).mockClear()
+  })
+
+  it('两组预设条都渲染出来了，每组都带一个「自定义」状态位；默认高亮「标准」「跟随风格」', async () => {
+    const w = await mountPage()
+    for (const [label, n] of [['LOGO 预设', 4], ['名称预设', 4]] as const) {
+      const labels = chipLabels(w, label)
+      expect(labels.length, `${label} 药丸数量不对`).toBe(n + 1)
+      expect(labels[labels.length - 1], `${label} 缺少自定义状态位`).toBe('自定义')
+    }
+    expect(chipOn(w, 'LOGO 预设', '标准')).toBe(true)
+    expect(chipOn(w, '名称预设', '跟随风格')).toBe(true)
+    expect(chipOn(w, '名称预设', '自定义')).toBe(false)
+  })
+
+  it('点预设一次写全该组所有字段，保存提交的就是这一套', async () => {
+    const w = await mountPage()
+    await pickRadio(w, '名称字号', '大')
+    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    await formItemByLabel(w, '名称预设').findAll('.preset-chip')
+      .find((c: any) => c.text() === '海报标题')!.trigger('click')
+    await flush()
+    expect([(w.vm as any).coverNameAlign, (w.vm as any).coverNameFont, (w.vm as any).coverNameWeight,
+      (w.vm as any).coverNameStyle, (w.vm as any).coverNameSize])
+      .toEqual(['center', 'sans', 'bold', 'normal', 'large'])
+
+    await formItemByLabel(w, 'LOGO 预设').findAll('.preset-chip')
+      .find((c: any) => c.text() === '醒目')!.trigger('click')
+    await flush()
+    expect([(w.vm as any).logoSize, (w.vm as any).logoAlign]).toEqual(['large', 'center'])
+
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith({
+      styleId: 'default', brandColorId: null, bgGradientStrength: 100,
+      layoutVariants: {},
+      ...CARD_DEFAULTS,
+      coverNameAlign: 'center', coverNameFont: 'sans', coverNameWeight: 'bold',
+      coverNameStyle: 'normal', coverNameSize: 'large',
+      logoSize: 'large', logoAlign: 'center',
+    })
+  })
+
+  it('点完预设再微调一档：高亮掉回「自定义」，已改的值不被回滚', async () => {
+    const w = await mountPage()
+    await formItemByLabel(w, '名称预设').findAll('.preset-chip')
+      .find((c: any) => c.text() === '海报标题')!.trigger('click')
+    await flush()
+    expect(chipOn(w, '名称预设', '海报标题')).toBe(true)
+    await pickRadio(w, '名称字号', '中（默认）')
+    expect(chipOn(w, '名称预设', '海报标题')).toBe(false)
+    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    const vm = w.vm as any
+    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle])
+      .toEqual(['center', 'sans', 'bold', 'normal'])
+    expect(vm.coverNameSize).toBe('medium')
+  })
+
+  it('载入从不「应用」预设：自定义组合原样保留并原样提交', async () => {
+    const custom = {
+      ...DEFAULT_LAYOUT,
+      coverNameAlign: 'right', coverNameFont: 'fangsong',
+      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+      featDotStyle: 'bar', featDotColor: 'amber', featDotSize: 'small', featDotAlign: 'left',
+      logoSize: 'small', logoAlign: 'right',
+    }
+    const w = await mountPage(custom)
+    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    expect(chipOn(w, 'LOGO 预设', '自定义')).toBe(true)
+    await (w.vm as any).save()
+    await flush()
+    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        coverNameAlign: 'right', coverNameFont: 'fangsong',
+        coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+        logoSize: 'small', logoAlign: 'right',
+      })
+    )
+    const payload: any = mocks.saveHomeLayout.mock.calls.at(-1)![0]
+    expect(payload).not.toHaveProperty('shareCover')
+    expect(payload).not.toHaveProperty('shareTitleTemplate')
+  })
+
+  it('预设里的每个值都在后端白名单内，底层档位一个不少（1080 / 12）', () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'MpTheme.vue'), 'utf-8')
+    const UNIONS: Record<string, string[]> = {
+      CoverNameAlign: unionValues('CoverNameAlign'),
+      CoverNameFont: unionValues('CoverNameFont'),
+      CoverNameWeight: unionValues('CoverNameWeight'),
+      CoverNameStyle: unionValues('CoverNameStyle'),
+      CoverNameSize: unionValues('CoverNameSize'),
+      LogoSize: unionValues('LogoSize'),
+      LogoAlign: unionValues('LogoAlign'),
+    }
+    expect(UNIONS.CoverNameAlign.length).toBe(4)
+    expect(UNIONS.CoverNameFont.length).toBe(10)
+
+    const COVER_MAP: Record<string, string> = {
+      align: 'CoverNameAlign', font: 'CoverNameFont', weight: 'CoverNameWeight',
+      style: 'CoverNameStyle', size: 'CoverNameSize',
+    }
+    const LOGO_MAP: Record<string, string> = { size: 'LogoSize', align: 'LogoAlign' }
+    const tuples = [...src.matchAll(/v:\s*\{([^}]*)\}/g)].map((m) => m[1])
+    expect(tuples.length, '预设元组数量和预期不一致').toBe(8) // 4 名称 + 4 LOGO
+    let checked = 0
+    for (const body of tuples) {
+      const pairs = [...body.matchAll(/(\w+):\s*'([^']+)'/g)].map((m) => ({ k: m[1], v: m[2] }))
+      const map = pairs.some((p) => p.k === 'font') ? COVER_MAP : LOGO_MAP
+      for (const { k, v } of pairs) {
+        const bucket = map[k]
+        expect(bucket, `元组 ${body.trim()} 里出现了预期外的字段 ${k}`).toBeTruthy()
+        expect(UNIONS[bucket], `预设里 ${k}='${v}' 不在 ${bucket} 白名单里`).toContain(v)
+        checked++
+      }
+    }
+    expect(checked).toBe(28)
+
+    // 模板顺序：第 5 步 LOGO → 第 6 步封面图名称
+    const logoStart = src.indexOf('label="LOGO 位置"')
+    expect(logoStart).toBeGreaterThan(-1)
+    const logo = src.slice(logoStart, src.indexOf('label="LOGO 预设"', logoStart))
+    for (const v of UNIONS.LogoSize) expect(logo, `LOGO 大小缺 ${v}`).toContain(`value="${v}"`)
+    for (const v of UNIONS.LogoAlign) expect(logo, `LOGO 位置缺 ${v}`).toContain(`value="${v}"`)
+
+    const coverStart = src.indexOf('label="名称位置"')
+    expect(coverStart).toBeGreaterThan(logoStart)
+    const cover = src.slice(coverStart, src.indexOf('</template>', coverStart))
+    for (const type of ['CoverNameAlign', 'CoverNameFont', 'CoverNameWeight', 'CoverNameStyle', 'CoverNameSize']) {
+      for (const v of UNIONS[type]) expect(cover, `${type} 缺 ${v}`).toContain(`value="${v}"`)
+    }
+
+    expect(
+      UNIONS.CoverNameAlign.length * UNIONS.CoverNameFont.length *
+      UNIONS.CoverNameWeight.length * UNIONS.CoverNameStyle.length * UNIONS.CoverNameSize.length
+    ).toBe(1080)
+    expect(UNIONS.LogoSize.length * UNIONS.LogoAlign.length).toBe(12)
+
+    const customs = [...src.matchAll(/<span\s+class="preset-chip preset-chip--custom"[\s\S]*?>/g)]
+    expect(customs.length, '自定义状态位不是 span，或数量不对').toBe(2)
+    for (const tag of customs) expect(tag[0]).not.toContain('@click')
   })
 })

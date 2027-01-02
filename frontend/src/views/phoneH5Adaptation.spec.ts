@@ -47,6 +47,10 @@ vi.mock('@/views/content/PosterTemplate.vue', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ name: 'ChildStub', props: ['embedded'], template: '<div class="child-stub"><slot /></div>' }) }
 })
+vi.mock('@/views/content/ShareMaterials.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ name: 'ChildStub', props: ['embedded'], template: '<div class="child-stub"><slot /></div>' }) }
+})
 vi.mock('@/views/content/MyIndustryPack.vue', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ name: 'ChildStub', props: ['embedded'], template: '<div class="child-stub"><slot /></div>' }) }

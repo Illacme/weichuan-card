@@ -58,29 +58,28 @@
         <p class="tab-intro">决定企业门户页的门面形象、访客留资由谁承接与是否展示员工名片墙；员工「我的」页首屏与平台门户企业卡片在页末展开。</p>
         <MpOrgIdentity ref="orgIdentityRef" embedded />
       </el-tab-pane>
-      <!-- 两个页签按用户心智切分（2026-12-28 收敛重复配置）：
-           「内容与展示」= 放什么、显示哪些、怎么排（HomeLayout）；
-           「外观风格」= 长什么样（MpTheme：风格 / 配色 / 变体 / 背景 / 分享封面）。
+      <!-- 两页按用户心智切分（2026-12-28 收敛重复配置，信息架构收口第 4–5 项再细化）：
+           「内容与展示」= 放什么、显示哪些、怎么排（HomeLayout：三组折叠）；
+           「外观风格」= 长什么样（MpTheme：风格与配色含顶部浓度 / 变体 / 背景 / LOGO / 封面图名称）。
            只有一处能改的字段不再跨页重复出现：6 个展示信息开关只在内容页，
-           整页背景与名片卡背景只在外观页，员工自助开关在「员工管理」页。 -->
+           整页背景、名片 LOGO 与封面图名称只在外观页，员工自助开关在「员工管理」页。 -->
       <el-tab-pane label="内容与展示" name="appearance" lazy>
-        <p class="tab-intro">决定小程序展示哪些内容、怎么排：板块顺序与显示、名片卡显示哪些字段、LOGO 与封面名称等。</p>
+        <p class="tab-intro">决定小程序展示哪些内容、怎么排：按「板块与顺序 → 名片与简介 → 业绩与细节」三组配置。</p>
         <HomeLayout ref="appearanceRef" embedded />
       </el-tab-pane>
-      <!-- 外观页独立成第三个页签，不塞进「内容与展示」里当第四块：
-           那一页的分区顺序（名片卡显示内容 → 名片 LOGO → 公司简介展示 → … → 详情页时间显示）是产品约定，
-           HomeLayout.spec.ts 用源码 indexOf 钉死了，插一块就得改约定。
-           页内再按服务端下发的 series 分「整体风格」与「品牌配色」两组。 -->
+      <!-- 外观页独立成第三个页签，不塞进「内容与展示」里：视觉属性归于一处，
+           先定风格与配色（含顶部主色浓度），再定变体与背景，最后调名片 LOGO 与封面图名称。 -->
       <el-tab-pane label="外观风格" name="theme" lazy>
-        <p class="tab-intro">决定小程序长什么样：整体风格、品牌配色、模块变体、整页背景与名片卡背景、分享封面（转发缩略图）。企业统一的风格与配色同时作用于员工名片页与企业门户页；其余项与员工个人自选样式只对员工名片页生效，不改变企业门户页。</p>
+        <p class="tab-intro">决定小程序长什么样：整体风格、品牌配色与顶部浓度、模块变体、背景、名片 LOGO 与封面图名称。企业统一的风格与配色同时作用于员工名片页与企业门户页；其余项与员工个人自选样式只对员工名片页生效，不改变企业门户页。</p>
         <MpTheme ref="themeRef" embedded />
       </el-tab-pane>
-      <!-- 海报模板（0097）：企业统一员工「生成海报」的版式 / 配色 / 元素 / 尺寸。
+      <!-- 对外物料：员工「生成海报」的版式 / 配色 / 元素 / 尺寸，以及微信转发缩略图与聊天标题。
            员工默认跟随、可自定义后恢复跟随；个人标语、位置与日期样式仍归员工自己。
-           与「外观风格」分开放：一个管名片页，一个管可转发的海报物料。 -->
-      <el-tab-pane label="海报模板" name="poster" lazy>
-        <p class="tab-intro">决定员工「生成海报」默认长什么样：版式、文字配色、显示元素与尺寸；员工可自行调整后一键恢复跟随企业。</p>
+           两块各自保存不同维度（海报模板接口 / home-layout 的分享两项），互不覆盖。 -->
+      <el-tab-pane label="对外物料" name="poster" lazy>
+        <p class="tab-intro">决定对外分享与传播物料：员工「生成海报」的默认版式，以及转发到微信时的缩略图与聊天标题；员工可自行调整海报后一键恢复跟随企业。</p>
         <PosterTemplate ref="posterRef" embedded />
+        <ShareMaterials ref="shareRef" embedded />
       </el-tab-pane>
       <!-- 我的行业包从独立菜单并进来：它是开通时套用的只读预设与历史，
            不是可编辑的小程序配置。页面只认当前企业，不按登录身份分流。 -->
@@ -109,6 +108,7 @@ import MpEntry from './MpEntry.vue'
 import HomeLayout from './HomeLayout.vue'
 import MpTheme from './MpTheme.vue'
 import PosterTemplate from './PosterTemplate.vue'
+import ShareMaterials from './ShareMaterials.vue'
 import MyIndustryPack from './MyIndustryPack.vue'
 import CustomFields from './CustomFields.vue'
 import MpOrgIdentity from './MpOrgIdentity.vue'
@@ -117,12 +117,13 @@ import MpOrgIdentity from './MpOrgIdentity.vue'
 //   ① 入口：扫体验版二维码 / 直接打开（裸启动）时，先看到企业门户页还是某位员工的名片；
 //   ② 企业门户页：门面形象、访客留资承接方、员工名片墙，以及收在折叠区的
 //      员工「我的」页首屏副标题与平台门户企业卡片展示三项；
-//   ③ 内容与展示：名片首页的板块顺序、显示内容与档位，以及两个详情页是否显示「更新于」；
-//   ④ 外观风格：整套内置风格模板（整体风格 + 品牌配色，按授权开关的增值能力）、
-//      模块变体、整页背景与名片卡背景、分享封面；
-//   ⑤ 海报模板 / 我的行业包（只读）/ 自定义字段。
-// 前三件各自保存（/admin/mp-entry 与 /admin/home-layout 的不同写入子集），所以是页签
-// 而不是一个表单；第四件只读，不提供保存按钮；第五件的保存只提交当前范围的字段值。
+//   ③ 内容与展示：名片首页的板块顺序、显示内容与档位，收成三个折叠组；
+//   ④ 外观风格：整套内置风格模板（整体风格 + 品牌配色与顶部浓度）、模块变体、
+//      两处背景、名片 LOGO 与封面图名称；
+//   ⑤ 对外物料：员工海报模板 + 微信转发缩略图与聊天标题；
+//   ⑥ 我的行业包（只读）/ 自定义字段。
+// 各页保存各自维度的子集（/admin/home-layout 指针语义与海报模板接口互不覆盖），所以是页签
+// 而不是一个表单；我的行业包只读，不提供保存按钮；自定义字段只提交当前范围的字段值。
 // 菜单只留「小程序设置」一项——客户配的是「我的小程序长什么样」与这两项低频配置，
 // 不该由他去猜「首页布局」「自定义字段」其实也是小程序的事。
 
@@ -133,7 +134,7 @@ const TABS_META: { name: TabName; label: string }[] = [
   { name: 'entry', label: '访客先看到谁' },
   { name: 'appearance', label: '内容与展示' },
   { name: 'theme', label: '外观风格' },
-  { name: 'poster', label: '海报模板' },
+  { name: 'poster', label: '对外物料' },
   { name: 'org-identity', label: '企业门户页' },
   { name: 'industry-pack', label: '我的行业包' },
   { name: 'custom-fields', label: '自定义字段' },
@@ -168,6 +169,7 @@ const entryRef = ref<InstanceType<typeof MpEntry> | null>(null)
 const appearanceRef = ref<InstanceType<typeof HomeLayout> | null>(null)
 const themeRef = ref<InstanceType<typeof MpTheme> | null>(null)
 const posterRef = ref<InstanceType<typeof PosterTemplate> | null>(null)
+const shareRef = ref<InstanceType<typeof ShareMaterials> | null>(null)
 const packRef = ref<InstanceType<typeof MyIndustryPack> | null>(null)
 const fieldsRef = ref<InstanceType<typeof CustomFields> | null>(null)
 const orgIdentityRef = ref<InstanceType<typeof MpOrgIdentity> | null>(null)
@@ -182,8 +184,16 @@ const activeRef = computed(() => {
   if (tab.value === 'custom-fields') return fieldsRef.value
   return packRef.value
 })
-const activeLoading = computed(() => (activeRef.value as any)?.loading ?? false)
-const activeSaving = computed(() => (activeRef.value as any)?.saving ?? false)
+const activeLoading = computed(() =>
+  tab.value === 'poster'
+    ? ((posterRef.value as any)?.loading ?? false) || ((shareRef.value as any)?.loading ?? false)
+    : ((activeRef.value as any)?.loading ?? false)
+)
+const activeSaving = computed(() =>
+  tab.value === 'poster'
+    ? ((posterRef.value as any)?.saving ?? false) || ((shareRef.value as any)?.saving ?? false)
+    : ((activeRef.value as any)?.saving ?? false)
+)
 // 禁用态按页签不同：入口页看 canSave（未选员工则禁用），风格页看模板是否拉回，
 // 样式页始终可保存。
 const activeDisabled = computed(() => {
@@ -193,23 +203,26 @@ const activeDisabled = computed(() => {
   if (tab.value === 'custom-fields') return !((fieldsRef.value as any)?.canSave ?? true)
   if (tab.value === 'entry') return !((entryRef.value as any)?.canSave ?? true)
   if (tab.value === 'theme') return ((themeRef.value as any)?.templates?.length ?? 0) === 0
-  // 「海报模板」页：与内容页同理，首次拉取失败时表单停在默认值上，保存会覆盖已有模板。
-  if (tab.value === 'poster') return !((posterRef.value as any)?.canSave ?? true)
+  // 「对外物料」页：海报模板与对外分享任一拉取失败就禁用保存，避免把默认值写回覆盖已有配置。
+  if (tab.value === 'poster') {
+    return !((posterRef.value as any)?.canSave ?? true) || !((shareRef.value as any)?.canSave ?? true)
+  }
   // 「企业门户页」：与公司信息共用 /admin/company-info，首次拉取失败时禁止保存，
   // 以免表单停在空值上覆盖企业全称 / LOGO / 地址等其它字段。
   if (tab.value === 'org-identity') return !((orgIdentityRef.value as any)?.canSave ?? true)
   // 「内容与展示」页：该页 save() 是全量提交，首次拉取失败时表单停在各字段的
-  // 初始默认值上，此时保存会把企业已配好的板块顺序、LOGO 档位等覆盖成默认值。
+  // 初始默认值上，此时保存会把企业已配好的板块顺序等覆盖成默认值。
   // 故未成功加载过就禁用保存；HomeLayout 内部同样有守卫，这里是让禁用态看得见。
   return !((appearanceRef.value as any)?.canSave ?? true)
 })
-// 可写页签里会做脏检查的三页：「内容与展示」（HomeLayout）、「海报模板」
-// （PosterTemplate）、「企业门户页」（MpOrgIdentity），各自暴露 dirty。有未保存修改时
-// 保存按钮旁给出提示，切页签 / 离开页面先确认，避免配了半天切走就丢。其它页签保持直接切换。
+// 可写页签里会做脏检查的四页：「内容与展示」（HomeLayout）、「对外物料」
+// （PosterTemplate + ShareMaterials）、「企业门户页」（MpOrgIdentity），各自暴露 dirty。
+// 有未保存修改时保存按钮旁给出提示，切页签 / 离开页面先确认，避免配了半天切走就丢。
 const pageDirty = computed(
   () =>
     (tab.value === 'appearance' && (appearanceRef.value as any)?.dirty === true) ||
-    (tab.value === 'poster' && (posterRef.value as any)?.dirty === true) ||
+    (tab.value === 'poster' &&
+      ((posterRef.value as any)?.dirty === true || (shareRef.value as any)?.dirty === true)) ||
     (tab.value === 'org-identity' && (orgIdentityRef.value as any)?.dirty === true)
 )
 async function confirmDiscard(): Promise<boolean> {
@@ -258,22 +271,27 @@ const savedNotice = ref(false)
 // 仅风格页与自定义字段页额外补充保存范围说明。
 const saveTitle = computed(() =>
   tab.value === 'theme'
-    ? '仅提交外观相关设置（风格 / 配色 / 变体 / 背景 / 分享封面），不改动板块顺序、显示内容与详情页时间显示。'
-    : tab.value === 'custom-fields'
-      ? '只提交当前范围的字段值；新增 / 编辑字段定义请用页内按钮。'
-      : pageDirty.value
-        ? '提交本页设置（当前有未保存的修改）'
-        : ''
+    ? '仅提交外观相关设置（风格 / 配色与顶部浓度 / 变体 / 背景 / 名片 LOGO / 封面图名称），不改动板块顺序、显示内容与详情页时间显示。'
+    : tab.value === 'poster'
+      ? '提交本页的海报模板与对外分享设置，不改动名片页风格与展示内容。'
+      : tab.value === 'custom-fields'
+        ? '只提交当前范围的字段值；新增 / 编辑字段定义请用页内按钮。'
+        : pageDirty.value
+          ? '提交本页设置（当前有未保存的修改）'
+          : ''
 )
 function onReloadActive() {
   savedNotice.value = false
   ;(activeRef.value as any)?.load?.()
+  if (tab.value === 'poster') (shareRef.value as any)?.load?.()
 }
 async function onSaveActive() {
   // 行业包页只读：保存按钮在模板里不渲染，这里再挡一层，避免将来别处误调用。
   if (tab.value === 'industry-pack') return
   const active = activeRef.value as any
   await active?.save?.()
+  // 「对外物料」页的两块保存各自只提交自己的维度，互不完全覆盖。
+  if (tab.value === 'poster') await (shareRef.value as any)?.save?.()
   savedNotice.value = true
   // 外观保存成功后，「内容与展示」页的 LOGO 预览要换成新风格的姿态：它按当前风格
   // 渲染（标准/浅墨贴右边缘、暖色换到姓名下方、青色落在头像左侧）。只重读风格本身，

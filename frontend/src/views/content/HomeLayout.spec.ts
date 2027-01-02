@@ -6,16 +6,16 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import HomeLayout from './HomeLayout.vue'
 
-// 模块顺序是产品约定（名片卡显示内容 → 名片 LOGO → 公司简介展示 → … → 详情页时间显示）。
+// 信息架构收口第 4 项：三组词折叠「板块与顺序 → 名片与简介 → 业绩与细节」；
+// 名片 LOGO / 封面图名称连同整页背景、名片卡背景一并归「外观风格」页签（MpTheme）。
 // 模板重排属于视觉要求，Vitest 挂载后看不出「谁在前」，只能读源码守门。
-// 2026-12-28 起整页背景 / 名片卡背景移到「外观风格」页签（MpTheme），本页不再有背景字段。
 const PAGE_SRC = resolve(dirname(fileURLToPath(import.meta.url)), './HomeLayout.vue')
 
 // 「内容与展示」页：板块顺序 + 名片卡显示内容 + 各档位。
 // 关键约束是「保存时提交的是完整顺序数组」——只提交 firstBlock 会让后端
 // 无从拼出顺序。
-// 顶部主色浓度、整页背景与名片卡背景都已移到「外观风格」页签（与风格/配色同页），
-// 本页不读写、不提交这三个字段；后端 PUT 是部分更新，保存本页不会冲掉它们。
+// 顶部主色浓度、整页背景、名片卡背景、名片 LOGO 与封面图名称都已移到
+// 「外观风格」页签，本页不读写、不提交它们；后端 PUT 是部分更新，互不冲掉。
 const mocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(async (): Promise<any> => ({
     order: ['achievement', 'service'],
@@ -252,22 +252,21 @@ describe('content/HomeLayout', () => {
   })
 
   // 只挪表单项、把 divider 留在原地，会出现「标题说名片卡显示内容，底下是板块顺序」的错位，
-  // 所以直接钉死各分区标题在源码里的相对位置。2026-12-28 用户要求重排：
-  // 名片卡显示内容（卡片上显示哪些字段）是首块，名片 LOGO（位置在前、可关闭）其次，
-  // 原「首页文字展示」改名「公司简介展示」排第三；之后是板块显示 → 板块标题 → 板块顺序
-  // → 业绩与案例展示 → 详情页时间显示。
-  // 首页背景已于 2026-12-28 移到「外观风格」页签，不再是本页首块。
-  it('配置模块顺序：名片卡显示内容 → 名片 LOGO → 公司简介展示 → 板块显示 → 板块标题 → 板块顺序 → 业绩与案例展示 → 详情页时间显示', () => {
+  // 所以直接钉死各分区标题在源码里的相对位置。信息架构收口第 4 项按决策依赖重排为三组：
+  // 板块显示 → 板块标题 → 板块顺序 → 名片卡显示内容 → 公司简介展示 → 业绩与案例展示
+  // → 分页指示条 → 详情页时间显示 → 小程序码。
+  it('配置分区顺序：板块显示 → 板块标题 → 板块顺序 → 名片卡显示内容 → 公司简介展示 → 业绩与案例展示 → 分页指示条 → 详情页时间显示 → 小程序码', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const anchors = [
-      '名片卡显示内容',
-      '名片 LOGO',
-      '公司简介展示',
       '板块显示',
       '板块标题',
       '板块顺序',
+      '名片卡显示内容',
+      '公司简介展示',
       '业绩与案例展示',
+      '分页指示条',
       '详情页时间显示',
+      '小程序码',
     ].map((name) => `<el-divider content-position="left">${name}</el-divider>`)
     const idx = anchors.map((a) => {
       const i = src.indexOf(a)
@@ -278,13 +277,13 @@ describe('content/HomeLayout', () => {
     })
     expect(idx).toEqual([...idx].sort((a, b) => a - b))
 
-    // 背景分区已迁走：本页模板里不应再有「首页背景」divider
-    expect(src).not.toContain('<el-divider content-position="left">首页背景</el-divider>')
-    // 2026-12-28 改名：旧分区名「首页文字展示」不得残留（连同说明里的引用一起换掉）
+    // 迁到「外观风格」页签的分区不得残留在本页
+    for (const moved of ['首页背景', '名片 LOGO', '封面图名称']) {
+      expect(src).not.toContain(`<el-divider content-position="left">${moved}</el-divider>`)
+    }
     expect(src).not.toContain('首页文字展示')
 
-    // 「板块标题」必须紧挨「板块顺序」正上方：两者之间不能夹别的分区，
-    // 否则只是「在前面」而非用户要的「移到上面」。
+    // 「板块标题」必须紧挨「板块顺序」正上方：两者之间不能夹别的分区。
     const titleDiv = '<el-divider content-position="left">板块标题</el-divider>'
     const orderDiv = '<el-divider content-position="left">板块顺序</el-divider>'
     const between = src.slice(src.indexOf(titleDiv) + titleDiv.length, src.indexOf(orderDiv))
@@ -302,8 +301,8 @@ describe('content/HomeLayout', () => {
     const descs = [...src.matchAll(/<p class="desc desc-tight">([\s\S]*?)<\/p>/g)].map((m) =>
       m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, '')
     )
-    // 访客留资与门户员工名片墙已迁到「企业门面」，本页分区各一句
-    expect(descs.length).toBeGreaterThanOrEqual(10)
+    // 访客留资与门户员工名片墙已迁到「企业门面」，LOGO / 名称迁到「外观风格」，本页分区各一句
+    expect(descs.length).toBeGreaterThanOrEqual(9)
     for (const d of descs) {
       expect(d.length, `分区说明太长（${d.length} 字）：${d}`).toBeLessThanOrEqual(60)
     }
@@ -322,192 +321,27 @@ describe('content/HomeLayout', () => {
     }
   })
 
-  // ---- 名片 LOGO 尺寸 / 位置（0053）----
-  //
-  // 客户的原话是「正方形图看起来偏左，要能调大小和位置」。这里守三件事：
-  // ① 历史行没有这两列时回显不能落空（否则 radio 一个都不选中，看起来像配置丢了）；
-  // ② 切档后保存提交的是新值（不是永远缺省）；
-  // ③ 预览随档位联动——预览不动的控件等于让客户盲调。
-  it('历史行没有这两列（0053 之前的存量）：回显成 中 / 居中', async () => {
-    // 默认 mock 刻意不带 logoSize / logoAlign，模拟旧后端 / 旧行
-    const w = await mountPage()
-
-    expect(formItemByLabel(w, 'LOGO 大小').find('.el-radio-group').attributes('data-selected')).toBe(
-      'medium'
-    )
-    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
-      'center'
-    )
-  })
-
-  it('后端下发 大 / 靠右：控件回显，预览同步换成大区块并贴右', async () => {
-    const w = await mountPage({ order: [], logoSize: 'large', logoAlign: 'right' })
-
-    expect(formItemByLabel(w, 'LOGO 大小').find('.el-radio-group').attributes('data-selected')).toBe(
-      'large'
-    )
-    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
-      'right'
-    )
-    const slot = w.find('.lp-slot')
-    expect(slot.classes()).toContain('lp-slot-large')
-    expect(slot.classes()).toContain('lp-align-right')
-    expect(w.find('.lp-img').classes()).toContain('lp-img-large')
-  })
-
-  it('把 LOGO 调成 小 / 靠左 后保存：提交新档位，预览跟着变', async () => {
-    const w = await mountPage()
-
-    await pickRadio(w, 'LOGO 大小', '小')
-    await pickRadio(w, 'LOGO 位置', '靠左')
-
-    const slot = w.find('.lp-slot')
-    expect(slot.classes()).toContain('lp-slot-small')
-    expect(slot.classes()).toContain('lp-align-left')
-
-    await saveButton(w).trigger('click')
+  // refreshStyle 只重读外观页刚保存的风格与预览只读项，不冲掉本页未保存的草稿。
+  it('refreshStyle 只重读风格：客户在本页未保存的修改不会被冲掉', async () => {
+    const w = await mountPage({
+      order: ['achievement', 'service'], styleId: 'default', logoAlign: 'center',
+    })
+    // 先把本页名片卡「地址」关掉，但刻意不保存
+    const addr = w.findAll('.field-chip').find((b: any) => b.text() === '地址')!
+    await addr.trigger('click')
     await flush()
 
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ logoSize: 'small', logoAlign: 'left' })
-    )
-  })
-
-  const hasFormItem = (w: any, label: string) =>
-    w.findAll('.el-form-item').some((i: any) => i.find('label').text() === label)
-
-  it('LOGO 位置选「关闭」：下面三组配置（大小 / 预设 / 效果预览）一起收起，只留一句已关闭提示；选回位置才展开', async () => {
-    const w = await mountPage()
-    // 默认居中：位置 / 大小 / 预设 / 效果预览都在，预览里有 LOGO 区块
-    expect(hasFormItem(w, 'LOGO 大小')).toBe(true)
-    expect(hasFormItem(w, 'LOGO 预设')).toBe(true)
-    expect(hasFormItem(w, '效果预览')).toBe(true)
-    expect(w.find('.lp-slot').exists()).toBe(true)
-
-    await pickRadio(w, 'LOGO 位置', '关闭（不显示 LOGO）')
-    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
-      'hidden'
-    )
-    // 渐进披露：关闭时不显示 LOGO，调大小 / 预设 / 预览没有意义，整组收起
-    expect(hasFormItem(w, 'LOGO 大小')).toBe(false)
-    expect(hasFormItem(w, 'LOGO 预设')).toBe(false)
-    expect(hasFormItem(w, '效果预览')).toBe(false)
-    expect(w.find('.lp-slot').exists()).toBe(false)
-    expect(formItemByLabel(w, 'LOGO 位置').text()).toContain('已关闭')
-
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ logoAlign: 'hidden' })
-    )
-
-    // 选回任一位置档：三组配置与预览一起回来（关闭不是单向死路）
-    await pickRadio(w, 'LOGO 位置', '靠左')
-    expect(hasFormItem(w, 'LOGO 大小')).toBe(true)
-    expect(hasFormItem(w, 'LOGO 预设')).toBe(true)
-    expect(hasFormItem(w, '效果预览')).toBe(true)
-    expect(w.find('.lp-slot').exists()).toBe(true)
-    expect(w.find('.lp-slot').classes()).toContain('lp-align-left')
-  })
-
-  it('后端下发 logoAlign=hidden：位置回显关闭，下面三组配置同样不渲染（不能写死 center）', async () => {
-    const w = await mountPage({ order: [], logoSize: 'large', logoAlign: 'hidden' })
-    expect(formItemByLabel(w, 'LOGO 位置').find('.el-radio-group').attributes('data-selected')).toBe(
-      'hidden'
-    )
-    expect(hasFormItem(w, 'LOGO 大小')).toBe(false)
-    expect(hasFormItem(w, 'LOGO 预设')).toBe(false)
-    expect(hasFormItem(w, '效果预览')).toBe(false)
-    expect(w.find('.lp-slot').exists()).toBe(false)
-  })
-
-  it('LOGO 分区内部顺序：位置 → 大小 → 预设 → 效果预览；位置档「关闭」排第一，其余三组包在 v-if 里', () => {
-    const src = readFileSync(PAGE_SRC, 'utf-8')
-    const pos = src.indexOf('<el-form-item label="LOGO 位置">')
-    const size = src.indexOf('<el-form-item label="LOGO 大小">')
-    const preset = src.indexOf('<el-form-item label="LOGO 预设">')
-    const preview = src.indexOf('<el-form-item label="效果预览">')
-    for (const [n, i] of [['位置', pos], ['大小', size], ['预设', preset], ['效果预览', preview]] as [string, number][]) {
-      expect(i, `LOGO ${n} 表单项缺失`).toBeGreaterThan(-1)
-    }
-    expect(pos, 'LOGO 位置应排在 LOGO 大小之前').toBeLessThan(size)
-    expect(size, 'LOGO 大小应排在 LOGO 预设之前').toBeLessThan(preset)
-    expect(preset, 'LOGO 预设应排在效果预览之前').toBeLessThan(preview)
-
-    // 关闭档必须是第一个选项，随后才是 靠左 / 居中 / 靠右
-    const hiddenRadio = src.indexOf('<el-radio value="hidden">关闭（不显示 LOGO）</el-radio>')
-    const leftRadio = src.indexOf('<el-radio value="left">靠左</el-radio>')
-    const centerRadio = src.indexOf('<el-radio value="center">居中（默认）</el-radio>')
-    const rightRadio = src.indexOf('<el-radio value="right">靠右</el-radio>')
-    expect(hiddenRadio, '关闭档缺失').toBeGreaterThan(pos)
-    expect(hiddenRadio, '关闭档应排在靠左之前').toBeLessThan(leftRadio)
-    expect(leftRadio).toBeLessThan(centerRadio)
-    expect(centerRadio).toBeLessThan(rightRadio)
-
-    // 三组配置必须整体包在 v-if="logoAlign !== 'hidden'" 里（漏包一个 = 关了还露出来）
-    const gate = src.indexOf(`<template v-if="logoAlign !== 'hidden'">`)
-    expect(gate, '缺少关闭时的 v-if 包裹').toBeGreaterThan(pos)
-    expect(gate, 'v-if 必须包住 LOGO 大小 / 预设 / 效果预览 全部三组').toBeLessThan(size)
-    const gateEnd = src.indexOf('</template>', preview)
-    expect(gateEnd, 'v-if 没在效果预览之后闭合').toBeGreaterThan(preview)
-  })
-
-  // ---- 预览必须按「当前风格」摆姿态（否则预览会骗人）----
-  //
-  // LOGO 区块在卡片里的落点由风格决定：标准/浅墨贴右边缘、暖色换行到姓名下方居中、
-  // 青色因头像在右而落在中部。只画一种姿态时，暖色 / 青色的客户就是对着一个真机上
-  // 不存在的落点调档位——调得越认真偏得越多。
-  const LAYOUT_FULL = {
-    order: ['achievement', 'service'],
-    bgImage: '',
-    bgMask: 0,
-    categoryLimit: 20,
-    featuredCount: 3,
-    featuredEffect: 'static',
-    featuredRatio: 'none',
-    companyNameScale: 'large',
-    introFontScale: 'large',
-    logoSize: 'medium',
-    logoAlign: 'center',
-  }
-
-  it('风格是暖色：预览换成上下堆叠（LOGO 在姓名下方），并标出当前风格名', async () => {
-    const w = await mountPage({ ...LAYOUT_FULL, styleId: 'warm' })
-
-    expect(w.find('.lp-card').classes()).toContain('lp-layout-stack')
-    expect(w.text()).toContain('当前风格')
-    expect(w.text()).toContain('暖色')
-  })
-
-  it('风格是青色：预览用左右翻转（头像在右，LOGO 落在头像左侧）', async () => {
-    const w = await mountPage({ ...LAYOUT_FULL, styleId: 'teal' })
-
-    expect(w.find('.lp-card').classes()).toContain('lp-layout-reverse')
-    expect(w.text()).toContain('青色')
-  })
-
-  it('标准 / 浅墨：预览是常规横排（LOGO 贴卡片右边缘）', async () => {
-    for (const styleId of ['default', 'ink']) {
-      const w = await mountPage({ ...LAYOUT_FULL, styleId })
-      expect(w.find('.lp-card').classes(), `${styleId} 应该是横排姿态`).toContain('lp-layout-row')
-    }
-  })
-
-  it('refreshStyle 只重读风格：客户在本页未保存的档位不会被冲掉', async () => {
-    const w = await mountPage({ ...LAYOUT_FULL, styleId: 'default' })
-    // 先把本页改到「小 / 靠左」，但刻意不保存
-    await pickRadio(w, 'LOGO 大小', '小')
-    await pickRadio(w, 'LOGO 位置', '靠左')
-
-    mocks.getHomeLayout.mockResolvedValueOnce({ ...LAYOUT_FULL, styleId: 'warm' })
+    mocks.getHomeLayout.mockResolvedValueOnce({
+      order: ['achievement', 'service'], styleId: 'warm', logoAlign: 'hidden',
+    })
     await (w.vm as any).refreshStyle()
     await flush()
 
-    expect(w.find('.lp-card').classes()).toContain('lp-layout-stack')
-    expect(formItemByLabel(w, 'LOGO 大小').find('.el-radio-group').attributes('data-selected')).toBe(
-      'small'
+    expect(w.find('.pv-style').text()).toContain('暖色')
+    expect(w.find('iframe.pv-frame').attributes('srcdoc') || '').toContain(
+      '.card.emp-card .logo-ph{display:none;}'
     )
-    expect(w.find('.lp-slot').classes()).toContain('lp-align-left')
+    expect(w.findAll('.field-chip').find((b: any) => b.text() === '地址')!.classes()).not.toContain('on')
   })
 
   // order[0] 决定谁是「在前」的板块
@@ -544,20 +378,10 @@ describe('content/HomeLayout', () => {
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
       featuredRatio: 'none',
-      showCategoryName: false,
-      showFeaturedName: false,
-      showServiceName: false,
       projectTimeMode: 'date',
       serviceTimeMode: 'date',
       companyNameScale: 'large',
       introFontScale: 'large',
-      logoSize: 'medium',
-      logoAlign: 'center',
-      coverNameAlign: 'default',
-      coverNameFont: 'default',
-      coverNameWeight: 'default',
-      coverNameStyle: 'default',
-      coverNameSize: 'medium',
       featDotStyle: 'bar',
       featDotColor: 'theme',
       featDotSize: 'medium',
@@ -665,47 +489,6 @@ describe('content/HomeLayout', () => {
   // 0050：封面图里已经画了名称（业绩是带字方图、服务是带字竖版卡），
   // 所以默认关闭；客户换成素图后打开开关，端上才在图下补一行。
   // 两个开关必须独立——分类图与服务卡常常不是同一批素材风格。
-  it('封面图名称开关：缺省关闭，打开后随保存提交 true，且互不影响', async () => {
-    const w = await mountPage()
-
-    const catSwitch = () => formItemByLabel(w, '业绩分类名称').find('.el-switch')
-    const featSwitch = () => formItemByLabel(w, '精选案例名称').find('.el-switch')
-    const svcSwitch = () => formItemByLabel(w, '业务服务名称').find('.el-switch')
-
-    // 缺省 false —— 若这里变成 true，所有存量租户的首页会立刻多出一行重复文字
-    expect(catSwitch().attributes('data-on')).toBe('false')
-    expect(featSwitch().attributes('data-on')).toBe('false')
-    expect(svcSwitch().attributes('data-on')).toBe('false')
-
-    // 只打开业绩分类：案例与服务必须保持关闭（三列独立，不是同一个总开关）
-    await catSwitch().trigger('click')
-    expect(catSwitch().attributes('data-on')).toBe('true')
-    expect(featSwitch().attributes('data-on')).toBe('false')
-    expect(svcSwitch().attributes('data-on')).toBe('false')
-
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({ showCategoryName: true, showFeaturedName: false, showServiceName: false })
-    )
-  })
-
-  it('封面图名称开关：回显后端值（打开过的开关刷新后仍是打开的）', async () => {
-    const w = await mountPage({
-      order: ['achievement', 'service'],
-      showCategoryName: false,
-      showFeaturedName: true,
-      showServiceName: true,
-    })
-
-    expect(formItemByLabel(w, '业绩分类名称').find('.el-switch').attributes('data-on')).toBe('false')
-    expect(formItemByLabel(w, '精选案例名称').find('.el-switch').attributes('data-on')).toBe('true')
-    expect(formItemByLabel(w, '业务服务名称').find('.el-switch').attributes('data-on')).toBe('true')
-  })
-
-  // 整页背景（bgImage / bgMask）与名片卡背景已移到「外观风格」页签（MpTheme），
-  // 本页不再渲染背景控件、load 读到旧值也不展示、保存也不提交这两个字段——
-  // 否则两页都能改背景，谁最后保存谁覆盖对方。
   it('本页不再有背景控件：load 返回背景也不渲染上传/滑杆/预览，保存不提交 bgImage/bgMask', async () => {
     const w = await mountPage({
       order: ['achievement', 'service'], bgImage: '/uploads/bg.jpg', bgMask: 40,
@@ -921,39 +704,6 @@ describe('content/HomeLayout', () => {
 
   // 0073 封面图名称的位置 / 字体：缺省必须是 default（跟随风格 / 系统字体），
   // 拿后端值回显并随保存提交；漏提交会让客户「保存成功但小程序没变化」。
-  it('封面图名称位置 / 字体 / 字重 / 倾斜：回显后端档位并随保存提交', async () => {
-    const w = await mountPage({
-      order: ['achievement', 'service'], bgImage: '', bgMask: 0,
-      coverNameAlign: 'right', coverNameFont: 'fangsong',
-      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
-    })
-    expect((w.vm as any).coverNameAlign).toBe('right')
-    expect((w.vm as any).coverNameFont).toBe('fangsong')
-    expect((w.vm as any).coverNameWeight).toBe('bold')
-    expect((w.vm as any).coverNameStyle).toBe('italic')
-    expect((w.vm as any).coverNameSize).toBe('large')
-
-    await saveButton(w).trigger('click')
-    await flush()
-    expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        coverNameAlign: 'right', coverNameFont: 'fangsong',
-        coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
-      })
-    )
-  })
-
-  it('封面图名称五档缺失时回缺省，不误判成「左对齐 / 某款字体 / 加粗 / 斜体 / 大字」', async () => {
-    const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
-    expect((w.vm as any).coverNameAlign).toBe('default')
-    expect((w.vm as any).coverNameFont).toBe('default')
-    expect((w.vm as any).coverNameWeight).toBe('default')
-    expect((w.vm as any).coverNameStyle).toBe('default')
-    expect((w.vm as any).coverNameSize).toBe('medium')
-  })
-
-  // 0075：四档缺省逐字等于改造前写死的观感。后端没下发时不能变成空串，
-  // 否则后台 radio 一个都不选中、保存一次就把存量客户的样式改掉。
   it('分页指示条四档缺失时回缺省（bar/theme/medium/center）', async () => {
     const w = await mountPage({ order: ['achievement', 'service'], bgImage: '', bgMask: 0 })
     expect((w.vm as any).featDotStyle).toBe('bar')
@@ -1232,13 +982,12 @@ describe('content/HomeLayout', () => {
     return chip.classes().includes('preset-chip--on')
   }
 
-  it('四组预设条都渲染出来了，每组都带一个「自定义」状态位', async () => {
+  // 第 4 项后本页只剩「指示条预设 / 标题预设」两组；LOGO 与名称预设迁到「外观风格」页。
+  it('两组预设条都渲染出来了，每组都带一个「自定义」状态位', async () => {
     // 量尺自检：抓不到药丸时下面所有断言都会空转，先证明尺子能量到东西
     const w = await mountPage()
     const bars: Array<[string, number]> = [
-      ['LOGO 预设', 4],
       ['指示条预设', 4],
-      ['名称预设', 4],
       ['标题预设', 3],
     ]
     for (const [label, n] of bars) {
@@ -1253,30 +1002,19 @@ describe('content/HomeLayout', () => {
     // mock 刻意不下发这些字段 = 最老的后端。此时若默认预设写错一位，
     // 所有存量客户一进页面就看到「自定义」，会以为自己配过什么。
     const w = await mountPage()
-    expect(chipOn(w, 'LOGO 预设', '标准')).toBe(true)
     expect(chipOn(w, '指示条预设', '经典长条')).toBe(true)
-    expect(chipOn(w, '名称预设', '跟随风格')).toBe(true)
     expect(chipOn(w, '标题预设', '三个都显示')).toBe(true)
     // 并且「自定义」不该同时高亮
-    expect(chipOn(w, '名称预设', '自定义')).toBe(false)
+    expect(chipOn(w, '指示条预设', '自定义')).toBe(false)
+    expect(chipOn(w, '标题预设', '自定义')).toBe(false)
   })
 
   it('点预设一次写全该组所有字段，保存提交的就是这一套', async () => {
     const w = await mountPage()
-    await clickChip(w, '名称预设', '海报标题')
-    await flush()
-    const vm = w.vm as any
-    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle, vm.coverNameSize])
-      .toEqual(['center', 'sans', 'bold', 'normal', 'large'])
-
     await clickChip(w, '指示条预设', '数字页码')
     await flush()
     expect([(w.vm as any).featDotStyle, (w.vm as any).featDotColor, (w.vm as any).featDotSize, (w.vm as any).featDotAlign])
       .toEqual(['number', 'capsule', 'medium', 'right'])
-
-    await clickChip(w, 'LOGO 预设', '醒目')
-    await flush()
-    expect([(w.vm as any).logoSize, (w.vm as any).logoAlign]).toEqual(['large', 'center'])
 
     await clickChip(w, '标题预设', '三个都隐藏')
     await flush()
@@ -1287,10 +1025,7 @@ describe('content/HomeLayout', () => {
     await flush()
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
       expect.objectContaining({
-        coverNameAlign: 'center', coverNameFont: 'sans', coverNameWeight: 'bold',
-        coverNameStyle: 'normal', coverNameSize: 'large',
         featDotStyle: 'number', featDotColor: 'capsule', featDotSize: 'medium', featDotAlign: 'right',
-        logoSize: 'large', logoAlign: 'center',
         showIntroTitle: false, showAchievementTitle: false, showServiceTitle: false,
       })
     )
@@ -1298,67 +1033,58 @@ describe('content/HomeLayout', () => {
 
   it('点完预设再微调一档：高亮掉回「自定义」，已改的值不被回滚', async () => {
     const w = await mountPage()
-    await clickChip(w, '名称预设', '海报标题')
+    await clickChip(w, '指示条预设', '数字页码')
     await flush()
-    expect(chipOn(w, '名称预设', '海报标题')).toBe(true)
+    expect(chipOn(w, '指示条预设', '数字页码')).toBe(true)
 
-    // 只把字号改回「中」：五档里一档不同，就不该再显示「海报标题」
-    await pickRadio(w, '名称字号', '中（默认）')
-    expect(chipOn(w, '名称预设', '海报标题')).toBe(false)
-    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
-    // 其余四档保持预设写的值——微调不是整组回滚
+    // 只把大小改到「大」：四档里一档不同，就不该再显示「数字页码」
+    await pickRadio(w, '指示条大小', '大')
+    expect(chipOn(w, '指示条预设', '数字页码')).toBe(false)
+    expect(chipOn(w, '指示条预设', '自定义')).toBe(true)
+    // 其余三档保持预设写的值——微调不是整组回滚
     const vm = w.vm as any
-    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle])
-      .toEqual(['center', 'sans', 'bold', 'normal'])
-    expect(vm.coverNameSize).toBe('medium')
+    expect([vm.featDotStyle, vm.featDotColor, vm.featDotAlign])
+      .toEqual(['number', 'capsule', 'right'])
+    expect(vm.featDotSize).toBe('large')
   })
 
   it('「自定义」没有点击处理：手动配的组合不会被一次误点重置', async () => {
     // 后端存了一组不在任何预设里的组合
     const w = await mountPage({
       order: ['achievement', 'service'],
-      coverNameAlign: 'right', coverNameFont: 'fangsong',
-      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
+      featDotStyle: 'bar', featDotColor: 'amber', featDotSize: 'small', featDotAlign: 'left',
     })
-    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
+    expect(chipOn(w, '指示条预设', '自定义')).toBe(true)
     // 一个预设都不该被错误高亮
-    for (const l of ['跟随风格', '海报标题', '文雅', '传统']) {
-      expect(chipOn(w, '名称预设', l), `${l} 被错误高亮`).toBe(false)
+    for (const l of ['经典长条', '圆点', '数字页码', '浅底加强']) {
+      expect(chipOn(w, '指示条预设', l), `${l} 被错误高亮`).toBe(false)
     }
 
-    await formItemByLabel(w, '名称预设').findAll('.preset-chip')
+    await formItemByLabel(w, '指示条预设').findAll('.preset-chip')
       .find((c: any) => c.text() === '自定义')!.trigger('click')
     await flush()
     const vm = w.vm as any
-    // 五个字段一个都没动
-    expect([vm.coverNameAlign, vm.coverNameFont, vm.coverNameWeight, vm.coverNameStyle, vm.coverNameSize])
-      .toEqual(['right', 'fangsong', 'bold', 'italic', 'large'])
+    // 四个字段一个都没动
+    expect([vm.featDotStyle, vm.featDotColor, vm.featDotSize, vm.featDotAlign])
+      .toEqual(['bar', 'amber', 'small', 'left'])
   })
 
   it('载入从不「应用」预设：自定义组合原样保留并原样提交', async () => {
-    // 四组都刻意配成「不命中任何预设」的组合：只要 load 里顺手同步过一次预设，
+    // 两组都刻意配成「不命中任何预设」的组合：只要 load 里顺手同步过一次预设，
     // 就会有某一组被改写，下面的原样断言立刻红。
     const custom = {
       order: ['achievement', 'service'],
-      coverNameAlign: 'right', coverNameFont: 'fangsong',
-      coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
       featDotStyle: 'bar', featDotColor: 'amber', featDotSize: 'small', featDotAlign: 'left',
-      logoSize: 'small', logoAlign: 'right',
     }
     const w = await mountPage(custom)
-    expect(chipOn(w, '名称预设', '自定义')).toBe(true)
     expect(chipOn(w, '指示条预设', '自定义')).toBe(true)
-    expect(chipOn(w, 'LOGO 预设', '自定义')).toBe(true)
 
     await saveButton(w).trigger('click')
     await flush()
     // 打开就保存（不改任何东西）必须原样写回，不能被预设改写
     expect(mocks.saveHomeLayout).toHaveBeenCalledWith(
       expect.objectContaining({
-        coverNameAlign: 'right', coverNameFont: 'fangsong',
-        coverNameWeight: 'bold', coverNameStyle: 'italic', coverNameSize: 'large',
         featDotStyle: 'bar', featDotColor: 'amber', featDotSize: 'small', featDotAlign: 'left',
-        logoSize: 'small', logoAlign: 'right',
       })
     )
   })
@@ -1366,37 +1092,23 @@ describe('content/HomeLayout', () => {
   it('预设里的每个值都在后端白名单内（写错一位就会永远不命中且把脏值写进库）', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
 
-    // 三组的字段名有重叠（align / size / style 在两三个组里都出现），
-    // 所以不能建一张全局「字段名 → 白名单」的映射，必须按元组的字段集合先分组。
     const UNIONS: Record<string, string[]> = {
-      CoverNameAlign: unionValues('CoverNameAlign'),
-      CoverNameFont: unionValues('CoverNameFont'),
-      CoverNameWeight: unionValues('CoverNameWeight'),
-      CoverNameStyle: unionValues('CoverNameStyle'),
-      CoverNameSize: unionValues('CoverNameSize'),
       FeatDotStyle: unionValues('FeatDotStyle'),
       FeatDotColor: unionValues('FeatDotColor'),
       FeatDotSize: unionValues('FeatDotSize'),
       FeatDotAlign: unionValues('FeatDotAlign'),
-      LogoSize: unionValues('LogoSize'),
-      LogoAlign: unionValues('LogoAlign'),
     }
     // 量尺自检：联合类型解析得出东西，否则下面的循环是空转
-    expect(UNIONS.CoverNameAlign.length).toBe(4)
-    expect(UNIONS.CoverNameFont.length).toBe(10)
+    expect(UNIONS.FeatDotStyle.length).toBe(3)
+    expect(UNIONS.FeatDotColor.length).toBe(5)
 
-    const COVER_MAP: Record<string, string> = {
-      align: 'CoverNameAlign', font: 'CoverNameFont', weight: 'CoverNameWeight',
-      style: 'CoverNameStyle', size: 'CoverNameSize',
-    }
     const DOT_MAP: Record<string, string> = {
       style: 'FeatDotStyle', color: 'FeatDotColor', size: 'FeatDotSize', align: 'FeatDotAlign',
     }
-    const LOGO_MAP: Record<string, string> = { size: 'LogoSize', align: 'LogoAlign' }
 
     const tuples = [...src.matchAll(/v:\s*\{([^}]*)\}/g)].map((m) => m[1])
-    // 4（封面名称）+ 4（指示条）+ 4（LOGO）+ 3（标题）= 15 个预设元组
-    expect(tuples.length, '预设元组数量和预期不一致').toBe(15)
+    // 4（指示条）+ 3（标题）= 7 个预设元组
+    expect(tuples.length, '预设元组数量和预期不一致').toBe(7)
 
     let checked = 0
     let boolTuples = 0
@@ -1408,72 +1120,50 @@ describe('content/HomeLayout', () => {
         boolTuples++
         continue
       }
-      const keys = new Set(pairs.map((p) => p.k))
-      // 分组只看字段集合，不看顺序
-      const map = keys.has('font') ? COVER_MAP : keys.has('color') ? DOT_MAP : LOGO_MAP
       for (const { k, v } of pairs) {
-        const bucket = map[k]
+        const bucket = DOT_MAP[k]
         expect(bucket, `元组 ${body.trim()} 里出现了预期外的字段 ${k}`).toBeTruthy()
         expect(UNIONS[bucket], `预设里 ${k}='${v}' 不在 ${bucket} 白名单里`).toContain(v)
         checked++
       }
     }
     expect(boolTuples, '标题预设应是 3 个布尔元组').toBe(3)
-    expect(checked, '一个预设取值都没校验到').toBeGreaterThan(30)
+    expect(checked, '一个预设取值都没校验到').toBeGreaterThanOrEqual(16)
   })
 
-  it('收敛没有删档位：四组底层档位全在，组合数与文档一致（1080 / 135 / 12 / 8）', () => {
+  it('收敛没有删档位：本页底层档位全在，组合数与文档一致（135 / 8）', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
 
-    // 封面图名称五维：五组 radio 都还在，且每个允许值都能选到
-    const cover = sliceBetween(src, 'label="名称位置"', '<el-divider content-position="left">详情页时间显示</el-divider>')
-    for (const v of unionValues('CoverNameAlign')) expect(cover, `名称位置缺 ${v}`).toContain(`value="${v}"`)
-    for (const v of unionValues('CoverNameFont')) expect(cover, `名称字体缺 ${v}`).toContain(`value="${v}"`)
-    for (const v of unionValues('CoverNameWeight')) expect(cover, `名称字重缺 ${v}`).toContain(`value="${v}"`)
-    for (const v of unionValues('CoverNameStyle')) expect(cover, `名称倾斜缺 ${v}`).toContain(`value="${v}"`)
-    for (const v of unionValues('CoverNameSize')) expect(cover, `名称字号缺 ${v}`).toContain(`value="${v}"`)
-
     // 分页指示条四维
-    const dot = sliceBetween(src, 'label="指示条形态"', '<el-divider content-position="left">封面图名称</el-divider>')
+    const dot = sliceBetween(src, 'label="指示条形态"', '<el-divider content-position="left">详情页时间显示</el-divider>')
     for (const v of unionValues('FeatDotStyle')) expect(dot, `形态缺 ${v}`).toContain(`value="${v}"`)
     for (const v of unionValues('FeatDotColor')) expect(dot, `配色缺 ${v}`).toContain(`value="${v}"`)
     for (const v of unionValues('FeatDotSize')) expect(dot, `大小缺 ${v}`).toContain(`value="${v}"`)
     for (const v of unionValues('FeatDotAlign')) expect(dot, `对齐缺 ${v}`).toContain(`value="${v}"`)
-
-    // LOGO 2 维（3 × 4 = 12：位置四档含 2026-12-28 新增的 hidden = 关闭，不是 6 宫格）
-    const logo = sliceBetween(src, 'label="LOGO 位置"', 'label="效果预览"')
-    for (const v of unionValues('LogoSize')) expect(logo, `LOGO 大小缺 ${v}`).toContain(`value="${v}"`)
-    for (const v of unionValues('LogoAlign')) expect(logo, `LOGO 位置缺 ${v}`).toContain(`value="${v}"`)
 
     // 三个标题开关
     for (const f of ['showIntroTitle', 'showAchievementTitle', 'showServiceTitle']) {
       expect(src, `${f} 开关被删了`).toContain(`v-model="${f}"`)
     }
 
-    // 四组组合数（也是文档里对外承诺的数字，改档位时别忘了同步）
-    expect(
-      unionValues('CoverNameAlign').length * unionValues('CoverNameFont').length *
-      unionValues('CoverNameWeight').length * unionValues('CoverNameStyle').length *
-      unionValues('CoverNameSize').length
-    ).toBe(1080)
+    // 两组组合数（也是文档里对外承诺的数字，改档位时别忘了同步）
     expect(
       unionValues('FeatDotStyle').length * unionValues('FeatDotColor').length *
       unionValues('FeatDotSize').length * unionValues('FeatDotAlign').length
     ).toBe(135)
-    expect(unionValues('LogoSize').length * unionValues('LogoAlign').length).toBe(12)
     expect(2 ** 3).toBe(8)
   })
 
   it('「自定义」在模板里是 span、不带点击处理（做成按钮就有误点重置的风险）', () => {
     const src = readFileSync(PAGE_SRC, 'utf-8')
     const customs = [...src.matchAll(/<span\s+class="preset-chip preset-chip--custom"[\s\S]*?>/g)]
-    expect(customs.length, '自定义状态位不是 span，或数量不对').toBe(4)
+    expect(customs.length, '自定义状态位不是 span，或数量不对').toBe(2)
     for (const tag of customs) {
       expect(tag[0]).not.toContain('@click')
     }
     // 预设本身必须是按钮且 type=button：在 form 里默认是 submit，点了会误触发表单提交。
-    // 4 个预设按钮 + 1 个名片卡显隐胶囊（v-for 六枚共用同一个 type="button"）= 5。
-    expect(src.match(/type="button"/g)?.length ?? 0).toBe(5)
+    // 2 个预设按钮 + 1 个名片卡显隐胶囊（v-for 六枚共用同一个 type="button"）= 3。
+    expect(src.match(/type="button"/g)?.length ?? 0).toBe(3)
   })
 
 
@@ -1509,7 +1199,7 @@ describe('content/HomeLayout', () => {
   })
 
   // ---- 2026-12-28：内容与展示页实时预览 / 高级设置折叠 / 未保存修改提示 ----
-  it('实时预览：按当前配置渲染 iframe，改字段显隐 / 板块顺序 / LOGO 关闭，预览立即跟着变', async () => {
+  it('实时预览：按当前配置渲染 iframe，改字段显隐 / 板块顺序，预览立即跟着变', async () => {
     const w = await mountPage({
       order: ['achievement', 'service'],
       styleId: 'default',
@@ -1535,10 +1225,6 @@ describe('content/HomeLayout', () => {
     const html1 = frame().attributes('srcdoc') || ''
     expect(html1.indexOf(SVC)).toBeGreaterThan(-1)
     expect(html1.indexOf(SVC)).toBeLessThan(html1.indexOf(ACH))
-
-    // LOGO 关闭 → 预览隐藏 logo-ph
-    await pickRadio(w, 'LOGO 位置', '关闭（不显示 LOGO）')
-    expect(frame().attributes('srcdoc')).toContain('.card.emp-card .logo-ph{display:none;}')
   })
 
   it('实时预览：配置未加载成功时不渲染 iframe（不拿默认值冒充企业配置）', async () => {
@@ -1548,31 +1234,45 @@ describe('content/HomeLayout', () => {
     expect(w.find('.pv-empty').text()).toContain('预览不可用')
   })
 
-  it('高级设置默认折叠：封面名称 / 分页指示条 / 详情页时间 / 小程序码 收进 details，常用项留在外面', async () => {
+  it('三组折叠按决策依赖收口：首组「板块与顺序」默认展开，后两组默认收起，迁出项不残留', async () => {
     const w = await mountPage()
-    const adv = w.find('details.adv-settings')
-    expect(adv.exists()).toBe(true)
-    expect(adv.attributes('open')).toBeUndefined()
-    const text = adv.text()
-    for (const t of ['分页指示条', '封面图名称', '详情页时间显示', '小程序码']) {
-      expect(text, `高级设置里缺 ${t}`).toContain(t)
+    const groups = w.findAll('details.cfg-group')
+    expect(groups.length).toBe(3)
+    expect(groups[0].attributes('open')).toBeDefined()
+    expect(groups[1].attributes('open')).toBeUndefined()
+    expect(groups[2].attributes('open')).toBeUndefined()
+
+    expect(groups[0].text()).toContain('板块与顺序')
+    expect(groups[1].text()).toContain('名片与简介')
+    expect(groups[2].text()).toContain('业绩与细节')
+    for (const t of ['分页指示条', '详情页时间显示', '小程序码']) {
+      expect(groups[2].text(), `业绩与细节里缺 ${t}`).toContain(t)
     }
-    expect(text).not.toContain('访客留资')
-    expect(text).not.toContain('名片 LOGO')
+    for (const g of groups) {
+      expect(g.text()).not.toContain('访客留资')
+      expect(g.text()).not.toContain('名片 LOGO')
+      expect(g.text()).not.toContain('封面图名称')
+    }
 
     const src = readFileSync(PAGE_SRC, 'utf-8')
-    const open = src.indexOf('<details class="adv-settings">')
-    const close = src.indexOf('</details>', open)
-    expect(open).toBeGreaterThan(-1)
-    expect(close).toBeGreaterThan(open)
-    for (const d of ['分页指示条', '封面图名称', '详情页时间显示', '小程序码']) {
-      const i = src.indexOf(`<el-divider content-position="left">${d}</el-divider>`)
-      expect(i, `${d} 不在折叠区内`).toBeGreaterThan(open)
-      expect(i).toBeLessThan(close)
-    }
-    // 访客留资与门户员工名片墙已迁到「企业门面」页签，本页不再出现
-    expect(src).not.toContain('<el-divider content-position="left">访客留资</el-divider>')
-    expect(src.indexOf('<el-button v-if="!props.embedded"', close)).toBeGreaterThan(close)
+    expect(src).not.toContain('details.adv-settings')
+    const divs = [
+      '板块显示', '板块标题', '板块顺序',
+      '名片卡显示内容', '公司简介展示',
+      '业绩与案例展示', '分页指示条', '详情页时间显示', '小程序码',
+    ].map((d) => `<el-divider content-position="left">${d}</el-divider>`)
+    const idx = divs.map((d) => src.indexOf(d))
+    for (const [i, d] of idx.entries()) expect(d, `锚点缺失：${divs[i]}`).toBeGreaterThan(-1)
+    // 三个 details 依次包住 3 + 2 + 4 个分区
+    const g1 = src.indexOf('<details class="cfg-group" open>')
+    const g2 = src.indexOf('<details class="cfg-group">', g1)
+    const g3 = src.indexOf('<details class="cfg-group">', g2 + 1)
+    expect(g1).toBeLessThan(g2)
+    expect(g2).toBeLessThan(g3)
+    for (const i of idx.slice(0, 3)) expect(i).toBeGreaterThan(g1)
+    for (const i of idx.slice(3, 5)) expect(i).toBeGreaterThan(g2)
+    for (const i of idx.slice(5)) expect(i).toBeGreaterThan(g3)
+    expect(src.indexOf('<el-button v-if="!props.embedded"', g3)).toBeGreaterThan(g3)
   })
 
   it('未保存修改：改动后出现提示，保存成功后消失', async () => {

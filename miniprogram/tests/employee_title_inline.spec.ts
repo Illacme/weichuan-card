@@ -7,7 +7,7 @@
 // 三处必须同构，缺一处客户就会对着一个真机上不存在的版式调档位：
 //   ① miniprogram/components/employee-card/index.wxml + app.wxss（真机）
 //   ② scripts/gen_theme_previews.py（主题预览 PNG）
-//   ③ frontend/src/views/content/HomeLayout.vue（后台 LOGO 位置小示意图）
+//   ③ frontend/src/views/content/MpTheme.vue（后台 LOGO 位置小示意图）
 //
 // 另有一条硬约束：职位变长时只能自己省略，不能把右上角 LOGO 挤走。
 import { describe, expect, it } from 'vitest'
@@ -20,7 +20,7 @@ const REPO = resolve(HERE, '../..')
 const WXML = readFileSync(resolve(REPO, 'miniprogram/components/employee-card/index.wxml'), 'utf-8')
 const WXSS = readFileSync(resolve(REPO, 'miniprogram/app.wxss'), 'utf-8')
 const SCRIPT = readFileSync(resolve(REPO, 'scripts/gen_theme_previews.py'), 'utf-8')
-const VUE = readFileSync(resolve(REPO, 'frontend/src/views/content/HomeLayout.vue'), 'utf-8')
+const VUE = readFileSync(resolve(REPO, 'frontend/src/views/content/MpTheme.vue'), 'utf-8')
 
 /**
  * 取某个选择器规则块里的声明体。两条锚定缺一不可：

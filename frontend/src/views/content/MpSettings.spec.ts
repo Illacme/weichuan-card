@@ -644,7 +644,7 @@ describe('content/MpSettings', () => {
     expect(contentMocks.getHomeLayout.mock.calls.length).toBeGreaterThan(before)
   })
 
-  it('点切换栏上的「保存本页」只提交两轴 styleId/brandColorId（风格页）', async () => {
+  it('点切换栏上的「保存本页」只提交外观维度（风格页）', async () => {
     const { w } = await mountPage('?tab=theme')
     const save = w
       .find('.tab-actions')
@@ -656,14 +656,15 @@ describe('content/MpSettings', () => {
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       styleId: 'default', brandColorId: null, bgGradientStrength: 100,
       layoutVariants: {},
-      // 外观页提交自己的维度：整页背景 + 名片卡背景 + 分享封面（缺省值）。
-      // 展示信息 6 个 show* 归「内容与展示」页、员工自助 2 个开关归「员工管理」页，
-      // 这里刻意不再出现——两页都能改就会被另一页的保存覆盖回去。
+      // 外观页提交自己的维度：整页背景 + 名片卡背景 + 名片 LOGO + 封面图名称。
+      // 展示信息 6 个 show* 归「内容与展示」页、转发缩略图与标题模板归「对外物料」页、
+      // 员工自助 2 个开关归「员工管理」页，这里刻意都不出现——避免跨页保存互相覆盖。
       bgImage: '', bgMask: 0,
       cardBgImage: '', cardBgMask: 40,
-      shareCover: '',
-      // 0116：转发标题模板（空串 = 端上用内置默认模板）
-      shareTitleTemplate: '',
+      logoSize: 'large', logoAlign: 'right',
+      showCategoryName: false, showFeaturedName: false, showServiceName: false,
+      coverNameAlign: 'default', coverNameFont: 'default',
+      coverNameWeight: 'default', coverNameStyle: 'default', coverNameSize: 'medium',
     })
   })
 
@@ -768,7 +769,7 @@ describe('content/MpSettings', () => {
     expect(w.find('.load-fail-alert').exists()).toBe(true)
   })
 
-  it('点切换栏上的「保存」提交完整首页样式（名片页面样式页）', async () => {
+  it('点切换栏上的「保存本页」提交内容与展示维度（名片页面样式页）', async () => {
     const { w } = await mountPage('?tab=appearance')
     const save = w
       .find('.tab-actions')
@@ -779,29 +780,17 @@ describe('content/MpSettings', () => {
     await flush()
     expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
       order: ['achievement', 'service'],
-      // 整页背景（bgImage / bgMask）已移到「外观风格」页，本页不再提交
+      // 整页背景、名片 LOGO、封面图名称已移到「外观风格」页，本页不再提交
       categoryLimit: 20,
       featuredCount: 3,
       featuredEffect: 'static',
       featuredSwipeEnabled: true,
       featuredRatio: 'none',
-      // 0050 两个名称开关 + 0065 精选案例名称缺省 false：封面图里已经画了名称，再渲染一行就是重复
-      showCategoryName: false,
-      showFeaturedName: false,
-      showServiceName: false,
       projectTimeMode: 'date',
       serviceTimeMode: 'date',
       // 两处文字档位必须随保存提交：漏了就是「后台选了、小程序没变」
       companyNameScale: 'small',
       introFontScale: 'hidden',
-      // 0053 LOGO 尺寸 / 位置同理：不提交就等于「后台调了、小程序没动」
-      logoSize: 'large',
-      logoAlign: 'right',
-      coverNameAlign: 'default',
-      coverNameFont: 'default',
-      coverNameWeight: 'default',
-      coverNameStyle: 'default',
-      coverNameSize: 'medium',
       // 0075 分页指示条四档：这一处是父切换栏触发的完整 payload 集成断言，
       // 少了任何一档就说明「后台选了、保存时丢了」。非缺省值的回显→提交
       // 链路另由 HomeLayout.spec.ts 的诱饵用例守门，这里只钉缺省不突变。
@@ -1050,5 +1039,44 @@ describe('content/MpSettings', () => {
     await flush()
     expect(w.find('.save-dirty').exists()).toBe(true)
     expect(pane(w, 'poster').exists()).toBe(true)
+  })
+
+  it('「对外物料」页签包含海报模板与对外分享，保存同时提交两块各自维度', async () => {
+    const { w } = await mountPage('?tab=poster')
+    const tab = w.findAll('.tab').find((b: any) => b.text() === '对外物料')
+    expect(tab).toBeDefined()
+    expect(pane(w, 'poster').find('.tab-intro').text()).toContain('转发到微信')
+    expect(pane(w, 'poster').find('.share-materials-card').exists()).toBe(true)
+
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存'))
+    await save!.trigger('click')
+    await flush()
+    expect(contentMocks.savePosterTemplate).toHaveBeenCalledTimes(1)
+    expect(contentMocks.saveHomeLayout).toHaveBeenCalledWith({
+      shareCover: '', shareTitleTemplate: '',
+    })
+  })
+
+  it('「对外物料」页任一子区加载失败都禁用保存，避免清空已配置内容', async () => {
+    contentMocks.getHomeLayout.mockRejectedValueOnce(new Error('500'))
+    const { w } = await mountPage('?tab=poster')
+    const save = w
+      .find('.tab-actions')
+      .findAll('.el-button')
+      .find((b: any) => b.text().includes('保存'))
+    expect(save!.attributes('disabled')).toBeDefined()
+    expect(pane(w, 'poster').find('.sm-load-fail').exists()).toBe(true)
+  })
+
+  it('「对外物料」页转发标题模板改动触发未保存提示', async () => {
+    const { w } = await mountPage('?tab=poster')
+    expect(w.find('.save-dirty').exists()).toBe(false)
+    const input = pane(w, 'poster').find('.share-materials-card .el-input')
+    await input.setValue('{{company}} · {{name}}')
+    await flush()
+    expect(w.find('.save-dirty').exists()).toBe(true)
   })
 })

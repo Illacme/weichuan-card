@@ -9,22 +9,23 @@
         @click="guideOpen = !guideOpen"
       >
         <span class="guide-title">使用说明</span>
-        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色 · 第 3 步顶部浓度 · 第 4 步模块变体 · 第 5 步背景 · 第 6 步分享封面</span>
+        <span class="guide-hint">第 1 步整体风格 · 第 2 步品牌配色与顶部浓度 · 第 3 步模块变体 · 第 4 步背景 · 第 5 步名片 LOGO · 第 6 步封面图名称</span>
         <span class="guide-arrow" :class="{ open: guideOpen }" aria-hidden="true">▾</span>
       </button>
       <div v-if="guideOpen" class="guide-body">
         <h5>六步配置</h5>
         <ol>
           <li><strong>整体风格</strong>：按布局特色区分，决定首页各模块版式（分类列数、精选排法、服务卡密度、封面高度与圆角），并自带一套默认色。</li>
-          <li><strong>品牌配色</strong>：只在所选风格之上替换主色、版式不变，用于对齐企业 VI 主色。<strong>4 款风格 × 11 档颜色 = 44 种组合</strong>，色板在四款风格上完全一致。</li>
-          <li><strong>顶部主色浓度</strong>：调首页顶部主色深浅，拖动时左侧预览实时变化。</li>
+          <li><strong>品牌配色</strong>：只在所选风格之上替换主色、版式不变，用于对齐企业 VI 主色。<strong>4 款风格 × 11 档颜色 = 44 种组合</strong>，色板在四款风格上完全一致；同一步还可调「顶部主色浓度」。</li>
           <li><strong>模块变体</strong>：可一键套用整套预设，也可逐模块微调，其余模块仍沿用整体风格。</li>
           <li><strong>背景</strong>：两处互不影响——「整页背景」铺满整个名片页（含顶部），可调黑色遮罩浓度；「名片卡背景」只给名片卡铺一张深色纹理底图（卡上文字自动反白），不选则保持白底卡片。</li>
-          <li><strong>分享封面（转发缩略图）</strong>：员工转发名片到微信时的封面图（微信按 5:4 裁切）；不配置则沿用微信默认的页面截图。</li>
+          <li><strong>名片 LOGO</strong>：调整名片卡上 LOGO 的位置与大小，不需要时可关闭；效果预览会按当前风格摆出真实落点。</li>
+          <li><strong>封面图名称</strong>：封面换成无字图时，控制分类 / 精选 / 服务三处是否补显示名称与统一视觉样式。</li>
         </ol>
         <h5>不在这里的配置</h5>
         <ul>
           <li>名片卡上显示哪些信息（公司名 / 案例按钮 / 手机 / 座机 / 邮箱 / 地址）、板块顺序与标题、留资入口等，统一在「内容与展示」页签调整；本页只读展示已隐藏项，不改也不提交它们。</li>
+          <li>转发缩略图与转发标题模板、员工「生成海报」的版式与朋友圈文案，统一在「对外物料」页签调整。</li>
           <li>是否允许员工自选整体风格 / 名片卡背景，在「员工管理」页的「员工自助样式」里开关。</li>
         </ul>
         <h5>预览与生效</h5>
@@ -275,29 +276,22 @@
               <el-tag v-if="t.advanced" size="small" type="warning" class="adv-tag">高级</el-tag>
             </div>
           </div>
-        </div>
-
-        <div class="picker-step">
-          <div class="step-head">
-            <span class="step-no">3</span>
-            <div>
-              <h4>顶部主色浓度</h4>
-              <p>控制首页顶部品牌主色的深浅：100% 为原色（最还原设计稿），调低更柔和。拖动滑杆，左侧预览实时变化。</p>
-            </div>
-          </div>
+          <!-- 顶部主色浓度并入品牌配色：它调的是所选主色在首页顶部的深浅，
+               单独占一步会打断「先风格、再配色」的主线，故收在同一步的色板下方。 -->
           <div class="strength-row">
             <el-slider v-model="bgGradientStrength" :min="0" :max="100" :step="5" style="flex: 1" />
             <span class="strength-val">{{ bgGradientStrength }}%</span>
           </div>
           <div class="strength-hint">
-            仅在未设置首页背景图时生效（设了背景图时顶部渐变被整幅盖住）；顶栏文字会随浓度自动切换深浅以保证可读。
-            此处选择随「保存本页」一起生效，与背景设置互不覆盖。
+            顶部主色浓度：100% 为原色（最还原设计稿），调低更柔和；仅在未设置首页背景图时生效
+            （设了背景图时顶部渐变被整幅盖住），顶栏文字会随浓度自动切换深浅以保证可读。
+            拖动滑杆左侧预览实时变化，随「保存本页」一起生效，与背景设置互不覆盖。
           </div>
         </div>
 
         <div class="picker-step">
           <div class="step-head">
-            <span class="step-no">4</span>
+            <span class="step-no">3</span>
             <div>
               <h4>模块变体</h4>
               <p>三套预设是独立于整体风格的成套版式，一键套用即刻换一套观感；也可逐模块借用整体风格版式微调，品牌配色不变。</p>
@@ -369,7 +363,7 @@
 
         <div class="picker-step">
           <div class="step-head">
-            <span class="step-no">5</span>
+            <span class="step-no">4</span>
             <div>
               <h4>背景</h4>
               <p>两处背景互不影响：整页背景铺满整个名片页（含顶部），名片卡背景只铺在名片卡里。只改背景，不改版式与品牌配色。</p>
@@ -478,39 +472,168 @@
 
         <div class="picker-step">
           <div class="step-head">
+            <span class="step-no">5</span>
+            <div>
+              <h4>名片 LOGO</h4>
+              <p>调整名片卡右上角 LOGO 的位置与大小，不需要时可关闭。</p>
+            </div>
+          </div>
+          <!-- 位置排在大小之前：客户第一诉求是「它偏了」，先定靠哪边；
+               位置档同时承担「关闭（不显示 LOGO）」——不另加布尔字段。 -->
+          <el-form-item label="LOGO 位置">
+            <el-radio-group v-model="logoAlign">
+              <el-radio value="hidden">关闭（不显示 LOGO）</el-radio>
+              <el-radio value="left">靠左</el-radio>
+              <el-radio value="center">居中（默认）</el-radio>
+              <el-radio value="right">靠右</el-radio>
+            </el-radio-group>
+            <div v-if="logoAlign === 'hidden'" class="bg-hint">
+              已关闭：名片卡右上角不显示 LOGO（也不显示企业简称兜底）；选任一位置即可重新显示。
+            </div>
+            <div v-else class="bg-hint">只影响方块 / 竖版 LOGO；横版长条会撑满整块，三档看不出差别。</div>
+          </el-form-item>
+          <!-- 关闭时下面三组配置一并收起：不显示 LOGO 时调大小 / 预设 / 预览都没有意义。 -->
+          <template v-if="logoAlign !== 'hidden'">
+          <el-form-item label="LOGO 大小">
+            <el-radio-group v-model="logoSize">
+              <el-radio value="small">小</el-radio>
+              <el-radio value="medium">中（默认）</el-radio>
+              <el-radio value="large">大</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="LOGO 预设">
+            <div class="preset-bar">
+              <button
+                v-for="p in LOGO_PRESETS"
+                :key="p.id"
+                type="button"
+                class="preset-chip"
+                :class="{ 'preset-chip--on': activeLogoPreset === p.id }"
+                :title="p.hint"
+                @click="applyLogoPreset(p)"
+              >{{ p.label }}</button>
+              <span
+                class="preset-chip preset-chip--custom"
+                :class="{ 'preset-chip--on': !activeLogoPreset }"
+                title="当前是自定义组合，可继续单独调整"
+              >自定义</span>
+            </div>
+            <div class="bg-hint">点一下套用常用组合，仍可单独微调。</div>
+          </el-form-item>
+          <el-form-item label="效果预览">
+            <div>
+              <!-- 预览按当前风格摆姿态：标准/浅墨贴右、暖色换行到姓名下方居中、
+                   青色因头像在右而落在中部。区块与方块尺寸按 1rpx = 0.5px @375 换算。 -->
+              <div class="logo-preview">
+                <div class="lp-card" :class="`lp-layout-${logoLayout}`">
+                  <span class="lp-avatar" />
+                  <span class="lp-info">
+                    <span class="lp-line1">
+                      <span class="lp-name-group">
+                        <span class="lp-name">姓名</span>
+                        <span class="lp-title">职位</span>
+                      </span>
+                      <span
+                        class="lp-slot"
+                        :class="[`lp-slot-${logoSize}`, `lp-align-${logoAlign}`]"
+                      >
+                        <span class="lp-img" :class="`lp-img-${logoSize}`" />
+                      </span>
+                    </span>
+                  </span>
+                </div>
+              </div>
+              <div class="bg-hint">
+                当前风格：<strong>{{ logoStyleLabel }}</strong>。灰字「职位」与姓名同一行；区块落点由「外观风格」决定，本步只调区块内部的对齐。
+              </div>
+            </div>
+          </el-form-item>
+          </template>
+        </div>
+
+        <div class="picker-step">
+          <div class="step-head">
             <span class="step-no">6</span>
             <div>
-              <h4>分享设置（转发缩略图与标题）</h4>
-              <p>员工把名片 / 企业门户转发到微信时展示的缩略图与聊天标题；不配置则沿用默认。</p>
+              <h4>封面图名称</h4>
+              <p>封面图已自带文字时无需打开；换成无字图时打开对应开关，名称会显示在图下。</p>
             </div>
           </div>
-          <div class="share-cover-field">
-            <UploadField
-              v-model="shareCover"
-              library-type="background"
-              :multiple="false"
-              tip="建议 5:4 横幅（如 750×600），JPG/PNG，≤10MB"
-            />
-          </div>
-          <div class="strength-hint">
-            分享封面只影响「转发给朋友 / 群」时的缩略图，不改名片页本身；配置后对全部员工生效，员工自选样式不覆盖它。
-          </div>
-          <div class="share-title-field">
-            <div class="share-title-label">转发标题模板</div>
-            <el-input
-              v-model="shareTitleTemplate"
-              maxlength="60"
-              show-word-limit
-              :placeholder="shareTitlePlaceholder"
-              class="share-title-input"
-            />
-            <div class="strength-hint">
-              可用占位符：<code v-pre>{{name}}</code> 姓名、<code v-pre>{{title}}</code> 职位、<code v-pre>{{company}}</code>
-              企业简称（无简称时用全称）。留空使用默认模板；某个字段为空时会自动去掉旁边多余的分隔符。
-              企业门户页 / 团队成员页没有员工上下文，模板里只替换企业名。
+          <!-- 两个开关分开：分类图与服务卡常常不是同一批素材风格，
+               典型情况是「分类换了素图、服务卡仍是带字卡」，共用一个开关会逼客户二选一。 -->
+          <el-form-item label="业绩分类名称">
+            <el-switch v-model="showCategoryName" active-text="显示" inactive-text="不显示" />
+          </el-form-item>
+          <el-form-item label="精选案例名称">
+            <el-switch v-model="showFeaturedName" active-text="显示" inactive-text="不显示" />
+          </el-form-item>
+          <el-form-item label="业务服务名称">
+            <el-switch v-model="showServiceName" active-text="显示" inactive-text="不显示" />
+          </el-form-item>
+          <el-form-item label="名称预设">
+            <div class="preset-bar">
+              <button
+                v-for="p in COVER_NAME_PRESETS"
+                :key="p.id"
+                type="button"
+                class="preset-chip"
+                :class="{ 'preset-chip--on': activeCoverNamePreset === p.id }"
+                :title="p.hint"
+                @click="applyCoverNamePreset(p)"
+              >{{ p.label }}</button>
+              <span
+                class="preset-chip preset-chip--custom"
+                :class="{ 'preset-chip--on': !activeCoverNamePreset }"
+                title="当前是自定义组合，下面五档照常可调"
+              >自定义</span>
             </div>
-            <div class="share-title-preview">示例：{{ shareTitlePreview }}</div>
-          </div>
+            <div class="bg-hint">点一下套用常用组合，仍可单独微调；需先打开上面的名称开关才能看到效果。</div>
+          </el-form-item>
+          <el-form-item label="名称位置">
+            <el-radio-group v-model="coverNameAlign">
+              <el-radio value="default">跟随风格（默认）</el-radio>
+              <el-radio value="left">靠左</el-radio>
+              <el-radio value="center">居中</el-radio>
+              <el-radio value="right">靠右</el-radio>
+            </el-radio-group>
+            <div class="bg-hint">选左 / 中 / 右后，三处名称统一按此对齐。</div>
+          </el-form-item>
+          <el-form-item label="名称字体">
+            <el-radio-group v-model="coverNameFont">
+              <el-radio value="default">系统字体（默认）</el-radio>
+              <el-radio value="serif">宋体</el-radio>
+              <el-radio value="sans">黑体</el-radio>
+              <el-radio value="yahei">雅黑</el-radio>
+              <el-radio value="kai">楷体</el-radio>
+              <el-radio value="fangsong">仿宋</el-radio>
+              <el-radio value="smiley">得意黑</el-radio>
+              <el-radio value="round">圆体（寒蝉全圆体）</el-radio>
+              <el-radio value="mashan">马善政毛笔楷书</el-radio>
+              <el-radio value="zhimang">钟齐志莽行书</el-radio>
+            </el-radio-group>
+            <div class="bg-hint">按实际文字动态加载开源字体子集；加载中或失败时回退到系统相近字体。</div>
+          </el-form-item>
+          <el-form-item label="名称字号">
+            <el-radio-group v-model="coverNameSize">
+              <el-radio value="large">大</el-radio>
+              <el-radio value="medium">中（默认）</el-radio>
+              <el-radio value="small">小</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="名称字重">
+            <el-radio-group v-model="coverNameWeight">
+              <el-radio value="default">跟随风格（默认）</el-radio>
+              <el-radio value="bold">加粗</el-radio>
+              <el-radio value="normal">常规</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="名称倾斜">
+            <el-radio-group v-model="coverNameStyle">
+              <el-radio value="default">跟随风格（默认）</el-radio>
+              <el-radio value="italic">斜体</el-radio>
+              <el-radio value="normal">常规</el-radio>
+            </el-radio-group>
+          </el-form-item>
         </div>
       </section>
     </div>
@@ -565,7 +688,18 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { ref, computed, watch, onMounted } from 'vue'
-import { getHomeLayout, saveHomeLayout, type ThemeTemplate } from '@/api/content'
+import {
+  getHomeLayout,
+  saveHomeLayout,
+  type ThemeTemplate,
+  type LogoAlign,
+  type LogoSize,
+  type CoverNameAlign,
+  type CoverNameFont,
+  type CoverNameWeight,
+  type CoverNameStyle,
+  type CoverNameSize,
+} from '@/api/content'
 import { getStylePresets, type StylePreset } from '@/api/stylePresets'
 // 模块变体实时预览：静态 PNG 只作封面，改动变体后在 iframe 里用同一套
 // token / 布局 / .mv-* 规则实时拼装，不叉乘出图（设计 §14.6）。
@@ -666,24 +800,140 @@ function clearBg(): void {
   bgMask.value = 0
 }
 
-// 0096：分享封面（转发缩略图）
-const shareCover = ref('')
-const savedShareCover = ref('')
-// 0116：转发标题模板（空串 = 端上用内置默认模板「姓名 · 职位 | 企业简称」）
-const shareTitleTemplate = ref('')
-const savedShareTitleTemplate = ref('')
-const DEFAULT_SHARE_TITLE_TEMPLATE = '{{name}} · {{title}} | {{company}}'
-const shareTitlePlaceholder = '留空使用默认：' + DEFAULT_SHARE_TITLE_TEMPLATE
-// 与小程序 utils/share.ts 同口径的占位符替换（示例值固定，不用真实员工数据）
-function previewShareTitle(tpl: string): string {
-  const src = String(tpl || '').trim() || DEFAULT_SHARE_TITLE_TEMPLATE
-  return src
-    .replace(/\{\{\s*name\s*\}\}/g, '张伟')
-    .replace(/\{\{\s*title\s*\}\}/g, '销售总监')
-    .replace(/\{\{\s*company\s*\}\}/g, '朗汇机电')
-    .trim()
+// ===== 名片 LOGO 与封面图名称（2026-12-28 起在「内容与展示」维护，
+//       信息架构收口时随视觉属性一并迁来本页；唯一编辑入口在此） =====
+// 名片卡右上角 LOGO 的尺寸 / 位置档位（0053）。缺省 medium / center =
+// 加配置前写死的 150×44 + aspectFit 居中；历史行该列可能为空，load 时兜底。
+const logoSize = ref<LogoSize>('medium')
+const logoAlign = ref<LogoAlign>('center')
+const savedLogoSize = ref<LogoSize>('medium')
+const savedLogoAlign = ref<LogoAlign>('center')
+// 封面图下方是否再显示名称（0050）。缺省 false = 名称已在图内，与升级前完全一致。
+const showCategoryName = ref(false)
+const showFeaturedName = ref(false)
+const showServiceName = ref(false)
+const savedShowCategoryName = ref(false)
+const savedShowFeaturedName = ref(false)
+const savedShowServiceName = ref(false)
+// 封面图名称的位置 / 字体 / 字重 / 倾斜 / 字号（0073）：缺省跟随风格 / 系统字体 /
+// 原字重，不能写成 left 或 serif——那会让存量租户升级当天集体变版式。
+const coverNameAlign = ref<CoverNameAlign>('default')
+const coverNameFont = ref<CoverNameFont>('default')
+const coverNameWeight = ref<CoverNameWeight>('default')
+const coverNameStyle = ref<CoverNameStyle>('default')
+const coverNameSize = ref<CoverNameSize>('medium')
+const savedCoverNameAlign = ref<CoverNameAlign>('default')
+const savedCoverNameFont = ref<CoverNameFont>('default')
+const savedCoverNameWeight = ref<CoverNameWeight>('default')
+const savedCoverNameStyle = ref<CoverNameStyle>('default')
+const savedCoverNameSize = ref<CoverNameSize>('medium')
+
+interface Preset<T> {
+  id: string
+  label: string
+  hint: string
+  v: T
 }
-const shareTitlePreview = computed(() => previewShareTitle(shareTitleTemplate.value))
+/** 逐个字段比相等：任何一位不同就不算命中（少比一位会让「改了一档却还显示原预设」） */
+function matchTuple(preset: Record<string, string | boolean>, cur: Record<string, string | boolean>): boolean {
+  for (const k of Object.keys(preset)) {
+    if (preset[k] !== cur[k]) return false
+  }
+  return true
+}
+
+type CoverNameTuple = {
+  align: CoverNameAlign
+  font: CoverNameFont
+  weight: CoverNameWeight
+  style: CoverNameStyle
+  size: CoverNameSize
+}
+// 第一条必须逐字等于后端缺省（default × 4 + medium）：它就是「什么都不改」那一档，
+// 存量客户打开页面看到高亮的是它，才说明升级没动过任何东西。
+const COVER_NAME_PRESETS: Array<Preset<CoverNameTuple>> = [
+  {
+    id: 'follow',
+    label: '跟随风格',
+    hint: '五档全部跟随风格，与加这些设置之前完全一致',
+    v: { align: 'default', font: 'default', weight: 'default', style: 'default', size: 'medium' },
+  },
+  {
+    id: 'poster',
+    label: '海报标题',
+    hint: '居中 + 黑体 + 加粗 + 大：封面是设计稿，名称当标题来读',
+    v: { align: 'center', font: 'sans', weight: 'bold', style: 'normal', size: 'large' },
+  },
+  {
+    id: 'literary',
+    label: '文雅',
+    hint: '靠左 + 宋体 + 常规 + 斜体：文化、设计类行业',
+    v: { align: 'left', font: 'serif', weight: 'normal', style: 'italic', size: 'medium' },
+  },
+  {
+    id: 'classic',
+    label: '传统',
+    hint: '居中 + 楷体 + 常规：制造、工程类的稳重感',
+    v: { align: 'center', font: 'kai', weight: 'normal', style: 'normal', size: 'medium' },
+  },
+]
+const coverNameTuple = computed<CoverNameTuple>(() => ({
+  align: coverNameAlign.value,
+  font: coverNameFont.value,
+  weight: coverNameWeight.value,
+  style: coverNameStyle.value,
+  size: coverNameSize.value,
+}))
+const activeCoverNamePreset = computed(
+  () => COVER_NAME_PRESETS.find((p) => matchTuple(p.v, coverNameTuple.value))?.id || '',
+)
+function applyCoverNamePreset(p: Preset<CoverNameTuple>) {
+  coverNameAlign.value = p.v.align
+  coverNameFont.value = p.v.font
+  coverNameWeight.value = p.v.weight
+  coverNameStyle.value = p.v.style
+  coverNameSize.value = p.v.size
+}
+
+type LogoTuple = { size: LogoSize; align: LogoAlign }
+// 3 × 4 = 12 种（位置含 hidden 关闭档），不是 6 宫格：尺寸和位置是两个独立轴。
+const LOGO_PRESETS: Array<Preset<LogoTuple>> = [
+  {
+    id: 'standard',
+    label: '标准',
+    hint: '中 + 居中，与加这两档之前完全一致',
+    v: { size: 'medium', align: 'center' },
+  },
+  { id: 'edge', label: '贴右', hint: '中 + 靠右：LOGO 贴住卡片右缘，标题行更宽', v: { size: 'medium', align: 'right' } },
+  { id: 'bold', label: '醒目', hint: '大 + 居中：LOGO 是品牌主体时用', v: { size: 'large', align: 'center' } },
+  { id: 'slim', label: '细巧', hint: '小 + 靠左：LOGO 只是点缀时用', v: { size: 'small', align: 'left' } },
+]
+const logoTuple = computed<LogoTuple>(() => ({ size: logoSize.value, align: logoAlign.value }))
+const activeLogoPreset = computed(
+  () => LOGO_PRESETS.find((p) => matchTuple(p.v, logoTuple.value))?.id || '',
+)
+function applyLogoPreset(p: Preset<LogoTuple>) {
+  logoSize.value = p.v.size
+  logoAlign.value = p.v.align
+}
+const LOGO_STYLE_LABELS: Record<string, string> = {
+  default: '标准均衡',
+  ink: '浅墨',
+  warm: '暖色',
+  teal: '青色',
+}
+// 与 app.wxss 的 .wc-style-* 逐条对应，别凭印象写：
+//   default / ink → ec-head 是 row，区块贴卡片右边缘；
+//   warm          → ec-head 列向居中，区块换到姓名下方；
+//   teal          → ec-head 是 row-reverse，区块落在头像左侧。
+const LOGO_STYLE_LAYOUTS: Record<string, string> = {
+  default: 'row',
+  ink: 'row',
+  warm: 'stack',
+  teal: 'reverse',
+}
+const logoStyleLabel = computed(() => LOGO_STYLE_LABELS[styleId.value] || LOGO_STYLE_LABELS.default)
+const logoLayout = computed(() => LOGO_STYLE_LAYOUTS[styleId.value] || 'row')
 type FieldKey =
   | 'showCompanyNameOnCard'
   | 'showCaseButton'
@@ -924,8 +1174,16 @@ const isCurrentInUse = computed(
     bgMask.value === savedBgMask.value &&
     cardBgImage.value === savedCardBgImage.value &&
     cardBgMask.value === savedCardBgMask.value &&
-    shareCover.value === savedShareCover.value &&
-    shareTitleTemplate.value === savedShareTitleTemplate.value
+    logoSize.value === savedLogoSize.value &&
+    logoAlign.value === savedLogoAlign.value &&
+    showCategoryName.value === savedShowCategoryName.value &&
+    showFeaturedName.value === savedShowFeaturedName.value &&
+    showServiceName.value === savedShowServiceName.value &&
+    coverNameAlign.value === savedCoverNameAlign.value &&
+    coverNameFont.value === savedCoverNameFont.value &&
+    coverNameWeight.value === savedCoverNameWeight.value &&
+    coverNameStyle.value === savedCoverNameStyle.value &&
+    coverNameSize.value === savedCoverNameSize.value
 )
 
 // 预览图是随前端版本发布的静态资源：加载失败时移除该张 <img>，露出底层示意。
@@ -1044,10 +1302,17 @@ async function load() {
     showFields.value = loadedFields
     // 0108：海报入口卡片（唯一编辑入口在「内容与展示」页，这里只读回显）
     showPosterCard.value = (d as any)?.showPosterCard !== false
-    // 0096：分享封面（空串 = 未配置）。
-    shareCover.value = d?.shareCover || ''
-    // 0116：转发标题模板（空串 = 端上用内置默认模板）。
-    shareTitleTemplate.value = d?.shareTitleTemplate || ''
+    // 名片 LOGO 与封面图名称（唯一编辑入口在本页）：历史行缺列时兜底成缺省档。
+    logoSize.value = (d?.logoSize || 'medium') as LogoSize
+    logoAlign.value = (d?.logoAlign || 'center') as LogoAlign
+    showCategoryName.value = d?.showCategoryName === true
+    showFeaturedName.value = d?.showFeaturedName === true
+    showServiceName.value = d?.showServiceName === true
+    coverNameAlign.value = (d?.coverNameAlign || 'default') as CoverNameAlign
+    coverNameFont.value = (d?.coverNameFont || 'default') as CoverNameFont
+    coverNameWeight.value = (d?.coverNameWeight || 'default') as CoverNameWeight
+    coverNameStyle.value = (d?.coverNameStyle || 'default') as CoverNameStyle
+    coverNameSize.value = (d?.coverNameSize || 'medium') as CoverNameSize
     // 存量已存变体 / 背景 / 隐藏字段的企业打开页面应直接看到实时效果，而不是过期封面；
     // 都没有则回到静态封面（逐像素复刻，观感最稳）。
     previewMode.value = hasLiveOverrides() ? 'live' : 'cover'
@@ -1059,8 +1324,16 @@ async function load() {
     savedBgMask.value = bgMask.value
     savedCardBgImage.value = cardBgImage.value
     savedCardBgMask.value = cardBgMask.value
-    savedShareCover.value = shareCover.value
-    savedShareTitleTemplate.value = shareTitleTemplate.value
+    savedLogoSize.value = logoSize.value
+    savedLogoAlign.value = logoAlign.value
+    savedShowCategoryName.value = showCategoryName.value
+    savedShowFeaturedName.value = showFeaturedName.value
+    savedShowServiceName.value = showServiceName.value
+    savedCoverNameAlign.value = coverNameAlign.value
+    savedCoverNameFont.value = coverNameFont.value
+    savedCoverNameWeight.value = coverNameWeight.value
+    savedCoverNameStyle.value = coverNameStyle.value
+    savedCoverNameSize.value = coverNameSize.value
     // 名片卡背景素材清单（cardbg 分类，内置只读）：拉不到不影响其它配置保存。
     listLibrary({ type: 'cardbg', size: 60 })
       .then((res) => {
@@ -1088,9 +1361,9 @@ async function load() {
 async function save() {
   saving.value = true
   try {
-    // 本页只提交「外观」维度：风格两轴 + 顶部浓度 + 模块变体 + 两处背景 + 分享封面。
+    // 本页只提交「外观」维度：风格两轴 + 顶部浓度 + 模块变体 + 两处背景 + 名片 LOGO + 封面图名称。
     // 后端 PUT 是指针语义，未提供的字段保持原值——展示信息（6 个 show*）、板块顺序、
-    // 留资入口、员工自助开关都归别的页面管，本页不提交，也就冲不掉它们。
+    // 留资入口、员工自助开关、转发缩略图与标题模板都归别的页面管，本页不提交，也就冲不掉它们。
     // brandColorId 为 null = 用该风格默认色，后端会写 NULL 而不是留下旧色系。
     await saveHomeLayout({
       styleId: styleId.value,
@@ -1103,10 +1376,16 @@ async function save() {
       bgMask: bgMask.value,
       cardBgImage: cardBgImage.value,
       cardBgMask: cardBgMask.value,
-      // 0096：分享封面（转发缩略图）。
-      shareCover: shareCover.value,
-      // 0116：转发标题模板（空串 = 清空回端上默认模板）。
-      shareTitleTemplate: shareTitleTemplate.value,
+      logoSize: logoSize.value,
+      logoAlign: logoAlign.value,
+      showCategoryName: showCategoryName.value,
+      showFeaturedName: showFeaturedName.value,
+      showServiceName: showServiceName.value,
+      coverNameAlign: coverNameAlign.value,
+      coverNameFont: coverNameFont.value,
+      coverNameWeight: coverNameWeight.value,
+      coverNameStyle: coverNameStyle.value,
+      coverNameSize: coverNameSize.value,
     })
     savedStyleId.value = styleId.value
     savedBrandColorId.value = brandColorId.value
@@ -1116,8 +1395,16 @@ async function save() {
     savedBgMask.value = bgMask.value
     savedCardBgImage.value = cardBgImage.value
     savedCardBgMask.value = cardBgMask.value
-    savedShareCover.value = shareCover.value
-    savedShareTitleTemplate.value = shareTitleTemplate.value
+    savedLogoSize.value = logoSize.value
+    savedLogoAlign.value = logoAlign.value
+    savedShowCategoryName.value = showCategoryName.value
+    savedShowFeaturedName.value = showFeaturedName.value
+    savedShowServiceName.value = showServiceName.value
+    savedCoverNameAlign.value = coverNameAlign.value
+    savedCoverNameFont.value = coverNameFont.value
+    savedCoverNameWeight.value = coverNameWeight.value
+    savedCoverNameStyle.value = coverNameStyle.value
+    savedCoverNameSize.value = coverNameSize.value
     ElMessage.success('已保存外观风格设置')
   } catch {
     /* 拦截器已提示 */
@@ -2215,22 +2502,147 @@ onMounted(load)
   margin-left: auto;
 }
 
-/* 0096：分享封面（第 6 步，转发缩略图） */
-.share-cover-field {
-  margin-top: 12px;
+/* 名片 LOGO / 封面图名称（从「内容与展示」页迁来） */
+.bg-hint {
+  flex: 0 0 100%;
+  margin-top: 6px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.6;
 }
-/* 0116：转发标题模板（与分享封面同一步） */
-.share-title-field {
-  margin-top: 16px;
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
-.share-title-label {
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 8px;
+.preset-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #dcdfe6;
+  border-radius: 14px;
+  background: #fff;
+  color: #606266;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
 }
-.share-title-preview {
-  margin-top: 8px;
-  font-size: 13px;
+.preset-chip:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+.preset-chip--on {
+  border-color: #409eff;
+  background: #409eff;
+  color: #fff;
+}
+/* 「自定义」不是按钮：虚线边框 + 默认光标 + 无点击处理 */
+.preset-chip--custom {
+  border-style: dashed;
+  cursor: default;
+}
+.preset-chip--custom:hover {
+  border-color: #dcdfe6;
   color: #606266;
 }
+.preset-chip--custom.preset-chip--on {
+  border-color: #909399;
+  background: #909399;
+  color: #fff;
+}
+/* 名片 LOGO 效果预览：按 1rpx = 0.5px（375 视口）换算真实比例，
+   区块与方块的像素必须与真机严格 1:2，由 home_logo_style.spec 守着。 */
+.logo-preview {
+  width: 240px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+.lp-card {
+  display: flex;
+  align-items: center;
+}
+.lp-avatar {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #e8f0fe;
+}
+.lp-info {
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+}
+.lp-line1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lp-name-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.lp-title {
+  font-size: 12px;
+  color: #6b7a89;
+  white-space: nowrap;
+}
+.lp-name {
+  font-size: 17px; /* 34rpx */
+  font-weight: 700;
+  color: #222;
+}
+.lp-layout-stack {
+  flex-direction: column;
+  align-items: center;
+}
+.lp-layout-stack .lp-info {
+  width: 100%;
+  padding-left: 0;
+}
+.lp-layout-stack .lp-line1 {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.lp-layout-stack .lp-slot {
+  margin: 6px 0 0;
+}
+.lp-layout-reverse {
+  flex-direction: row-reverse;
+}
+.lp-layout-reverse .lp-info {
+  padding-left: 0;
+  padding-right: 12px;
+}
+.lp-slot {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 8px; /* 16rpx */
+  border: 1px dashed #dcdfe6;
+  box-sizing: border-box;
+}
+.lp-slot-small { width: 55px; height: 18px; }
+.lp-slot-medium { width: 75px; height: 22px; }
+.lp-slot-large { width: 95px; height: 26px; }
+.lp-align-left { justify-content: flex-start; }
+.lp-align-center { justify-content: center; }
+.lp-align-right { justify-content: flex-end; }
+.lp-img {
+  display: block;
+  background: linear-gradient(135deg, #409eff, #79bbff);
+  border-radius: 2px;
+}
+.lp-img-small { width: 18px; height: 18px; }
+.lp-img-medium { width: 22px; height: 22px; }
+.lp-img-large { width: 26px; height: 26px; }
 </style>

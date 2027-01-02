@@ -25,6 +25,8 @@ const PAGE_TS = readFileSync(resolve(REPO, 'miniprogram/pages/index/index.ts'), 
 const PAGE_WXML = readFileSync(resolve(REPO, 'miniprogram/pages/index/index.wxml'), 'utf-8')
 const MODEL = readFileSync(resolve(REPO, 'backend/internal/model/models.go'), 'utf-8')
 const LAYOUT_VUE = readFileSync(resolve(REPO, 'frontend/src/views/content/HomeLayout.vue'), 'utf-8')
+// 信息架构收口第 4 项：名片 LOGO 的档位与预览小示意图从「内容与展示」迁到「外观风格」
+const THEME_VUE = readFileSync(resolve(REPO, 'frontend/src/views/content/MpTheme.vue'), 'utf-8')
 const OPENAPI = readFileSync(resolve(REPO, 'docs/openapi.yaml'), 'utf-8')
 
 /** 取某个类规则块（单行）里的声明体 */
@@ -224,15 +226,15 @@ describe('名片 LOGO 档位（0053）', () => {
   // ---- 后台：两组三档 + 预览像素与真机 rpx 严格 1:2 ----
   it('后台两组各三档，缺省文案指向「加设置前的样子」', () => {
     for (const v of ['small', 'medium', 'large']) {
-      expect(LAYOUT_VUE, `后台缺 LOGO 大小档 ${v}`).toContain(`<el-radio value="${v}">`)
+      expect(THEME_VUE, `后台缺 LOGO 大小档 ${v}`).toContain(`<el-radio value="${v}">`)
     }
     for (const v of ['left', 'center', 'right', 'hidden']) {
-      expect(LAYOUT_VUE, `后台缺 LOGO 位置档 ${v}`).toContain(`<el-radio value="${v}">`)
+      expect(THEME_VUE, `后台缺 LOGO 位置档 ${v}`).toContain(`<el-radio value="${v}">`)
     }
-    expect(LAYOUT_VUE).toContain('中（默认）')
-    expect(LAYOUT_VUE).toContain('居中（默认）')
+    expect(THEME_VUE).toContain('中（默认）')
+    expect(THEME_VUE).toContain('居中（默认）')
     // 位置档同时承担「关闭」：与「公司名称 / 简介文字」的关闭档同一形态
-    expect(LAYOUT_VUE).toContain('关闭（不显示 LOGO）')
+    expect(THEME_VUE).toContain('关闭（不显示 LOGO）')
   })
 
   it('后台预览的像素值 = 真机 rpx / 2（1rpx = 0.5px @375），三档逐值对齐', () => {
@@ -242,11 +244,11 @@ describe('名片 LOGO 档位（0053）', () => {
       ['large', 190, 52],
     ]
     for (const [size, wRpx, hRpx] of sizes) {
-      const slot = ruleBody(LAYOUT_VUE, `.lp-slot-${size}`)
+      const slot = ruleBody(THEME_VUE, `.lp-slot-${size}`)
       expect(slot, `预览缺 .lp-slot-${size}`).toBeTruthy()
       expect(Number(decl(slot, 'width').replace('px', '')), `${size} 预览区块宽与真机不一致`).toBe(wRpx / 2)
       expect(Number(decl(slot, 'height').replace('px', '')), `${size} 预览区块高与真机不一致`).toBe(hRpx / 2)
-      const img = ruleBody(LAYOUT_VUE, `.lp-img-${size}`)
+      const img = ruleBody(THEME_VUE, `.lp-img-${size}`)
       expect(img, `预览缺 .lp-img-${size}`).toBeTruthy()
       // 预览用方块图模拟「正方形 LOGO」——正是会被压缩、最能看出位置差别的那种
       expect(Number(decl(img, 'width').replace('px', ''))).toBe(hRpx / 2)
@@ -309,27 +311,27 @@ describe('后台 LOGO 预览按风格摆姿态', () => {
   })
 
   it('后台的三种姿态在 CSS 里真的会改变排布', () => {
-    expect(decl(ruleBody(LAYOUT_VUE, '.lp-layout-stack'), 'flex-direction')).toBe('column')
-    expect(decl(ruleBody(LAYOUT_VUE, '.lp-layout-reverse'), 'flex-direction')).toBe('row-reverse')
+    expect(decl(ruleBody(THEME_VUE, '.lp-layout-stack'), 'flex-direction')).toBe('column')
+    expect(decl(ruleBody(THEME_VUE, '.lp-layout-reverse'), 'flex-direction')).toBe('row-reverse')
     expect(
-      decl(ruleBody(LAYOUT_VUE, '.lp-layout-stack .lp-slot'), 'margin'),
+      decl(ruleBody(THEME_VUE, '.lp-layout-stack .lp-slot'), 'margin'),
       '堆叠时区块要换行，不能还挂着 16rpx 的左间距'
     ).toContain('6px')
     expect(
-      decl(ruleBody(LAYOUT_VUE, '.lp-layout-reverse .lp-info'), 'padding-right'),
+      decl(ruleBody(THEME_VUE, '.lp-layout-reverse .lp-info'), 'padding-right'),
       '翻转后要让出与头像的间距'
     ).toBe('12px')
   })
 
   it('风格 → 姿态的映射与 app.wxss 对齐，且模板用动态 class', () => {
-    expect(LAYOUT_VUE).toContain("default: 'row'")
-    expect(LAYOUT_VUE).toContain("ink: 'row'")
-    expect(LAYOUT_VUE).toContain("warm: 'stack'")
-    expect(LAYOUT_VUE).toContain("teal: 'reverse'")
-    expect(LAYOUT_VUE, '模板必须用动态姿态类，写死就退回「只画一种」').toContain(
+    expect(THEME_VUE).toContain("default: 'row'")
+    expect(THEME_VUE).toContain("ink: 'row'")
+    expect(THEME_VUE).toContain("warm: 'stack'")
+    expect(THEME_VUE).toContain("teal: 'reverse'")
+    expect(THEME_VUE, '模板必须用动态姿态类，写死就退回「只画一种」').toContain(
       '`lp-layout-${logoLayout}`'
     )
-    expect(LAYOUT_VUE, '不能再有写死 class="lp-card"> 的旧结构').not.toMatch(/<div class="lp-card">/)
+    expect(THEME_VUE, '不能再有写死 class="lp-card"> 的旧结构').not.toMatch(/<div class="lp-card">/)
   })
 
   it('保存风格后样式页的预览要跟着换（否则停在旧姿态）', () => {
@@ -343,10 +345,10 @@ describe('后台 LOGO 预览按风格摆姿态', () => {
   })
 
   it('文案写明「区块在卡片里的落点由风格决定」，别让客户以为本页能挪整块', () => {
-    expect(LAYOUT_VUE).toContain('当前风格')
+    expect(THEME_VUE).toContain('当前风格')
     // 2026-12-28 页签改名：「风格模板」→「外观风格」，文案随之同步
-    expect(LAYOUT_VUE).toContain('由「外观风格」决定')
-    expect(LAYOUT_VUE, '旧文案「右侧空白就是卡片右边缘」在暖色 / 青色下是错的').not.toContain(
+    expect(THEME_VUE).toContain('由「外观风格」决定')
+    expect(THEME_VUE, '旧文案「右侧空白就是卡片右边缘」在暖色 / 青色下是错的').not.toContain(
       '右侧空白就是卡片右边缘'
     )
   })
