@@ -9332,3 +9332,12 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **后台帮助**：`PortalVisitorConfig.vue` 的「门户页线索」说明补一句「访客在门户页底部留资卡片与提交结果里会看到由谁联系」，让管理员在配置时就知道该选项对外可见。
 - **守门与上线**：`company_card.spec.ts` 0124 用例补 0125 断言、`lead.spec.ts` 补表单与成功态承接方显形断言；全量 Vitest **203 文件 / 3546 例**、`go test ./...`、`vue-tsc`、`vite build`、`check_openapi.py`（200 paths / 199 路由）、打包自检全绿。功能提交 `015d8f22` → 盖章 `BUILD_HASH=015d8f22`（提交 `e18fe2ec`）；后台前端已部署、远端两款同步源码已核对；体验版 **1.0.150**：朗汇 id=295、平台 id=296，均一次成功；线上 `/api/team?companyId=101` 仍默认 `target='admin'`。
 - 提审提示：当前最新版本为 **1.0.150**，在 mp.weixin.qq.com 人工提审发布即可（1.0.139–1.0.149 旧草稿不必重复提审）。
+
+## 第二百三十轮：门户页留资卡片恢复单行默认样式（2027-01-02）
+
+用户反馈 0125 的两行副标题不如原来的一行美观，要求恢复原来默认单行方式。
+
+- **小程序**：`company-card.wxml` 底部卡片副标题恢复为与员工名片页一致的一行联系时限（「我们会在 N 天内联系您 / 我们会尽快与您联系」），去掉承接人行；`company-card.wxss` 删除 `.cc-lead-entry-promise`、`.cc-lead-entry-sub` 恢复原默认色与字号；`company-card.ts` 删除不再使用的 `receiverText` 计算。承接方信息仍在进入留资页后的「联系方式将发送给 …」与提交结果中显示，不占卡片高度。
+- **后台帮助**：`PortalVisitorConfig.vue` 说明改为「访客进入留资页后可以看到由谁联系、提交结果也会显示承接方」，不再说卡片上显示。
+- **守门与上线**：`company_card.spec.ts` 改为守单行副标题并禁止两行样式回潮；全量 Vitest **203 文件 / 3546 例**、`vue-tsc`、`vite build` 全绿（后端与 OpenAPI 未改动）。功能提交 `a3199e4f` → 盖章 `BUILD_HASH=a3199e4f`（提交 `4f3bc94f`）；后台前端已部署、远端两款同步源码已核对；体验版 **1.0.151**：朗汇 id=297、平台 id=298，均一次成功。
+- 提审提示：当前最新版本为 **1.0.151**，在 mp.weixin.qq.com 人工提审发布即可。
