@@ -9322,3 +9322,13 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
   - 功能提交 `b481ddea` → 盖章 `BUILD_HASH=b481ddea`（提交 `21288a48`）；后端 sha256 `1ef219806c9cca6d…` pid 2175648，已应用 `0124_portal_lead_routing.sql`，120 迁移一致；后台前端壳 `index-htZNYiWU.js` → `index-DQInr6Dn.js`；体验版 **1.0.149**：朗汇 id=293、平台 id=294，均一次成功。
   - 线上端到端：`/api/team?companyId=101` 默认返回 `leadEntry={target:'admin',staffId:0,promiseDays:0,entryTitle:''}`；`POST /api/lead` 以 `target=admin&companyId=101` 提交测试线索落库 `company_id=101, staff_id=0, source=company`，凭 `revokeToken` DELETE 返回「已删除你的留资信息」且行物理消失；`target=staff&staffId=7` 老链路仍落 `staff_id=7` 且撤回正常（测试线索均已清理）。配置切换实测：`portal_lead_target='staff', portal_lead_staff_id=7, lead_entry_title='预约洽谈'` → 下发 `staffId=7, name='葛春磊', title='总经理', entryTitle='预约洽谈'`；`portal_lead_staff_id=9999`（停用/不存在）→ `leadEntry=null`；随后恢复朗汇为默认 `admin`、空标题、承诺 0 天。
 - 提审提示：1.0.149（朗汇 293 / 平台 294）为当前最新版本，须在 mp.weixin.qq.com 人工提审发布；旧草稿 1.0.139–1.0.148 不必重复提审。真实资质证书仍待客户提供后录入「企业内容 → 资质荣誉」。
+
+## 第二百二十九轮：门户页留资承接人显形（0125，2027-01-02）
+
+承接差异化设计建议的第 2 步：让 0124 的「门户页线索发给管理员 / 指定员工」配置被访客直接感知，不再把线索投进「企业」黑盒。本轮不改后端与接口契约。
+
+- **企业门户页底部留资卡片**：`company-card.ts` 映射 `leadEntry` 时计算 `receiverText`——`staff` 且存在姓名时为「姓名 · 职位」，否则统一「企业管理员」；卡片副标题改为两行，第一行「由{{leadEntry.receiverText}}联系您」，第二行联系时限「我们会在 N 天内联系您 / 我们会尽快与您联系」，`.cc-lead-entry-sub` 提亮、新增更轻一档 `.cc-lead-entry-promise`。只展示已配置的这一个承接人，不泄露员工名单与手机号。
+- **留资页**：表单态「联系方式将发送给 {{ownerName}} {{ownerTitle}}」（admin 时显示「企业管理员」）与成功态/恢复态提示「信息已提交给{{ownerName || '企业'}}」口径一致，成功页同样显形承接方；`lead.wxml` 注释同步两态承接语义。
+- **后台帮助**：`PortalVisitorConfig.vue` 的「门户页线索」说明补一句「访客在门户页底部留资卡片与提交结果里会看到由谁联系」，让管理员在配置时就知道该选项对外可见。
+- **守门与上线**：`company_card.spec.ts` 0124 用例补 0125 断言、`lead.spec.ts` 补表单与成功态承接方显形断言；全量 Vitest **203 文件 / 3546 例**、`go test ./...`、`vue-tsc`、`vite build`、`check_openapi.py`（200 paths / 199 路由）、打包自检全绿。功能提交 `015d8f22` → 盖章 `BUILD_HASH=015d8f22`（提交 `e18fe2ec`）；后台前端已部署、远端两款同步源码已核对；体验版 **1.0.150**：朗汇 id=295、平台 id=296，均一次成功；线上 `/api/team?companyId=101` 仍默认 `target='admin'`。
+- 提审提示：当前最新版本为 **1.0.150**，在 mp.weixin.qq.com 人工提审发布即可（1.0.139–1.0.149 旧草稿不必重复提审）。
