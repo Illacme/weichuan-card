@@ -9355,3 +9355,14 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
   - `storageGuides.ts` 的 `/content/mp-settings` 与 `/employees` 菜单悬停说明同步两页边界（用「小程序企业主页」口径，沿用既有菜单术语守门）。
 - **守门**：`storageGuides.spec.ts` 新增「两页视觉归属规则的帮助文案」三条守门；`company_card.spec.ts` 新增源码守门，禁止门户页出现 `staffStyle / staffCardBg / styleOverride / StaffStyleOverride`，并确认员工页才套用 `/api/card` 下发的自选风格。全量 Vitest **203 文件 / 3550 例**、`eslint`、`vue-tsc`、`vite build` 全绿。
 - **上线**：功能提交 `3baf7973` → 盖章 `BUILD_HASH=3baf7973`（提交 `e0d31ba2`）；后台前端壳 `index-DQInr6Dn.js` → `index-Bt7xU2fN.js`；体验版 **1.0.152**：朗汇 id=299、平台 id=300，均一次成功。当前最新版本 1.0.152，需在 mp.weixin.qq.com 人工提审。
+
+## 第二百三十二轮：核实企业门户页形象配置并修正视觉归属文案（2027-01-02）
+
+用户追问「企业门户页统一的企业门面形象现在有配置选项吗」。核实结论：**没有企业门户页专属的形象配置**，门户页形象由既有通用配置拼接——企业基础门面（LOGO / 简称 / 全称 / 电话 / 地址 / 简介 / 视频，来自「公司信息」与企业内容，`/api/team.company` 下发）、企业统一的风格与配色（`/api/home-layout` 两轴，冷启动 `themeBootstrap` 预热并 `applyTheme` 广播到 `wc-theme` 页面）、资质荣誉证书墙、精选案例与服务、门户员工名片墙与访客留资、企业级转发标题模板。「企业门面」页签自身的四项并不作用于企业门户页：`mpOrgTagline` 用于员工「我的」页首屏，`portalIndustry / portalTagline / portalAddress` 用于平台门户企业卡片。
+
+因此第二百三十一轮中两句表述不准确，本轮修正：
+- `MpSettings.vue` 外观风格页签改为「企业统一的风格与配色同时作用于员工名片页与企业门户页；其余项与员工个人自选样式只对员工名片页生效，不改变企业门户页」。
+- `MpTheme.vue` 使用说明改在「预览与生效」下新增「生效范围」一条，准确区分企业主题两页共用、背景 / 模块变体 / 分享封面与员工自选只对员工页生效。
+- `MpOrgIdentity.vue` 顶部说明改为讲清门户页门面内容来自「公司信息」与企业内容，以及本页四项的真实去向。
+- `storageGuides.ts` 菜单悬停说明同步修正；`storageGuides.spec.ts` 守门断言同步更新（原 `MpSettings.spec.ts` 的「长什么样」断言保留）。
+- 全量 Vitest **203 文件 / 3550 例**、`eslint`、`vue-tsc`、`vite build` 全绿。提交 `fd962abc` → 盖章 `BUILD_HASH=fd962abc`（提交 `b5b9cfbe`）；后台前端壳 `index-Bt7xU2fN.js` → `index-Dq4udVWQ.js`；体验版 **1.0.153**：朗汇 id=301、平台 id=302，均一次成功。当前最新版本 1.0.153，需在 mp.weixin.qq.com 人工提审。
