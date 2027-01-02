@@ -9235,3 +9235,19 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **测试**：`company_card.spec.ts` 新增 0120 用例（摘要卡 wx:if 纳入 honors / 分类名关键词正则 / 懒加载参数与 slice(0,3) / 失败静默 catch / 查看全部带分类直达 / 荣誉行 binderror 与详情跳转）；全量 Vitest **201 文件 / 3543 例**全绿。
 - **发版**：功能提交 `0d58a4c6` → 盖章 `0d58a4c6`（提交 `f7d27489`）→ 重建三份包 + `PROFILES=platform,langhui` 同步 → 体验版 **1.0.144**：平台 id=283（31s）一次成功；朗汇首次 OOM（编译子进程 SIGKILL），`--cid 101` 重传 id=284（28s）成功——OOM 已是第二次出现，后续可考虑在上传前先看服务器空闲内存。
 - 线上前端与后端未动（0120 全部走既有公开接口）；提审提示：1.0.144（朗汇 284 / 平台 283）及 1.0.139–1.0.143 均须在 mp.weixin.qq.com 网页人工提审发布。
+
+## 第二百二十三轮：「资质荣誉」区块配置化（0121，2027-01-02）
+
+用户对 0120 的设计提出质疑（「这样搞的资质荣誉设计是合理的吗」）。作为产品复盘，承认 0120 是「能用但不讲究」的 v1：区块展示取决于分类名碰巧含「资质 / 荣誉」字样——实现细节泄漏成了产品行为，后台零可发现、改名即失明、不能关闭、固定取第一个命中分类。用户选定**配置化改造**：
+
+- **后端**：
+  - 迁移 0121 `company_infos.portal_honor_category_id BIGINT NOT NULL DEFAULT 0`（基线同步、保真 118）。语义三档：**0 = 自动识别**（端上按分类名关键词回落，0120 行为，缺省零回归）/ **-1 = 关闭** / **>0 = 指定本企业业绩分类 ID**。
+  - `PUT /api/admin/company-info` 增加 `portalHonorCategoryID *int64`（指针语义：nil=不写保持原值）；显式提交时校验——`<-1` 整单拒绝，`>0` 必须是本企业已存在的业绩分类（防串企业、防分类被删后悬空 ID），错误信息「资质荣誉分类不存在或已删除，请重新选择」。
+  - `/api/team.company` 随请求下发 `portalHonorCategoryID`（企业门户页主接口，不多一次请求）。
+  - 新增 `portal_honor_category_test.go`：缺省 0 / 指定分类回显与缓存版本递增 / 指针语义不清空 / -1 与 0 双档可存 / 不存在 ID、别家企业分类、<-1 三类整单拒绝。`go test ./...` 全绿（handler 164s）。
+- **后台**：「小程序设置 → 企业门面」新增「企业门户页『资质荣誉』区块」分组，`el-select` 三档下拉——自动识别 / 关闭 / 指定分类（数据来自既有 `GET /api/admin/categories`，只列启用中的分类，拉取失败静默降级为两档）；dirty 与保存提交纳入该字段，老后端缺列回落 0。
+- **小程序**：`company-card.ts` 的 `loadHonors` 按配置三档走——`-1` 整块不出现、`>0` 直接用指定分类、`0` 关键词自动识别兜底；老后端不下发字段时 `Number(undefined)→NaN→0` 零回归。`types.ts` 的 `CompanyInfo` 登记该列（契约对账通过）。
+- **测试**：后台 `MpOrgIdentity.spec.ts` 增 2 例（配置回填与提交 / 老后端缺列回落），payload 键断言增至 10 个；小程序 `company_card.spec.ts` 新增 0121 用例（三档语义 + 老后端回落）；全量 Vitest **201 文件 / 3546 例**全绿；`vue-tsc` / `npm run build` / `check_openapi.py`（196 paths）通过。
+- **上线**：功能提交 `809ba59d` → `deploy_backend.sh`（sha256 `d22ca4cc…`，pid 1906415 → 2105763，**迁移 0121 已应用**、迁移 118 个一致、ready 200）→ `deploy_frontend.sh` 壳 `index-DaXseWZ_.js` → 盖章 `809ba59d`（提交 `7bf97fee`）→ 体验版 **1.0.145**：朗汇 id=285（28s）、平台 id=286（27s），一次成功。线上实测 `/api/team?companyId=101` 已带 `portalHonorCategoryID=0`（自动识别）。
+- 发版踩坑复现：盖章命令疑似被执行两轮，出现两个同消息盖章提交且 BUILD_HASH 指向盖章提交而非功能提交——`git reset --soft` 回退后手工把 `BUILD_HASH` 写为功能提交 `809ba59d` 再提交一次修正，与 0118 的重复章同源，后续考虑给 stamp 脚本加幂等保护（检测已盖章则跳过）。
+- 提审提示：1.0.145（朗汇 285 / 平台 286）及 1.0.139–1.0.144 均须在 mp.weixin.qq.com 网页人工提审发布。
