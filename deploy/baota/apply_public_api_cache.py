@@ -2,7 +2,7 @@
 """为两站 nginx 接入公开只读接口的 proxy_cache 规则（2026-12-23）。
 
 设计要点：
-  * 只精确匹配后端挂 cdnCache(c) 的 6 条 GET 路径，管理接口、详情接口、
+  * 只精确匹配后端挂 cdnCache(c) 的 7 条 GET 路径，管理接口、详情接口、
     /api/public/settings、错误响应都不进缓存；
   * 不设 proxy_cache_valid、不 ignore_headers：TTL 完全听源站 Cache-Control。
     后台 public_cache_ttl_seconds=0 时源站发 no-store → 不缓存；设为 60/120
@@ -124,32 +124,36 @@ def main():
         return
 
     password = os.environ.get('DEPLOY_PASSWORD', '')
-    if not password:
-        sys.exit('缺少 DEPLOY_PASSWORD 环境变量')
-
-    askpass = '/tmp/wc_askpass.sh'
-    with open(askpass, 'w') as f:
-        f.write('#!/bin/sh\nprintf "%s\\n" "$WEICHUAN_DEPLOY_PASSWORD"\n')
-    os.chmod(askpass, 0o700)
     env = dict(os.environ)
-    env.update({
-        'SSH_ASKPASS': askpass,
-        'DISPLAY': ':0',
-        'SSH_ASKPASS_REQUIRE': 'force',
-        'WEICHUAN_DEPLOY_PASSWORD': password,
-    })
+    askpass = ''
 
     # 本地生成文件，scp 到服务器对应目录，避免多层 shell 引号
     tmp = tempfile.mkdtemp(prefix='wc-nginx-cache-')
+    if password:
+        askpass = os.path.join(tmp, 'wc_askpass.sh')
+        with open(askpass, 'w') as f:
+            f.write('#!/bin/sh\nprintf "%s\\n" "$WEICHUAN_DEPLOY_PASSWORD"\n')
+        os.chmod(askpass, 0o700)
+        env.update({
+            'SSH_ASKPASS': askpass,
+            'DISPLAY': ':0',
+            'SSH_ASKPASS_REQUIRE': 'force',
+            'WEICHUAN_DEPLOY_PASSWORD': password,
+        })
+    else:
+        # 已配 SSH 免密时不必再强制问口令（与 deploy_backend.sh 一致）
+        print('未设 DEPLOY_PASSWORD，走 SSH 密钥认证')
     try:
+        ssh_common = ['-o', 'StrictHostKeyChecking=accept-new']
+        if not password:
+            ssh_common += ['-o', 'BatchMode=yes']
         for i, (common, common_body, site_path, site_body) in enumerate(renders):
             for name, body in ((common, common_body), (site_path, site_body)):
                 local = os.path.join(tmp, '%d_%s' % (i, os.path.basename(name)))
                 with open(local, 'w', encoding='utf-8') as f:
                     f.write(body)
                 subprocess.check_call(
-                    ['scp', '-o', 'StrictHostKeyChecking=accept-new', local,
-                     '%s:%s' % (HOST, name)],
+                    ['scp'] + ssh_common + [local, '%s:%s' % (HOST, name)],
                     env=env, stdout=subprocess.DEVNULL,
                 )
 
@@ -172,12 +176,11 @@ nginx -s reload
 echo "[nginx] reload 完成"
 """ % (PROXY_CONF, CACHE_PATH_LINE)
         subprocess.run(
-            ['ssh', '-o', 'StrictHostKeyChecking=accept-new', HOST, 'bash -s'],
+            ['ssh'] + ssh_common + [HOST, 'bash -s'],
             input=remote.encode('utf-8'), env=env, check=True,
         )
     finally:
         subprocess.call(['rm', '-rf', tmp])
-        os.unlink(askpass)
 
 
 if __name__ == '__main__':
