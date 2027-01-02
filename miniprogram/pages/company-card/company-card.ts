@@ -117,6 +117,11 @@ Page({
     // 空数组时整块不渲染，企业名片主体保持干净。
     featured: [],
     featuredHasMore: false,
+    // 0120：资质荣誉区块——通用业绩模板第 5 类（或客户自建/改名的「资质 / 荣誉」
+    // 命名分类）。主体接口返回后按分类名关键词懒加载该分类下的项目（最多 3 条）；
+    // 没有命中分类或分类下无项目时整块收起，加载失败静默降级不打扰主体。
+    honors: [],
+    honorsCategoryId: 0,
     services: [],
     serviceIconsFail: '',
     list: [],
@@ -370,6 +375,9 @@ Page({
         loading: false,
       })
       applyBrandTitle({ shortName: company.shortName, fullName: company.fullName })
+      // 0120：资质荣誉懒加载——不 await，主体渲染（上面的 setData）不等它；
+      // 失败静默降级，绝不能把已经拿到的主体信息打成错误页。
+      this.loadHonors(ach, sig, guard)
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       setNavTitle('企业名片')
@@ -384,13 +392,47 @@ Page({
     }
   },
 
-  async onPullDownRefresh() {
+  async   onPullDownRefresh() {
     try {
       await this.load({ silent: true })
     } catch {
       // 错误态由 load 自己落
     } finally {
       wx.stopPullDownRefresh()
+    }
+  },
+
+  // 0120：资质荣誉区块。识别规则按**分类名关键词**（含「资质」或「荣誉」）：
+  // 通用业绩模板第 5 类就叫「资质荣誉」，客户改名或自建同类分类也能对上；
+  // 多个命中取排序最前的一个（后端已按 sort asc 返回、只出启用分类）。
+  // 命中后走 /api/projects?categoryId= 懒加载，最多 3 条；接口失败、
+  // 分类下无项目都整块收起——资质荣誉是加分项，不喧宾夺主。
+  async loadHonors(ach: any, sig: number, guard: any) {
+    const cats = Array.isArray(ach && ach.categories) ? ach.categories : []
+    const cat = cats.find((c: any) => /资质|荣誉/.test(String((c && c.name) || '')))
+    const catId = Number(cat && cat.id) || 0
+    if (catId <= 0 || !guard.isCurrent(sig)) return
+    try {
+      const r = await request('GET', '/api/projects', { categoryId: String(catId) }, sig)
+      if (!guard.isCurrent(sig)) return
+      if (!r || r.code !== 0) return
+      const rows = (Array.isArray(r.data) ? r.data : [])
+        .slice(0, 3)
+        .map((p: any) => {
+          const cover = assetUrl(p && p.cover)
+          return {
+            id: Number(p && p.id) || 0,
+            name: (p && p.name) || '',
+            summary: (p && p.summary) || '',
+            cover,
+            coverThumb: thumbnailURL(cover),
+          }
+        })
+        .filter((p: any) => p.id > 0 && p.name)
+      if (!rows.length) return
+      this.setData({ honors: rows, honorsCategoryId: catId })
+    } catch {
+      // 静默降级：资质荣誉拿不到就整块收起（guard 已拦过期 setData）
     }
   },
 
@@ -426,6 +468,14 @@ Page({
 
   goProjectList() {
     wx.navigateTo({ url: '/pages/project/list/list?categoryId=0&from=company' })
+  },
+
+  // 0120：资质荣誉「查看全部」→ 项目列表页带分类直达（未懒加载成功时兜底全部分类）
+  goHonorList() {
+    const id = this.data.honorsCategoryId
+    wx.navigateTo({
+      url: '/pages/project/list/list?categoryId=' + (id > 0 ? id : 0) + '&from=company',
+    })
   },
 
   onTap(e: any) {

@@ -110,9 +110,11 @@
     <view class="cc-intro" wx:if="{{company.introText}}">{{company.introText}}</view>
   </view>
 
-  <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页两条公开接口。
-       有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。 -->
-  <view class="cc-showcase" wx:if="{{featured.length || services.length}}">
+  <!-- 企业实力摘要卡：精选项目 + 资质荣誉 + 业务服务，复用首页公开接口。
+       有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。
+       0120：资质荣誉按业绩分类名关键词（资质 / 荣誉）懒加载，最多 3 条，
+       点击进项目详情，「查看全部」带分类直达项目列表页。 -->
+  <view class="cc-showcase" wx:if="{{featured.length || honors.length || services.length}}">
     <view class="cc-block" wx:if="{{featured.length}}">
       <view class="cc-block-head">
         <view class="cc-block-title">精选项目</view>
@@ -122,6 +124,26 @@
         data-id="{{item.id}}" bindtap="onProjectTap" hover-class="cc-row-hover">
         <image class="cc-project-cover" src="{{item.coverThumb}}" mode="aspectFill" wx:if="{{item.cover}}"
           binderror="onThumbError" data-arr="featured" data-idx="{{index}}" data-key="coverThumb" data-full="{{item.cover}}" />
+        <view class="cc-project-cover cc-project-cover-ph" wx:else>{{item.name}}</view>
+        <view class="cc-project-body">
+          <view class="cc-project-name">{{item.name}}</view>
+          <view class="cc-project-summary" wx:if="{{item.summary}}">{{item.summary}}</view>
+        </view>
+        <view class="cc-project-arrow"></view>
+      </view>
+    </view>
+
+    <!-- 0120：资质荣誉——企业拿证 / 获奖的直观证明。行样式与精选项目同款
+         （封面 + 名称 + 简介 + 箭头），懒加载成功才渲染，「查看全部」带分类直达。 -->
+    <view class="cc-block" wx:if="{{honors.length}}">
+      <view class="cc-block-head">
+        <view class="cc-block-title">资质荣誉</view>
+        <view class="cc-block-more" bindtap="goHonorList" hover-class="cc-more-hover">查看全部</view>
+      </view>
+      <view class="cc-project" wx:for="{{honors}}" wx:key="id"
+        data-id="{{item.id}}" bindtap="onProjectTap" hover-class="cc-row-hover">
+        <image class="cc-project-cover" src="{{item.coverThumb}}" mode="aspectFill" wx:if="{{item.cover}}"
+          binderror="onThumbError" data-arr="honors" data-idx="{{index}}" data-key="coverThumb" data-full="{{item.cover}}" />
         <view class="cc-project-cover cc-project-cover-ph" wx:else>{{item.name}}</view>
         <view class="cc-project-body">
           <view class="cc-project-name">{{item.name}}</view>

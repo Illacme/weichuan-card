@@ -156,6 +156,29 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(ts).toMatch(/onProjectTap[\s\S]*&from=company/)
     expect(ts).toMatch(/onServiceTap[\s\S]*&from=company/)
   })
+
+  it('0120：资质荣誉区块——按分类名关键词懒加载、行样式同精选项目、查看全部带分类直达', () => {
+    const wxml = read('pages/company-card/company-card.wxml')
+    const ts = read('pages/company-card/company-card.ts')
+    // 摘要卡 wx:if 纳入 honors；区块标题与「查看全部」入口
+    expect(wxml).toContain('wx:if="{{featured.length || honors.length || services.length}}"')
+    expect(wxml).toContain('资质荣誉')
+    expect(wxml).toMatch(/class="cc-block-more"[^>]*bindtap="goHonorList"/)
+    // 荣誉行与精选项目同款结构：封面 binderror 兜底 + 占位 + 简介 + 详情跳转
+    expect(wxml).toMatch(/data-arr="honors" data-idx="\{\{index\}\}" data-key="coverThumb" data-full="\{\{item\.cover\}\}"/)
+    expect(wxml).toMatch(/wx:for="\{\{honors\}\}"[^>]*bindtap="onProjectTap"/)
+    // 识别规则：分类名含「资质」或「荣誉」（通用模板第 5 类即「资质荣誉」）
+    expect(ts).toMatch(/\/资质\|荣誉\/\.test\(String\(\(c && c\.name\) \|\| ''\)\)/)
+    expect(ts).toContain('loadHonors(ach, sig, guard)')
+    // 懒加载：命中分类后走 /api/projects?categoryId=，取前 3 条，空列表不落数据
+    expect(ts).toContain("{ categoryId: String(catId) }")
+    expect(ts).toContain('.slice(0, 3)')
+    expect(ts).toContain('honorsCategoryId: catId')
+    // 失败静默降级：loadHonors 自带 catch，不把主体打成错误页
+    expect(ts).toMatch(/async loadHonors\(ach: any, sig: number, guard: any\) \{[\s\S]*\} catch \{/)
+    // 查看全部：带 honorsCategoryId 直达项目列表，未加载成功时兜底全部分类
+    expect(ts).toMatch(/goHonorList\(\) \{[\s\S]*categoryId=' \+ \(id > 0 \? id : 0\) \+ '&from=company/)
+  })
 })
 
 describe('企业名片页：企业视频与封面占位（0091 A 口径）', () => {
