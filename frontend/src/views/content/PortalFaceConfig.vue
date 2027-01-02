@@ -1,5 +1,14 @@
 <template>
   <div class="portal-face-config">
+    <!-- 手机端预览改全屏浮层：表单较长，不能让用户滚到页尾才能看效果。 -->
+    <div v-if="isPhone" class="pv-phone-bar">
+      <el-button type="primary" plain @click="previewOpen = !previewOpen">
+        {{ previewOpen ? '收起预览' : '实时预览' }}
+      </el-button>
+    </div>
+
+    <div class="face-workbench">
+    <div class="face-form-col">
     <h4 class="section-title">企业门户页形象</h4>
     <p class="desc desc-tight">
       决定访客打开小程序企业门户页时看到的首屏门面，以及页面上展示哪些企业内容。
@@ -124,9 +133,15 @@
         </div>
       </el-form-item>
     </el-form>
+    </div>
 
-    <div class="preview-box">
-      <div class="preview-label">企业门户页实时预览</div>
+    <!-- 与「内容与展示」同款右侧吸顶预览栏：宽度 302px，桌面常驻右侧，
+         窄屏堆叠到表单下方，手机端点「实时预览」全屏浮层。 -->
+    <aside v-if="!isPhone || previewOpen" class="pv-pane" :class="{ 'pv-overlay': isPhone }">
+      <div class="pv-head">
+        <span class="pv-title">企业门户页实时预览</span>
+        <el-button v-if="isPhone" link type="primary" size="small" @click="previewOpen = false">关闭预览</el-button>
+      </div>
       <div class="pv-stage">
         <iframe
           class="pv-frame"
@@ -137,7 +152,12 @@
           @load="onPreviewFrameLoad"
         />
       </div>
-      <div class="pv-foot">实时预览 · 非真机截图；与真机同序同显隐，随表单即时更新。</div>
+      <span class="pv-badge">实时预览 · 非真机截图</span>
+      <div class="pv-foot">
+        <div class="pv-foot-line">与真机同序同显隐，随表单即时更新；点「保存本页」后才会生效。</div>
+        <div class="pv-foot-note">含身份卡、电话与地址、五块可调序内容及底部留资卡片；图片与交互以真机为准。</div>
+      </div>
+    </aside>
     </div>
   </div>
 </template>
@@ -159,6 +179,10 @@ import {
   type PortalPreviewCompany,
 } from '@/utils/portalLivePreview'
 import UploadField from '@/components/UploadField.vue'
+import { useBreakpoint } from '@/composables/useBreakpoint'
+
+const { isPhone } = useBreakpoint()
+const previewOpen = ref(false)
 
 type PresetKey = 'default' | 'projects-first' | 'staff-first' | 'custom'
 
@@ -458,35 +482,118 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
   flex: 1;
   max-width: 220px;
 }
-.preview-box {
-  margin-top: 12px;
-  padding: 16px 20px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fafbfc;
+/* 表单 + 实时预览两栏：与「内容与展示」同口径，预览贴右、滚动时吸顶；
+   卡片外壳放开 overflow，否则 sticky 会被卡片裁掉。窄屏（<1180px）堆叠成一列。 */
+.portal-face-config {
+  overflow: visible;
 }
-.preview-label {
-  font-size: 12px;
-  color: #909399;
-  margin-bottom: 10px;
+.face-workbench {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+.face-form-col {
+  flex: 1;
+  min-width: 0;
+}
+.pv-pane {
+  flex: none;
+  width: 302px;
+  position: sticky;
+  top: calc(var(--tabs-bar-h, 45px) - 16px + 8px);
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  z-index: 1;
+  padding: 12px 12px 10px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+.pv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.pv-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
 }
 .pv-stage {
+  position: relative;
   width: 278px;
-  margin: 0 auto;
-  overflow: hidden;
-  border-radius: 10px;
+  max-height: 560px;
+  overflow: auto;
   border: 1px solid #ebeef5;
-  background: #eef2f6;
+  border-radius: 12px;
+  background: #f5f7fa;
 }
 .pv-frame {
   display: block;
   border: 0;
+  /* width / height / zoom 由 inline style 按 375px 画布 + 实测高度给出 */
+  transform-origin: top left;
+}
+.pv-badge {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #b1b3b8;
+  text-align: center;
 }
 .pv-foot {
-  margin-top: 8px;
+  margin-top: 6px;
+}
+.pv-foot-line {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.6;
+}
+.pv-foot-note {
+  margin-top: 2px;
   font-size: 11px;
   color: #909399;
-  text-align: center;
+  line-height: 1.6;
+}
+@media (max-width: 1179px) {
+  .face-workbench {
+    flex-direction: column;
+  }
+  .pv-pane {
+    position: static;
+    width: 100%;
+    max-width: 302px;
+    max-height: none;
+    overflow: visible;
+  }
+}
+/* 手机端预览浮层：表单较长，预览落到页尾等于看不见；点「实时预览」全屏打开。 */
+.pv-phone-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.pv-pane.pv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-y: auto;
+}
+.pv-overlay .pv-head .el-button {
+  margin-left: auto;
+}
+.pv-overlay .pv-stage {
+  max-width: 100%;
+  overflow-x: auto;
 }
 .order-presets {
   display: flex;

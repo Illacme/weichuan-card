@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { defineComponent, nextTick } from 'vue'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { defineComponent, nextTick, ref } from 'vue'
 import PortalFaceConfig from './PortalFaceConfig.vue'
+
+const bp = vi.hoisted(() => ({ isPhone: null as any }))
+vi.mock('@/composables/useBreakpoint', async () => {
+  bp.isPhone = ref(false)
+  return { useBreakpoint: () => ({ isPhone: bp.isPhone }) }
+})
 
 const mocks = vi.hoisted(() => ({
   getHomeLayout: vi.fn(async (): Promise<any> => ({
@@ -44,6 +52,10 @@ const ElFormItem = defineComponent({
   props: ['label'],
   template: `<div class="el-form-item"><label>{{ label }}</label><slot /></div>`,
 })
+const ElButton = defineComponent({
+  name: 'ElButton',
+  template: `<button class="el-button"><slot /></button>`,
+})
 const ElSwitch = defineComponent({
   name: 'ElSwitch',
   props: ['modelValue'],
@@ -80,6 +92,7 @@ const mountOpts = {
     stubs: {
       'el-form': ElForm,
       'el-form-item': ElFormItem,
+      'el-button': ElButton,
       'el-switch': ElSwitch,
       'el-input': ElInput,
       'el-slider': ElSlider,
@@ -145,6 +158,7 @@ function blockOrder(html: string): string[] {
 describe('content/PortalFaceConfig', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    bp.isPhone.value = false
     mocks.getHomeLayout.mockResolvedValue({
       portalHero: '',
       portalHeroMask: 40,
@@ -462,5 +476,47 @@ describe('content/PortalFaceConfig', () => {
     await (w.vm as any).save()
     expect(mocks.saveHomeLayout).not.toHaveBeenCalled()
     w.unmount()
+  })
+
+  it('0129：实时预览按「内容与展示」同款贴右侧吸顶，手机端改全屏浮层按需打开', async () => {
+    const w = mount(PortalFaceConfig, { ...mountOpts, props: { company: previewCompany } })
+    await flush()
+    expect(w.find('.face-workbench').exists()).toBe(true)
+    expect(w.find('.face-form-col').exists()).toBe(true)
+    expect(w.find('.face-form-col form').exists()).toBe(true)
+    // 预览位于表单右侧的独立 aside，不再堆在表单下方
+    expect(w.find('.face-workbench > aside.pv-pane').exists()).toBe(true)
+    expect(w.find('aside.pv-pane iframe.pv-frame').exists()).toBe(true)
+    expect(w.find('.pv-phone-bar').exists()).toBe(false)
+    expect(srcdoc(w)).toContain('cc-fullname')
+    w.unmount()
+
+    bp.isPhone.value = true
+    const m = mount(PortalFaceConfig, { ...mountOpts, props: { company: previewCompany } })
+    await flush()
+    expect(m.find('.pv-phone-bar').exists()).toBe(true)
+    expect(m.find('.pv-pane').exists()).toBe(false)
+    const open = m.findAll('.pv-phone-bar .el-button').find((b: any) => b.text() === '实时预览')
+    expect(open).toBeDefined()
+    await open!.trigger('click')
+    await flush()
+    expect(m.find('.pv-pane.pv-overlay').exists()).toBe(true)
+    const close = m.findAll('.pv-pane .el-button').find((b: any) => b.text() === '关闭预览')
+    expect(close).toBeDefined()
+    await close!.trigger('click')
+    await flush()
+    expect(m.find('.pv-pane').exists()).toBe(false)
+    m.unmount()
+
+    // 吸顶口径与「内容与展示」逐项对齐，且父级卡片放开 overflow
+    const faceSrc = readFileSync(resolve(__dirname, './PortalFaceConfig.vue'), 'utf8')
+    expect(faceSrc).toMatch(/\.pv-pane\s*\{[^}]*position:\s*sticky;/)
+    expect(faceSrc).toMatch(/\.pv-pane\s*\{[^}]*top:\s*calc\(var\(--tabs-bar-h,\s*45px\)\s*-\s*16px\s*\+\s*8px\);/)
+    expect(faceSrc).toMatch(/\.pv-pane\s*\{[^}]*max-height:\s*calc\(100vh - 150px\);/)
+    expect(faceSrc).toMatch(/\.pv-pane\s*\{[^}]*overflow-y:\s*auto;/)
+    expect(faceSrc).toMatch(/@media \(max-width: 1179px\)[\s\S]*?\.pv-pane\s*\{[^}]*position:\s*static;[^}]*max-height:\s*none;[^}]*overflow:\s*visible;/)
+    const orgSrc = readFileSync(resolve(__dirname, './MpOrgIdentity.vue'), 'utf8')
+    expect(orgSrc).toMatch(/\.el-card\s*\{[^}]*overflow:\s*visible;/)
+    expect(orgSrc).toMatch(/\.el-card :deep\(\.el-card__body\)\s*\{[^}]*overflow:\s*visible;/)
   })
 })

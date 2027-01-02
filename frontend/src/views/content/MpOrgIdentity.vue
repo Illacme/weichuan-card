@@ -267,6 +267,13 @@ defineExpose({ load, save, loading: isLoading, saving: isSaving, canSave, dirty 
 </script>
 
 <style scoped>
+/* 与「内容与展示」同口径：放开卡片 overflow，门户页右侧吸顶预览栏才能随滚动吸顶。 */
+.el-card {
+  overflow: visible;
+}
+.el-card :deep(.el-card__body) {
+  overflow: visible;
+}
 .scope-tip {
   margin-bottom: 16px;
 }
