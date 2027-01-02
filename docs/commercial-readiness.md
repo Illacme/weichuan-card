@@ -9295,3 +9295,17 @@ Chrome CDP 实测正式站 `/content/mp-settings?tab=poster`：页签「海报�
 - **守门**：`storageGuides.spec.ts` 全局守门从 25 条菜单扩到菜单 + 页签 + 字段帮助 + 名词表，禁止 `01xx`、内部架构词、代码标识符与「裸键 / 埋点 / 租户 / reload」等；新增 `backend/internal/handler/user_copy_test.go` 扫描全部响应 `msg` 字面量，禁止上述内部词与 `independent_lock`。全量 Vitest **202 文件 / 3539 例**、`go test ./...`、`vue-tsc`、`vite build` 全绿。
 - **保留并说明理由（非泄漏）**：安装向导与备份页的 `MySQL / PostgreSQL / mysqldump`、存储配置里的 `存储桶 / Endpoint / AccessKey / CNAME / nginx 回源配置`、企微配置的「出口 IP 白名单」、后台既定的「模块变体 / 分页指示条 / 兜底 MP4」（已有白话帮助）、视频号官方参数 `feedId / feed-token / 视频号 ID`，都是管理员照着操作的真实对象或平台官方名称，替换反而不准确；长按诊断弹窗里的 `缓存版本 / 失败接口 / HTTP 错误` 本身就是排障信息；`${staffId}` / `${it.companyId}` 是模板插值，运行时只渲染编号。平台超管的「平台版 / 独立版」是两类小程序形态的真实业务区分。
 - **上线**：提交 `2523c45c` → `deploy_backend.sh`（sha256 `42bbdaff…`，pid 2135382 → 2141424，无待应用迁移）→ `deploy_frontend.sh` 壳 `index-Czaki5eJ.js` → `index-BMXSzNV-.js`。小程序未改，体验版仍 1.0.146（朗汇 287 / 平台 288）。
+
+## 第二百二十七轮：企业门户页「留下联系方式」入口（0123，2027-01-02）
+
+用户要求「① 和 ② 一起做，留资入口先接上」：先接上企业门户页留资入口，再完成真实数据验收与最新体验版提审。
+
+- **产品决策**：不新建企业线索模型，复用既有 `/api/lead` 闭环（明示同意、PII 加密与盲索引、撤回凭据、管理员待办、员工提醒、群机器人通知、跟进状态、转化漏斗）。企业门户页没有员工上下文，线索必须落到具体员工，因此在 `/api/team` 下发唯一 `leadReceiver`：优先「默认进入员工」，否则取本企业首个启用员工；只出 `staffId / name / title / promiseDays / entryTitle`，不含手机号等 PII，也不因它泄露员工名单（员工名片墙关闭时同样只出这一个人）。沿用 `home_layouts.show_lead_entry / lead_promise_days / lead_entry_title`，与员工名片页同控同标题；关闭开关或无启用员工时为 `null`，端上不渲染入口。
+- **后端**：`handler.go` `/api/team` 新增 `leadReceiver` 与三项布局字段读取，`entryTitle` 经 `normalizeModuleTitle` 归一；新增 `company_lead_receiver_test.go`（无员工 / 首个启用员工 / 停用排除 / 名片墙关闭不影响 / 默认进入员工优先 / 停用回落 / 开关关闭 / 跨企业隔离 / 无 PII / 入口标题）。本轮无新增 API path。
+- **契约与后台**：`docs/openapi.yaml` `/api/team` 200 响应补 nullable `leadReceiver` schema（含 `entryTitle`），仍 200 paths、199 条后端路由全有契约；`HomeLayout.vue` 说明改为「员工名片页与企业门户页的『留下联系方式』入口，收到的线索都在『访客线索』里跟进。」
+- **小程序**：`company-card.ts` 映射 `leadReceiver`（`promiseDays` 夹 0–30）、新增 `onLeadTap` 跳转 `/pages/lead/lead?staffId=...&owner=...&title=...&promise=...`；`company-card.wxml` 在联系卡内新增留资行（标题跟随 `entryTitle || '留下联系方式'`，承诺天数提示与员工名片页一致）；`company-card.wxss` 补内联 SVG 图标；`lead.ts` 的 `SOURCE_WHITELIST` 补 `company`，避免从企业码进入门户页留资时来源被降为 `unknown`。守门 `company_card.spec.ts` 新增 0123 用例、`lead.spec.ts` 新增来源透传用例；全量 Vitest **202 文件 / 3541 例**、`go test ./...`、`vue-tsc`、`vite build`、`check_openapi.py` 全绿。
+- **上线与验收**：
+  - 功能提交 `77b21ce7` → `b3975f91`（来源白名单）→ `b1fa095a`（入口标题一致性）→ 盖章 `BUILD_HASH=b1fa095a`（提交 `f458ab45`）；后端 `deploy_backend.sh` 两次（最终 sha256 `c3a1d455…`，pid 2153865，119 迁移一致、无待应用迁移）；后台前端壳 `index-BMXSzNV-.js` → `index-htZNYiWU.js`；体验版 **1.0.148**：朗汇 id=291、平台 id=292，均一次成功。
+  - 线上闭环实测：开启朗汇 `show_lead_entry=1` 后 `/api/team?companyId=101` 返回 `leadReceiver={staffId:7,name:'葛春磊',title:'总经理',promiseDays:0,entryTitle:''}`；`POST /api/lead` 提交测试线索返回 `leadId=7` 与 `revokeToken`，按 token `DELETE /api/lead` 返回「已删除你的留资信息」且库中该行物理消失（测试数据已清理）。
+  - 证书墙实测：插入 3 条明确标记的验收样例后，`/api/honors?companyId=101` 返回 3 条且带 `Cache-Control: public, max-age=60, s-maxage=60`，`/api/achievements?companyId=101` 分类仍为 0（彻底解耦、零重复）；验毕删除样例，线上资质荣誉回到空列表，未在企业页面留下虚构资质。朗汇留资入口保持开启、`lead_promise_days=0`（不代企业许下联系时限）。
+- 提审提示：1.0.148（朗汇 291 / 平台 292）与 1.0.139–1.0.147 均须在 mp.weixin.qq.com 网页人工提审发布；建议只提审最新版 1.0.148。真实资质证书名称与照片待客户提供后，在「企业内容 → 资质荣誉」录入。
