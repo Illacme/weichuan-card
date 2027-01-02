@@ -18,6 +18,8 @@ export function saveCompanyInfo(p: {
   portalTagline?: string
   /** 平台门户企业卡片·区域/地址（0117），不传=保持原值，空串=不展示 */
   portalAddress?: string
+  /** 企业门户页「资质荣誉」区块分类（0121）：0=自动识别 / -1=关闭 / >0=指定分类 ID；不传=保持原值 */
+  portalHonorCategoryID?: number
 }) {
   return http.put('/admin/company-info', p).then((r: any) => r.data as any)
 }

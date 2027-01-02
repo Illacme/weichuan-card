@@ -5,7 +5,7 @@
       <div class="scope-tip-body">
         这一页集中配置企业对外露出的门面信息：独立版小程序「我的」首屏的一行门面副标题，
         以及平台版小程序门户首页「选择企业」列表里的企业卡片展示（行业标签 / 一句话简介 /
-        区域地址）。两部分各自独立生效，留空都有兜底或隐藏处理。
+        区域地址），和企业门户页「资质荣誉」区块展示哪个业绩分类。各自独立生效，都有兜底或隐藏处理。
       </div>
     </el-alert>
 
@@ -91,13 +91,37 @@
         </div>
       </div>
     </div>
+
+    <!-- 0121：企业门户页「资质荣誉」区块。0120 先按分类名关键词在端上猜，属实现细节
+         泄漏成产品行为（改名即失明、后台不可发现）；改为企业显式配置展示哪个分类，
+         自动识别档保留为缺省，存量企业零回归。 -->
+    <h4 class="section-title">企业门户页「资质荣誉」区块</h4>
+    <el-form :model="form" label-width="110px" style="max-width: 640px">
+      <el-form-item label="展示分类">
+        <el-select v-model="form.portalHonorCategoryID" :disabled="saving" style="width: 100%">
+          <el-option label="自动识别（分类名含「资质 / 荣誉」）" :value="0" />
+          <el-option label="关闭（不展示资质荣誉区块）" :value="-1" />
+          <el-option
+            v-for="cat in honorCategories"
+            :key="cat.id"
+            :label="`指定分类：${cat.name}`"
+            :value="cat.id"
+          />
+        </el-select>
+        <div class="field-tip">
+          企业门户页（扫企业码 / 从平台门户点进来）的实力摘要卡会展示该分类下的项目，最多 3 条，
+          点击进项目详情；分类下没有项目时整块隐藏。选「自动识别」时按分类名含「资质」或
+          「荣誉」匹配；想换名或用别的分类承载资质荣誉，就选「指定分类」。
+        </div>
+      </el-form-item>
+    </el-form>
   </el-card>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getCompanyInfo, saveCompanyInfo } from '@/api/content'
+import { getCompanyInfo, listCategories, saveCompanyInfo } from '@/api/content'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 
 // 0113：门面副标题归「小程序设置 → 企业门面」页签（与 model.DefaultMPOrgTagline /
@@ -127,6 +151,8 @@ const form = reactive({
   portalIndustry: '',
   portalTagline: '',
   portalAddress: '',
+  // 0121：企业门户页「资质荣誉」区块分类（0=自动识别 / -1=关闭 / >0=分类 ID）
+  portalHonorCategoryID: 0,
 })
 // 已保存快照：任何一项门面字段与快照不一致即视为有未保存修改（父级切换栏据此提示）
 const saved = reactive({
@@ -134,7 +160,12 @@ const saved = reactive({
   portalIndustry: '',
   portalTagline: '',
   portalAddress: '',
+  portalHonorCategoryID: 0,
 })
+
+// 0121：可指定的业绩分类（来自 /api/admin/categories）。只列启用中的分类——
+// 公开项目列表不会返回停用分类下的项目，选了也只会整块隐藏，不给管理员挖坑。
+const honorCategories = ref<{ id: number; name: string }[]>([])
 
 const canSave = computed(() => loadOk.value)
 const dirty = computed(
@@ -143,7 +174,8 @@ const dirty = computed(
     (form.mpOrgTagline !== saved.mpOrgTagline ||
       form.portalIndustry !== saved.portalIndustry ||
       form.portalTagline !== saved.portalTagline ||
-      form.portalAddress !== saved.portalAddress)
+      form.portalAddress !== saved.portalAddress ||
+      form.portalHonorCategoryID !== saved.portalHonorCategoryID)
 )
 // 预览卡 LOGO 位：与小程序无 LOGO 占位一致，取企业名首字
 const logoMark = computed(() => (form.shortName || form.fullName || '企').slice(0, 1))
@@ -162,10 +194,13 @@ async function load() {
     form.portalIndustry = d?.portalIndustry || ''
     form.portalTagline = d?.portalTagline || ''
     form.portalAddress = d?.portalAddress || ''
+    // 0121：老后端没有该列时回落 0（自动识别），与后端缺省一致
+    form.portalHonorCategoryID = typeof d?.portalHonorCategoryID === 'number' ? d.portalHonorCategoryID : 0
     saved.mpOrgTagline = form.mpOrgTagline
     saved.portalIndustry = form.portalIndustry
     saved.portalTagline = form.portalTagline
     saved.portalAddress = form.portalAddress
+    saved.portalHonorCategoryID = form.portalHonorCategoryID
     loadOk.value = true
   } catch {
     /* 拦截器已提示；loadOk 保持 false，防止未加载就保存覆盖旧配置 */
@@ -191,11 +226,13 @@ async function save() {
       portalIndustry: form.portalIndustry,
       portalTagline: form.portalTagline,
       portalAddress: form.portalAddress,
+      portalHonorCategoryID: form.portalHonorCategoryID,
     })
     saved.mpOrgTagline = form.mpOrgTagline
     saved.portalIndustry = form.portalIndustry
     saved.portalTagline = form.portalTagline
     saved.portalAddress = form.portalAddress
+    saved.portalHonorCategoryID = form.portalHonorCategoryID
     ElMessage.success('已保存企业门面设置，访客下次进入小程序即可看到')
   } catch {
     /* 拦截器已提示 */
@@ -204,7 +241,18 @@ async function save() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  // 0121：分类下拉数据源。拉取失败静默降级为只剩「自动识别 / 关闭」两档，
+  // 不挡整页配置的加载与保存。
+  listCategories()
+    .then((rows: any[]) => {
+      honorCategories.value = (rows || [])
+        .filter((r) => r && r.id && r.enabled !== false)
+        .map((r) => ({ id: Number(r.id), name: String(r.name || '') }))
+    })
+    .catch(() => {})
+})
 
 defineExpose({ load, save, loading, saving, canSave, dirty })
 </script>

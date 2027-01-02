@@ -112,6 +112,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			PortalIndustry *string `json:"portalIndustry"`
 			PortalTagline  *string `json:"portalTagline"`
 			PortalAddress  *string `json:"portalAddress"`
+			// 0121：企业门户页「资质荣誉」区块的分类配置。指针语义：nil = 不写保持原值；
+			// -1 = 关闭；0 = 自动识别（端上按分类名关键词回落）；>0 = 指定本企业分类 ID。
+			PortalHonorCategoryID *int64 `json:"portalHonorCategoryID"`
 		}
 		if c.ShouldBindJSON(&req) != nil {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "参数错误"})
@@ -153,6 +156,23 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			c.JSON(http.StatusOK, gin.H{"code": 1, "msg": msg})
 			return
 		}
+		// 0121：门户资质荣誉分类。显式提交时校验取值：-1 / 0 合法；>0 必须是本企业
+		// 已存在的业绩分类（防串企业、防分类被删后留下悬空 ID）；< -1 整单拒绝。
+		if req.PortalHonorCategoryID != nil {
+			v := *req.PortalHonorCategoryID
+			if v < -1 {
+				c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "资质荣誉分类配置不合法"})
+				return
+			}
+			if v > 0 {
+				var n int64
+				if err := db.Model(&model.AchievementCategory{}).
+					Where("id = ? AND company_id = ?", v, cid).Count(&n).Error; err != nil || n == 0 {
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": "资质荣誉分类不存在或已删除，请重新选择"})
+					return
+				}
+			}
+		}
 		// 写入侧归一（第五十九轮）：落库前把资源字段收敛成带归属前缀的裸键。
 		// 失败必须放弃写入——收到的值要么属于别家企业（串号），要么是伪协议 / 穿越。
 		// 归一结果写回 req，下面的新建 / 更新两条分支共用。
@@ -172,6 +192,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.MPOrgTagline != nil {
 				ci.MPOrgTagline = *req.MPOrgTagline
+			}
+			if req.PortalHonorCategoryID != nil {
+				ci.PortalHonorCategoryID = *req.PortalHonorCategoryID
 			}
 			if err := db.Create(&ci).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（新建）", "保存失败，请稍后重试", err)
@@ -195,6 +218,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalAddress != nil {
 				updates["portal_address"] = portalAddress
 			}
+			if req.PortalHonorCategoryID != nil {
+				updates["portal_honor_category_id"] = *req.PortalHonorCategoryID
+			}
 			if err := db.Model(&ci).Updates(updates).Error; err != nil {
 				dbWriteFailed(c, "保存公司基础信息（更新）", "保存失败，请稍后重试", err)
 				return
@@ -217,6 +243,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			}
 			if req.PortalAddress != nil {
 				ci.PortalAddress = portalAddress
+			}
+			if req.PortalHonorCategoryID != nil {
+				ci.PortalHonorCategoryID = *req.PortalHonorCategoryID
 			}
 		}
 		// 门户企业列表（/api/public/portal-companies）可挂 CDN 缓存，出参里的简称 / LOGO /

@@ -317,6 +317,8 @@ func New(db *gorm.DB) *gin.Engine {
 				"tel": ci.Tel, "address": ci.Address, "introText": cp.IntroText,
 				// 0116：企业级转发标题模板（空串 = 端上用内置默认模板）
 				"shareTitleTemplate": shareTitleTemplate,
+				// 0121：企业门户页「资质荣誉」区块的分类配置（0=自动识别 / -1=关闭 / >0=分类 ID）
+				"portalHonorCategoryID": ci.PortalHonorCategoryID,
 				"video": gin.H{
 					"videoSource": cp.VideoSource,
 					"cover":       cp.Cover,

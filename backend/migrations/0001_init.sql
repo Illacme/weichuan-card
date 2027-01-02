@@ -75,7 +75,9 @@ CREATE TABLE IF NOT EXISTS company_infos (
   portal_tagline VARCHAR(40) NOT NULL DEFAULT ''
   COMMENT '平台门户卡片·一句话简介，空=不展示（0117）',
   portal_address VARCHAR(40) NOT NULL DEFAULT ''
-  COMMENT '平台门户卡片·区域/地址，空=不展示（0117）'
+  COMMENT '平台门户卡片·区域/地址，空=不展示（0117）',
+  portal_honor_category_id BIGINT NOT NULL DEFAULT 0
+  COMMENT '企业门户页资质荣誉区块：0=自动识别（0120 关键词回落）/-1=关闭/>0=指定业绩分类 ID（0121）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS company_profiles (

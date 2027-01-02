@@ -169,15 +169,28 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxml).toMatch(/wx:for="\{\{honors\}\}"[^>]*bindtap="onProjectTap"/)
     // 识别规则：分类名含「资质」或「荣誉」（通用模板第 5 类即「资质荣誉」）
     expect(ts).toMatch(/\/资质\|荣誉\/\.test\(String\(\(c && c\.name\) \|\| ''\)\)/)
-    expect(ts).toContain('loadHonors(ach, sig, guard)')
+    expect(ts).toContain('loadHonors(ach, sig, guard')
     // 懒加载：命中分类后走 /api/projects?categoryId=，取前 3 条，空列表不落数据
     expect(ts).toContain("{ categoryId: String(catId) }")
     expect(ts).toContain('.slice(0, 3)')
     expect(ts).toContain('honorsCategoryId: catId')
     // 失败静默降级：loadHonors 自带 catch，不把主体打成错误页
-    expect(ts).toMatch(/async loadHonors\(ach: any, sig: number, guard: any\) \{[\s\S]*\} catch \{/)
+    expect(ts).toMatch(/async loadHonors\(ach: any, sig: number, guard: any, configuredId: number\) \{[\s\S]*\} catch \{/)
     // 查看全部：带 honorsCategoryId 直达项目列表，未加载成功时兜底全部分类
     expect(ts).toMatch(/goHonorList\(\) \{[\s\S]*categoryId=' \+ \(id > 0 \? id : 0\) \+ '&from=company/)
+  })
+
+  it('0121：资质荣誉分类由企业显式配置——-1 关闭 / >0 指定分类 / 0 自动识别兜底，老后端零回归', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const types = read('utils/types.ts')
+    // 配置随 /api/team.company 下发（后端 handler.go），端上读取并传给 loadHonors
+    expect(ts).toContain('Number(comp.portalHonorCategoryID) || 0')
+    // 三档语义：-1 显式关闭整块不出现；>0 直接用指定分类；0 走关键词自动识别
+    expect(ts).toContain('if (configuredId < 0) return')
+    expect(ts).toMatch(/if \(configuredId > 0\) \{\s*\n\s*catId = configuredId/)
+    expect(types).toMatch(/portalHonorCategoryID: number/)
+    // 老后端不下发该字段时 Number(undefined)→NaN→0，仍走自动识别
+    expect(ts).toMatch(/老后端不下发该字段时 Number\(undefined\)→NaN→0/)
   })
 })
 

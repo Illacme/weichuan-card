@@ -375,9 +375,12 @@ Page({
         loading: false,
       })
       applyBrandTitle({ shortName: company.shortName, fullName: company.fullName })
-      // 0120：资质荣誉懒加载——不 await，主体渲染（上面的 setData）不等它；
-      // 失败静默降级，绝不能把已经拿到的主体信息打成错误页。
-      this.loadHonors(ach, sig, guard)
+      // 0121：门户「资质荣誉」区块展示哪个分类由企业显式配置
+      // （company.portalHonorCategoryID：0=自动识别 / -1=关闭 / >0=指定分类 ID）。
+      // 老后端不下发该字段时 Number(undefined)→NaN→0，仍走自动识别，零回归。
+      // 懒加载不 await，主体渲染（上面的 setData）不等它；失败静默降级，
+      // 绝不能把已经拿到的主体信息打成错误页。
+      this.loadHonors(ach, sig, guard, Number(comp.portalHonorCategoryID) || 0)
     } catch (e) {
       if (isSuperseded(e) || !guard.isCurrent(sig)) return
       setNavTitle('企业名片')
@@ -402,15 +405,23 @@ Page({
     }
   },
 
-  // 0120：资质荣誉区块。识别规则按**分类名关键词**（含「资质」或「荣誉」）：
-  // 通用业绩模板第 5 类就叫「资质荣誉」，客户改名或自建同类分类也能对上；
-  // 多个命中取排序最前的一个（后端已按 sort asc 返回、只出启用分类）。
+  // 0120/0121：资质荣誉区块。分类来源按后台配置（portalHonorCategoryID）三档：
+  //   -1 → 企业显式关闭，整块不出现；
+  //   >0 → 直接用指定分类（后台下拉选择，端上不再猜）；
+  //    0 → 自动识别兜底：分类名含「资质」或「荣誉」的第一个（通用业绩模板第 5 类
+  //        就叫「资质荣誉」），老后端 / 未配置企业保持 0120 行为。
   // 命中后走 /api/projects?categoryId= 懒加载，最多 3 条；接口失败、
   // 分类下无项目都整块收起——资质荣誉是加分项，不喧宾夺主。
-  async loadHonors(ach: any, sig: number, guard: any) {
-    const cats = Array.isArray(ach && ach.categories) ? ach.categories : []
-    const cat = cats.find((c: any) => /资质|荣誉/.test(String((c && c.name) || '')))
-    const catId = Number(cat && cat.id) || 0
+  async loadHonors(ach: any, sig: number, guard: any, configuredId: number) {
+    if (configuredId < 0) return
+    let catId = 0
+    if (configuredId > 0) {
+      catId = configuredId
+    } else {
+      const cats = Array.isArray(ach && ach.categories) ? ach.categories : []
+      const cat = cats.find((c: any) => /资质|荣誉/.test(String((c && c.name) || '')))
+      catId = Number(cat && cat.id) || 0
+    }
     if (catId <= 0 || !guard.isCurrent(sig)) return
     try {
       const r = await request('GET', '/api/projects', { categoryId: String(catId) }, sig)

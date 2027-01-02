@@ -183,6 +183,10 @@ type CompanyInfo struct {
 	PortalIndustry string `gorm:"column:portal_industry;size:20;not null;default:''" json:"portalIndustry"`
 	PortalTagline  string `gorm:"column:portal_tagline;size:40;not null;default:''" json:"portalTagline"`
 	PortalAddress  string `gorm:"column:portal_address;size:40;not null;default:''" json:"portalAddress"`
+	// 0121：企业门户页「资质荣誉」区块展示哪个业绩分类。
+	// 0 = 自动识别（端上按分类名含「资质 / 荣誉」关键词回落，0120 行为，缺省零回归）；
+	// -1 = 关闭；>0 = 指定本企业某个业绩分类 ID（后台「企业门面」下拉选择）。
+	PortalHonorCategoryID int64 `gorm:"column:portal_honor_category_id;not null;default:0" json:"portalHonorCategoryID"`
 }
 
 // 小程序裸启动落地页的两种取值（company_infos.mp_entry_mode，0114 起）。

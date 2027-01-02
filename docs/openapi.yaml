@@ -9890,6 +9890,9 @@ components:
           type: string
           maxLength: 40
           description: 平台门户企业卡片·区域/地址（0117），空串=不展示
+        portalHonorCategoryID:
+          type: integer
+          description: 企业门户页「资质荣誉」区块的分类配置（0121）。0=自动识别（分类名含「资质 / 荣誉」关键词，0120 行为）；-1=关闭；>0=指定本企业业绩分类 ID
 
     CompanyInfoInput:
       type: object
@@ -9930,6 +9933,11 @@ components:
           type: string
           maxLength: 40
           description: 平台门户企业卡片·区域/地址（0117），指针语义同上，>40 字符整单拒绝
+        portalHonorCategoryID:
+          type: integer
+          description: 企业门户页「资质荣誉」区块的分类配置（0121）。指针语义：不传=保持原值；
+            0=自动识别；-1=关闭；>0 必须是本企业已存在的业绩分类 ID（防串企业、防悬空 ID），
+            否则整单拒绝；<-1 整单拒绝
 
     CompanyProfile:
       type: object

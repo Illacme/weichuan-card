@@ -22,8 +22,10 @@ const mocks = vi.hoisted(() => ({
     portalIndustry: '',
     portalTagline: '',
     portalAddress: '',
+    portalHonorCategoryID: 0,
   })),
   saveCompanyInfo: vi.fn(async (_payload: any) => ({ code: 0 })),
+  listCategories: vi.fn(async (): Promise<any[]> => []),
 }))
 
 vi.mock('@/api/content', () => mocks)
@@ -94,8 +96,10 @@ describe('content/MpOrgIdentity', () => {
       portalIndustry: '',
       portalTagline: '',
       portalAddress: '',
+      portalHonorCategoryID: 0,
     }))
     mocks.saveCompanyInfo.mockImplementation(async () => ({ code: 0 }))
+    mocks.listCategories.mockImplementation(async () => [])
   })
 
   it('加载公司信息后显示默认门面副标题预览', async () => {
@@ -124,7 +128,7 @@ describe('content/MpOrgIdentity', () => {
     const payload = mocks.saveCompanyInfo.mock.calls[0][0]
     expect(Object.keys(payload).sort()).toEqual([
       'address', 'fullName', 'logo', 'mpOrgTagline',
-      'portalAddress', 'portalIndustry', 'portalTagline', 'shortName', 'tel',
+      'portalAddress', 'portalHonorCategoryID', 'portalIndustry', 'portalTagline', 'shortName', 'tel',
     ])
     expect(payload).not.toHaveProperty('id')
     expect(payload.mpOrgTagline).toBe('以官方身份，连接每一次商务相遇')
@@ -249,6 +253,54 @@ describe('content/MpOrgIdentity', () => {
     expect(w.find('.portal-card-tagline').exists()).toBe(false)
     expect(w.find('.portal-card-address').exists()).toBe(false)
     expect(w.find('.portal-card-name').text()).toBe('朗汇机电')
+    w.unmount()
+  })
+
+  // 0121：资质荣誉分类配置——老后端缺列回落 0；回填、编辑即 dirty、保存提交；
+  // 分类下拉只列启用中的分类，拉取失败静默降级
+  it('资质荣誉分类配置回填与提交；缺列回落自动识别；分类下拉过滤停用', async () => {
+    mocks.getCompanyInfo.mockImplementation(async () => ({
+      id: 1,
+      fullName: '朗汇机电设备有限公司',
+      shortName: '朗汇机电',
+      mpOrgTagline: '',
+      address: '',
+      tel: '',
+      logo: '',
+      portalHonorCategoryID: 5,
+    }))
+    mocks.listCategories.mockImplementation(async () => [
+      { id: 5, name: '资质荣誉', enabled: true },
+      { id: 6, name: '已停用分类', enabled: false },
+      { id: 7, name: '代表案例', enabled: true },
+    ])
+    const w = page()
+    await Promise.resolve()
+    await Promise.resolve()
+    await nextTick()
+    expect((w.vm as any).form.portalHonorCategoryID).toBe(5)
+    expect((w.vm as any).honorCategories.map((c: any) => c.id)).toEqual([5, 7])
+    expect((w.vm as any).dirty).toBe(false)
+
+    // 改为关闭（-1）即 dirty，保存提交 -1
+    ;(w.vm as any).form.portalHonorCategoryID = -1
+    expect((w.vm as any).dirty).toBe(true)
+    ;(w.vm as any).save()
+    await Promise.resolve()
+    await Promise.resolve()
+    await nextTick()
+    const payload = mocks.saveCompanyInfo.mock.calls[0][0]
+    expect(payload.portalHonorCategoryID).toBe(-1)
+    expect((w.vm as any).dirty).toBe(false)
+    w.unmount()
+  })
+
+  it('老后端没有 portalHonorCategoryID 列时回落 0（自动识别），不出现 undefined', async () => {
+    const w = page()
+    await Promise.resolve()
+    await nextTick()
+    expect((w.vm as any).form.portalHonorCategoryID).toBe(0)
+    expect((w.vm as any).dirty).toBe(false)
     w.unmount()
   })
 })

@@ -76,6 +76,8 @@ export interface CompanyInfo {
   portalTagline: string
   /** 平台门户卡片·区域/地址（0117），空=不展示 */
   portalAddress: string
+  /** 企业门户页「资质荣誉」区块分类（0121）：0=自动识别 / -1=关闭 / >0=指定分类 ID */
+  portalHonorCategoryID: number
 }
 
 /**
