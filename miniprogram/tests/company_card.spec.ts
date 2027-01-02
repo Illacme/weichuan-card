@@ -227,14 +227,13 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxml).toContain('class="cc-lead-entry-chip"')
     expect(wxml).toContain("{{leadEntry.entryTitle || '留下联系方式'}}")
     expect(wxml.indexOf('cc-lead-entry')).toBeGreaterThan(wxml.indexOf('查看全部 {{total}} 位同事'))
-    // 0125：承接人显形——卡片直接写明「由企业管理员 / ×× 联系您」，
-    // 并把联系时限单独弱化一行，关闭名片墙时访客也不必对着黑盒表单猜。
-    expect(ts).toContain("target === 'staff' && name ? name + (title ? ' · ' + title : '') : '企业管理员'")
-    expect(ts).toContain('receiverText,')
-    expect(wxml).toContain('由{{leadEntry.receiverText}}联系您')
-    expect(wxml).toContain('class="cc-lead-entry-promise"')
+    // 副标题保持与员工名片页一致的一行联系时限，不堆第二行承接人把卡片撑高；
+    // 承接方在进入留资页后的「联系方式将发送给 …」与提交结果里告知。
+    expect(wxml).toMatch(/class="cc-lead-entry-sub">\{\{leadEntry\.promiseDays > 0 \?/)
+    expect(wxml).not.toContain('receiverText')
+    expect(wxml).not.toContain('cc-lead-entry-promise')
     expect(wxss).toContain('.cc-lead-entry {')
-    expect(wxss).toContain('.cc-lead-entry-promise {')
+    expect(wxss).not.toContain('.cc-lead-entry-promise')
     expect(wxss).toContain('var(--wc-primary)')
     expect(wxss).not.toContain('.cc-icon-lead')
     // 配置入口已迁到「企业门面」页签下的「访客留资」，并带承接方选择
