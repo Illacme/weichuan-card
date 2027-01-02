@@ -247,7 +247,7 @@ func New(db *gorm.DB) *gin.Engine {
 		portalLeadStaffID := int64(0)
 		// 0125：门户页专属门面；无布局行时按 DefaultPortalFace 回落，零突变。
 		portalFace := model.DefaultPortalFace()
-		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id, portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
+		if res := db.Select("show_team_wall, share_title_template, show_lead_entry, lead_promise_days, lead_entry_title, portal_lead_target, portal_lead_staff_id, portal_hero, portal_hero_mask, portal_headline, portal_show_contact, portal_show_intro, portal_show_honors, portal_show_showcase, portal_order").Limit(1).Find(&hlRow, "company_id = ?", cid); res.Error == nil && res.RowsAffected > 0 {
 			showTeamWall = hlRow.ShowTeamWall
 			showLeadEntry = hlRow.ShowLeadEntry
 			leadPromiseDays = model.ClampLeadPromiseDays(hlRow.LeadPromiseDays)
@@ -263,6 +263,7 @@ func New(db *gorm.DB) *gin.Engine {
 				"showIntro":    hlRow.PortalShowIntro,
 				"showHonors":   hlRow.PortalShowHonors,
 				"showShowcase": hlRow.PortalShowShowcase,
+				"blocks":       model.ResolvePortalBlocks(hlRow.PortalOrder),
 			}
 		}
 		leadEntryTitle := normalizeModuleTitle(hlRow.LeadEntryTitle)

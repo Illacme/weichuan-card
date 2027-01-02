@@ -967,6 +967,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 		// 0125：企业门户页专属门面配置。无配置行 / 旧行时按迁移 DEFAULT 回落，
 		// 与加配置前的门户页逐字一致，存量企业零突变。
 		portalHero, portalHeadline := "", ""
+		portalBlocks := append([]string(nil), model.DefaultPortalBlocks...)
 		portalHeroMask := model.DefaultPortalHeroMask
 		portalShowContact, portalShowIntro, portalShowHonors, portalShowShowcase := true, true, true, true
 		if db.First(&hl, "company_id = ?", cid).Error == nil {
@@ -996,6 +997,7 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			portalHeadline = hl.PortalHeadline
 			portalShowContact, portalShowIntro = hl.PortalShowContact, hl.PortalShowIntro
 			portalShowHonors, portalShowShowcase = hl.PortalShowHonors, hl.PortalShowShowcase
+			portalBlocks = model.ResolvePortalBlocks(hl.PortalOrder)
 			showCategoryName, showServiceName, showFeaturedName = hl.ShowCategoryName, hl.ShowServiceName, hl.ShowFeaturedName
 			// 存量行（0040 之前建的）列值由迁移默认值补上，理论上不会是空串；
 			// 仍过一遍归一，避免脏值让前端渲染出未知档位。
@@ -1076,9 +1078,10 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			"showLeadEntry": showLeadEntry, "leadPromiseDays": leadPromiseDays,
 			"portalLeadTarget": portalLeadTarget, "portalLeadStaffId": portalLeadStaffID,
 			"portalHero": model.ResolveResourceRef(portalHero, model.PlatformOrigin()), "portalHeroMask": portalHeroMask,
-			"portalHeadline": portalHeadline,
+			"portalHeadline":    portalHeadline,
 			"portalShowContact": portalShowContact, "portalShowIntro": portalShowIntro,
 			"portalShowHonors": portalShowHonors, "portalShowShowcase": portalShowShowcase,
+			"portalOrder":    portalBlocks,
 			"coverNameAlign": coverNameAlign, "coverNameFont": coverNameFont,
 			"coverNameWeight": coverNameWeight, "coverNameStyle": coverNameStyle,
 			"coverNameSize": coverNameSize,
@@ -1189,6 +1192,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			PortalShowIntro    *bool   `json:"portalShowIntro"`
 			PortalShowHonors   *bool   `json:"portalShowHonors"`
 			PortalShowShowcase *bool   `json:"portalShowShowcase"`
+			// 0126：门户页中间四块顺序，指针语义同上——nil=本次不提交，
+			// 空数组 = 恢复默认；非法排列整单拒绝，不静默回落。
+			PortalOrder *[]string `json:"portalOrder"`
 			// 封面图名称的对齐 / 字体 / 字重 / 倾斜（0073），同属「名片页面样式」页签。
 			// 指针语义同上：风格页只提交两轴时不能把客户配好的档位冲回缺省。
 			CoverNameAlign  *string `json:"coverNameAlign"`
@@ -1302,6 +1308,21 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				return
 			}
 			req.PortalHeadline = &v
+		}
+		// 0126：门户页中间四块顺序归一；空数组 = 恢复默认（存空串），非法排列整单拒绝。
+		var portalOrderDB string
+		if req.PortalOrder != nil {
+			if len(*req.PortalOrder) == 0 {
+				portalOrderDB = ""
+			} else {
+				arr, _ := json.Marshal(*req.PortalOrder)
+				norm, err := model.NormalizePortalOrder(string(arr))
+				if err != nil {
+					c.JSON(http.StatusOK, gin.H{"code": 1, "msg": err.Error()})
+					return
+				}
+				portalOrderDB = norm
+			}
 		}
 		// 0116：转发标题模板是纯文本（不是资源引用，不走 URL 归一），只做空白清洗与长度截断。
 		// 空串合法（= 清空回端上默认模板），是否提交看指针而不是看内容。
@@ -1645,6 +1666,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalShowShowcase != nil {
 				created.PortalShowShowcase = *req.PortalShowShowcase
 			}
+			if req.PortalOrder != nil {
+				created.PortalOrder = portalOrderDB
+			}
 			// 0096：新行显式落分享封面与员工自助开关（缺省空串 / 关闭）。
 			if req.ShareCover != nil {
 				created.ShareCover = *req.ShareCover
@@ -1920,6 +1944,9 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 			if req.PortalShowShowcase != nil {
 				upd["portal_show_showcase"] = *req.PortalShowShowcase
 			}
+			if req.PortalOrder != nil {
+				upd["portal_order"] = portalOrderDB
+			}
 			// 封面图名称四档只在本次显式提交时写：风格页只提交两轴时不能冲回缺省。
 			if req.CoverNameAlign != nil {
 				upd["cover_name_align"] = *req.CoverNameAlign
@@ -2073,7 +2100,8 @@ func RegisterContent(r *gin.Engine, db *gorm.DB, cfg config.Config) {
 				"logoTouched":     logoSize != "" || logoAlign != "",
 				"leadTouched":     req.ShowLeadEntry != nil || req.LeadPromiseDays != nil || req.LeadEntryTitle != nil || req.PortalLeadTarget != nil || req.PortalLeadStaffID != nil,
 				"portalFaceTouched": req.PortalHero != nil || req.PortalHeroMask != nil || req.PortalHeadline != nil ||
-					req.PortalShowContact != nil || req.PortalShowIntro != nil || req.PortalShowHonors != nil || req.PortalShowShowcase != nil,
+					req.PortalShowContact != nil || req.PortalShowIntro != nil || req.PortalShowHonors != nil || req.PortalShowShowcase != nil ||
+					req.PortalOrder != nil,
 			},
 		})
 		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "ok"})

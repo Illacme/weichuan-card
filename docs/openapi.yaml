@@ -1205,6 +1205,15 @@ paths:
                         type: boolean
                         default: true
                         description: 是否展示精选案例与业务服务
+                      blocks:
+                        type: array
+                        items:
+                          type: string
+                          enum: [intro, honors, showcase, staff]
+                        default: [intro, honors, showcase, staff]
+                        description: >-
+                          门户页中间四块顺序（0126），恒为四个合法 key 的全排列；
+                          首屏身份卡与页尾留资卡片固定不参与排序。
                   entry:
                     type: object
                     description: |
@@ -5301,6 +5310,13 @@ paths:
                         type: boolean
                         default: true
                         description: 门户页是否展示精选案例与服务
+                      portalOrder:
+                        type: array
+                        items:
+                          type: string
+                          enum: [intro, honors, showcase, staff]
+                        default: [intro, honors, showcase, staff]
+                        description: 门户页中间四块顺序（0126）；空数组表示恢复默认顺序
                       styleId:
                         type: string
                         enum: [default, ink, warm, teal]
@@ -5371,9 +5387,9 @@ paths:
         （纯展示偏好，不因此拒掉整次保存）。
         `logoSize` / `logoAlign`（0053，名片卡右上角企业 LOGO 的三档尺寸 / 三档位置）
         同属本页签，也是纯展示偏好：枚举外的值归一成 `medium` / `center`，不拒整次保存。
-        `portalHero` / `portalHeroMask` / `portalHeadline` / `portalShow*` 的控件归「企业门面」
-        页签的「企业门户页形象」（0125），仍是**指针语义**且只对门户页生效；头图走资源归一、
-        遮罩夹 0~80、标语按 rune 截 40 字，非法值显式拒绝。
+        `portalHero` / `portalHeroMask` / `portalHeadline` / `portalShow*` / `portalOrder` 的控件归「企业门户页」
+        页签的「企业门户页形象」（0125 / 0126），仍是**指针语义**且只对门户页生效；头图走资源归一、
+        遮罩夹 0~80、标语按 rune 截 40 字，板块顺序须为四个合法 key 的全排列（空数组恢复默认），非法值显式拒绝。
         `showLeadEntry` / `leadPromiseDays` / `leadEntryTitle` / `portalLeadTarget` /
         `portalLeadStaffId` / `showTeamWall` 的控件已归「企业门面」页签（0124），仍经本端点
         读写且保持**指针语义**：只改 LOGO 档位的那次保存绝不能把它们冲回缺省——
@@ -5691,7 +5707,7 @@ paths:
                   maximum: 80
                   description: >-
                     门户页头图遮罩浓度（0125），默认 40，越界钳到 0~80；指针语义，不传保持原值。
-                    0 = 不遮罩，数值越大越便于叠加白色文字。仅作用于企业门户页。
+                    0 = 不遮罩，数值越大越暗，用于调节头图与页面融合；头图不叠加企业名称与标语。仅作用于企业门户页。
                 portalHeadline:
                   type: string
                   maxLength: 40
@@ -5710,6 +5726,14 @@ paths:
                 portalShowShowcase:
                   type: boolean
                   description: 门户页是否展示精选案例与服务（0125），默认 true；指针语义，不传保持原值
+                portalOrder:
+                  type: array
+                  items:
+                    type: string
+                    enum: [intro, honors, showcase, staff]
+                  description: >-
+                    门户页中间四块顺序（0126）；指针语义，不传保持原值，
+                    传空数组恢复默认顺序；必须是四个合法 key 各出现一次，否则整单拒绝。
                 styleId:
                   type: string
                   enum: [default, ink, warm, teal]

@@ -30,6 +30,7 @@ import { bindTheme } from '../../utils/theme'
 import { latestGuard, isSuperseded, type RequestSignal } from '../../utils/latest'
 import { apiDiagLines } from '../../utils/diag'
 import { logoPlaceholderLines } from '../../utils/logoLines'
+import { DEFAULT_PORTAL_BLOCKS, normalizePortalBlocks } from '../../utils/portalBlocks'
 import type { Honor } from '../../utils/types'
 
 // 企业门面的补充内容（精选项目 / 业务服务）复用首页两条公开接口，
@@ -134,6 +135,7 @@ Page({
       showIntro: true,
       showHonors: true,
       showShowcase: true,
+      blocks: DEFAULT_PORTAL_BLOCKS.slice(),
     },
     // 0124：企业门户页留资入口与承接方（来自 /api/team.leadEntry）。
     // admin = 线索只进管理员待办；staff = 派给指定员工。空时不渲染底部卡片。
@@ -377,6 +379,7 @@ Page({
         showIntro: pf.showIntro !== false,
         showHonors: pf.showHonors !== false,
         showShowcase: pf.showShowcase !== false,
+        blocks: normalizePortalBlocks(pf.blocks),
       }
       const title = company.shortName || company.fullName || FALLBACK_BRAND
       // 裸启动才按后台「访客先看到谁」决定要不要改道去指定员工名片（见文件头注释）。

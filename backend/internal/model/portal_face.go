@@ -31,5 +31,6 @@ func DefaultPortalFace() map[string]any {
 		"showIntro":    true,
 		"showHonors":   true,
 		"showShowcase": true,
+		"blocks":       append([]string(nil), DefaultPortalBlocks...),
 	}
 }

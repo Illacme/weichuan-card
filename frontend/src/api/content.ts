@@ -274,6 +274,12 @@ export interface ThemeTemplate {
 export type CardCodeBadgeStyle = 'corner' | 'dot' | 'pill' | 'none'
 export type CodeModalStyle = 'classic' | 'brand' | 'frost' | 'ink'
 
+import type { PortalBlockKey } from '@/utils/portalBlocks'
+import { DEFAULT_PORTAL_ORDER } from '@/utils/portalBlocks'
+
+export type { PortalBlockKey }
+export { DEFAULT_PORTAL_ORDER, PORTAL_BLOCK_LABELS } from '@/utils/portalBlocks'
+
 export interface HomeLayoutData {
   order: string[]
   /** 首页背景图（整页铺底）与遮罩 */
@@ -426,6 +432,8 @@ export interface HomeLayoutData {
   portalShowHonors: boolean
   /** 0125：门户页是否展示精选案例与服务，默认 true */
   portalShowShowcase: boolean
+  /** 0126：门户页中间四块顺序，恒为四个合法 key 的全排列 */
+  portalOrder: PortalBlockKey[]
   templates: ThemeTemplate[]
   /** 本租户是否开通高级模板；false 时高级款置灰并说明原因 */
   templateEntitled: boolean
@@ -506,6 +514,7 @@ export function getHomeLayout() {
           portalShowIntro: true,
           portalShowHonors: true,
           portalShowShowcase: true,
+          portalOrder: [...DEFAULT_PORTAL_ORDER],
           templates: [],
           templateEntitled: true,
         }) as HomeLayoutData

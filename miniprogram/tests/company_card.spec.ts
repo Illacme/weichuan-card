@@ -319,11 +319,50 @@ describe('企业名片页 P1：企业服务 / 项目精选摘要卡', () => {
     expect(wxml).toMatch(/<view class="cc-staff" wx:if="\{\{showTeamWall\}\}">/)
     expect(wxml).toMatch(/wx:if="\{\{leadEntry\}\}" class="cc-lead-entry"/)
 
-    // 后台配置入口与企业门户页形象同在「企业门面」页签，且提交只含本页七项
+    // 后台配置入口与企业门户页形象同在「企业门户页」页签，且提交只含本页八项
     const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
     expect(panel).toContain('这里的所有设置只作用于企业门户页，不改变员工名片页')
     expect(panel).toContain('portalHeroMask')
     expect(panel).toContain('portalShowShowcase')
+    expect(panel).toContain('portalOrder')
+  })
+
+  it('0126：中间四块按 portalFace.blocks 顺序渲染，身份卡与留资卡片固定在循环外', () => {
+    const ts = read('pages/company-card/company-card.ts')
+    const wxml = read('pages/company-card/company-card.wxml')
+    const blocks = readFileSync(resolve(miniRoot, 'utils/portalBlocks.ts'), 'utf8')
+    const go = readFileSync(resolve(repoRoot, 'backend/internal/model/portal_order.go'), 'utf8')
+
+    // 端上默认顺序与后端逐项对账
+    expect(blocks).toContain("['intro', 'honors', 'showcase', 'staff']")
+    expect(blocks).toContain('export function normalizePortalBlocks')
+    for (const k of ['intro', 'honors', 'showcase', 'staff']) {
+      expect(go).toContain(`PortalBlock${k[0].toUpperCase()}${k.slice(1)}`)
+    }
+    expect(ts).toContain("import { DEFAULT_PORTAL_BLOCKS, normalizePortalBlocks } from '../../utils/portalBlocks'")
+    expect(ts).toContain('blocks: DEFAULT_PORTAL_BLOCKS.slice()')
+    expect(ts).toContain('blocks: normalizePortalBlocks(pf.blocks)')
+
+    // 四块抽成模板，主模板按序调用；不靠 flex order
+    for (const k of ['intro', 'honors', 'showcase', 'staff']) {
+      expect(wxml).toContain(`<template name="cc-block-${k}">`)
+    }
+    expect(wxml).toContain('<block wx:for="{{portalFace.blocks}}" wx:key="*this">')
+    expect(wxml).toContain('<template is="cc-block-{{item}}"')
+    expect(wxml).not.toContain('order:')
+
+    // 顺序循环夹在身份卡之后、底部留资卡片之前
+    const heroIdx = wxml.indexOf('<view class="cc-hero">')
+    const loopIdx = wxml.indexOf('<block wx:for="{{portalFace.blocks}}" wx:key="*this">')
+    const leadIdx = wxml.indexOf('class="cc-lead-entry"')
+    expect(heroIdx).toBeGreaterThan(0)
+    expect(loopIdx).toBeGreaterThan(heroIdx)
+    expect(leadIdx).toBeGreaterThan(loopIdx)
+
+    // 后台预览与真机同序
+    const panel = readFileSync(resolve(repoRoot, 'frontend/src/views/content/PortalFaceConfig.vue'), 'utf8')
+    expect(panel).toContain('v-for="key in form.portalOrder"')
+    expect(panel).toContain('portalOrder: [...form.portalOrder]')
   })
 
   it('视觉归属：企业门户页只沿用企业统一主题，不读取员工自选风格', () => {

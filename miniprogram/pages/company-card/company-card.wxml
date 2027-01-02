@@ -5,6 +5,131 @@
      主色原色 → 浅蓝 → 浅灰背景，让顶栏、卡片浮层与员工名片页完全同一套色系。 -->
 <view class="cc-shell wc-theme {{themeClass}}">
 
+<!-- 0126：门户页中间四块抽成模板，主模板按 portalFace.blocks 顺序调用。
+     只加一层顺序控制，不改变各块内部结构、样式类名与事件绑定；
+     身份卡 / 头图固定在首屏，底部留资卡片固定在页尾，均不参与排序。 -->
+<template name="cc-block-intro">
+  <!-- 第二张卡：企业视频 / 封面占位 + 文字简介，与员工名片页「视频 + 公司简介」卡同构。
+       视频仍在简介上方通栏展示；无视频且无简介时整块收起，不留空白占位。 -->
+  <view class="cc-profile" wx:if="{{portalFace.showIntro && (showVideo || company.introText)}}">
+    <view class="cc-video" wx:if="{{showVideo}}">
+      <company-video
+        videoSource="{{video.videoSource}}"
+        feedId="{{video.feedId}}"
+        feedToken="{{video.feedToken}}"
+        channelId="{{video.channelId}}"
+        playMode="{{video.playMode}}"
+        vid="{{video.vid}}"
+        videoUrl="{{video.videoUrl}}"
+        backupUrl="{{video.backupUrl}}"
+        fallback="{{video.fallback}}"
+        autoplay="{{video.autoplay}}"
+        cover="{{video.cover}}"
+        companyId="{{companyId}}"
+        showTitle="{{false}}"
+      />
+    </view>
+    <view class="cc-intro" wx:if="{{company.introText}}">{{company.introText}}</view>
+  </view>
+</template>
+
+<template name="cc-block-honors">
+  <!-- 0122：资质荣誉证书墙——独立接口 /api/honors 与独立呈现，彻底不复用业绩分类
+       或项目案例行样式（同一张证书不会再出现在经典业绩里）。横滑证书卡：证书图为主 +
+       名称 / 颁发机构 / 获得时间，点击全屏看大图（wx.previewImage）。 -->
+  <view class="cc-honors" wx:if="{{portalFace.showHonors && honors.length}}">
+    <view class="cc-block-head">
+      <view class="cc-block-title">资质荣誉</view>
+    </view>
+    <scroll-view class="cc-honor-scroll" scroll-x>
+      <view class="cc-honor-card" wx:for="{{honors}}" wx:key="id"
+        data-idx="{{index}}" bindtap="onHonorTap" hover-class="cc-row-hover">
+        <view class="cc-honor-frame">
+          <image class="cc-honor-img" src="{{item.certificateThumb}}" mode="aspectFit"
+            wx:if="{{item.certificate && honorImgsFail !== item.certificateThumb}}"
+            binderror="onImgFail" data-fail="honorImgsFail" data-src="{{item.certificateThumb}}" />
+          <view class="cc-honor-badge" wx:else>
+            <view class="cc-honor-badge-mark"></view>
+            <text class="cc-honor-badge-text">资质</text>
+          </view>
+        </view>
+        <view class="cc-honor-name">{{item.name}}</view>
+        <view class="cc-honor-meta" wx:if="{{item.issuer || item.issuedAt}}">
+          {{item.issuer}}{{item.issuer && item.issuedAt ? ' · ' : ''}}{{item.issuedAt}}
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<template name="cc-block-showcase">
+  <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页公开接口。
+       有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。 -->
+  <view class="cc-showcase" wx:if="{{portalFace.showShowcase && (featured.length || services.length)}}">
+    <view class="cc-block" wx:if="{{featured.length}}">
+      <view class="cc-block-head">
+        <view class="cc-block-title">精选项目</view>
+        <view class="cc-block-more" wx:if="{{featuredHasMore}}" bindtap="goProjectList" hover-class="cc-more-hover">查看全部</view>
+      </view>
+      <view class="cc-project" wx:for="{{featured}}" wx:key="id"
+        data-id="{{item.id}}" bindtap="onProjectTap" hover-class="cc-row-hover">
+        <image class="cc-project-cover" src="{{item.coverThumb}}" mode="aspectFill" wx:if="{{item.cover}}"
+          binderror="onThumbError" data-arr="featured" data-idx="{{index}}" data-key="coverThumb" data-full="{{item.cover}}" />
+        <view class="cc-project-cover cc-project-cover-ph" wx:else>{{item.name}}</view>
+        <view class="cc-project-body">
+          <view class="cc-project-name">{{item.name}}</view>
+          <view class="cc-project-summary" wx:if="{{item.summary}}">{{item.summary}}</view>
+        </view>
+        <view class="cc-project-arrow"></view>
+      </view>
+    </view>
+
+    <view class="cc-block" wx:if="{{services.length}}">
+      <view class="cc-block-head">
+        <view class="cc-block-title">业务服务</view>
+      </view>
+      <view class="cc-service-grid">
+        <view class="cc-service" wx:for="{{services}}" wx:key="id"
+          data-id="{{item.id}}" bindtap="onServiceTap" hover-class="cc-row-hover">
+          <image class="cc-service-icon" src="{{item.icon}}" mode="aspectFit"
+            wx:if="{{item.icon && serviceIconsFail !== item.icon}}"
+            binderror="onImgFail" data-fail="serviceIconsFail" data-src="{{item.icon}}" />
+          <text class="cc-service-title">{{item.title}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</template>
+
+<template name="cc-block-staff">
+  <!-- 员工名片入口：点击头像/姓名进对应员工名片，透传 from=company 保留来源归因。
+       0094：企业关闭「门户员工名片墙」时整块收起（含空态与查看全部同事），
+       避免显示「员工名片暂未开通」误导访客——是有意不列出，不是还没开通。 -->
+  <view class="cc-staff" wx:if="{{showTeamWall}}">
+    <view class="cc-staff-head">
+      <view class="cc-staff-title">员工名片</view>
+      <view class="cc-staff-sub" wx:if="{{total > 0}}">共 {{total}} 位同事</view>
+    </view>
+    <view class="cc-grid" wx:if="{{list.length}}">
+      <view class="cc-cell" wx:for="{{list}}" wx:key="staffId"
+        data-id="{{item.staffId}}" bindtap="onTap" hover-class="cc-cell-hover">
+        <image class="cc-avatar" src="{{item.avatarThumb}}" mode="aspectFill" wx:if="{{item.avatar}}"
+          binderror="onThumbError" data-arr="list" data-idx="{{index}}" data-key="avatarThumb" data-full="{{item.avatar}}" />
+        <view class="cc-avatar cc-avatar-ph" wx:else>{{item.avatarText}}</view>
+        <view class="cc-cell-name">{{item.name}}</view>
+        <view class="cc-cell-title" wx:if="{{item.title}}">{{item.title}}</view>
+      </view>
+    </view>
+    <view class="cc-staff-empty" wx:else>
+      <view class="cc-staff-empty-title">员工名片暂未开通</view>
+      <view class="cc-hint">员工开通名片后，可在这里直接查看。</view>
+    </view>
+    <view class="cc-more" wx:if="{{hasMore}}" bindtap="goAll" hover-class="cc-more-hover">
+      查看全部 {{total}} 位同事
+    </view>
+  </view>
+</template>
+
 <view class="wc-boot wc-theme {{themeClass}} {{bootFade ? 'wc-boot-off' : ''}}" wx:if="{{bootVisible}}"
   bindtransitionend="onBootFadeEnd" catchtouchmove="noop">
   <view class="wc-boot-inner">
@@ -98,121 +223,11 @@
     </view>
   </view>
 
-  <!-- 第二张卡：企业视频 / 封面占位 + 文字简介，与员工名片页「视频 + 公司简介」卡同构。
-       视频仍在简介上方通栏展示；无视频且无简介时整块收起，不留空白占位。
-       埋点按企业维度（companyId）落企业名片页账上，不挂到某个员工名下。 -->
-  <view class="cc-profile" wx:if="{{portalFace.showIntro && (showVideo || company.introText)}}">
-    <view class="cc-video" wx:if="{{showVideo}}">
-      <company-video
-        videoSource="{{video.videoSource}}"
-        feedId="{{video.feedId}}"
-        feedToken="{{video.feedToken}}"
-        channelId="{{video.channelId}}"
-        playMode="{{video.playMode}}"
-        vid="{{video.vid}}"
-        videoUrl="{{video.videoUrl}}"
-        backupUrl="{{video.backupUrl}}"
-        fallback="{{video.fallback}}"
-        autoplay="{{video.autoplay}}"
-        cover="{{video.cover}}"
-        companyId="{{companyId}}"
-        showTitle="{{false}}"
-      />
-    </view>
-    <view class="cc-intro" wx:if="{{company.introText}}">{{company.introText}}</view>
-  </view>
-
-  <!-- 0122：资质荣誉证书墙——独立接口 /api/honors 与独立呈现，彻底不复用业绩分类
-       或项目案例行样式（同一张证书不会再出现在经典业绩里）。横滑证书卡：证书图为主 +
-       名称 / 颁发机构 / 获得时间，点击全屏看大图（wx.previewImage）。 -->
-  <view class="cc-honors" wx:if="{{portalFace.showHonors && honors.length}}">
-    <view class="cc-block-head">
-      <view class="cc-block-title">资质荣誉</view>
-    </view>
-    <scroll-view class="cc-honor-scroll" scroll-x>
-      <view class="cc-honor-card" wx:for="{{honors}}" wx:key="id"
-        data-idx="{{index}}" bindtap="onHonorTap" hover-class="cc-row-hover">
-        <view class="cc-honor-frame">
-          <image class="cc-honor-img" src="{{item.certificateThumb}}" mode="aspectFit"
-            wx:if="{{item.certificate && honorImgsFail !== item.certificateThumb}}"
-            binderror="onImgFail" data-fail="honorImgsFail" data-src="{{item.certificateThumb}}" />
-          <view class="cc-honor-badge" wx:else>
-            <view class="cc-honor-badge-mark"></view>
-            <text class="cc-honor-badge-text">资质</text>
-          </view>
-        </view>
-        <view class="cc-honor-name">{{item.name}}</view>
-        <view class="cc-honor-meta" wx:if="{{item.issuer || item.issuedAt}}">
-          {{item.issuer}}{{item.issuer && item.issuedAt ? ' · ' : ''}}{{item.issuedAt}}
-        </view>
-      </view>
-    </scroll-view>
-  </view>
-
-  <!-- 企业实力摘要卡：精选项目 + 业务服务，复用首页公开接口。
-       有内容才画，空数组整块收掉；刻意不放搜索框——「找人」是名片墙的职责。 -->
-  <view class="cc-showcase" wx:if="{{portalFace.showShowcase && (featured.length || services.length)}}">
-    <view class="cc-block" wx:if="{{featured.length}}">
-      <view class="cc-block-head">
-        <view class="cc-block-title">精选项目</view>
-        <view class="cc-block-more" wx:if="{{featuredHasMore}}" bindtap="goProjectList" hover-class="cc-more-hover">查看全部</view>
-      </view>
-      <view class="cc-project" wx:for="{{featured}}" wx:key="id"
-        data-id="{{item.id}}" bindtap="onProjectTap" hover-class="cc-row-hover">
-        <image class="cc-project-cover" src="{{item.coverThumb}}" mode="aspectFill" wx:if="{{item.cover}}"
-          binderror="onThumbError" data-arr="featured" data-idx="{{index}}" data-key="coverThumb" data-full="{{item.cover}}" />
-        <view class="cc-project-cover cc-project-cover-ph" wx:else>{{item.name}}</view>
-        <view class="cc-project-body">
-          <view class="cc-project-name">{{item.name}}</view>
-          <view class="cc-project-summary" wx:if="{{item.summary}}">{{item.summary}}</view>
-        </view>
-        <view class="cc-project-arrow"></view>
-      </view>
-    </view>
-
-
-    <view class="cc-block" wx:if="{{services.length}}">
-      <view class="cc-block-head">
-        <view class="cc-block-title">业务服务</view>
-      </view>
-      <view class="cc-service-grid">
-        <view class="cc-service" wx:for="{{services}}" wx:key="id"
-          data-id="{{item.id}}" bindtap="onServiceTap" hover-class="cc-row-hover">
-          <image class="cc-service-icon" src="{{item.icon}}" mode="aspectFit"
-            wx:if="{{item.icon && serviceIconsFail !== item.icon}}"
-            binderror="onImgFail" data-fail="serviceIconsFail" data-src="{{item.icon}}" />
-          <text class="cc-service-title">{{item.title}}</text>
-        </view>
-      </view>
-    </view>
-  </view>
-
-  <!-- 员工名片入口：点击头像/姓名进对应员工名片，透传 from=company 保留来源归因。
-       0094：企业关闭「门户员工名片墙」时整块收起（含空态与查看全部同事），
-       避免显示「员工名片暂未开通」误导访客——是有意不列出，不是还没开通。 -->
-  <view class="cc-staff" wx:if="{{showTeamWall}}">
-    <view class="cc-staff-head">
-      <view class="cc-staff-title">员工名片</view>
-      <view class="cc-staff-sub" wx:if="{{total > 0}}">共 {{total}} 位同事</view>
-    </view>
-    <view class="cc-grid" wx:if="{{list.length}}">
-      <view class="cc-cell" wx:for="{{list}}" wx:key="staffId"
-        data-id="{{item.staffId}}" bindtap="onTap" hover-class="cc-cell-hover">
-        <image class="cc-avatar" src="{{item.avatarThumb}}" mode="aspectFill" wx:if="{{item.avatar}}"
-          binderror="onThumbError" data-arr="list" data-idx="{{index}}" data-key="avatarThumb" data-full="{{item.avatar}}" />
-        <view class="cc-avatar cc-avatar-ph" wx:else>{{item.avatarText}}</view>
-        <view class="cc-cell-name">{{item.name}}</view>
-        <view class="cc-cell-title" wx:if="{{item.title}}">{{item.title}}</view>
-      </view>
-    </view>
-    <view class="cc-staff-empty" wx:else>
-      <view class="cc-staff-empty-title">员工名片暂未开通</view>
-      <view class="cc-hint">员工开通名片后，可在这里直接查看。</view>
-    </view>
-    <view class="cc-more" wx:if="{{hasMore}}" bindtap="goAll" hover-class="cc-more-hover">
-      查看全部 {{total}} 位同事
-    </view>
-  </view>
+  <!-- 0126：中间四块按 portalFace.blocks 顺序渲染；缺省顺序与升级前逐字一致。
+       每块自身的显隐条件留在各自模板内，隐藏不占位、顺序不变。 -->
+  <block wx:for="{{portalFace.blocks}}" wx:key="*this">
+    <template is="cc-block-{{item}}" data="{{portalFace: portalFace, showVideo: showVideo, video: video, company: company, companyId: companyId, honors: honors, honorImgsFail: honorImgsFail, featured: featured, featuredHasMore: featuredHasMore, services: services, serviceIconsFail: serviceIconsFail, showTeamWall: showTeamWall, total: total, list: list, hasMore: hasMore}}" />
+  </block>
 
   <!-- 0124：访客留资入口放在内容流末尾的独立底部卡片，与员工名片页同款
        「左侧标题 + 单行副标题、右侧主色胶囊」呈现；副标题逐字沿用员工页

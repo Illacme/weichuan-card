@@ -62,6 +62,41 @@
           四项默认全部显示；隐藏只影响门户页上的呈现，已录入的资料不会删除，员工名片页也照常展示。
         </div>
       </el-form-item>
+
+      <el-form-item label="板块顺序">
+        <div class="order-presets">
+          <button
+            v-for="p in ORDER_PRESETS"
+            :key="p.key"
+            type="button"
+            class="order-preset"
+            :class="{ active: activePreset === p.key }"
+            @click="applyPreset(p.order)"
+          >{{ p.label }}</button>
+          <button type="button" class="order-reset" @click="resetOrder">恢复默认</button>
+        </div>
+        <div class="order-list">
+          <div v-for="(key, idx) in form.portalOrder" :key="key" class="order-row">
+            <span class="order-index">{{ idx + 1 }}</span>
+            <span class="order-label">{{ PORTAL_BLOCK_LABELS[key] }}</span>
+            <button
+              type="button"
+              class="order-move"
+              :disabled="idx === 0"
+              @click="moveBlock(idx, -1)"
+            >上移</button>
+            <button
+              type="button"
+              class="order-move"
+              :disabled="idx === form.portalOrder.length - 1"
+              @click="moveBlock(idx, 1)"
+            >下移</button>
+          </div>
+        </div>
+        <div class="bg-hint">
+          决定企业门户页上「企业视频与简介」「资质荣誉」「精选案例与服务」「员工名片墙」这四块的上下顺序；企业身份信息始终在首屏，底部留资卡片始终在页尾，不参与排序。隐藏的板块不占位，重新显示时回到原来的位置。员工名片墙的显示开关在下方「访客留资」区。
+        </div>
+      </el-form-item>
     </el-form>
 
     <div class="preview-box">
@@ -75,10 +110,12 @@
           <div class="face-name">{{ companyName }}</div>
           <div v-if="form.portalHeadline.trim()" class="face-headline">{{ form.portalHeadline.trim() }}</div>
           <div class="face-tags">
-            <span v-if="form.portalShowContact" class="face-tag">联系电话与企业地址</span>
-            <span v-if="form.portalShowIntro" class="face-tag">企业视频与简介</span>
-            <span v-if="form.portalShowHonors" class="face-tag">资质荣誉</span>
-            <span v-if="form.portalShowShowcase" class="face-tag">精选案例与服务</span>
+            <span
+              v-for="key in form.portalOrder"
+              :key="key"
+              class="face-tag"
+              :class="{ 'is-hidden': !previewVisible[key] }"
+            >{{ PORTAL_BLOCK_LABELS[key] }}<em v-if="!previewVisible[key]">已隐藏</em></span>
           </div>
         </div>
       </div>
@@ -90,11 +127,25 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getHomeLayout, saveHomeLayout } from '@/api/content'
+import {
+  DEFAULT_PORTAL_ORDER,
+  PORTAL_BLOCK_LABELS,
+  normalizePortalOrder,
+  samePortalOrder,
+  type PortalBlockKey,
+} from '@/utils/portalBlocks'
 import UploadField from '@/components/UploadField.vue'
 
-// 企业门户页专属门面：与「企业门面」页签的门面副标题 / 平台门户企业卡片 /
-// 访客留资各自独立保存，仅提交本组件持有的七项（后端指针语义），
-// 不冲掉「内容与展示」「外观风格」「访客留资」的任何配置。
+type PresetKey = 'default' | 'showcase-first' | 'staff-first' | 'custom'
+
+const ORDER_PRESETS: { key: Exclude<PresetKey, 'custom'>; label: string; order: PortalBlockKey[] }[] = [
+  { key: 'default', label: '默认顺序', order: [...DEFAULT_PORTAL_ORDER] },
+  { key: 'showcase-first', label: '案例优先', order: ['showcase', 'honors', 'intro', 'staff'] },
+  { key: 'staff-first', label: '团队优先', order: ['staff', 'showcase', 'honors', 'intro'] },
+]
+
+// 企业门户页专属门面与中间四块顺序：与「访客留资」各自独立保存，
+// 仅提交本组件持有的八项（后端指针语义），不冲掉其它页签的任何配置。
 const props = defineProps<{ companyName?: string }>()
 
 const loading = ref(false)
@@ -109,6 +160,7 @@ const form = reactive({
   portalShowIntro: true,
   portalShowHonors: true,
   portalShowShowcase: true,
+  portalOrder: [...DEFAULT_PORTAL_ORDER] as PortalBlockKey[],
 })
 const savedSnapshot = ref('')
 
@@ -121,12 +173,39 @@ function snapshot(): string {
     portalShowIntro: form.portalShowIntro,
     portalShowHonors: form.portalShowHonors,
     portalShowShowcase: form.portalShowShowcase,
+    portalOrder: form.portalOrder,
   })
 }
 const dirty = computed(() => loadOk.value && snapshot() !== savedSnapshot.value)
 const canSave = computed(() => loadOk.value && !loading.value)
 const companyName = computed(() => props.companyName || '企业名称')
 const maskColor = computed(() => `rgba(0, 0, 0, ${(form.portalHeroMask / 100).toFixed(2)})`)
+const activePreset = computed<PresetKey>(() => {
+  const hit = ORDER_PRESETS.find((p) => samePortalOrder(p.order, form.portalOrder))
+  return hit ? hit.key : 'custom'
+})
+// 员工名片墙的显示开关在「访客留资」组件里，本预览不代它标「已隐藏」
+const previewVisible = computed<Record<PortalBlockKey, boolean>>(() => ({
+  intro: form.portalShowIntro,
+  honors: form.portalShowHonors,
+  showcase: form.portalShowShowcase,
+  staff: true,
+}))
+
+function applyPreset(order: PortalBlockKey[]) {
+  form.portalOrder = [...order]
+}
+function resetOrder() {
+  form.portalOrder = [...DEFAULT_PORTAL_ORDER]
+}
+function moveBlock(idx: number, delta: number) {
+  const next = idx + delta
+  if (next < 0 || next >= form.portalOrder.length) return
+  const arr = [...form.portalOrder]
+  const [moved] = arr.splice(idx, 1)
+  arr.splice(next, 0, moved)
+  form.portalOrder = arr
+}
 
 async function load() {
   loading.value = true
@@ -140,6 +219,7 @@ async function load() {
     form.portalShowIntro = layout?.portalShowIntro !== false
     form.portalShowHonors = layout?.portalShowHonors !== false
     form.portalShowShowcase = layout?.portalShowShowcase !== false
+    form.portalOrder = normalizePortalOrder(layout?.portalOrder)
     savedSnapshot.value = snapshot()
     loadOk.value = true
   } catch {
@@ -164,6 +244,7 @@ async function save(silent = false) {
       portalShowIntro: form.portalShowIntro,
       portalShowHonors: form.portalShowHonors,
       portalShowShowcase: form.portalShowShowcase,
+      portalOrder: [...form.portalOrder],
     })
     savedSnapshot.value = snapshot()
     if (!silent) ElMessage.success('已保存企业门户页形象，访客下次进入小程序即可看到')
@@ -283,5 +364,68 @@ defineExpose({ load, save, loading, saving, canSave, dirty })
   background: #f2f6fa;
   color: #5c6b7a;
   font-size: 11px;
+}
+.face-tag.is-hidden {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.face-tag em {
+  margin-left: 4px;
+  font-style: normal;
+  font-size: 10px;
+}
+.order-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.order-preset,
+.order-reset,
+.order-move {
+  padding: 4px 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  cursor: pointer;
+}
+.order-preset.active {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+.order-reset {
+  margin-left: auto;
+}
+.order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+}
+.order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: #fafbfc;
+}
+.order-index {
+  width: 18px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.order-label {
+  flex: 1;
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+}
+.order-move:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>
